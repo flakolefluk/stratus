@@ -1352,6 +1352,18 @@ async fn list_resources(api: &Api) -> Result<Value, String> {
             "description": "Usage totals for the last 7 days",
             "mimeType": "application/json",
         }),
+        json!({
+            "uri": "stratus://usage/current",
+            "name": "usage-current",
+            "description": "Live resource usage",
+            "mimeType": "application/json",
+        }),
+        json!({
+            "uri": "stratus://organizations",
+            "name": "organizations",
+            "description": "All organizations",
+            "mimeType": "application/json",
+        }),
     ];
 
     if let Some(items) = applications.as_array() {
@@ -1413,6 +1425,14 @@ async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
     if uri == "stratus://usage" {
         let usage: Value = api.get("/usage?days=7").await?;
         return Ok(pretty(usage));
+    }
+    if uri == "stratus://usage/current" {
+        let usage: Value = api.get("/usage/current").await?;
+        return Ok(pretty(usage));
+    }
+    if uri == "stratus://organizations" {
+        let organizations: Value = api.get("/organizations").await?;
+        return Ok(pretty(organizations));
     }
 
     if let Some(path) = uri.strip_prefix("stratus://environments/") {

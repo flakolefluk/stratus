@@ -1808,6 +1808,15 @@ and days filters to `/api/audit-logs/export`. Verified: the built asset contains
 the link, and `export?days=1&actor=bob@example.test` returned `text/csv` with the
 matching header/rows.
 
+## MCP current usage and organization resources
+
+MCP also advertises `stratus://usage/current` and `stratus://organizations`,
+with read handlers proxying `/usage/current` and `/organizations`.
+
+Verified: `resources/list` returned 13 resources including both, reading
+current usage returned 3 live rows, and reading organizations returned the
+local organization.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`
