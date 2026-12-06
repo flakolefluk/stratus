@@ -286,8 +286,13 @@ impl BackupTarget {
         .map_err(|error| error.to_string())?;
 
         let pods: Api<Pod> = Api::namespaced(self.client.clone(), &self.namespace);
-        let pod_name = format!("{backup}-reader");
-        let _ = pods.delete(&pod_name, &Default::default()).await;
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+            % 1_000_000;
+        let base = if backup.len() > 45 { &backup[..45] } else { backup };
+        let pod_name = format!("{base}-reader-{stamp}");
 
         let pod = Pod {
             metadata: ObjectMeta {
@@ -816,6 +821,39 @@ echo "restored into $TARGET_DB"
         .await;
 
         Ok(name)
+    }
+
+    /// Copy a finished dump to an attached S3 bucket as
+    /// `backups/<database>/<backup>.sql`.
+    pub async fn upload(&self, database: &str, backup: &str, bucket: &str) -> Result<String, String> {
+        let jobs: Api<Job> = Api::namespaced(self.client.clone(), &self.namespace);
+        let Some(job) = jobs.get_opt(backup).await.map_err(|error| error.to_string())? else {
+            return Err(format!("backup {backup} not found"));
+        };
+        let status = job.status.unwrap_or_default();
+        if status.succeeded.unwrap_or(0) == 0 {
+            return Err(if status.failed.unwrap_or(0) > 0 {
+                format!("backup {backup} failed; create a new backup")
+            } else {
+                format!("backup {backup} has not finished yet")
+            });
+        }
+
+        let bytes = self.download(database, backup).await?;
+        let target = crate::services::s3::S3Target::connect(&self.namespace, bucket).await?;
+        let key = format!("backups/{database}/{backup}.sql");
+
+        target.put(&key, bytes, "application/sql").await?;
+
+        crate::services::audit::record(
+            "backup.uploaded",
+            "database",
+            database,
+            serde_json::json!({ "backup": backup, "bucket": bucket, "key": key }),
+        )
+        .await;
+
+        Ok(key)
     }
 
     pub async fn list(&self, database: &str) -> Result<Vec<Value>, String> {

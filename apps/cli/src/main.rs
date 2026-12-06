@@ -641,6 +641,13 @@ enum Command {
     },
     /// Delete a backup Job and its file.
     DatabaseBackupDelete { database: String, backup: String },
+    /// Copy a finished backup to an attached S3 bucket.
+    DatabaseBackupUpload {
+        database: String,
+        backup: String,
+        #[arg(long)]
+        bucket: String,
+    },
     /// Recover a copy of a database as of an RFC3339 time using the WAL archive.
     DatabaseRestoreTime {
         database: String,
@@ -3161,6 +3168,24 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 );
             } else {
                 println!("downloaded {backup} to {output} ({} bytes)", bytes.len());
+            }
+        }
+        Command::DatabaseBackupUpload {
+            database,
+            backup,
+            bucket,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/databases/{database}/backups/{backup}/upload"),
+                    &serde_json::json!({ "bucket": bucket }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("uploaded {} to {} at {}", backup, bucket, result["key"]);
             }
         }
         Command::DatabaseBackupDelete { database, backup } => {

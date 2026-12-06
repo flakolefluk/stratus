@@ -1142,6 +1142,36 @@ paths:
           description: Schedule
         "404":
           description: No schedule
+  /databases/{database}/backups/{backup}/upload:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: backup
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: uploadBackup
+      summary: Copy a finished backup dump to an attached S3 bucket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bucket]
+              properties:
+                bucket:
+                  type: string
+      responses:
+        "200":
+          description: Uploaded; returns the object key
+        "502":
+          description: The backup is unfinished/failed or S3 rejected the upload
   /databases/{database}/backups/{backup}/download:
     parameters:
       - name: database

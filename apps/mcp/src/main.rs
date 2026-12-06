@@ -677,6 +677,19 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "upload_backup",
+            "description": "Copy a finished backup dump to an attached S3 bucket.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "database": { "type": "string" },
+                    "backup": { "type": "string" },
+                    "bucket": { "type": "string" }
+                },
+                "required": ["database", "backup", "bucket"]
+            }
+        },
+        {
             "name": "verify_backup",
             "description": "Restore a backup into a scratch database and verify it.",
             "inputSchema": {
@@ -2445,6 +2458,18 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let updated: Value = api.patch(&format!("/databases/{database}"), &body).await?;
             pretty(updated)
         }
+        "upload_backup" => {
+            let database = required_string(&arguments, "database")?;
+            let backup = required_string(&arguments, "backup")?;
+            let bucket = required_string(&arguments, "bucket")?;
+            let result: Value = api
+                .post(
+                    &format!("/databases/{database}/backups/{backup}/upload"),
+                    &json!({ "bucket": bucket }),
+                )
+                .await?;
+            pretty(result)
+        }
         "verify_backup" => {
             let database = required_string(&arguments, "database")?;
             let backup = required_string(&arguments, "backup")?;
@@ -2764,6 +2789,7 @@ mod tests {
             "get_queue_depth",
             "list_notification_deliveries",
             "get_backup_schedule",
+            "upload_backup",
             "verify_backup",
             "get_environment_metrics",
             "get_usage",

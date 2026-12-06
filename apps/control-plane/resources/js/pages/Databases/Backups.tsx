@@ -53,6 +53,23 @@ export default function DatabaseBackups({
                                 <td className="border-b py-2 text-right">
                                     {backup.status === 'succeeded' ? (
                                         <div className="flex items-center justify-end gap-3">
+                                            <form
+                                                method="post"
+                                                action={`/databases/${database}/backups/${backup.name}/upload`}
+                                                className="flex items-center gap-1"
+                                            >
+                                                <input type="hidden" name="_token" value={csrf_token} />
+                                                <input
+                                                    type="text"
+                                                    name="bucket"
+                                                    required
+                                                    placeholder="bucket"
+                                                    className="w-20 rounded border px-1 py-0.5 text-xs"
+                                                />
+                                                <button type="submit" className="text-xs underline">
+                                                    Upload
+                                                </button>
+                                            </form>
                                             <a
                                                 className="text-xs underline"
                                                 href={`/databases/${database}/backups/${backup.name}/download`}

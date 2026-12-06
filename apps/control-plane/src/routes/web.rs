@@ -67,6 +67,7 @@ pub fn routes(route: &mut Router) {
         route.post("/queues/{queue}/update", queues::update_web);
         route.post("/queues/{queue}/delete", queues::destroy_web);
         route.post("/queues/autoscale", dashboard::autoscale_queues_page);
+        route.post("/databases/{database}/backups/{backup}/upload", backups::upload_web);
         route.get("/databases/{database}/backups/{backup}/download", backups::download);
         route.post("/databases/{database}/backups/{backup}/delete", backups::destroy_web);
         route.post("/databases/{database}/backups/{backup}/verify", backups::verify_web);

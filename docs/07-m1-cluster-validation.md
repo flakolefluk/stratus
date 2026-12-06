@@ -1913,6 +1913,19 @@ deleted it (**204**). The dashboard upload (`web/hello.txt`), CLI upload
 (`cli/hello.txt`), and MCP list/delete all worked. The bucket record, RustFS
 container, and images were removed afterwards.
 
+## Backup uploads to attached buckets
+
+`POST /databases/{db}/backups/{backup}/upload` requires a succeeded backup Job,
+reads the dump through the existing reader pod, and PUTs it as
+`backups/<database>/<backup>.sql` to an attached bucket. The reader pod name is
+unique per call so two uploads cannot collide while a pod terminates. The
+backups page has an inline bucket field, and CLI/MCP mirror the API.
+
+Verified against RustFS: a 724-byte `backup-lab` dump uploaded twice in a row
+(both **200**) and appeared in the bucket listing; an unfinished/failed backup
+was refused with a clear message. The database, bucket, Jobs, container, and
+images were removed.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

@@ -1,6 +1,7 @@
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::services::access::{self, Access};
 use crate::services::backups::BackupTarget;
 
 #[laravel::input]
@@ -152,5 +153,44 @@ pub async fn destroy(Params((_database, backup)): Params<(String, String)>) -> R
     match target.delete(&backup).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct UploadBackup {
+    #[validate(required, max_length(63))]
+    bucket: String,
+}
+
+pub async fn upload(
+    Params((database, backup)): Params<(String, String)>,
+    Valid(form): Valid<UploadBackup>,
+) -> Response {
+    if let Err(response) = access::require_resource("Database", "databases", &database, Access::Write).await {
+        return response;
+    }
+
+    let target = match BackupTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.upload(&database, &backup, &form.bucket).await {
+        Ok(key) => Json(json!({ "backup": backup, "bucket": form.bucket, "key": key })).into_response(),
+        Err(error) => (StatusCode::BAD_GATEWAY, error).into_response(),
+    }
+}
+
+pub async fn upload_web(
+    Params((database, backup)): Params<(String, String)>,
+    Valid(form): Valid<UploadBackup>,
+) -> Response {
+    let response = upload(Params((database.clone(), backup)), Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/databases/{database}/backups")).into_response()
+    } else {
+        response
     }
 }
