@@ -186,6 +186,14 @@ pub async fn restore_to_time(Params(database): Params<String>, Valid(form): Vali
         }
     };
     let epoch = to_time.as_second();
+    let age = jiff::Timestamp::now().as_second() - epoch;
+    if age < 60 {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "to_time must be at least 60 seconds in the past so the WAL is archived",
+        )
+            .into_response();
+    }
     let stamp = chrono_like_stamp();
     let target = form.target.unwrap_or_else(|| format!("{database}_pitr_{stamp}"));
 

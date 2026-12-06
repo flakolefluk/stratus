@@ -514,7 +514,7 @@ echo "restored into $TARGET_DB"
                             Volume {
                                 name: "archive".to_string(),
                                 persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
-                                    claim_name: "stratus-backups".to_string(),
+                                    claim_name: format!("{database}-wal"),
                                     ..Default::default()
                                 }),
                                 ..Default::default()

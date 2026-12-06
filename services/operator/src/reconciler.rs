@@ -19,8 +19,8 @@ use crate::resources::{
     autoscaler_for, backup_pvc, cache_deployment_for, cache_env_secret_for, cache_service_for,
     database_backup_cronjob_for, database_basebackup_cronjob_for, database_deployment_for, database_env_secret_for,
     database_extensions_job, database_hba_configmap, database_pvc_for, database_secret_for, database_service_for,
-    deployment_for, environment_for_preview, queue_deployment_for, reverb_deployment_for, reverb_service_for,
-    scheduler_cronjob_for, service_for,
+    database_wal_pvc_for, deployment_for, environment_for_preview, queue_deployment_for, reverb_deployment_for,
+    reverb_service_for, scheduler_cronjob_for, service_for,
 };
 use rand::Rng;
 
@@ -241,10 +241,12 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
         &Patch::Apply(database_pvc_for(&database)),
     )
     .await?;
-    let mut archive_pvc = backup_pvc();
-    archive_pvc.metadata.namespace = Some(namespace.clone());
-    pvcs.patch("stratus-backups", &params, &Patch::Apply(archive_pvc))
-        .await?;
+    pvcs.patch(
+        &format!("{name}-wal"),
+        &params,
+        &Patch::Apply(database_wal_pvc_for(&database)),
+    )
+    .await?;
 
     let configmaps: Api<ConfigMap> = Api::namespaced(ctx.client.clone(), &namespace);
     configmaps

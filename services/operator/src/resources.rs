@@ -616,7 +616,7 @@ pub fn database_backup_cronjob_for(database: &Database) -> Option<CronJob> {
                             volumes: Some(vec![Volume {
                                 name: "backups".to_string(),
                                 persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
-                                    claim_name: "stratus-backups".to_string(),
+                                    claim_name: format!("{name}-wal"),
                                     ..Default::default()
                                 }),
                                 ..Default::default()
@@ -757,7 +757,7 @@ pub fn database_basebackup_cronjob_for(database: &Database) -> CronJob {
                             volumes: Some(vec![Volume {
                                 name: "archive".to_string(),
                                 persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
-                                    claim_name: "stratus-backups".to_string(),
+                                    claim_name: format!("{name}-wal"),
                                     ..Default::default()
                                 }),
                                 ..Default::default()
@@ -974,7 +974,7 @@ pub fn database_deployment_for(database: &Database) -> Deployment {
             "-c".to_string(),
             format!("archive_command={archive_command}"),
             "-c".to_string(),
-            "archive_timeout=60".to_string(),
+            "archive_timeout=30".to_string(),
             "-c".to_string(),
             "hba_file=/etc/postgresql/pg_hba.conf".to_string(),
         ]),
@@ -1065,7 +1065,7 @@ pub fn database_deployment_for(database: &Database) -> Deployment {
                         Volume {
                             name: "archive".to_string(),
                             persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
-                                claim_name: "stratus-backups".to_string(),
+                                claim_name: format!("{name}-wal"),
                                 ..Default::default()
                             }),
                             ..Default::default()
@@ -1082,6 +1082,30 @@ pub fn database_deployment_for(database: &Database) -> Deployment {
                     ..Default::default()
                 }),
             },
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+pub fn database_wal_pvc_for(database: &Database) -> PersistentVolumeClaim {
+    let name = database.name_any();
+    let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
+
+    PersistentVolumeClaim {
+        metadata: ObjectMeta {
+            name: Some(format!("{name}-wal")),
+            namespace: Some(namespace),
+            labels: Some(database_labels(database)),
+            owner_references: database.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(PersistentVolumeClaimSpec {
+            access_modes: Some(vec!["ReadWriteOnce".to_string()]),
+            resources: Some(VolumeResourceRequirements {
+                requests: Some(BTreeMap::from([("storage".to_string(), Quantity("2Gi".to_string()))])),
+                ..Default::default()
+            }),
             ..Default::default()
         }),
         ..Default::default()

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **84 loops** (46-84 in the third run). PITR landed; the
+> Snapshot after **85 loops** (46-85 in the third run). PITR landed; the
 > remaining work is the large scale-out arcs.
 
 - Binaries in `/tmp` are built from the current source: control plane,
@@ -164,7 +164,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - HTTP Basic auth protection per environment, enforced by the gateway
 - Environment variable `.env` import/export
 - Users with dashboard passwords, organization memberships (owner/admin/member), user-bound API tokens, and role enforcement (including the dashboard session)
-- Point-in-time recovery: WAL archiving, nightly `pg_basebackup`, and restore-to-time Jobs
+- Point-in-time recovery: per-database WAL PVC, WAL archiving, nightly `pg_basebackup`, and restore-to-time Jobs (60s minimum age)
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -275,7 +275,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - A user logged into the dashboard with email/password; a member got 403 deleting an app while an admin got 302
 - Preview page, resource pages, and org member management all verified through the dashboard
 - Resource lists paginated through API/CLI/MCP; the environment page listed 20 variables
-- PITR restored a 2-row database to a 1-row state at the requested timestamp; the WAL archive and base backup were verified separately
+- PITR restored a 2-row database to a 1-row state at the requested timestamp on both the shared and per-database WAL PVC designs; a recent target returns 422
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
 - Autoscaling created `staging-hpa` (1–3 replicas, 65% CPU), then deleted it and restored 1 replica
