@@ -1784,6 +1784,12 @@ async fn list_resources(api: &Api) -> Result<Value, String> {
                                 "description": format!("Recent logs for {environment_slug}"),
                                 "mimeType": "text/plain",
                             }));
+                            resources.push(json!({
+                                "uri": format!("stratus://environments/{environment_slug}/deployments"),
+                                "name": format!("{environment_slug}-deployments"),
+                                "description": format!("Recent deployments for {environment_slug}"),
+                                "mimeType": "application/json",
+                            }));
                         }
                     }
                 }
@@ -1822,6 +1828,10 @@ async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
             "logs" => Ok(api
                 .get_text(&format!("/environments/{environment}/logs?tail=200"))
                 .await?),
+            "deployments" => Ok(pretty(
+                api.get(&format!("/environments/{environment}/deployments?limit=20"))
+                    .await?,
+            )),
             other => Err(format!("unknown resource kind: {other}")),
         };
     }

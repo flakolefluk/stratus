@@ -2156,6 +2156,14 @@ filters.
 Verified: `environment`/`staging` returned only matching events in the API,
 the dashboard page, and the CSV export.
 
+## MCP deployment resource
+
+`stratus://environments/{slug}/deployments` advertises the 20 latest
+deployments for each environment and reads them through the control-plane API.
+
+Verified: the resource list returned 16 resources including staging
+deployments, and reading it returned 20 rows.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

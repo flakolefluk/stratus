@@ -93,3 +93,4 @@ cargo run --manifest-path apps/mcp/Cargo.toml
   `delete_bucket_object`
 - `invite_member` / `list_invitations` / `resend_invitation` / `revoke_invitation`
 - `send_usage_digest`
+- Resources: `stratus://environments/{slug}/deployments` alongside events, logs, usage, organizations, and buckets
