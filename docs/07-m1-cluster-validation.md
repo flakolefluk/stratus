@@ -1944,6 +1944,18 @@ gateway returned **200** with `x-stratus-canary: true` for the header and the
 cookie, and no header for normal requests. Promote set `spec.image` and removed
 the canary Deployment/Service; a second start + abort also cleaned up.
 
+## Live log streaming
+
+`GET /environments/{slug}/logs/stream` resolves a running pod and follows its
+logs through the Kubernetes API (`log_stream`, adapted with
+`tokio-util` compatibility) as a plain-text chunked response. The logs page has
+a Stream live/Stop button that appends chunks to the view; the API equivalent
+works with a bearer token.
+
+Verified on staging: the stream delivered the startup line and stayed open
+until curl's timeout; a line written to the pod's stdout appeared in the
+stream within seconds.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

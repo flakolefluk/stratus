@@ -303,6 +303,35 @@ pub struct LogQuery {
     grep: Option<String>,
 }
 
+pub async fn logs_stream(environment: Environment, Query(query): Query<LogQuery>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
+    let container = query.container.as_deref().unwrap_or("app");
+    let target = match PodLogs::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target
+        .stream(&environment.slug, container, query.tail.clamp(1, 2000))
+        .await
+    {
+        Ok(reader) => match laravel::axum::response::Response::builder()
+            .header("content-type", "text/plain; charset=utf-8")
+            .header("cache-control", "no-store")
+            .header("x-accel-buffering", "no")
+            .body(laravel::axum::body::Body::from_stream(
+                tokio_util::io::ReaderStream::new(reader),
+            )) {
+            Ok(response) => laravel::http::Response::from_http(response),
+            Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        },
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
 pub async fn logs(environment: Environment, Query(query): Query<LogQuery>) -> Response {
     if let Err(response) = access::require_environment(&environment, Access::View).await {
         return response;

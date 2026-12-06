@@ -1,3 +1,5 @@
+import { useRef, useState } from 'react';
+
 type Environment = {
     name: string;
     slug: string;
@@ -18,6 +20,52 @@ export default function EnvironmentLogs({
     grep: string | null;
     since_seconds: number | null;
 }) {
+    const [text, setText] = useState(logs);
+    const [live, setLive] = useState(false);
+    const controller = useRef<AbortController | null>(null);
+
+    async function toggleStream() {
+        if (controller.current) {
+            controller.current.abort();
+            controller.current = null;
+            setLive(false);
+            return;
+        }
+
+        const abort = new AbortController();
+        controller.current = abort;
+        setLive(true);
+
+        try {
+            const response = await fetch(
+                `/environments/${environment.slug}/logs/stream?container=${encodeURIComponent(container)}&tail=200`,
+                { signal: abort.signal },
+            );
+            if (!response.ok || !response.body) {
+                throw new Error(await response.text());
+            }
+
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                setText((previous) =>
+                    (previous + decoder.decode(value, { stream: true })).slice(-200_000),
+                );
+            }
+        } catch (error) {
+            if (!abort.signal.aborted) {
+                setText((previous) => `${previous}\n[stream error: ${String(error)}]`);
+            }
+        } finally {
+            if (controller.current === abort) {
+                controller.current = null;
+                setLive(false);
+            }
+        }
+    }
+
     return (
         <main className="mx-auto max-w-5xl p-8">
             <a className="text-sm underline" href={`/environments/${environment.slug}`}>
@@ -67,10 +115,17 @@ export default function EnvironmentLogs({
                 <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
                     Load
                 </button>
+                <button
+                    type="button"
+                    onClick={toggleStream}
+                    className="rounded-lg border px-3 py-2 text-sm font-medium"
+                >
+                    {live ? 'Stop live' : 'Stream live'}
+                </button>
             </form>
 
             <pre className="mt-6 max-h-[70vh] overflow-auto rounded-lg bg-neutral-950 p-4 text-xs text-neutral-100">
-                {logs || 'No matching log lines.'}
+                {text || 'No matching log lines.'}
             </pre>
         </main>
     );

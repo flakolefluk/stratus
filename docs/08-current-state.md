@@ -18,7 +18,8 @@
 > environment instance sizing, a deployment concurrency guard with
 > abandoned-deployment recovery, email invitations, one-off environment
 > commands, an S3 bucket object browser, backup uploads to buckets, canary
-> deployments, and bucket downloads landed. Git history is in place.
+> deployments, bucket downloads, and live log streaming landed. Git history is
+> in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -256,6 +257,9 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Backup uploads: `POST /databases/{db}/backups/{backup}/upload` reads the dump
   through the existing reader pod and PUTs `backups/<db>/<backup>.sql` to an
   attached bucket; refuses unfinished/failed backups; dashboard form, CLI, MCP
+- Live log streaming: `GET /environments/{slug}/logs/stream` follows a running
+  pod through the Kubernetes API (`log_stream` + compat) as a plain-text
+  response; the logs page has a Stream live/Stop button that appends chunks
 - Canary deployments: `canaryImage`/`canaryReplicas` on the Environment CR,
   operator-managed `<env>-canary` Deployment/Service, gateway routing for
   `x-stratus-canary: 1` (or the `stratus-canary=1` cookie) with an
@@ -427,6 +431,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   promote set the main image and removed the canary
 - A bucket object uploaded to RustFS downloaded identically through the API,
   dashboard session, CLI (`bucket-object-get`), and MCP; then cleaned up
+- The log stream stayed open past the startup line; a line written to the pod's
+  stdout appeared in the stream within seconds
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email

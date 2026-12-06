@@ -377,6 +377,32 @@ paths:
           description: Promoted
         "409":
           description: No canary is running
+  /environments/{environment}/logs/stream:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: streamEnvironmentLogs
+      summary: Follow an environment's logs as a plain-text stream
+      parameters:
+        - name: container
+          in: query
+          schema:
+            type: string
+            default: app
+        - name: tail
+          in: query
+          schema:
+            type: integer
+            default: 200
+      responses:
+        "200":
+          description: Streaming logs
+          content:
+            text/plain:
+              schema:
+                type: string
+        "503":
+          description: No running pod
   /environments/{environment}/commands:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"

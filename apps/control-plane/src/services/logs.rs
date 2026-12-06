@@ -53,6 +53,45 @@ impl PodLogs {
         Ok(items)
     }
 
+    /// Follow a running pod's logs from the Kubernetes API.
+    pub async fn stream(
+        &self,
+        environment: &str,
+        container: &str,
+        tail_lines: i64,
+    ) -> Result<impl tokio::io::AsyncRead + Unpin + use<>, String> {
+        let pods: Api<Pod> = Api::namespaced(self.client.clone(), &self.namespace);
+        let selector = format!("app.kubernetes.io/name={environment}");
+        let list = pods
+            .list(&ListParams::default().labels(&selector))
+            .await
+            .map_err(|error| error.to_string())?;
+
+        let pod = list
+            .items
+            .into_iter()
+            .find(|pod| pod.status.as_ref().and_then(|status| status.phase.as_deref()) == Some("Running"))
+            .and_then(|pod| pod.metadata.name)
+            .ok_or_else(|| format!("no running pod for {environment}"))?;
+
+        use tokio_util::compat::FuturesAsyncReadCompatExt;
+
+        let stream = pods
+            .log_stream(
+                &pod,
+                &LogParams {
+                    container: Some(container.to_string()),
+                    follow: true,
+                    tail_lines: Some(tail_lines),
+                    ..Default::default()
+                },
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+
+        Ok(stream.compat())
+    }
+
     pub async fn tail(&self, environment: &str, container: &str, tail_lines: i64) -> Result<String, String> {
         self.tail_filtered(environment, container, tail_lines, None, None).await
     }

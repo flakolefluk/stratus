@@ -111,6 +111,7 @@ pub fn routes(route: &mut Router) {
     route.post("/domains/{domain}/verify", domains::verify);
     route.delete("/domains/{domain}", domains::destroy);
     route.get("/environments/{environment}/logs", environments::logs);
+    route.get("/environments/{environment}/logs/stream", environments::logs_stream);
     route.get("/environments/{environment}/events", environments::events_json);
     route.get("/environments/{environment}/pods", environments::pods);
     route.get("/environments/{environment}/metrics", environments::metrics);
