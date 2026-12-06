@@ -1050,6 +1050,17 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "get_usage",
+            "description": "Show hourly usage totals over the last N days.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "days": { "type": "integer", "default": 7 },
+                    "organization": { "type": "string" }
+                }
+            }
+        },
+        {
             "name": "get_environment_metrics",
             "description": "Pod/restart/deployment metrics summary for an environment.",
             "inputSchema": {
@@ -1707,6 +1718,15 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let cloned: Value = api.post(&format!("/environments/{environment}/clone"), &body).await?;
             pretty(cloned)
         }
+        "get_usage" => {
+            let days = arguments.get("days").and_then(Value::as_u64).unwrap_or(7);
+            let mut path = format!("/usage?days={days}");
+            if let Some(organization) = arguments.get("organization").and_then(Value::as_str) {
+                path.push_str(&format!("&organization={organization}"));
+            }
+            let report: Value = api.get(&path).await?;
+            pretty(report)
+        }
         "get_environment_metrics" => {
             let environment = required_string(&arguments, "environment")?;
             let metrics: Value = api.get(&format!("/environments/{environment}/metrics")).await?;
@@ -2134,6 +2154,7 @@ mod tests {
             "list_notification_deliveries",
             "get_backup_schedule",
             "get_environment_metrics",
+            "get_usage",
             "refresh_preview_database",
             "verify_domain",
             "get_domain_certificate",

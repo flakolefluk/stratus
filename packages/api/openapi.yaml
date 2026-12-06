@@ -1200,6 +1200,42 @@ paths:
       responses:
         "204":
           description: Deleted
+  /usage:
+    get:
+      operationId: getUsage
+      summary: Hourly usage totals over the last N days
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            default: 7
+            minimum: 1
+            maximum: 365
+        - name: organization
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Usage report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsageReport"
+  /usage/current:
+    get:
+      operationId: getCurrentUsage
+      summary: Live resource usage from the CRs
+      responses:
+        "200":
+          description: Live usage
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CurrentUsage"
   /audit-logs:
     get:
       operationId: listAuditLogs
@@ -2055,6 +2091,54 @@ components:
           type: integer
           minimum: 0
           description: Scale to zero after this many idle seconds; 0 disables.
+    UsageTotal:
+      type: object
+      properties:
+        kind:
+          type: string
+        unit:
+          type: string
+        quantity:
+          type: number
+    UsageReport:
+      type: object
+      properties:
+        days:
+          type: integer
+        records:
+          type: integer
+        totals:
+          type: array
+          items:
+            $ref: "#/components/schemas/UsageTotal"
+        applications:
+          type: array
+          items:
+            type: object
+            properties:
+              application:
+                type: string
+              organization_id:
+                type: integer
+              totals:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UsageTotal"
+    CurrentUsage:
+      type: object
+      properties:
+        application:
+          type: string
+        organization_id:
+          type: integer
+        subject:
+          type: string
+        kind:
+          type: string
+        quantity:
+          type: number
+        unit:
+          type: string
     ApplicationMember:
       type: object
       required: [id, user_id, role]

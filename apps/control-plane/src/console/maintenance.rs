@@ -4,7 +4,7 @@ use laravel::console::{Console, command};
 use laravel::prelude::*;
 
 use crate::models::AuditLog;
-use crate::services::{autoscale, certificates, previews};
+use crate::services::{autoscale, certificates, previews, usage};
 
 fn retention_days() -> u32 {
     std::env::var("STRATUS_AUDIT_RETENTION_DAYS")
@@ -136,6 +136,43 @@ pub async fn renew_certificates_scheduled() -> laravel::Result<()> {
     certificates::renew_due(30)
         .await
         .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+
+    Ok(())
+}
+
+/// Snapshot live resources into hourly usage buckets.
+#[command("usage:collect")]
+pub async fn collect_usage(
+    #[arg(long, default_value_t = 3600)] period_seconds: i64,
+    #[arg(long)] dry_run: bool,
+    console: &mut Console,
+) -> laravel::Result<()> {
+    if dry_run {
+        let current = usage::current()
+            .await
+            .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))?;
+        for record in &current {
+            console.info(format!(
+                "{} {} {} {}",
+                record.subject, record.kind, record.quantity, record.unit
+            ));
+        }
+        console.info(format!("{} live resource(s) would be recorded", current.len()));
+        return Ok(());
+    }
+
+    let count = usage::collect(period_seconds)
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))?;
+    console.info(format!("{count} usage bucket(s) recorded"));
+
+    Ok(())
+}
+
+pub async fn collect_usage_scheduled() -> laravel::Result<()> {
+    usage::collect(3600)
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))?;
 
     Ok(())
 }

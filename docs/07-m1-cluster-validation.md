@@ -1076,6 +1076,25 @@ Verified live with bob (organization `member`) and a `policy-lab` app:
 - organization owner alice managed members and saw the dashboard access list;
   CLI `app-members` and MCP `list_application_members` returned the rows
 
+## Usage metering
+
+`usage:collect` snapshots live CRs into hourly `usage_records` buckets:
+environment replicas (`replica_seconds`), scheduler CronJobs
+(`cronjob_seconds`), database storage (`gib_seconds`), cache memory
+(`mib_seconds`), and queue workers (`worker_seconds`). The scheduler runs it
+hourly at minute 5; `--dry-run` prints the live rows without writing.
+
+`GET /api/usage?days=7&organization=local` sums buckets by kind and by
+application; `GET /api/usage/current` reads the CRs for a live view. Dashboard
+`/usage`, CLI `usage`, and MCP `get_usage` expose the same report.
+
+Verified: two consecutive `usage:collect` runs both reported **3** buckets and
+the API still showed **3** records, so the hourly upsert does not duplicate.
+Totals were `compute 3600 replica_seconds` for staging (production and PR 7
+had 0 replicas), grouped under `siren`; the organization filter returned the
+same total, an unknown org returned **404**, and the dashboard page loaded the
+report and 3 live rows.
+
 ## Environment variable import/export
 
 `GET /api/environments/{environment}/variables/export` returns a `text/plain`

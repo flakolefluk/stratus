@@ -201,6 +201,13 @@ enum Command {
     },
     /// Show Prometheus metrics.
     Metrics,
+    /// Show hourly usage totals.
+    Usage {
+        #[arg(long, default_value_t = 7)]
+        days: u32,
+        #[arg(long)]
+        organization: Option<String>,
+    },
     /// Show recent audit events.
     Audit {
         #[arg(long, default_value_t = 50)]
@@ -1832,6 +1839,27 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
         }
         Command::Metrics => {
             print!("{}", client.get_text("/metrics").await?);
+        }
+        Command::Usage { days, organization } => {
+            let mut path = format!("/usage?days={days}");
+            if let Some(organization) = organization {
+                path.push_str(&format!("&organization={organization}"));
+            }
+            let report: serde_json::Value = client.get(&path).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                for total in report["totals"].as_array().cloned().unwrap_or_default() {
+                    println!(
+                        "{} {} {}",
+                        total["kind"].as_str().unwrap_or("?"),
+                        total["quantity"].as_f64().unwrap_or(0.0),
+                        total["unit"].as_str().unwrap_or(""),
+                    );
+                }
+                println!("{} usage bucket(s)", report["records"]);
+            }
         }
         Command::Audit {
             limit,

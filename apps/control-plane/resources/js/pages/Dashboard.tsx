@@ -23,6 +23,9 @@ export default function Dashboard({ applications }: { applications: Application[
                 <a className="mt-2 ml-4 inline-block text-sm underline" href="/audit">
                     Audit log
                 </a>
+                <a className="mt-2 ml-4 inline-block text-sm underline" href="/usage">
+                    Usage
+                </a>
             </header>
 
             {applications.length === 0 ? (

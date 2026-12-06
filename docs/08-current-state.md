@@ -6,23 +6,24 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **97 loops** (46-97 in the third run). PITR, per-domain TLS,
+> Snapshot after **98 loops** (46-98 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, automated
-> certificates, and application access lists landed. Git history is in place.
+> certificates, application access lists, and usage metering landed. Git history
+> is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **123** total (domain 37, control plane 30, operator 16, gateway 30,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **82 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **83 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
 - Disk: **~3.9 GB free** (Docker build cache pruned; node_modules installed).
 - Scheduled maintenance runs at 03:00 (audit), 03:30 (previews), 03:45
-  (certificate renewal), every minute (queue autoscale), and 01:00
-  (per-database `pg_basebackup`).
+  (certificate renewal), every minute (queue autoscale), hourly at :05 (usage
+  collection), and 01:00 (per-database `pg_basebackup`).
 - Docker gotcha: a stale `layerdb` entry blocked the rust base image pull. It
   was cleared from the VM mount namespace:
   `docker run --rm --privileged --pid=host --entrypoint nsenter kindest/node:v1.32.2 -t 1 -m sh -c 'mv /var/lib/docker/image/overlay2/layerdb/sha256/<hash> …bak'`.
@@ -188,6 +189,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Idle database/cache sleep with wake-on-connect (`sleepAfterSeconds`; operator-owned wake proxy, direct Service, and namespaced RBAC)
 - Automated per-domain certificates from an internal CA (`stratus-ca`), stored in `stratus-gateway-certificates`, with gateway rollout, auto-issue on domain add, delete cleanup, and daily renewal at 03:45
 - Application access lists (`application_members`, viewer/developer/admin) enforced across apps, environments, deploy/rollback/retry, domains, previews, and managed resources; dashboard hides inaccessible apps
+- Hourly usage metering (`usage_records`) for compute, scheduler, database storage, cache memory, and queue workers; API/dashboard/CLI/MCP reports and live usage
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -236,7 +238,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 82 tools + resources + prompts (organizations, applications, environments, previews,
+- 83 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -308,6 +310,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - `sleep-lab` slept to 0 and a psql Job woke it in 17s; `sleep-cache` slept and `valkey-cli ping` woke it in 5s with PONG
 - Adding `auto.example.test` auto-issued a certificate and served HTTPS 200; renewal changed the serial; deleting removed the keys and fell back to the wildcard cert
 - bob (member) saw `policy-lab` until it had an access list; viewer got 200/403 splits, developer could edit the environment, and removing bob hid the app from the API and dashboard
+- Two `usage:collect` runs stayed at 3 buckets; totals were `compute 3600 replica_seconds`; org filtering, unknown-org 404, CLI, MCP, and the dashboard page all matched
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
 - Autoscaling created `staging-hpa` (1–3 replicas, 65% CPU), then deleted it and restored 1 replica
@@ -401,12 +404,13 @@ queue updates, health checks, audit filtering/retention/actors, list pagination,
 organizations/overview/app moves, deployment logs/retry, environment status and
 pod listings, and resource detail endpoints.
 
-## Third run (loops 46-97)
+## Third run (loops 46-98)
 
 Point-in-time recovery (per-database WAL PVC, nightly base backups,
 restore-to-time with a 60s guard), idle database/cache sleep with
 wake-on-connect, automated per-domain certificates from a local CA, application
-access lists with viewer/developer/admin roles, gateway response caching, TLS termination,
+access lists with viewer/developer/admin roles, hourly usage metering, gateway
+response caching, TLS termination,
 per-domain SNI certificates, environment Basic-auth protection, database/cache
 pause/resume, queue autoscaling, audit CSV export, `.env` import/export, HPA
 autoscaling, users with dashboard login + organization roles plus

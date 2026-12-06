@@ -9,6 +9,7 @@ pub mod membership;
 pub mod notification_delivery;
 pub mod organization;
 pub mod preview;
+pub mod usage_record;
 pub mod user;
 
 pub use api_token::ApiToken;
@@ -22,4 +23,5 @@ pub use membership::Membership;
 pub use notification_delivery::NotificationDelivery;
 pub use organization::Organization;
 pub use preview::Preview;
+pub use usage_record::UsageRecord;
 pub use user::User;

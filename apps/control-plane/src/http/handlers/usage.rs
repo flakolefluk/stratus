@@ -1,0 +1,93 @@
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+
+use crate::services::{access, usage};
+
+#[laravel::query]
+pub struct UsageQuery {
+    #[default = 7]
+    #[validate(min_value(1), max_value(365))]
+    days: u32,
+    #[validate(max_length(120))]
+    organization: Option<String>,
+}
+
+async fn report(query: &UsageQuery) -> Result<usage::UsageReport, Response> {
+    let allowed = access::member_organization_ids()
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
+
+    let organization_id = match &query.organization {
+        Some(slug) => {
+            let organization = usage::organization_for(slug)
+                .await
+                .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error).into_response())?
+                .ok_or_else(|| (StatusCode::NOT_FOUND, "organization not found").into_response())?;
+
+            if let Some(allowed) = &allowed
+                && !allowed.contains(&organization.id)
+            {
+                return Err((StatusCode::FORBIDDEN, "you are not a member of this organization").into_response());
+            }
+
+            Some(organization.id)
+        }
+        None => None,
+    };
+
+    usage::report(query.days, organization_id, allowed)
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())
+}
+
+async fn current(query: &UsageQuery) -> Result<Vec<usage::CurrentUsage>, Response> {
+    let allowed = access::member_organization_ids()
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
+    let organization_id = match &query.organization {
+        Some(slug) => usage::organization_for(slug)
+            .await
+            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error).into_response())?
+            .map(|organization| organization.id),
+        None => None,
+    };
+
+    let mut records = usage::current()
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?;
+    records.retain(|record| {
+        organization_id.is_none_or(|id| record.organization_id == id)
+            && allowed.as_ref().is_none_or(|ids| ids.contains(&record.organization_id))
+    });
+
+    Ok(records)
+}
+
+pub async fn index(Query(query): Query<UsageQuery>) -> Response {
+    match report(&query).await {
+        Ok(report) => Json(report).into_response(),
+        Err(response) => response,
+    }
+}
+
+pub async fn live(Query(query): Query<UsageQuery>) -> Response {
+    match current(&query).await {
+        Ok(current) => Json(current).into_response(),
+        Err(response) => response,
+    }
+}
+
+pub async fn page(Query(query): Query<UsageQuery>) -> laravel::Result<Page> {
+    let report = match report(&query).await {
+        Ok(report) => report,
+        Err(response) => {
+            return Err(laravel::abort_with(response.status(), "usage report unavailable"));
+        }
+    };
+    let current = current(&query).await.unwrap_or_default();
+
+    Ok(inertia::render(
+        "Usage",
+        props! { report => report, current => current, days => query.days },
+    ))
+}

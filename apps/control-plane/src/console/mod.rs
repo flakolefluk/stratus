@@ -7,7 +7,8 @@ pub mod maintenance;
 pub mod schedule;
 
 use maintenance::{
-    autoscale_queues_scheduled, prune_audit_scheduled, prune_previews_scheduled, renew_certificates_scheduled,
+    autoscale_queues_scheduled, collect_usage_scheduled, prune_audit_scheduled, prune_previews_scheduled,
+    renew_certificates_scheduled,
 };
 
 #[laravel::schedule::tasks]
@@ -16,4 +17,5 @@ fn schedule(schedule: &mut laravel::schedule::Schedule) {
     schedule.call(prune_previews_scheduled).daily_at("03:30");
     schedule.call(renew_certificates_scheduled).daily_at("03:45");
     schedule.call(autoscale_queues_scheduled).every_minute();
+    schedule.call(collect_usage_scheduled).hourly_at(5);
 }
