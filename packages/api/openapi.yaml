@@ -1596,6 +1596,42 @@ paths:
           description: Stats
         "503":
           description: The cache is asleep or unreachable
+  /caches/{cache}/keys:
+    parameters:
+      - name: cache
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: listCacheKeys
+      summary: Scan keys with their type and TTL
+      parameters:
+        - name: pattern
+          in: query
+          schema:
+            type: string
+            default: "*"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+      responses:
+        "200":
+          description: Matching keys
+    delete:
+      operationId: deleteCacheKey
+      summary: Delete one key
+      parameters:
+        - name: key
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted flag
   /caches/{cache}/flush:
     parameters:
       - name: cache

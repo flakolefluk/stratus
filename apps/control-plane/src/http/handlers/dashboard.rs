@@ -374,7 +374,12 @@ pub async fn database_detail(Params(database): Params<String>) -> Response {
 }
 
 /// One managed cache with its spec and status.
-pub async fn cache_detail(Params(cache): Params<String>) -> Response {
+#[laravel::query]
+pub struct CacheDetailQuery {
+    pattern: Option<String>,
+}
+
+pub async fn cache_detail(Params(cache): Params<String>, Query(query): Query<CacheDetailQuery>) -> Response {
     if let Err(response) = access::require_resource("Cache", "caches", &cache, access::Access::View).await {
         return response;
     }
@@ -387,13 +392,18 @@ pub async fn cache_detail(Params(cache): Params<String>) -> Response {
     match resource {
         Ok(Some(resource)) => {
             let (grants, can_manage_grants) = resource_grants("Cache", "caches", &cache).await;
+            let pattern = query.pattern.unwrap_or_else(|| "*".to_string());
+            let keys = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
+                Ok(target) => target.keys(&cache, &pattern, 50).await.unwrap_or_default(),
+                Err(_) => Vec::new(),
+            };
             let stats = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
                 Ok(target) => target.stats(&cache).await.ok(),
                 Err(_) => None,
             };
             inertia::render(
                 "Caches/Show",
-                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants, stats => stats },
+                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants, stats => stats, keys => keys, pattern => pattern },
             )
             .into_response()
         }

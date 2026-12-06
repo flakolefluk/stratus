@@ -1567,6 +1567,20 @@ afterward.
 ## Queue pause and resume
 ## Queue worker bounds
 ## Queue backlog history
+## Cache key browser
+
+`GET /api/caches/{cache}/keys?pattern=*&limit=50` runs a `SCAN` plus `TYPE`
+and `TTL` inside the cache pod (limit 1-200) and returns key/type/TTL;
+`DELETE /api/caches/{cache}/keys?key=...` removes one key and records
+`cache.key_deleted`. The cache page has a pattern search, key table, and
+per-key delete; CLI `cache-keys` / `cache-key-delete`; MCP `list_cache_keys`
+/ `delete_cache_key`.
+
+Verified with a temporary `keys-probe` cache: three keys were written in the
+pod, the API and CLI returned `user:1|string|-1`, MCP returned `cart:9` with
+its TTL, deleting `other:1` returned `{"deleted":true}` and `EXISTS` was 0,
+then the cache and its Deployment were removed.
+
 
 `queue_depth_samples` stores one row per queue per sample; the scheduled
 sampler runs every five minutes and prunes rows older than

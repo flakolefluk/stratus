@@ -295,6 +295,78 @@ pub async fn stats(Params(cache): Params<String>) -> Response {
     }
 }
 
+#[laravel::query]
+pub struct KeysQuery {
+    pattern: Option<String>,
+    limit: Option<usize>,
+}
+
+#[laravel::query]
+pub struct KeyQuery {
+    key: Option<String>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct DeleteKey {
+    #[validate(required, max_length(2048))]
+    key: String,
+}
+
+pub async fn keys(Params(cache): Params<String>, Query(query): Query<KeysQuery>) -> Response {
+    if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::View).await {
+        return response;
+    }
+
+    let target = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    let pattern = query.pattern.unwrap_or_else(|| "*".to_string());
+    let limit = query.limit.unwrap_or(50);
+
+    match target.keys(&cache, &pattern, limit).await {
+        Ok(keys) => Json(json!({ "cache": cache, "pattern": pattern, "keys": keys })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn delete_key(Params(cache): Params<String>, Query(query): Query<KeyQuery>) -> Response {
+    if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::Write).await {
+        return response;
+    }
+
+    let Some(key) = query.key.filter(|key| !key.is_empty()) else {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "key is required").into_response();
+    };
+
+    let target = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.delete_key(&cache, &key).await {
+        Ok(deleted) => Json(json!({ "cache": cache, "key": key, "deleted": deleted })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn delete_key_web(Params(cache): Params<String>, Valid(form): Valid<DeleteKey>) -> Response {
+    if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::Write).await {
+        return response;
+    }
+
+    let target = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.delete_key(&cache, form.key.trim()).await {
+        Ok(_) => Redirect::to(&format!("/caches/{cache}")).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
 pub async fn flush(Params(cache): Params<String>) -> Response {
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::Write).await {
         return response;

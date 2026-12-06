@@ -714,6 +714,16 @@ enum Command {
     CacheRestart { cache: String },
     /// Show a cache's live memory, key, and hit statistics.
     CacheStats { cache: String },
+    /// List keys matching a pattern with their type and TTL.
+    CacheKeys {
+        cache: String,
+        #[arg(long, default_value = "*")]
+        pattern: String,
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
+    },
+    /// Delete one key from a cache.
+    CacheKeyDelete { cache: String, key: String },
     /// Delete all keys in a cache.
     CacheFlush { cache: String },
     /// Apply the database's backup retention now.
@@ -3511,6 +3521,51 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     stats["keyspace_hits"],
                     stats["keyspace_misses"]
                 );
+            }
+        }
+        Command::CacheKeys { cache, pattern, limit } => {
+            let result: serde_json::Value = client
+                .get(&format!(
+                    "/caches/{cache}/keys?pattern={}&limit={limit}",
+                    url_encode(&pattern)
+                ))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                let rows = result["keys"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|entry| {
+                        vec![
+                            entry["key"].as_str().unwrap_or("-").to_string(),
+                            entry["type"].as_str().unwrap_or("-").to_string(),
+                            entry["ttl_seconds"].to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                print_table(&["KEY", "TYPE", "TTL"], &rows);
+            }
+        }
+        Command::CacheKeyDelete { cache, key } => {
+            client
+                .delete(&format!("/caches/{cache}/keys?key={}", url_encode(&key)))
+                .await?;
+
+            if cli.json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "cache": cache,
+                        "key": key,
+                        "deleted": true,
+                    }))?
+                );
+            } else {
+                println!("{key} deleted");
             }
         }
         Command::CacheFlush { cache } => {

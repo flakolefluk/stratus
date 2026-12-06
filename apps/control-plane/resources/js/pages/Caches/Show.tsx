@@ -11,9 +11,13 @@ export default function CacheShow({
     grants,
     can_manage_grants,
     stats,
+    keys,
+    pattern,
     csrf_token,
 }: {
     resource: Resource;
+    keys: { key: string; type: string; ttl_seconds: number }[];
+    pattern: string;
     stats: {
         memory_human: string | null;
         keys: number;
@@ -179,6 +183,69 @@ export default function CacheShow({
                         Flush cache
                     </button>
                 </form>
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Keys</h2>
+                <form
+                    method="get"
+                    action={`/caches/${resource.name}`}
+                    className="mt-3 flex items-end gap-3"
+                >
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Pattern</span>
+                        <input
+                            type="text"
+                            name="pattern"
+                            defaultValue={pattern}
+                            className="mt-1 rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        Search
+                    </button>
+                </form>
+
+                {keys.length === 0 ? (
+                    <p className="mt-4 text-sm text-neutral-500">No keys matched.</p>
+                ) : (
+                    <table className="mt-4 w-full text-left text-sm">
+                        <thead>
+                            <tr className="border-b">
+                                <th className="py-2">Key</th>
+                                <th>Type</th>
+                                <th>TTL</th>
+                                <th />
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {keys.map((entry) => (
+                                <tr key={entry.key} className="border-b">
+                                    <td className="py-2 font-mono text-xs">{entry.key}</td>
+                                    <td>{entry.type}</td>
+                                    <td>{entry.ttl_seconds < 0 ? 'none' : `${entry.ttl_seconds}s`}</td>
+                                    <td>
+                                        <form
+                                            method="post"
+                                            action={`/caches/${resource.name}/keys/delete`}
+                                            onSubmit={(event) => {
+                                                if (!window.confirm(`Delete ${entry.key}?`)) {
+                                                    event.preventDefault();
+                                                }
+                                            }}
+                                        >
+                                            <input type="hidden" name="_token" value={csrf_token} />
+                                            <input type="hidden" name="key" value={entry.key} />
+                                            <button type="submit" className="text-xs underline text-red-700">
+                                                Delete
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                )}
             </section>
 
             <ResourceGrants

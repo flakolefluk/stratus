@@ -113,6 +113,58 @@ impl ValkeyTarget {
 
         Ok(())
     }
+
+    /// Scan up to `limit` keys matching `pattern` with their type and TTL.
+    pub async fn keys(&self, cache: &str, pattern: &str, limit: usize) -> Result<Vec<serde_json::Value>, String> {
+        let limit = limit.clamp(1, 200).to_string();
+        let script = "n=0\n\
+            valkey-cli --scan --pattern \"$1\" | while IFS= read -r key; do\n\
+              [ \"$n\" -ge \"$2\" ] && break\n\
+              printf '%s|%s|%s\\n' \"$key\" \"$(valkey-cli TYPE \"$key\")\" \"$(valkey-cli TTL \"$key\")\"\n\
+              n=$((n+1))\n\
+            done";
+
+        let output = self.exec(cache, &["sh", "-c", script, "sh", pattern, &limit]).await?;
+
+        Ok(parse_keys(&output))
+    }
+
+    /// Delete one key from the cache; returns whether it existed.
+    pub async fn delete_key(&self, cache: &str, key: &str) -> Result<bool, String> {
+        let output = self.exec(cache, &["valkey-cli", "DEL", key]).await?;
+        let deleted = output.trim().parse::<u64>().unwrap_or(0) > 0;
+
+        crate::services::audit::record(
+            "cache.key_deleted",
+            "cache",
+            cache,
+            serde_json::json!({ "key": key, "deleted": deleted }),
+        )
+        .await;
+
+        Ok(deleted)
+    }
+}
+
+/// Parse `key|type|ttl` lines from the scan script.
+pub fn parse_keys(output: &str) -> Vec<serde_json::Value> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.splitn(3, '|');
+            let key = parts.next()?.trim();
+            let kind = parts.next()?.trim();
+            let ttl = parts.next()?.trim().parse::<i64>().unwrap_or(-1);
+
+            (!key.is_empty()).then(|| {
+                serde_json::json!({
+                    "key": key,
+                    "type": kind,
+                    "ttl_seconds": ttl,
+                })
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -127,5 +179,16 @@ mod tests {
             .and_then(|value| value.parse::<u64>().ok());
 
         assert_eq!(db0, Some(3));
+    }
+
+    #[test]
+    fn parses_scan_lines_into_keys() {
+        let keys = super::parse_keys("user:1|string|120\ncart:9|hash|-1\nbroken\n");
+
+        assert_eq!(keys.len(), 2);
+        assert_eq!(keys[0]["key"], "user:1");
+        assert_eq!(keys[0]["type"], "string");
+        assert_eq!(keys[0]["ttl_seconds"], 120);
+        assert_eq!(keys[1]["ttl_seconds"], -1);
     }
 }

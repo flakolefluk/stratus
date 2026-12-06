@@ -918,6 +918,31 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_cache_keys",
+            "description": "Scan up to 50 cache keys matching a pattern with type and TTL.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "cache": { "type": "string" },
+                    "pattern": { "type": "string", "default": "*" },
+                    "limit": { "type": "integer", "default": 50 }
+                },
+                "required": ["cache"]
+            }
+        },
+        {
+            "name": "delete_cache_key",
+            "description": "Delete one key from a cache.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "cache": { "type": "string" },
+                    "key": { "type": "string" }
+                },
+                "required": ["cache", "key"]
+            }
+        },
+        {
             "name": "pause_cache",
             "description": "Stop a managed cache, keeping its volume.",
             "inputSchema": {
@@ -3158,6 +3183,26 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result: Value = api.post(&format!("/caches/{cache}/restart"), &json!({})).await?;
             pretty(result)
         }
+        "list_cache_keys" => {
+            let cache = required_string(&arguments, "cache")?;
+            let pattern = arguments.get("pattern").and_then(Value::as_str).unwrap_or("*");
+            let limit = arguments.get("limit").and_then(Value::as_u64).unwrap_or(50);
+            let keys: Value = api
+                .get(&format!(
+                    "/caches/{cache}/keys?pattern={}&limit={limit}",
+                    url_encode(pattern)
+                ))
+                .await?;
+            pretty(keys)
+        }
+        "delete_cache_key" => {
+            let cache = required_string(&arguments, "cache")?;
+            let key = required_string(&arguments, "key")?;
+            let result: Value = api
+                .delete(&format!("/caches/{cache}/keys?key={}", url_encode(&key)))
+                .await?;
+            pretty(result)
+        }
         "pause_cache" => {
             let cache = required_string(&arguments, "cache")?;
             let result: Value = api.post(&format!("/caches/{cache}/pause"), &json!({})).await?;
@@ -3328,6 +3373,8 @@ mod tests {
             "delete_cache",
             "restart_cache",
             "pause_cache",
+            "list_cache_keys",
+            "delete_cache_key",
             "resume_cache",
             "create_backup",
             "list_backups",
