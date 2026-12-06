@@ -199,7 +199,7 @@ pub struct ObjectQuery {
 #[laravel::query]
 pub struct DeleteObjectQuery {
     #[validate(required, max_length(1024))]
-    key: String,
+    pub key: String,
 }
 
 #[laravel::input]
@@ -357,6 +357,76 @@ pub async fn download_object(bucket: Bucket, Query(query): Query<DeleteObjectQue
     }
 }
 
+/// Best-effort UTF-8 text preview of an object, truncated to 64 KiB.
+pub fn preview_text(bytes: &[u8]) -> Option<String> {
+    if bytes.contains(&0) {
+        return None;
+    }
+    let text = std::str::from_utf8(bytes).ok()?;
+    if text
+        .chars()
+        .any(|character| character.is_control() && !matches!(character, '\n' | '\r' | '\t'))
+    {
+        return None;
+    }
+
+    Some(text.chars().take(65_536).collect())
+}
+
+pub async fn preview_object(bucket: Bucket, Query(query): Query<DeleteObjectQuery>) -> Response {
+    let application = match owner(&bucket).await {
+        Ok(application) => application,
+        Err(response) => return response,
+    };
+    if let Err(response) = access::require_application(&application, Access::View).await {
+        return response;
+    }
+
+    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    match target.get(query.key.trim_start_matches('/')).await {
+        Ok(bytes) => match preview_text(&bytes) {
+            Some(text) => Json(serde_json::json!({
+                "bucket": bucket.name,
+                "key": query.key,
+                "size_bytes": bytes.len(),
+                "truncated": text.len() < bytes.len(),
+                "text": text,
+            }))
+            .into_response(),
+            None => (StatusCode::UNSUPPORTED_MEDIA_TYPE, "object is not UTF-8 text").into_response(),
+        },
+        Err(error) => (StatusCode::BAD_GATEWAY, error).into_response(),
+    }
+}
+
+/// Plain-text preview for the dashboard's "View" link.
+pub async fn preview_object_web(bucket: Bucket, Query(query): Query<DeleteObjectQuery>) -> Response {
+    let application = match owner(&bucket).await {
+        Ok(application) => application,
+        Err(response) => return response,
+    };
+    if let Err(response) = access::require_application(&application, Access::View).await {
+        return response;
+    }
+
+    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    match target.get(query.key.trim_start_matches('/')).await {
+        Ok(bytes) => match preview_text(&bytes) {
+            Some(text) => (StatusCode::OK, [("content-type", "text/plain; charset=utf-8")], text).into_response(),
+            None => (StatusCode::UNSUPPORTED_MEDIA_TYPE, "object is not UTF-8 text").into_response(),
+        },
+        Err(error) => (StatusCode::BAD_GATEWAY, error).into_response(),
+    }
+}
+
 pub async fn put_object_raw(
     bucket: Bucket,
     Query(query): Query<DeleteObjectQuery>,
@@ -397,5 +467,17 @@ pub async fn put_object_raw(
         }))
         .into_response(),
         Err(error) => (StatusCode::BAD_GATEWAY, error).into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn previews_only_utf8_text() {
+        assert_eq!(preview_text(b"hello\nworld").as_deref(), Some("hello\nworld"));
+        assert!(preview_text(&[0, 1, 2]).is_none());
+        assert!(preview_text(&[0xff, 0xfe]).is_none());
     }
 }

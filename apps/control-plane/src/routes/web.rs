@@ -57,6 +57,7 @@ pub fn routes(route: &mut Router) {
         route.get("/buckets/{bucket}/objects/download", buckets::download_object);
         route.put("/buckets/{bucket}/objects/raw", buckets::put_object_raw);
         route.post("/buckets/{bucket}/objects/delete", buckets::delete_object_web);
+        route.get("/buckets/{bucket}/objects/preview", buckets::preview_object_web);
         route.get("/databases/{database}", dashboard::database_detail);
         route.post("/databases/{database}/users", database_users::store_web);
         route.post("/databases/{database}/users/{user}/delete", database_users::destroy_web);

@@ -853,6 +853,12 @@ enum Command {
         #[arg(long)]
         output: Option<String>,
     },
+    /// Preview a text object (truncated to 64 KiB).
+    BucketObjectPreview {
+        bucket: String,
+        #[arg(long)]
+        key: String,
+    },
     /// List managed caches for an application.
     Caches {
         application: String,
@@ -4049,6 +4055,20 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     println!("wrote {} bytes to {path}", bytes.len());
                 }
                 None => print!("{}", String::from_utf8_lossy(&bytes)),
+            }
+        }
+        Command::BucketObjectPreview { bucket, key } => {
+            let result: serde_json::Value = client
+                .get(&format!("/buckets/{bucket}/objects/preview?key={}", url_encode(&key)))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                if result["truncated"].as_bool().unwrap_or(false) {
+                    println!("-- truncated preview of {} --", result["key"].as_str().unwrap_or(&key));
+                }
+                print!("{}", result["text"].as_str().unwrap_or_default());
             }
         }
         Command::Caches {

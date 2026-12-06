@@ -1572,6 +1572,19 @@ afterward.
 ## Deployment-history retention
 ## Database table browser
 ## Notification delivery retry
+## Bucket object preview
+
+`GET /api/buckets/{bucket}/objects/preview?key=...` reads the object and returns
+UTF-8 text truncated to 64 KiB with `truncated`/`size_bytes`; objects with NUL
+bytes, invalid UTF-8, or control characters return 415. The bucket page adds a
+"View" link that opens a plain-text web route; CLI `bucket-object-preview`,
+MCP `preview_bucket_object`.
+
+Verified against a local mock S3 endpoint with a temporary `preview-probe`
+bucket: the API returned `hello from s3\n` (14 bytes), CLI printed the text,
+and MCP returned the same preview. The bucket record and secret were removed
+and the mock stopped.
+
 
 `notification_deliveries.payload` stores the serialized request body on every
 webhook attempt. `POST /api/notification-deliveries/{id}/retry` re-sends that

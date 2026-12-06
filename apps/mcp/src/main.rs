@@ -875,6 +875,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "preview_bucket_object",
+            "description": "Return a UTF-8 text preview of an object (up to 64 KiB).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "bucket": { "type": "string" },
+                    "key": { "type": "string" }
+                },
+                "required": ["bucket", "key"]
+            }
+        },
+        {
             "name": "get_bucket_object",
             "description": "Download an object's text content from an attached bucket.",
             "inputSchema": {
@@ -3201,6 +3213,14 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             api.get_text(&format!("/buckets/{bucket}/objects/download?key={}", url_encode(&key)))
                 .await?
         }
+        "preview_bucket_object" => {
+            let bucket = required_string(&arguments, "bucket")?;
+            let key = required_string(&arguments, "key")?;
+            let result: Value = api
+                .get(&format!("/buckets/{bucket}/objects/preview?key={}", url_encode(&key)))
+                .await?;
+            pretty(result)
+        }
         "list_caches" => {
             let application = required_string(&arguments, "application")?;
             let caches: Value = api
@@ -3432,6 +3452,7 @@ mod tests {
             "put_bucket_object",
             "delete_bucket_object",
             "get_bucket_object",
+            "preview_bucket_object",
             "create_cache",
             "delete_cache",
             "restart_cache",

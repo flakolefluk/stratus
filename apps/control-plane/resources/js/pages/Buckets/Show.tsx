@@ -118,6 +118,14 @@ export default function BucketShow({
                                 <div className="flex items-center justify-end gap-3">
                                 <a
                                     className="text-xs underline"
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    href={`/buckets/${bucket.name}/objects/preview?key=${encodeURIComponent(object.key)}`}
+                                >
+                                    View
+                                </a>
+                                <a
+                                    className="text-xs underline"
                                     href={`/buckets/${bucket.name}/objects/download?key=${encodeURIComponent(object.key)}`}
                                 >
                                     Download
