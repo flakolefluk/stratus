@@ -1781,6 +1781,16 @@ Verified on a throwaway `settings-lab`: saving repository/branch/webhook
 returned **302** and the API showed the new values; saving an empty
 notifications URL cleared it to null; deleting the app removed it.
 
+## MCP resources and prompts for usage/buckets
+
+MCP now exposes `stratus://usage` (7-day report) and
+`stratus://applications/{slug}/buckets`, plus an `inspect_usage` prompt. The
+resources list advertises them and `resources/read` fetches the JSON.
+
+Verified: `resources/list` returned `stratus://usage` and the bucket resource
+(5 resources total), reading `stratus://usage` returned the 7-day report, and
+`prompts/list` included `inspect_usage` alongside the existing prompts.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

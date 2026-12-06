@@ -1339,12 +1339,20 @@ fn tools() -> Value {
 
 async fn list_resources(api: &Api) -> Result<Value, String> {
     let applications: Value = api.get("/applications").await?;
-    let mut resources = vec![json!({
-        "uri": "stratus://applications",
-        "name": "applications",
-        "description": "All Stratus applications",
-        "mimeType": "application/json",
-    })];
+    let mut resources = vec![
+        json!({
+            "uri": "stratus://applications",
+            "name": "applications",
+            "description": "All Stratus applications",
+            "mimeType": "application/json",
+        }),
+        json!({
+            "uri": "stratus://usage",
+            "name": "usage",
+            "description": "Usage totals for the last 7 days",
+            "mimeType": "application/json",
+        }),
+    ];
 
     if let Some(items) = applications.as_array() {
         for application in items {
@@ -1361,6 +1369,12 @@ async fn list_resources(api: &Api) -> Result<Value, String> {
                     "description": format!("Pull-request previews for {slug}"),
                     "mimeType": "application/json",
                 }));
+                resources.push(json!({
+                    "uri": format!("stratus://applications/{slug}/buckets"),
+                    "name": format!("{slug}-buckets"),
+                    "description": format!("Object storage buckets for {slug}"),
+                    "mimeType": "application/json",
+                }));
             }
         }
     }
@@ -1373,6 +1387,10 @@ async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
         let applications: Value = api.get("/applications").await?;
         return Ok(pretty(applications));
     }
+    if uri == "stratus://usage" {
+        let usage: Value = api.get("/usage?days=7").await?;
+        return Ok(pretty(usage));
+    }
 
     let path = uri
         .strip_prefix("stratus://applications/")
@@ -1382,6 +1400,7 @@ async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
     let value: Value = match kind {
         "environments" => api.get(&format!("/applications/{application}/environments")).await?,
         "previews" => api.get(&format!("/applications/{application}/previews")).await?,
+        "buckets" => api.get(&format!("/applications/{application}/buckets")).await?,
         other => return Err(format!("unknown resource kind: {other}")),
     };
 
@@ -1403,6 +1422,11 @@ fn prompts() -> Value {
                 { "name": "pull_request", "required": true },
                 { "name": "branch", "required": true }
             ]
+        },
+        {
+            "name": "inspect_usage",
+            "description": "Summarize usage over the last N days and compare quotas.",
+            "arguments": [{ "name": "days", "required": false }]
         },
         {
             "name": "troubleshoot_environment",
@@ -1427,6 +1451,10 @@ fn prompt(name: &str, arguments: &Value) -> Result<Value, String> {
         ),
         "create_preview" => format!(
             "Call create_preview with application={application}, pull_request={pull_request}, branch={branch}. Then list_previews and report the host and status."
+        ),
+        "inspect_usage" => format!(
+            "Call get_usage with days={} and organization when relevant, then summarize totals and any limits above 80%.",
+            arguments.get("days").and_then(Value::as_i64).unwrap_or(7)
         ),
         "troubleshoot_environment" => format!(
             "For environment={environment}: call list_deployments, get_deployment for the latest, then logs with tail=200. Summarize the failure and the most relevant log lines."
