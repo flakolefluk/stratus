@@ -10,9 +10,19 @@ export default function CacheShow({
     resource,
     grants,
     can_manage_grants,
+    stats,
     csrf_token,
 }: {
     resource: Resource;
+    stats: {
+        memory_human: string | null;
+        keys: number;
+        connected_clients: number;
+        commands_processed: number;
+        keyspace_hits: number;
+        keyspace_misses: number;
+        uptime_seconds: number;
+    } | null;
     grants: {
         id: number;
         user_id: number;
@@ -118,6 +128,47 @@ export default function CacheShow({
                     </button>
                 </form>
             </section>
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Live stats</h2>
+                {stats ? (
+                    <dl className="mt-3 grid grid-cols-3 gap-4 text-sm">
+                        <dt className="text-neutral-500">Memory</dt>
+                        <dd>{stats.memory_human ?? '-'}</dd>
+                        <dt className="text-neutral-500">Keys</dt>
+                        <dd>{stats.keys}</dd>
+                        <dt className="text-neutral-500">Clients</dt>
+                        <dd>{stats.connected_clients}</dd>
+                        <dt className="text-neutral-500">Commands</dt>
+                        <dd>{stats.commands_processed}</dd>
+                        <dt className="text-neutral-500">Hits / misses</dt>
+                        <dd>
+                            {stats.keyspace_hits} / {stats.keyspace_misses}
+                        </dd>
+                        <dt className="text-neutral-500">Uptime</dt>
+                        <dd>{stats.uptime_seconds}s</dd>
+                    </dl>
+                ) : (
+                    <p className="mt-2 text-sm text-neutral-500">
+                        Unavailable (the cache may be asleep).
+                    </p>
+                )}
+                <form
+                    method="post"
+                    action={`/caches/${resource.name}/flush`}
+                    className="mt-4"
+                    onSubmit={(event) => {
+                        if (!window.confirm(`Flush all keys in ${resource.name}?`)) {
+                            event.preventDefault();
+                        }
+                    }}
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium text-red-700">
+                        Flush cache
+                    </button>
+                </form>
+            </section>
+
             <ResourceGrants
                 kind="cache"
                 name={resource.name}

@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 
 use crate::http::handlers::pagination::PageQuery;
 use crate::models::Application;
+use crate::services::access::{self, Access};
 use crate::services::quotas;
 use crate::services::resources::ResourceTarget;
 
@@ -276,4 +277,46 @@ async fn create(application: &Application, form: CreateCache) -> Result<Value, S
         "spec": spec,
         "status": Value::Null,
     }))
+}
+
+pub async fn stats(Params(cache): Params<String>) -> Response {
+    if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::View).await {
+        return response;
+    }
+
+    let target = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.stats(&cache).await {
+        Ok(stats) => Json(stats).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn flush(Params(cache): Params<String>) -> Response {
+    if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::Write).await {
+        return response;
+    }
+
+    let target = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.flush(&cache).await {
+        Ok(()) => Json(json!({ "cache": cache, "flushed": true })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn flush_web(Params(cache): Params<String>) -> Response {
+    let response = flush(Params(cache.clone())).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/caches/{cache}")).into_response()
+    } else {
+        response
+    }
 }

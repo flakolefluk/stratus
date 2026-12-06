@@ -72,6 +72,8 @@ stratus invite <org> --email carol@example.test --role member
 stratus env-clone staging --name StagingCopy --slug staging-copy --copy-secrets
 stratus env-lock production
 stratus env-unlock production
+stratus cache-stats siren-cache
+stratus cache-flush siren-cache
 stratus database-user-create siren-db --name reader --privileges read-only
 stratus database-users siren-db
 stratus env-pause staging

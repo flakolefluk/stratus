@@ -675,6 +675,10 @@ enum Command {
         #[arg(long)]
         user: String,
     },
+    /// Show a cache's live memory, key, and hit statistics.
+    CacheStats { cache: String },
+    /// Delete all keys in a cache.
+    CacheFlush { cache: String },
     /// Apply the database's backup retention now.
     DatabaseBackupCleanup { database: String },
     /// Show the database's automatic backup schedule.
@@ -3298,6 +3302,33 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     text(&updated.spec, "storageGb"),
                     text(&updated.spec, "retention"),
                 );
+            }
+        }
+        Command::CacheStats { cache } => {
+            let stats: serde_json::Value = client.get(&format!("/caches/{cache}/stats")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&stats)?);
+            } else {
+                println!(
+                    "cache {cache}: memory={} keys={} clients={} hits={} misses={}",
+                    stats["memory_human"].as_str().unwrap_or("-"),
+                    stats["keys"],
+                    stats["connected_clients"],
+                    stats["keyspace_hits"],
+                    stats["keyspace_misses"]
+                );
+            }
+        }
+        Command::CacheFlush { cache } => {
+            let result: serde_json::Value = client
+                .post(&format!("/caches/{cache}/flush"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("flushed {cache}");
             }
         }
         Command::DatabaseUsers { database } => {

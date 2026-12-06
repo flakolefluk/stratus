@@ -373,9 +373,13 @@ pub async fn cache_detail(Params(cache): Params<String>) -> Response {
     match resource {
         Ok(Some(resource)) => {
             let (grants, can_manage_grants) = resource_grants("Cache", "caches", &cache).await;
+            let stats = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
+                Ok(target) => target.stats(&cache).await.ok(),
+                Err(_) => None,
+            };
             inertia::render(
                 "Caches/Show",
-                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants },
+                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants, stats => stats },
             )
             .into_response()
         }

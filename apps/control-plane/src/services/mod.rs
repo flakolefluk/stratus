@@ -22,3 +22,4 @@ pub mod s3;
 pub mod secrets;
 pub mod tokens;
 pub mod usage;
+pub mod valkey;

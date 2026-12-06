@@ -171,6 +171,8 @@ pub fn routes(route: &mut Router) {
     route.get("/applications/{application}/caches", caches::index_json);
     route.post("/applications/{application}/caches", caches::store);
     route.get("/caches/{cache}", caches::show);
+    route.get("/caches/{cache}/stats", caches::stats);
+    route.post("/caches/{cache}/flush", caches::flush);
     route.patch("/caches/{cache}", caches::update);
     route.delete("/caches/{cache}", caches::destroy);
     route.post("/caches/{cache}/pause", caches::pause);

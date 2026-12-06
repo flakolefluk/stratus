@@ -904,6 +904,24 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "get_cache_stats",
+            "description": "Show a cache's memory, keys, clients, and hit statistics.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "cache": { "type": "string" } },
+                "required": ["cache"]
+            }
+        },
+        {
+            "name": "flush_cache",
+            "description": "Delete all keys in a cache.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "cache": { "type": "string" } },
+                "required": ["cache"]
+            }
+        },
+        {
             "name": "update_cache",
             "description": "Update a cache's size, eviction policy, or idle sleep.",
             "inputSchema": {
@@ -2874,6 +2892,16 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result: Value = api.post(&format!("/caches/{cache}/resume"), &json!({})).await?;
             pretty(result)
         }
+        "get_cache_stats" => {
+            let cache = required_string(&arguments, "cache")?;
+            let stats: Value = api.get(&format!("/caches/{cache}/stats")).await?;
+            pretty(stats)
+        }
+        "flush_cache" => {
+            let cache = required_string(&arguments, "cache")?;
+            let result: Value = api.post(&format!("/caches/{cache}/flush"), &json!({})).await?;
+            pretty(result)
+        }
         "update_cache" => {
             let cache = required_string(&arguments, "cache")?;
             let mut body = json!({});
@@ -3058,6 +3086,8 @@ mod tests {
             "update_preview",
             "update_database",
             "cleanup_backups",
+            "get_cache_stats",
+            "flush_cache",
             "update_cache",
             "prune_audit_logs",
             "list_users",

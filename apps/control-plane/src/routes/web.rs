@@ -65,6 +65,7 @@ pub fn routes(route: &mut Router) {
         route.get("/caches/{cache}", dashboard::cache_detail);
         route.post("/caches/{cache}/update", caches::update_web);
         route.post("/caches/{cache}/delete", caches::destroy_web);
+        route.post("/caches/{cache}/flush", caches::flush_web);
         route.post("/caches/{cache}/pause", dashboard::pause_cache);
         route.post("/caches/{cache}/resume", dashboard::resume_cache);
         route.get("/queues/{queue}", dashboard::queue_detail);

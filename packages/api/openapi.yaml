@@ -1528,6 +1528,36 @@ paths:
           description: Verification result with a table count
         "503":
           description: Verification failed
+  /caches/{cache}/stats:
+    parameters:
+      - name: cache
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getCacheStats
+      summary: Live memory, key, client, and hit statistics
+      responses:
+        "200":
+          description: Stats
+        "503":
+          description: The cache is asleep or unreachable
+  /caches/{cache}/flush:
+    parameters:
+      - name: cache
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: flushCache
+      summary: Delete all keys in a cache
+      responses:
+        "200":
+          description: Flushed
+        "503":
+          description: The cache is asleep or unreachable
   /applications/{application}/caches:
     parameters:
       - $ref: "#/components/parameters/ApplicationSlug"

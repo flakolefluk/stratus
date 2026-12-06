@@ -2050,6 +2050,17 @@ Verified on the deployed gateway: `/metrics` exposed the counters and route
 gauge; normal requests increased `requests_total`/`responses_2xx_total`, and a
 maintenance request incremented `maintenance_responses_total`.
 
+## Cache statistics and flush
+
+`GET /caches/{name}/stats` runs `valkey-cli INFO` in the cache pod and returns
+memory, keys, connected clients, commands, hits/misses, and uptime.
+`POST /caches/{name}/flush` runs `FLUSHDB` and audits the action. The cache page
+shows the stats with a flush button; CLI and MCP mirror both.
+
+Verified on a throwaway `cache-lab`: seeded a key, stats reported `keys=1` and
+memory, flush removed the key (`keys=0`), and the dashboard/CLI/MCP matched.
+The cache and its volume were deleted.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`
