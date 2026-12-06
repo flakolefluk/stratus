@@ -2145,6 +2145,15 @@ with the 30-day used/limit/percent table to every organization that sets
 Verified: the log mailer recorded `Local: usage digest` with compute,
 database, cache, and queue rows to the configured address.
 
+## Audit subject filters
+
+The audit API already accepted `subject_type`/`subject_id`; the dashboard now
+exposes them alongside action, actor, and days, and the CSV link carries all
+filters.
+
+Verified: `environment`/`staging` returned only matching events in the API,
+the dashboard page, and the CSV export.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

@@ -11,11 +11,15 @@ export default function AuditIndex({
     events,
     action,
     actor,
+    subject_type,
+    subject_id,
     days,
 }: {
     events: Event[];
     action: string;
     actor: string;
+    subject_type: string;
+    subject_id: string;
     days: number;
 }) {
     return (
@@ -50,6 +54,26 @@ export default function AuditIndex({
                     />
                 </label>
                 <label className="text-sm">
+                    <span className="block text-neutral-500">Subject type</span>
+                    <input
+                        type="text"
+                        name="subject_type"
+                        defaultValue={subject_type}
+                        placeholder="environment"
+                        className="mt-1 rounded border px-3 py-2"
+                    />
+                </label>
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Subject id</span>
+                    <input
+                        type="text"
+                        name="subject_id"
+                        defaultValue={subject_id}
+                        placeholder="staging"
+                        className="mt-1 rounded border px-3 py-2"
+                    />
+                </label>
+                <label className="text-sm">
                     <span className="block text-neutral-500">Days</span>
                     <input
                         type="number"
@@ -65,7 +89,7 @@ export default function AuditIndex({
                 </button>
                 <a
                     className="rounded-lg border px-3 py-2 text-sm font-medium"
-                    href={`/api/audit-logs/export?limit=5000${action ? `&action=${encodeURIComponent(action)}` : ''}${actor ? `&actor=${encodeURIComponent(actor)}` : ''}${days ? `&days=${days}` : ''}`}
+                    href={`/api/audit-logs/export?limit=5000${action ? `&action=${encodeURIComponent(action)}` : ''}${actor ? `&actor=${encodeURIComponent(actor)}` : ''}${subject_type ? `&subject_type=${encodeURIComponent(subject_type)}` : ''}${subject_id ? `&subject_id=${encodeURIComponent(subject_id)}` : ''}${days ? `&days=${days}` : ''}`}
                 >
                     Download CSV
                 </a>

@@ -315,6 +315,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   over-80% rows, alongside the webhook
 - Usage digest: `usage:digest` (daily at 09:00) emails a 30-day usage table to
   organizations with `notification_email`
+- Audit filters: the dashboard now exposes `subject_type`/`subject_id` (the API
+  already did), and the CSV link carries them
 - Safe environment clone: resets `paused`, `deployLocked`, `maintenance`
   (+message), and canary fields instead of inheriting them; optional
   `copy_secrets` copies `<source>-secrets` to the clone (dashboard/API/CLI/MCP)
@@ -535,6 +537,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   deployment id); approving it ran to `succeeded`
 - `usage:digest` logged the digest email with the 30-day compute/database/cache/
   queue table to the organization address
+- Filtering audit by `environment/staging` returned only those events in the
+  API, dashboard, and CSV
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email

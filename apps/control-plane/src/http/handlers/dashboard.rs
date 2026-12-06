@@ -231,6 +231,8 @@ pub async fn autoscale_queues_page() -> Response {
 pub struct AuditPageQuery {
     action: Option<String>,
     actor: Option<String>,
+    subject_type: Option<String>,
+    subject_id: Option<String>,
     days: Option<u32>,
 }
 
@@ -243,6 +245,12 @@ pub async fn audit(Query(query): Query<AuditPageQuery>) -> laravel::Result<Page>
     }
     if let Some(actor) = query.actor.clone().filter(|actor| !actor.is_empty()) {
         events = events.filter(AuditLog::actor.eq(actor));
+    }
+    if let Some(subject_type) = query.subject_type.clone().filter(|value| !value.is_empty()) {
+        events = events.filter(AuditLog::subject_type.eq(subject_type));
+    }
+    if let Some(subject_id) = query.subject_id.clone().filter(|value| !value.is_empty()) {
+        events = events.filter(AuditLog::subject_id.eq(subject_id));
     }
     if let Some(days) = query.days.filter(|days| *days > 0) {
         let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days).days()).into();
@@ -257,6 +265,8 @@ pub async fn audit(Query(query): Query<AuditPageQuery>) -> laravel::Result<Page>
             events => events,
             action => query.action.unwrap_or_default(),
             actor => query.actor.unwrap_or_default(),
+            subject_type => query.subject_type.unwrap_or_default(),
+            subject_id => query.subject_id.unwrap_or_default(),
             days => query.days.unwrap_or_default(),
         },
     ))
