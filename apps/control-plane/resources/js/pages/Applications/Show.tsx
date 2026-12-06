@@ -6,6 +6,7 @@ type Application = {
     runtime: string;
     branch: string;
     repository?: string | null;
+    notifications_url?: string | null;
 };
 
 type Environment = {
@@ -137,6 +138,43 @@ export default function ApplicationShow({
                     </button>
                 </form>
             </section>
+
+            <form
+                method="post"
+                action={`/applications/${application.slug}/settings`}
+                className="mt-6 grid grid-cols-2 items-end gap-3"
+            >
+                <input type="hidden" name="_token" value={csrf_token} />
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Repository</span>
+                    <input
+                        name="repository"
+                        defaultValue={application.repository ?? ''}
+                        placeholder="github.com/acme/app"
+                        className="mt-1 w-full rounded border px-3 py-2"
+                    />
+                </label>
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Branch</span>
+                    <input
+                        name="branch"
+                        defaultValue={application.branch}
+                        className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                    />
+                </label>
+                <label className="col-span-2 text-sm">
+                    <span className="block text-neutral-500">Deployment notifications URL</span>
+                    <input
+                        name="notifications_url"
+                        defaultValue={application.notifications_url ?? ''}
+                        placeholder="https://hooks.example.com/deployments"
+                        className="mt-1 w-full rounded border px-3 py-2"
+                    />
+                </label>
+                <button type="submit" className="col-span-2 w-fit rounded-lg border px-3 py-2 text-sm font-medium">
+                    Save settings
+                </button>
+            </form>
 
             <form
                 method="post"

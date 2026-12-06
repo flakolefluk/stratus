@@ -431,6 +431,38 @@ pub async fn destroy_member_web(application: Application, Params((_, member)): P
     }
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct ApplicationSettings {
+    #[validate(max_length(255))]
+    repository: Option<String>,
+    #[validate(max_length(255))]
+    branch: Option<String>,
+    #[validate(max_length(2048))]
+    notifications_url: Option<String>,
+}
+
+/// Save repository, branch, and notification URL from the dashboard.
+pub async fn settings_web(application: Application, Valid(form): Valid<ApplicationSettings>) -> Response {
+    let slug = application.slug.clone();
+    let response = update(
+        application,
+        Valid(UpdateApplication {
+            repository: form.repository,
+            branch: form.branch,
+            notifications_url: Sometimes::Present(form.notifications_url.filter(|url| !url.trim().is_empty())),
+            organization: Sometimes::Missing,
+        }),
+    )
+    .await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/applications/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
 fn namespace() -> String {
     std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
 }

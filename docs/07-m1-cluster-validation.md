@@ -1771,6 +1771,16 @@ Verified on a throwaway `link-env`: saving `fake-a, fake-b` returned **302**, th
 CR held `["fake-a","fake-b"]`, and the Deployment `envFrom` listed
 `fake-a-env`/`fake-b-env`; deleting the environment removed it.
 
+## Application settings editor
+
+The application page has a settings form for repository, branch, and the
+deployment notifications URL. Saving PATCHes the application (empty
+notifications clears it) and redirects back to the app page.
+
+Verified on a throwaway `settings-lab`: saving repository/branch/webhook
+returned **302** and the API showed the new values; saving an empty
+notifications URL cleared it to null; deleting the app removed it.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`
