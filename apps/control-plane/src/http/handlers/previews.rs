@@ -377,6 +377,18 @@ pub async fn update(preview: Preview, Valid(form): Valid<UpdatePreview>) -> Resp
     Json(preview).into_response()
 }
 
+/// Refresh the preview database from the dashboard.
+pub async fn refresh_database_web(preview: Preview) -> Response {
+    let id = preview.id;
+    let response = refresh_database(preview).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/previews/{id}")).into_response()
+    } else {
+        response
+    }
+}
+
 pub async fn refresh_database(preview: Preview) -> Response {
     let application = match Application::find_or_fail(preview.application_id).await {
         Ok(application) => application,

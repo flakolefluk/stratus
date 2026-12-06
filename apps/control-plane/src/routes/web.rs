@@ -56,7 +56,9 @@ pub fn routes(route: &mut Router) {
         route.post("/applications/{application}/databases", databases::store_web);
         route.post("/applications/{application}/caches", caches::store_web);
         route.post("/applications/{application}/queues", queues::store_web);
+        route.get("/previews/{preview}", dashboard::preview_detail);
         route.post("/previews/{preview}/delete", previews::destroy_web);
+        route.post("/previews/{preview}/database/refresh", previews::refresh_database_web);
 
         route.get("/environments/{environment}", environments::show);
         route.post("/environments/{environment}/delete", environments::destroy_web);

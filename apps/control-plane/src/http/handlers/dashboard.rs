@@ -1,7 +1,7 @@
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::models::{Application, AuditLog, Deployment, Membership, Organization, User};
+use crate::models::{Application, AuditLog, Deployment, Membership, Organization, Preview, User};
 use crate::services::backups::BackupTarget;
 use crate::services::environments::EnvironmentTarget;
 use crate::services::logs::PodLogs;
@@ -329,4 +329,9 @@ pub async fn organization_detail(organization: Organization) -> laravel::Result<
         "Organizations/Show",
         props! { organization => organization, applications => applications, members => members },
     ))
+}
+
+/// One preview environment.
+pub async fn preview_detail(preview: Preview) -> Page {
+    inertia::render("Previews/Show", props! { preview => preview })
 }

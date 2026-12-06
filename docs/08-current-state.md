@@ -6,8 +6,8 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **76 loops** (46-76 in the third run). Stopped with the
-> backlog exhausted for safe, single-loop slices; everything is green.
+> Snapshot after **81 loops** (46-81 in the third run). Stopped with the
+> safe backlog exhausted; everything is green.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -159,7 +159,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Env secrets (write-only K8s Secret), secret key list/merge/remove, linked
   resource secrets, and non-secret environment variables (list/merge/remove API, CLI, MCP)
 - Queue autoscaling from backlog depth (min/max workers, every minute)
-- Dashboard application/environment pages (create/delete/clone, deployments list, metrics, protection, `.env` import/export, deploy/restart/rollback), resource detail/edit pages (database, cache, queue), organizations with member management, audit log (filters), backups (download + restore), deployment logs, deploy-prebuilt, restart, and retry
+- Dashboard application/environment/preview pages, resource detail/edit pages (database, cache, queue), organizations with member management and dashboard login, audit log (filters), backups (download + restore), deployment logs, deploy/restart/rollback/clone/delete/protection, and retry
 - Audit log CSV export with the same filters as the JSON list
 - HTTP Basic auth protection per environment, enforced by the gateway
 - Environment variable `.env` import/export
@@ -271,6 +271,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Dashboard deployments list showed five releases; dashboard deletes removed a temp environment and application
 - Dashboard clone created `staging-copy`; the `.env` UI exported 20 variables and imported `UI_VAR`
 - A user logged into the dashboard with email/password; a member got 403 deleting an app while an admin got 302
+- Preview page, resource pages, and org member management all verified through the dashboard
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
 - Autoscaling created `staging-hpa` (1–3 replicas, 65% CPU), then deleted it and restored 1 replica
@@ -353,10 +354,10 @@ pod listings, and resource detail endpoints.
 
 Gateway response caching, TLS termination, environment Basic-auth protection,
 database/cache pause/resume, queue autoscaling, audit CSV export, `.env`
-import/export, HPA autoscaling, users + organization roles + user-bound tokens
-with enforcement, and a full dashboard: application overview, resources with
-create/pause/resume/autoscale, organizations/quotas, audit log, deployment logs
-and lists, backups with download + restore, preview create/delete, environment
+import/export, HPA autoscaling, users with dashboard login + organization roles,
+and a full dashboard: application/environment/preview pages, resource detail
+and edit pages, organizations with members, audit log, deployment logs and
+lists, backups with download + restore, preview create/delete, environment
 clone, `.env` UI, metrics, protection, deploy, restart, rollback, retry, and
 deletes.
 

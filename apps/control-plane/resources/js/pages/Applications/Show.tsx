@@ -203,7 +203,9 @@ export default function ApplicationShow({
                             >
                                 <div>
                                     <p className="font-medium">
-                                        PR #{preview.pull_request}
+                                        <a className="underline" href={`/previews/${preview.id}`}>
+                                            PR #{preview.pull_request}
+                                        </a>
                                     </p>
                                     <p className="text-neutral-500">
                                         {preview.branch} · {preview.host} · {preview.status}

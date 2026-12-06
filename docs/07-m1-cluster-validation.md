@@ -1100,6 +1100,14 @@ metadata. Verified: the page rendered `Applications/Show` with production,
 staging, and PR 7, plus five environment rows including two orphaned test rows,
 which were removed through the API (`siren-pr-960`, `siren-pr-961`).
 
+## Preview detail page
+
+`/previews/{id}` shows the PR, branch, host, and status with links to open the
+preview and to refresh its database branch or delete it.
+
+Verified: `/previews/2` (PR 7) returned **200** with host `pr-7.siren.local` and
+status `ready`.
+
 ## Resource and organization pages
 
 `/databases/{name}`, `/caches/{name}`, and `/queues/{name}` show the spec/status
