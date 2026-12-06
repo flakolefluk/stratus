@@ -33,6 +33,7 @@ export default function EnvironmentShow({
     domains,
     members,
     can_manage_members,
+    deployment,
     csrf_token,
 }: {
     environment: Environment;
@@ -41,6 +42,13 @@ export default function EnvironmentShow({
     domains: Domain[];
     members: EnvironmentMember[];
     can_manage_members: boolean;
+    deployment: {
+        rollout?: string;
+        desired?: number;
+        ready_replicas?: number;
+        updated_replicas?: number;
+        unavailable_replicas?: number;
+    };
     csrf_token: string;
 }) {
     return (
@@ -51,6 +59,11 @@ export default function EnvironmentShow({
             <h1 className="mt-4 text-3xl font-semibold">{environment.name}</h1>
             <p className="mt-1 text-neutral-500">
                 {environment.slug} · {environment.branch} · {environment.status}
+            </p>
+            <p className="mt-1 text-sm text-neutral-500">
+                Rollout {deployment.rollout ?? 'unknown'} · ready {deployment.ready_replicas ?? 0}/
+                {deployment.desired ?? 0} · updated {deployment.updated_replicas ?? 0}
+                {deployment.unavailable_replicas ? ` · unavailable ${deployment.unavailable_replicas}` : ''}
             </p>
             <a
                 className="mt-2 inline-block text-sm underline"

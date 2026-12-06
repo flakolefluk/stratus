@@ -135,8 +135,54 @@ pub async fn reconcile_environment(environment: Arc<Environment>, ctx: Arc<Conte
         autoscalers.delete(&autoscaler_name, &Default::default()).await?;
     }
 
+    let current = deployments.get_opt(&name).await?;
+    let (ready_replicas, updated_replicas, available_replicas, unavailable_replicas, observed_generation, rollout) =
+        if let Some(deployment) = current {
+            let generation = deployment.metadata.generation.unwrap_or(0);
+            let spec = deployment.spec.as_ref();
+            let desired = spec
+                .and_then(|spec| spec.replicas)
+                .unwrap_or(environment.spec.replicas as i32);
+            let status = deployment.status.unwrap_or_default();
+            let ready = status.ready_replicas.unwrap_or(0);
+            let updated = status.updated_replicas.unwrap_or(0);
+            let available = status.available_replicas.unwrap_or(0);
+            let unavailable = status.unavailable_replicas.unwrap_or(0);
+            let observed = status.observed_generation.unwrap_or(0);
+            let failed = status.conditions.unwrap_or_default().iter().any(|condition| {
+                condition.type_ == "Progressing"
+                    && (condition.status == "False" || condition.reason.as_deref() == Some("ProgressDeadlineExceeded"))
+            });
+            let rollout = if observed < generation {
+                "progressing"
+            } else if failed {
+                "failed"
+            } else if updated >= desired as i32 && available >= desired as i32 && unavailable == 0 {
+                "complete"
+            } else {
+                "progressing"
+            };
+
+            (
+                ready,
+                updated,
+                available,
+                unavailable,
+                Some(observed),
+                rollout.to_string(),
+            )
+        } else {
+            (0, 0, 0, 0, None, "pending".to_string())
+        };
+
+    let rollout_state = rollout.clone();
     let status = EnvironmentStatus {
-        ready_replicas: environment.spec.replicas,
+        ready_replicas: ready_replicas.max(0) as u32,
+        updated_replicas: updated_replicas.max(0) as u32,
+        available_replicas: available_replicas.max(0) as u32,
+        unavailable_replicas: unavailable_replicas.max(0) as u32,
+        observed_generation,
+        rollout: Some(rollout),
         url: Some(format!("https://{name}")),
     };
     let environments: Api<Environment> = Api::namespaced(ctx.client.clone(), &namespace);
@@ -148,8 +194,14 @@ pub async fn reconcile_environment(environment: Arc<Environment>, ctx: Arc<Conte
         )
         .await?;
 
-    info!(environment = %name, replicas = environment.spec.replicas, "environment reconciled");
-    Ok(Action::requeue(Duration::from_secs(300)))
+    info!(environment = %name, replicas = environment.spec.replicas, %rollout_state, "environment reconciled");
+    let requeue = match rollout_state.as_str() {
+        "complete" => 300,
+        "failed" => 60,
+        "pending" => 15,
+        _ => 5,
+    };
+    Ok(Action::requeue(Duration::from_secs(requeue)))
 }
 
 pub fn error_policy_environment(environment: Arc<Environment>, error: &kube::Error, _ctx: Arc<Context>) -> Action {

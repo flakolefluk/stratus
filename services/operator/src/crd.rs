@@ -91,6 +91,15 @@ pub struct EnvironmentSpec {
 pub struct EnvironmentStatus {
     #[serde(default)]
     pub ready_replicas: u32,
+    #[serde(default)]
+    pub updated_replicas: u32,
+    #[serde(default)]
+    pub available_replicas: u32,
+    #[serde(default)]
+    pub unavailable_replicas: u32,
+    pub observed_generation: Option<i64>,
+    /// `pending`, `progressing`, `complete`, or `failed`.
+    pub rollout: Option<String>,
     pub url: Option<String>,
 }
 

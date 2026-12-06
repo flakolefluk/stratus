@@ -119,11 +119,29 @@ impl DeployTarget for OperatorDeployTarget {
     async fn wait_ready(&self) -> Result<(), String> {
         let deployments: Api<K8sDeployment> = Api::namespaced(self.client.clone(), &self.namespace);
 
-        for _ in 0..60 {
+        for _ in 0..90 {
             if let Ok(Some(deployment)) = deployments.get_opt(&self.environment).await {
-                let ready = deployment.status.and_then(|status| status.ready_replicas).unwrap_or(0);
+                let generation = deployment.metadata.generation.unwrap_or(0);
+                let desired = deployment.spec.as_ref().and_then(|spec| spec.replicas).unwrap_or(1);
+                let status = deployment.status.unwrap_or_default();
+                let observed = status.observed_generation.unwrap_or(0);
+                let updated = status.updated_replicas.unwrap_or(0);
+                let available = status.available_replicas.unwrap_or(0);
+                let unavailable = status.unavailable_replicas.unwrap_or(0);
+                let failed = status.conditions.unwrap_or_default().iter().any(|condition| {
+                    condition.type_ == "Progressing"
+                        && (condition.status == "False"
+                            || condition.reason.as_deref() == Some("ProgressDeadlineExceeded"))
+                });
 
-                if ready > 0 {
+                if failed {
+                    return Err("rollout deadline exceeded".to_string());
+                }
+
+                // The old ReplicaSet can still be ready while the new one is
+                // rolling out, so require the observed generation and updated
+                // replicas to catch up instead of accepting any ready pod.
+                if observed >= generation && updated >= desired && available >= desired && unavailable == 0 {
                     return Ok(());
                 }
             }
@@ -131,7 +149,7 @@ impl DeployTarget for OperatorDeployTarget {
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
 
-        Err("deployment did not become ready within 120 seconds".to_string())
+        Err("deployment did not finish rolling out within 180 seconds".to_string())
     }
 
     async fn post_deploy(&self) -> Result<(), String> {

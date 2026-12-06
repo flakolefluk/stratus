@@ -6,16 +6,16 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **99 loops** (46-99 in the third run). PITR, per-domain TLS,
+> Snapshot after **100 loops** (46-100 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, automated
-> certificates, application access lists, environment grants, and usage metering
-> landed. Git history is in place.
+> certificates, application/environment access, usage metering, and
+> zero-downtime rollouts landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
-- Tests: **123** total (domain 37, control plane 30, operator 16, gateway 30,
+- Tests: **124** total (domain 37, control plane 30, operator 17, gateway 30,
   CLI 2, MCP 4, wake proxy 4). MCP exposes **86 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
@@ -160,12 +160,12 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 
 - Domain **37**
 - Control plane **30**
-- Operator **16**
+- Operator **17**
 - Gateway **30**
 - CLI **2**
 - MCP **4**
 - Wake proxy **4**
-- **Total 123**
+- **Total 124**
 
 ## Implemented
 
@@ -191,6 +191,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Application access lists (`application_members`, viewer/developer/admin) enforced across apps, environments, deploy/rollback/retry, domains, previews, and managed resources; dashboard hides inaccessible apps
 - Hourly usage metering (`usage_records`) for compute, scheduler, database storage, cache memory, and queue workers; API/dashboard/CLI/MCP reports and live usage
 - Environment access grants (`environment_members`) that elevate over application roles, with dashboard/API/CLI/MCP management
+- Zero-downtime environment rollouts: `RollingUpdate` (maxUnavailable 0, maxSurge 1, minReady 5s, 300s deadline), rollout status in the CR, deploy waits for the new ReplicaSet, and a dashboard rollout line
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -313,6 +314,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - bob (member) saw `policy-lab` until it had an access list; viewer got 200/403 splits, developer could edit the environment, and removing bob hid the app from the API and dashboard
 - Two `usage:collect` runs stayed at 3 buckets; totals were `compute 3600 replica_seconds`; org filtering, unknown-org 404, CLI, MCP, and the dashboard page all matched
 - A developer environment grant let bob PATCH an environment while the application overview stayed 403; admin let him manage grants; removing it returned 403
+- A staging image rollout served 220/220 **200** responses; rollback served 160/160; the CR and dashboard reported `complete` with one updated/available replica
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
 - Autoscaling created `staging-hpa` (1–3 replicas, 65% CPU), then deleted it and restored 1 replica
@@ -389,6 +391,10 @@ user-visible slice, verifies it live on kind, updates docs, and cleans up.
 - Wake proxy RBAC is shared per namespace (`stratus-wake-proxy`
   ServiceAccount/Role/RoleBinding); the operator leaves it in place after the
   last auto-sleep resource is removed.
+- Rollouts: the operator requeues every 5 seconds while `status.rollout` is
+  `progressing`, so status settles quickly; a ready old pod is not enough for
+  the deploy job, which requires `observedGeneration`, updated, and available
+  replicas to catch up.
 - Certificates: the control plane signs with `stratus-ca` and writes
   `stratus-gateway-certificates`, then patches the gateway pod template with a
   `stratus.dev/certificates` nanosecond timestamp. The gateway only reloads
@@ -406,13 +412,13 @@ queue updates, health checks, audit filtering/retention/actors, list pagination,
 organizations/overview/app moves, deployment logs/retry, environment status and
 pod listings, and resource detail endpoints.
 
-## Third run (loops 46-99)
+## Third run (loops 46-100)
 
 Point-in-time recovery (per-database WAL PVC, nightly base backups,
 restore-to-time with a 60s guard), idle database/cache sleep with
 wake-on-connect, automated per-domain certificates from a local CA, application
 access lists with viewer/developer/admin roles, environment grants, hourly usage
-metering, gateway response caching, TLS termination,
+metering, zero-downtime rollouts, gateway response caching, TLS termination,
 per-domain SNI certificates, environment Basic-auth protection, database/cache
 pause/resume, queue autoscaling, audit CSV export, `.env` import/export, HPA
 autoscaling, users with dashboard login + organization roles plus

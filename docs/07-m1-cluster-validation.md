@@ -658,6 +658,29 @@ the Deployment rollout (`desired`, `ready_replicas`, `available_replicas`,
 Verified: staging reported `ready=true`, `1/1`, `scale_to_zero=false`, no linked
 resources. CLI `env-status`, MCP `get_environment_status`.
 
+## Zero-downtime rollouts
+
+Environment Deployments now use `RollingUpdate` with `maxUnavailable: 0`,
+`maxSurge: 1`, `minReadySeconds: 5`, `progressDeadlineSeconds: 300`, a
+30-second termination grace period, and a 5-revision history. The operator
+reports `status.rollout` (`pending|progressing|complete|failed`),
+`updatedReplicas`, `availableReplicas`, `unavailableReplicas`, and
+`observedGeneration`, and requeues every 5 seconds while a rollout is in
+progress. The deploy job waits for the observed generation, updated, and
+available replicas instead of accepting any ready pod, so it cannot mark a
+release successful while the old ReplicaSet still serves.
+
+Verified by deploying `siren:rollout` (same Siren build, different tag) to
+staging while a 10-requests-per-second loop hit `/up` through the gateway:
+
+- 220/220 requests returned **200** during the rollout
+- both old and new pods were briefly Running (surge), then the old pod drained
+- the deployment reported `succeeded`, the CR reported `rollout=complete`
+  (`updated=1`, `available=1`, `unavailable=0`), and the dashboard environment
+  page showed `Rollout complete · ready 1/1`
+- rolling back to `siren:linux` produced another 160/160 **200** responses and a
+  single running pod
+
 ## Queue updates
 
 `PATCH /api/queues/{queue}` merges `queue_name`, `max_workers`, `fifo`,

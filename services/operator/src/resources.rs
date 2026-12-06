@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use k8s_openapi::api::apps::v1::{Deployment, DeploymentSpec, DeploymentStrategy};
+use k8s_openapi::api::apps::v1::{Deployment, DeploymentSpec, DeploymentStrategy, RollingUpdateDeployment};
 use k8s_openapi::api::batch::v1::{CronJob, CronJobSpec, Job, JobSpec, JobTemplateSpec};
 use k8s_openapi::api::core::v1::{
     Capabilities, Container, ContainerPort, EnvFromSource, EnvVar, EnvVarSource, ExecAction, HTTPGetAction,
@@ -192,6 +192,18 @@ pub fn deployment_for(environment: &Environment) -> Deployment {
                 .max_replicas
                 .is_none()
                 .then_some(environment.spec.replicas as i32),
+            strategy: Some(DeploymentStrategy {
+                type_: Some("RollingUpdate".to_string()),
+                rolling_update: Some(RollingUpdateDeployment {
+                    max_unavailable: Some(IntOrString::Int(0)),
+                    max_surge: Some(IntOrString::Int(1)),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            min_ready_seconds: Some(5),
+            progress_deadline_seconds: Some(300),
+            revision_history_limit: Some(5),
             selector: LabelSelector {
                 match_labels: Some(labels.clone()),
                 ..Default::default()
@@ -207,6 +219,7 @@ pub fn deployment_for(environment: &Environment) -> Deployment {
                         run_as_non_root: Some(true),
                         ..Default::default()
                     }),
+                    termination_grace_period_seconds: Some(30),
                     ..Default::default()
                 }),
             },
@@ -379,6 +392,7 @@ pub fn reverb_deployment_for(reverb: &Reverb) -> Deployment {
                         run_as_non_root: Some(true),
                         ..Default::default()
                     }),
+                    termination_grace_period_seconds: Some(30),
                     ..Default::default()
                 }),
             },
@@ -2050,6 +2064,20 @@ mod tests {
             env.iter()
                 .any(|env| env.name == "WAKE_TARGET_PORT" && env.value.as_deref() == Some("6379"))
         );
+    }
+    #[test]
+    fn environments_roll_out_without_dropping_below_desired() {
+        let environment = environment();
+        let deployment = deployment_for(&environment);
+        let spec = deployment.spec.unwrap();
+        let strategy = spec.strategy.unwrap();
+
+        assert_eq!(strategy.type_.as_deref(), Some("RollingUpdate"));
+        let rolling = strategy.rolling_update.unwrap();
+        assert_eq!(rolling.max_unavailable, Some(IntOrString::Int(0)));
+        assert_eq!(rolling.max_surge, Some(IntOrString::Int(1)));
+        assert_eq!(spec.min_ready_seconds, Some(5));
+        assert_eq!(spec.progress_deadline_seconds, Some(300));
     }
 }
 

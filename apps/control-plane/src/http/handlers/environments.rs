@@ -154,6 +154,13 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
         .order_by(Domain::hostname.asc())
         .get()
         .await?;
+    let deployment = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target
+            .deployment_status(&environment.slug)
+            .await
+            .unwrap_or_else(|_| serde_json::json!({})),
+        Err(_) => serde_json::json!({}),
+    };
     let can_manage_members = access::require_environment_members(&environment).await.is_ok();
     let mut members = Vec::new();
 
@@ -175,7 +182,7 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
 
     Ok(inertia::render(
         "Environments/Show",
-        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members },
+        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment },
     ))
 }
 

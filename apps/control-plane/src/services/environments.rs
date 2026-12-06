@@ -194,18 +194,38 @@ impl EnvironmentTarget {
         };
 
         let desired = deployment.spec.as_ref().and_then(|spec| spec.replicas).unwrap_or(1);
+        let generation = deployment.metadata.generation.unwrap_or(0);
         let status = deployment.status.unwrap_or_default();
         let ready_replicas = status.ready_replicas.unwrap_or(0);
         let available = status.available_replicas.unwrap_or(0);
         let updated = status.updated_replicas.unwrap_or(0);
+        let unavailable = status.unavailable_replicas.unwrap_or(0);
+        let observed = status.observed_generation.unwrap_or(0);
+        let failed = status.conditions.unwrap_or_default().iter().any(|condition| {
+            condition.type_ == "Progressing"
+                && (condition.status == "False" || condition.reason.as_deref() == Some("ProgressDeadlineExceeded"))
+        });
+        let rollout = if observed < generation {
+            "progressing"
+        } else if failed {
+            "failed"
+        } else if updated >= desired && available >= desired && unavailable == 0 {
+            "complete"
+        } else {
+            "progressing"
+        };
 
         Ok(json!({
             "found": true,
             "desired": desired,
+            "generation": generation,
+            "observed_generation": observed,
             "ready_replicas": ready_replicas,
             "available_replicas": available,
             "updated_replicas": updated,
-            "ready": ready_replicas >= desired,
+            "unavailable_replicas": unavailable,
+            "rollout": rollout,
+            "ready": ready_replicas >= desired && unavailable == 0,
         }))
     }
 

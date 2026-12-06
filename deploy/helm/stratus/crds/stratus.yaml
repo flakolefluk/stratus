@@ -152,6 +152,17 @@ spec:
               properties:
                 readyReplicas:
                   type: integer
+                updatedReplicas:
+                  type: integer
+                availableReplicas:
+                  type: integer
+                unavailableReplicas:
+                  type: integer
+                observedGeneration:
+                  type: integer
+                rollout:
+                  type: string
+                  enum: [pending, progressing, complete, failed]
                 url:
                   type: string
 ---
