@@ -24,17 +24,26 @@ type Preview = {
     status: string;
 };
 
+type ApplicationMember = {
+    id: number;
+    role: string;
+    user_id: number;
+    user: { name: string; email: string } | null;
+};
+
 export default function ApplicationShow({
     application,
     environments,
     previews,
     organizations,
+    members,
     csrf_token,
 }: {
     application: Application;
     environments: Environment[];
     previews: Preview[];
     organizations: { id: number; name: string; slug: string }[];
+    members: ApplicationMember[];
     csrf_token: string;
 }) {
     return (
@@ -62,6 +71,72 @@ export default function ApplicationShow({
                 <dt className="text-neutral-500">Repository</dt>
                 <dd>{application.repository ?? 'Not connected'}</dd>
             </dl>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Access</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    Optional access list. With no members, every organization member can use this
+                    application. Once you add members, only they (plus organization owners and
+                    admins) can reach it.
+                </p>
+                <ul className="mt-3 divide-y rounded border">
+                    {members.map((member) => (
+                        <li
+                            key={member.id}
+                            className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
+                        >
+                            <span>
+                                {member.user?.name ?? `user ${member.user_id}`}
+                                <span className="ml-2 font-mono text-xs text-neutral-500">
+                                    {member.user?.email}
+                                </span>
+                                <span className="ml-2 text-neutral-500">{member.role}</span>
+                            </span>
+                            <form
+                                method="post"
+                                action={`/applications/${application.slug}/members/${member.id}/delete`}
+                            >
+                                <input type="hidden" name="_token" value={csrf_token} />
+                                <button type="submit" className="text-red-700 underline">
+                                    Remove
+                                </button>
+                            </form>
+                        </li>
+                    ))}
+                </ul>
+                {members.length === 0 && (
+                    <p className="mt-2 text-sm text-neutral-500">
+                        No explicit members; the whole organization has access.
+                    </p>
+                )}
+                <form
+                    method="post"
+                    action={`/applications/${application.slug}/members`}
+                    className="mt-3 flex items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">User (email or id)</span>
+                        <input
+                            type="text"
+                            name="user"
+                            placeholder="bob@example.test"
+                            className="mt-1 rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Role</span>
+                        <select name="role" className="mt-1 rounded border px-3 py-2">
+                            <option value="viewer">viewer</option>
+                            <option value="developer">developer</option>
+                            <option value="admin">admin</option>
+                        </select>
+                    </label>
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        Save member
+                    </button>
+                </form>
+            </section>
 
             <form
                 method="post"

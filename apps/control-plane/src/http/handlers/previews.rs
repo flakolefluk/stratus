@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use crate::http::handlers::pagination::PageQuery;
 use crate::models::{Application, Environment, Preview};
+use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::environments::EnvironmentTarget;
 use crate::services::notifications;
@@ -81,6 +82,13 @@ pub async fn index_json(
     application: Application,
     Query(page): Query<PageQuery>,
 ) -> laravel::Result<Json<Vec<Preview>>> {
+    if let Err(response) = access::require_application(&application, Access::View).await {
+        return Err(laravel::abort_with(
+            response.status(),
+            "you do not have access to this application",
+        ));
+    }
+
     let mut previews = Preview::query()
         .filter(Preview::application_id.eq(application.id))
         .order_by(Preview::pull_request.desc())
@@ -108,6 +116,10 @@ pub async fn index_json(
 
 /// Create a preview from the dashboard, then return to the application.
 pub async fn store_web(application: Application, Valid(form): Valid<StorePreview>) -> Response {
+    if let Err(response) = access::require_application(&application, Access::Write).await {
+        return response;
+    }
+
     let slug = application.slug.clone();
 
     match create_preview(application, form).await {
@@ -135,6 +147,10 @@ pub async fn destroy_web(preview: Preview) -> Response {
 }
 
 pub async fn store(application: Application, Valid(form): Valid<StorePreview>) -> Response {
+    if let Err(response) = access::require_application(&application, Access::Write).await {
+        return response;
+    }
+
     match create_preview(application, form).await {
         Ok(preview) => Json(preview).into_response(),
         Err(ResponseError::Database(error)) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
@@ -287,6 +303,10 @@ async fn create_preview(application: Application, form: StorePreview) -> Result<
 }
 
 pub async fn update(preview: Preview, Valid(form): Valid<UpdatePreview>) -> Response {
+    if let Err(response) = access::require_preview(&preview, Access::Write).await {
+        return response;
+    }
+
     let application = match Application::find_or_fail(preview.application_id).await {
         Ok(application) => application,
         Err(error) => return (StatusCode::NOT_FOUND, error.to_string()).into_response(),
@@ -390,6 +410,10 @@ pub async fn refresh_database_web(preview: Preview) -> Response {
 }
 
 pub async fn refresh_database(preview: Preview) -> Response {
+    if let Err(response) = access::require_preview(&preview, Access::Write).await {
+        return response;
+    }
+
     let application = match Application::find_or_fail(preview.application_id).await {
         Ok(application) => application,
         Err(error) => return (StatusCode::NOT_FOUND, error.to_string()).into_response(),
@@ -502,6 +526,10 @@ pub async fn prune(Valid(form): Valid<PrunePreviews>) -> Response {
 }
 
 pub async fn destroy(preview: Preview) -> Response {
+    if let Err(response) = access::require_preview(&preview, Access::Manage).await {
+        return response;
+    }
+
     let application = match Application::find_or_fail(preview.application_id).await {
         Ok(application) => application,
         Err(error) => {

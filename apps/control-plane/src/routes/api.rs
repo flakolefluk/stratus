@@ -44,6 +44,12 @@ pub fn routes(route: &mut Router) {
 
     route.get("/applications/{application}/build-plan", build_plans::show);
     route.get("/applications/{application}/overview", applications::overview);
+    route.get("/applications/{application}/members", applications::index_members);
+    route.post("/applications/{application}/members", applications::store_member);
+    route.delete(
+        "/applications/{application}/members/{member}",
+        applications::destroy_member,
+    );
     route.get("/applications/{application}/notifications", applications::notifications);
 
     route.get("/applications/{application}/environments", environments::index_json);

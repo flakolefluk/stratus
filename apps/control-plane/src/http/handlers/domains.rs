@@ -3,6 +3,7 @@ use laravel::model::update;
 use laravel::prelude::*;
 
 use crate::models::{Domain, Environment};
+use crate::services::access::{self, Access};
 use crate::services::certificates;
 use crate::services::environments::EnvironmentTarget;
 
@@ -18,6 +19,13 @@ fn namespace() -> String {
 }
 
 pub async fn index_json(environment: Environment) -> laravel::Result<Json<Vec<Domain>>> {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return Err(laravel::abort_with(
+            response.status(),
+            "you do not have access to this environment",
+        ));
+    }
+
     let domains = Domain::query()
         .filter(Domain::environment_id.eq(environment.id))
         .order_by(Domain::hostname.asc())
@@ -28,6 +36,10 @@ pub async fn index_json(environment: Environment) -> laravel::Result<Json<Vec<Do
 }
 
 pub async fn store(environment: Environment, Valid(form): Valid<StoreDomain>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
     let domain = match create!(Domain {
         environment_id: environment.id,
         hostname: form.hostname,
@@ -83,6 +95,12 @@ pub async fn issue_certificate_web(domain: Domain) -> Response {
 
 /// Issue or renew the certificate stored for a domain.
 pub async fn issue_certificate(domain: Domain) -> Response {
+    if let Ok(environment) = Environment::find_or_fail(domain.environment_id).await
+        && let Err(response) = access::require_environment(&environment, Access::Write).await
+    {
+        return response;
+    }
+
     match certificates::issue(&domain.hostname).await {
         Ok(certificate) => Json(certificate).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
@@ -91,6 +109,12 @@ pub async fn issue_certificate(domain: Domain) -> Response {
 
 /// Show the certificate stored for a domain.
 pub async fn certificate(domain: Domain) -> Response {
+    if let Ok(environment) = Environment::find_or_fail(domain.environment_id).await
+        && let Err(response) = access::require_environment(&environment, Access::View).await
+    {
+        return response;
+    }
+
     match certificates::show(&domain.hostname).await {
         Ok(Some(certificate)) => Json(certificate).into_response(),
         Ok(None) => (StatusCode::NOT_FOUND, "no certificate issued").into_response(),
@@ -99,6 +123,12 @@ pub async fn certificate(domain: Domain) -> Response {
 }
 
 pub async fn verify(mut domain: Domain) -> Response {
+    if let Ok(environment) = Environment::find_or_fail(domain.environment_id).await
+        && let Err(response) = access::require_environment(&environment, Access::Write).await
+    {
+        return response;
+    }
+
     let resolved = tokio::net::lookup_host((domain.hostname.as_str(), 80))
         .await
         .map(|mut addresses| addresses.next().is_some())
@@ -117,6 +147,12 @@ pub async fn verify(mut domain: Domain) -> Response {
 }
 
 pub async fn destroy(domain: Domain) -> Response {
+    if let Ok(environment) = Environment::find_or_fail(domain.environment_id).await
+        && let Err(response) = access::require_environment(&environment, Access::Write).await
+    {
+        return response;
+    }
+
     let environment = match Environment::find_or_fail(domain.environment_id).await {
         Ok(environment) => environment,
         Err(error) => {

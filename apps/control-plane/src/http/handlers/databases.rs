@@ -45,6 +45,12 @@ fn namespace() -> String {
 }
 
 pub async fn index_json(application: Application, Query(page): Query<PageQuery>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_application(&application, crate::services::access::Access::View).await
+    {
+        return response;
+    }
+
     match list(&application).await {
         Ok(databases) => Json(
             databases
@@ -60,6 +66,12 @@ pub async fn index_json(application: Application, Query(page): Query<PageQuery>)
 
 /// Create a database from the dashboard, then return to the resources page.
 pub async fn store_web(application: Application, Valid(form): Valid<CreateDatabase>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_application(&application, crate::services::access::Access::Write).await
+    {
+        return response;
+    }
+
     let slug = application.slug.clone();
 
     if let Err(error) = quotas::enforce_resources(&application, "Database").await {
@@ -73,6 +85,12 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateDataba
 }
 
 pub async fn store(application: Application, Valid(form): Valid<CreateDatabase>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_application(&application, crate::services::access::Access::Write).await
+    {
+        return response;
+    }
+
     if let Err(error) = quotas::enforce_resources(&application, "Database").await {
         return (StatusCode::CONFLICT, error).into_response();
     }
@@ -84,6 +102,17 @@ pub async fn store(application: Application, Valid(form): Valid<CreateDatabase>)
 }
 
 pub async fn show(Params(database): Params<String>) -> Response {
+    if let Err(response) = crate::services::access::require_resource(
+        "Database",
+        "databases",
+        &database,
+        crate::services::access::Access::View,
+    )
+    .await
+    {
+        return response;
+    }
+
     let target = match ResourceTarget::connect(namespace()).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
@@ -97,6 +126,17 @@ pub async fn show(Params(database): Params<String>) -> Response {
 }
 
 pub async fn update(Params(database): Params<String>, Valid(form): Valid<UpdateDatabase>) -> Response {
+    if let Err(response) = crate::services::access::require_resource(
+        "Database",
+        "databases",
+        &database,
+        crate::services::access::Access::Write,
+    )
+    .await
+    {
+        return response;
+    }
+
     let target = match ResourceTarget::connect(namespace()).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
@@ -142,10 +182,32 @@ pub async fn update(Params(database): Params<String>, Valid(form): Valid<UpdateD
 }
 
 pub async fn pause(Params(database): Params<String>) -> Response {
+    if let Err(response) = crate::services::access::require_resource(
+        "Database",
+        "databases",
+        &database,
+        crate::services::access::Access::Write,
+    )
+    .await
+    {
+        return response;
+    }
+
     set_paused(database, true).await
 }
 
 pub async fn resume(Params(database): Params<String>) -> Response {
+    if let Err(response) = crate::services::access::require_resource(
+        "Database",
+        "databases",
+        &database,
+        crate::services::access::Access::Write,
+    )
+    .await
+    {
+        return response;
+    }
+
     set_paused(database, false).await
 }
 
@@ -302,6 +364,17 @@ async fn resource_application(kind: &str, plural: &str, name: &str) -> Option<St
 }
 
 pub async fn destroy(Params(database): Params<String>) -> Response {
+    if let Err(response) = crate::services::access::require_resource(
+        "Database",
+        "databases",
+        &database,
+        crate::services::access::Access::Manage,
+    )
+    .await
+    {
+        return response;
+    }
+
     if let Ok(backups) = BackupTarget::connect(namespace()).await {
         let _ = backups.delete_for_database(&database).await;
     }

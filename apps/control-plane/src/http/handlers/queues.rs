@@ -42,6 +42,12 @@ fn namespace() -> String {
 }
 
 pub async fn index_json(application: Application, Query(page): Query<PageQuery>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_application(&application, crate::services::access::Access::View).await
+    {
+        return response;
+    }
+
     let target = match ResourceTarget::connect(namespace()).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
@@ -62,6 +68,12 @@ pub async fn index_json(application: Application, Query(page): Query<PageQuery>)
 
 /// Create a queue worker from the dashboard, then return to the resources page.
 pub async fn store_web(application: Application, Valid(form): Valid<CreateQueue>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_application(&application, crate::services::access::Access::Write).await
+    {
+        return response;
+    }
+
     let slug = application.slug.clone();
 
     if let Err(error) = quotas::enforce_resources(&application, "Queue").await {
@@ -90,6 +102,12 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateQueue>
 }
 
 pub async fn store(application: Application, Valid(form): Valid<CreateQueue>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_application(&application, crate::services::access::Access::Write).await
+    {
+        return response;
+    }
+
     if let Err(error) = quotas::enforce_resources(&application, "Queue").await {
         return (StatusCode::CONFLICT, error).into_response();
     }
@@ -116,6 +134,13 @@ pub async fn store(application: Application, Valid(form): Valid<CreateQueue>) ->
 }
 
 pub async fn show(Params(queue): Params<String>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_resource("Queue", "queues", &queue, crate::services::access::Access::View)
+            .await
+    {
+        return response;
+    }
+
     let target = match ResourceTarget::connect(namespace()).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
@@ -129,6 +154,13 @@ pub async fn show(Params(queue): Params<String>) -> Response {
 }
 
 pub async fn update(Params(queue): Params<String>, Valid(form): Valid<UpdateQueue>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_resource("Queue", "queues", &queue, crate::services::access::Access::Write)
+            .await
+    {
+        return response;
+    }
+
     let target = match ResourceTarget::connect(namespace()).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
@@ -276,6 +308,13 @@ async fn resource_application(kind: &str, plural: &str, name: &str) -> Option<St
 }
 
 pub async fn destroy(Params(queue): Params<String>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_resource("Queue", "queues", &queue, crate::services::access::Access::Manage)
+            .await
+    {
+        return response;
+    }
+
     let target = match ResourceTarget::connect(namespace()).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),

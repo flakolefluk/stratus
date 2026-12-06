@@ -8,6 +8,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::pagination::PageQuery;
 use crate::models::{Application, Deployment, Domain, Environment};
+use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::environments::{EnvironmentInput, EnvironmentTarget};
 use crate::services::logs::PodLogs;
@@ -111,6 +112,13 @@ pub async fn index_json(
     application: Application,
     Query(page): Query<PageQuery>,
 ) -> laravel::Result<Json<Vec<Environment>>> {
+    if let Err(response) = access::require_application(&application, Access::View).await {
+        return Err(laravel::abort_with(
+            response.status(),
+            "you do not have access to this application",
+        ));
+    }
+
     let environments = Environment::query()
         .filter(Environment::application_id.eq(application.id))
         .order_by(Environment::name.asc())
@@ -123,6 +131,13 @@ pub async fn index_json(
 }
 
 pub async fn show(environment: Environment) -> laravel::Result<Page> {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return Err(laravel::abort_with(
+            response.status(),
+            "you do not have access to this environment",
+        ));
+    }
+
     let releases = Deployment::query()
         .filter(Deployment::environment_id.eq(environment.id))
         .filter(Deployment::status.eq("succeeded"))
@@ -154,6 +169,10 @@ pub struct LogQuery {
 }
 
 pub async fn logs(environment: Environment, Query(query): Query<LogQuery>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
     let container = query.container.as_deref().unwrap_or("app");
 
     let target = match PodLogs::connect(namespace()).await {
@@ -169,6 +188,10 @@ pub async fn logs(environment: Environment, Query(query): Query<LogQuery>) -> Re
 }
 
 pub async fn metrics(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
     let target = match EnvironmentTarget::connect(namespace()).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
@@ -220,6 +243,10 @@ pub async fn metrics(environment: Environment) -> Response {
 }
 
 pub async fn pods(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
     let target = match PodLogs::connect(namespace()).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
@@ -232,6 +259,10 @@ pub async fn pods(environment: Environment) -> Response {
 }
 
 pub async fn store(application: Application, Valid(form): Valid<StoreEnvironment>) -> Response {
+    if let Err(response) = access::require_application(&application, Access::Write).await {
+        return response;
+    }
+
     match create_environment(application, form).await {
         Ok(environment) => Json(environment).into_response(),
         Err(ResponseError::Database(error)) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
@@ -241,6 +272,13 @@ pub async fn store(application: Application, Valid(form): Valid<StoreEnvironment
 }
 
 pub async fn store_web(application: Application, Valid(form): Valid<StoreEnvironment>) -> laravel::Result<Redirect> {
+    if let Err(response) = access::require_application(&application, Access::Write).await {
+        return Err(laravel::abort_with(
+            response.status(),
+            "you do not have access to this application",
+        ));
+    }
+
     let slug = application.slug.clone();
 
     match create_environment(application, form).await {
@@ -264,6 +302,10 @@ pub async fn update_web(environment: Environment, Valid(form): Valid<UpdateEnvir
 }
 
 pub async fn update(environment: Environment, Valid(form): Valid<UpdateEnvironment>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
     match update_environment(environment, form).await {
         Ok(environment) => Json(environment).into_response(),
         Err(ResponseError::Database(error)) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
@@ -421,6 +463,10 @@ pub async fn clone_web(environment: Environment, Valid(form): Valid<CloneEnviron
 }
 
 pub async fn clone(environment: Environment, Valid(form): Valid<CloneEnvironment>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
     match clone_environment(environment, form).await {
         Ok(environment) => Json(environment).into_response(),
         Err(ResponseError::Database(error)) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
@@ -493,6 +539,10 @@ async fn clone_environment(source: Environment, form: CloneEnvironment) -> Resul
 }
 
 pub async fn index_variables(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
     let target = match EnvironmentTarget::connect(namespace()).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
@@ -505,6 +555,10 @@ pub async fn index_variables(environment: Environment) -> Response {
 }
 
 pub async fn update_variables(environment: Environment, Valid(form): Valid<VariablesRequest>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
     if let Some((key, reason)) = form
         .variables
         .keys()
@@ -530,6 +584,10 @@ pub async fn update_variables(environment: Environment, Valid(form): Valid<Varia
 
 /// Download non-secret variables as a `.env` file.
 pub async fn export_variables(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
     let target = match EnvironmentTarget::connect(namespace()).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
@@ -577,6 +635,10 @@ pub async fn import_variables_web(environment: Environment, Valid(form): Valid<I
 
 /// Merge a `.env` file's variables into the environment.
 pub async fn import_variables(environment: Environment, Valid(form): Valid<ImportVariables>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
     let variables = match crate::services::env_file::parse(&form.content) {
         Ok(variables) => variables,
         Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
@@ -619,6 +681,10 @@ pub struct AddVariable {
 
 /// Add or replace one variable from the dashboard.
 pub async fn add_variable_web(environment: Environment, Valid(form): Valid<AddVariable>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
     if let Some(reason) = crate::services::environments::invalid_variable_key(&form.key) {
         return (StatusCode::UNPROCESSABLE_ENTITY, reason).into_response();
     }
@@ -657,6 +723,10 @@ pub async fn destroy_variable_web(environment: Environment, Params(KeyParams { k
 }
 
 pub async fn destroy_variable(environment: Environment, Params(params): Params<KeyParams>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
     let key = params.key;
     if let Some(reason) = crate::services::environments::invalid_variable_key(&key) {
         return (StatusCode::UNPROCESSABLE_ENTITY, reason).into_response();
@@ -706,6 +776,10 @@ fn secrets_response(environment: &Environment, keys: Vec<String>) -> Response {
 }
 
 pub async fn index_secrets(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
     let store = match EnvironmentSecrets::connect(namespace()).await {
         Ok(store) => store,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
@@ -718,6 +792,10 @@ pub async fn index_secrets(environment: Environment) -> Response {
 }
 
 pub async fn update_secrets(environment: Environment, Valid(form): Valid<SecretsRequest>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
     if let Some((key, reason)) = invalid_secret_key(&form.secrets) {
         return (StatusCode::UNPROCESSABLE_ENTITY, format!("`{key}`: {reason}")).into_response();
     }
@@ -755,6 +833,10 @@ pub async fn update_secrets(environment: Environment, Valid(form): Valid<Secrets
 }
 
 pub async fn destroy_secret(environment: Environment, Params(params): Params<KeyParams>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
     let key = params.key;
     if let Some(reason) = crate::services::environments::invalid_variable_key(&key) {
         return (StatusCode::UNPROCESSABLE_ENTITY, reason).into_response();
@@ -793,6 +875,10 @@ pub async fn destroy_secret(environment: Environment, Params(params): Params<Key
 }
 
 pub async fn status(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
     let target = match EnvironmentTarget::connect(namespace()).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
@@ -854,6 +940,10 @@ pub async fn status(environment: Environment) -> Response {
 }
 
 pub async fn restart(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
     let target = match EnvironmentTarget::connect(namespace()).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
@@ -883,10 +973,7 @@ pub async fn destroy_web(environment: Environment) -> Response {
 pub async fn destroy(environment: Environment) -> Response {
     let name = environment.slug.clone();
 
-    if let Ok(application) = crate::models::Application::find_or_fail(environment.application_id).await
-        && let Err(response) =
-            crate::services::access::authorize(application.organization_id, crate::services::access::Role::Admin).await
-    {
+    if let Err(response) = access::require_environment(&environment, Access::Manage).await {
         return response;
     }
 
@@ -1031,6 +1118,10 @@ pub async fn unprotect_web(environment: Environment) -> Response {
 
 /// Require HTTP Basic auth for every host of this environment.
 pub async fn protect(environment: Environment, Valid(form): Valid<ProtectEnvironment>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Manage).await {
+        return response;
+    }
+
     let store = match EnvironmentSecrets::connect(namespace()).await {
         Ok(store) => store,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
@@ -1064,6 +1155,10 @@ pub async fn protect(environment: Environment, Valid(form): Valid<ProtectEnviron
 }
 
 pub async fn unprotect(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Manage).await {
+        return response;
+    }
+
     let store = match EnvironmentSecrets::connect(namespace()).await {
         Ok(store) => store,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),

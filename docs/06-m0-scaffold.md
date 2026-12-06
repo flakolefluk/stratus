@@ -121,4 +121,4 @@ per-domain certificates pass. Remaining:
 
 1. Shared Reverb presence state / Redis scaling (sticky routing works).
 2. Full Siren BuildKit build once more disk is available.
-3. Per-resource policies (org roles, dashboard login, and token binding ship).
+3. Policies finer than application-level access lists (org roles, dashboard login, and token binding ship).

@@ -1047,6 +1047,35 @@ Verified live with two users and bound tokens:
 - CLI `users`, `members`, `member-role` and MCP `list_users`, `list_members`,
   `create_user` all worked
 
+## Application access lists
+
+Applications can carry an explicit access list (`application_members`). With no
+rows, every organization member keeps the legacy full access. Once an
+application has members, only those users plus organization owners/admins can
+reach it, with three roles:
+
+- `viewer` — read environments, domains, resources, logs, deployments
+- `developer` — viewer plus deploy, restart, environment edits, resources, and previews
+- `admin` — developer plus application settings, deletes, and member management
+
+Enforcement lives in `services/access.rs` (`View`/`Write`/`Manage`) and covers
+application lists/show/update/delete/move, environments (show, logs, metrics,
+pods, status, update, clone, restart, delete, variables, secrets, protection),
+deploy/rollback/retry, domains/certificates, previews, and managed CR
+create/list/detail/update/delete. The dashboard hides applications the user
+cannot see.
+
+Verified live with bob (organization `member`) and a `policy-lab` app:
+
+- bob saw `policy-lab` before it had an access list
+- as `viewer`: application overview **200**, application PATCH **403**, member
+  add **403**, environment PATCH **403**, database list/create **403**
+- as `developer`: environment PATCH **200**
+- with another app member remaining, removing bob made the overview **403** and
+  the API list and dashboard hide `policy-lab`
+- organization owner alice managed members and saw the dashboard access list;
+  CLI `app-members` and MCP `list_application_members` returned the rows
+
 ## Environment variable import/export
 
 `GET /api/environments/{environment}/variables/export` returns a `text/plain`

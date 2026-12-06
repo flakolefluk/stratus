@@ -330,6 +330,17 @@ enum Command {
     },
     /// Show usage and deployment summary for an application.
     AppOverview { application: String },
+    /// List explicit members for an application.
+    AppMembers { application: String },
+    /// Add or update an application member.
+    AppMemberAdd {
+        application: String,
+        user: String,
+        #[arg(long, default_value = "developer")]
+        role: String,
+    },
+    /// Remove an application member.
+    AppMemberRemove { application: String, member: i64 },
     /// List recent notification deliveries for an application.
     Notifications {
         application: String,
@@ -1711,6 +1722,49 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     application.slug,
                     application.notifications_url.as_deref().unwrap_or("-"),
                 );
+            }
+        }
+        Command::AppMembers { application } => {
+            let members: serde_json::Value = client.get(&format!("/applications/{application}/members")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&members)?);
+            } else {
+                for member in members.as_array().cloned().unwrap_or_default() {
+                    println!(
+                        "member {} user={} role={}",
+                        member["id"], member["user_id"], member["role"]
+                    );
+                }
+            }
+        }
+        Command::AppMemberAdd {
+            application,
+            user,
+            role,
+        } => {
+            let member: serde_json::Value = client
+                .post(
+                    &format!("/applications/{application}/members"),
+                    &serde_json::json!({ "user": user, "role": role }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&member)?);
+            } else {
+                println!("application {application} member {user} set to {role}");
+            }
+        }
+        Command::AppMemberRemove { application, member } => {
+            client
+                .delete(&format!("/applications/{application}/members/{member}"))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "removed": member }));
+            } else {
+                println!("removed application {application} member {member}");
             }
         }
         Command::AppOverview { application } => {

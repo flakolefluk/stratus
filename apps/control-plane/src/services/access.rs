@@ -10,7 +10,8 @@ use axum::http::StatusCode;
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Membership, User};
+use crate::models::{Application, ApplicationMember, Deployment, Environment, Membership, Preview, User};
+use crate::services::resources::ResourceTarget;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -134,9 +135,195 @@ pub async fn authorize(organization_id: i64, required: Role) -> Result<(), Respo
     }
 }
 
+/// An application-level access level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    View,
+    Write,
+    Manage,
+}
+
+impl Access {
+    fn rank(self) -> u8 {
+        match self {
+            Self::View => 1,
+            Self::Write => 2,
+            Self::Manage => 3,
+        }
+    }
+}
+
+/// A role granted on one application.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ApplicationRole {
+    Viewer,
+    Developer,
+    Admin,
+}
+
+impl ApplicationRole {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "viewer" => Some(Self::Viewer),
+            "developer" => Some(Self::Developer),
+            "admin" => Some(Self::Admin),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Viewer => "viewer",
+            Self::Developer => "developer",
+            Self::Admin => "admin",
+        }
+    }
+
+    pub fn rank(&self) -> u8 {
+        match self {
+            Self::Viewer => 1,
+            Self::Developer => 2,
+            Self::Admin => 3,
+        }
+    }
+}
+
+impl Display for ApplicationRole {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+/// The current user's effective role on an application.
+///
+/// Organization owners/admins always manage every application in their
+/// organization. An application with no explicit members keeps the legacy
+/// behavior: every organization member can read and write. Once it has
+/// members, only those members (plus organization owners/admins) can access
+/// it.
+pub async fn application_role(application: &Application) -> laravel::Result<Option<ApplicationRole>> {
+    let Some(_user) = current_user() else {
+        return Ok(None);
+    };
+
+    let Some(organization_role) = role_in(application.organization_id).await? else {
+        return Ok(None);
+    };
+    if organization_role.at_least(Role::Admin) {
+        return Ok(Some(ApplicationRole::Admin));
+    }
+
+    let members = ApplicationMember::query()
+        .filter(ApplicationMember::application_id.eq(application.id))
+        .count()
+        .await?;
+    if members == 0 {
+        return Ok(Some(ApplicationRole::Developer));
+    }
+
+    let member = ApplicationMember::query()
+        .filter(ApplicationMember::application_id.eq(application.id))
+        .filter(ApplicationMember::user_id.eq(current_user().map(|user| user.id).unwrap_or_default()))
+        .first()
+        .await?;
+
+    Ok(member.and_then(|member| ApplicationRole::parse(&member.role)))
+}
+
+/// Whether the current dashboard user can see the application.
+pub async fn can_view_application(application: &Application) -> laravel::Result<bool> {
+    if current_user().is_none() {
+        return Ok(true);
+    }
+
+    Ok(application_role(application).await?.is_some())
+}
+
+/// `Ok` for legacy sessions and for roles that meet `access`.
+pub async fn require_application(application: &Application, access: Access) -> Result<(), Response> {
+    if current_user().is_none() {
+        return Ok(());
+    }
+
+    match application_role(application).await {
+        Ok(Some(role)) if role.rank() >= access.rank() => Ok(()),
+        Ok(Some(role)) => Err((
+            StatusCode::FORBIDDEN,
+            format!("requires the {access:?} access level; you have {role}"),
+        )
+            .into_response()),
+        Ok(None) => Err((StatusCode::FORBIDDEN, "you do not have access to this application").into_response()),
+        Err(error) => Err((StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response()),
+    }
+}
+
+/// Load the application behind an environment and check access to it.
+pub async fn require_environment(environment: &Environment, access: Access) -> Result<(), Response> {
+    let application = Application::find_or_fail(environment.application_id)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
+
+    require_application(&application, access).await
+}
+
+/// Resolve the application behind a managed CR (database, cache, queue) and
+/// check access to it. Unknown CRs are left for the handler to 404.
+pub async fn require_resource(kind: &str, plural: &str, name: &str, access: Access) -> Result<(), Response> {
+    if current_user().is_none() {
+        return Ok(());
+    }
+
+    let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
+    let target = ResourceTarget::connect(namespace)
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response())?;
+
+    let Some(resource) = target
+        .get(kind, plural, name)
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?
+    else {
+        return Ok(());
+    };
+    let Some(slug) = resource
+        .pointer("/spec/application")
+        .and_then(serde_json::Value::as_str)
+    else {
+        return Ok(());
+    };
+
+    let application = Application::query()
+        .filter(Application::slug.eq(slug.to_string()))
+        .first()
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?
+        .ok_or_else(|| (StatusCode::NOT_FOUND, "application not found").into_response())?;
+
+    require_application(&application, access).await
+}
+
+/// Load the application behind a preview and check access to it.
+pub async fn require_preview(preview: &Preview, access: Access) -> Result<(), Response> {
+    let application = Application::find_or_fail(preview.application_id)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
+
+    require_application(&application, access).await
+}
+
+/// Load the environment behind a deployment and check access to it.
+pub async fn require_deployment(deployment: &Deployment, access: Access) -> Result<(), Response> {
+    let environment = Environment::find_or_fail(deployment.environment_id)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
+
+    require_environment(&environment, access).await
+}
+
 #[cfg(test)]
 mod tests {
-    use super::Role;
+    use super::*;
 
     #[test]
     fn roles_rank_from_owner_down_to_member() {
@@ -145,5 +332,15 @@ mod tests {
         assert!(!Role::Member.at_least(Role::Admin));
         assert_eq!(Role::parse("owner"), Some(Role::Owner));
         assert_eq!(Role::parse("nope"), None);
+    }
+
+    #[test]
+    fn application_roles_rank_from_admin_down_to_viewer() {
+        assert!(ApplicationRole::Admin.rank() > ApplicationRole::Developer.rank());
+        assert!(ApplicationRole::Developer.rank() > ApplicationRole::Viewer.rank());
+        assert_eq!(ApplicationRole::parse("developer"), Some(ApplicationRole::Developer));
+        assert_eq!(ApplicationRole::parse("nope"), None);
+        assert!(Access::Manage.rank() > Access::Write.rank());
+        assert!(Access::Write.rank() > Access::View.rank());
     }
 }

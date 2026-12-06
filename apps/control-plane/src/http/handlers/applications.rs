@@ -4,11 +4,16 @@ use laravel::prelude::*;
 use laravel::validation::Sometimes;
 
 use crate::http::handlers::pagination::PageQuery;
-use crate::models::{Application, Deployment, Environment, NotificationDelivery, Organization, Preview};
+use crate::models::{
+    Application, ApplicationMember, Deployment, Environment, NotificationDelivery, Organization, Preview,
+};
+use crate::services::access::{self, Access, ApplicationRole};
 use crate::services::environments::EnvironmentTarget;
 use crate::services::quotas;
 use crate::services::resources::ResourceTarget;
 use crate::services::secrets::EnvironmentSecrets;
+
+use super::users::resolve_user;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -28,14 +33,19 @@ pub struct StoreApplication {
 }
 
 pub async fn index_json(Query(page): Query<PageQuery>) -> laravel::Result<Json<Vec<Application>>> {
-    let applications = Application::query()
-        .order_by(Application::name.asc())
-        .limit(page.limit())
-        .offset(page.offset())
-        .get()
-        .await?;
+    let mut applications = Application::query().order_by(Application::name.asc()).get().await?;
 
-    Ok(Json(applications))
+    let mut visible = Vec::new();
+    for application in applications.drain(..) {
+        if access::can_view_application(&application).await? {
+            visible.push(application);
+        }
+    }
+
+    let offset = page.offset() as usize;
+    Ok(Json(
+        visible.into_iter().skip(offset).take(page.limit() as usize).collect(),
+    ))
 }
 
 #[laravel::input]
@@ -47,9 +57,7 @@ pub struct MoveApplication {
 
 /// Move an application to another organization from the dashboard.
 pub async fn move_web(mut application: Application, Valid(form): Valid<MoveApplication>) -> Response {
-    if let Err(response) =
-        crate::services::access::authorize(application.organization_id, crate::services::access::Role::Admin).await
-    {
+    if let Err(response) = access::require_application(&application, Access::Manage).await {
         return response;
     }
 
@@ -79,10 +87,10 @@ pub async fn move_web(mut application: Application, Valid(form): Valid<MoveAppli
 }
 
 pub async fn show(application: Application) -> laravel::Result<Page> {
-    if let Err(response) = crate::services::access::require_membership(application.organization_id).await {
+    if let Err(response) = access::require_application(&application, Access::View).await {
         return Err(laravel::abort_with(
             response.status(),
-            "you are not a member of this organization",
+            "you do not have access to this application",
         ));
     }
 
@@ -106,28 +114,55 @@ pub async fn show(application: Application) -> laravel::Result<Page> {
         None => organizations,
     };
 
+    let mut members = Vec::new();
+    for member in ApplicationMember::query()
+        .filter(ApplicationMember::application_id.eq(application.id))
+        .get()
+        .await?
+    {
+        let user = crate::models::User::query()
+            .filter(crate::models::User::id.eq(member.user_id))
+            .first()
+            .await?;
+
+        members.push(serde_json::json!({
+            "id": member.id,
+            "role": member.role,
+            "user_id": member.user_id,
+            "user": user,
+        }));
+    }
+
     Ok(inertia::render(
         "Applications/Show",
-        props! { application => application, environments => environments, previews => previews, organizations => organizations },
+        props! { application => application, environments => environments, previews => previews, organizations => organizations, members => members },
     ))
 }
 
-pub async fn notifications(
-    application: Application,
-    Query(page): Query<PageQuery>,
-) -> laravel::Result<Json<Vec<NotificationDelivery>>> {
+pub async fn notifications(application: Application, Query(page): Query<PageQuery>) -> Response {
+    if let Err(response) = access::require_application(&application, Access::View).await {
+        return response;
+    }
+
     let deliveries = NotificationDelivery::query()
         .filter(NotificationDelivery::application.eq(application.slug))
         .order_by(NotificationDelivery::id.desc())
         .limit(page.limit())
         .offset(page.offset())
         .get()
-        .await?;
+        .await;
 
-    Ok(Json(deliveries))
+    match deliveries {
+        Ok(deliveries) => Json(deliveries).into_response(),
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }
 }
 
 pub async fn overview(application: Application) -> Response {
+    if let Err(response) = access::require_application(&application, Access::View).await {
+        return response;
+    }
+
     let environments = match Environment::query()
         .filter(Environment::application_id.eq(application.id))
         .get()
@@ -239,6 +274,163 @@ pub struct UpdateApplication {
     organization: Sometimes<Option<String>>,
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct AddApplicationMember {
+    #[validate(required, max_length(255))]
+    user: String,
+    #[validate(max_length(16))]
+    role: Option<String>,
+}
+
+fn member_rows(members: Vec<ApplicationMember>) -> Vec<serde_json::Value> {
+    members
+        .into_iter()
+        .map(|member| {
+            serde_json::json!({
+                "id": member.id,
+                "user_id": member.user_id,
+                "role": member.role,
+            })
+        })
+        .collect()
+}
+
+/// List explicit application members.
+pub async fn index_members(application: Application) -> Response {
+    if let Err(response) = access::require_application(&application, Access::View).await {
+        return response;
+    }
+
+    match ApplicationMember::query()
+        .filter(ApplicationMember::application_id.eq(application.id))
+        .get()
+        .await
+    {
+        Ok(members) => Json(member_rows(members)).into_response(),
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }
+}
+
+/// Add or update an application member from the API.
+pub async fn store_member(application: Application, Valid(form): Valid<AddApplicationMember>) -> Response {
+    if let Err(response) = access::require_application(&application, Access::Manage).await {
+        return response;
+    }
+
+    let role = match form.role.as_deref() {
+        Some(value) => match ApplicationRole::parse(value) {
+            Some(role) => role,
+            None => {
+                return (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "role must be viewer, developer, or admin",
+                )
+                    .into_response();
+            }
+        },
+        None => ApplicationRole::Developer,
+    };
+
+    let Some(user) = (match resolve_user(&form.user).await {
+        Ok(user) => user,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }) else {
+        return (StatusCode::NOT_FOUND, "user not found").into_response();
+    };
+
+    if let Ok(Some(mut existing)) = ApplicationMember::query()
+        .filter(ApplicationMember::application_id.eq(application.id))
+        .filter(ApplicationMember::user_id.eq(user.id))
+        .first()
+        .await
+    {
+        if let Err(error) = update!(existing {
+            role: role.as_str().to_string()
+        })
+        .await
+        {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    } else if let Err(error) = create!(ApplicationMember {
+        application_id: application.id,
+        user_id: user.id,
+        role: role.as_str().to_string(),
+    })
+    .await
+    {
+        return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+    }
+
+    crate::services::audit::record(
+        "application.member_set",
+        "application",
+        &application.slug,
+        serde_json::json!({ "user": user.email, "role": role.as_str() }),
+    )
+    .await;
+
+    Json(serde_json::json!({ "user": user, "role": role.as_str() })).into_response()
+}
+
+/// Remove an application member.
+pub async fn destroy_member(application: Application, Params((_, member)): Params<(String, i64)>) -> Response {
+    if let Err(response) = access::require_application(&application, Access::Manage).await {
+        return response;
+    }
+
+    let member = match ApplicationMember::query()
+        .filter(ApplicationMember::application_id.eq(application.id))
+        .filter(ApplicationMember::id.eq(member))
+        .first()
+        .await
+    {
+        Ok(Some(member)) => member,
+        Ok(None) => return (StatusCode::NOT_FOUND, "application member not found").into_response(),
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    let user_id = member.user_id;
+
+    if let Err(error) = member.delete().await {
+        return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+    }
+
+    crate::services::audit::record(
+        "application.member_removed",
+        "application",
+        &application.slug,
+        serde_json::json!({ "user_id": user_id }),
+    )
+    .await;
+
+    StatusCode::NO_CONTENT.into_response()
+}
+
+/// Add or update an application member from the dashboard.
+pub async fn store_member_web(application: Application, Valid(form): Valid<AddApplicationMember>) -> Response {
+    let slug = application.slug.clone();
+    let response = store_member(application, Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/applications/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
+/// Remove an application member from the dashboard.
+pub async fn destroy_member_web(application: Application, Params((_, member)): Params<(String, i64)>) -> Response {
+    let slug = application.slug.clone();
+    let response = destroy_member(application, Params((String::new(), member))).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/applications/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
 fn namespace() -> String {
     std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
 }
@@ -255,9 +447,7 @@ pub async fn destroy_web(application: Application) -> Response {
 }
 
 pub async fn destroy(application: Application) -> Response {
-    if let Err(response) =
-        crate::services::access::authorize(application.organization_id, crate::services::access::Role::Admin).await
-    {
+    if let Err(response) = access::require_application(&application, Access::Manage).await {
         return response;
     }
 
@@ -268,6 +458,10 @@ pub async fn destroy(application: Application) -> Response {
 }
 
 pub async fn update(mut application: Application, Valid(form): Valid<UpdateApplication>) -> Response {
+    if let Err(response) = access::require_application(&application, Access::Manage).await {
+        return response;
+    }
+
     if let Some(repository) = form.repository
         && let Err(error) = update!(application {
             repository: Some(repository)

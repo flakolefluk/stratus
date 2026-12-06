@@ -832,6 +832,40 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_application_members",
+            "description": "List explicit members for an application.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "application": { "type": "string" } },
+                "required": ["application"]
+            }
+        },
+        {
+            "name": "set_application_member",
+            "description": "Add or update an application member role.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "application": { "type": "string" },
+                    "user": { "type": "string" },
+                    "role": { "type": "string", "enum": ["viewer", "developer", "admin"] }
+                },
+                "required": ["application", "user"]
+            }
+        },
+        {
+            "name": "remove_application_member",
+            "description": "Remove an application member.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "application": { "type": "string" },
+                    "member": { "type": "integer" }
+                },
+                "required": ["application", "member"]
+            }
+        },
+        {
             "name": "list_notification_deliveries",
             "description": "List recent notification deliveries for an application.",
             "inputSchema": {
@@ -1506,6 +1540,38 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let updated: Value = api.patch(&format!("/applications/{application}"), &body).await?;
             pretty(updated)
         }
+        "list_application_members" => {
+            let application = required_string(&arguments, "application")?;
+            let members: Value = api.get(&format!("/applications/{application}/members")).await?;
+            pretty(members)
+        }
+        "set_application_member" => {
+            let application = required_string(&arguments, "application")?;
+            let user = required_string(&arguments, "user")?;
+            let role = arguments
+                .get("role")
+                .and_then(Value::as_str)
+                .unwrap_or("developer")
+                .to_string();
+            let member: Value = api
+                .post(
+                    &format!("/applications/{application}/members"),
+                    &json!({ "user": user, "role": role }),
+                )
+                .await?;
+            pretty(member)
+        }
+        "remove_application_member" => {
+            let application = required_string(&arguments, "application")?;
+            let member = arguments
+                .get("member")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| "missing required field: member".to_string())?;
+            let result = api
+                .delete(&format!("/applications/{application}/members/{member}"))
+                .await?;
+            pretty(result)
+        }
         "list_notification_deliveries" => {
             let application = required_string(&arguments, "application")?;
             let deliveries: Value = api
@@ -2072,6 +2138,9 @@ mod tests {
             "verify_domain",
             "get_domain_certificate",
             "issue_domain_certificate",
+            "list_application_members",
+            "set_application_member",
+            "remove_application_member",
         ] {
             assert!(names.contains(&expected), "missing {expected}");
         }

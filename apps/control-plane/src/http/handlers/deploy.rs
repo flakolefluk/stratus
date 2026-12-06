@@ -5,6 +5,7 @@ use serde_json::json;
 
 use crate::jobs::deploy::{DeployJob, enqueue};
 use crate::models::{Application, Deployment, Environment};
+use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::build::{BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, plan_for_with};
 use crate::services::deployment::{DatabaseDeploymentStore, OperatorDeployTarget};
@@ -26,6 +27,10 @@ pub struct RollbackRequest {
 
 /// Deploy from the dashboard, then return to the environment page.
 pub async fn store_web(environment: Environment, Valid(form): Valid<DeployRequest>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
     if form
         .image
         .as_deref()
@@ -45,6 +50,10 @@ pub async fn store_web(environment: Environment, Valid(form): Valid<DeployReques
 }
 
 pub async fn store(environment: Environment, Valid(form): Valid<DeployRequest>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
     match deploy(environment, form).await {
         Ok(body) => Json(body).into_response(),
         Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
@@ -64,6 +73,10 @@ pub async fn rollback_web(environment: Environment, Valid(form): Valid<RollbackR
 }
 
 pub async fn rollback(environment: Environment, Valid(form): Valid<RollbackRequest>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
     let previous = match form.release {
         Some(release) => {
             let deployment = match Deployment::query()
@@ -140,6 +153,10 @@ pub async fn rollback(environment: Environment, Valid(form): Valid<RollbackReque
 }
 
 pub async fn retry(deployment: Deployment) -> Response {
+    if let Err(response) = access::require_deployment(&deployment, Access::Write).await {
+        return response;
+    }
+
     let environment = match Environment::find_or_fail(deployment.environment_id).await {
         Ok(environment) => environment,
         Err(error) => return (StatusCode::NOT_FOUND, error.to_string()).into_response(),

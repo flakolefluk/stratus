@@ -1,5 +1,6 @@
 pub mod api_token;
 pub mod application;
+pub mod application_member;
 pub mod audit_log;
 pub mod deployment;
 pub mod domain;
@@ -12,6 +13,7 @@ pub mod user;
 
 pub use api_token::ApiToken;
 pub use application::Application;
+pub use application_member::ApplicationMember;
 pub use audit_log::AuditLog;
 pub use deployment::Deployment;
 pub use domain::Domain;

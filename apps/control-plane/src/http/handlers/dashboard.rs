@@ -28,13 +28,21 @@ fn namespace() -> String {
 
 pub async fn index() -> laravel::Result<Page> {
     let applications = Application::query().order_by(Application::name.asc()).get().await?;
-    let applications = match crate::services::access::member_organization_ids().await? {
-        Some(organizations) => applications
-            .into_iter()
-            .filter(|application| organizations.contains(&application.organization_id))
-            .collect(),
-        None => applications,
-    };
+    let allowed = crate::services::access::member_organization_ids().await?;
+    let mut visible = Vec::new();
+
+    for application in applications {
+        if let Some(organizations) = &allowed
+            && !organizations.contains(&application.organization_id)
+        {
+            continue;
+        }
+        if crate::services::access::can_view_application(&application).await? {
+            visible.push(application);
+        }
+    }
+
+    let applications = visible;
 
     Ok(inertia::render("Dashboard", props! { applications }))
 }

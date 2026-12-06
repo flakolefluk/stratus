@@ -52,6 +52,11 @@ pub fn routes(route: &mut Router) {
         route.get("/applications/{application}", applications::show);
         route.post("/applications/{application}/delete", applications::destroy_web);
         route.post("/applications/{application}/move", applications::move_web);
+        route.post("/applications/{application}/members", applications::store_member_web);
+        route.post(
+            "/applications/{application}/members/{member}/delete",
+            applications::destroy_member_web,
+        );
         route.get(
             "/applications/{application}/resources",
             dashboard::application_resources,

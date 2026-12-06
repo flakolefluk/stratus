@@ -35,6 +35,12 @@ fn namespace() -> String {
 }
 
 pub async fn index_json(application: Application, Query(page): Query<PageQuery>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_application(&application, crate::services::access::Access::View).await
+    {
+        return response;
+    }
+
     match list(&application).await {
         Ok(caches) => Json(
             caches
@@ -50,6 +56,12 @@ pub async fn index_json(application: Application, Query(page): Query<PageQuery>)
 
 /// Create a cache from the dashboard, then return to the resources page.
 pub async fn store_web(application: Application, Valid(form): Valid<CreateCache>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_application(&application, crate::services::access::Access::Write).await
+    {
+        return response;
+    }
+
     let slug = application.slug.clone();
 
     if let Err(error) = quotas::enforce_resources(&application, "Cache").await {
@@ -63,6 +75,12 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateCache>
 }
 
 pub async fn store(application: Application, Valid(form): Valid<CreateCache>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_application(&application, crate::services::access::Access::Write).await
+    {
+        return response;
+    }
+
     if let Err(error) = quotas::enforce_resources(&application, "Cache").await {
         return (StatusCode::CONFLICT, error).into_response();
     }
@@ -74,6 +92,13 @@ pub async fn store(application: Application, Valid(form): Valid<CreateCache>) ->
 }
 
 pub async fn show(Params(cache): Params<String>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_resource("Cache", "caches", &cache, crate::services::access::Access::View)
+            .await
+    {
+        return response;
+    }
+
     let target = match ResourceTarget::connect(namespace()).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
@@ -87,6 +112,13 @@ pub async fn show(Params(cache): Params<String>) -> Response {
 }
 
 pub async fn update(Params(cache): Params<String>, Valid(form): Valid<UpdateCache>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_resource("Cache", "caches", &cache, crate::services::access::Access::Write)
+            .await
+    {
+        return response;
+    }
+
     let target = match ResourceTarget::connect(namespace()).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
@@ -120,10 +152,24 @@ pub async fn update(Params(cache): Params<String>, Valid(form): Valid<UpdateCach
 }
 
 pub async fn pause(Params(cache): Params<String>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_resource("Cache", "caches", &cache, crate::services::access::Access::Write)
+            .await
+    {
+        return response;
+    }
+
     set_paused(cache, true).await
 }
 
 pub async fn resume(Params(cache): Params<String>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_resource("Cache", "caches", &cache, crate::services::access::Access::Write)
+            .await
+    {
+        return response;
+    }
+
     set_paused(cache, false).await
 }
 
@@ -177,6 +223,13 @@ async fn resource_application(kind: &str, plural: &str, name: &str) -> Option<St
 }
 
 pub async fn destroy(Params(cache): Params<String>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_resource("Cache", "caches", &cache, crate::services::access::Access::Manage)
+            .await
+    {
+        return response;
+    }
+
     let target = match ResourceTarget::connect(namespace()).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
