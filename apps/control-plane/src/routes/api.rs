@@ -40,6 +40,10 @@ pub fn routes(route: &mut Router) {
         "/organizations/{organization}/invitations/{invitation}",
         invitations::destroy,
     );
+    route.post(
+        "/organizations/{organization}/invitations/{invitation}/resend",
+        invitations::resend,
+    );
     route.post("/organizations/{organization}/members", memberships::store);
     route.patch(
         "/organizations/{organization}/members/{membership}",

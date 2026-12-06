@@ -311,3 +311,76 @@ pub async fn accept(
 
     Ok(Redirect::to("/").into_response())
 }
+
+pub async fn resend(
+    organization: Organization,
+    Params((_, invitation)): Params<(String, String)>,
+) -> laravel::Result<Response> {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return Ok(response);
+    }
+
+    match regenerate(&organization, &invitation).await {
+        Ok((invitation, token)) => Ok(Json(json!({
+            "id": invitation.id,
+            "email": invitation.email,
+            "role": invitation.role,
+            "expires_at": invitation.expires_at,
+            "url": invite_url(&token),
+        }))
+        .into_response()),
+        Err((status, message)) => Ok((status, message).into_response()),
+    }
+}
+
+pub async fn resend_web(
+    organization: Organization,
+    Params((_, invitation)): Params<(String, String)>,
+) -> laravel::Result<Response> {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return Ok(response);
+    }
+
+    let slug = organization.slug.clone();
+    match regenerate(&organization, &invitation).await {
+        Ok((_, token)) => Ok(Redirect::to(&format!("/organizations/{slug}?invite={token}")).into_response()),
+        Err((status, message)) => Ok((status, message).into_response()),
+    }
+}
+
+async fn regenerate(
+    organization: &Organization,
+    invitation: &str,
+) -> Result<(Invitation, String), (StatusCode, String)> {
+    let Some(mut invitation) = Invitation::query()
+        .filter(Invitation::id.eq(invitation.parse::<i64>().unwrap_or(0)))
+        .filter(Invitation::organization_id.eq(organization.id))
+        .first()
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+    else {
+        return Err((StatusCode::NOT_FOUND, "invitation not found".to_string()));
+    };
+
+    if invitation.accepted_at.is_some() {
+        return Err((StatusCode::CONFLICT, "invitation was already accepted".to_string()));
+    }
+
+    let (token, hash) = tokens::generate();
+    update!(invitation {
+        token_hash: hash,
+        expires_at: laravel::now().plus(7.days()),
+    })
+    .await
+    .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+
+    audit::record(
+        "invitation.resent",
+        "organization",
+        &organization.slug,
+        json!({ "email": invitation.email }),
+    )
+    .await;
+
+    Ok((invitation, token))
+}

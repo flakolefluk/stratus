@@ -101,6 +101,12 @@ enum Command {
         #[arg(long)]
         invitation: i64,
     },
+    /// Regenerate a pending invitation's one-time link.
+    InvitationResend {
+        organization: String,
+        #[arg(long)]
+        invitation: i64,
+    },
     /// List API tokens.
     Tokens,
     /// Rotate a token, returning the new plaintext once.
@@ -1638,6 +1644,27 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     })
                     .collect::<Vec<_>>();
                 print_table(&["ID", "EMAIL", "ROLE", "EXPIRES"], &rows);
+            }
+        }
+        Command::InvitationResend {
+            organization,
+            invitation,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/organizations/{organization}/invitations/{invitation}/resend"),
+                    &serde_json::json!({}),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "resent invitation to {}: {}",
+                    result["email"].as_str().unwrap_or("-"),
+                    result["url"].as_str().unwrap_or("-")
+                );
             }
         }
         Command::InvitationRevoke {

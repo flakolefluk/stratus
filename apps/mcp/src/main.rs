@@ -325,6 +325,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "resend_invitation",
+            "description": "Regenerate a pending invitation's one-time link.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "invitation": { "type": "integer" }
+                },
+                "required": ["organization", "invitation"]
+            }
+        },
+        {
             "name": "revoke_invitation",
             "description": "Revoke a pending invitation.",
             "inputSchema": {
@@ -1946,6 +1958,17 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let invitations: Value = api.get(&format!("/organizations/{organization}/invitations")).await?;
             pretty(invitations)
         }
+        "resend_invitation" => {
+            let organization = required_string(&arguments, "organization")?;
+            let invitation = required_i64(&arguments, "invitation")?;
+            let result: Value = api
+                .post(
+                    &format!("/organizations/{organization}/invitations/{invitation}/resend"),
+                    &json!({}),
+                )
+                .await?;
+            pretty(result)
+        }
         "revoke_invitation" => {
             let organization = required_string(&arguments, "organization")?;
             let invitation = required_i64(&arguments, "invitation")?;
@@ -3190,6 +3213,7 @@ mod tests {
             "remove_member",
             "invite_member",
             "list_invitations",
+            "resend_invitation",
             "revoke_invitation",
             "list_organizations",
             "create_organization",

@@ -69,6 +69,7 @@ stratus bucket-object-get siren-bucket --key notes.txt
 stratus bucket-objects siren-bucket --prefix images/ --limit 100
 stratus bucket-put siren-bucket --key notes.txt --content hello
 stratus invite <org> --email carol@example.test --role member
+stratus invitation-resend <org> --invitation 3
 stratus env-clone staging --name StagingCopy --slug staging-copy --copy-secrets
 stratus env-update production --require-approval
 stratus deploy-approve 42

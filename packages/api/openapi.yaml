@@ -2289,6 +2289,26 @@ paths:
           description: Invitation created; includes the one-time URL
         "409":
           description: Already a user or pending invitation
+  /organizations/{organization}/invitations/{invitation}/resend:
+    parameters:
+      - name: organization
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: invitation
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: resendInvitation
+      summary: Regenerate a pending invitation's one-time link
+      responses:
+        "200":
+          description: New link
+        "409":
+          description: Invitation was already accepted
   /organizations/{organization}/invitations/{invitation}:
     parameters:
       - name: organization

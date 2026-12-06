@@ -26,6 +26,10 @@ pub fn routes(route: &mut Router) {
             invitations::destroy_web,
         );
         route.post(
+            "/organizations/{organization}/invitations/{invitation}/resend",
+            invitations::resend_web,
+        );
+        route.post(
             "/organizations/{organization}/members/{membership}",
             memberships::update_web,
         );

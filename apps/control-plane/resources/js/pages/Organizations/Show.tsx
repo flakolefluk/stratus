@@ -343,15 +343,26 @@ export default function OrganizationShow({
                                             {invitation.expires_at}
                                         </td>
                                         <td className="border-b py-2 text-right">
-                                            <form
-                                                method="post"
-                                                action={`/organizations/${organization.slug}/invitations/${invitation.id}/revoke`}
-                                            >
-                                                <input type="hidden" name="_token" value={csrf_token} />
-                                                <button type="submit" className="text-xs underline">
-                                                    Revoke
-                                                </button>
-                                            </form>
+                                            <div className="flex items-center justify-end gap-3">
+                                                <form
+                                                    method="post"
+                                                    action={`/organizations/${organization.slug}/invitations/${invitation.id}/resend`}
+                                                >
+                                                    <input type="hidden" name="_token" value={csrf_token} />
+                                                    <button type="submit" className="text-xs underline">
+                                                        Resend
+                                                    </button>
+                                                </form>
+                                                <form
+                                                    method="post"
+                                                    action={`/organizations/${organization.slug}/invitations/${invitation.id}/revoke`}
+                                                >
+                                                    <input type="hidden" name="_token" value={csrf_token} />
+                                                    <button type="submit" className="text-xs underline">
+                                                        Revoke
+                                                    </button>
+                                                </form>
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}
