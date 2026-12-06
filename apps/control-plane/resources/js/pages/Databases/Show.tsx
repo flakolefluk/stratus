@@ -1,0 +1,104 @@
+type Resource = {
+    name: string;
+    spec: Record<string, any>;
+    status: Record<string, any> | null;
+};
+
+export default function DatabaseShow({
+    resource,
+    csrf_token,
+}: {
+    resource: Resource;
+    csrf_token: string;
+}) {
+    const { spec, status } = resource;
+
+    return (
+        <main className="mx-auto max-w-3xl p-8">
+            <a className="text-sm underline" href="/">
+                Applications
+            </a>
+
+            <h1 className="mt-4 text-3xl font-semibold">{resource.name}</h1>
+            <p className="mt-1 text-sm text-neutral-500">
+                {spec.engine} {spec.version} · {status?.ready ? 'ready' : 'provisioning'}
+                {status?.host ? ` · ${status.host}:${status.port}` : ''}
+            </p>
+
+            <div className="mt-4 flex gap-4 text-sm">
+                <a className="underline" href={`/databases/${resource.name}/backups`}>
+                    Backups
+                </a>
+                <form method="post" action={`/databases/${resource.name}/${spec.paused ? 'resume' : 'pause'}`}>
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <button type="submit" className="underline">
+                        {spec.paused ? 'Resume' : 'Pause'}
+                    </button>
+                </form>
+            </div>
+
+            <dl className="mt-8 grid grid-cols-2 gap-4 text-sm">
+                <dt className="text-neutral-500">Storage</dt>
+                <dd>{spec.storageGb} GB</dd>
+                <dt className="text-neutral-500">Extensions</dt>
+                <dd className="font-mono text-xs">
+                    {(spec.extensions ?? []).join(', ') || 'none'}
+                </dd>
+                <dt className="text-neutral-500">Backup retention</dt>
+                <dd>{spec.retention ?? 'platform default'}</dd>
+                <dt className="text-neutral-500">Backup schedule</dt>
+                <dd className="font-mono text-xs">{spec.backupSchedule ?? 'not scheduled'}</dd>
+                <dt className="text-neutral-500">Paused</dt>
+                <dd>{spec.paused ? 'yes' : 'no'}</dd>
+            </dl>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Edit</h2>
+                <form
+                    method="post"
+                    action={`/databases/${resource.name}/update`}
+                    className="mt-3 grid grid-cols-2 items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Storage (GB)</span>
+                        <input
+                            type="number"
+                            name="storage_gb"
+                            min={1}
+                            defaultValue={spec.storageGb}
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Backup retention</span>
+                        <input
+                            type="number"
+                            name="retention"
+                            min={1}
+                            max={100}
+                            defaultValue={spec.retention ?? ''}
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="col-span-2 text-sm">
+                        <span className="block text-neutral-500">Backup schedule (cron)</span>
+                        <input
+                            type="text"
+                            name="backup_schedule"
+                            defaultValue={spec.backupSchedule ?? ''}
+                            placeholder="0 2 * * *"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <button
+                        type="submit"
+                        className="col-span-2 w-fit rounded-lg border px-3 py-2 text-sm font-medium"
+                    >
+                        Save
+                    </button>
+                </form>
+            </section>
+        </main>
+    );
+}

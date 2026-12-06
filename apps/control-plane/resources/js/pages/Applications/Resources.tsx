@@ -60,7 +60,19 @@ function ResourceTable({
                         {rows.map((row) => (
                             <tr key={row.name}>
                                 <td className="border-b py-2 font-mono">
-                                    {row.name}
+                                    {resource === 'database' ? (
+                                        <a className="underline" href={`/databases/${row.name}`}>
+                                            {row.name}
+                                        </a>
+                                    ) : resource === 'cache' ? (
+                                        <a className="underline" href={`/caches/${row.name}`}>
+                                            {row.name}
+                                        </a>
+                                    ) : (
+                                        <a className="underline" href={`/queues/${row.name}`}>
+                                            {row.name}
+                                        </a>
+                                    )}
                                     {backups ? (
                                         <a
                                             className="ml-2 text-xs underline"

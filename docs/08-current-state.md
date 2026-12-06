@@ -159,7 +159,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Env secrets (write-only K8s Secret), secret key list/merge/remove, linked
   resource secrets, and non-secret environment variables (list/merge/remove API, CLI, MCP)
 - Queue autoscaling from backlog depth (min/max workers, every minute)
-- Dashboard application/environment pages (create/delete/clone, deployments list, metrics, protection, `.env` import/export, deploy/restart/rollback), resources page with create forms, pause/resume, and queue autoscale, organizations/quotas, audit log (filters), backups (download + restore), deployment logs, deploy-prebuilt, restart, and retry
+- Dashboard application/environment pages (create/delete/clone, deployments list, metrics, protection, `.env` import/export, deploy/restart/rollback), resource detail/edit pages (database, cache, queue), organizations with member management, audit log (filters), backups (download + restore), deployment logs, deploy-prebuilt, restart, and retry
 - Audit log CSV export with the same filters as the JSON list
 - HTTP Basic auth protection per environment, enforced by the gateway
 - Environment variable `.env` import/export
@@ -271,6 +271,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Dashboard deployments list showed five releases; dashboard deletes removed a temp environment and application
 - Dashboard clone created `staging-copy`; the `.env` UI exported 20 variables and imported `UI_VAR`
 - A user logged into the dashboard with email/password; a member got 403 deleting an app while an admin got 302
+- Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
 - Autoscaling created `staging-hpa` (1–3 replicas, 65% CPU), then deleted it and restored 1 replica
 - Deployment retry and filtered audit verified through API, CLI, and MCP

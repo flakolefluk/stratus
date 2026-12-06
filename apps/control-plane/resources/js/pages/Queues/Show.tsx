@@ -1,0 +1,79 @@
+type Resource = {
+    name: string;
+    spec: Record<string, any>;
+    status: Record<string, any> | null;
+};
+
+export default function QueueShow({
+    resource,
+    csrf_token,
+}: {
+    resource: Resource;
+    csrf_token: string;
+}) {
+    const { spec, status } = resource;
+
+    return (
+        <main className="mx-auto max-w-3xl p-8">
+            <a className="text-sm underline" href="/">
+                Applications
+            </a>
+
+            <h1 className="mt-4 text-3xl font-semibold">{resource.name}</h1>
+            <p className="mt-1 text-sm text-neutral-500">
+                queue {spec.name} · {status?.readyReplicas ?? 0} ready worker(s)
+            </p>
+
+            <dl className="mt-8 grid grid-cols-2 gap-4 text-sm">
+                <dt className="text-neutral-500">Environment</dt>
+                <dd>{spec.environment}</dd>
+                <dt className="text-neutral-500">Workers</dt>
+                <dd>
+                    {spec.desiredWorkers ?? spec.maxWorkers} of {spec.maxWorkers}
+                </dd>
+                <dt className="text-neutral-500">FIFO</dt>
+                <dd>{spec.fifo ? 'yes' : 'no'}</dd>
+                <dt className="text-neutral-500">Command</dt>
+                <dd className="font-mono text-xs">
+                    {(spec.command ?? []).join(' ') || 'image default'}
+                </dd>
+            </dl>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Edit</h2>
+                <form
+                    method="post"
+                    action={`/queues/${resource.name}/update`}
+                    className="mt-3 grid grid-cols-2 items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Max workers</span>
+                        <input
+                            type="number"
+                            name="max_workers"
+                            min={1}
+                            defaultValue={spec.maxWorkers}
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Queue name</span>
+                        <input
+                            type="text"
+                            name="queue_name"
+                            defaultValue={spec.name}
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <button
+                        type="submit"
+                        className="col-span-2 w-fit rounded-lg border px-3 py-2 text-sm font-medium"
+                    >
+                        Save
+                    </button>
+                </form>
+            </section>
+        </main>
+    );
+}

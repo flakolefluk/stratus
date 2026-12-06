@@ -48,6 +48,18 @@ pub async fn index_json(organization: Organization) -> laravel::Result<Json<Vec<
     Ok(Json(rows))
 }
 
+/// Add a member from the dashboard, then return to the organization.
+pub async fn store_web(organization: Organization, Valid(form): Valid<AddMember>) -> laravel::Result<Response> {
+    let slug = organization.slug.clone();
+    let response = store(organization, Valid(form)).await?;
+
+    if response.status().is_success() {
+        Ok(Redirect::to(&format!("/organizations/{slug}")).into_response())
+    } else {
+        Ok(response)
+    }
+}
+
 pub async fn store(organization: Organization, Valid(form): Valid<AddMember>) -> laravel::Result<Response> {
     if let Err(response) = access::authorize(organization.id, Role::Admin).await {
         return Ok(response);
@@ -100,6 +112,22 @@ pub async fn store(organization: Organization, Valid(form): Valid<AddMember>) ->
     .into_response())
 }
 
+/// Change a role from the dashboard.
+pub async fn update_web(
+    organization: Organization,
+    Params(params): Params<(String, String)>,
+    Valid(form): Valid<UpdateMember>,
+) -> laravel::Result<Response> {
+    let slug = organization.slug.clone();
+    let response = update(organization, Params(params), Valid(form)).await?;
+
+    if response.status().is_success() {
+        Ok(Redirect::to(&format!("/organizations/{slug}")).into_response())
+    } else {
+        Ok(response)
+    }
+}
+
 pub async fn update(
     organization: Organization,
     Params((_, membership)): Params<(String, String)>,
@@ -141,6 +169,21 @@ pub async fn update(
     .await;
 
     Ok(Json(json!({ "id": membership.id, "role": membership.role })).into_response())
+}
+
+/// Remove a member from the dashboard.
+pub async fn destroy_web(
+    organization: Organization,
+    Params(params): Params<(String, String)>,
+) -> laravel::Result<Response> {
+    let slug = organization.slug.clone();
+    let response = destroy(organization, Params(params)).await?;
+
+    if response.status().is_success() {
+        Ok(Redirect::to(&format!("/organizations/{slug}")).into_response())
+    } else {
+        Ok(response)
+    }
 }
 
 pub async fn destroy(

@@ -1,0 +1,84 @@
+type Resource = {
+    name: string;
+    spec: Record<string, any>;
+    status: Record<string, any> | null;
+};
+
+export default function CacheShow({
+    resource,
+    csrf_token,
+}: {
+    resource: Resource;
+    csrf_token: string;
+}) {
+    const { spec, status } = resource;
+
+    return (
+        <main className="mx-auto max-w-3xl p-8">
+            <a className="text-sm underline" href="/">
+                Applications
+            </a>
+
+            <h1 className="mt-4 text-3xl font-semibold">{resource.name}</h1>
+            <p className="mt-1 text-sm text-neutral-500">
+                {status?.ready ? 'ready' : 'provisioning'}
+                {status?.host ? ` · ${status.host}:${status.port}` : ''}
+                {spec.paused ? ' · paused' : ''}
+            </p>
+
+            <form
+                method="post"
+                action={`/caches/${resource.name}/${spec.paused ? 'resume' : 'pause'}`}
+                className="mt-4"
+            >
+                <input type="hidden" name="_token" value={csrf_token} />
+                <button type="submit" className="text-sm underline">
+                    {spec.paused ? 'Resume' : 'Pause'}
+                </button>
+            </form>
+
+            <dl className="mt-8 grid grid-cols-2 gap-4 text-sm">
+                <dt className="text-neutral-500">Size</dt>
+                <dd>{spec.sizeMb} MB</dd>
+                <dt className="text-neutral-500">Eviction policy</dt>
+                <dd className="font-mono text-xs">{spec.evictionPolicy}</dd>
+            </dl>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Edit</h2>
+                <form
+                    method="post"
+                    action={`/caches/${resource.name}/update`}
+                    className="mt-3 grid grid-cols-2 items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Size (MB)</span>
+                        <input
+                            type="number"
+                            name="size_mb"
+                            min={250}
+                            defaultValue={spec.sizeMb}
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Eviction policy</span>
+                        <input
+                            type="text"
+                            name="eviction_policy"
+                            defaultValue={spec.evictionPolicy}
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <button
+                        type="submit"
+                        className="col-span-2 w-fit rounded-lg border px-3 py-2 text-sm font-medium"
+                    >
+                        Save
+                    </button>
+                </form>
+            </section>
+        </main>
+    );
+}

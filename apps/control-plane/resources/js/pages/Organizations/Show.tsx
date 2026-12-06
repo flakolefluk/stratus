@@ -1,0 +1,184 @@
+type Organization = {
+    id: number;
+    name: string;
+    slug: string;
+    max_applications: number | null;
+    max_environments: number | null;
+    max_databases: number | null;
+    max_caches: number | null;
+    max_queues: number | null;
+    max_previews: number | null;
+};
+
+type Member = {
+    id: number;
+    role: string;
+    user: {
+        id: number;
+        name: string;
+        email: string;
+    } | null;
+};
+
+type Application = {
+    id: number;
+    name: string;
+    slug: string;
+};
+
+function quota(value: number | null): string {
+    return value === null ? 'unlimited' : String(value);
+}
+
+export default function OrganizationShow({
+    organization,
+    applications,
+    members,
+    csrf_token,
+}: {
+    organization: Organization;
+    applications: Application[];
+    members: Member[];
+    csrf_token: string;
+}) {
+    return (
+        <main className="mx-auto max-w-4xl p-8">
+            <a className="text-sm underline" href="/organizations">
+                Organizations
+            </a>
+
+            <h1 className="mt-4 text-3xl font-semibold">{organization.name}</h1>
+            <p className="mt-1 text-sm text-neutral-500">{organization.slug}</p>
+
+            <dl className="mt-6 grid grid-cols-3 gap-4 text-sm">
+                <div>
+                    <dt className="text-neutral-500">Applications</dt>
+                    <dd>{quota(organization.max_applications)}</dd>
+                </div>
+                <div>
+                    <dt className="text-neutral-500">Environments</dt>
+                    <dd>{quota(organization.max_environments)}</dd>
+                </div>
+                <div>
+                    <dt className="text-neutral-500">Databases</dt>
+                    <dd>{quota(organization.max_databases)}</dd>
+                </div>
+                <div>
+                    <dt className="text-neutral-500">Caches</dt>
+                    <dd>{quota(organization.max_caches)}</dd>
+                </div>
+                <div>
+                    <dt className="text-neutral-500">Queues</dt>
+                    <dd>{quota(organization.max_queues)}</dd>
+                </div>
+                <div>
+                    <dt className="text-neutral-500">Previews</dt>
+                    <dd>{quota(organization.max_previews)}</dd>
+                </div>
+            </dl>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Members</h2>
+                <form
+                    method="post"
+                    action={`/organizations/${organization.slug}/members`}
+                    className="mt-3 flex items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">User email</span>
+                        <input
+                            type="email"
+                            name="user"
+                            required
+                            className="mt-1 rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Role</span>
+                        <select name="role" defaultValue="member" className="mt-1 rounded border px-3 py-2">
+                            <option value="member">member</option>
+                            <option value="admin">admin</option>
+                            <option value="owner">owner</option>
+                        </select>
+                    </label>
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        Add
+                    </button>
+                </form>
+
+                <table className="mt-4 w-full text-left text-sm">
+                    <thead>
+                        <tr>
+                            <th className="border-b py-2">Member</th>
+                            <th className="border-b py-2">Role</th>
+                            <th className="border-b py-2"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {members.map((member) => (
+                            <tr key={member.id}>
+                                <td className="border-b py-2">
+                                    <span className="font-medium">{member.user?.name ?? 'Unknown'}</span>
+                                    <span className="ml-2 text-xs text-neutral-500">
+                                        {member.user?.email}
+                                    </span>
+                                </td>
+                                <td className="border-b py-2">
+                                    <form
+                                        method="post"
+                                        action={`/organizations/${organization.slug}/members/${member.id}`}
+                                        className="flex items-center gap-2"
+                                    >
+                                        <input type="hidden" name="_token" value={csrf_token} />
+                                        <select name="role" defaultValue={member.role} className="rounded border px-2 py-1">
+                                            <option value="member">member</option>
+                                            <option value="admin">admin</option>
+                                            <option value="owner">owner</option>
+                                        </select>
+                                        <button type="submit" className="text-xs underline">
+                                            Save
+                                        </button>
+                                    </form>
+                                </td>
+                                <td className="border-b py-2 text-right">
+                                    <form
+                                        method="post"
+                                        action={`/organizations/${organization.slug}/members/${member.id}/delete`}
+                                        onSubmit={(event) => {
+                                            if (!window.confirm(`Remove ${member.user?.email}?`)) {
+                                                event.preventDefault();
+                                            }
+                                        }}
+                                    >
+                                        <input type="hidden" name="_token" value={csrf_token} />
+                                        <button type="submit" className="text-xs underline">
+                                            Remove
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Applications</h2>
+                <ul className="mt-2 divide-y rounded-lg border">
+                    {applications.map((application) => (
+                        <li
+                            key={application.id}
+                            className="flex items-center justify-between p-3 text-sm"
+                        >
+                            <span className="font-medium">{application.name}</span>
+                            <a className="underline" href={`/applications/${application.slug}`}>
+                                Open
+                            </a>
+                        </li>
+                    ))}
+                </ul>
+            </section>
+        </main>
+    );
+}

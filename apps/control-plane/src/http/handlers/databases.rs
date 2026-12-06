@@ -147,6 +147,17 @@ async fn set_paused(database: String, paused: bool) -> Response {
     }
 }
 
+/// Update from the dashboard, then return to the database page.
+pub async fn update_web(Params(database): Params<String>, Valid(form): Valid<UpdateDatabase>) -> Response {
+    let response = update(Params(database.clone()), Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/databases/{database}")).into_response()
+    } else {
+        response
+    }
+}
+
 pub async fn destroy(Params(database): Params<String>) -> Response {
     if let Ok(backups) = BackupTarget::connect(namespace()).await {
         let _ = backups.delete_for_database(&database).await;

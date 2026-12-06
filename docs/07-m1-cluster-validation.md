@@ -1100,6 +1100,17 @@ metadata. Verified: the page rendered `Applications/Show` with production,
 staging, and PR 7, plus five environment rows including two orphaned test rows,
 which were removed through the API (`siren-pr-960`, `siren-pr-961`).
 
+## Resource and organization pages
+
+`/databases/{name}`, `/caches/{name}`, and `/queues/{name}` show the spec/status
+and edit storage/retention/schedule, size/policy, and workers/queue name.
+`/organizations/{slug}` manages members (add, role, remove) and lists apps.
+
+Verified: database storage 2 GB + retention 5 + `0 3 * * *` landed on the CR;
+cache size 320 + `volatile-lru` landed; a queue moved to 2 max/desired workers
+with 2 replicas. Adding `orgmate@example.test` as member, promoting to admin,
+and removing all returned **302** and matched the API list.
+
 ## Dashboard user login
 
 Users can carry a bcrypt password (`create_user`/`user-password`/PATCH). The

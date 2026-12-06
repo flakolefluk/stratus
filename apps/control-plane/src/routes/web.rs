@@ -1,7 +1,8 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    applications, auth, backups, caches, dashboard, databases, deploy, deployments, environments, previews, queues,
+    applications, auth, backups, caches, dashboard, databases, deploy, deployments, environments, memberships,
+    previews, queues,
 };
 use crate::http::middleware::require_dashboard_session;
 
@@ -13,12 +14,28 @@ pub fn routes(route: &mut Router) {
     route.middleware(require_dashboard_session).group(|route| {
         route.get("/", dashboard::index);
         route.get("/organizations", dashboard::organizations);
+        route.get("/organizations/{organization}", dashboard::organization_detail);
+        route.post("/organizations/{organization}/members", memberships::store_web);
+        route.post(
+            "/organizations/{organization}/members/{membership}",
+            memberships::update_web,
+        );
+        route.post(
+            "/organizations/{organization}/members/{membership}/delete",
+            memberships::destroy_web,
+        );
         route.get("/audit", dashboard::audit);
+        route.get("/databases/{database}", dashboard::database_detail);
+        route.post("/databases/{database}/update", databases::update_web);
         route.get("/databases/{database}/backups", dashboard::database_backups);
         route.post("/databases/{database}/pause", dashboard::pause_database);
         route.post("/databases/{database}/resume", dashboard::resume_database);
+        route.get("/caches/{cache}", dashboard::cache_detail);
+        route.post("/caches/{cache}/update", caches::update_web);
         route.post("/caches/{cache}/pause", dashboard::pause_cache);
         route.post("/caches/{cache}/resume", dashboard::resume_cache);
+        route.get("/queues/{queue}", dashboard::queue_detail);
+        route.post("/queues/{queue}/update", queues::update_web);
         route.post("/queues/autoscale", dashboard::autoscale_queues_page);
         route.get("/databases/{database}/backups/{backup}/download", backups::download);
         route.post(

@@ -171,6 +171,17 @@ pub async fn autoscale(Valid(form): Valid<AutoscaleQueues>) -> Response {
     }
 }
 
+/// Update from the dashboard, then return to the queue page.
+pub async fn update_web(Params(queue): Params<String>, Valid(form): Valid<UpdateQueue>) -> Response {
+    let response = update(Params(queue.clone()), Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/queues/{queue}")).into_response()
+    } else {
+        response
+    }
+}
+
 pub async fn depth(Params(queue): Params<String>) -> Response {
     let target = match ResourceTarget::connect(namespace()).await {
         Ok(target) => target,

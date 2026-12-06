@@ -52,7 +52,9 @@ export default function OrganizationsIndex({
                     {organizations.map((organization) => (
                         <tr key={organization.id}>
                             <td className="border-b py-2">
-                                <span className="font-medium">{organization.name}</span>
+                                <a className="font-medium underline" href={`/organizations/${organization.slug}`}>
+                                    {organization.name}
+                                </a>
                                 <span className="ml-2 font-mono text-xs text-neutral-500">
                                     {organization.slug}
                                 </span>

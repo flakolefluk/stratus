@@ -1,7 +1,7 @@
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::models::{Application, AuditLog, Deployment, Organization};
+use crate::models::{Application, AuditLog, Deployment, Membership, Organization, User};
 use crate::services::backups::BackupTarget;
 use crate::services::environments::EnvironmentTarget;
 use crate::services::logs::PodLogs;
@@ -257,5 +257,76 @@ pub async fn environment_deployments(environment: crate::models::Environment) ->
     Ok(inertia::render(
         "Environments/Deployments",
         props! { environment => environment, deployments => deployments },
+    ))
+}
+
+/// One managed database with its spec and status.
+pub async fn database_detail(Params(database): Params<String>) -> Response {
+    let resource = match Resources::connect(namespace()).await {
+        Ok(target) => target.get("Database", "databases", &database).await,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match resource {
+        Ok(Some(resource)) => inertia::render("Databases/Show", props! { resource => resource }).into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "database not found").into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// One managed cache with its spec and status.
+pub async fn cache_detail(Params(cache): Params<String>) -> Response {
+    let resource = match Resources::connect(namespace()).await {
+        Ok(target) => target.get("Cache", "caches", &cache).await,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match resource {
+        Ok(Some(resource)) => inertia::render("Caches/Show", props! { resource => resource }).into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "cache not found").into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// One queue worker with its spec and status.
+pub async fn queue_detail(Params(queue): Params<String>) -> Response {
+    let resource = match Resources::connect(namespace()).await {
+        Ok(target) => target.get("Queue", "queues", &queue).await,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match resource {
+        Ok(Some(resource)) => inertia::render("Queues/Show", props! { resource => resource }).into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "queue not found").into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// One organization with its members, quotas, and applications.
+pub async fn organization_detail(organization: Organization) -> laravel::Result<Page> {
+    let applications = Application::query()
+        .filter(Application::organization_id.eq(organization.id))
+        .order_by(Application::name.asc())
+        .get()
+        .await?;
+    let memberships = Membership::query()
+        .filter(Membership::organization_id.eq(organization.id))
+        .get()
+        .await?;
+
+    let mut members = Vec::new();
+    for membership in memberships {
+        let user = User::query().filter(User::id.eq(membership.user_id)).first().await?;
+
+        members.push(serde_json::json!({
+            "id": membership.id,
+            "role": membership.role,
+            "user": user,
+        }));
+    }
+
+    Ok(inertia::render(
+        "Organizations/Show",
+        props! { organization => organization, applications => applications, members => members },
     ))
 }

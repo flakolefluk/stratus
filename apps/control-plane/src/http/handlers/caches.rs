@@ -124,6 +124,17 @@ async fn set_paused(cache: String, paused: bool) -> Response {
     }
 }
 
+/// Update from the dashboard, then return to the cache page.
+pub async fn update_web(Params(cache): Params<String>, Valid(form): Valid<UpdateCache>) -> Response {
+    let response = update(Params(cache.clone()), Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/caches/{cache}")).into_response()
+    } else {
+        response
+    }
+}
+
 pub async fn destroy(Params(cache): Params<String>) -> Response {
     let target = match ResourceTarget::connect(namespace()).await {
         Ok(target) => target,
