@@ -535,6 +535,9 @@ enum Command {
         /// Enable PgBouncer with this server-pool size.
         #[arg(long)]
         pool_size: Option<u32>,
+        /// Number of streaming read replicas (0–5).
+        #[arg(long)]
+        read_replicas: Option<u32>,
     },
     /// Delete a managed database.
     DatabaseDelete { database: String },
@@ -563,6 +566,9 @@ enum Command {
         /// Enable PgBouncer with this server-pool size.
         #[arg(long)]
         pool_size: Option<u32>,
+        /// Number of streaming read replicas (0 disables).
+        #[arg(long)]
+        read_replicas: Option<u32>,
     },
     /// Apply the database's backup retention now.
     DatabaseBackupCleanup { database: String },
@@ -1197,6 +1203,7 @@ struct CreateDatabase {
     backup_schedule: Option<String>,
     sleep_after_seconds: Option<u64>,
     pool_size: Option<u32>,
+    read_replicas: Option<u32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2696,6 +2703,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             backup_schedule,
             sleep_after_seconds,
             pool_size,
+            read_replicas,
         } => {
             let database: Resource = client
                 .post(
@@ -2709,6 +2717,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         backup_schedule,
                         sleep_after_seconds,
                         pool_size,
+                        read_replicas,
                     },
                 )
                 .await?;
@@ -2774,6 +2783,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             backup_schedule,
             sleep_after_seconds,
             pool_size,
+            read_replicas,
         } => {
             let mut body = serde_json::json!({});
             if let Some(storage_gb) = storage_gb {
@@ -2793,6 +2803,9 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             }
             if let Some(pool_size) = pool_size {
                 body["pool_size"] = serde_json::json!(pool_size);
+            }
+            if let Some(read_replicas) = read_replicas {
+                body["read_replicas"] = serde_json::json!(read_replicas);
             }
 
             let updated: Resource = client.patch(&format!("/databases/{database}"), &body).await?;

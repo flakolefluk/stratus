@@ -14,8 +14,8 @@
 > PgBouncer pooling, searchable logs, an events timeline, awake windows,
 > dashboard users/tokens/settings, audit date filters, linked-resource editing,
 > and MCP usage/current/organization/bucket/events/log resources, filtered
-> audit CSV download, and an authenticated health probe landed. Git history is
-> in place.
+> audit CSV download, an authenticated health probe, and database read
+> replicas landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -176,12 +176,12 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 
 - Domain **37**
 - Control plane **31**
-- Operator **19**
+- Operator **20**
 - Gateway **30**
 - CLI **2**
 - MCP **4**
 - Wake proxy **4**
-- **Total 127**
+- **Total 128**
 
 ## Implemented
 
@@ -230,6 +230,9 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - MCP `stratus://usage`, `usage/current`, `organizations`, `.../buckets`, and per-environment events/log resources plus `inspect_usage` prompt
 - Filtered audit CSV download from the dashboard audit page
 - Authenticated `/api/health` database probe
+- Database read replicas (`readReplicas` 0–5): per-replica PVC/Deployment cloned
+  with `pg_basebackup -R`, `<name>-replica` Service, `DATABASE_REPLICA_URL` env
+  injection, and `readReplicasReady` status (API/dashboard/CLI/MCP)
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -375,6 +378,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - MCP listed/read the usage/current/organization/bucket/events/log resources and exposed the usage prompt
 - Audit page CSV link carries action/actor/days; the filtered export returned text/csv
 - `/api/health` returned 200 with a database count and 401 without a token
+- `replica-lab` replica streamed (`pg_is_in_recovery=t`), replicated a primary
+  row, and reported `readReplicasReady: 1`; scaling to 0 and delete cleaned up
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email

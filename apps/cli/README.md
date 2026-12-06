@@ -75,7 +75,7 @@ stratus resource-grants <kind> <name> / resource-grant-add / resource-grant-remo
 stratus database-backup-verify <database> <backup>
 stratus env-update <environment> --deploy-command '...'
 stratus buckets <application> / bucket-create / bucket-delete
-stratus database-create <app> --name <db> --pool-size 10
+stratus database-create <app> --name <db> --pool-size 10 --read-replicas 1
 stratus logs <environment> [--grep text] [--since-seconds N] [--type app] [--tail 200]
 stratus usage-export [--days 7] [--output file.csv]
 stratus events <environment> [--limit 100]
@@ -113,7 +113,7 @@ stratus domain-remove <hostname>
 stratus app-update <application> --repository owner/repo --branch main
 stratus app-delete <application> --confirm
 stratus databases <application>
-stratus database-create <application> --name siren-db --storage-gb 1 --extension vector
+stratus database-create <application> --name siren-db --storage-gb 1 --extension vector --read-replicas 1
 stratus database-backup siren-db
 stratus database-backups siren-db
 stratus database-restore siren-db <backup> --confirm

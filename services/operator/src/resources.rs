@@ -923,6 +923,12 @@ pub fn database_env_secret_for(database: &Database, password: &str) -> Secret {
             format!("postgres://stratus:{password}@{name}.{namespace}.svc.cluster.local:6432/stratus"),
         );
     }
+    if database.spec.read_replicas.unwrap_or(0) > 0 {
+        data.insert(
+            "DATABASE_REPLICA_URL".to_string(),
+            format!("postgres://stratus:{password}@{name}-replica.{namespace}.svc.cluster.local:5432/stratus"),
+        );
+    }
 
     Secret {
         metadata: ObjectMeta {
@@ -1288,6 +1294,210 @@ pub fn database_service_for(database: &Database) -> Service {
                 }
                 ports
             }),
+            type_: Some("ClusterIP".to_string()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+fn database_replica_labels(database: &Database, index: u32) -> BTreeMap<String, String> {
+    let mut labels = database_labels(database);
+    labels.insert(
+        "app.kubernetes.io/name".to_string(),
+        format!("{}-replica-{index}", database.name_any()),
+    );
+    labels.insert("stratus.dev/component".to_string(), "replica".to_string());
+    labels.insert("stratus.dev/replica-index".to_string(), index.to_string());
+    labels
+}
+
+pub fn database_replica_pvc_for(database: &Database, index: u32) -> PersistentVolumeClaim {
+    let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
+
+    PersistentVolumeClaim {
+        metadata: ObjectMeta {
+            name: Some(format!("{}-replica-{index}-data", database.name_any())),
+            namespace: Some(namespace),
+            labels: Some(database_replica_labels(database, index)),
+            owner_references: database.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(PersistentVolumeClaimSpec {
+            access_modes: Some(vec!["ReadWriteOnce".to_string()]),
+            resources: Some(VolumeResourceRequirements {
+                requests: Some(BTreeMap::from([(
+                    "storage".to_string(),
+                    Quantity(format!("{}Gi", database.spec.storage_gb.max(1))),
+                )])),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+/// A streaming read replica cloned from the primary with `pg_basebackup -R`.
+///
+/// The init container is idempotent: once the volume holds a data directory it
+/// only repairs ownership, so restarts resume streaming instead of re-cloning.
+pub fn database_replica_deployment_for(database: &Database, index: u32) -> Deployment {
+    let name = database.name_any();
+    let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
+    let labels = database_replica_labels(database, index);
+    let secret = format!("{name}-credentials");
+    let image = format!("pgvector/pgvector:pg{}", database.spec.version.trim_start_matches("pg"));
+    let replica_name = format!("{name}-replica-{index}");
+
+    let password = EnvVar {
+        name: "REPLICATION_PASSWORD".to_string(),
+        value_from: Some(EnvVarSource {
+            secret_key_ref: Some(SecretKeySelector {
+                key: "password".to_string(),
+                name: secret,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let clone = format!(
+        "set -e\n\
+         export PGPASSWORD=\"$REPLICATION_PASSWORD\"\n\
+         if [ ! -f \"$PGDATA/PG_VERSION\" ]; then\n\
+           until pg_isready -h {name} -p 5432 -U stratus; do echo waiting for primary; sleep 2; done\n\
+           rm -rf \"$PGDATA\"\n\
+           mkdir -p \"$PGDATA\"\n\
+           pg_basebackup -h {name} -p 5432 -U stratus -D \"$PGDATA\" -Fp -Xs -P -R\n\
+           printf \"primary_conninfo = 'host=%s port=5432 user=stratus password=%s'\\n\" {name} \"$REPLICATION_PASSWORD\" >> \"$PGDATA/postgresql.auto.conf\"\n\
+         fi\n\
+         chown -R 999:999 /var/lib/postgresql/data\n"
+    );
+
+    Deployment {
+        metadata: ObjectMeta {
+            name: Some(replica_name.clone()),
+            namespace: Some(namespace.clone()),
+            labels: Some(labels.clone()),
+            owner_references: database.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(DeploymentSpec {
+            replicas: Some(1),
+            strategy: Some(DeploymentStrategy {
+                type_: Some("Recreate".to_string()),
+                ..Default::default()
+            }),
+            selector: LabelSelector {
+                match_labels: Some(labels.clone()),
+                ..Default::default()
+            },
+            template: PodTemplateSpec {
+                metadata: Some(ObjectMeta {
+                    labels: Some(labels),
+                    ..Default::default()
+                }),
+                spec: Some(PodSpec {
+                    init_containers: Some(vec![Container {
+                        name: "clone".to_string(),
+                        image: Some(image.clone()),
+                        command: Some(vec!["sh".to_string(), "-c".to_string(), clone]),
+                        env: Some(vec![
+                            password.clone(),
+                            EnvVar {
+                                name: "PGDATA".to_string(),
+                                value: Some("/var/lib/postgresql/data/pgdata".to_string()),
+                                ..Default::default()
+                            },
+                        ]),
+                        volume_mounts: Some(vec![VolumeMount {
+                            name: "data".to_string(),
+                            mount_path: "/var/lib/postgresql/data".to_string(),
+                            ..Default::default()
+                        }]),
+                        ..Default::default()
+                    }]),
+                    containers: vec![Container {
+                        name: "postgres".to_string(),
+                        image: Some(image),
+                        args: Some(vec!["-c".to_string(), "hot_standby=on".to_string()]),
+                        ports: Some(vec![ContainerPort {
+                            name: Some("postgres".to_string()),
+                            container_port: 5432,
+                            protocol: Some("TCP".to_string()),
+                            ..Default::default()
+                        }]),
+                        env: Some(vec![
+                            password,
+                            EnvVar {
+                                name: "PGDATA".to_string(),
+                                value: Some("/var/lib/postgresql/data/pgdata".to_string()),
+                                ..Default::default()
+                            },
+                        ]),
+                        volume_mounts: Some(vec![VolumeMount {
+                            name: "data".to_string(),
+                            mount_path: "/var/lib/postgresql/data".to_string(),
+                            ..Default::default()
+                        }]),
+                        readiness_probe: Some(Probe {
+                            exec: Some(ExecAction {
+                                command: Some(vec![
+                                    "sh".to_string(),
+                                    "-c".to_string(),
+                                    "pg_isready -U stratus && psql -U stratus -d stratus -tAc 'select pg_is_in_recovery()' | grep -q t".to_string(),
+                                ]),
+                            }),
+                            initial_delay_seconds: Some(5),
+                            period_seconds: Some(10),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }],
+                    volumes: Some(vec![Volume {
+                        name: "data".to_string(),
+                        persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
+                            claim_name: format!("{name}-replica-{index}-data"),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }]),
+                    ..Default::default()
+                }),
+            },
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+pub fn database_replica_service_for(database: &Database) -> Service {
+    let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
+    let labels = database_labels(database);
+    let selector = BTreeMap::from([
+        ("stratus.dev/database".to_string(), database.name_any()),
+        ("stratus.dev/component".to_string(), "replica".to_string()),
+    ]);
+
+    Service {
+        metadata: ObjectMeta {
+            name: Some(format!("{}-replica", database.name_any())),
+            namespace: Some(namespace),
+            labels: Some(labels),
+            owner_references: database.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(ServiceSpec {
+            selector: Some(selector),
+            ports: Some(vec![ServicePort {
+                name: Some("postgres".to_string()),
+                port: 5432,
+                target_port: Some(IntOrString::Int(5432)),
+                protocol: Some("TCP".to_string()),
+                ..Default::default()
+            }]),
             type_: Some("ClusterIP".to_string()),
             ..Default::default()
         }),
@@ -1925,6 +2135,7 @@ mod tests {
                 paused: false,
                 sleep_after_seconds: None,
                 pool_size: None,
+                read_replicas: None,
             },
         );
         database.metadata.uid = Some("db-uid".to_string());
@@ -2039,6 +2250,62 @@ mod tests {
     }
 
     #[test]
+    fn read_replicas_build_clones_a_service_and_env_url() {
+        let mut database = Database::new(
+            "siren-db",
+            DatabaseSpec {
+                application: "siren".to_string(),
+                engine: "postgres".to_string(),
+                version: "17".to_string(),
+                storage_gb: 2,
+                extensions: Vec::new(),
+                retention: None,
+                backup_schedule: None,
+                paused: false,
+                sleep_after_seconds: None,
+                pool_size: None,
+                read_replicas: Some(2),
+            },
+        );
+        database.metadata.uid = Some("db-uid".to_string());
+        database.metadata.namespace = Some("default".to_string());
+
+        let deployment = database_replica_deployment_for(&database, 1);
+        assert_eq!(deployment.metadata.name.as_deref(), Some("siren-db-replica-1"));
+        let pod = deployment.spec.unwrap().template.spec.unwrap();
+        let init = &pod.init_containers.unwrap()[0];
+        assert_eq!(init.name, "clone");
+        let script = init.command.as_ref().unwrap().join(" ");
+        assert!(script.contains("pg_basebackup -h siren-db"));
+        assert!(script.contains("-R"));
+        let container = &pod.containers[0];
+        assert!(container.args.as_ref().unwrap().contains(&"hot_standby=on".to_string()));
+
+        let pvc = database_replica_pvc_for(&database, 1);
+        assert_eq!(pvc.metadata.name.as_deref(), Some("siren-db-replica-1-data"));
+        assert_eq!(
+            pvc.spec.unwrap().resources.unwrap().requests.unwrap().get("storage"),
+            Some(&Quantity("2Gi".to_string()))
+        );
+
+        let service = database_replica_service_for(&database);
+        assert_eq!(service.metadata.name.as_deref(), Some("siren-db-replica"));
+        let selector = service.spec.unwrap().selector.unwrap();
+        assert_eq!(
+            selector.get("stratus.dev/component").map(String::as_str),
+            Some("replica")
+        );
+
+        let env = database_env_secret_for(&database, "hunter2");
+        assert!(
+            env.string_data
+                .unwrap()
+                .get("DATABASE_REPLICA_URL")
+                .is_some_and(|url| url.ends_with("@siren-db-replica.default.svc.cluster.local:5432/stratus"))
+        );
+    }
+
+    #[test]
     fn paused_resources_scale_their_deployments_to_zero() {
         let database = Database::new(
             "siren-db",
@@ -2053,6 +2320,7 @@ mod tests {
                 paused: true,
                 sleep_after_seconds: None,
                 pool_size: None,
+                read_replicas: None,
             },
         );
         assert_eq!(database_deployment_for(&database).spec.unwrap().replicas, Some(0));
@@ -2178,8 +2446,8 @@ mod tests {
                 backup_schedule: None,
                 paused: false,
                 sleep_after_seconds: Some(120),
-
                 pool_size: None,
+                read_replicas: None,
             },
         );
         database.metadata.uid = Some("db-uid".to_string());
@@ -2220,8 +2488,8 @@ mod tests {
                 backup_schedule: None,
                 paused: true,
                 sleep_after_seconds: Some(60),
-
                 pool_size: None,
+                read_replicas: None,
             },
         );
         assert_eq!(database_auto_sleep(&database), None);

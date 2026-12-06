@@ -7,7 +7,7 @@ use k8s_openapi::api::batch::v1::{CronJob, Job};
 use k8s_openapi::api::core::v1::{ConfigMap, PersistentVolumeClaim, Secret, Service, ServiceAccount};
 use k8s_openapi::api::rbac::v1::{Role, RoleBinding};
 use kube::ResourceExt;
-use kube::api::{Api, Patch, PatchParams};
+use kube::api::{Api, ListParams, Patch, PatchParams};
 use kube::runtime::controller::Action;
 use serde_json::json;
 use tracing::{info, warn};
@@ -21,7 +21,8 @@ use crate::resources::{
     cache_direct_service_for, cache_env_secret_for, cache_service_for, cache_wake_deployment_for, database_auto_sleep,
     database_backup_cronjob_for, database_basebackup_cronjob_for, database_deployment_for_with_replicas,
     database_direct_service_for, database_env_secret_for, database_extensions_job, database_hba_configmap,
-    database_pvc_for, database_secret_for, database_service_for, database_wake_deployment_for, database_wal_pvc_for,
+    database_pvc_for, database_replica_deployment_for, database_replica_pvc_for, database_replica_service_for,
+    database_secret_for, database_service_for, database_wake_deployment_for, database_wal_pvc_for,
     deployment_for_with_replicas, environment_for_preview, queue_deployment_for, reverb_deployment_for,
     reverb_service_for, scheduler_cronjob_for, service_for, wake_proxy_role, wake_proxy_role_binding,
     wake_proxy_service_account, within_awake_window,
@@ -393,6 +394,75 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
         .patch(&name, &params, &Patch::Apply(database_service_for(&database)))
         .await?;
 
+    // Read replicas: one Deployment + PVC per replica behind `<name>-replica`.
+    let desired_replicas = database.spec.read_replicas.unwrap_or(0).min(5);
+    let replica_service = format!("{name}-replica");
+    if desired_replicas > 0 {
+        services
+            .patch(
+                &replica_service,
+                &params,
+                &Patch::Apply(database_replica_service_for(&database)),
+            )
+            .await?;
+    } else if services.get_opt(&replica_service).await?.is_some() {
+        services.delete(&replica_service, &Default::default()).await?;
+    }
+
+    for index in 0..desired_replicas {
+        pvcs.patch(
+            &format!("{name}-replica-{index}-data"),
+            &params,
+            &Patch::Apply(database_replica_pvc_for(&database, index)),
+        )
+        .await?;
+        deployments
+            .patch(
+                &format!("{name}-replica-{index}"),
+                &params,
+                &Patch::Apply(database_replica_deployment_for(&database, index)),
+            )
+            .await?;
+    }
+
+    let replica_selector = format!("stratus.dev/database={name},stratus.dev/component=replica");
+    let existing_replicas = deployments
+        .list(&ListParams::default().labels(&replica_selector))
+        .await?;
+    for deployment in existing_replicas.items {
+        let index = deployment
+            .metadata
+            .labels
+            .as_ref()
+            .and_then(|labels| labels.get("stratus.dev/replica-index"))
+            .and_then(|index| index.parse::<u32>().ok());
+
+        if index.is_some_and(|index| index < desired_replicas) {
+            continue;
+        }
+
+        if let Some(replica_name) = deployment.metadata.name {
+            deployments.delete(&replica_name, &Default::default()).await?;
+        }
+        if let Some(index) = index {
+            let pvc = format!("{name}-replica-{index}-data");
+            if pvcs.get_opt(&pvc).await?.is_some() {
+                pvcs.delete(&pvc, &Default::default()).await?;
+            }
+        }
+    }
+
+    let mut read_replicas_ready = 0;
+    for index in 0..desired_replicas {
+        read_replicas_ready += deployments
+            .get_opt(&format!("{name}-replica-{index}"))
+            .await?
+            .and_then(|deployment| deployment.status)
+            .and_then(|status| status.ready_replicas)
+            .unwrap_or(0)
+            .max(0) as u32;
+    }
+
     if auto_sleep.is_some() {
         apply_wake_proxy_rbac(ctx.client.clone(), &namespace, &params).await?;
         services
@@ -480,6 +550,7 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
     let status = DatabaseStatus {
         ready,
         sleeping: auto_sleep.is_some() && replicas == 0,
+        read_replicas_ready,
         host: Some(format!("{name}.{namespace}.svc.cluster.local")),
         port: Some(5432),
     };

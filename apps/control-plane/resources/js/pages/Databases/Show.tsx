@@ -62,6 +62,10 @@ export default function DatabaseShow({
                 <dd className="font-mono text-xs">{spec.backupSchedule ?? 'not scheduled'}</dd>
                 <dt className="text-neutral-500">Paused</dt>
                 <dd>{spec.paused ? 'yes' : 'no'}</dd>
+                <dt className="text-neutral-500">Read replicas</dt>
+                <dd>
+                    {status?.readReplicasReady ?? 0}/{spec.readReplicas ?? 0} ready
+                </dd>
             </dl>
 
             <form
@@ -128,6 +132,20 @@ export default function DatabaseShow({
                             name="sleep_after_seconds"
                             min={0}
                             defaultValue={spec.sleepAfterSeconds ?? 0}
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="col-span-2 text-sm">
+                        <span className="block text-neutral-500">
+                            Read replicas (0–5, streaming copies behind{' '}
+                            <code className="font-mono text-xs">{resource.name}-replica</code>)
+                        </span>
+                        <input
+                            type="number"
+                            name="read_replicas"
+                            min={0}
+                            max={5}
+                            defaultValue={spec.readReplicas ?? 0}
                             className="mt-1 w-full rounded border px-3 py-2"
                         />
                     </label>

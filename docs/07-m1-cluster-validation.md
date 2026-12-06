@@ -1824,6 +1824,22 @@ connectivity and returns `{status, database, organizations, version}`; database
 errors return **503**. Verified: **200** with the dev token, **401** without, and
 the JSON reported the local organization.
 
+## Database read replicas
+
+Databases accept `readReplicas` (0–5). The operator gives each replica its own
+PVC and Deployment, clones it with `pg_basebackup -R`, appends a
+`primary_conninfo`, and puts the set behind `<name>-replica`. Linked
+environments receive `DATABASE_REPLICA_URL`; status reports
+`readReplicasReady`. A dashboard field edits the count, and CLI/MCP accept
+`--read-replicas` / `read_replicas`.
+
+Verified on a throwaway `replica-lab` (1 replica): the replica Deployment
+became ready with `pg_is_in_recovery() = t`, a row inserted on the primary was
+visible on the replica, and the status reported `readReplicasReady: 1`. The
+`replica-lab-env` Secret contained `DATABASE_REPLICA_URL`. Scaling to 0 through
+the CLI removed the replica Deployment, Service, and PVC; deleting the database
+removed the rest.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

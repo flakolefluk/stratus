@@ -162,6 +162,10 @@ pub struct DatabaseSpec {
     /// proxy scales it back up on the next connection.
     #[serde(default)]
     pub sleep_after_seconds: Option<u64>,
+    /// Number of streaming read replicas. Each replica gets its own volume and
+    /// is reachable through `<name>-replica`.
+    #[serde(default)]
+    pub read_replicas: Option<u32>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]
@@ -171,6 +175,8 @@ pub struct DatabaseStatus {
     pub ready: bool,
     #[serde(default)]
     pub sleeping: bool,
+    #[serde(default)]
+    pub read_replicas_ready: u32,
     pub host: Option<String>,
     pub port: Option<i32>,
 }

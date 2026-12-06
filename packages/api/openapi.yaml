@@ -889,6 +889,11 @@ paths:
                   type: integer
                   minimum: 1
                   description: Enable a PgBouncer sidecar with this server-pool size (null disables).
+                read_replicas:
+                  type: integer
+                  minimum: 0
+                  maximum: 5
+                  description: Streaming read replicas (0 disables); exposed via <name>-replica.
       responses:
         "200":
           description: Updated
@@ -2410,6 +2415,11 @@ components:
           type: integer
           minimum: 1
           description: Enable a PgBouncer sidecar with this server-pool size.
+        read_replicas:
+          type: integer
+          minimum: 0
+          maximum: 5
+          description: Streaming read replicas; exposed via <name>-replica.
     UsageTotal:
       type: object
       properties:

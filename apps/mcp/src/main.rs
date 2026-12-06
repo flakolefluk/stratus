@@ -578,7 +578,8 @@ fn tools() -> Value {
                     "extensions": { "type": "array", "items": { "type": "string" } },
                     "backup_schedule": { "type": "string" },
                     "sleep_after_seconds": { "type": "integer", "description": "Scale to zero after this many idle seconds; 0 disables." },
-                    "pool_size": { "type": "integer", "description": "Enable PgBouncer with this server-pool size." }
+                    "pool_size": { "type": "integer", "description": "Enable PgBouncer with this server-pool size." },
+                    "read_replicas": { "type": "integer", "description": "Streaming read replicas (0-5) exposed via <name>-replica." }
                 },
                 "required": ["application", "name"]
             }
@@ -631,7 +632,8 @@ fn tools() -> Value {
                     "retention": { "type": "integer" },
                     "backup_schedule": { "type": "string" },
                     "sleep_after_seconds": { "type": "integer", "description": "Scale to zero after this many idle seconds; 0 disables." },
-                    "pool_size": { "type": "integer", "description": "Enable PgBouncer with this server-pool size; null disables." }
+                    "pool_size": { "type": "integer", "description": "Enable PgBouncer with this server-pool size; null disables." },
+                    "read_replicas": { "type": "integer", "description": "Streaming read replicas (0-5); null disables." }
                 },
                 "required": ["database"]
             }
@@ -1392,9 +1394,7 @@ async fn list_resources(api: &Api) -> Result<Value, String> {
                     api.get::<Value>(&format!("/applications/{slug}/environments")).await
                 {
                     for environment in environments {
-                        if let Some(environment_slug) =
-                            environment.get("slug").and_then(Value::as_str)
-                        {
+                        if let Some(environment_slug) = environment.get("slug").and_then(Value::as_str) {
                             resources.push(json!({
                                 "uri": format!("stratus://environments/{environment_slug}/events"),
                                 "name": format!("{environment_slug}-events"),
@@ -1436,9 +1436,7 @@ async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
     }
 
     if let Some(path) = uri.strip_prefix("stratus://environments/") {
-        let (environment, kind) = path
-            .split_once('/')
-            .ok_or_else(|| format!("unknown resource: {uri}"))?;
+        let (environment, kind) = path.split_once('/').ok_or_else(|| format!("unknown resource: {uri}"))?;
         return match kind {
             "events" => Ok(pretty(
                 api.get(&format!("/environments/{environment}/events?limit=100"))
@@ -2217,6 +2215,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "backup_schedule",
                 "sleep_after_seconds",
                 "pool_size",
+                "read_replicas",
             ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();
@@ -2257,6 +2256,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "backup_schedule",
                 "sleep_after_seconds",
                 "pool_size",
+                "read_replicas",
             ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();

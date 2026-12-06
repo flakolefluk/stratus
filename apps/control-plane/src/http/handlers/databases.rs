@@ -28,6 +28,9 @@ pub struct CreateDatabase {
     /// Enable a PgBouncer sidecar with this server-pool size.
     #[validate(min_value(1))]
     pool_size: Option<u32>,
+    /// Streaming read replicas (0–5). Exposed through `<name>-replica`.
+    #[validate(max_value(5))]
+    read_replicas: Option<u32>,
 }
 
 #[laravel::input]
@@ -43,6 +46,8 @@ pub struct UpdateDatabase {
     sleep_after_seconds: Sometimes<Option<u64>>,
     #[validate(min_value(1))]
     pool_size: Sometimes<Option<u32>>,
+    #[validate(max_value(5))]
+    read_replicas: Sometimes<Option<u32>>,
 }
 
 fn namespace() -> String {
@@ -174,6 +179,12 @@ pub async fn update(Params(database): Params<String>, Valid(form): Valid<UpdateD
         match sleep_after_seconds.filter(|seconds| *seconds > 0) {
             Some(seconds) => spec["sleepAfterSeconds"] = json!(seconds),
             None => spec["sleepAfterSeconds"] = serde_json::Value::Null,
+        }
+    }
+    if let Sometimes::Present(read_replicas) = form.read_replicas {
+        match read_replicas.filter(|replicas| *replicas > 0) {
+            Some(replicas) => spec["readReplicas"] = json!(replicas),
+            None => spec["readReplicas"] = serde_json::Value::Null,
         }
     }
     if let Sometimes::Present(schedule) = &form.backup_schedule {
@@ -434,6 +445,9 @@ async fn create(application: &Application, form: CreateDatabase) -> Result<Value
     }
     if let Some(pool_size) = form.pool_size.filter(|pool_size| *pool_size > 0) {
         spec["poolSize"] = json!(pool_size);
+    }
+    if let Some(read_replicas) = form.read_replicas.filter(|replicas| *replicas > 0) {
+        spec["readReplicas"] = json!(read_replicas);
     }
     if let Some(schedule) = &form.backup_schedule {
         spec["backupSchedule"] = json!(schedule);

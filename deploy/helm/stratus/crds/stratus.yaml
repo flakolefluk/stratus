@@ -327,6 +327,10 @@ spec:
                 poolSize:
                   type: integer
                   minimum: 1
+                readReplicas:
+                  type: integer
+                  minimum: 0
+                  maximum: 5
             status:
               type: object
               properties:
@@ -334,6 +338,8 @@ spec:
                   type: boolean
                 sleeping:
                   type: boolean
+                readReplicasReady:
+                  type: integer
                 host:
                   type: string
                 port:
