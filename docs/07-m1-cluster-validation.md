@@ -1853,6 +1853,24 @@ limits `500m`/`384Mi` produced matching container resources; a CLI
 requests; `--cpu-request not-a-quantity` returned **422**; delete removed the
 Deployment.
 
+## Deployment concurrency guard and recovery
+
+Only one deployment may be active per environment. The control plane checks
+the latest status before enqueueing, and a PostgreSQL partial unique index
+(`deployments_active_environment_unique`) rejects a racing insert with **409**.
+The legacy `POST /environments/{slug}/deployments` stub (which queued rows
+without running a job) was removed; `GET` still lists deployments.
+
+`maintenance:recover-deployments` cancels non-terminal deployments with no
+status update for 30 minutes (configurable with `STRATUS_DEPLOY_STALE_MINUTES`)
+so a restarted control plane cannot block an environment forever; it runs every
+five minutes.
+
+Verified: two simultaneous `POST /deploy` calls returned **200** and **409**;
+the winning deployment reached `succeeded` and staging stayed **200**. A queued
+row backdated one hour was reported by `--dry-run`, cancelled by the command,
+and recorded the abandonment reason. `POST /deployments` now returns **405**.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

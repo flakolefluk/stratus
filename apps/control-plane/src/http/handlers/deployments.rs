@@ -137,39 +137,3 @@ pub async fn cancel(deployment: Deployment) -> Response {
 
     Json(deployment).into_response()
 }
-
-pub async fn store(environment: Environment) -> laravel::Result<Json<Deployment>> {
-    let deployment = create!(Deployment {
-        environment_id: environment.id,
-        commit_sha: "HEAD".to_string(),
-        status: "queued".to_string(),
-        triggered_by: "manual".to_string(),
-        image: None,
-        digest: None,
-        failure_reason: None,
-        logs: None,
-        started_at: None,
-        finished_at: None,
-    })
-    .await?;
-
-    Ok(Json(deployment))
-}
-
-pub async fn store_web(environment: Environment) -> laravel::Result<Redirect> {
-    let _deployment = create!(Deployment {
-        environment_id: environment.id,
-        commit_sha: "HEAD".to_string(),
-        status: "queued".to_string(),
-        triggered_by: "manual".to_string(),
-        image: None,
-        digest: None,
-        failure_reason: None,
-        logs: None,
-        started_at: None,
-        finished_at: None,
-    })
-    .await?;
-
-    Ok(Redirect::to("/"))
-}

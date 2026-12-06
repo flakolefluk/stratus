@@ -15,7 +15,8 @@
 > dashboard users/tokens/settings, audit date filters, linked-resource editing,
 > and MCP usage/current/organization/bucket/events/log resources, filtered
 > audit CSV download, an authenticated health probe, database read replicas,
-> and environment instance sizing landed. Git history is in place.
+> environment instance sizing, and a deployment concurrency guard with
+> abandoned-deployment recovery landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -29,8 +30,8 @@
 - Disk: **~4.7 GB free** (stale loop target dirs pruned; node_modules installed).
 - Scheduled maintenance runs at 03:00 (audit), 03:30 (previews), 03:45
   (certificate renewal), 04:00 (backup verification), every minute (queue
-  autoscale), hourly at :05 (usage collection), and 01:00 (per-database
-  `pg_basebackup`).
+  autoscale), every five minutes (abandoned deployments), hourly at :05 (usage
+  collection), and 01:00 (per-database `pg_basebackup`).
 - cert-manager v1.17.1 is installed in the `cert-manager` namespace with a
   `stratus-ca` ClusterIssuer; the control plane runs with
   `STRATUS_CERT_MANAGER_ISSUER=stratus-ca`.
@@ -236,6 +237,10 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Environment instance sizing (`cpuRequest`/`cpuLimit`/`memoryRequest`/
   `memoryLimit`): operator sets app and scheduler container resources, with a
   dashboard form, CLI flags, MCP fields, and quantity validation (422)
+- One active deployment per environment: pre-check plus a PostgreSQL partial
+  unique index (`409` on overlap); `maintenance:recover-deployments` cancels
+  deployments abandoned for 30 minutes and runs every five minutes; the unused
+  `POST /deployments` stub was removed
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -385,6 +390,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   row, and reported `readReplicasReady: 1`; scaling to 0 and delete cleaned up
 - `sizing-lab` applied CPU/memory requests+limits to its Deployment; CLI updates
   preserved other fields; invalid quantities returned 422; delete cleaned up
+- Two simultaneous deploys returned 200 + 409; the winner succeeded and staging
+  stayed 200; a backdated queued row was cancelled by the recovery command
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email

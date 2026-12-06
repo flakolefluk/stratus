@@ -137,7 +137,6 @@ pub fn routes(route: &mut Router) {
         route.post("/environments/{environment}/unprotect", environments::unprotect_web);
         route.post("/environments/{environment}/deploy", deploy::store_web);
         route.post("/environments/{environment}/rollback", deploy::rollback_web);
-        route.post("/environments/{environment}/deployments", deployments::store_web);
         route.delete("/environments/{environment}", environments::destroy);
 
         route.get("/deployments/{deployment}", deployments::show);

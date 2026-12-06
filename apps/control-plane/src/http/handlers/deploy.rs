@@ -10,6 +10,7 @@ use crate::services::audit;
 use crate::services::build::{BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, plan_for_with};
 use crate::services::deployment::{DatabaseDeploymentStore, OperatorDeployTarget};
 use crate::services::quotas;
+use stratus_domain::DeploymentState;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -34,6 +35,9 @@ pub async fn store_web(environment: Environment, Valid(form): Valid<DeployReques
     if let Err(response) = enforce_compute(&environment).await {
         return response;
     }
+    if let Err(response) = ensure_idle(&environment).await {
+        return response;
+    }
 
     if form
         .image
@@ -49,7 +53,7 @@ pub async fn store_web(environment: Environment, Valid(form): Valid<DeployReques
 
     match deploy(environment, form).await {
         Ok(_) => Redirect::to(&format!("/environments/{slug}")).into_response(),
-        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+        Err(response) => response,
     }
 }
 
@@ -60,10 +64,13 @@ pub async fn store(environment: Environment, Valid(form): Valid<DeployRequest>) 
     if let Err(response) = enforce_compute(&environment).await {
         return response;
     }
+    if let Err(response) = ensure_idle(&environment).await {
+        return response;
+    }
 
     match deploy(environment, form).await {
         Ok(body) => Json(body).into_response(),
-        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+        Err(response) => response,
     }
 }
 
@@ -84,6 +91,9 @@ pub async fn rollback(environment: Environment, Valid(form): Valid<RollbackReque
         return response;
     }
     if let Err(response) = enforce_compute(&environment).await {
+        return response;
+    }
+    if let Err(response) = ensure_idle(&environment).await {
         return response;
     }
 
@@ -158,7 +168,7 @@ pub async fn rollback(environment: Environment, Valid(form): Valid<RollbackReque
 
     match deploy(environment, DeployRequest { image }).await {
         Ok(body) => Json(body).into_response(),
-        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+        Err(response) => response,
     }
 }
 
@@ -183,6 +193,9 @@ pub async fn retry(deployment: Deployment) -> Response {
     if let Err(response) = enforce_compute(&environment).await {
         return response;
     }
+    if let Err(response) = ensure_idle(&environment).await {
+        return response;
+    }
 
     audit::record(
         "deployment.retried",
@@ -194,8 +207,33 @@ pub async fn retry(deployment: Deployment) -> Response {
 
     match deploy(environment, DeployRequest { image: Some(image) }).await {
         Ok(body) => Json(body).into_response(),
-        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+        Err(response) => response,
     }
+}
+
+/// Refuse a second concurrent deploy (or rollback/retry) for one environment.
+async fn ensure_idle(environment: &Environment) -> Result<(), Response> {
+    let latest = Deployment::query()
+        .filter(Deployment::environment_id.eq(environment.id))
+        .order_by(Deployment::id.desc())
+        .first()
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
+
+    if let Some(deployment) = latest
+        && DeploymentState::parse(&deployment.status).is_some_and(|state| !state.is_terminal())
+    {
+        return Err((
+            StatusCode::CONFLICT,
+            format!(
+                "deployment {} is still {}; wait for it to finish or cancel it",
+                deployment.id, deployment.status
+            ),
+        )
+            .into_response());
+    }
+
+    Ok(())
 }
 
 async fn enforce_compute(environment: &Environment) -> Result<(), Response> {
@@ -208,12 +246,24 @@ async fn enforce_compute(environment: &Environment) -> Result<(), Response> {
         .map_err(|error| (StatusCode::CONFLICT, error).into_response())
 }
 
-async fn deploy(environment: Environment, form: DeployRequest) -> Result<serde_json::Value, String> {
+async fn deploy(environment: Environment, form: DeployRequest) -> Result<serde_json::Value, Response> {
     let application = Application::find_or_fail(environment.application_id)
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
 
-    let deployment = enqueue(environment.id).await.map_err(|error| error.to_string())?;
+    let deployment = match enqueue(environment.id).await {
+        Ok(deployment) => deployment,
+        Err(error) if laravel::db::is_unique_violation(&error) => {
+            return Err((
+                StatusCode::CONFLICT,
+                "another deployment is already in progress for this environment".to_string(),
+            )
+                .into_response());
+        }
+        Err(error) => {
+            return Err((StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response());
+        }
+    };
     let deployment_id = deployment.id;
     let image = form.image.clone();
 
@@ -256,7 +306,7 @@ async fn deploy(environment: Environment, form: DeployRequest) -> Result<serde_j
     let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
     let target = OperatorDeployTarget::connect(namespace, environment.slug.clone())
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
     let store = DatabaseDeploymentStore;
     let previous_image = Deployment::query()
         .filter(Deployment::environment_id.eq(environment.id))

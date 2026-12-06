@@ -1,9 +1,10 @@
 //! Scheduled/console maintenance tasks.
 
 use laravel::console::{Console, command};
+use laravel::model::update;
 use laravel::prelude::*;
 
-use crate::models::AuditLog;
+use crate::models::{AuditLog, Deployment};
 use crate::services::{autoscale, backups::BackupTarget, certificates, previews, resources::ResourceTarget, usage};
 
 fn retention_days() -> u32 {
@@ -305,6 +306,83 @@ pub async fn autoscale_queues_scheduled() -> laravel::Result<()> {
     autoscale::apply(false)
         .await
         .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+
+    Ok(())
+}
+
+fn stale_minutes() -> i64 {
+    std::env::var("STRATUS_DEPLOY_STALE_MINUTES")
+        .ok()
+        .and_then(|value| value.parse::<i64>().ok())
+        .unwrap_or(30)
+}
+
+/// Fail deployments abandoned by a restarted control plane so the active-deploy
+/// index does not block the environment forever.
+#[command("maintenance:recover-deployments")]
+pub async fn recover_deployments(
+    /// Minutes without a status update before a deployment is abandoned.
+    #[arg(long)]
+    older_than_minutes: Option<i64>,
+    #[arg(long)] dry_run: bool,
+    console: &mut Console,
+) -> laravel::Result<()> {
+    let minutes = older_than_minutes.unwrap_or_else(stale_minutes);
+    let cutoff: laravel::time::Timestamp = laravel::now().minus(minutes.minutes()).into();
+
+    let stale = Deployment::query()
+        .filter(Deployment::updated_at.lt(cutoff))
+        .get()
+        .await?
+        .into_iter()
+        .filter(|deployment| {
+            stratus_domain::DeploymentState::parse(&deployment.status).is_some_and(|state| !state.is_terminal())
+        })
+        .collect::<Vec<_>>();
+
+    if dry_run {
+        console.info(format!("{} abandoned deployment(s) would be cancelled", stale.len()));
+        return Ok(());
+    }
+
+    let mut recovered = 0;
+
+    for mut deployment in stale {
+        update!(deployment {
+            status: stratus_domain::DeploymentState::Cancelled.as_str().to_string(),
+            failure_reason: Some("deployment abandoned; the control plane restarted or the job stopped".to_string()),
+            finished_at: Some(laravel::now()),
+        })
+        .await?;
+        recovered += 1;
+    }
+
+    console.info(format!("{recovered} abandoned deployment(s) cancelled"));
+
+    Ok(())
+}
+
+pub async fn recover_deployments_scheduled() -> laravel::Result<()> {
+    let cutoff: laravel::time::Timestamp = laravel::now().minus(stale_minutes().minutes()).into();
+
+    let stale = Deployment::query()
+        .filter(Deployment::updated_at.lt(cutoff))
+        .get()
+        .await?
+        .into_iter()
+        .filter(|deployment| {
+            stratus_domain::DeploymentState::parse(&deployment.status).is_some_and(|state| !state.is_terminal())
+        })
+        .collect::<Vec<_>>();
+
+    for mut deployment in stale {
+        update!(deployment {
+            status: stratus_domain::DeploymentState::Cancelled.as_str().to_string(),
+            failure_reason: Some("deployment abandoned; the control plane restarted or the job stopped".to_string()),
+            finished_at: Some(laravel::now()),
+        })
+        .await?;
+    }
 
     Ok(())
 }

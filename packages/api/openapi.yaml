@@ -295,6 +295,8 @@ paths:
                     type: integer
                   status:
                     type: string
+        "409":
+          description: Another deployment is already in progress for this environment
   /environments/{environment}:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
