@@ -6,11 +6,11 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **105 loops** (46-105 in the third run). PITR, per-domain TLS,
+> Snapshot after **106 loops** (46-106 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates, app/environment/resource access, usage
-> metering and quotas, zero-downtime rollouts, backup drills, and deploy commands
-> landed. Git history is in place.
+> metering and quotas, zero-downtime rollouts, scheduled backup drills, and
+> deploy commands landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -23,8 +23,9 @@
 - No test CRs, Jobs, or pods remain; no preview branches linger.
 - Disk: **~3.9 GB free** (Docker build cache pruned; node_modules installed).
 - Scheduled maintenance runs at 03:00 (audit), 03:30 (previews), 03:45
-  (certificate renewal), every minute (queue autoscale), hourly at :05 (usage
-  collection), and 01:00 (per-database `pg_basebackup`).
+  (certificate renewal), 04:00 (backup verification), every minute (queue
+  autoscale), hourly at :05 (usage collection), and 01:00 (per-database
+  `pg_basebackup`).
 - Docker gotcha: a stale `layerdb` entry blocked the rust base image pull. It
   was cleared from the VM mount namespace:
   `docker run --rm --privileged --pid=host --entrypoint nsenter kindest/node:v1.32.2 -t 1 -m sh -c 'mv /var/lib/docker/image/overlay2/layerdb/sha256/<hash> …bak'`.
@@ -196,7 +197,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Database/cache/queue grants (`resource_grants`) that elevate over application roles, with dashboard/API/CLI/MCP management
 - Rolling 30-day usage quotas (`max_compute_seconds`, database/cache/queue meter caps) enforced on deploy/create and shown in the organization overview/dashboard
 - Persistent caches: per-cache PVC plus Valkey AOF (`appendonly yes`, `dir /data`, `Recreate`) so pause/sleep/resume keep data
-- Backup verification drills: scratch-database restore Job, table count, cleanup, audit; API/dashboard/CLI/MCP
+- Backup verification drills: scratch-database restore Job, table count, cleanup, audit; API/dashboard/CLI/MCP; daily `backups:verify` at 04:00
 - One-shot deploy commands (`spec.deployCommand`): Job with the new image/env/secrets before rollout, audit log, failure stops before traffic; dashboard/API/CLI/MCP
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
@@ -325,6 +326,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - A compute cap of 1 made staging deploy 409 (3,600 seconds used); a database cap of 0 blocked creation; the dashboard quota form set and cleared both
 - `persist-cache` kept `persist-key` across idle sleep: set returned OK, replicas went to 0, and the wake read returned `persist-value` in 5s
 - `drill-db` backup verified in 4s with 1 table; the scratch DB was dropped and no Jobs/Pods remained; a missing backup returned 503
+- `backups:verify --dry-run` listed `sched-drill`; the scheduled command verified it (1 table) in 4s and recorded the audit event
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
@@ -423,11 +425,12 @@ queue updates, health checks, audit filtering/retention/actors, list pagination,
 organizations/overview/app moves, deployment logs/retry, environment status and
 pod listings, and resource detail endpoints.
 
-## Third run (loops 46-105)
+## Third run (loops 46-106)
 
 Point-in-time recovery (per-database WAL PVC, nightly base backups,
-restore-to-time with a 60s guard), backup verification drills, one-shot deploy
-commands, idle database/cache sleep with wake-on-connect, persistent caches
+restore-to-time with a 60s guard), backup verification drills with a daily
+scheduled run, one-shot deploy commands, idle database/cache sleep with
+wake-on-connect, persistent caches
 (PVC + AOF), automated per-domain certificates from a local CA, application
 access lists with viewer/developer/admin roles, environment and
 database/cache/queue grants, hourly usage metering with rolling 30-day quotas,

@@ -1534,6 +1534,13 @@ background propagation, records `backup.verified`, and returns
 `{verified, tables}`. The dashboard backups page has a Verify button; CLI
 `database-backup-verify`; MCP `verify_backup`.
 
+`backups:verify` runs the same drill for the latest succeeded backup of every
+database, daily at **04:00**; `--dry-run` lists the candidates without
+restoring. Verified after a `sched-drill` backup: the dry run listed
+`sched-drill -> sched-drill-backup-1796565167`, the real run printed
+`verified (1 tables)` / `1 verified, 0 failed` in **4s**, and the audit log
+recorded the drill.
+
 Verified with a fresh `drill-db` containing a `drill_check` table:
 
 - a successful backup (3 rows) verified in **4s** with `{"verified":true,"tables":1}`

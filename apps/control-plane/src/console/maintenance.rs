@@ -4,7 +4,7 @@ use laravel::console::{Console, command};
 use laravel::prelude::*;
 
 use crate::models::AuditLog;
-use crate::services::{autoscale, certificates, previews, usage};
+use crate::services::{autoscale, backups::BackupTarget, certificates, previews, resources::ResourceTarget, usage};
 
 fn retention_days() -> u32 {
     std::env::var("STRATUS_AUDIT_RETENTION_DAYS")
@@ -173,6 +173,101 @@ pub async fn collect_usage_scheduled() -> laravel::Result<()> {
     usage::collect(3600)
         .await
         .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))?;
+
+    Ok(())
+}
+
+async fn database_backup_candidates() -> Result<Vec<(String, String)>, String> {
+    let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
+    let resources = ResourceTarget::connect(namespace.clone())
+        .await
+        .map_err(|error| error.to_string())?;
+    let backups = BackupTarget::connect(namespace)
+        .await
+        .map_err(|error| error.to_string())?;
+    let mut candidates = Vec::new();
+
+    for database in resources.list_all("Database", "databases").await? {
+        let Some(name) = database.get("name").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        let latest = backups
+            .list(name)
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|backup| backup.get("status").and_then(serde_json::Value::as_str) == Some("succeeded"))
+            .filter_map(|backup| {
+                backup
+                    .get("name")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+            })
+            .max();
+
+        if let Some(backup) = latest {
+            candidates.push((name.to_string(), backup));
+        }
+    }
+
+    Ok(candidates)
+}
+
+/// Restore the latest backup of every database into a scratch database.
+#[command("backups:verify")]
+pub async fn verify_backups(#[arg(long)] dry_run: bool, console: &mut Console) -> laravel::Result<()> {
+    let candidates = database_backup_candidates()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))?;
+
+    for (database, backup) in &candidates {
+        console.info(format!("{database} -> {backup}"));
+    }
+
+    if dry_run {
+        console.info(format!("{} backup(s) would be verified", candidates.len()));
+        return Ok(());
+    }
+
+    let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
+    let target = BackupTarget::connect(namespace)
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error.to_string()))?;
+    let mut verified = 0;
+    let mut failed = 0;
+
+    for (database, backup) in candidates {
+        match target.verify(&database, &backup).await {
+            Ok(result) => {
+                verified += 1;
+                console.info(format!(
+                    "{database}: {backup} verified ({} tables)",
+                    result.get("tables").and_then(serde_json::Value::as_i64).unwrap_or(0)
+                ));
+            }
+            Err(error) => {
+                failed += 1;
+                console.error(format!("{database}: {backup} failed: {error}"));
+            }
+        }
+    }
+
+    console.info(format!("{verified} verified, {failed} failed"));
+    Ok(())
+}
+
+pub async fn verify_backups_scheduled() -> laravel::Result<()> {
+    let candidates = database_backup_candidates()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))?;
+    let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
+    let target = BackupTarget::connect(namespace)
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error.to_string()))?;
+
+    for (database, backup) in candidates {
+        let _ = target.verify(&database, &backup).await;
+    }
 
     Ok(())
 }
