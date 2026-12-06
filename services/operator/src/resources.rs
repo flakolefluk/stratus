@@ -10,8 +10,8 @@ use k8s_openapi::api::batch::v1::{CronJob, CronJobSpec, Job, JobSpec, JobTemplat
 use k8s_openapi::api::core::v1::{
     Capabilities, Container, ContainerPort, EnvFromSource, EnvVar, EnvVarSource, ExecAction, HTTPGetAction,
     PersistentVolumeClaim, PersistentVolumeClaimSpec, PersistentVolumeClaimVolumeSource, PodSecurityContext, PodSpec,
-    PodTemplateSpec, Probe, Secret, SecretEnvSource, SecretKeySelector, SecurityContext, Service, ServiceAccount,
-    ServicePort, ServiceSpec, TCPSocketAction, Volume, VolumeMount, VolumeResourceRequirements,
+    PodTemplateSpec, Probe, ResourceRequirements, Secret, SecretEnvSource, SecretKeySelector, SecurityContext, Service,
+    ServiceAccount, ServicePort, ServiceSpec, TCPSocketAction, Volume, VolumeMount, VolumeResourceRequirements,
 };
 use k8s_openapi::api::rbac::v1::{PolicyRule, Role, RoleBinding, RoleRef, Subject};
 use k8s_openapi::apimachinery::pkg::api::resource::Quantity;
@@ -69,6 +69,10 @@ pub fn environment_for_preview(preview: &Preview, base: Option<&Environment>) ->
         health_path: None,
         health_initial_delay_seconds: None,
         health_period_seconds: None,
+        cpu_request: None,
+        cpu_limit: None,
+        memory_request: None,
+        memory_limit: None,
     });
 
     spec.application = preview.spec.application.clone();
@@ -101,6 +105,33 @@ pub fn environment_for_preview(preview: &Preview, base: Option<&Environment>) ->
         ("stratus.dev/preview".to_string(), preview.name_any()),
     ]));
     environment
+}
+
+fn quantity_map(pairs: [(&str, &Option<String>); 2]) -> Option<BTreeMap<String, Quantity>> {
+    let values: BTreeMap<String, Quantity> = pairs
+        .into_iter()
+        .filter_map(|(key, value)| value.as_ref().map(|value| (key.to_string(), Quantity(value.clone()))))
+        .collect();
+
+    (!values.is_empty()).then_some(values)
+}
+
+/// Container requests/limits from the environment's instance sizing.
+fn environment_resources(environment: &Environment) -> Option<ResourceRequirements> {
+    let requests = quantity_map([
+        ("cpu", &environment.spec.cpu_request),
+        ("memory", &environment.spec.memory_request),
+    ]);
+    let limits = quantity_map([
+        ("cpu", &environment.spec.cpu_limit),
+        ("memory", &environment.spec.memory_limit),
+    ]);
+
+    (requests.is_some() || limits.is_some()).then_some(ResourceRequirements {
+        requests,
+        limits,
+        ..Default::default()
+    })
 }
 
 pub fn deployment_for_with_replicas(environment: &Environment, replicas: Option<i32>) -> Deployment {
@@ -209,6 +240,7 @@ pub fn deployment_for(environment: &Environment) -> Deployment {
         env_from: env_from_for(environment),
         readiness_probe: Some(probe.clone()),
         liveness_probe: Some(probe),
+        resources: environment_resources(environment),
         security_context: Some(SecurityContext {
             allow_privilege_escalation: Some(false),
             ..Default::default()
@@ -301,6 +333,7 @@ pub fn scheduler_cronjob_for(environment: &Environment) -> CronJob {
         command: Some(command),
         env: Some(env),
         env_from,
+        resources: environment_resources(environment),
         ..Default::default()
     };
 
@@ -1947,6 +1980,10 @@ mod tests {
                 health_path: None,
                 health_initial_delay_seconds: None,
                 health_period_seconds: None,
+                cpu_request: None,
+                cpu_limit: None,
+                memory_request: None,
+                memory_limit: None,
             },
         );
         environment.metadata.uid = Some("test-uid".to_string());
@@ -2200,6 +2237,28 @@ mod tests {
             &["./siren".to_string(), "schedule:run".to_string()]
         );
         assert!(cronjob.metadata.owner_references.is_some());
+    }
+
+    #[test]
+    fn environment_instance_sizing_sets_container_resources() {
+        let mut environment = environment();
+        environment.spec.cpu_request = Some("250m".to_string());
+        environment.spec.cpu_limit = Some("1".to_string());
+        environment.spec.memory_request = Some("256Mi".to_string());
+        environment.spec.memory_limit = Some("512Mi".to_string());
+
+        let deployment = deployment_for_with_replicas(&environment, Some(1));
+        let pod = deployment.spec.unwrap().template.spec.unwrap();
+        let resources = pod.containers[0].resources.clone().unwrap();
+
+        assert_eq!(
+            resources.requests.unwrap().get("cpu"),
+            Some(&Quantity("250m".to_string()))
+        );
+        assert_eq!(
+            resources.limits.unwrap().get("memory"),
+            Some(&Quantity("512Mi".to_string()))
+        );
     }
 
     #[test]

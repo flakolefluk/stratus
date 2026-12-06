@@ -14,8 +14,8 @@
 > PgBouncer pooling, searchable logs, an events timeline, awake windows,
 > dashboard users/tokens/settings, audit date filters, linked-resource editing,
 > and MCP usage/current/organization/bucket/events/log resources, filtered
-> audit CSV download, an authenticated health probe, and database read
-> replicas landed. Git history is in place.
+> audit CSV download, an authenticated health probe, database read replicas,
+> and environment instance sizing landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -176,12 +176,12 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 
 - Domain **37**
 - Control plane **31**
-- Operator **20**
+- Operator **21**
 - Gateway **30**
 - CLI **2**
 - MCP **4**
 - Wake proxy **4**
-- **Total 128**
+- **Total 129**
 
 ## Implemented
 
@@ -233,6 +233,9 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Database read replicas (`readReplicas` 0–5): per-replica PVC/Deployment cloned
   with `pg_basebackup -R`, `<name>-replica` Service, `DATABASE_REPLICA_URL` env
   injection, and `readReplicasReady` status (API/dashboard/CLI/MCP)
+- Environment instance sizing (`cpuRequest`/`cpuLimit`/`memoryRequest`/
+  `memoryLimit`): operator sets app and scheduler container resources, with a
+  dashboard form, CLI flags, MCP fields, and quantity validation (422)
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -380,6 +383,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - `/api/health` returned 200 with a database count and 401 without a token
 - `replica-lab` replica streamed (`pg_is_in_recovery=t`), replicated a primary
   row, and reported `readReplicasReady: 1`; scaling to 0 and delete cleaned up
+- `sizing-lab` applied CPU/memory requests+limits to its Deployment; CLI updates
+  preserved other fields; invalid quantities returned 422; delete cleaned up
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email

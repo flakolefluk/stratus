@@ -33,6 +33,10 @@ pub struct EnvironmentInput<'a> {
     pub health_path: Option<&'a str>,
     pub health_initial_delay_seconds: Option<u32>,
     pub health_period_seconds: Option<u32>,
+    pub cpu_request: Option<&'a str>,
+    pub cpu_limit: Option<&'a str>,
+    pub memory_request: Option<&'a str>,
+    pub memory_limit: Option<&'a str>,
 }
 
 impl EnvironmentTarget {
@@ -96,6 +100,16 @@ impl EnvironmentTarget {
         }
         if let Some(health_period_seconds) = input.health_period_seconds {
             spec["healthPeriodSeconds"] = json!(health_period_seconds);
+        }
+        for (value, key) in [
+            (input.cpu_request, "cpuRequest"),
+            (input.cpu_limit, "cpuLimit"),
+            (input.memory_request, "memoryRequest"),
+            (input.memory_limit, "memoryLimit"),
+        ] {
+            if let Some(value) = value {
+                spec[key] = json!(value);
+            }
         }
 
         let body = json!({

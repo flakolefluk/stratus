@@ -549,6 +549,10 @@ fn tools() -> Value {
                     "health_path": { "type": "string" },
                     "health_initial_delay_seconds": { "type": "integer" },
                     "health_period_seconds": { "type": "integer" },
+                    "cpu_request": { "type": "string", "description": "Container CPU request, e.g. 250m." },
+                    "cpu_limit": { "type": "string", "description": "Container CPU limit, e.g. 1." },
+                    "memory_request": { "type": "string", "description": "Container memory request, e.g. 256Mi." },
+                    "memory_limit": { "type": "string", "description": "Container memory limit, e.g. 512Mi." },
                     "env": { "type": "object", "additionalProperties": { "type": "string" } },
                     "secrets": { "type": "object", "additionalProperties": { "type": "string" } }
                 },
@@ -2183,6 +2187,10 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "health_path",
                 "health_initial_delay_seconds",
                 "health_period_seconds",
+                "cpu_request",
+                "cpu_limit",
+                "memory_request",
+                "memory_limit",
                 "env",
                 "secrets",
             ] {

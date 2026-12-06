@@ -35,6 +35,7 @@ export default function EnvironmentShow({
     can_manage_members,
     deployment,
     resources,
+    spec,
     csrf_token,
 }: {
     environment: Environment;
@@ -51,6 +52,7 @@ export default function EnvironmentShow({
         unavailable_replicas?: number;
     };
     resources: string[];
+    spec: Record<string, any>;
     csrf_token: string;
 }) {
     return (
@@ -114,6 +116,68 @@ export default function EnvironmentShow({
                     Deploy
                 </button>
             </form>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Instance sizing</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    Kubernetes quantities, e.g. CPU <code className="font-mono">250m</code> or{' '}
+                    <code className="font-mono">1</code>, memory <code className="font-mono">256Mi</code>.
+                    Clear a field to remove it.
+                </p>
+                <form
+                    method="post"
+                    action={`/environments/${environment.slug}/update`}
+                    className="mt-3 grid grid-cols-4 items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">CPU request</span>
+                        <input
+                            type="text"
+                            name="cpu_request"
+                            defaultValue={spec.cpuRequest ?? ''}
+                            placeholder="250m"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">CPU limit</span>
+                        <input
+                            type="text"
+                            name="cpu_limit"
+                            defaultValue={spec.cpuLimit ?? ''}
+                            placeholder="1"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Memory request</span>
+                        <input
+                            type="text"
+                            name="memory_request"
+                            defaultValue={spec.memoryRequest ?? ''}
+                            placeholder="256Mi"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Memory limit</span>
+                        <input
+                            type="text"
+                            name="memory_limit"
+                            defaultValue={spec.memoryLimit ?? ''}
+                            placeholder="512Mi"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <button
+                        type="submit"
+                        className="col-span-4 w-fit rounded-lg border px-3 py-2 text-sm font-medium"
+                    >
+                        Save sizing
+                    </button>
+                </form>
+            </section>
 
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Scaling and scheduler</h2>

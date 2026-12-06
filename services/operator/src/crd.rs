@@ -92,6 +92,18 @@ pub struct EnvironmentSpec {
     /// Readiness probe period in seconds.
     #[serde(default)]
     pub health_period_seconds: Option<u32>,
+    /// Container CPU request, e.g. `250m`.
+    #[serde(default)]
+    pub cpu_request: Option<String>,
+    /// Container CPU limit, e.g. `1`.
+    #[serde(default)]
+    pub cpu_limit: Option<String>,
+    /// Container memory request, e.g. `256Mi`.
+    #[serde(default)]
+    pub memory_request: Option<String>,
+    /// Container memory limit, e.g. `512Mi`.
+    #[serde(default)]
+    pub memory_limit: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]

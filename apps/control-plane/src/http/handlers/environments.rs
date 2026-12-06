@@ -48,6 +48,14 @@ pub struct StoreEnvironment {
     health_initial_delay_seconds: Option<u32>,
     #[validate(min_value(1))]
     health_period_seconds: Option<u32>,
+    #[validate(max_length(16))]
+    cpu_request: Option<String>,
+    #[validate(max_length(16))]
+    cpu_limit: Option<String>,
+    #[validate(max_length(16))]
+    memory_request: Option<String>,
+    #[validate(max_length(16))]
+    memory_limit: Option<String>,
 }
 
 #[laravel::input]
@@ -87,6 +95,14 @@ pub struct UpdateEnvironment {
     health_initial_delay_seconds: Option<u32>,
     #[validate(min_value(1))]
     health_period_seconds: Option<u32>,
+    #[validate(max_length(16))]
+    cpu_request: Sometimes<Option<String>>,
+    #[validate(max_length(16))]
+    cpu_limit: Sometimes<Option<String>>,
+    #[validate(max_length(16))]
+    memory_request: Sometimes<Option<String>>,
+    #[validate(max_length(16))]
+    memory_limit: Sometimes<Option<String>>,
 }
 
 #[laravel::input]
@@ -207,7 +223,7 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
 
     Ok(inertia::render(
         "Environments/Show",
-        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources },
+        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec },
     ))
 }
 
@@ -409,6 +425,7 @@ pub async fn store(application: Application, Valid(form): Valid<StoreEnvironment
         Err(ResponseError::Database(error)) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
         Err(ResponseError::Cluster(error)) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
         Err(ResponseError::Conflict(error)) => (StatusCode::CONFLICT, error).into_response(),
+        Err(ResponseError::Invalid(error)) => (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
     }
 }
 
@@ -427,6 +444,7 @@ pub async fn store_web(application: Application, Valid(form): Valid<StoreEnviron
         Err(ResponseError::Database(error)) => Err(error),
         Err(ResponseError::Cluster(error)) => Err(laravel::abort_with(StatusCode::SERVICE_UNAVAILABLE, error)),
         Err(ResponseError::Conflict(error)) => Err(laravel::abort_with(StatusCode::CONFLICT, error)),
+        Err(ResponseError::Invalid(error)) => Err(laravel::abort_with(StatusCode::UNPROCESSABLE_ENTITY, error)),
     }
 }
 
@@ -490,6 +508,7 @@ pub async fn update(environment: Environment, Valid(form): Valid<UpdateEnvironme
         Err(ResponseError::Database(error)) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
         Err(ResponseError::Cluster(error)) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
         Err(ResponseError::Conflict(error)) => (StatusCode::CONFLICT, error).into_response(),
+        Err(ResponseError::Invalid(error)) => (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
     }
 }
 
@@ -606,6 +625,26 @@ async fn update_environment(
         spec["maxReplicas"] = serde_json::Value::Null;
         spec["targetCpuPercent"] = serde_json::Value::Null;
     }
+    for (field, key) in [
+        (&form.cpu_request, "cpuRequest"),
+        (&form.cpu_limit, "cpuLimit"),
+        (&form.memory_request, "memoryRequest"),
+        (&form.memory_limit, "memoryLimit"),
+    ] {
+        if let Sometimes::Present(value) = field {
+            match value.as_deref().map(str::trim).filter(|value| !value.is_empty()) {
+                Some(value) => {
+                    if !valid_quantity(value) {
+                        return Err(ResponseError::Invalid(format!(
+                            "{key} must be a Kubernetes quantity like 250m, 1, or 512Mi"
+                        )));
+                    }
+                    spec[key] = serde_json::json!(value);
+                }
+                None => spec[key] = serde_json::Value::Null,
+            }
+        }
+    }
     if let Some(health_path) = &form.health_path {
         spec["healthPath"] = serde_json::json!(health_path);
     }
@@ -672,6 +711,7 @@ pub async fn clone(environment: Environment, Valid(form): Valid<CloneEnvironment
         Err(ResponseError::Database(error)) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
         Err(ResponseError::Cluster(error)) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
         Err(ResponseError::Conflict(error)) => (StatusCode::CONFLICT, error).into_response(),
+        Err(ResponseError::Invalid(error)) => (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
     }
 }
 
@@ -1194,10 +1234,38 @@ pub async fn destroy(environment: Environment) -> Response {
     StatusCode::NO_CONTENT.into_response()
 }
 
+fn valid_quantity(value: &str) -> bool {
+    let suffix_len = value.len()
+        - value
+            .trim_end_matches(|character: char| character.is_ascii_alphabetic())
+            .len();
+    let (number, suffix) = value.split_at(value.len() - suffix_len);
+
+    !number.is_empty()
+        && number.parse::<f64>().is_ok_and(|number| number > 0.0)
+        && matches!(suffix, "" | "m" | "M" | "G" | "Mi" | "Gi")
+}
+
+fn check_quantities(values: &[(&str, Option<&str>)]) -> Result<(), ResponseError> {
+    for (name, value) in values {
+        if let Some(value) = value {
+            let value = value.trim();
+            if !valid_quantity(value) {
+                return Err(ResponseError::Invalid(format!(
+                    "{name} must be a Kubernetes quantity like 250m, 1, or 512Mi"
+                )));
+            }
+        }
+    }
+
+    Ok(())
+}
+
 enum ResponseError {
     Database(laravel::Error),
     Cluster(String),
     Conflict(String),
+    Invalid(String),
 }
 
 impl From<laravel::Error> for ResponseError {
@@ -1207,6 +1275,13 @@ impl From<laravel::Error> for ResponseError {
 }
 
 async fn create_environment(application: Application, form: StoreEnvironment) -> Result<Environment, ResponseError> {
+    check_quantities(&[
+        ("cpu_request", form.cpu_request.as_deref()),
+        ("cpu_limit", form.cpu_limit.as_deref()),
+        ("memory_request", form.memory_request.as_deref()),
+        ("memory_limit", form.memory_limit.as_deref()),
+    ])?;
+
     quotas::enforce_environments(&application)
         .await
         .map_err(ResponseError::Conflict)?;
@@ -1277,6 +1352,10 @@ async fn create_environment(application: Application, form: StoreEnvironment) ->
             health_path: form.health_path.as_deref(),
             health_initial_delay_seconds: form.health_initial_delay_seconds,
             health_period_seconds: form.health_period_seconds,
+            cpu_request: form.cpu_request.as_deref(),
+            cpu_limit: form.cpu_limit.as_deref(),
+            memory_request: form.memory_request.as_deref(),
+            memory_limit: form.memory_limit.as_deref(),
         })
         .await
     {

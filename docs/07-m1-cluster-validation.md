@@ -1840,6 +1840,19 @@ visible on the replica, and the status reported `readReplicasReady: 1`. The
 the CLI removed the replica Deployment, Service, and PVC; deleting the database
 removed the rest.
 
+## Environment instance sizing
+
+Environments accept `cpuRequest`, `cpuLimit`, `memoryRequest`, and
+`memoryLimit` (Kubernetes quantities). The operator sets them on the app and
+scheduler containers; the dashboard has an Instance sizing form, and CLI/MCP
+accept the same fields. Invalid values return **422**.
+
+Verified on a throwaway `sizing-lab`: create with requests `100m`/`128Mi` and
+limits `500m`/`384Mi` produced matching container resources; a CLI
+`--cpu-limit 750m --memory-limit 512Mi` updated limits without dropping
+requests; `--cpu-request not-a-quantity` returned **422**; delete removed the
+Deployment.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

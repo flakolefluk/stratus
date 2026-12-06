@@ -2327,6 +2327,18 @@ components:
         health_period_seconds:
           type: integer
           minimum: 1
+        cpu_request:
+          type: string
+          description: Container CPU request, e.g. 250m
+        cpu_limit:
+          type: string
+          description: Container CPU limit, e.g. 1
+        memory_request:
+          type: string
+          description: Container memory request, e.g. 256Mi
+        memory_limit:
+          type: string
+          description: Container memory limit, e.g. 512Mi
     UpdateEnvironment:
       type: object
       properties:
@@ -2375,6 +2387,18 @@ components:
         health_period_seconds:
           type: integer
           minimum: 1
+        cpu_request:
+          type: string
+          description: Container CPU request, e.g. 250m
+        cpu_limit:
+          type: string
+          description: Container CPU limit, e.g. 1
+        memory_request:
+          type: string
+          description: Container memory request, e.g. 256Mi
+        memory_limit:
+          type: string
+          description: Container memory limit, e.g. 512Mi
     ManagedResource:
       type: object
       required: [name, spec, status]

@@ -469,6 +469,18 @@ enum Command {
         health_initial_delay_seconds: Option<u32>,
         #[arg(long)]
         health_period_seconds: Option<u32>,
+        /// Container CPU request, e.g. 250m.
+        #[arg(long)]
+        cpu_request: Option<String>,
+        /// Container CPU limit, e.g. 1.
+        #[arg(long)]
+        cpu_limit: Option<String>,
+        /// Container memory request, e.g. 256Mi.
+        #[arg(long)]
+        memory_request: Option<String>,
+        /// Container memory limit, e.g. 512Mi.
+        #[arg(long)]
+        memory_limit: Option<String>,
         /// Environment variable, repeatable: --env KEY=VALUE
         #[arg(long = "env", value_name = "KEY=VALUE")]
         env: Vec<String>,
@@ -774,6 +786,18 @@ enum Command {
         health_initial_delay_seconds: Option<u32>,
         #[arg(long)]
         health_period_seconds: Option<u32>,
+        /// Container CPU request, e.g. 250m.
+        #[arg(long)]
+        cpu_request: Option<String>,
+        /// Container CPU limit, e.g. 1.
+        #[arg(long)]
+        cpu_limit: Option<String>,
+        /// Container memory request, e.g. 256Mi.
+        #[arg(long)]
+        memory_request: Option<String>,
+        /// Container memory limit, e.g. 512Mi.
+        #[arg(long)]
+        memory_limit: Option<String>,
         /// Environment variable to merge, repeatable: --env KEY=VALUE
         #[arg(long = "env", value_name = "KEY=VALUE")]
         env: Vec<String>,
@@ -1105,6 +1129,14 @@ struct CreateEnvironment {
     health_path: Option<String>,
     health_initial_delay_seconds: Option<u32>,
     health_period_seconds: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cpu_request: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cpu_limit: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    memory_request: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    memory_limit: Option<String>,
     env: Option<std::collections::BTreeMap<String, String>>,
     secrets: Option<std::collections::BTreeMap<String, String>>,
 }
@@ -1130,6 +1162,14 @@ struct UpdateEnvironment {
     health_path: Option<String>,
     health_initial_delay_seconds: Option<u32>,
     health_period_seconds: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cpu_request: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cpu_limit: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    memory_request: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    memory_limit: Option<String>,
     env: Option<std::collections::BTreeMap<String, String>>,
     secrets: Option<std::collections::BTreeMap<String, String>>,
 }
@@ -1523,6 +1563,10 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                                 health_path: None,
                                 health_initial_delay_seconds: None,
                                 health_period_seconds: None,
+                                cpu_request: None,
+                                cpu_limit: None,
+                                memory_request: None,
+                                memory_limit: None,
                                 env: parse_env(&env)?,
                                 secrets: None,
                             },
@@ -2404,6 +2448,10 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             health_path,
             health_initial_delay_seconds,
             health_period_seconds,
+            cpu_request,
+            cpu_limit,
+            memory_request,
+            memory_limit,
             env,
             secrets,
         } => {
@@ -2426,6 +2474,10 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         health_path,
                         health_initial_delay_seconds,
                         health_period_seconds,
+                        cpu_request,
+                        cpu_limit,
+                        memory_request,
+                        memory_limit,
                         env: parse_env(&env)?,
                         secrets: parse_env(&secrets)?,
                     },
@@ -2624,6 +2676,10 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             health_path,
             health_initial_delay_seconds,
             health_period_seconds,
+            cpu_request,
+            cpu_limit,
+            memory_request,
+            memory_limit,
             env,
             secrets,
         } => {
@@ -2651,6 +2707,10 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         health_path,
                         health_initial_delay_seconds,
                         health_period_seconds,
+                        cpu_request,
+                        cpu_limit,
+                        memory_request,
+                        memory_limit,
                         env: parse_env(&env)?,
                         secrets: parse_env(&secrets)?,
                     },
