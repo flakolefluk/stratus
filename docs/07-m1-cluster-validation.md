@@ -1589,6 +1589,25 @@ gateway Secret gained the three domain keys, HTTPS returned **200**, and
 domain removed the Certificate and keys and rolled the gateway back to the
 wildcard certificate.
 
+## Automatic rollout rollback
+
+The deploy job compares the Deployment's pod-template image with the release
+image before accepting readiness, so a stale ReplicaSet cannot make a deploy
+look successful. If the new image does not become ready within 180 seconds (or
+the Deployment reports a progress deadline), the job patches the Environment
+back to the previous succeeded release's image, waits for readiness, notifies
+`deployment.rolled_back`, and stores a failure reason that includes the
+rollback target.
+
+Verified on staging by deploying the nonexistent `siren:missing` image:
+
+- the deployment stayed `health_checking` while the old pod kept serving
+- after the 180-second timeout it became `health_failed` with
+  `failure_reason=...; rolled back to siren:linux`
+- the Environment image returned to `siren:linux`, the rollout reported
+  `complete`, and a single 1/1 pod remained
+- staging stayed **200** with the old pod throughout
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

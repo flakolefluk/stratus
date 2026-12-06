@@ -288,11 +288,22 @@ impl DeployTarget for OperatorDeployTarget {
         Ok(())
     }
 
-    async fn wait_ready(&self) -> Result<(), String> {
+    async fn wait_ready(&self, image: &str) -> Result<(), String> {
         let deployments: Api<K8sDeployment> = Api::namespaced(self.client.clone(), &self.namespace);
 
         for _ in 0..90 {
             if let Ok(Some(deployment)) = deployments.get_opt(&self.environment).await {
+                let current_image = deployment
+                    .spec
+                    .as_ref()
+                    .and_then(|spec| spec.template.spec.as_ref())
+                    .and_then(|spec| spec.containers.first())
+                    .and_then(|container| container.image.as_deref());
+                if current_image != Some(image) {
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                    continue;
+                }
+
                 let generation = deployment.metadata.generation.unwrap_or(0);
                 let desired = deployment.spec.as_ref().and_then(|spec| spec.replicas).unwrap_or(1);
                 let status = deployment.status.unwrap_or_default();
@@ -311,8 +322,8 @@ impl DeployTarget for OperatorDeployTarget {
                 }
 
                 // The old ReplicaSet can still be ready while the new one is
-                // rolling out, so require the observed generation and updated
-                // replicas to catch up instead of accepting any ready pod.
+                // rolling out, so require the expected image, observed
+                // generation, updated replicas, and no unavailable pods.
                 if observed >= generation && updated >= desired && available >= desired && unavailable == 0 {
                     return Ok(());
                 }
@@ -322,6 +333,19 @@ impl DeployTarget for OperatorDeployTarget {
         }
 
         Err("deployment did not finish rolling out within 180 seconds".to_string())
+    }
+
+    async fn rollback(&self, image: &str) -> Result<(), String> {
+        self.environments()
+            .patch(
+                &self.environment,
+                &PatchParams::default(),
+                &Patch::Merge(json!({ "spec": { "image": image } })),
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+
+        self.wait_ready(image).await
     }
 
     async fn post_deploy(&self) -> Result<(), String> {

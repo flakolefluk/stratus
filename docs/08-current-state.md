@@ -6,11 +6,11 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **107 loops** (46-107 in the third run). PITR, per-domain TLS,
+> Snapshot after **108 loops** (46-108 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
-> usage metering and quotas, zero-downtime rollouts, scheduled backup drills,
-> and deploy commands landed. Git history is in place.
+> usage metering and quotas, zero-downtime rollouts with automatic rollback,
+> scheduled backup drills, and deploy commands landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -202,6 +202,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Backup verification drills: scratch-database restore Job, table count, cleanup, audit; API/dashboard/CLI/MCP; daily `backups:verify` at 04:00
 - One-shot deploy commands (`spec.deployCommand`): Job with the new image/env/secrets before rollout, audit log, failure stops before traffic; dashboard/API/CLI/MCP
 - cert-manager bridge: apply `Certificate` CRs and mirror the issued Secret into the gateway when `STRATUS_CERT_MANAGER_ISSUER` is set
+- Automatic rollback: readiness checks require the expected image; a failed rollout restores the previous succeeded image, waits for readiness, and records the rollback in the failure reason
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -331,6 +332,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - `drill-db` backup verified in 4s with 1 table; the scratch DB was dropped and no Jobs/Pods remained; a missing backup returned 503
 - `backups:verify --dry-run` listed `sched-drill`; the scheduled command verified it (1 table) in 4s and recorded the audit event
 - cert-manager issued `cm.example.test` from a `stratus-ca` ClusterIssuer, the gateway served HTTPS 200, and deleting the domain removed the Certificate/keys
+- `siren:missing` stayed unhealthy, then rolled back to `siren:linux` after 180s; staging kept serving 200 and ended `rollout=complete`
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
@@ -433,12 +435,13 @@ queue updates, health checks, audit filtering/retention/actors, list pagination,
 organizations/overview/app moves, deployment logs/retry, environment status and
 pod listings, and resource detail endpoints.
 
-## Third run (loops 46-107)
+## Third run (loops 46-108)
 
 Point-in-time recovery (per-database WAL PVC, nightly base backups,
 restore-to-time with a 60s guard), backup verification drills with a daily
-scheduled run, one-shot deploy commands, cert-manager issuance, idle
-database/cache sleep with wake-on-connect, persistent caches
+scheduled run, one-shot deploy commands, automatic rollout rollback,
+cert-manager issuance, idle database/cache sleep with wake-on-connect,
+persistent caches
 (PVC + AOF), automated per-domain certificates from a local CA, application
 access lists with viewer/developer/admin roles, environment and
 database/cache/queue grants, hourly usage metering with rolling 30-day quotas,

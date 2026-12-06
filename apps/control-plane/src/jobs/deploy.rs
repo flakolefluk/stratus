@@ -31,7 +31,8 @@ pub enum DeployError {
 pub trait DeployTarget {
     async fn run_commands(&self, plan: &BuildPlan, build: &BuildOutput) -> Result<(), String>;
     async fn roll_out(&self, plan: &BuildPlan, build: &BuildOutput) -> Result<(), String>;
-    async fn wait_ready(&self) -> Result<(), String>;
+    async fn wait_ready(&self, image: &str) -> Result<(), String>;
+    async fn rollback(&self, image: &str) -> Result<(), String>;
     async fn post_deploy(&self) -> Result<(), String>;
 }
 
@@ -48,6 +49,7 @@ pub struct DeployJob<'a, B, T, S> {
     pub application: &'a str,
     pub environment: &'a str,
     pub notifications_url: Option<&'a str>,
+    pub previous_image: Option<&'a str>,
     pub plan: &'a BuildPlan,
     pub context: &'a Path,
     pub backend: &'a B,
@@ -117,13 +119,28 @@ where
         run.apply(DeployEvent::DeployCommandsSucceeded)?;
         persist(self.store, self.deployment_id, &run).await?;
 
-        if let Err(error) = self.target.wait_ready().await {
+        if let Err(error) = self.target.wait_ready(&build.image).await {
             run.apply(DeployEvent::HealthFailed)?;
             persist(self.store, self.deployment_id, &run).await?;
-            let _ = self.store.set_failure(self.deployment_id, &error).await;
-            self.notify("deployment.failed", "health_failed", None, Some(&error))
+
+            let mut reason = error.clone();
+            if let Some(previous) = self.previous_image {
+                match self.target.rollback(previous).await {
+                    Ok(()) => {
+                        reason = format!("{error}; rolled back to {previous}");
+                        self.notify("deployment.rolled_back", "rolled_back", Some(previous), Some(&error))
+                            .await;
+                    }
+                    Err(rollback) => {
+                        reason = format!("{error}; rollback failed: {rollback}");
+                    }
+                }
+            }
+
+            let _ = self.store.set_failure(self.deployment_id, &reason).await;
+            self.notify("deployment.failed", "health_failed", None, Some(&reason))
                 .await;
-            return Err(DeployError::Rollout(error));
+            return Err(DeployError::Rollout(reason));
         }
 
         run.apply(DeployEvent::HealthPassed)?;
@@ -242,11 +259,16 @@ mod tests {
             Ok(())
         }
 
-        async fn wait_ready(&self) -> Result<(), String> {
+        async fn wait_ready(&self, _image: &str) -> Result<(), String> {
             self.calls.lock().unwrap().push("wait_ready");
             if self.fail_ready {
                 return Err("not ready".to_string());
             }
+            Ok(())
+        }
+
+        async fn rollback(&self, _image: &str) -> Result<(), String> {
+            self.calls.lock().unwrap().push("rollback");
             Ok(())
         }
 
@@ -299,6 +321,7 @@ mod tests {
             application: "siren",
             environment: "production",
             notifications_url: None,
+            previous_image: Some("siren:previous"),
             plan,
             context,
             backend,
@@ -354,6 +377,7 @@ mod tests {
             application: "siren",
             environment: "production",
             notifications_url: None,
+            previous_image: None,
             plan: &plan,
             context: &context,
             backend: &backend,
@@ -417,6 +441,7 @@ mod tests {
         let statuses = store.statuses.lock().unwrap().clone();
         assert!(statuses.contains(&DeploymentState::HealthFailed));
         assert!(!statuses.contains(&DeploymentState::Live));
+        assert!(target.calls.lock().unwrap().contains(&"rollback"));
     }
 
     #[tokio::test]

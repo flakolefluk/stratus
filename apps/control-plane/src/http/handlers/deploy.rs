@@ -258,6 +258,15 @@ async fn deploy(environment: Environment, form: DeployRequest) -> Result<serde_j
         .await
         .map_err(|error| error.to_string())?;
     let store = DatabaseDeploymentStore;
+    let previous_image = Deployment::query()
+        .filter(Deployment::environment_id.eq(environment.id))
+        .filter(Deployment::status.eq("succeeded"))
+        .order_by(Deployment::id.desc())
+        .first()
+        .await
+        .ok()
+        .flatten()
+        .and_then(|deployment| deployment.image);
     let application_slug = application.slug.clone();
     let environment_slug = environment.slug.clone();
     let notifications_url = application.notifications_url.clone();
@@ -268,6 +277,7 @@ async fn deploy(environment: Environment, form: DeployRequest) -> Result<serde_j
             application: &application_slug,
             environment: &environment_slug,
             notifications_url: notifications_url.as_deref(),
+            previous_image: previous_image.as_deref(),
             plan: &plan,
             context: &context,
             backend: &backend,
