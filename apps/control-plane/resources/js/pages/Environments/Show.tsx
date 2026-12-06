@@ -768,6 +768,10 @@ export default function EnvironmentShow({
                             className="mt-1 rounded border px-3 py-2"
                         />
                     </label>
+                    <label className="flex items-center gap-2 text-sm">
+                        <input type="checkbox" name="copy_secrets" value="true" />
+                        Copy secrets
+                    </label>
                     <button
                         type="submit"
                         className="rounded-lg border px-3 py-2 text-sm font-medium"

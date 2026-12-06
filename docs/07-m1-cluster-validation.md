@@ -2018,6 +2018,18 @@ operations stay available. Dashboard, API, CLI, and MCP toggle it.
 Verified: locking staging returned **409** on deploy; MCP unlock allowed the
 deploy, which reached `succeeded` and staging stayed **200**.
 
+## Safe environment clones
+
+Cloning copies the source spec (variables, resource links, image, scaling) but
+resets `paused`, `deployLocked`, `maintenance`/`maintenanceMessage`, and the
+canary fields so an operational state is never inherited. `copy_secrets`
+(optional) copies `<source>-secrets` into the clone; the dashboard, API, CLI,
+and MCP accept it.
+
+Verified: paused + locked staging cloned with `copy_secrets` produced a clone
+with all flags false, the marker secret present, and a ready Deployment (1/1).
+Deleting the clone and resuming/unlocking staging restored 200.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

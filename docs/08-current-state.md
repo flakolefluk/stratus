@@ -20,7 +20,7 @@
 > commands, an S3 bucket object browser, backup uploads to buckets, canary
 > deployments, bucket downloads, live log streaming, and gateway maintenance
 > mode, post-deploy commands, environment pause/resume, database users, and a
-> deploy lock landed. Git history is in place.
+> deploy lock and safe environment clones landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -275,6 +275,9 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   `<db>-user-<name>` Secrets (list/drop, dashboard/API/CLI/MCP)
 - Deploy lock: `deployLocked` makes deploy/rollback/retry/canary-promote return
   **409** with a clear message; dashboard button and API/CLI/MCP toggles
+- Safe environment clone: resets `paused`, `deployLocked`, `maintenance`
+  (+message), and canary fields instead of inheriting them; optional
+  `copy_secrets` copies `<source>-secrets` to the clone (dashboard/API/CLI/MCP)
 - Canary deployments: `canaryImage`/`canaryReplicas` on the Environment CR,
   operator-managed `<env>-canary` Deployment/Service, gateway routing for
   `x-stratus-canary: 1` (or the `stratus-canary=1` cookie) with an
@@ -458,6 +461,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   list/dashboard/CLI/MCP matched; dropping users revoked grants and secrets
 - Locking staging returned **409** on deploy; MCP unlock allowed the deploy,
   which reached `succeeded` with staging still **200**
+- Cloning a paused+locked staging with `copy_secrets` produced a ready clone
+  with those flags reset and the marker secret copied; cleanup restored staging
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email

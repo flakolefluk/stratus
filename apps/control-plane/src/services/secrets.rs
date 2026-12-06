@@ -89,6 +89,25 @@ impl EnvironmentSecrets {
     }
 
     /// Secret keys, never values.
+    /// Secret values for copying a clone. Requires cluster read access.
+    pub async fn values(&self, environment: &str) -> Result<BTreeMap<String, String>, String> {
+        let secrets: Api<Secret> = Api::namespaced(self.client.clone(), &self.namespace);
+        let Some(secret) = secrets
+            .get_opt(&format!("{environment}-secrets"))
+            .await
+            .map_err(|error| error.to_string())?
+        else {
+            return Ok(BTreeMap::new());
+        };
+
+        Ok(secret
+            .data
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(key, value)| (key, String::from_utf8_lossy(&value.0).to_string()))
+            .collect())
+    }
+
     pub async fn keys(&self, environment: &str) -> Result<Vec<String>, String> {
         let secrets: Api<Secret> = Api::namespaced(self.client.clone(), &self.namespace);
         let name = format!("{environment}-secrets");

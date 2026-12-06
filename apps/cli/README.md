@@ -68,6 +68,7 @@ stratus bucket-object-get siren-bucket --key notes.txt
 stratus bucket-objects siren-bucket --prefix images/
 stratus bucket-put siren-bucket --key notes.txt --content hello
 stratus invite <org> --email carol@example.test --role member
+stratus env-clone staging --name StagingCopy --slug staging-copy --copy-secrets
 stratus env-lock production
 stratus env-unlock production
 stratus database-user-create siren-db --name reader --privileges read-only

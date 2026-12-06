@@ -119,6 +119,8 @@ pub struct CloneEnvironment {
     slug: String,
     #[validate(max_length(255))]
     host: Option<String>,
+    /// Copy the source `<env>-secrets` Secret into the clone.
+    copy_secrets: Option<bool>,
 }
 
 #[laravel::input]
@@ -791,6 +793,14 @@ async fn clone_environment(source: Environment, form: CloneEnvironment) -> Resul
     let host = form.host.unwrap_or_else(|| default_host(&form.slug));
     spec["hosts"] = serde_json::json!([host]);
     spec["replicas"] = serde_json::json!(1);
+    spec["paused"] = serde_json::json!(false);
+    spec["deployLocked"] = serde_json::json!(false);
+    spec["maintenance"] = serde_json::json!(false);
+    if let Some(spec) = spec.as_object_mut() {
+        spec.remove("maintenanceMessage");
+        spec.remove("canaryImage");
+        spec.remove("canaryReplicas");
+    }
 
     let image = spec
         .get("image")
@@ -814,6 +824,16 @@ async fn clone_environment(source: Environment, form: CloneEnvironment) -> Resul
     .await?;
 
     if let Err(error) = target.apply_spec(&environment.slug, spec).await {
+        let _ = environment.delete().await;
+        return Err(ResponseError::Cluster(error));
+    }
+
+    if form.copy_secrets.unwrap_or(false)
+        && let Ok(store) = EnvironmentSecrets::connect(namespace()).await
+        && let Ok(values) = store.values(&source.slug).await
+        && !values.is_empty()
+        && let Err(error) = store.apply(&environment.slug, &values).await
+    {
         let _ = environment.delete().await;
         return Err(ResponseError::Cluster(error));
     }

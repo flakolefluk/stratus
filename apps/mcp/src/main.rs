@@ -1244,7 +1244,8 @@ fn tools() -> Value {
                     "environment": { "type": "string" },
                     "name": { "type": "string" },
                     "slug": { "type": "string" },
-                    "host": { "type": "string" }
+                    "host": { "type": "string" },
+                    "copy_secrets": { "type": "boolean", "default": false }
                 },
                 "required": ["environment", "name", "slug"]
             }
@@ -2282,6 +2283,9 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             });
             if let Some(host) = arguments.get("host") {
                 body["host"] = host.clone();
+            }
+            if let Some(copy_secrets) = arguments.get("copy_secrets") {
+                body["copy_secrets"] = copy_secrets.clone();
             }
             let cloned: Value = api.post(&format!("/environments/{environment}/clone"), &body).await?;
             pretty(cloned)

@@ -162,6 +162,9 @@ enum Command {
         slug: String,
         #[arg(long)]
         host: Option<String>,
+        /// Copy the source environment secrets.
+        #[arg(long)]
+        copy_secrets: bool,
     },
     /// Restart an environment's pods.
     Restart { environment: String },
@@ -1857,11 +1860,12 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             name,
             slug,
             host,
+            copy_secrets,
         } => {
             let cloned: Environment = client
                 .post(
                     &format!("/environments/{environment}/clone"),
-                    &serde_json::json!({ "name": name, "slug": slug, "host": host }),
+                    &serde_json::json!({ "name": name, "slug": slug, "host": host, "copy_secrets": copy_secrets }),
                 )
                 .await?;
 
