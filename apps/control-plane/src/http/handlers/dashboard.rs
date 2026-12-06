@@ -416,9 +416,12 @@ pub async fn queue_detail(Params(queue): Params<String>) -> Response {
     match resource {
         Ok(Some(resource)) => {
             let (grants, can_manage_grants) = resource_grants("Queue", "queues", &queue).await;
+            let history = crate::services::queue_history::history(&queue, 24)
+                .await
+                .unwrap_or_default();
             inertia::render(
                 "Queues/Show",
-                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants },
+                props! { resource => resource, history => history, grants => grants, can_manage_grants => can_manage_grants },
             )
             .into_response()
         }

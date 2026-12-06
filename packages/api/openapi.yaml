@@ -1840,6 +1840,33 @@ paths:
           description: Updated queue
         "404":
           description: Queue not found
+  /queues/history/sample:
+    post:
+      operationId: sampleQueueDepths
+      summary: Record a backlog sample for every queue now
+      responses:
+        "200":
+          description: Number sampled
+  /queues/{queue}/history:
+    parameters:
+      - name: queue
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: hours
+        in: query
+        schema:
+          type: integer
+          default: 24
+    get:
+      operationId: getQueueHistory
+      summary: Sampled backlog history for a queue
+      responses:
+        "200":
+          description: Samples, oldest first
+        "404":
+          description: Queue not found
   /queues/{queue}/depth:
     parameters:
       - name: queue

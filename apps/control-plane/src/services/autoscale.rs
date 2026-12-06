@@ -107,7 +107,7 @@ pub async fn apply(dry_run: bool) -> Result<Vec<Change>, String> {
     Ok(changes)
 }
 
-fn redis_url(spec: &Value) -> Option<String> {
+pub(crate) fn redis_url(spec: &Value) -> Option<String> {
     std::env::var("STRATUS_QUEUE_REDIS_URL")
         .ok()
         .or_else(|| {
@@ -118,7 +118,7 @@ fn redis_url(spec: &Value) -> Option<String> {
         .filter(|url| !url.is_empty())
 }
 
-async fn depth_for(queue: &str, queue_name: &str, url: String) -> Result<usize, String> {
+pub(crate) async fn depth_for(queue: &str, queue_name: &str, url: String) -> Result<usize, String> {
     let connection = format!("queue-autoscale-{queue}");
     redis::manager().add_connection(&connection, laravel::config::redis::ConnectionConfig::new(url));
 

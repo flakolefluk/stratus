@@ -191,6 +191,8 @@ pub fn routes(route: &mut Router) {
     route.get("/applications/{application}/queues", queues::index_json);
     route.post("/applications/{application}/queues", queues::store);
     route.get("/queues/{queue}", queues::show);
+    route.post("/queues/history/sample", queues::sample);
+    route.get("/queues/{queue}/history", queues::history);
     route.post("/queues/{queue}/pause", queues::pause);
     route.post("/queues/{queue}/resume", queues::resume);
     route.get("/queues/{queue}/depth", queues::depth);

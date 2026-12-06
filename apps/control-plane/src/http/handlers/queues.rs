@@ -316,6 +316,35 @@ pub async fn resume_web(Params(queue): Params<String>) -> Response {
     }
 }
 
+#[laravel::query]
+pub struct HistoryQuery {
+    hours: Option<u32>,
+}
+
+pub async fn history(Params(queue): Params<String>, Query(query): Query<HistoryQuery>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_resource("Queue", "queues", &queue, crate::services::access::Access::View)
+            .await
+    {
+        return response;
+    }
+
+    let hours = query.hours.unwrap_or(24).clamp(1, 24 * 30);
+
+    match crate::services::queue_history::history(&queue, hours).await {
+        Ok(samples) => Json(samples).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Sample every queue's depth now.
+pub async fn sample() -> Response {
+    match crate::services::queue_history::sample().await {
+        Ok(sampled) => Json(json!({ "sampled": sampled })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
 pub async fn depth(Params(queue): Params<String>) -> Response {
     let target = match ResourceTarget::connect(namespace()).await {
         Ok(target) => target,

@@ -6,13 +6,49 @@ type Resource = {
     status: Record<string, any> | null;
 };
 
+type Sample = { depth: number; sampled_at: string };
+
+function Sparkline({ samples }: { samples: Sample[] }) {
+    if (samples.length === 0) {
+        return (
+            <p className="mt-2 text-sm text-neutral-500">
+                No samples yet; the sampler runs every five minutes.
+            </p>
+        );
+    }
+
+    const max = Math.max(...samples.map((sample) => sample.depth), 1);
+    const width = 600;
+    const height = 80;
+    const points = samples
+        .map((sample, index) => {
+            const x = samples.length === 1 ? 0 : (index / (samples.length - 1)) * width;
+            const y = height - (sample.depth / max) * height;
+            return `${x},${y}`;
+        })
+        .join(' ');
+
+    return (
+        <div className="mt-2">
+            <svg viewBox={`0 0 ${width} ${height}`} className="h-24 w-full">
+                <polyline fill="none" stroke="currentColor" strokeWidth="2" points={points} />
+            </svg>
+            <p className="text-xs text-neutral-500">
+                peak {max} · {samples.length} sample(s) in the last 24h
+            </p>
+        </div>
+    );
+}
+
 export default function QueueShow({
     resource,
+    history,
     grants,
     can_manage_grants,
     csrf_token,
 }: {
     resource: Resource;
+    history: Sample[];
     grants: {
         id: number;
         user_id: number;
@@ -60,6 +96,11 @@ export default function QueueShow({
                     {(spec.command ?? []).join(' ') || 'image default'}
                 </dd>
             </dl>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Backlog (24h)</h2>
+                <Sparkline samples={history} />
+            </section>
 
             <form
                 method="post"

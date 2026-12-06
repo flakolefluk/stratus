@@ -54,6 +54,8 @@ stratus database <name>
 stratus cache <name>
 stratus queue <name>
 stratus queue-depth <name>
+stratus queue-history <name> --hours 24
+stratus queue-sample
 stratus queue-pause <name>
 stratus queue-resume <name>
 stratus database-backup-download <database> <backup> --output dump.sql

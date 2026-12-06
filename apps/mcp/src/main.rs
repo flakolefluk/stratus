@@ -1215,6 +1215,23 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "get_queue_history",
+            "description": "Sampled backlog history for a queue (default 24 hours).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "queue": { "type": "string" },
+                    "hours": { "type": "integer", "default": 24 }
+                },
+                "required": ["queue"]
+            }
+        },
+        {
+            "name": "sample_queue_depths",
+            "description": "Record a backlog sample for every queue now.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
             "name": "get_queue",
             "description": "Show one queue worker.",
             "inputSchema": {
@@ -2430,6 +2447,16 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let depth: Value = api.get(&format!("/queues/{queue}/depth")).await?;
             pretty(depth)
         }
+        "get_queue_history" => {
+            let queue = required_string(&arguments, "queue")?;
+            let hours = arguments.get("hours").and_then(Value::as_u64).unwrap_or(24);
+            let history: Value = api.get(&format!("/queues/{queue}/history?hours={hours}")).await?;
+            pretty(history)
+        }
+        "sample_queue_depths" => {
+            let result: Value = api.post("/queues/history/sample", &json!({})).await?;
+            pretty(result)
+        }
         "get_queue" => {
             let queue = required_string(&arguments, "queue")?;
             let queue: Value = api.get(&format!("/queues/{queue}")).await?;
@@ -3384,6 +3411,8 @@ mod tests {
             "get_cache",
             "get_queue",
             "get_queue_depth",
+            "get_queue_history",
+            "sample_queue_depths",
             "list_notification_deliveries",
             "get_backup_schedule",
             "list_database_users",

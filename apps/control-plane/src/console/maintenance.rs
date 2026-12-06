@@ -437,3 +437,21 @@ pub async fn backup_alerts_scheduled() -> laravel::Result<()> {
 
     Ok(())
 }
+
+/// Record one backlog sample for every queue.
+#[command("queues:sample")]
+pub async fn sample_queue_depths(console: &mut Console) -> laravel::Result<()> {
+    let sampled = crate::services::queue_history::sample()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+
+    console.info(format!("{sampled} queue depth sample(s) recorded"));
+
+    Ok(())
+}
+
+pub async fn queue_history_sampled() -> laravel::Result<()> {
+    let _ = crate::services::queue_history::sample().await;
+
+    Ok(())
+}

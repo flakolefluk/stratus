@@ -17,6 +17,7 @@ pub mod logs;
 pub mod notifications;
 pub mod preview_branches;
 pub mod previews;
+pub mod queue_history;
 pub mod quotas;
 pub mod resources;
 pub mod restart;

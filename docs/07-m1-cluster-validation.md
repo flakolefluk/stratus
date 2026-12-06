@@ -1566,6 +1566,20 @@ afterward.
 
 ## Queue pause and resume
 ## Queue worker bounds
+## Queue backlog history
+
+`queue_depth_samples` stores one row per queue per sample; the scheduled
+sampler runs every five minutes and prunes rows older than
+`STRATUS_QUEUE_HISTORY_DAYS` (7). `POST /api/queues/history/sample` triggers
+it on demand, `GET /api/queues/{queue}/history?hours=24` returns samples
+oldest first, and the queue page draws a sparkline; CLI `queue-history` /
+`queue-sample`, MCP `get_queue_history` / `sample_queue_depths`.
+
+Verified with a temporary `history-probe` queue named `historyprobe`: three
+pushed Valkey jobs produced `{"sampled":1}`, the history returned one sample
+at depth 3 through the API, CLI, and MCP, and the queue/key were removed
+afterward.
+
 
 Queue create accepts `min_workers` and `max_workers` (min is clamped to max),
 update can change either bound, and the autoscaler/operator keep

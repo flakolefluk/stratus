@@ -902,6 +902,14 @@ enum Command {
     Queue { queue: String },
     /// Show the pending job depth for a queue.
     QueueDepth { queue: String },
+    /// Show the sampled backlog history for a queue.
+    QueueHistory {
+        queue: String,
+        #[arg(long, default_value_t = 24)]
+        hours: u32,
+    },
+    /// Record a backlog sample for every queue now.
+    QueueSample,
     /// Stop a queue's workers without deleting the queue.
     QueuePause { queue: String },
     /// Resume a paused queue's workers.
@@ -4137,6 +4145,45 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&resource)?);
             } else {
                 println!("queue {} resumed", resource.name);
+            }
+        }
+        Command::QueueHistory { queue, hours } => {
+            #[derive(serde::Deserialize)]
+            struct Sample {
+                depth: i64,
+                sampled_at: String,
+            }
+
+            let samples: Vec<Sample> = client.get(&format!("/queues/{queue}/history?hours={hours}")).await?;
+
+            if cli.json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(
+                        &samples
+                            .iter()
+                            .map(|sample| serde_json::json!({
+                                "depth": sample.depth,
+                                "sampled_at": sample.sampled_at,
+                            }))
+                            .collect::<Vec<_>>()
+                    )?
+                );
+            } else {
+                let rows = samples
+                    .iter()
+                    .map(|sample| vec![sample.sampled_at.clone(), sample.depth.to_string()])
+                    .collect::<Vec<_>>();
+                print_table(&["SAMPLED AT", "DEPTH"], &rows);
+            }
+        }
+        Command::QueueSample => {
+            let result: serde_json::Value = client.post("/queues/history/sample", &serde_json::json!({})).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{} queue depth sample(s) recorded", result["sampled"]);
             }
         }
         Command::QueueDelete { queue } => {
