@@ -919,6 +919,32 @@ paths:
       responses:
         "204":
           description: Detached
+  /buckets/{bucket}/objects/download:
+    parameters:
+      - name: bucket
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: downloadBucketObject
+      summary: Download an object from an attached bucket
+      parameters:
+        - name: key
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Object bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "502":
+          description: The S3 endpoint failed
   /buckets/{bucket}/objects:
     parameters:
       - name: bucket

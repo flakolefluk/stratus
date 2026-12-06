@@ -50,6 +50,7 @@ pub fn routes(route: &mut Router) {
         );
         route.get("/buckets/{bucket}", dashboard::bucket_detail);
         route.post("/buckets/{bucket}/objects", buckets::put_object_web);
+        route.get("/buckets/{bucket}/objects/download", buckets::download_object);
         route.post("/buckets/{bucket}/objects/delete", buckets::delete_object_web);
         route.get("/databases/{database}", dashboard::database_detail);
         route.post("/databases/{database}/update", databases::update_web);

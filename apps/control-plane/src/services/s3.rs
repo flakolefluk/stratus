@@ -186,6 +186,26 @@ impl S3Target {
         Ok(parse_listing(&text))
     }
 
+    pub async fn get(&self, key: &str) -> Result<Vec<u8>, String> {
+        let response = self
+            .request("GET", key, &[], b"", None)?
+            .send()
+            .await
+            .map_err(|error| error.to_string())?;
+
+        let status = response.status();
+        if !status.is_success() {
+            let text = response.text().await.unwrap_or_default();
+            return Err(format!("S3 get failed ({status}): {}", truncate(&text)));
+        }
+
+        response
+            .bytes()
+            .await
+            .map(|bytes| bytes.to_vec())
+            .map_err(|error| error.to_string())
+    }
+
     pub async fn put(&self, key: &str, body: Vec<u8>, content_type: &str) -> Result<(), String> {
         let response = self
             .request("PUT", key, &[], &body, Some(content_type))?

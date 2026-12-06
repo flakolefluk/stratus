@@ -17,15 +17,15 @@
 > audit CSV download, an authenticated health probe, database read replicas,
 > environment instance sizing, a deployment concurrency guard with
 > abandoned-deployment recovery, email invitations, one-off environment
-> commands, an S3 bucket object browser, backup uploads to buckets, and canary
-> deployments landed. Git history is in place.
+> commands, an S3 bucket object browser, backup uploads to buckets, canary
+> deployments, and bucket downloads landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **127** total (domain 37, control plane 31, operator 19, gateway 30,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **110 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **111 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -250,9 +250,9 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   shell command as a Job with the environment image, variables, secrets, and
   linked-resource secrets; list, logs, delete, dashboard form/log page,
   CLI (`env-run`/`env-commands`), and MCP tools (1h TTL cleanup)
-- S3 bucket object browser: SigV4 client (list/put/delete) against the attached
-  endpoint and credentials Secret, with a dashboard page, API, CLI, and MCP
-  tools
+- S3 bucket object browser: SigV4 client (list/get/put/delete) against the
+  attached endpoint and credentials Secret, with a dashboard page (including
+  downloads), API, CLI, and MCP tools
 - Backup uploads: `POST /databases/{db}/backups/{backup}/upload` reads the dump
   through the existing reader pod and PUTs `backups/<db>/<backup>.sql` to an
   attached bucket; refuses unfinished/failed backups; dashboard form, CLI, MCP
@@ -309,7 +309,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 110 tools + resources + prompts (organizations, applications, environments, previews,
+- 111 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -425,6 +425,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - `staging-canary` reached 1/1 ready and `canaryReadyReplicas: 1`; the gateway
   routed header/cookie requests to it and added `x-stratus-canary: true`;
   promote set the main image and removed the canary
+- A bucket object uploaded to RustFS downloaded identically through the API,
+  dashboard session, CLI (`bucket-object-get`), and MCP; then cleaned up
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email

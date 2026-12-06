@@ -309,3 +309,38 @@ pub async fn delete_object_web(bucket: Bucket, Query(query): Query<DeleteObjectQ
         response
     }
 }
+
+pub async fn download_object(bucket: Bucket, Query(query): Query<DeleteObjectQuery>) -> Response {
+    let application = match owner(&bucket).await {
+        Ok(application) => application,
+        Err(response) => return response,
+    };
+    if let Err(response) = access::require_application(&application, Access::View).await {
+        return response;
+    }
+
+    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    match target.get(query.key.trim_start_matches('/')).await {
+        Ok(bytes) => {
+            let filename = query.key.rsplit('/').next().unwrap_or("object").to_string();
+            let mut response = (StatusCode::OK, bytes).into_response();
+            let headers = response.headers_mut();
+            headers.insert(
+                "content-type",
+                "application/octet-stream".parse().expect("valid header"),
+            );
+            headers.insert(
+                "content-disposition",
+                format!("attachment; filename=\"{filename}\"")
+                    .parse()
+                    .expect("valid header"),
+            );
+            response
+        }
+        Err(error) => (StatusCode::BAD_GATEWAY, error).into_response(),
+    }
+}

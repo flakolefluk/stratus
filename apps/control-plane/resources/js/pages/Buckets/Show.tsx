@@ -79,6 +79,13 @@ export default function BucketShow({
                                 {object.last_modified ?? '-'}
                             </td>
                             <td className="border-b py-2 text-right">
+                                <div className="flex items-center justify-end gap-3">
+                                <a
+                                    className="text-xs underline"
+                                    href={`/buckets/${bucket.name}/objects/download?key=${encodeURIComponent(object.key)}`}
+                                >
+                                    Download
+                                </a>
                                 <form
                                     method="post"
                                     action={`/buckets/${bucket.name}/objects/delete?key=${encodeURIComponent(object.key)}`}
@@ -93,6 +100,7 @@ export default function BucketShow({
                                         Delete
                                     </button>
                                 </form>
+                                </div>
                             </td>
                         </tr>
                     ))}

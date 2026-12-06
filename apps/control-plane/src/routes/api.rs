@@ -135,6 +135,7 @@ pub fn routes(route: &mut Router) {
     route.get("/buckets/{bucket}", buckets::show);
     route.get("/buckets/{bucket}/objects", buckets::objects);
     route.put("/buckets/{bucket}/objects", buckets::put_object);
+    route.get("/buckets/{bucket}/objects/download", buckets::download_object);
     route.delete("/buckets/{bucket}/objects", buckets::delete_object);
     route.delete("/buckets/{bucket}", buckets::destroy);
     route.get("/applications/{application}/databases", databases::index_json);

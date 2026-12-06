@@ -794,6 +794,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "get_bucket_object",
+            "description": "Download an object's text content from an attached bucket.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "bucket": { "type": "string" },
+                    "key": { "type": "string" }
+                },
+                "required": ["bucket", "key"]
+            }
+        },
+        {
             "name": "list_caches",
             "description": "List managed caches for an application.",
             "inputSchema": {
@@ -2620,6 +2632,12 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "get_bucket_object" => {
+            let bucket = required_string(&arguments, "bucket")?;
+            let key = required_string(&arguments, "key")?;
+            api.get_text(&format!("/buckets/{bucket}/objects/download?key={}", url_encode(&key)))
+                .await?
+        }
         "list_caches" => {
             let application = required_string(&arguments, "application")?;
             let caches: Value = api
@@ -2792,6 +2810,7 @@ mod tests {
             "list_bucket_objects",
             "put_bucket_object",
             "delete_bucket_object",
+            "get_bucket_object",
             "create_cache",
             "delete_cache",
             "pause_cache",

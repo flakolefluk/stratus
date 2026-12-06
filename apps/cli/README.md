@@ -64,6 +64,7 @@ stratus org-delete <org> --confirm --force
 stratus users / user-create [--password] / user-password / user-delete
 stratus members <org>
 stratus database-backup-upload siren-db siren-db-backup-123 --bucket siren-bucket
+stratus bucket-object-get siren-bucket --key notes.txt
 stratus bucket-objects siren-bucket --prefix images/
 stratus bucket-put siren-bucket --key notes.txt --content hello
 stratus invite <org> --email carol@example.test --role member

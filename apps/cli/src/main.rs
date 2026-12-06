@@ -723,6 +723,14 @@ enum Command {
         #[arg(long)]
         key: String,
     },
+    /// Download an object (stdout, or --output PATH).
+    BucketObjectGet {
+        bucket: String,
+        #[arg(long)]
+        key: String,
+        #[arg(long)]
+        output: Option<String>,
+    },
     /// List managed caches for an application.
     Caches {
         application: String,
@@ -3401,6 +3409,19 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::json!({ "deleted": key }));
             } else {
                 println!("deleted {key} from {bucket}");
+            }
+        }
+        Command::BucketObjectGet { bucket, key, output } => {
+            let bytes = client
+                .get_bytes(&format!("/buckets/{bucket}/objects/download?key={}", url_encode(&key)))
+                .await?;
+
+            match output {
+                Some(path) => {
+                    std::fs::write(&path, &bytes)?;
+                    println!("wrote {} bytes to {path}", bytes.len());
+                }
+                None => print!("{}", String::from_utf8_lossy(&bytes)),
             }
         }
         Command::Caches {
