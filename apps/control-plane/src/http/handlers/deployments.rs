@@ -35,6 +35,28 @@ pub async fn logs_page(deployment: Deployment) -> Page {
     inertia::render("Deployments/Logs", props! { deployment => deployment, logs => logs })
 }
 
+/// Download the stored build logs as a text file.
+pub async fn logs_download(deployment: Deployment) -> Response {
+    let Some(logs) = deployment.logs.clone().filter(|logs| !logs.trim().is_empty()) else {
+        return (StatusCode::NOT_FOUND, "no build logs for this deployment").into_response();
+    };
+
+    let mut response = logs.into_response();
+    let headers = response.headers_mut();
+    headers.insert(
+        "content-type",
+        "text/plain; charset=utf-8".parse().expect("valid header"),
+    );
+    headers.insert(
+        "content-disposition",
+        format!("attachment; filename=\"deployment-{}.log\"", deployment.id)
+            .parse()
+            .expect("valid header"),
+    );
+
+    response
+}
+
 pub async fn logs(deployment: Deployment) -> Response {
     match deployment.logs.filter(|logs| !logs.trim().is_empty()) {
         Some(logs) => (StatusCode::OK, logs).into_response(),

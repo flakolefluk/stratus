@@ -1092,6 +1092,15 @@ Verified: 50 events plus a header row were returned with
 `content-type: text/csv`; `action=token.rotated` returned only rotated-token
 events; the CLI wrote a 21-line file.
 
+## Backup delete and log download
+
+The backups page deletes a dump (session POST → API delete), and the deployment
+logs page downloads the stored log as `text/plain`.
+
+Verified: the log download returned **200** `text/plain` with
+`prebuilt image siren:linux`; deleting a temp backup returned **302** and the
+Job disappeared.
+
 ## Application page
 
 `/applications/{slug}` now lists the application's environments (name, branch,

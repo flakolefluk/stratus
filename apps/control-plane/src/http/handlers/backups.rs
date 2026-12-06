@@ -108,6 +108,17 @@ pub async fn restore(
     }
 }
 
+/// Delete a backup from the dashboard, then return to the list.
+pub async fn destroy_web(Params((database, backup)): Params<(String, String)>) -> Response {
+    let response = destroy(Params((database.clone(), backup))).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/databases/{database}/backups")).into_response()
+    } else {
+        response
+    }
+}
+
 pub async fn destroy(Params((_database, backup)): Params<(String, String)>) -> Response {
     let target = match BackupTarget::connect(namespace()).await {
         Ok(target) => target,

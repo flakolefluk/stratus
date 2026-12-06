@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **87 loops** (46-87 in the third run). PITR and per-domain
+> Snapshot after **88 loops** (46-88 in the third run). PITR and per-domain
 > TLS landed; the remaining work is the large scale-out arcs.
 
 - Binaries in `/tmp` are built from the current source: control plane,
@@ -159,7 +159,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Env secrets (write-only K8s Secret), secret key list/merge/remove, linked
   resource secrets, and non-secret environment variables (list/merge/remove API, CLI, MCP)
 - Queue autoscaling from backlog depth (min/max workers, every minute)
-- Dashboard application/environment/preview pages, resource detail/edit pages (database, cache, queue), organizations with member management and dashboard login, audit log (filters), backups (download + restore), deployment logs, deploy/restart/rollback/clone/delete/protection, and retry
+- Dashboard application/environment/preview pages, resource detail/edit pages (database, cache, queue), organizations with member management, quota editing, and dashboard login, audit log (filters), backups (download + restore + delete), deployment logs (view + download), deploy/restart/rollback/clone/delete/protection, and retry
 - Audit log CSV export with the same filters as the JSON list
 - HTTP Basic auth protection per environment, enforced by the gateway
 - Environment variable `.env` import/export
@@ -277,6 +277,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Resource lists paginated through API/CLI/MCP; the environment page listed 20 variables
 - PITR restored a 2-row database to a 1-row state at the requested timestamp on both the shared and per-database WAL PVC designs; a recent target returns 422
 - SNI served a per-domain certificate for `app.example.test` while the wildcard host kept working
+- Backup delete removed its Job; the deployment log downloaded as text/plain
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
 - Autoscaling created `staging-hpa` (1–3 replicas, 65% CPU), then deleted it and restored 1 replica

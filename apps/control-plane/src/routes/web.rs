@@ -39,6 +39,7 @@ pub fn routes(route: &mut Router) {
         route.post("/queues/{queue}/update", queues::update_web);
         route.post("/queues/autoscale", dashboard::autoscale_queues_page);
         route.get("/databases/{database}/backups/{backup}/download", backups::download);
+        route.post("/databases/{database}/backups/{backup}/delete", backups::destroy_web);
         route.post(
             "/databases/{database}/backups/{backup}/restore",
             dashboard::restore_backup,
@@ -88,6 +89,7 @@ pub fn routes(route: &mut Router) {
         route.get("/deployments/{deployment}", deployments::show);
         route.post("/deployments/{deployment}/retry", dashboard::retry_deployment);
         route.get("/deployments/{deployment}/logs", deployments::logs_page);
+        route.get("/deployments/{deployment}/logs/download", deployments::logs_download);
     });
 
     route.fallback(async || laravel::abort(404));

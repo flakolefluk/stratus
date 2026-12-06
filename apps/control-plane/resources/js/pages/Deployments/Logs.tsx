@@ -19,6 +19,14 @@ export default function DeploymentLogs({
             </a>
 
             <h1 className="mt-4 text-2xl font-semibold">Build logs</h1>
+            {logs ? (
+                <a
+                    className="mt-1 inline-block text-sm underline"
+                    href={`/deployments/${deployment.id}/logs/download`}
+                >
+                    Download .log
+                </a>
+            ) : null}
             <p className="mt-1 text-sm text-neutral-500">
                 {deployment.commit_sha} · {deployment.status}
             </p>

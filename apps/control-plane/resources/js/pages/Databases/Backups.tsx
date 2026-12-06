@@ -79,7 +79,28 @@ export default function DatabaseBackups({
                                                 >
                                                     Restore
                                                 </button>
-                                            </form>
+                                                </form>
+                                                <form
+                                                    method="post"
+                                                    action={`/databases/${database}/backups/${backup.name}/delete`}
+                                                    onSubmit={(event) => {
+                                                        if (
+                                                            !window.confirm(
+                                                                `Delete ${backup.name}?`,
+                                                            )
+                                                        ) {
+                                                            event.preventDefault();
+                                                        }
+                                                    }}
+                                                >
+                                                    <input type="hidden" name="_token" value={csrf_token} />
+                                                    <button
+                                                        type="submit"
+                                                        className="text-xs underline text-red-700"
+                                                    >
+                                                        Delete
+                                                    </button>
+                                                </form>
                                         </div>
                                     ) : null}
                                 </td>
