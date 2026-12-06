@@ -1784,6 +1784,12 @@ async fn list_resources(api: &Api) -> Result<Value, String> {
                     "description": format!("Queue workers for {slug}"),
                     "mimeType": "application/json",
                 }));
+                resources.push(json!({
+                    "uri": format!("stratus://applications/{slug}/members"),
+                    "name": format!("{slug}-members"),
+                    "description": format!("Explicit members for {slug}"),
+                    "mimeType": "application/json",
+                }));
 
                 if let Ok(Value::Array(environments)) =
                     api.get::<Value>(&format!("/applications/{slug}/environments")).await
@@ -1866,6 +1872,7 @@ async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
         "databases" => api.get(&format!("/applications/{application}/databases")).await?,
         "caches" => api.get(&format!("/applications/{application}/caches")).await?,
         "queues" => api.get(&format!("/applications/{application}/queues")).await?,
+        "members" => api.get(&format!("/applications/{application}/members")).await?,
         other => return Err(format!("unknown resource kind: {other}")),
     };
 
