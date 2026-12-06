@@ -1440,6 +1440,24 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "lock_environment",
+            "description": "Refuse deploys, rollbacks, retries, and canary promotes.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "unlock_environment",
+            "description": "Allow deployments again.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
             "name": "pause_environment",
             "description": "Scale an environment to zero and serve a paused page.",
             "inputSchema": {
@@ -2416,6 +2434,20 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let status: Value = api.get(&format!("/environments/{environment}/status")).await?;
             pretty(status)
         }
+        "lock_environment" => {
+            let environment = required_string(&arguments, "environment")?;
+            let result: Value = api
+                .post(&format!("/environments/{environment}/lock"), &json!({}))
+                .await?;
+            pretty(result)
+        }
+        "unlock_environment" => {
+            let environment = required_string(&arguments, "environment")?;
+            let result: Value = api
+                .post(&format!("/environments/{environment}/unlock"), &json!({}))
+                .await?;
+            pretty(result)
+        }
         "pause_environment" => {
             let environment = required_string(&arguments, "environment")?;
             let result: Value = api
@@ -2986,6 +3018,8 @@ mod tests {
             "set_env_secret",
             "unset_env_secret",
             "get_environment_status",
+            "lock_environment",
+            "unlock_environment",
             "pause_environment",
             "resume_environment",
             "get_maintenance",

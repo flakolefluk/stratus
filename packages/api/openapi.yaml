@@ -331,6 +331,24 @@ paths:
       responses:
         "200":
           description: Metrics
+  /environments/{environment}/lock:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    post:
+      operationId: lockEnvironment
+      summary: Refuse deploys, rollbacks, retries, and canary promotes
+      responses:
+        "200":
+          description: Locked
+  /environments/{environment}/unlock:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    post:
+      operationId: unlockEnvironment
+      summary: Allow deployments again
+      responses:
+        "200":
+          description: Unlocked
   /environments/{environment}/pause:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"

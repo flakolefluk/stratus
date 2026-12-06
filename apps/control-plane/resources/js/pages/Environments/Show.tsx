@@ -80,6 +80,7 @@ export default function EnvironmentShow({
                 {deployment.desired ?? 0} · updated {deployment.updated_replicas ?? 0}
                 {deployment.unavailable_replicas ? ` · unavailable ${deployment.unavailable_replicas}` : ''}
                 {spec.paused ? ' · paused' : ''}
+                {spec.deployLocked ? ' · deploys locked' : ''}
             </p>
             <a
                 className="mt-2 inline-block text-sm underline"
@@ -855,6 +856,17 @@ export default function EnvironmentShow({
                     className="rounded-lg border px-3 py-2 text-sm font-medium"
                 >
                     Restart
+                </button>
+            </form>
+
+            <form
+                method="post"
+                action={`/environments/${environment.slug}/${spec.deployLocked ? 'unlock' : 'lock'}`}
+                className="mt-3"
+            >
+                <input type="hidden" name="_token" value={csrf_token} />
+                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                    {spec.deployLocked ? 'Unlock deploys' : 'Lock deploys'}
                 </button>
             </form>
 

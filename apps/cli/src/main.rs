@@ -551,6 +551,10 @@ enum Command {
     EnvCanaryPromote { environment: String },
     /// Discard the canary Deployment.
     EnvCanaryAbort { environment: String },
+    /// Refuse deploys, rollbacks, retries, and canary promotes.
+    EnvLock { environment: String },
+    /// Allow deployments again.
+    EnvUnlock { environment: String },
     /// Scale an environment to zero and serve a paused page.
     EnvPause { environment: String },
     /// Resume a paused environment.
@@ -2737,6 +2741,28 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     .collect::<Vec<_>>();
 
                 print_table(&["NAME", "PHASE", "READY", "RESTARTS", "NODE"], &rows);
+            }
+        }
+        Command::EnvLock { environment } => {
+            let result: serde_json::Value = client
+                .post(&format!("/environments/{environment}/lock"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("locked deploys for {environment}");
+            }
+        }
+        Command::EnvUnlock { environment } => {
+            let result: serde_json::Value = client
+                .post(&format!("/environments/{environment}/unlock"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("unlocked deploys for {environment}");
             }
         }
         Command::EnvPause { environment } => {

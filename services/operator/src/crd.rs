@@ -116,6 +116,9 @@ pub struct EnvironmentSpec {
     /// Scale the workload to zero and answer with a paused page until resumed.
     #[serde(default)]
     pub paused: bool,
+    /// Refuse deploys, rollbacks, retries, and canary promotes.
+    #[serde(default)]
+    pub deploy_locked: bool,
     /// Serve a maintenance page from the gateway instead of the app.
     #[serde(default)]
     pub maintenance: bool,

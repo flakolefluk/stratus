@@ -2009,6 +2009,15 @@ failed, while `writer` inserted successfully; list on API/CLI/MCP and the
 dashboard matched. Invalid names returned **422**. Dropping users removed their
 grants and Secrets, and the database was deleted.
 
+## Deploy lock
+
+`deployLocked` on the Environment CR makes deploy, rollback, retry, and canary
+promote return **409** with a clear message; starting a canary and other
+operations stay available. Dashboard, API, CLI, and MCP toggle it.
+
+Verified: locking staging returned **409** on deploy; MCP unlock allowed the
+deploy, which reached `succeeded` and staging stayed **200**.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

@@ -73,6 +73,8 @@ pub fn routes(route: &mut Router) {
     route.post("/environments/{environment}/clone", environments::clone);
     route.post("/environments/{environment}/restart", environments::restart);
     route.post("/environments/{environment}/pause", environments::pause);
+    route.post("/environments/{environment}/lock", environments::lock);
+    route.post("/environments/{environment}/unlock", environments::unlock);
     route.post("/environments/{environment}/resume", environments::resume);
     route.get("/environments/{environment}/status", environments::status);
     route.post("/environments/{environment}/protection", environments::protect);

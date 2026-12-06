@@ -1593,3 +1593,65 @@ pub async fn resume_web(environment: Environment) -> Response {
         response
     }
 }
+
+pub async fn lock(environment: Environment) -> Response {
+    set_deploy_locked(environment, true).await
+}
+
+pub async fn unlock(environment: Environment) -> Response {
+    set_deploy_locked(environment, false).await
+}
+
+async fn set_deploy_locked(environment: Environment, locked: bool) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    if let Err(error) = target
+        .update(&environment.slug, serde_json::json!({ "deployLocked": locked }))
+        .await
+    {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    audit::record(
+        if locked {
+            "environment.locked"
+        } else {
+            "environment.unlocked"
+        },
+        "environment",
+        &environment.slug,
+        serde_json::json!({}),
+    )
+    .await;
+
+    Json(serde_json::json!({ "environment": environment.slug, "deploy_locked": locked })).into_response()
+}
+
+pub async fn lock_web(environment: Environment) -> Response {
+    let slug = environment.slug.clone();
+    let response = lock(environment).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/environments/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
+pub async fn unlock_web(environment: Environment) -> Response {
+    let slug = environment.slug.clone();
+    let response = unlock(environment).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/environments/{slug}")).into_response()
+    } else {
+        response
+    }
+}

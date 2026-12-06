@@ -35,7 +35,7 @@ pub async fn store_web(environment: Environment, Valid(form): Valid<DeployReques
     if let Err(response) = enforce_compute(&environment).await {
         return response;
     }
-    if let Err(response) = ensure_not_paused(&environment).await {
+    if let Err(response) = ensure_deployable(&environment).await {
         return response;
     }
     if let Err(response) = ensure_idle(&environment).await {
@@ -67,7 +67,7 @@ pub async fn store(environment: Environment, Valid(form): Valid<DeployRequest>) 
     if let Err(response) = enforce_compute(&environment).await {
         return response;
     }
-    if let Err(response) = ensure_not_paused(&environment).await {
+    if let Err(response) = ensure_deployable(&environment).await {
         return response;
     }
     if let Err(response) = ensure_idle(&environment).await {
@@ -99,7 +99,7 @@ pub async fn rollback(environment: Environment, Valid(form): Valid<RollbackReque
     if let Err(response) = enforce_compute(&environment).await {
         return response;
     }
-    if let Err(response) = ensure_not_paused(&environment).await {
+    if let Err(response) = ensure_deployable(&environment).await {
         return response;
     }
     if let Err(response) = ensure_idle(&environment).await {
@@ -202,7 +202,7 @@ pub async fn retry(deployment: Deployment) -> Response {
     if let Err(response) = enforce_compute(&environment).await {
         return response;
     }
-    if let Err(response) = ensure_not_paused(&environment).await {
+    if let Err(response) = ensure_deployable(&environment).await {
         return response;
     }
     if let Err(response) = ensure_idle(&environment).await {
@@ -224,7 +224,7 @@ pub async fn retry(deployment: Deployment) -> Response {
 }
 
 /// Refuse a second concurrent deploy (or rollback/retry) for one environment.
-async fn ensure_not_paused(environment: &Environment) -> Result<(), Response> {
+async fn ensure_deployable(environment: &Environment) -> Result<(), Response> {
     let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
     let spec = crate::services::environments::EnvironmentTarget::connect(namespace)
         .await
@@ -237,6 +237,18 @@ async fn ensure_not_paused(environment: &Environment) -> Result<(), Response> {
         return Err((
             StatusCode::CONFLICT,
             "environment is paused; resume it before deploying".to_string(),
+        )
+            .into_response());
+    }
+
+    if spec
+        .get("deployLocked")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+    {
+        return Err((
+            StatusCode::CONFLICT,
+            "deployments are locked for this environment; unlock it first".to_string(),
         )
             .into_response());
     }

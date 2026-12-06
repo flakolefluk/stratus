@@ -104,6 +104,10 @@ pub async fn promote(environment: Environment) -> Response {
         Ok(spec) => spec,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
+    if spec.get("deployLocked").and_then(Value::as_bool).unwrap_or(false) {
+        return (StatusCode::CONFLICT, "deployments are locked for this environment").into_response();
+    }
+
     let Some(image) = spec.get("canaryImage").and_then(Value::as_str).map(ToString::to_string) else {
         return (StatusCode::CONFLICT, "no canary is running").into_response();
     };
