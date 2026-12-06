@@ -16,10 +16,12 @@ type Release = {
 export default function EnvironmentShow({
     environment,
     releases,
+    variables,
     csrf_token,
 }: {
     environment: Environment;
     releases: Release[];
+    variables: Record<string, string>;
     csrf_token: string;
 }) {
     return (
@@ -111,6 +113,22 @@ export default function EnvironmentShow({
 
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Environment variables</h2>
+                {Object.keys(variables).length === 0 ? (
+                    <p className="mt-2 text-sm text-neutral-500">No variables set.</p>
+                ) : (
+                    <table className="mt-2 w-full text-left text-sm">
+                        <tbody>
+                            {Object.entries(variables).map(([key, value]) => (
+                                <tr key={key}>
+                                    <td className="border-b py-2 font-mono text-xs">{key}</td>
+                                    <td className="border-b py-2 font-mono text-xs text-neutral-500">
+                                        {value}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                )}
                 <a
                     className="mt-2 inline-block text-sm underline"
                     href={`/environments/${environment.slug}/variables/export`}

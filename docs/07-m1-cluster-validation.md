@@ -1100,6 +1100,15 @@ metadata. Verified: the page rendered `Applications/Show` with production,
 staging, and PR 7, plus five environment rows including two orphaned test rows,
 which were removed through the API (`siren-pr-960`, `siren-pr-961`).
 
+## Resource pagination and variable list
+
+Database, cache, and queue lists accept `limit`/`offset` (API, CLI, MCP), and
+the environment page lists its variables.
+
+Verified: with two temp caches, `?limit=1` returned 1, `?limit=1&offset=1`
+returned the second, the CLI printed one row, and MCP `list_caches` with
+`limit: 1` returned one. The staging page listed 20 variables.
+
 ## Preview detail page
 
 `/previews/{id}` shows the PR, branch, host, and status with links to open the

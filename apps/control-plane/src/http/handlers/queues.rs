@@ -2,6 +2,7 @@ use laravel::prelude::*;
 use laravel::redis::{self, Commands};
 use serde_json::{Value, json};
 
+use crate::http::handlers::pagination::PageQuery;
 use crate::models::Application;
 use crate::services::autoscale;
 use crate::services::environments::EnvironmentTarget;
@@ -40,14 +41,21 @@ fn namespace() -> String {
     std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
 }
 
-pub async fn index_json(application: Application) -> Response {
+pub async fn index_json(application: Application, Query(page): Query<PageQuery>) -> Response {
     let target = match ResourceTarget::connect(namespace()).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
 
     match target.list("Queue", "queues", &application.slug).await {
-        Ok(queues) => Json(queues).into_response(),
+        Ok(queues) => Json(
+            queues
+                .into_iter()
+                .skip(page.offset() as usize)
+                .take(page.limit() as usize)
+                .collect::<Vec<_>>(),
+        )
+        .into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }

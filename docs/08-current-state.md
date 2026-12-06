@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **81 loops** (46-81 in the third run). Stopped with the
+> Snapshot after **82 loops** (46-82 in the third run). Stopped with the
 > safe backlog exhausted; everything is green.
 
 - Binaries in `/tmp` are built from the current source: control plane,
@@ -165,6 +165,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Environment variable `.env` import/export
 - Users with dashboard passwords, organization memberships (owner/admin/member), user-bound API tokens, and role enforcement (including the dashboard session)
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
+- Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
   (replicas, queue, command, FIFO, keep-awake)
 - Preview pruning (TTL dry-run/apply), preview updates, deployment retry,
@@ -272,6 +273,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Dashboard clone created `staging-copy`; the `.env` UI exported 20 variables and imported `UI_VAR`
 - A user logged into the dashboard with email/password; a member got 403 deleting an app while an admin got 302
 - Preview page, resource pages, and org member management all verified through the dashboard
+- Resource lists paginated through API/CLI/MCP; the environment page listed 20 variables
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
 - Autoscaling created `staging-hpa` (1–3 replicas, 65% CPU), then deleted it and restored 1 replica

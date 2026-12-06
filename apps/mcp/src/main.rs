@@ -1487,7 +1487,12 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         "get_metrics" => api.get_text("/metrics").await?,
         "list_queues" => {
             let application = required_string(&arguments, "application")?;
-            let queues: Value = api.get(&format!("/applications/{application}/queues")).await?;
+            let queues: Value = api
+                .get(&format!(
+                    "/applications/{application}/queues{}",
+                    page_suffix(&arguments)
+                ))
+                .await?;
             pretty(queues)
         }
         "create_queue" => {
@@ -1716,7 +1721,12 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         }
         "list_databases" => {
             let application = required_string(&arguments, "application")?;
-            let databases: Value = api.get(&format!("/applications/{application}/databases")).await?;
+            let databases: Value = api
+                .get(&format!(
+                    "/applications/{application}/databases{}",
+                    page_suffix(&arguments)
+                ))
+                .await?;
             pretty(databases)
         }
         "create_database" => {
@@ -1777,7 +1787,12 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         }
         "list_caches" => {
             let application = required_string(&arguments, "application")?;
-            let caches: Value = api.get(&format!("/applications/{application}/caches")).await?;
+            let caches: Value = api
+                .get(&format!(
+                    "/applications/{application}/caches{}",
+                    page_suffix(&arguments)
+                ))
+                .await?;
             pretty(caches)
         }
         "create_cache" => {

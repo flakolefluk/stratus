@@ -130,10 +130,14 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
         .limit(10)
         .get()
         .await?;
+    let variables = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target.variables(&environment.slug).await.unwrap_or_default(),
+        Err(_) => BTreeMap::new(),
+    };
 
     Ok(inertia::render(
         "Environments/Show",
-        props! { environment => environment, releases => releases },
+        props! { environment => environment, releases => releases, variables => variables },
     ))
 }
 

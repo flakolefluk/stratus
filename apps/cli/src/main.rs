@@ -413,7 +413,13 @@ enum Command {
     /// Remove one environment secret.
     EnvSecretUnset { environment: String, key: String },
     /// List managed databases for an application.
-    Databases { application: String },
+    Databases {
+        application: String,
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        offset: Option<u64>,
+    },
     /// Create a managed database.
     DatabaseCreate {
         application: String,
@@ -483,7 +489,13 @@ enum Command {
         output: String,
     },
     /// List managed caches for an application.
-    Caches { application: String },
+    Caches {
+        application: String,
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        offset: Option<u64>,
+    },
     /// Create a managed cache.
     CacheCreate {
         application: String,
@@ -511,7 +523,13 @@ enum Command {
         eviction_policy: Option<String>,
     },
     /// List queue workers for an application.
-    Queues { application: String },
+    Queues {
+        application: String,
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        offset: Option<u64>,
+    },
     /// Create a queue worker.
     QueueCreate {
         application: String,
@@ -2221,8 +2239,15 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("environment {} {} branch={}", updated.id, updated.slug, updated.branch);
             }
         }
-        Command::Databases { application } => {
-            let databases: Vec<Resource> = client.get(&format!("/applications/{application}/databases")).await?;
+        Command::Databases {
+            application,
+            limit,
+            offset,
+        } => {
+            let query = page_query(limit, offset);
+            let databases: Vec<Resource> = client
+                .get(&format!("/applications/{application}/databases{query}"))
+                .await?;
 
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&databases)?);
@@ -2467,8 +2492,15 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("restore {} started", response["restore"].as_str().unwrap_or("?"));
             }
         }
-        Command::Caches { application } => {
-            let caches: Vec<Resource> = client.get(&format!("/applications/{application}/caches")).await?;
+        Command::Caches {
+            application,
+            limit,
+            offset,
+        } => {
+            let query = page_query(limit, offset);
+            let caches: Vec<Resource> = client
+                .get(&format!("/applications/{application}/caches{query}"))
+                .await?;
 
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&caches)?);
@@ -2585,8 +2617,15 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 );
             }
         }
-        Command::Queues { application } => {
-            let queues: Vec<Resource> = client.get(&format!("/applications/{application}/queues")).await?;
+        Command::Queues {
+            application,
+            limit,
+            offset,
+        } => {
+            let query = page_query(limit, offset);
+            let queues: Vec<Resource> = client
+                .get(&format!("/applications/{application}/queues{query}"))
+                .await?;
 
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&queues)?);
