@@ -814,6 +814,13 @@ pub async fn destroy_web(environment: Environment) -> Response {
 pub async fn destroy(environment: Environment) -> Response {
     let name = environment.slug.clone();
 
+    if let Ok(application) = crate::models::Application::find_or_fail(environment.application_id).await
+        && let Err(response) =
+            crate::services::access::authorize(application.organization_id, crate::services::access::Role::Admin).await
+    {
+        return response;
+    }
+
     if let Ok(target) = EnvironmentTarget::connect(namespace()).await
         && let Err(error) = target.delete(&name).await
     {

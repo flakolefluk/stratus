@@ -8,6 +8,8 @@ pub struct User {
     pub id: i64,
     pub name: String,
     pub email: String,
+    #[serde(skip)]
+    pub password_hash: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

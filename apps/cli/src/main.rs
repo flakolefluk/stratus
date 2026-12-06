@@ -49,6 +49,15 @@ enum Command {
         name: String,
         #[arg(long)]
         email: String,
+        /// Dashboard password (at least 8 characters).
+        #[arg(long)]
+        password: Option<String>,
+    },
+    /// Set a user's dashboard password.
+    UserPassword {
+        user: i64,
+        #[arg(long)]
+        password: String,
     },
     /// Delete a user and their memberships.
     UserDelete { user: i64 },
@@ -1102,9 +1111,12 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 print_table(&["ID", "NAME", "EMAIL"], &rows);
             }
         }
-        Command::UserCreate { name, email } => {
+        Command::UserCreate { name, email, password } => {
             let user: serde_json::Value = client
-                .post("/users", &serde_json::json!({ "name": name, "email": email }))
+                .post(
+                    "/users",
+                    &serde_json::json!({ "name": name, "email": email, "password": password }),
+                )
                 .await?;
 
             if cli.json {
@@ -1115,6 +1127,17 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     user["name"].as_str().unwrap_or("-"),
                     user["email"].as_str().unwrap_or("-")
                 );
+            }
+        }
+        Command::UserPassword { user, password } => {
+            let _: serde_json::Value = client
+                .patch(&format!("/users/{user}"), &serde_json::json!({ "password": password }))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "updated": user }));
+            } else {
+                println!("updated password for user {user}");
             }
         }
         Command::UserDelete { user } => {

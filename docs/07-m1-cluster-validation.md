@@ -1100,6 +1100,20 @@ metadata. Verified: the page rendered `Applications/Show` with production,
 staging, and PR 7, plus five environment rows including two orphaned test rows,
 which were removed through the API (`siren-pr-960`, `siren-pr-961`).
 
+## Dashboard user login
+
+Users can carry a bcrypt password (`create_user`/`user-password`/PATCH). The
+login form accepts an optional email: with one, the password is verified
+against the user's hash and the session stores their id; without one, the
+legacy `STRATUS_DASHBOARD_PASSWORD` gate still works. The dashboard middleware
+loads that user into the access task-local, so the same role checks used by the
+API apply to web actions (application/environment delete requires admin,
+organization delete requires owner).
+
+Verified: a member login got **403** deleting a temp application; after
+promotion to admin the same click returned **302**; the legacy shared password
+still logs in; `password_hash` never appears in user JSON.
+
 ## Dashboard clone and .env
 
 The environment page clones an environment and imports/exports `.env` files with

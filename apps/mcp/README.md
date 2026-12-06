@@ -42,7 +42,7 @@ Tools:
 - `pause_database` / `resume_database` / `pause_cache` / `resume_cache`
 - `autoscale_queues`
 - `protect_environment` / `unprotect_environment`
-- `list_users` / `create_user` / `delete_user`
+- `list_users` / `create_user` (optional `password`) / `delete_user`
 - `list_members` / `add_member` / `remove_member`
 - `update_application` / `delete_application`
 - `get_metrics` / `list_audit_logs`

@@ -65,6 +65,9 @@
 
             <form method="POST" action="/login">
                 {{ csrf_field() }}
+                <label for="email">Email (optional)</label>
+                <input id="email" name="email" type="email" autocomplete="username">
+
                 <label for="password">Password</label>
                 <input id="password" name="password" type="password" required autofocus>
                 <button type="submit">Sign in</button>

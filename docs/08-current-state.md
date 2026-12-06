@@ -163,7 +163,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Audit log CSV export with the same filters as the JSON list
 - HTTP Basic auth protection per environment, enforced by the gateway
 - Environment variable `.env` import/export
-- Users, organization memberships (owner/admin/member), and user-bound API tokens with role enforcement
+- Users with dashboard passwords, organization memberships (owner/admin/member), user-bound API tokens, and role enforcement (including the dashboard session)
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Environment status (Deployment and linked-resource readiness), queue updates
   (replicas, queue, command, FIFO, keep-awake)
@@ -270,6 +270,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Environment page protection made the gateway 401/200 and unprotect reopened it; metrics showed 1 ready replica; backups page showed the cron schedule
 - Dashboard deployments list showed five releases; dashboard deletes removed a temp environment and application
 - Dashboard clone created `staging-copy`; the `.env` UI exported 20 variables and imported `UI_VAR`
+- A user logged into the dashboard with email/password; a member got 403 deleting an app while an admin got 302
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
 - Autoscaling created `staging-hpa` (1–3 replicas, 65% CPU), then deleted it and restored 1 replica
 - Deployment retry and filtered audit verified through API, CLI, and MCP
@@ -382,9 +383,9 @@ control plane, and operator are current.
    consistent on one pod; true horizontal presence needs shared state.
 4. **Full Siren BuildKit build.** The pipeline works for the smoke context; the
    full Rust/Node build needs more disk.
-5. **Per-resource policies and dashboard user login.** Users, organization
-   roles, token binding, and org/app/member enforcement ship; the dashboard is
-   still a single shared password.
+5. **Per-resource policies.** Users, dashboard login, organization roles,
+   token binding, and org/app/env/member enforcement ship; finer-grained
+   resource policies are still coarse.
 6. **Per-domain TLS certificates.** The gateway terminates TLS with one
    wildcard cert; SNI/cert-manager integration for custom domains is not done.
 

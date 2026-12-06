@@ -7,7 +7,10 @@
 use laravel::prelude::*;
 use laravel::validation::invalid;
 
+use crate::models::User;
+
 pub const SESSION_KEY: &str = "stratus.dashboard";
+pub const SESSION_USER_KEY: &str = "stratus.dashboard.user";
 
 /// The configured dashboard password, if the gate is enabled.
 pub fn password() -> Option<String> {
@@ -16,8 +19,12 @@ pub fn password() -> Option<String> {
         .filter(|password| !password.is_empty())
 }
 
+pub fn current_user_id(session: &Session) -> Option<i64> {
+    session.get::<i64>(SESSION_USER_KEY)
+}
+
 pub fn is_authenticated(session: &Session) -> bool {
-    session.get::<bool>(SESSION_KEY).unwrap_or(false)
+    current_user_id(session).is_some() || session.get::<bool>(SESSION_KEY).unwrap_or(false)
 }
 
 pub async fn show_login(session: Session) -> Response {
@@ -31,11 +38,31 @@ pub async fn show_login(session: Session) -> Response {
 #[laravel::input]
 #[validate(anyone)]
 pub struct LoginRequest {
+    #[validate(max_length(255))]
+    email: Option<String>,
     #[validate(required)]
     password: String,
 }
 
 pub async fn login(session: Session, Valid(form): Valid<LoginRequest>) -> laravel::Result<Redirect> {
+    if let Some(email) = form.email.as_deref().map(str::trim).filter(|email| !email.is_empty()) {
+        let user = User::query().filter(User::email.eq(email.to_string())).first().await?;
+        let Some(user) = user else {
+            invalid!(password => "Incorrect email or password.");
+        };
+        let Some(hash) = &user.password_hash else {
+            invalid!(password => "Incorrect email or password.");
+        };
+        if !laravel::hash::check(&form.password, hash).await {
+            invalid!(password => "Incorrect email or password.");
+        }
+
+        session.regenerate()?;
+        session.put(SESSION_USER_KEY, user.id);
+
+        return Ok(Redirect::to("/"));
+    }
+
     let Some(expected) = password() else {
         return Ok(Redirect::to("/"));
     };

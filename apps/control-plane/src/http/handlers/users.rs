@@ -12,6 +12,9 @@ pub struct CreateUser {
     name: String,
     #[validate(required, max_length(255))]
     email: String,
+    /// Optional dashboard password (bcrypt-hashed).
+    #[validate(min_length(8), max_length(72))]
+    password: Option<String>,
 }
 
 #[laravel::input]
@@ -21,6 +24,8 @@ pub struct UpdateUser {
     name: Option<String>,
     #[validate(max_length(255))]
     email: Option<String>,
+    #[validate(min_length(8), max_length(72))]
+    password: Option<String>,
 }
 
 pub async fn index_json() -> laravel::Result<Json<Vec<User>>> {
@@ -37,9 +42,15 @@ pub async fn store(Valid(form): Valid<CreateUser>) -> laravel::Result<Response> 
         return Ok((StatusCode::CONFLICT, "email is already registered").into_response());
     }
 
+    let password_hash: Option<String> = match &form.password {
+        Some(password) => Some(laravel::hash::make(password).await?.into()),
+        None => None,
+    };
+
     let user = create!(User {
         name: form.name,
         email: form.email,
+        password_hash,
     })
     .await?;
 
@@ -73,6 +84,13 @@ pub async fn update(user: User, Valid(form): Valid<UpdateUser>) -> laravel::Resu
     }
     if let Some(email) = form.email {
         update!(user { email }).await?;
+    }
+    if let Some(password) = form.password {
+        let password_hash: String = laravel::hash::make(&password).await?.into();
+        update!(user {
+            password_hash: Some(password_hash)
+        })
+        .await?;
     }
 
     Ok(Json(user).into_response())

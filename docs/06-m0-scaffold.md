@@ -121,5 +121,5 @@ worker, pgvector search, dynamic gateway routes, and Reverb broadcasts pass. Rem
 2. Full Siren BuildKit build once more disk is available.
 3. PITR (same- and cross-database restores now work).
 4. Idle-based DB/cache scale-to-zero and pre-warming (manual pause/resume shipped).
-5. Per-resource policies and dashboard user login (users, org roles, token binding, and org/app/member enforcement shipped).
+5. Per-resource policies (users, dashboard login, org roles, token binding, and org/app/env/member enforcement shipped).
 6. Shared Reverb presence state across nodes (sticky routing works).
