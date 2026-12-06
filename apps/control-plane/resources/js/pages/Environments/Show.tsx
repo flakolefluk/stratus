@@ -34,6 +34,7 @@ export default function EnvironmentShow({
     members,
     can_manage_members,
     deployment,
+    resources,
     csrf_token,
 }: {
     environment: Environment;
@@ -49,6 +50,7 @@ export default function EnvironmentShow({
         updated_replicas?: number;
         unavailable_replicas?: number;
     };
+    resources: string[];
     csrf_token: string;
 }) {
     return (
@@ -246,6 +248,40 @@ export default function EnvironmentShow({
                 {domains.length === 0 && (
                     <p className="mt-2 text-sm text-neutral-500">No custom domains yet.</p>
                 )}
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Linked resources</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    Databases, caches, queues, and buckets whose <span className="font-mono">-env</span>{' '}
+                    Secrets should be injected into this environment.
+                </p>
+                <p className="mt-2 text-sm">
+                    {resources.length > 0 ? (
+                        <span className="font-mono text-xs">{resources.join(', ')}</span>
+                    ) : (
+                        <span className="text-neutral-500">No linked resources.</span>
+                    )}
+                </p>
+                <form
+                    method="post"
+                    action={`/environments/${environment.slug}/resources`}
+                    className="mt-3 flex items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Resource names (comma-separated)</span>
+                        <input
+                            name="resources"
+                            defaultValue={resources.join(', ')}
+                            placeholder="siren-db, siren-cache"
+                            className="mt-1 rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        Save resources
+                    </button>
+                </form>
             </section>
 
             <section className="mt-10">

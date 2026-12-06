@@ -1759,6 +1759,18 @@ Verified: created `ui-token` (scopes `read,write`, plaintext shown), the token
 returned API **200**; rotating showed a new plaintext (old token **401**, new
 **200**); revoking redirected **302** and the new token returned **401**.
 
+## Environment linked resources
+
+The environment page now shows the current `spec.resources` list and a
+comma-separated editor. Saving patches the CR; the operator injects each
+`<name>-env` Secret into the web Deployment, queue workers, and deploy-command
+Jobs. This is the dashboard path for linking databases, caches, queues, and
+external S3 buckets.
+
+Verified on a throwaway `link-env`: saving `fake-a, fake-b` returned **302**, the
+CR held `["fake-a","fake-b"]`, and the Deployment `envFrom` listed
+`fake-a-env`/`fake-b-env`; deleting the environment removed it.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

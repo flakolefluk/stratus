@@ -92,6 +92,10 @@ pub fn routes(route: &mut Router) {
         route.get("/environments/{environment}", environments::show);
         route.post("/environments/{environment}/delete", environments::destroy_web);
         route.post("/environments/{environment}/update", environments::update_web);
+        route.post(
+            "/environments/{environment}/resources",
+            environments::update_resources_web,
+        );
         route.post("/environments/{environment}/domains", domains::store_web);
         route.post(
             "/environments/{environment}/members",

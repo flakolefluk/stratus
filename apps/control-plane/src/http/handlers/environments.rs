@@ -166,13 +166,26 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
         .order_by(Domain::hostname.asc())
         .get()
         .await?;
-    let deployment = match EnvironmentTarget::connect(namespace()).await {
-        Ok(target) => target
+    let target = EnvironmentTarget::connect(namespace()).await.ok();
+    let deployment = match &target {
+        Some(target) => target
             .deployment_status(&environment.slug)
             .await
             .unwrap_or_else(|_| serde_json::json!({})),
-        Err(_) => serde_json::json!({}),
+        None => serde_json::json!({}),
     };
+    let spec = match &target {
+        Some(target) => target
+            .spec(&environment.slug)
+            .await
+            .unwrap_or_else(|_| serde_json::json!({})),
+        None => serde_json::json!({}),
+    };
+    let resources = spec
+        .get("resources")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     let can_manage_members = access::require_environment_members(&environment).await.is_ok();
     let mut members = Vec::new();
 
@@ -194,7 +207,7 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
 
     Ok(inertia::render(
         "Environments/Show",
-        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment },
+        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources },
     ))
 }
 
@@ -415,6 +428,44 @@ pub async fn store_web(application: Application, Valid(form): Valid<StoreEnviron
         Err(ResponseError::Cluster(error)) => Err(laravel::abort_with(StatusCode::SERVICE_UNAVAILABLE, error)),
         Err(ResponseError::Conflict(error)) => Err(laravel::abort_with(StatusCode::CONFLICT, error)),
     }
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct UpdateResources {
+    /// Comma-separated managed resource names.
+    #[validate(max_length(2048))]
+    resources: Option<String>,
+}
+
+/// Link managed resources from the dashboard.
+pub async fn update_resources_web(environment: Environment, Valid(form): Valid<UpdateResources>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
+    let resources = form
+        .resources
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    if let Err(error) = target
+        .update(&environment.slug, serde_json::json!({ "resources": resources }))
+        .await
+    {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    Redirect::to(&format!("/environments/{}", environment.slug)).into_response()
 }
 
 /// Update from the dashboard, then return to the environment page.
