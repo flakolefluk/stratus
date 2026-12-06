@@ -332,6 +332,25 @@ async fn deploy(environment: Environment, form: DeployRequest) -> Result<serde_j
         )
         .await;
 
+        if let Some(email) = application.notifications_email.as_deref() {
+            let base = std::env::var("APP_URL").unwrap_or_else(|_| "http://127.0.0.1:8000".to_string());
+            if let Err(error) = laravel::mail::to(email)
+                .send(crate::mail::ApprovalMail {
+                    application: application.name.clone(),
+                    environment: environment.slug.clone(),
+                    deployment_id,
+                    url: format!(
+                        "{}/environments/{}/deployments",
+                        base.trim_end_matches('/'),
+                        environment.slug
+                    ),
+                })
+                .await
+            {
+                tracing::warn!(%error, "approval email failed");
+            }
+        }
+
         return Ok(json!({
             "deployment_id": deployment_id,
             "status": "awaiting_approval",

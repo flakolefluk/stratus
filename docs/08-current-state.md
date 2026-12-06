@@ -24,8 +24,8 @@
 > bucket listings, gateway Prometheus metrics, weighted canary traffic, and
 > cache stats/flush, database live stats, per-application build config, and
 > deployment approvals, database/cache restarts, invitation resend, and
-> invitation, deployment, and usage-alert emails landed. Git history is in
-> place.
+> invitation, deployment, usage-alert, and approver emails landed. Git history
+> is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -295,8 +295,9 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Deploy lock: `deployLocked` makes deploy/rollback/retry/canary-promote return
   **409** with a clear message; dashboard button and API/CLI/MCP toggles
 - Deployment approvals: `requireApproval` holds a deploy as `queued` with
-  `approved_at` null (image stored), shows await/approve/reject on the
-  deployments page, and releases the existing row through the same job
+  `approved_at` null (image stored), emails `notifications_email` that it needs
+  approval, shows await/approve/reject on the deployments page, and releases
+  the existing row through the same job
 - Database/cache restart: `POST /databases/{name}/restart` and
   `/caches/{name}/restart` delete the pods and let the Deployment recreate
   them; dashboard/CLI/MCP
@@ -528,6 +529,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   to that address with the success subject and image
 - A 1-second compute limit plus `notification_email` produced one usage-alert
   email listing compute at 720000% and stamped `usage_alerted_at`
+- With approval required, the deploy logged an approver email (subject, link,
+  deployment id); approving it ran to `succeeded`
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email

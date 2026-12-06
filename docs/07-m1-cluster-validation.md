@@ -2096,11 +2096,13 @@ plan with no custom commands.
 `approved_at` null and the requested image stored, without starting the job.
 The deployments page lists Approve/Reject for pending rows; approval releases
 the same deployment through the normal job (status `queued` → build → live),
-and rejection marks it `cancelled` with "rejected by approver". API/CLI/MCP
-mirror both actions.
+and rejection marks it `cancelled` with "rejected by approver". When the
+application has a `notifications_email`, the pending deploy also emails that
+address with a review link. API/CLI/MCP mirror both actions.
 
 Verified on staging: a deploy returned `awaiting_approval` and remained queued
-with no rollout; approve ran it to `succeeded`; reject cancelled a second one
+with no rollout; the approver email was logged with the deployment id and
+review link; approve ran it to `succeeded`; reject cancelled a second one
 while staging stayed **200**.
 
 ## Database and cache restart

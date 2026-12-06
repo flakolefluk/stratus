@@ -1,0 +1,12 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Deployment needs approval</h1>
+    <p>
+        <strong>{{ application }}</strong> / {{ environment }} has deployment
+        #{{ deployment_id }} waiting for an approver.
+    </p>
+
+    {{ mail.button("Review deployments", url) }}
+{% endblock %}

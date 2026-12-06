@@ -30,3 +30,16 @@ pub struct UsageAlertMail {
     pub organization: String,
     pub alerts: Vec<serde_json::Value>,
 }
+
+/// Deployment awaiting approval.
+#[derive(Mailable)]
+#[mail(
+    subject = "{application}: deployment #{deployment_id} needs approval",
+    view = "mail.approval"
+)]
+pub struct ApprovalMail {
+    pub application: String,
+    pub environment: String,
+    pub deployment_id: i64,
+    pub url: String,
+}
