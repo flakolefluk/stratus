@@ -6,15 +6,16 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **124 loops** (46-124 in the third run). PITR, per-domain TLS,
+> Snapshot after **125 loops** (46-125 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
 > rollback, scheduled backup drills, deploy commands, external S3 buckets,
 > PgBouncer pooling, searchable logs, an events timeline, awake windows,
 > dashboard users/tokens/settings, audit date filters, linked-resource editing,
-> and MCP usage/current/organization/bucket/events/log resources, plus filtered
-> audit CSV download, landed. Git history is in place.
+> and MCP usage/current/organization/bucket/events/log resources, filtered
+> audit CSV download, and an authenticated health probe landed. Git history is
+> in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -221,6 +222,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Application settings editor (repository, branch, notifications URL)
 - MCP `stratus://usage`, `usage/current`, `organizations`, `.../buckets`, and per-environment events/log resources plus `inspect_usage` prompt
 - Filtered audit CSV download from the dashboard audit page
+- Authenticated `/api/health` database probe
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -365,6 +367,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Saved and cleared application repository/branch/notifications from the app page
 - MCP listed/read the usage/current/organization/bucket/events/log resources and exposed the usage prompt
 - Audit page CSV link carries action/actor/days; the filtered export returned text/csv
+- `/api/health` returned 200 with a database count and 401 without a token
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
@@ -467,7 +470,7 @@ queue updates, health checks, audit filtering/retention/actors, list pagination,
 organizations/overview/app moves, deployment logs/retry, environment status and
 pod listings, and resource detail endpoints.
 
-## Third run (loops 46-124)
+## Third run (loops 46-125)
 
 Point-in-time recovery (per-database WAL PVC, nightly base backups,
 restore-to-time with a 60s guard), backup verification drills with a daily
@@ -476,7 +479,7 @@ cert-manager issuance, external S3 buckets, PgBouncer pooling, log search,
 usage CSV export and alerts, environment events, awake windows, dashboard
 users/tokens/settings, audit date filters, linked-resource editing, MCP
 usage/current/organization/bucket/events/log resources, filtered audit CSV,
-idle database/cache sleep
+health probe, idle database/cache sleep
 with wake-on-connect,
 persistent caches
 (PVC + AOF), automated per-domain certificates from a local CA, application

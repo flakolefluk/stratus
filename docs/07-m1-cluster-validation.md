@@ -1817,6 +1817,13 @@ Verified: `resources/list` returned 13 resources including both, reading
 current usage returned 3 live rows, and reading organizations returned the
 local organization.
 
+## Authenticated health probe
+
+`GET /api/health` (bearer required) counts organizations to prove database
+connectivity and returns `{status, database, organizations, version}`; database
+errors return **503**. Verified: **200** with the dev token, **401** without, and
+the JSON reported the local organization.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`
