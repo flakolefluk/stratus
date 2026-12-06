@@ -431,6 +431,7 @@ pub struct UpdateQuotas {
     max_cache_mib_seconds: Option<String>,
     max_queue_worker_seconds: Option<String>,
     notification_url: Option<String>,
+    notification_email: Option<String>,
 }
 
 /// Update an organization's quotas from the dashboard (blank = unlimited).
@@ -521,6 +522,10 @@ pub async fn update_quotas(organization: Organization, Valid(form): Valid<Update
             .notification_url
             .map(|url| url.trim().to_string())
             .filter(|url| !url.is_empty()),
+        notification_email: form
+            .notification_email
+            .map(|email| email.trim().to_string())
+            .filter(|email| !email.is_empty()),
     })
     .await?;
 

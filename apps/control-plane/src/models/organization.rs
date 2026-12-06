@@ -21,6 +21,8 @@ pub struct Organization {
     pub max_queue_worker_seconds: Option<i64>,
     /// Webhook for usage threshold alerts.
     pub notification_url: Option<String>,
+    /// Email for usage threshold alerts.
+    pub notification_email: Option<String>,
     pub usage_alerted_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

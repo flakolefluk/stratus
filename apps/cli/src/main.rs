@@ -383,6 +383,9 @@ enum Command {
         /// Webhook URL for usage threshold alerts.
         #[arg(long)]
         notification_url: Option<String>,
+        /// Email for usage threshold alerts.
+        #[arg(long)]
+        notification_email: Option<String>,
     },
     /// Delete an empty organization.
     OrgDelete {
@@ -1240,6 +1243,7 @@ struct UpdateOrganization {
     max_cache_mib_seconds: Option<i64>,
     max_queue_worker_seconds: Option<i64>,
     notification_url: Option<String>,
+    notification_email: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -2584,6 +2588,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             max_cache_mib_seconds,
             max_queue_worker_seconds,
             notification_url,
+            notification_email,
         } => {
             let organization: Organization = client
                 .patch(
@@ -2602,6 +2607,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         max_cache_mib_seconds,
                         max_queue_worker_seconds,
                         notification_url,
+                        notification_email,
                     },
                 )
                 .await?;

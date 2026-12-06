@@ -36,6 +36,8 @@ pub struct StoreOrganization {
     max_queue_worker_seconds: Option<i64>,
     #[validate(max_length(2048))]
     notification_url: Option<String>,
+    #[validate(max_length(255))]
+    notification_email: Option<String>,
 }
 
 #[laravel::input]
@@ -57,6 +59,8 @@ pub struct UpdateOrganization {
     max_queue_worker_seconds: Sometimes<Option<i64>>,
     #[validate(max_length(2048))]
     notification_url: Sometimes<Option<String>>,
+    #[validate(max_length(255))]
+    notification_email: Sometimes<Option<String>>,
 }
 
 pub async fn index_json(Query(page): Query<PageQuery>) -> laravel::Result<Json<Vec<Organization>>> {
@@ -207,6 +211,7 @@ pub async fn store(Valid(form): Valid<StoreOrganization>) -> Response {
         max_cache_mib_seconds: form.max_cache_mib_seconds,
         max_queue_worker_seconds: form.max_queue_worker_seconds,
         notification_url: form.notification_url,
+        notification_email: form.notification_email,
     })
     .await
     {
@@ -264,6 +269,19 @@ pub async fn update(mut organization: Organization, Valid(form): Valid<UpdateOrg
     if let Sometimes::Present(url) = form.notification_url {
         let url = url.map(|url| url.trim().to_string()).filter(|url| !url.is_empty());
         if let Err(error) = update!(organization { notification_url: url }).await {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    }
+
+    if let Sometimes::Present(email) = form.notification_email {
+        let email = email
+            .map(|email| email.trim().to_string())
+            .filter(|email| !email.is_empty());
+        if let Err(error) = update!(organization {
+            notification_email: email
+        })
+        .await
+        {
             return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
         }
     }

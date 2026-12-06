@@ -386,3 +386,15 @@ pub async fn recover_deployments_scheduled() -> laravel::Result<()> {
 
     Ok(())
 }
+
+/// Send usage threshold alerts now.
+#[command("usage:alerts")]
+pub async fn usage_alerts(console: &mut Console) -> laravel::Result<()> {
+    let sent = usage::send_alerts()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+
+    console.info(format!("{sent} usage alert(s) sent"));
+
+    Ok(())
+}

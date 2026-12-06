@@ -22,3 +22,11 @@ pub struct DeploymentMail {
     pub image: Option<String>,
     pub reason: Option<String>,
 }
+
+/// Usage threshold alert email.
+#[derive(Mailable)]
+#[mail(subject = "Usage alert: {organization}", view = "mail.usage-alert")]
+pub struct UsageAlertMail {
+    pub organization: String,
+    pub alerts: Vec<serde_json::Value>,
+}

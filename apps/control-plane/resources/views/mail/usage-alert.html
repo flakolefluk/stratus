@@ -1,0 +1,25 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Usage alert for {{ organization }}</h1>
+    <p>These quotas are at or above 80% of their limit:</p>
+
+    {% call mail.table() %}
+        <table>
+            <thead>
+                <tr><th>Kind</th><th>Used</th><th>Limit</th><th>Percent</th></tr>
+            </thead>
+            <tbody>
+                {% for alert in alerts %}
+                    <tr>
+                        <td>{{ alert.kind }}</td>
+                        <td>{{ alert.used }}</td>
+                        <td>{{ alert.limit }}</td>
+                        <td>{{ alert.percent }}%</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endcall %}
+{% endblock %}

@@ -13,6 +13,7 @@ type Organization = {
     max_cache_mib_seconds: number | null;
     max_queue_worker_seconds: number | null;
     notification_url: string | null;
+    notification_email: string | null;
 };
 
 type Member = {
@@ -167,6 +168,16 @@ export default function OrganizationShow({
                             name="notification_url"
                             defaultValue={organization.notification_url ?? ''}
                             placeholder="https://hooks.example.com/usage"
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="col-span-3 text-sm">
+                        <span className="block text-neutral-500">Usage alert email</span>
+                        <input
+                            type="email"
+                            name="notification_email"
+                            defaultValue={organization.notification_email ?? ''}
+                            placeholder="ops@example.com"
                             className="mt-1 w-full rounded border px-3 py-2"
                         />
                     </label>

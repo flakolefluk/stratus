@@ -2125,6 +2125,15 @@ CLI/MCP set the address.
 Verified: a staging deploy logged `siren: deployment succeeded` to
 `ops@example.test` with the image and environment.
 
+## Usage alert email
+
+`notification_email` on the organization receives a rendered `UsageAlertMail`
+listing every quota at or above 80%, in addition to the webhook. The hourly
+alert pass and the `usage:alerts` command share one 24-hour dedupe stamp.
+
+Verified: a 1-second compute limit produced one alert email listing compute at
+720000% and set `usage_alerted_at`; the limit and email were cleared after.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`
