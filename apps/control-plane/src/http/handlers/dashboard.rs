@@ -28,6 +28,13 @@ fn namespace() -> String {
 
 pub async fn index() -> laravel::Result<Page> {
     let applications = Application::query().order_by(Application::name.asc()).get().await?;
+    let applications = match crate::services::access::member_organization_ids().await? {
+        Some(organizations) => applications
+            .into_iter()
+            .filter(|application| organizations.contains(&application.organization_id))
+            .collect(),
+        None => applications,
+    };
 
     Ok(inertia::render("Dashboard", props! { applications }))
 }
@@ -66,6 +73,13 @@ pub async fn application_resources(application: Application) -> Page {
 /// Organizations with application counts and quotas.
 pub async fn organizations() -> laravel::Result<Page> {
     let organizations = Organization::query().order_by(Organization::name.asc()).get().await?;
+    let organizations = match crate::services::access::member_organization_ids().await? {
+        Some(allowed) => organizations
+            .into_iter()
+            .filter(|organization| allowed.contains(&organization.id))
+            .collect(),
+        None => organizations,
+    };
 
     let mut rows = Vec::new();
     for organization in &organizations {
@@ -376,6 +390,13 @@ pub async fn update_quotas(organization: Organization, Valid(form): Valid<Update
 
 /// One organization with its members, quotas, and applications.
 pub async fn organization_detail(organization: Organization) -> laravel::Result<Page> {
+    if let Err(response) = crate::services::access::require_membership(organization.id).await {
+        return Err(laravel::abort_with(
+            response.status(),
+            "you are not a member of this organization",
+        ));
+    }
+
     let applications = Application::query()
         .filter(Application::organization_id.eq(organization.id))
         .order_by(Application::name.asc())

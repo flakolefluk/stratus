@@ -84,6 +84,39 @@ pub async fn role_in(organization_id: i64) -> laravel::Result<Option<Role>> {
     Ok(membership.and_then(|membership| Role::parse(&membership.role)))
 }
 
+/// Organization ids the current user belongs to, or `None` for legacy
+/// (password-only) sessions that keep full access.
+pub async fn member_organization_ids() -> laravel::Result<Option<Vec<i64>>> {
+    let Some(user) = current_user() else {
+        return Ok(None);
+    };
+
+    let memberships = Membership::query()
+        .filter(Membership::user_id.eq(user.id))
+        .get()
+        .await?;
+
+    Ok(Some(
+        memberships
+            .into_iter()
+            .map(|membership| membership.organization_id)
+            .collect(),
+    ))
+}
+
+/// Reject members who do not belong to an organization.
+pub async fn require_membership(organization_id: i64) -> Result<(), Response> {
+    if current_user().is_none() {
+        return Ok(());
+    }
+
+    match role_in(organization_id).await {
+        Ok(Some(_)) => Ok(()),
+        Ok(None) => Err((StatusCode::FORBIDDEN, "you are not a member of this organization").into_response()),
+        Err(error) => Err((StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response()),
+    }
+}
+
 /// `Ok` for legacy tokens and for members whose role meets `required`.
 pub async fn authorize(organization_id: i64, required: Role) -> Result<(), Response> {
     if current_user().is_none() {

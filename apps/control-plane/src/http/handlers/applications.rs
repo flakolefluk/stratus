@@ -39,6 +39,13 @@ pub async fn index_json(Query(page): Query<PageQuery>) -> laravel::Result<Json<V
 }
 
 pub async fn show(application: Application) -> laravel::Result<Page> {
+    if let Err(response) = crate::services::access::require_membership(application.organization_id).await {
+        return Err(laravel::abort_with(
+            response.status(),
+            "you are not a member of this organization",
+        ));
+    }
+
     let environments = Environment::query()
         .filter(Environment::application_id.eq(application.id))
         .order_by(Environment::name.asc())

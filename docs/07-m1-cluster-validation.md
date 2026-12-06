@@ -1092,6 +1092,18 @@ Verified: 50 events plus a header row were returned with
 `content-type: text/csv`; `action=token.rotated` returned only rotated-token
 events; the CLI wrote a 21-line file.
 
+## Dashboard view scoping
+
+A dashboard session backed by a user only lists applications and organizations
+they belong to; direct URLs to another organization's application or
+organization page return **403**. Password-only sessions keep full access.
+
+Verified with a member of a temp `scope-lab` only: the home page listed
+`scope-app` (not `siren`), `/organizations` listed only `scope-lab`,
+`/applications/siren` and `/organizations/local` returned **403**, and
+`/applications/scope-app` returned **200**. The legacy password session still
+listed both applications.
+
 ## Backup delete and log download
 
 The backups page deletes a dump (session POST → API delete), and the deployment

@@ -6,8 +6,8 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **88 loops** (46-88 in the third run). PITR and per-domain
-> TLS landed; the remaining work is the large scale-out arcs.
+> Snapshot after **89 loops** (46-89 in the third run). PITR, per-domain TLS,
+> and membership-scoped dashboard views landed.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -163,7 +163,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Audit log CSV export with the same filters as the JSON list
 - HTTP Basic auth protection per environment, enforced by the gateway
 - Environment variable `.env` import/export
-- Users with dashboard passwords, organization memberships (owner/admin/member), user-bound API tokens, and role enforcement (including the dashboard session)
+- Users with dashboard passwords, organization memberships (owner/admin/member), user-bound API tokens, role enforcement, and membership-scoped dashboard views
 - Point-in-time recovery: per-database WAL PVC, WAL archiving, nightly `pg_basebackup`, and restore-to-time Jobs (60s minimum age)
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
@@ -278,6 +278,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - PITR restored a 2-row database to a 1-row state at the requested timestamp on both the shared and per-database WAL PVC designs; a recent target returns 422
 - SNI served a per-domain certificate for `app.example.test` while the wildcard host kept working
 - Backup delete removed its Job; the deployment log downloaded as text/plain
+- A scoped member saw only their org's app; other org/app pages returned 403
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
 - Autoscaling created `staging-hpa` (1–3 replicas, 65% CPU), then deleted it and restored 1 replica
