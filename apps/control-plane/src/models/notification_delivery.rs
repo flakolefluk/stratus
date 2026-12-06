@@ -11,6 +11,8 @@ pub struct NotificationDelivery {
     pub attempts: i32,
     pub response_code: Option<i32>,
     pub error: Option<String>,
+    /// Serialized request body, kept so the delivery can be retried.
+    pub payload: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

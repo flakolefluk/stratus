@@ -71,6 +71,10 @@ pub fn routes(route: &mut Router) {
         applications::destroy_member,
     );
     route.get("/applications/{application}/notifications", applications::notifications);
+    route.post(
+        "/notification-deliveries/{delivery}/retry",
+        applications::retry_notification,
+    );
 
     route.get("/applications/{application}/environments", environments::index_json);
     route.post("/applications/{application}/environments", environments::store);

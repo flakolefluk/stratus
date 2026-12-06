@@ -222,6 +222,23 @@ paths:
       responses:
         "200":
           description: Overview
+  /notification-deliveries/{delivery}/retry:
+    parameters:
+      - name: delivery
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: retryNotificationDelivery
+      summary: Re-send a stored notification delivery
+      responses:
+        "200":
+          description: New delivery id
+        "404":
+          description: Delivery not found
+        "422":
+          description: Delivery has no stored payload
   /applications/{application}/notifications:
     parameters:
       - $ref: "#/components/parameters/ApplicationSlug"

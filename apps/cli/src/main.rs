@@ -718,6 +718,8 @@ enum Command {
     UsageDigest,
     /// Send usage threshold alerts now.
     UsageAlerts,
+    /// Re-send a stored notification delivery.
+    NotificationRetry { delivery: i64 },
     /// Email organizations whose databases have failed or stale backups.
     BackupsAlert,
     /// Show a database's size, connections, tables, and cache-hit statistics.
@@ -3508,6 +3510,20 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("{} usage digest(s) sent", result["sent"]);
+            }
+        }
+        Command::NotificationRetry { delivery } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/notification-deliveries/{delivery}/retry"),
+                    &serde_json::json!({}),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("retried delivery {delivery} as {}", result["delivery"]);
             }
         }
         Command::UsageAlerts => {

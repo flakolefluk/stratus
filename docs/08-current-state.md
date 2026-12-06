@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **178 loops** (46-178 in the third run). PITR, per-domain TLS,
+> Snapshot after **179 loops** (46-179 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -32,7 +32,7 @@
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **146** total (domain 37, control plane 43, operator 22, gateway 34,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **141 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **142 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -236,6 +236,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Configurable usage alerts: `organizations.usage_alert_threshold` (0-100, default 80) drives the webhook/email alert pass, `POST /usage/alerts` triggers it on demand with audit; dashboard/API/CLI/MCP
 - Deployment-history retention: `deployments:prune` (daily 03:15) deletes terminal deployments older than `STRATUS_DEPLOYMENT_RETENTION_DAYS` (30) while keeping each environment's newest success; `POST /deployments/prune`, CLI, MCP
 - Database table browser: `GET /databases/{database}/tables` runs `pg_stat_user_tables` for row counts and total sizes (largest first, 50) and renders on the database page; CLI, MCP
+- Notification delivery retry: deliveries now store their payload; `POST /notification-deliveries/{id}/retry` re-sends it and records a new delivery row; CLI, MCP
 - Scheduler run-now: `POST /environments/{environment}/scheduler/run` runs `spec.schedulerCommand` (default `./app schedule:run`) as a one-shot Job through the command runner; API/dashboard/CLI/MCP, visible in the environment commands list
 - One-shot deploy commands (`spec.deployCommand`): Job with the new image/env/secrets before rollout, audit log, failure stops before traffic; dashboard/API/CLI/MCP
 - cert-manager bridge: apply `Certificate` CRs and mirror the issued Secret into the gateway when `STRATUS_CERT_MANAGER_ISSUER` is set
@@ -392,7 +393,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 141 tools + resources + prompts (organizations, applications, environments, previews,
+- 142 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 

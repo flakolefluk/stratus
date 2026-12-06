@@ -9,6 +9,7 @@ use crate::models::{
 };
 use crate::services::access::{self, Access, ApplicationRole};
 use crate::services::environments::EnvironmentTarget;
+use crate::services::notifications;
 use crate::services::quotas;
 use crate::services::resources::ResourceTarget;
 use crate::services::secrets::EnvironmentSecrets;
@@ -155,6 +156,38 @@ pub async fn notifications(application: Application, Query(page): Query<PageQuer
     match deliveries {
         Ok(deliveries) => Json(deliveries).into_response(),
         Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }
+}
+
+/// Re-send a stored notification delivery.
+pub async fn retry_notification(Params(delivery): Params<i64>) -> Response {
+    let delivery = match NotificationDelivery::find_or_fail(delivery).await {
+        Ok(delivery) => delivery,
+        Err(_) => return (StatusCode::NOT_FOUND, "delivery not found").into_response(),
+    };
+    let application = match Application::query()
+        .filter(Application::slug.eq(&delivery.application))
+        .first()
+        .await
+    {
+        Ok(Some(application)) => application,
+        Ok(None) => return (StatusCode::NOT_FOUND, "application not found").into_response(),
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    if let Err(response) = access::require_application(&application, Access::Write).await {
+        return response;
+    }
+
+    match notifications::retry(&delivery).await {
+        Ok(id) => Json(serde_json::json!({
+            "delivery": id,
+            "retried": delivery.id,
+            "url": delivery.url,
+            "event": delivery.event,
+        }))
+        .into_response(),
+        Err(error) => (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
     }
 }
 

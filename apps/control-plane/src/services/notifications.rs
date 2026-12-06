@@ -21,8 +21,26 @@ pub async fn deployment(url: Option<&str>, application: &str, environment: &str,
 
 /// POST a lifecycle event and record the delivery attempt.
 pub async fn event(url: Option<&str>, payload: serde_json::Value) {
+    let _ = deliver(url, payload).await;
+}
+
+/// Re-send a stored delivery payload and record the new attempt.
+pub async fn retry(delivery: &NotificationDelivery) -> Result<i64, String> {
+    let payload = delivery
+        .payload
+        .as_deref()
+        .ok_or_else(|| "delivery has no stored payload; only new deliveries can be retried".to_string())?;
+    let payload: serde_json::Value =
+        serde_json::from_str(payload).map_err(|error| format!("stored payload is invalid: {error}"))?;
+
+    deliver(Some(&delivery.url), payload)
+        .await
+        .ok_or_else(|| "the notification URL is empty".to_string())
+}
+
+async fn deliver(url: Option<&str>, payload: serde_json::Value) -> Option<i64> {
     let Some(url) = url.filter(|url| !url.is_empty()) else {
-        return;
+        return None;
     };
 
     let application = payload
@@ -35,6 +53,7 @@ pub async fn event(url: Option<&str>, payload: serde_json::Value) {
         .and_then(serde_json::Value::as_str)
         .unwrap_or("unknown")
         .to_string();
+    let stored = payload.to_string();
 
     let mut attempts = 0;
     let mut response_code = None;
@@ -70,7 +89,7 @@ pub async fn event(url: Option<&str>, payload: serde_json::Value) {
 
     let status = if error.is_none() { "delivered" } else { "failed" };
 
-    let _ = create!(NotificationDelivery {
+    match create!(NotificationDelivery {
         application,
         event,
         url: url.to_string(),
@@ -78,6 +97,11 @@ pub async fn event(url: Option<&str>, payload: serde_json::Value) {
         attempts,
         response_code,
         error,
+        payload: Some(stored),
     })
-    .await;
+    .await
+    {
+        Ok(delivery) => Some(delivery.id),
+        Err(_) => None,
+    }
 }

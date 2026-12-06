@@ -62,6 +62,7 @@ stratus queue-resume <name>
 stratus database-backup-download <database> <backup> --output dump.sql
 stratus org-update acme --max-databases 5
 stratus notifications <application>
+stratus notification-retry <delivery>
 stratus database-backup-schedule <database>
 stratus env-metrics <environment>
 stratus preview-refresh <preview>

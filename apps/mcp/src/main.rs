@@ -779,6 +779,15 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "retry_notification_delivery",
+            "description": "Re-send a stored notification delivery.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "delivery": { "type": "integer" } },
+                "required": ["delivery"]
+            }
+        },
+        {
             "name": "prune_deployments",
             "description": "Delete terminal deployment history older than the retention window.",
             "inputSchema": {
@@ -3098,6 +3107,13 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "retry_notification_delivery" => {
+            let delivery = required_i64(&arguments, "delivery")?;
+            let result: Value = api
+                .post(&format!("/notification-deliveries/{delivery}/retry"), &json!({}))
+                .await?;
+            pretty(result)
+        }
         "prune_deployments" => {
             let mut body = json!({
                 "dry_run": arguments.get("dry_run").and_then(Value::as_bool).unwrap_or(false),
@@ -3477,6 +3493,7 @@ mod tests {
             "update_database",
             "cleanup_backups",
             "prune_deployments",
+            "retry_notification_delivery",
             "send_usage_digest",
             "send_usage_alerts",
             "send_backup_alerts",

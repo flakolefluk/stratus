@@ -1571,6 +1571,19 @@ afterward.
 ## Configurable usage alerts
 ## Deployment-history retention
 ## Database table browser
+## Notification delivery retry
+
+`notification_deliveries.payload` stores the serialized request body on every
+webhook attempt. `POST /api/notification-deliveries/{id}/retry` re-sends that
+payload to the stored URL through the same three-attempt loop and records a new
+delivery row; CLI `notification-retry`, MCP `retry_notification_delivery`.
+Deliveries without a payload return 422.
+
+Verified against a local HTTP listener: a seeded failed delivery retried as a
+new row with `delivered:200:1`, the listener received
+`{"application":"siren","event":"deployment.succeeded"}`, and CLI retry
+created another delivered row. The probe rows and listener were removed.
+
 
 `GET /api/databases/{database}/tables` executes `pg_stat_user_tables`, returning
 schema, table, live row estimate, total relation size in bytes, and a
