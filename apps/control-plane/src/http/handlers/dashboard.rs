@@ -231,6 +231,7 @@ pub async fn autoscale_queues_page() -> Response {
 pub struct AuditPageQuery {
     action: Option<String>,
     actor: Option<String>,
+    days: Option<u32>,
 }
 
 /// Recent audit events with optional action/actor filters.
@@ -243,6 +244,10 @@ pub async fn audit(Query(query): Query<AuditPageQuery>) -> laravel::Result<Page>
     if let Some(actor) = query.actor.clone().filter(|actor| !actor.is_empty()) {
         events = events.filter(AuditLog::actor.eq(actor));
     }
+    if let Some(days) = query.days.filter(|days| *days > 0) {
+        let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days).days()).into();
+        events = events.filter(AuditLog::created_at.ge(cutoff));
+    }
 
     let events = events.get().await?;
 
@@ -252,6 +257,7 @@ pub async fn audit(Query(query): Query<AuditPageQuery>) -> laravel::Result<Page>
             events => events,
             action => query.action.unwrap_or_default(),
             actor => query.actor.unwrap_or_default(),
+            days => query.days.unwrap_or_default(),
         },
     ))
 }

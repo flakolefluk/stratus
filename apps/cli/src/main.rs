@@ -257,6 +257,9 @@ enum Command {
         /// Return events older than this id (pagination).
         #[arg(long)]
         before_id: Option<i64>,
+        /// Only events from the last N days.
+        #[arg(long)]
+        days: Option<u32>,
     },
     /// Download the audit log as CSV.
     AuditExport {
@@ -264,6 +267,8 @@ enum Command {
         output: String,
         #[arg(long, default_value_t = 5000)]
         limit: u32,
+        #[arg(long)]
+        days: Option<u32>,
     },
     /// Dry-run or delete audit events older than N days.
     AuditPrune {
@@ -2067,6 +2072,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             subject_id,
             actor,
             before_id,
+            days,
         } => {
             let mut path = format!("/audit-logs?limit={limit}");
             for (key, value) in [
@@ -2081,6 +2087,9 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             }
             if let Some(before_id) = before_id {
                 path.push_str(&format!("&before_id={before_id}"));
+            }
+            if let Some(days) = days {
+                path.push_str(&format!("&days={days}"));
             }
 
             let events: Vec<AuditEvent> = client.get(&path).await?;
@@ -2104,8 +2113,12 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 print_table(&["ID", "ACTOR", "ACTION", "SUBJECT", "CREATED"], &rows);
             }
         }
-        Command::AuditExport { output, limit } => {
-            let bytes = client.get_bytes(&format!("/audit-logs/export?limit={limit}")).await?;
+        Command::AuditExport { output, limit, days } => {
+            let mut path = format!("/audit-logs/export?limit={limit}");
+            if let Some(days) = days {
+                path.push_str(&format!("&days={days}"));
+            }
+            let bytes = client.get_bytes(&path).await?;
             std::fs::write(&output, &bytes)?;
 
             if cli.json {

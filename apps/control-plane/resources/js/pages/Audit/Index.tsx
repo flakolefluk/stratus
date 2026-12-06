@@ -11,10 +11,12 @@ export default function AuditIndex({
     events,
     action,
     actor,
+    days,
 }: {
     events: Event[];
     action: string;
     actor: string;
+    days: number;
 }) {
     return (
         <main className="mx-auto max-w-5xl p-8">
@@ -45,6 +47,17 @@ export default function AuditIndex({
                         name="actor"
                         defaultValue={actor}
                         className="mt-1 rounded border px-3 py-2"
+                    />
+                </label>
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Days</span>
+                    <input
+                        type="number"
+                        name="days"
+                        min={1}
+                        max={3650}
+                        defaultValue={days || ''}
+                        className="mt-1 w-24 rounded border px-3 py-2"
                     />
                 </label>
                 <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">

@@ -1738,6 +1738,16 @@ Verified with a local webhook receiver, `notification_url` set, and
 logged the payload, the audit event matched, and an immediate second collect
 sent **0** (24-hour dedupe). The fields were cleared afterward.
 
+## Audit date filters
+
+`GET /api/audit-logs` (and `/export`) accept `days` alongside action, subject,
+actor, and `before_id`, filtering on `created_at`. The dashboard audit page has
+a Days field, CLI `audit --days`, and MCP `list_audit_logs.days`.
+
+Verified with `days=1` and `days=3650`: both returned 355 events because all
+events in this fresh local DB are from today; the dashboard page rendered
+`props.days=1` and 200 rows, CLI returned 355, and MCP returned 355.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

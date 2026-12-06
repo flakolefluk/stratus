@@ -54,6 +54,9 @@ pub struct AuditQuery {
     #[validate(max_length(255))]
     actor: Option<String>,
     before_id: Option<i64>,
+    /// Only events from the last N days.
+    #[validate(min_value(1), max_value(3650))]
+    days: Option<u32>,
 }
 
 pub async fn index(Query(query): Query<AuditQuery>) -> laravel::Result<Json<Vec<AuditLog>>> {
@@ -111,6 +114,10 @@ async fn filtered(query: &AuditQuery) -> laravel::Result<Vec<AuditLog>> {
     }
     if let Some(before_id) = query.before_id {
         audit = audit.filter(AuditLog::id.lt(before_id));
+    }
+    if let Some(days) = query.days {
+        let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days).days()).into();
+        audit = audit.filter(AuditLog::created_at.ge(cutoff));
     }
 
     audit.get().await

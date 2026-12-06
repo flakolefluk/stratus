@@ -1509,6 +1509,12 @@ paths:
           in: query
           schema:
             type: string
+        - name: days
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 3650
         - name: before_id
           in: query
           description: Return events older than this id (pagination)
@@ -1543,6 +1549,12 @@ paths:
           in: query
           schema:
             type: string
+        - name: days
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 3650
         - name: before_id
           in: query
           schema:

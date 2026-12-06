@@ -1065,7 +1065,8 @@ fn tools() -> Value {
                     "subject_type": { "type": "string" },
                     "subject_id": { "type": "string" },
                     "actor": { "type": "string" },
-                    "before_id": { "type": "integer" }
+                    "before_id": { "type": "integer" },
+                    "days": { "type": "integer" }
                 }
             }
         },
@@ -1847,6 +1848,9 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             }
             if let Some(before_id) = arguments.get("before_id").and_then(Value::as_i64) {
                 path.push_str(&format!("&before_id={before_id}"));
+            }
+            if let Some(days) = arguments.get("days").and_then(Value::as_i64) {
+                path.push_str(&format!("&days={days}"));
             }
             let events: Value = api.get(&path).await?;
             pretty(events)

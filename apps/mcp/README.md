@@ -50,6 +50,7 @@ Tools:
 - `list_environment_events`
 - `update_environment` `awake_start_utc`/`awake_end_utc`
 - `update_organization` `notification_url` (usage alerts)
+- `list_audit_logs` `days` filter
 - `refresh_preview_database`; `delete_organization` with `force`
 - `verify_domain`
 - `pause_database` / `resume_database` / `pause_cache` / `resume_cache`
