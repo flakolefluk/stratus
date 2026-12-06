@@ -1,0 +1,148 @@
+type Bucket = {
+    id: number;
+    name: string;
+    endpoint: string;
+    region: string;
+    bucket_name: string;
+    path_style: boolean;
+};
+
+type Object = {
+    key: string;
+    size: number;
+    last_modified: string | null;
+};
+
+export default function BucketShow({
+    bucket,
+    application,
+    objects,
+    prefix,
+    error,
+    csrf_token,
+}: {
+    bucket: Bucket;
+    application: { name: string; slug: string };
+    objects: Object[];
+    prefix: string;
+    error: string | null;
+    csrf_token: string;
+}) {
+    return (
+        <main className="mx-auto max-w-3xl p-8">
+            <a className="text-sm underline" href={`/applications/${application.slug}/resources`}>
+                {application.name} resources
+            </a>
+
+            <h1 className="mt-4 text-3xl font-semibold">{bucket.name}</h1>
+            <p className="mt-1 text-sm text-neutral-500">
+                {bucket.endpoint} · {bucket.bucket_name} · {bucket.region}
+            </p>
+
+            {error ? (
+                <p className="mt-4 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+                    {error}
+                </p>
+            ) : null}
+
+            <form method="get" action={`/buckets/${bucket.name}`} className="mt-6 flex items-end gap-3">
+                <label className="flex-1 text-sm">
+                    <span className="block text-neutral-500">Prefix</span>
+                    <input
+                        type="text"
+                        name="prefix"
+                        defaultValue={prefix}
+                        placeholder="images/"
+                        className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                    />
+                </label>
+                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                    Filter
+                </button>
+            </form>
+
+            <table className="mt-6 w-full text-left text-sm">
+                <thead>
+                    <tr>
+                        <th className="border-b py-2">Key</th>
+                        <th className="border-b py-2">Size</th>
+                        <th className="border-b py-2">Modified</th>
+                        <th className="border-b py-2"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {objects.map((object) => (
+                        <tr key={object.key}>
+                            <td className="border-b py-2 font-mono text-xs">{object.key}</td>
+                            <td className="border-b py-2">{object.size}</td>
+                            <td className="border-b py-2 font-mono text-xs">
+                                {object.last_modified ?? '-'}
+                            </td>
+                            <td className="border-b py-2 text-right">
+                                <form
+                                    method="post"
+                                    action={`/buckets/${bucket.name}/objects/delete?key=${encodeURIComponent(object.key)}`}
+                                    onSubmit={(event) => {
+                                        if (!window.confirm(`Delete ${object.key}?`)) {
+                                            event.preventDefault();
+                                        }
+                                    }}
+                                >
+                                    <input type="hidden" name="_token" value={csrf_token} />
+                                    <button type="submit" className="text-xs text-red-700 underline">
+                                        Delete
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+            {objects.length === 0 ? (
+                <p className="mt-3 text-sm text-neutral-500">No objects{prefix ? ' for this prefix' : ''}.</p>
+            ) : null}
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Upload text</h2>
+                <form
+                    method="post"
+                    action={`/buckets/${bucket.name}/objects`}
+                    className="mt-3 space-y-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="block text-sm">
+                        <span className="block text-neutral-500">Key</span>
+                        <input
+                            type="text"
+                            name="key"
+                            required
+                            placeholder="notes/hello.txt"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <label className="block text-sm">
+                        <span className="block text-neutral-500">Content</span>
+                        <textarea
+                            name="content"
+                            required
+                            rows={4}
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <label className="block text-sm">
+                        <span className="block text-neutral-500">Content type</span>
+                        <input
+                            type="text"
+                            name="content_type"
+                            placeholder="text/plain"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        Upload
+                    </button>
+                </form>
+            </section>
+        </main>
+    );
+}

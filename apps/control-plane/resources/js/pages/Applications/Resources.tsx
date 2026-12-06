@@ -276,7 +276,9 @@ export default function ApplicationResources({
                     {buckets.map((bucket) => (
                         <li key={bucket.id} className="flex items-center justify-between gap-3 px-3 py-2">
                             <span>
-                                <span className="font-mono">{bucket.name}</span>
+                                <a className="font-mono underline" href={`/buckets/${bucket.name}`}>
+                                    {bucket.name}
+                                </a>
                                 <span className="ml-2 text-neutral-500">
                                     {bucket.endpoint} · {bucket.bucket_name} · {bucket.region}
                                 </span>

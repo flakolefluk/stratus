@@ -8,6 +8,7 @@ use laravel::prelude::*;
 
 use crate::models::{Application, Bucket};
 use crate::services::access::{self, Access};
+use crate::services::s3::S3Target;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -182,5 +183,129 @@ pub async fn destroy_web(bucket: Bucket) -> Response {
             Redirect::to(&format!("/applications/{}/resources", application.slug)).into_response()
         }
         _ => response,
+    }
+}
+
+#[laravel::query]
+pub struct ObjectQuery {
+    #[validate(max_length(1024))]
+    pub prefix: Option<String>,
+}
+
+#[laravel::query]
+pub struct DeleteObjectQuery {
+    #[validate(required, max_length(1024))]
+    key: String,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct PutObject {
+    #[validate(required, max_length(1024))]
+    key: String,
+    #[validate(required, max_length(1_000_000))]
+    content: String,
+    #[validate(max_length(255))]
+    content_type: Option<String>,
+}
+
+async fn owner(bucket: &Bucket) -> Result<Application, Response> {
+    Application::find_or_fail(bucket.application_id)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())
+}
+
+pub async fn objects(bucket: Bucket, Query(query): Query<ObjectQuery>) -> Response {
+    let application = match owner(&bucket).await {
+        Ok(application) => application,
+        Err(response) => return response,
+    };
+    if let Err(response) = access::require_application(&application, Access::View).await {
+        return response;
+    }
+
+    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    match target.list(query.prefix.as_deref().unwrap_or("")).await {
+        Ok(objects) => Json(serde_json::json!({
+            "bucket": bucket.name,
+            "bucket_name": bucket.bucket_name,
+            "prefix": query.prefix.clone().unwrap_or_default(),
+            "objects": objects,
+        }))
+        .into_response(),
+        Err(error) => (StatusCode::BAD_GATEWAY, error).into_response(),
+    }
+}
+
+pub async fn put_object(bucket: Bucket, Valid(form): Valid<PutObject>) -> Response {
+    let application = match owner(&bucket).await {
+        Ok(application) => application,
+        Err(response) => return response,
+    };
+    if let Err(response) = access::require_application(&application, Access::Write).await {
+        return response;
+    }
+
+    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    match target
+        .put(
+            form.key.trim_start_matches('/'),
+            form.content.into_bytes(),
+            form.content_type.as_deref().unwrap_or("text/plain"),
+        )
+        .await
+    {
+        Ok(()) => Json(serde_json::json!({ "key": form.key, "status": "uploaded" })).into_response(),
+        Err(error) => (StatusCode::BAD_GATEWAY, error).into_response(),
+    }
+}
+
+pub async fn delete_object(bucket: Bucket, Query(query): Query<DeleteObjectQuery>) -> Response {
+    let application = match owner(&bucket).await {
+        Ok(application) => application,
+        Err(response) => return response,
+    };
+    if let Err(response) = access::require_application(&application, Access::Write).await {
+        return response;
+    }
+
+    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    match target.delete(query.key.trim_start_matches('/')).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => (StatusCode::BAD_GATEWAY, error).into_response(),
+    }
+}
+
+pub async fn put_object_web(bucket: Bucket, Valid(form): Valid<PutObject>) -> Response {
+    let slug = bucket.name.clone();
+    let response = put_object(bucket, Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/buckets/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
+pub async fn delete_object_web(bucket: Bucket, Query(query): Query<DeleteObjectQuery>) -> Response {
+    let slug = bucket.name.clone();
+    let response = delete_object(bucket, Query(query)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/buckets/{slug}")).into_response()
+    } else {
+        response
     }
 }

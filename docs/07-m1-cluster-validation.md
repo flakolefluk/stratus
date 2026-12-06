@@ -1899,6 +1899,20 @@ Verified on staging: `/app/siren --help` ran to `succeeded`, the API returned
 the help output, the dashboard log page rendered it (**200**), and deleting the
 Job returned **204**. A deliberately missing binary failed as expected.
 
+## Bucket object browser
+
+Attached buckets get a SigV4 client over their endpoint and `<name>-env`
+credentials. `GET/PUT/DELETE /buckets/{name}/objects` list (prefix filter),
+upload text, and delete; the dashboard page shows the listing with upload and
+delete controls. CLI (`bucket-objects`, `bucket-put`, `bucket-object-delete`)
+and MCP tools mirror the API.
+
+Verified against a local RustFS endpoint: created `stratus-lab`, listed it
+empty, uploaded `notes/hello.txt` (listed with size 8 and timestamp), and
+deleted it (**204**). The dashboard upload (`web/hello.txt`), CLI upload
+(`cli/hello.txt`), and MCP list/delete all worked. The bucket record, RustFS
+container, and images were removed afterwards.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

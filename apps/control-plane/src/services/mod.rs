@@ -17,6 +17,7 @@ pub mod preview_branches;
 pub mod previews;
 pub mod quotas;
 pub mod resources;
+pub mod s3;
 pub mod secrets;
 pub mod tokens;
 pub mod usage;

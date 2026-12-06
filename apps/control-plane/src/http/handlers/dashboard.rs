@@ -579,6 +579,37 @@ pub async fn organization_detail(
     ))
 }
 
+/// One attached bucket with its object listing.
+pub async fn bucket_detail(
+    bucket: Bucket,
+    Query(query): Query<crate::http::handlers::buckets::ObjectQuery>,
+) -> laravel::Result<Page> {
+    let application = Application::find_or_fail(bucket.application_id).await?;
+    if let Err(response) =
+        crate::services::access::require_application(&application, crate::services::access::Access::View).await
+    {
+        return Err(laravel::abort_with(
+            response.status(),
+            "you do not have access to this application",
+        ));
+    }
+
+    let prefix = query.prefix.unwrap_or_default();
+    let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
+    let (objects, error) = match crate::services::s3::S3Target::connect(&namespace, &bucket.name).await {
+        Ok(target) => match target.list(&prefix).await {
+            Ok(objects) => (objects, None),
+            Err(error) => (Vec::new(), Some(error)),
+        },
+        Err(error) => (Vec::new(), Some(error)),
+    };
+
+    Ok(inertia::render(
+        "Buckets/Show",
+        props! { bucket => bucket, application => application, objects => objects, prefix => prefix, error => error },
+    ))
+}
+
 /// One preview environment.
 pub async fn preview_detail(preview: Preview) -> Page {
     inertia::render("Previews/Show", props! { preview => preview })

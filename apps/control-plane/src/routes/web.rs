@@ -48,6 +48,9 @@ pub fn routes(route: &mut Router) {
             "/resources/{kind}/{name}/grants/{grant}/delete",
             resource_grants::destroy_web,
         );
+        route.get("/buckets/{bucket}", dashboard::bucket_detail);
+        route.post("/buckets/{bucket}/objects", buckets::put_object_web);
+        route.post("/buckets/{bucket}/objects/delete", buckets::delete_object_web);
         route.get("/databases/{database}", dashboard::database_detail);
         route.post("/databases/{database}/update", databases::update_web);
         route.post("/databases/{database}/extensions", databases::update_extensions_web);

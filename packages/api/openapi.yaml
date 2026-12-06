@@ -873,6 +873,62 @@ paths:
       responses:
         "204":
           description: Detached
+  /buckets/{bucket}/objects:
+    parameters:
+      - name: bucket
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: listBucketObjects
+      summary: List objects in an attached bucket
+      parameters:
+        - name: prefix
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Object listing
+        "502":
+          description: The S3 endpoint failed
+    put:
+      operationId: putBucketObject
+      summary: Upload a text object
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key, content]
+              properties:
+                key:
+                  type: string
+                content:
+                  type: string
+                content_type:
+                  type: string
+      responses:
+        "200":
+          description: Uploaded
+        "502":
+          description: The S3 endpoint failed
+    delete:
+      operationId: deleteBucketObject
+      summary: Delete an object
+      parameters:
+        - name: key
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+        "502":
+          description: The S3 endpoint failed
   /applications/{application}/databases:
     parameters:
       - $ref: "#/components/parameters/ApplicationSlug"

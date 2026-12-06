@@ -743,6 +743,44 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_bucket_objects",
+            "description": "List objects in an attached bucket, optionally by prefix.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "bucket": { "type": "string" },
+                    "prefix": { "type": "string" }
+                },
+                "required": ["bucket"]
+            }
+        },
+        {
+            "name": "put_bucket_object",
+            "description": "Upload a text object to an attached bucket.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "bucket": { "type": "string" },
+                    "key": { "type": "string" },
+                    "content": { "type": "string" },
+                    "content_type": { "type": "string" }
+                },
+                "required": ["bucket", "key", "content"]
+            }
+        },
+        {
+            "name": "delete_bucket_object",
+            "description": "Delete an object from an attached bucket.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "bucket": { "type": "string" },
+                    "key": { "type": "string" }
+                },
+                "required": ["bucket", "key"]
+            }
+        },
+        {
             "name": "list_caches",
             "description": "List managed caches for an application.",
             "inputSchema": {
@@ -2454,6 +2492,40 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result = api.delete(&format!("/buckets/{bucket}")).await?;
             pretty(result)
         }
+        "list_bucket_objects" => {
+            let bucket = required_string(&arguments, "bucket")?;
+            let query = arguments
+                .get("prefix")
+                .and_then(Value::as_str)
+                .map(|prefix| format!("?prefix={}", url_encode(prefix)))
+                .unwrap_or_default();
+            let listing: Value = api.get(&format!("/buckets/{bucket}/objects{query}")).await?;
+            pretty(listing)
+        }
+        "put_bucket_object" => {
+            let bucket = required_string(&arguments, "bucket")?;
+            let key = required_string(&arguments, "key")?;
+            let content = required_string(&arguments, "content")?;
+            let content_type = arguments
+                .get("content_type")
+                .and_then(Value::as_str)
+                .unwrap_or("text/plain");
+            let result: Value = api
+                .put(
+                    &format!("/buckets/{bucket}/objects"),
+                    &json!({ "key": key, "content": content, "content_type": content_type }),
+                )
+                .await?;
+            pretty(result)
+        }
+        "delete_bucket_object" => {
+            let bucket = required_string(&arguments, "bucket")?;
+            let key = required_string(&arguments, "key")?;
+            let result = api
+                .delete(&format!("/buckets/{bucket}/objects?key={}", url_encode(&key)))
+                .await?;
+            pretty(result)
+        }
         "list_caches" => {
             let application = required_string(&arguments, "application")?;
             let caches: Value = api
@@ -2623,6 +2695,9 @@ mod tests {
             "list_buckets",
             "create_bucket",
             "delete_bucket",
+            "list_bucket_objects",
+            "put_bucket_object",
+            "delete_bucket_object",
             "create_cache",
             "delete_cache",
             "pause_cache",

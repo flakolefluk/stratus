@@ -680,6 +680,28 @@ enum Command {
     },
     /// Detach an object storage bucket.
     BucketDelete { bucket: String },
+    /// List objects in an attached bucket.
+    BucketObjects {
+        bucket: String,
+        #[arg(long)]
+        prefix: Option<String>,
+    },
+    /// Upload a text object to a bucket.
+    BucketPut {
+        bucket: String,
+        #[arg(long)]
+        key: String,
+        #[arg(long)]
+        content: String,
+        #[arg(long, default_value = "text/plain")]
+        content_type: String,
+    },
+    /// Delete an object from a bucket.
+    BucketObjectDelete {
+        bucket: String,
+        #[arg(long)]
+        key: String,
+    },
     /// List managed caches for an application.
     Caches {
         application: String,
@@ -3229,6 +3251,62 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::json!({ "deleted": bucket }));
             } else {
                 println!("deleted bucket {bucket}");
+            }
+        }
+        Command::BucketObjects { bucket, prefix } => {
+            let query = prefix
+                .as_deref()
+                .map(|prefix| format!("?prefix={}", url_encode(prefix)))
+                .unwrap_or_default();
+            let listing: serde_json::Value = client.get(&format!("/buckets/{bucket}/objects{query}")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&listing)?);
+            } else {
+                let rows = listing["objects"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|object| {
+                        vec![
+                            object["key"].as_str().unwrap_or("-").to_string(),
+                            object["size"].to_string(),
+                            object["last_modified"].as_str().unwrap_or("-").to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                print_table(&["KEY", "SIZE", "MODIFIED"], &rows);
+            }
+        }
+        Command::BucketPut {
+            bucket,
+            key,
+            content,
+            content_type,
+        } => {
+            let result: serde_json::Value = client
+                .put(
+                    &format!("/buckets/{bucket}/objects"),
+                    &serde_json::json!({ "key": key, "content": content, "content_type": content_type }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("uploaded {key} to {bucket}");
+            }
+        }
+        Command::BucketObjectDelete { bucket, key } => {
+            client
+                .delete(&format!("/buckets/{bucket}/objects?key={}", url_encode(&key)))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "deleted": key }));
+            } else {
+                println!("deleted {key} from {bucket}");
             }
         }
         Command::Caches {
