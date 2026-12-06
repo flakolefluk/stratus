@@ -1147,6 +1147,17 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "export_usage",
+            "description": "Download the usage report as CSV.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "days": { "type": "integer", "default": 7 },
+                    "organization": { "type": "string" }
+                }
+            }
+        },
+        {
             "name": "get_usage",
             "description": "Show hourly usage totals over the last N days.",
             "inputSchema": {
@@ -1890,6 +1901,14 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result = api.delete(&format!("/resources/{kind}/{name}/grants/{grant}")).await?;
             pretty(result)
         }
+        "export_usage" => {
+            let days = arguments.get("days").and_then(Value::as_u64).unwrap_or(7);
+            let mut path = format!("/usage/export?days={days}");
+            if let Some(organization) = arguments.get("organization").and_then(Value::as_str) {
+                path.push_str(&format!("&organization={organization}"));
+            }
+            api.get_text(&path).await?
+        }
         "get_usage" => {
             let days = arguments.get("days").and_then(Value::as_u64).unwrap_or(7);
             let mut path = format!("/usage?days={days}");
@@ -2405,6 +2424,7 @@ mod tests {
             "verify_backup",
             "get_environment_metrics",
             "get_usage",
+            "export_usage",
             "list_resource_grants",
             "set_resource_grant",
             "remove_resource_grant",

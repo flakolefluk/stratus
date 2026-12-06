@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **111 loops** (46-111 in the third run). PITR, per-domain TLS,
+> Snapshot after **112 loops** (46-112 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
-> usage metering and quotas, zero-downtime rollouts with automatic rollback,
+> usage metering/quotas/CSV, zero-downtime rollouts with automatic rollback,
 > scheduled backup drills, deploy commands, external S3 buckets, PgBouncer
 > pooling, and searchable logs landed. Git history is in place.
 
@@ -18,7 +18,7 @@
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **126** total (domain 37, control plane 31, operator 18, gateway 30,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **93 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **94 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -207,6 +207,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - External S3 buckets (`buckets` table + `<name>-env` Secret) with env injection; API/dashboard/CLI/MCP
 - PgBouncer pooling per database (`poolSize`): sidecar on 6432, `DATABASE_POOL_URL`, transaction mode/scram; pooled databases stay awake
 - Log tailing with `grep` and `since_seconds` in the API, CLI, MCP, and a dashboard logs page
+- Usage CSV export (`/api/usage/export`, dashboard link, CLI `usage-export`, MCP `export_usage`)
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -255,7 +256,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 93 tools + resources + prompts (organizations, applications, environments, previews,
+- 94 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -340,6 +341,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - `siren-uploads` produced the seven AWS env keys and was injected into a linked environment (`AWS_BUCKET` visible in the pod); CLI/MCP managed it; delete removed the Secret
 - `pool-db` ran postgres+pgbouncer 2/2, exposed 6432, and `select 1` through the pooler returned 1; status became ready and delete cleaned everything
 - Staging logs: `grep=Server` matched the startup line, a no-match grep returned empty, `since_seconds` windows filtered correctly, and CLI/MCP/dashboard all matched
+- Usage export returned `text/csv` with the siren row and `__total__`; CLI wrote the file and MCP returned the same CSV
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
@@ -442,13 +444,13 @@ queue updates, health checks, audit filtering/retention/actors, list pagination,
 organizations/overview/app moves, deployment logs/retry, environment status and
 pod listings, and resource detail endpoints.
 
-## Third run (loops 46-111)
+## Third run (loops 46-112)
 
 Point-in-time recovery (per-database WAL PVC, nightly base backups,
 restore-to-time with a 60s guard), backup verification drills with a daily
 scheduled run, one-shot deploy commands, automatic rollout rollback,
 cert-manager issuance, external S3 buckets, PgBouncer pooling, log search,
-idle database/cache sleep with wake-on-connect, persistent caches
+usage CSV export, idle database/cache sleep with wake-on-connect, persistent caches
 (PVC + AOF), automated per-domain certificates from a local CA, application
 access lists with viewer/developer/admin roles, environment and
 database/cache/queue grants, hourly usage metering with rolling 30-day quotas,

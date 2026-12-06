@@ -1666,6 +1666,18 @@ Verified on staging (single startup line): the plain tail returned it,
 than an hour). CLI and MCP returned the matching line, and the dashboard page
 ran with `props.logs` and `props.grep`.
 
+## Usage CSV export
+
+`GET /api/usage/export?days=7&organization=...` returns
+`text/csv` with `application,kind,unit,quantity` rows plus `__total__` rows and
+a `Content-Disposition` attachment name. The dashboard Usage page links to it;
+CLI `usage-export` writes a file with `--output`; MCP `export_usage` returns the
+CSV text.
+
+Verified: the endpoint returned the CSV headers/attachment, `siren,compute,
+replica_seconds,3600` plus the `__total__` row, the CLI wrote the same file, and
+MCP returned the same two lines.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

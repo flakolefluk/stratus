@@ -11,6 +11,7 @@ pub fn routes(route: &mut Router) {
     route.post("/applications", applications::store);
     route.get("/metrics", metrics::index);
     route.get("/usage", usage::index);
+    route.get("/usage/export", usage::export);
     route.get("/resources/{kind}/{name}/grants", resource_grants::index);
     route.post("/resources/{kind}/{name}/grants", resource_grants::store);
     route.delete("/resources/{kind}/{name}/grants/{grant}", resource_grants::destroy);

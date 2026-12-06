@@ -46,6 +46,7 @@ Tools:
 - `update_environment` `deploy_command` (one-shot command before traffic switches)
 - `list_buckets` / `create_bucket` / `delete_bucket` (external S3 attachments)
 - `logs` with `grep` and `since_seconds` filters
+- `export_usage` (CSV)
 - `refresh_preview_database`; `delete_organization` with `force`
 - `verify_domain`
 - `pause_database` / `resume_database` / `pause_cache` / `resume_cache`

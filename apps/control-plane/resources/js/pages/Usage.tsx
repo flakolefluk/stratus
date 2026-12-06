@@ -52,6 +52,12 @@ export default function Usage({
                 <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
                     Refresh
                 </button>
+                <a
+                    className="rounded-lg border px-3 py-2 text-sm font-medium"
+                    href={`/api/usage/export?days=${days}`}
+                >
+                    Download CSV
+                </a>
             </form>
 
             <section className="mt-10">

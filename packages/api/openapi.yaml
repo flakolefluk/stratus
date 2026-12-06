@@ -1432,6 +1432,27 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UsageReport"
+  /usage/export:
+    get:
+      operationId: exportUsage
+      summary: Download the usage report as CSV
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            default: 7
+        - name: organization
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: CSV usage report
+          content:
+            text/csv:
+              schema:
+                type: string
   /usage/current:
     get:
       operationId: getCurrentUsage

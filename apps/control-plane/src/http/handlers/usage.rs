@@ -77,6 +77,39 @@ pub async fn live(Query(query): Query<UsageQuery>) -> Response {
     }
 }
 
+/// Download the usage report as CSV.
+pub async fn export(Query(query): Query<UsageQuery>) -> Response {
+    let report = match report(&query).await {
+        Ok(report) => report,
+        Err(response) => return response,
+    };
+
+    let mut csv = String::from("application,kind,unit,quantity\n");
+    for application in &report.applications {
+        for total in &application.totals {
+            csv.push_str(&format!(
+                "{},{},{},{}\n",
+                application.application, total.kind, total.unit, total.quantity
+            ));
+        }
+    }
+    for total in &report.totals {
+        csv.push_str(&format!("__total__,{},{},{}\n", total.kind, total.unit, total.quantity));
+    }
+
+    let mut response = csv.into_response();
+    let headers = response.headers_mut();
+    headers.insert("content-type", "text/csv; charset=utf-8".parse().expect("valid header"));
+    headers.insert(
+        "content-disposition",
+        format!("attachment; filename=\"usage-{}-days.csv\"", report.days)
+            .parse()
+            .expect("valid header"),
+    );
+
+    response
+}
+
 pub async fn page(Query(query): Query<UsageQuery>) -> laravel::Result<Page> {
     let report = match report(&query).await {
         Ok(report) => report,

@@ -226,6 +226,16 @@ enum Command {
     },
     /// Remove a managed-resource grant.
     ResourceGrantRemove { kind: String, name: String, grant: i64 },
+    /// Download the usage report as CSV.
+    UsageExport {
+        #[arg(long, default_value_t = 7)]
+        days: u32,
+        #[arg(long)]
+        organization: Option<String>,
+        /// Write to this file instead of stdout.
+        #[arg(long)]
+        output: Option<String>,
+    },
     /// Show recent audit events.
     Audit {
         #[arg(long, default_value_t = 50)]
@@ -1984,6 +1994,24 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::json!({ "removed": grant }));
             } else {
                 println!("removed {kind} {name} grant {grant}");
+            }
+        }
+        Command::UsageExport {
+            days,
+            organization,
+            output,
+        } => {
+            let mut path = format!("/usage/export?days={days}");
+            if let Some(organization) = organization {
+                path.push_str(&format!("&organization={organization}"));
+            }
+            let body = client.get_text(&path).await?;
+            match output {
+                Some(file) => {
+                    std::fs::write(&file, body).map_err(|error| anyhow::anyhow!("writing {file}: {error}"))?;
+                    println!("wrote {file}");
+                }
+                None => print!("{body}"),
             }
         }
         Command::Audit {
