@@ -5,9 +5,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use k8s_openapi::api::batch::v1::{CronJob, Job, JobSpec};
 use k8s_openapi::api::core::v1::{
-    Container, EnvVar, EnvVarSource, PersistentVolumeClaim, PersistentVolumeClaimSpec,
-    PersistentVolumeClaimVolumeSource, Pod, PodSpec, PodTemplateSpec, SecretKeySelector, Volume, VolumeMount,
-    VolumeResourceRequirements,
+    Container, EmptyDirVolumeSource, EnvVar, EnvVarSource, PersistentVolumeClaim, PersistentVolumeClaimSpec,
+    PersistentVolumeClaimVolumeSource, Pod, PodSecurityContext, PodSpec, PodTemplateSpec, SecretKeySelector, Volume,
+    VolumeMount, VolumeResourceRequirements,
 };
 use k8s_openapi::apimachinery::pkg::api::resource::Quantity;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
@@ -378,6 +378,179 @@ impl BackupTarget {
         }
 
         Ok(bytes)
+    }
+
+    /// Recover a copy of the database as of `to_time` using a base backup and
+    /// the archived WAL, then dump it into `target` on the live server.
+    pub async fn restore_to_time(
+        &self,
+        database: &str,
+        target: &str,
+        to_time: String,
+        epoch: i64,
+    ) -> Result<String, String> {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let name = format!("{database}-pitr-{stamp}");
+
+        let script = format!(
+            r#"set -e
+DB={database}
+BASE=""
+for d in $(ls -1d /archive/base/"$DB"/* 2>/dev/null | sort -n); do
+  n=$(basename "$d")
+  case "$n" in ''|*[!0-9]*) continue;; esac
+  if [ "$n" -le "$EPOCH" ]; then BASE="$d"; fi
+done
+[ -n "$BASE" ] || {{ echo "no base backup at or before $TARGET_TIME"; exit 1; }}
+echo "using base $BASE"
+TARGET_TS=$(date -u -d "@$EPOCH" '+%Y-%m-%d %H:%M:%S+00')
+D=/scratch/pgdata
+mkdir -p "$D"
+tar -xzf "$BASE/base.tar.gz" -C "$D"
+mkdir -p "$D/pg_wal"
+tar -xzf "$BASE/pg_wal.tar.gz" -C "$D/pg_wal"
+{{
+  echo "restore_command = 'cp /archive/wal/$DB/%f %p'"
+  echo "recovery_target_time = '$TARGET_TS'"
+  echo "recovery_target_action = 'promote'"
+}} >> "$D/postgresql.auto.conf"
+touch "$D/recovery.signal"
+chmod 700 "$D"
+pg_ctl -D "$D" -o "-p 5433 -c listen_addresses=127.0.0.1 -c unix_socket_directories=/scratch" -w start
+state=""
+for i in $(seq 1 180); do
+  state=$(psql -h 127.0.0.1 -p 5433 -U stratus -d stratus -tAc 'select pg_is_in_recovery()' 2>/dev/null || true)
+  [ "$state" = "f" ] && break
+  sleep 1
+done
+[ "$state" = "f" ] || {{ echo "recovery did not promote"; exit 1; }}
+createdb -h "$DB" -U stratus "$TARGET_DB"
+pg_dump -h 127.0.0.1 -p 5433 -U stratus -d stratus | psql -q -h "$DB" -U stratus -d "$TARGET_DB"
+pg_ctl -D "$D" -m immediate stop || true
+echo "restored into $TARGET_DB"
+"#
+        );
+
+        let job = Job {
+            metadata: ObjectMeta {
+                name: Some(name.clone()),
+                namespace: Some(self.namespace.clone()),
+                labels: Some(BTreeMap::from([("stratus.dev/pitr".to_string(), database.to_string())])),
+                ..Default::default()
+            },
+            spec: Some(JobSpec {
+                backoff_limit: Some(0),
+                template: PodTemplateSpec {
+                    metadata: Some(ObjectMeta {
+                        labels: Some(BTreeMap::from([("stratus.dev/pitr".to_string(), database.to_string())])),
+                        ..Default::default()
+                    }),
+                    spec: Some(PodSpec {
+                        restart_policy: Some("Never".to_string()),
+                        automount_service_account_token: Some(false),
+                        security_context: Some(PodSecurityContext {
+                            run_as_user: Some(999),
+                            run_as_group: Some(999),
+                            fs_group: Some(999),
+                            ..Default::default()
+                        }),
+                        containers: vec![Container {
+                            name: "pitr".to_string(),
+                            image: Some("pgvector/pgvector:pg17".to_string()),
+                            command: Some(vec!["sh".to_string(), "-c".to_string(), script]),
+                            env: Some(vec![
+                                EnvVar {
+                                    name: "PGPASSWORD".to_string(),
+                                    value_from: Some(EnvVarSource {
+                                        secret_key_ref: Some(SecretKeySelector {
+                                            key: "password".to_string(),
+                                            name: format!("{database}-credentials"),
+                                            ..Default::default()
+                                        }),
+                                        ..Default::default()
+                                    }),
+                                    ..Default::default()
+                                },
+                                EnvVar {
+                                    name: "DB".to_string(),
+                                    value: Some(database.to_string()),
+                                    ..Default::default()
+                                },
+                                EnvVar {
+                                    name: "TARGET_DB".to_string(),
+                                    value: Some(target.to_string()),
+                                    ..Default::default()
+                                },
+                                EnvVar {
+                                    name: "TARGET_TIME".to_string(),
+                                    value: Some(to_time),
+                                    ..Default::default()
+                                },
+                                EnvVar {
+                                    name: "EPOCH".to_string(),
+                                    value: Some(epoch.to_string()),
+                                    ..Default::default()
+                                },
+                            ]),
+                            volume_mounts: Some(vec![
+                                VolumeMount {
+                                    name: "archive".to_string(),
+                                    mount_path: "/archive".to_string(),
+                                    read_only: Some(true),
+                                    ..Default::default()
+                                },
+                                VolumeMount {
+                                    name: "scratch".to_string(),
+                                    mount_path: "/scratch".to_string(),
+                                    ..Default::default()
+                                },
+                            ]),
+                            ..Default::default()
+                        }],
+                        volumes: Some(vec![
+                            Volume {
+                                name: "archive".to_string(),
+                                persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
+                                    claim_name: "stratus-backups".to_string(),
+                                    ..Default::default()
+                                }),
+                                ..Default::default()
+                            },
+                            Volume {
+                                name: "scratch".to_string(),
+                                empty_dir: Some(EmptyDirVolumeSource::default()),
+                                ..Default::default()
+                            },
+                        ]),
+                        ..Default::default()
+                    }),
+                },
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let jobs: Api<Job> = Api::namespaced(self.client.clone(), &self.namespace);
+        jobs.patch(
+            &name,
+            &PatchParams::apply("stratus-control-plane").force(),
+            &Patch::Apply(job),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+
+        audit::record(
+            "database.restored_to_time",
+            "database",
+            database,
+            json!({ "restore": name, "target": target }),
+        )
+        .await;
+
+        Ok(name)
     }
 
     pub async fn restore(&self, database: &str, backup: &str, target: Option<&str>) -> Result<String, String> {

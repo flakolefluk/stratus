@@ -117,9 +117,8 @@ sh -n deploy/install/k3s.sh
 Done: Siren is deployed on kind and serving; migrations, seed, incident fan-out,
 worker, pgvector search, dynamic gateway routes, and Reverb broadcasts pass. Remaining:
 
-1. Shared Reverb presence state / Redis scaling.
+1. Shared Reverb presence state / Redis scaling (sticky routing works).
 2. Full Siren BuildKit build once more disk is available.
-3. PITR (same- and cross-database restores now work).
-4. Idle-based DB/cache scale-to-zero and pre-warming (manual pause/resume shipped).
-5. Per-resource policies (users, dashboard login, org roles, token binding, and org/app/env/member enforcement shipped).
-6. Shared Reverb presence state across nodes (sticky routing works).
+3. Idle-based DB/cache scale-to-zero and pre-warming (manual pause/resume and PITR ship).
+4. Per-resource policies (org roles, dashboard login, and token binding ship).
+5. Per-domain TLS certificates (one wildcard cert today).

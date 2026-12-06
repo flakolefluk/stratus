@@ -1261,6 +1261,29 @@ command: idle backlog scaled it to **1**, 60 queued jobs scaled it to **3**, and
 draining returned it to **1**; `schedule:list` shows the task running every
 minute. The queue was deleted afterwards.
 
+## Point-in-time recovery
+
+Managed Database pods now run with `wal_level=replica`, `archive_mode=on`,
+`archive_command` copying segments to `/archive/wal/<name>` on the shared
+`stratus-backups` PVC, and `archive_timeout=60`. A `pg_hba.conf` ConfigMap adds
+scram replication from the cluster (the stock image only allows localhost). A
+01:00 CronJob runs `pg_basebackup -Ft -z` into `/archive/base/<name>/<epoch>`,
+keeps the two newest bases, and prunes WAL older than seven days.
+
+`POST /api/databases/{database}/restore-to-time` takes an RFC3339 `to_time` and
+an optional `target` name. It builds a Job that picks the newest base at or
+before the target, extracts it into an emptyDir, writes `recovery.signal`,
+`restore_command`, and `recovery_target_time`, starts a second Postgres on
+5433, waits for promotion, and dumps the recovered cluster into a new database
+on the live server. CLI `database-restore-time`, MCP `restore_database_to_time`.
+
+Verified end to end on `pitr-db`: a base backup, then row 1, a target time, then
+row 2; the restore promoted at the target and the new database contained only
+row 1 while the live database still had both. Requires the target to be older
+than the newest archived WAL (at most `archive_timeout`); a target without WAL
+after it fails with `recovery ended before configured recovery target was
+reached`.
+
 ## Database and cache pause/resume
 
 `POST /api/databases/{database}/pause|resume` (and the cache equivalents) set

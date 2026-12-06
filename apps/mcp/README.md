@@ -40,6 +40,7 @@ Tools:
 - `refresh_preview_database`; `delete_organization` with `force`
 - `verify_domain`
 - `pause_database` / `resume_database` / `pause_cache` / `resume_cache`
+- `restore_database_to_time`
 - `autoscale_queues`
 - `protect_environment` / `unprotect_environment`
 - `list_users` / `create_user` (optional `password`) / `delete_user`

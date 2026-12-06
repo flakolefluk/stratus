@@ -680,6 +680,33 @@ paths:
       responses:
         "204":
           description: Deleted
+  /databases/{database}/restore-to-time:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: restoreDatabaseToTime
+      summary: Recover a copy of the database as of an RFC3339 time from the WAL archive
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to_time]
+              properties:
+                to_time:
+                  type: string
+                target:
+                  type: string
+      responses:
+        "200":
+          description: Restore Job started
+        "422":
+          description: Invalid to_time
   /databases/{database}/pause:
     parameters:
       - name: database

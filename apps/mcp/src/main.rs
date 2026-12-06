@@ -731,6 +731,19 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "restore_database_to_time",
+            "description": "Recover a copy of a database as of an RFC3339 time using the WAL archive.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "database": { "type": "string" },
+                    "to_time": { "type": "string" },
+                    "target": { "type": "string" }
+                },
+                "required": ["database", "to_time"]
+            }
+        },
+        {
             "name": "delete_backup",
             "description": "Delete a backup Job.",
             "inputSchema": {
@@ -1847,6 +1860,18 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let backups: Value = api.get(&format!("/databases/{database}/backups")).await?;
             pretty(backups)
         }
+        "restore_database_to_time" => {
+            let database = required_string(&arguments, "database")?;
+            let to_time = required_string(&arguments, "to_time")?;
+            let mut body = json!({ "to_time": to_time });
+            if let Some(target) = arguments.get("target") {
+                body["target"] = target.clone();
+            }
+            let result: Value = api
+                .post(&format!("/databases/{database}/restore-to-time"), &body)
+                .await?;
+            pretty(result)
+        }
         "delete_backup" => {
             let database = required_string(&arguments, "database")?;
             let backup = required_string(&arguments, "backup")?;
@@ -1956,6 +1981,7 @@ mod tests {
             "list_queues",
             "autoscale_queues",
             "protect_environment",
+            "restore_database_to_time",
             "unprotect_environment",
             "create_queue",
             "delete_queue",

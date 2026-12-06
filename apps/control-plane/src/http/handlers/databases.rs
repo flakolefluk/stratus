@@ -166,6 +166,55 @@ pub async fn update_web(Params(database): Params<String>, Valid(form): Valid<Upd
     }
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct RestoreToTime {
+    /// RFC3339 instant to recover to, e.g. `2026-12-06T01:30:00Z`.
+    #[validate(required, max_length(64))]
+    to_time: String,
+    /// New database to create on the live server; defaults to `<db>_pitr_<stamp>`.
+    #[validate(max_length(63))]
+    target: Option<String>,
+}
+
+/// Recover a copy of the database as of `to_time` using the WAL archive.
+pub async fn restore_to_time(Params(database): Params<String>, Valid(form): Valid<RestoreToTime>) -> Response {
+    let to_time: jiff::Timestamp = match form.to_time.trim().parse() {
+        Ok(time) => time,
+        Err(_) => {
+            return (StatusCode::UNPROCESSABLE_ENTITY, "to_time must be RFC3339").into_response();
+        }
+    };
+    let epoch = to_time.as_second();
+    let stamp = chrono_like_stamp();
+    let target = form.target.unwrap_or_else(|| format!("{database}_pitr_{stamp}"));
+
+    let target_store = match BackupTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target_store
+        .restore_to_time(&database, &target, to_time.to_string(), epoch)
+        .await
+    {
+        Ok(name) => Json(json!({
+            "restore": name,
+            "target": target,
+            "to_time": to_time.to_string(),
+        }))
+        .into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+fn chrono_like_stamp() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
 pub async fn destroy(Params(database): Params<String>) -> Response {
     if let Ok(backups) = BackupTarget::connect(namespace()).await {
         let _ = backups.delete_for_database(&database).await;

@@ -4,7 +4,7 @@ use std::time::Duration;
 use k8s_openapi::api::apps::v1::Deployment;
 use k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
 use k8s_openapi::api::batch::v1::{CronJob, Job};
-use k8s_openapi::api::core::v1::{PersistentVolumeClaim, Secret, Service};
+use k8s_openapi::api::core::v1::{ConfigMap, PersistentVolumeClaim, Secret, Service};
 use kube::ResourceExt;
 use kube::api::{Api, Patch, PatchParams};
 use kube::runtime::controller::Action;
@@ -17,9 +17,10 @@ use crate::crd::{
 };
 use crate::resources::{
     autoscaler_for, backup_pvc, cache_deployment_for, cache_env_secret_for, cache_service_for,
-    database_backup_cronjob_for, database_deployment_for, database_env_secret_for, database_extensions_job,
-    database_pvc_for, database_secret_for, database_service_for, deployment_for, environment_for_preview,
-    queue_deployment_for, reverb_deployment_for, reverb_service_for, scheduler_cronjob_for, service_for,
+    database_backup_cronjob_for, database_basebackup_cronjob_for, database_deployment_for, database_env_secret_for,
+    database_extensions_job, database_hba_configmap, database_pvc_for, database_secret_for, database_service_for,
+    deployment_for, environment_for_preview, queue_deployment_for, reverb_deployment_for, reverb_service_for,
+    scheduler_cronjob_for, service_for,
 };
 use rand::Rng;
 
@@ -240,6 +241,19 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
         &Patch::Apply(database_pvc_for(&database)),
     )
     .await?;
+    let mut archive_pvc = backup_pvc();
+    archive_pvc.metadata.namespace = Some(namespace.clone());
+    pvcs.patch("stratus-backups", &params, &Patch::Apply(archive_pvc))
+        .await?;
+
+    let configmaps: Api<ConfigMap> = Api::namespaced(ctx.client.clone(), &namespace);
+    configmaps
+        .patch(
+            &format!("{name}-pg-hba"),
+            &params,
+            &Patch::Apply(database_hba_configmap(&database)),
+        )
+        .await?;
 
     let deployments: Api<Deployment> = Api::namespaced(ctx.client.clone(), &namespace);
     deployments
@@ -264,6 +278,14 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
     } else if cronjobs.get_opt(&backup_cronjob).await?.is_some() {
         cronjobs.delete(&backup_cronjob, &Default::default()).await?;
     }
+
+    cronjobs
+        .patch(
+            &format!("{name}-basebackup"),
+            &params,
+            &Patch::Apply(database_basebackup_cronjob_for(&database)),
+        )
+        .await?;
 
     let ready = deployments
         .get_opt(&name)

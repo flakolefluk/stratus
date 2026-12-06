@@ -481,6 +481,16 @@ enum Command {
     },
     /// Delete a backup Job and its file.
     DatabaseBackupDelete { database: String, backup: String },
+    /// Recover a copy of a database as of an RFC3339 time using the WAL archive.
+    DatabaseRestoreTime {
+        database: String,
+        /// RFC3339 instant, e.g. 2026-12-06T02:01:37Z.
+        #[arg(long)]
+        to: String,
+        /// New database name; defaults to <db>_pitr_<stamp>.
+        #[arg(long)]
+        target: Option<String>,
+    },
     /// Download a backup file to disk.
     DatabaseBackupDownload {
         database: String,
@@ -2437,6 +2447,23 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     .collect::<Vec<_>>();
 
                 print_table(&["NAME", "STATUS", "STARTED"], &rows);
+            }
+        }
+        Command::DatabaseRestoreTime { database, to, target } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/databases/{database}/restore-to-time"),
+                    &serde_json::json!({ "to_time": to, "target": target }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "restoring {database} to {to} as {}",
+                    result["target"].as_str().unwrap_or("?")
+                );
             }
         }
         Command::DatabaseBackupDownload {

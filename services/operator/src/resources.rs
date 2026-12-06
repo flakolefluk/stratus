@@ -651,6 +651,129 @@ pub fn backup_pvc() -> PersistentVolumeClaim {
     }
 }
 
+/// pg_hba.conf that allows scram-authenticated replication from the cluster.
+pub fn database_hba_configmap(database: &Database) -> k8s_openapi::api::core::v1::ConfigMap {
+    use k8s_openapi::api::core::v1::ConfigMap;
+
+    let name = database.name_any();
+    let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
+
+    ConfigMap {
+        metadata: ObjectMeta {
+            name: Some(format!("{name}-pg-hba")),
+            namespace: Some(namespace),
+            labels: Some(database_labels(database)),
+            owner_references: database.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        data: Some(BTreeMap::from([(
+            "pg_hba.conf".to_string(),
+            "local   all             all                                     trust\n\
+             host    all             all             127.0.0.1/32            trust\n\
+             host    all             all             ::1/128                 trust\n\
+             local   replication     all                                     trust\n\
+             host    replication     all             127.0.0.1/32            trust\n\
+             host    replication     all             ::1/128                 trust\n\
+             host    all             all             all                     scram-sha-256\n\
+             host    replication     all             all                     scram-sha-256\n"
+                .to_string(),
+        )])),
+        ..Default::default()
+    }
+}
+
+pub fn database_basebackup_cronjob_for(database: &Database) -> CronJob {
+    let name = database.name_any();
+    let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
+    let labels = database_labels(database);
+    let image = database_deployment_for(database)
+        .spec
+        .and_then(|spec| spec.template.spec)
+        .and_then(|spec| spec.containers.first().cloned())
+        .and_then(|container| container.image)
+        .unwrap_or_else(|| format!("pgvector/pgvector:pg{}", database.spec.version));
+
+    let script = format!(
+        "set -e\n\
+         D=/archive/base/{name}/$(date +%s)\n\
+         mkdir -p \"$D\"\n\
+         pg_basebackup -h {name} -U stratus -D \"$D\" -Ft -z -X stream\n\
+         chown -R 999:999 /archive/base/{name}\n\
+         chmod -R u+rwX,go+rX /archive/base/{name}\n\
+         ls -1dt /archive/base/{name}/* | tail -n +3 | xargs -r rm -rf\n\
+         find /archive/wal/{name} -type f -mtime +7 -delete 2>/dev/null || true\n"
+    );
+
+    let container = Container {
+        name: "basebackup".to_string(),
+        image: Some(image),
+        command: Some(vec!["sh".to_string(), "-c".to_string(), script]),
+        env: Some(vec![EnvVar {
+            name: "PGPASSWORD".to_string(),
+            value_from: Some(EnvVarSource {
+                secret_key_ref: Some(SecretKeySelector {
+                    key: "password".to_string(),
+                    name: format!("{name}-credentials"),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }]),
+        volume_mounts: Some(vec![VolumeMount {
+            name: "archive".to_string(),
+            mount_path: "/archive".to_string(),
+            ..Default::default()
+        }]),
+        ..Default::default()
+    };
+
+    CronJob {
+        metadata: ObjectMeta {
+            name: Some(format!("{name}-basebackup")),
+            namespace: Some(namespace),
+            labels: Some(labels.clone()),
+            owner_references: database.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(CronJobSpec {
+            schedule: "0 1 * * *".to_string(),
+            concurrency_policy: Some("Forbid".to_string()),
+            job_template: JobTemplateSpec {
+                metadata: Some(ObjectMeta {
+                    labels: Some(labels.clone()),
+                    ..Default::default()
+                }),
+                spec: Some(JobSpec {
+                    backoff_limit: Some(0),
+                    template: PodTemplateSpec {
+                        metadata: Some(ObjectMeta {
+                            labels: Some(labels),
+                            ..Default::default()
+                        }),
+                        spec: Some(PodSpec {
+                            restart_policy: Some("Never".to_string()),
+                            containers: vec![container],
+                            volumes: Some(vec![Volume {
+                                name: "archive".to_string(),
+                                persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
+                                    claim_name: "stratus-backups".to_string(),
+                                    ..Default::default()
+                                }),
+                                ..Default::default()
+                            }]),
+                            ..Default::default()
+                        }),
+                    },
+                    ..Default::default()
+                }),
+            },
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
 pub fn database_extensions_job(database: &Database) -> Option<Job> {
     if database.spec.extensions.is_empty() {
         return None;
@@ -837,9 +960,24 @@ pub fn database_deployment_for(database: &Database) -> Deployment {
         },
     ];
 
+    let archive_command =
+        format!("mkdir -p /archive/wal/{name} && test ! -f /archive/wal/{name}/%f && cp %p /archive/wal/{name}/%f");
+
     let container = Container {
         name: "postgres".to_string(),
-        image: Some(image),
+        image: Some(image.clone()),
+        args: Some(vec![
+            "-c".to_string(),
+            "wal_level=replica".to_string(),
+            "-c".to_string(),
+            "archive_mode=on".to_string(),
+            "-c".to_string(),
+            format!("archive_command={archive_command}"),
+            "-c".to_string(),
+            "archive_timeout=60".to_string(),
+            "-c".to_string(),
+            "hba_file=/etc/postgresql/pg_hba.conf".to_string(),
+        ]),
         ports: Some(vec![ContainerPort {
             name: Some("postgres".to_string()),
             container_port: 5432,
@@ -847,11 +985,23 @@ pub fn database_deployment_for(database: &Database) -> Deployment {
             ..Default::default()
         }]),
         env: Some(env),
-        volume_mounts: Some(vec![VolumeMount {
-            name: "data".to_string(),
-            mount_path: "/var/lib/postgresql/data".to_string(),
-            ..Default::default()
-        }]),
+        volume_mounts: Some(vec![
+            VolumeMount {
+                name: "data".to_string(),
+                mount_path: "/var/lib/postgresql/data".to_string(),
+                ..Default::default()
+            },
+            VolumeMount {
+                name: "archive".to_string(),
+                mount_path: "/archive".to_string(),
+                ..Default::default()
+            },
+            VolumeMount {
+                name: "hba".to_string(),
+                mount_path: "/etc/postgresql".to_string(),
+                ..Default::default()
+            },
+        ]),
         readiness_probe: Some(Probe {
             exec: Some(ExecAction {
                 command: Some(vec!["pg_isready".to_string(), "-U".to_string(), "stratus".to_string()]),
@@ -887,15 +1037,48 @@ pub fn database_deployment_for(database: &Database) -> Deployment {
                     ..Default::default()
                 }),
                 spec: Some(PodSpec {
-                    containers: vec![container],
-                    volumes: Some(vec![Volume {
-                        name: "data".to_string(),
-                        persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
-                            claim_name: format!("{name}-data"),
+                    init_containers: Some(vec![Container {
+                        name: "archive-perms".to_string(),
+                        image: Some(image),
+                        command: Some(vec![
+                            "sh".to_string(),
+                            "-c".to_string(),
+                            format!("mkdir -p /archive/wal/{name} && chown -R 999:999 /archive"),
+                        ]),
+                        volume_mounts: Some(vec![VolumeMount {
+                            name: "archive".to_string(),
+                            mount_path: "/archive".to_string(),
                             ..Default::default()
-                        }),
+                        }]),
                         ..Default::default()
                     }]),
+                    containers: vec![container],
+                    volumes: Some(vec![
+                        Volume {
+                            name: "data".to_string(),
+                            persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
+                                claim_name: format!("{name}-data"),
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        },
+                        Volume {
+                            name: "archive".to_string(),
+                            persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
+                                claim_name: "stratus-backups".to_string(),
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        },
+                        Volume {
+                            name: "hba".to_string(),
+                            config_map: Some(k8s_openapi::api::core::v1::ConfigMapVolumeSource {
+                                name: format!("{name}-pg-hba"),
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        },
+                    ]),
                     ..Default::default()
                 }),
             },

@@ -6,20 +6,20 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **82 loops** (46-82 in the third run). Stopped with the
-> safe backlog exhausted; everything is green.
+> Snapshot after **84 loops** (46-84 in the third run). PITR landed; the
+> remaining work is the large scale-out arcs.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement.
 - Tests: **113** total (domain 37, control plane 27, operator 13, gateway 30,
-  CLI 2, MCP 4). MCP exposes **76 tools**.
+  CLI 2, MCP 4). MCP exposes **77 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
 - Disk: **~2.1 GB free** (node_modules installed for UI builds).
-- Scheduled maintenance runs at 03:00 (audit), 03:30 (previews), and every
-  minute (queue autoscale).
+- Scheduled maintenance runs at 03:00 (audit), 03:30 (previews), every
+  minute (queue autoscale), and 01:00 (per-database `pg_basebackup`).
 - Docker gotcha: a stale `layerdb` entry blocked the rust base image pull. It
   was cleared from the VM mount namespace:
   `docker run --rm --privileged --pid=host --entrypoint nsenter kindest/node:v1.32.2 -t 1 -m sh -c 'mv /var/lib/docker/image/overlay2/layerdb/sha256/<hash> …bak'`.
@@ -164,6 +164,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - HTTP Basic auth protection per environment, enforced by the gateway
 - Environment variable `.env` import/export
 - Users with dashboard passwords, organization memberships (owner/admin/member), user-bound API tokens, and role enforcement (including the dashboard session)
+- Point-in-time recovery: WAL archiving, nightly `pg_basebackup`, and restore-to-time Jobs
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -211,7 +212,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 76 tools + resources + prompts (organizations, applications, environments, previews,
+- 77 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -274,6 +275,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - A user logged into the dashboard with email/password; a member got 403 deleting an app while an admin got 302
 - Preview page, resource pages, and org member management all verified through the dashboard
 - Resource lists paginated through API/CLI/MCP; the environment page listed 20 variables
+- PITR restored a 2-row database to a 1-row state at the requested timestamp; the WAL archive and base backup were verified separately
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
 - Autoscaling created `staging-hpa` (1–3 replicas, 65% CPU), then deleted it and restored 1 replica
@@ -354,7 +356,8 @@ pod listings, and resource detail endpoints.
 
 ## Third run (loops 46-76)
 
-Gateway response caching, TLS termination, environment Basic-auth protection,
+Point-in-time recovery (WAL archiving, nightly base backups, restore-to-time),
+gateway response caching, TLS termination, environment Basic-auth protection,
 database/cache pause/resume, queue autoscaling, audit CSV export, `.env`
 import/export, HPA autoscaling, users with dashboard login + organization roles,
 and a full dashboard: application/environment/preview pages, resource detail
@@ -375,22 +378,17 @@ control plane, and operator are current.
 
 ## Pending tasks (priority order)
 
-1. **Point-in-time recovery.** WAL archiving on managed Postgres, daily base
-   backups, and restore-to-time into a scratch database. Requires touching the
-   Database Deployment (archive flags + backups PVC mount + init chown), a
-   base-backup CronJob, and a multi-step restore Job; verify on a throwaway
-   database, not Siren's.
-2. **Idle database/cache scale-to-zero with wake-on-connect.** Manual
-   pause/resume ships; automatic sleep needs a TCP wake proxy in front of the
-   managed services.
-3. **Shared Reverb presence across nodes.** Sticky WS routing keeps presence
+1. **Idle database/cache scale-to-zero with wake-on-connect.** Manual
+   pause/resume and PITR ship; automatic sleep needs a TCP wake proxy in front
+   of the managed services.
+2. **Shared Reverb presence across nodes.** Sticky WS routing keeps presence
    consistent on one pod; true horizontal presence needs shared state.
-4. **Full Siren BuildKit build.** The pipeline works for the smoke context; the
+3. **Full Siren BuildKit build.** The pipeline works for the smoke context; the
    full Rust/Node build needs more disk.
-5. **Per-resource policies.** Users, dashboard login, organization roles,
+4. **Per-resource policies.** Users, dashboard login, organization roles,
    token binding, and org/app/env/member enforcement ship; finer-grained
    resource policies are still coarse.
-6. **Per-domain TLS certificates.** The gateway terminates TLS with one
+5. **Per-domain TLS certificates.** The gateway terminates TLS with one
    wildcard cert; SNI/cert-manager integration for custom domains is not done.
 
 ## Key files
