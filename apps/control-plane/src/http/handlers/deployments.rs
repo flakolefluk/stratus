@@ -88,6 +88,18 @@ pub async fn releases(environment: Environment) -> laravel::Result<Json<Vec<serd
     ))
 }
 
+/// Cancel from the dashboard, then return to the deployment.
+pub async fn cancel_web(deployment: Deployment) -> Response {
+    let id = deployment.id;
+    let response = cancel(deployment).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/deployments/{id}")).into_response()
+    } else {
+        response
+    }
+}
+
 pub async fn cancel(deployment: Deployment) -> Response {
     let terminal = matches!(
         deployment.status.as_str(),

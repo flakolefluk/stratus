@@ -44,6 +44,22 @@ export default function CacheShow({
                 <dd className="font-mono text-xs">{spec.evictionPolicy}</dd>
             </dl>
 
+            <form
+                method="post"
+                action={`/caches/${resource.name}/delete`}
+                className="mt-10"
+                onSubmit={(event) => {
+                    if (!window.confirm(`Delete ${resource.name}?`)) {
+                        event.preventDefault();
+                    }
+                }}
+            >
+                <input type="hidden" name="_token" value={csrf_token} />
+                <button type="submit" className="text-xs underline text-red-700">
+                    Delete cache
+                </button>
+            </form>
+
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Edit</h2>
                 <form

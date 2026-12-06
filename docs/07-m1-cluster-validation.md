@@ -1092,6 +1092,16 @@ Verified: 50 events plus a header row were returned with
 `content-type: text/csv`; `action=token.rotated` returned only rotated-token
 events; the CLI wrote a 21-line file.
 
+## Extensions, resource deletes, and cancel
+
+The database page edits extensions (comma-separated); resource detail pages
+delete databases/caches/queues; the deployment page cancels a run.
+
+Verified: saving `vector, pgcrypto` updated the CR, the operator's extension Job
+completed, and `pg_extension` listed both; an invalid name returned **422**.
+Deleting a temp cache returned **302** and removed the CR. Cancelling a
+succeeded deployment returned **409** (not cancellable), confirming the route.
+
 ## Dashboard view scoping
 
 A dashboard session backed by a user only lists applications and organizations

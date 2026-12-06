@@ -143,6 +143,28 @@ pub async fn update_web(Params(cache): Params<String>, Valid(form): Valid<Update
     }
 }
 
+/// Delete from the dashboard, then return to the resources page.
+pub async fn destroy_web(Params(cache): Params<String>) -> Response {
+    let application = resource_application("Cache", "caches", &cache).await;
+    let response = destroy(Params(cache)).await;
+
+    match (response.status().is_success(), application) {
+        (true, Some(application)) => Redirect::to(&format!("/applications/{application}/resources")).into_response(),
+        (true, None) => Redirect::to("/").into_response(),
+        _ => response,
+    }
+}
+
+async fn resource_application(kind: &str, plural: &str, name: &str) -> Option<String> {
+    let target = ResourceTarget::connect(namespace()).await.ok()?;
+    let resource = target.get(kind, plural, name).await.ok().flatten()?;
+
+    resource
+        .pointer("/spec/application")
+        .and_then(|value| value.as_str())
+        .map(ToString::to_string)
+}
+
 pub async fn destroy(Params(cache): Params<String>) -> Response {
     let target = match ResourceTarget::connect(namespace()).await {
         Ok(target) => target,

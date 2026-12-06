@@ -6,8 +6,8 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **89 loops** (46-89 in the third run). PITR, per-domain TLS,
-> and membership-scoped dashboard views landed.
+> Snapshot after **91 loops** (46-91 in the third run). PITR, per-domain TLS,
+> scoped views, and full dashboard CRUD landed.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -159,7 +159,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Env secrets (write-only K8s Secret), secret key list/merge/remove, linked
   resource secrets, and non-secret environment variables (list/merge/remove API, CLI, MCP)
 - Queue autoscaling from backlog depth (min/max workers, every minute)
-- Dashboard application/environment/preview pages, resource detail/edit pages (database, cache, queue), organizations with member management, quota editing, and dashboard login, audit log (filters), backups (download + restore + delete), deployment logs (view + download), deploy/restart/rollback/clone/delete/protection, and retry
+- Dashboard application/environment/preview pages, resource detail/edit/delete pages (database extensions, cache, queue), organizations with member management, quota editing, and dashboard login, audit log (filters), backups (download + restore + delete), deployment logs (view + download), deploy/restart/rollback/cancel/clone/delete/protection, and retry
 - Audit log CSV export with the same filters as the JSON list
 - HTTP Basic auth protection per environment, enforced by the gateway
 - Environment variable `.env` import/export
@@ -279,6 +279,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - SNI served a per-domain certificate for `app.example.test` while the wildcard host kept working
 - Backup delete removed its Job; the deployment log downloaded as text/plain
 - A scoped member saw only their org's app; other org/app pages returned 403
+- Extensions `vector, pgcrypto` installed by the operator; a cache delete returned 302; cancelling a succeeded deployment returned 409
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
 - Autoscaling created `staging-hpa` (1–3 replicas, 65% CPU), then deleted it and restored 1 replica

@@ -39,6 +39,22 @@ export default function QueueShow({
                 </dd>
             </dl>
 
+            <form
+                method="post"
+                action={`/queues/${resource.name}/delete`}
+                className="mt-10"
+                onSubmit={(event) => {
+                    if (!window.confirm(`Delete ${resource.name}?`)) {
+                        event.preventDefault();
+                    }
+                }}
+            >
+                <input type="hidden" name="_token" value={csrf_token} />
+                <button type="submit" className="text-xs underline text-red-700">
+                    Delete queue
+                </button>
+            </form>
+
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Edit</h2>
                 <form

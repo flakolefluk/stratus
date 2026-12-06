@@ -223,6 +223,74 @@ fn chrono_like_stamp() -> u64 {
         .as_secs()
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct UpdateExtensions {
+    /// Comma-separated extension names.
+    #[validate(max_length(1024))]
+    extensions: String,
+}
+
+/// Replace a database's extensions from the dashboard.
+pub async fn update_extensions_web(Params(database): Params<String>, Valid(form): Valid<UpdateExtensions>) -> Response {
+    let extensions = form
+        .extensions
+        .split(',')
+        .map(str::trim)
+        .filter(|extension| !extension.is_empty())
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
+
+    for extension in &extensions {
+        if !extension
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '_' || character == '-')
+        {
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!("invalid extension `{extension}`"),
+            )
+                .into_response();
+        }
+    }
+
+    let target = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target
+        .update("Database", "databases", &database, json!({ "extensions": extensions }))
+        .await
+    {
+        Ok(Some(_)) => Redirect::to(&format!("/databases/{database}")).into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "database not found").into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Delete from the dashboard, then return to the resources page.
+pub async fn destroy_web(Params(database): Params<String>) -> Response {
+    let application = resource_application("Database", "databases", &database).await;
+    let response = destroy(Params(database)).await;
+
+    match (response.status().is_success(), application) {
+        (true, Some(application)) => Redirect::to(&format!("/applications/{application}/resources")).into_response(),
+        (true, None) => Redirect::to("/").into_response(),
+        _ => response,
+    }
+}
+
+async fn resource_application(kind: &str, plural: &str, name: &str) -> Option<String> {
+    let target = ResourceTarget::connect(namespace()).await.ok()?;
+    let resource = target.get(kind, plural, name).await.ok().flatten()?;
+
+    resource
+        .pointer("/spec/application")
+        .and_then(|value| value.as_str())
+        .map(ToString::to_string)
+}
+
 pub async fn destroy(Params(database): Params<String>) -> Response {
     if let Ok(backups) = BackupTarget::connect(namespace()).await {
         let _ = backups.delete_for_database(&database).await;

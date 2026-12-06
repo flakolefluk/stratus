@@ -52,6 +52,22 @@ export default function DatabaseShow({
                 <dd>{spec.paused ? 'yes' : 'no'}</dd>
             </dl>
 
+            <form
+                method="post"
+                action={`/databases/${resource.name}/delete`}
+                className="mt-10"
+                onSubmit={(event) => {
+                    if (!window.confirm(`Delete ${resource.name}?`)) {
+                        event.preventDefault();
+                    }
+                }}
+            >
+                <input type="hidden" name="_token" value={csrf_token} />
+                <button type="submit" className="text-xs underline text-red-700">
+                    Delete database
+                </button>
+            </form>
+
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Edit</h2>
                 <form
@@ -96,6 +112,32 @@ export default function DatabaseShow({
                         className="col-span-2 w-fit rounded-lg border px-3 py-2 text-sm font-medium"
                     >
                         Save
+                    </button>
+                </form>
+
+                <form
+                    method="post"
+                    action={`/databases/${resource.name}/extensions`}
+                    className="mt-6 flex items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">
+                            Extensions (comma-separated)
+                        </span>
+                        <input
+                            type="text"
+                            name="extensions"
+                            defaultValue={(spec.extensions ?? []).join(', ')}
+                            placeholder="vector, pgcrypto"
+                            className="mt-1 rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <button
+                        type="submit"
+                        className="rounded-lg border px-3 py-2 text-sm font-medium"
+                    >
+                        Save extensions
                     </button>
                 </form>
             </section>

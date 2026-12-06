@@ -28,15 +28,19 @@ pub fn routes(route: &mut Router) {
         route.get("/audit", dashboard::audit);
         route.get("/databases/{database}", dashboard::database_detail);
         route.post("/databases/{database}/update", databases::update_web);
+        route.post("/databases/{database}/extensions", databases::update_extensions_web);
+        route.post("/databases/{database}/delete", databases::destroy_web);
         route.get("/databases/{database}/backups", dashboard::database_backups);
         route.post("/databases/{database}/pause", dashboard::pause_database);
         route.post("/databases/{database}/resume", dashboard::resume_database);
         route.get("/caches/{cache}", dashboard::cache_detail);
         route.post("/caches/{cache}/update", caches::update_web);
+        route.post("/caches/{cache}/delete", caches::destroy_web);
         route.post("/caches/{cache}/pause", dashboard::pause_cache);
         route.post("/caches/{cache}/resume", dashboard::resume_cache);
         route.get("/queues/{queue}", dashboard::queue_detail);
         route.post("/queues/{queue}/update", queues::update_web);
+        route.post("/queues/{queue}/delete", queues::destroy_web);
         route.post("/queues/autoscale", dashboard::autoscale_queues_page);
         route.get("/databases/{database}/backups/{backup}/download", backups::download);
         route.post("/databases/{database}/backups/{backup}/delete", backups::destroy_web);
@@ -90,6 +94,7 @@ pub fn routes(route: &mut Router) {
         route.post("/deployments/{deployment}/retry", dashboard::retry_deployment);
         route.get("/deployments/{deployment}/logs", deployments::logs_page);
         route.get("/deployments/{deployment}/logs/download", deployments::logs_download);
+        route.post("/deployments/{deployment}/cancel", deployments::cancel_web);
     });
 
     route.fallback(async || laravel::abort(404));

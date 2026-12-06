@@ -24,6 +24,22 @@ export default function DeploymentShow({
             </p>
             <form
                 method="post"
+                action={`/deployments/${deployment.id}/cancel`}
+                className="mt-6"
+                onSubmit={(event) => {
+                    if (!window.confirm(`Cancel deployment #${deployment.id}?`)) {
+                        event.preventDefault();
+                    }
+                }}
+            >
+                <input type="hidden" name="_token" value={csrf_token} />
+                <button type="submit" className="text-xs underline text-red-700">
+                    Cancel deployment
+                </button>
+            </form>
+
+            <form
+                method="post"
                 action={`/deployments/${deployment.id}/retry`}
                 className="mt-6"
                 onSubmit={(event) => {
