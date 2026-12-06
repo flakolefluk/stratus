@@ -34,6 +34,9 @@ rules:
   - apiGroups: ["apps"]
     resources: ["deployments"]
     verbs: ["get", "list", "patch", "update"]
+  - apiGroups: ["cert-manager.io"]
+    resources: ["certificates"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   - apiGroups: [""]
     resources: ["persistentvolumeclaims"]
     verbs: ["create", "delete"]
@@ -96,6 +99,10 @@ spec:
               value: {{ .Values.gateway.tls.autoCertificates | quote }}
             - name: STRATUS_GATEWAY_CERT_SECRET
               value: {{ .Values.gateway.tls.certificatesSecret | quote }}
+            {{- if .Values.gateway.tls.certManagerIssuer }}
+            - name: STRATUS_CERT_MANAGER_ISSUER
+              value: {{ .Values.gateway.tls.certManagerIssuer | quote }}
+            {{- end }}
           envFrom:
             - secretRef:
                 name: stratus-secrets

@@ -46,6 +46,9 @@ gateway:
     # plane issues and renews these from its local CA by default.
     certificatesSecret: stratus-gateway-certificates
     autoCertificates: true
+    # When set, issue through this cert-manager ClusterIssuer instead of the
+    # built-in local CA (e.g. an ACME or corporate CA issuer).
+    certManagerIssuer: ""
   rateLimit:
     rps: 50
     burst: 100

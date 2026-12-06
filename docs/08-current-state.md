@@ -6,11 +6,11 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **106 loops** (46-106 in the third run). PITR, per-domain TLS,
+> Snapshot after **107 loops** (46-107 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
-> caches, automated certificates, app/environment/resource access, usage
-> metering and quotas, zero-downtime rollouts, scheduled backup drills, and
-> deploy commands landed. Git history is in place.
+> caches, automated certificates (local CA or cert-manager), access grants,
+> usage metering and quotas, zero-downtime rollouts, scheduled backup drills,
+> and deploy commands landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -45,7 +45,9 @@
   (`recovery ended before configured recovery target was reached`).
 - **Per-domain TLS**: `GATEWAY_TLS_CERT_DIR=/certs` with `<domain>.crt`/`.key`
   pairs; exact SNI, then wildcard, then the default cert. Chart key:
-  `gateway.tls.certificatesSecret`. Issuance is manual (no cert-manager).
+  `gateway.tls.certificatesSecret`. Local-CA issuance is automatic; with
+  `STRATUS_CERT_MANAGER_ISSUER` set, the control plane drives cert-manager
+  instead.
 - **Dashboard auth**: users log in with email + password (bcrypt); sessions
   carry the user, so org roles and membership-scoped views apply.
   `STRATUS_DASHBOARD_PASSWORD` remains a legacy full-access fallback.
@@ -199,6 +201,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Persistent caches: per-cache PVC plus Valkey AOF (`appendonly yes`, `dir /data`, `Recreate`) so pause/sleep/resume keep data
 - Backup verification drills: scratch-database restore Job, table count, cleanup, audit; API/dashboard/CLI/MCP; daily `backups:verify` at 04:00
 - One-shot deploy commands (`spec.deployCommand`): Job with the new image/env/secrets before rollout, audit log, failure stops before traffic; dashboard/API/CLI/MCP
+- cert-manager bridge: apply `Certificate` CRs and mirror the issued Secret into the gateway when `STRATUS_CERT_MANAGER_ISSUER` is set
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -327,6 +330,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - `persist-cache` kept `persist-key` across idle sleep: set returned OK, replicas went to 0, and the wake read returned `persist-value` in 5s
 - `drill-db` backup verified in 4s with 1 table; the scratch DB was dropped and no Jobs/Pods remained; a missing backup returned 503
 - `backups:verify --dry-run` listed `sched-drill`; the scheduled command verified it (1 table) in 4s and recorded the audit event
+- cert-manager issued `cm.example.test` from a `stratus-ca` ClusterIssuer, the gateway served HTTPS 200, and deleting the domain removed the Certificate/keys
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
@@ -408,6 +412,10 @@ user-visible slice, verifies it live on kind, updates docs, and cleans up.
   `progressing`, so status settles quickly; a ready old pod is not enough for
   the deploy job, which requires `observedGeneration`, updated, and available
   replicas to catch up.
+- cert-manager dev setup: install v1.17.1, copy `stratus-ca` to a
+  `stratus-ca-tls` Secret in the `cert-manager` namespace (keys `tls.crt`/
+  `tls.key`), create a `stratus-ca` ClusterIssuer, then restart the control
+  plane with `STRATUS_CERT_MANAGER_ISSUER=stratus-ca`.
 - Certificates: the control plane signs with `stratus-ca` and writes
   `stratus-gateway-certificates`, then patches the gateway pod template with a
   `stratus.dev/certificates` nanosecond timestamp. The gateway only reloads
@@ -425,12 +433,12 @@ queue updates, health checks, audit filtering/retention/actors, list pagination,
 organizations/overview/app moves, deployment logs/retry, environment status and
 pod listings, and resource detail endpoints.
 
-## Third run (loops 46-106)
+## Third run (loops 46-107)
 
 Point-in-time recovery (per-database WAL PVC, nightly base backups,
 restore-to-time with a 60s guard), backup verification drills with a daily
-scheduled run, one-shot deploy commands, idle database/cache sleep with
-wake-on-connect, persistent caches
+scheduled run, one-shot deploy commands, cert-manager issuance, idle
+database/cache sleep with wake-on-connect, persistent caches
 (PVC + AOF), automated per-domain certificates from a local CA, application
 access lists with viewer/developer/admin roles, environment and
 database/cache/queue grants, hourly usage metering with rolling 30-day quotas,
@@ -462,8 +470,9 @@ control plane, and operator are current.
    Reverb crate (Redis scaling), not just the gateway.
 2. **Full Siren BuildKit build.** The pipeline works for the smoke context; the
    full Rust/Node build needs more disk.
-3. **ACME/cert-manager for public trust.** Per-domain issuance works from the
-   internal CA; publicly trusted certificates still need an external issuer.
+3. **Publicly trusted ACME issuer.** The cert-manager bridge ships and was
+   verified with a local CA ClusterIssuer; a public ACME issuer still needs a
+   real domain/DNS.
 
 ## Key files
 

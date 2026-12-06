@@ -121,4 +121,4 @@ per-domain certificates pass. Remaining:
 
 1. Shared Reverb presence state / Redis scaling (sticky routing works).
 2. Full Siren BuildKit build once more disk is available.
-3. ACME/cert-manager for publicly trusted certificates.
+3. A publicly trusted ACME issuer (the cert-manager bridge ships; dev uses a local CA ClusterIssuer).

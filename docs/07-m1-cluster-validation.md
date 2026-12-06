@@ -1568,6 +1568,27 @@ Verified against staging:
 - empty string and JSON null clear the field; CLI `--deploy-command` and the MCP
   `update_environment` field update it
 
+## cert-manager issuer bridge
+
+Setting `STRATUS_CERT_MANAGER_ISSUER` switches certificate issuance from the
+built-in local CA to cert-manager:
+
+- the control plane applies a `cert-manager.io/v1` `Certificate` CR with the
+  domain as a DNS SAN, a 90-day duration, and a 30-day renewal window;
+- it waits for the `Ready` condition, reads the generated `tls.crt`/`tls.key`
+  Secret, copies them into `stratus-gateway-certificates` as
+  `<domain>.crt`/`.key`, stores `status.notAfter`, and rolls the gateway;
+- deleting a domain deletes the `Certificate` and removes the gateway keys.
+
+In the dev cluster cert-manager **v1.17.1** was installed, the existing
+`stratus-ca` was copied to a `stratus-ca-tls` Secret in the `cert-manager`
+namespace, and a `stratus-ca` ClusterIssuer was created. Verified with
+`cm.example.test` added to staging: the Certificate reached `Ready=True`, the
+gateway Secret gained the three domain keys, HTTPS returned **200**, and
+`openssl` showed `issuer=CN=Stratus Local CA` with the correct SAN. Deleting the
+domain removed the Certificate and keys and rolled the gateway back to the
+wildcard certificate.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

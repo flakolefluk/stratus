@@ -12,7 +12,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use k8s_openapi::api::apps::v1::Deployment;
 use k8s_openapi::api::core::v1::Secret;
 use kube::Client;
-use kube::api::{Api, Patch, PatchParams};
+use kube::api::{Api, ApiResource, DynamicObject, Patch, PatchParams};
 use rcgen::{
     BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose, SerialNumber,
 };
@@ -47,6 +47,21 @@ fn gateway_secret_name() -> String {
 
 fn gateway_deployment_name() -> String {
     std::env::var("STRATUS_GATEWAY_DEPLOYMENT").unwrap_or_else(|_| "stratus-gateway".to_string())
+}
+
+fn cert_manager_issuer() -> Option<String> {
+    std::env::var("STRATUS_CERT_MANAGER_ISSUER")
+        .ok()
+        .map(|issuer| issuer.trim().to_string())
+        .filter(|issuer| !issuer.is_empty())
+}
+
+fn certificate_name(hostname: &str) -> String {
+    format!("stratus-cert-{}", hostname.replace('.', "-"))
+}
+
+fn certificate_secret(hostname: &str) -> String {
+    format!("stratus-cert-{hostname}")
 }
 
 fn auto_issue_enabled() -> bool {
@@ -189,6 +204,11 @@ pub async fn issue(hostname: &str) -> Result<CertificateInfo, String> {
     }
 
     let client = Client::try_default().await.map_err(|error| error.to_string())?;
+
+    if let Some(issuer) = cert_manager_issuer() {
+        return issue_via_cert_manager(&client, &hostname, &issuer).await;
+    }
+
     let (ca_pem, ca_key_pem) = ensure_ca(&client).await?;
     let ca_key = KeyPair::from_pem(&ca_key_pem).map_err(|error| error.to_string())?;
     let issuer = issuer(&ca_key)?;
@@ -284,6 +304,20 @@ pub async fn remove(hostname: &str) -> Result<(), String> {
     let secrets: Api<Secret> = Api::namespaced(client.clone(), &namespace());
     let name = gateway_secret_name();
 
+    if cert_manager_issuer().is_some() {
+        let certificates: Api<DynamicObject> =
+            Api::namespaced_with(client.clone(), &namespace(), &certificate_resource());
+        let cert_name = certificate_name(&hostname);
+        if certificates
+            .get_opt(&cert_name)
+            .await
+            .map_err(|error| error.to_string())?
+            .is_some()
+        {
+            let _ = certificates.delete(&cert_name, &Default::default()).await;
+        }
+    }
+
     if secrets
         .get_opt(&name)
         .await
@@ -348,6 +382,136 @@ pub async fn backfill(hostnames: Vec<String>) -> Result<usize, String> {
     }
 
     Ok(issued)
+}
+
+fn certificate_resource() -> ApiResource {
+    ApiResource {
+        group: "cert-manager.io".to_string(),
+        version: "v1".to_string(),
+        api_version: "cert-manager.io/v1".to_string(),
+        kind: "Certificate".to_string(),
+        plural: "certificates".to_string(),
+    }
+}
+
+async fn issue_via_cert_manager(client: &Client, hostname: &str, issuer: &str) -> Result<CertificateInfo, String> {
+    let namespace = namespace();
+    let certificates: Api<DynamicObject> = Api::namespaced_with(client.clone(), &namespace, &certificate_resource());
+    let name = certificate_name(hostname);
+    let secret_name = certificate_secret(hostname);
+
+    certificates
+        .patch(
+            &name,
+            &PatchParams::apply("stratus-control-plane").force(),
+            &Patch::Apply(json!({
+                "apiVersion": "cert-manager.io/v1",
+                "kind": "Certificate",
+                "metadata": { "name": name, "namespace": namespace },
+                "spec": {
+                    "secretName": secret_name,
+                    "dnsNames": [hostname],
+                    "issuerRef": {
+                        "name": issuer,
+                        "kind": "ClusterIssuer",
+                        "group": "cert-manager.io",
+                    },
+                    "duration": "2160h",
+                    "renewBefore": "720h",
+                }
+            })),
+        )
+        .await
+        .map_err(|error| format!("creating Certificate: {error}"))?;
+
+    let mut not_after = None;
+    for _ in 0..60 {
+        if let Some(certificate) = certificates.get_opt(&name).await.map_err(|error| error.to_string())? {
+            let ready = certificate
+                .data
+                .pointer("/status/conditions")
+                .and_then(serde_json::Value::as_array)
+                .and_then(|conditions| {
+                    conditions
+                        .iter()
+                        .find(|condition| condition.get("type").and_then(serde_json::Value::as_str) == Some("Ready"))
+                });
+            if ready
+                .and_then(|condition| condition.get("status"))
+                .and_then(serde_json::Value::as_str)
+                == Some("True")
+            {
+                not_after = certificate
+                    .data
+                    .pointer("/status/notAfter")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string);
+                break;
+            }
+            if ready
+                .and_then(|condition| condition.get("status"))
+                .and_then(serde_json::Value::as_str)
+                == Some("False")
+            {
+                let message = ready
+                    .and_then(|condition| condition.get("message"))
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("certificate is not ready");
+                return Err(format!("cert-manager: {message}"));
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    }
+
+    let secrets: Api<Secret> = Api::namespaced(client.clone(), &namespace);
+    let secret = secrets
+        .get_opt(&secret_name)
+        .await
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "cert-manager did not create the TLS secret".to_string())?;
+    let certificate_pem = decode(&secret, "tls.crt").ok_or_else(|| "missing tls.crt".to_string())?;
+    let key_pem = decode(&secret, "tls.key").ok_or_else(|| "missing tls.key".to_string())?;
+    let ca_pem = secrets
+        .get_opt("stratus-ca")
+        .await
+        .ok()
+        .flatten()
+        .and_then(|secret| decode(&secret, "ca.crt"))
+        .unwrap_or_default();
+    let expires_at = not_after.unwrap_or_default();
+
+    let gateway_secret = gateway_secret_name();
+    ensure_gateway_secret(&secrets, &gateway_secret).await?;
+    let mut data = serde_json::Map::new();
+    data.insert(
+        format!("{hostname}.crt"),
+        json!(BASE64.encode(certificate_pem.as_bytes())),
+    );
+    data.insert(format!("{hostname}.key"), json!(BASE64.encode(key_pem.as_bytes())));
+    data.insert(
+        format!("{hostname}.expires"),
+        json!(BASE64.encode(expires_at.as_bytes())),
+    );
+    data.insert("ca.crt".to_string(), json!(BASE64.encode(ca_pem.as_bytes())));
+
+    secrets
+        .patch(
+            &gateway_secret,
+            &PatchParams::default(),
+            &Patch::Merge(json!({ "data": data })),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+
+    roll_gateway(client).await?;
+
+    Ok(CertificateInfo {
+        hostname: hostname.to_string(),
+        issuer: format!("cert-manager:{issuer}"),
+        expires_at,
+        certificate: certificate_pem,
+        ca: ca_pem,
+    })
 }
 
 #[cfg(test)]
