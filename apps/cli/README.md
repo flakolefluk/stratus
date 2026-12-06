@@ -64,6 +64,9 @@ stratus org-delete <org> --confirm --force
 stratus users / user-create [--password] / user-password / user-delete
 stratus members <org>
 stratus invite <org> --email carol@example.test --role member
+stratus env-run staging --command '/app/siren --help'
+stratus env-commands staging
+stratus env-command-logs staging --name staging-command-123
 stratus invitations <org>
 stratus invitation-revoke <org> --invitation 3 / member-add / member-role / member-remove
 stratus tokens

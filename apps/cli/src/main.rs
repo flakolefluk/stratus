@@ -514,6 +514,26 @@ enum Command {
     EnvPods { environment: String },
     /// Show a metrics summary for an environment.
     EnvMetrics { environment: String },
+    /// Run a one-off command in an environment.
+    EnvRun {
+        environment: String,
+        #[arg(long)]
+        command: String,
+    },
+    /// List recent one-off commands for an environment.
+    EnvCommands { environment: String },
+    /// Print logs for a one-off command.
+    EnvCommandLogs {
+        environment: String,
+        #[arg(long)]
+        name: String,
+    },
+    /// Delete a one-off command Job.
+    EnvCommandDelete {
+        environment: String,
+        #[arg(long)]
+        name: String,
+    },
     /// Set environment variables (merged): KEY=VALUE ...
     EnvSet {
         environment: String,
@@ -2625,6 +2645,58 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     .collect::<Vec<_>>();
 
                 print_table(&["NAME", "PHASE", "READY", "RESTARTS", "NODE"], &rows);
+            }
+        }
+        Command::EnvRun { environment, command } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/environments/{environment}/commands"),
+                    &serde_json::json!({ "command": command }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("command {} queued ({})", result["name"], command);
+            }
+        }
+        Command::EnvCommands { environment } => {
+            let commands: Vec<serde_json::Value> = client.get(&format!("/environments/{environment}/commands")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&commands)?);
+            } else {
+                let rows = commands
+                    .iter()
+                    .map(|command| {
+                        vec![
+                            command["name"].as_str().unwrap_or("-").to_string(),
+                            command["command"].as_str().unwrap_or("-").to_string(),
+                            command["status"].as_str().unwrap_or("-").to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                print_table(&["JOB", "COMMAND", "STATUS"], &rows);
+            }
+        }
+        Command::EnvCommandLogs { environment, name } => {
+            print!(
+                "{}",
+                client
+                    .get_text(&format!("/environments/{environment}/commands/{name}/logs"))
+                    .await?
+            );
+        }
+        Command::EnvCommandDelete { environment, name } => {
+            client
+                .delete(&format!("/environments/{environment}/commands/{name}"))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "deleted": name }));
+            } else {
+                println!("deleted command {name}");
             }
         }
         Command::EnvMetrics { environment } => {

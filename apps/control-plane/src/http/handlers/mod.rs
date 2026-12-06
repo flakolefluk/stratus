@@ -5,6 +5,7 @@ pub mod backups;
 pub mod buckets;
 pub mod build_plans;
 pub mod caches;
+pub mod commands;
 pub mod dashboard;
 pub mod databases;
 pub mod deploy;

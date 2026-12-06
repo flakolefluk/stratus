@@ -1,0 +1,251 @@
+//! One-off environment commands as Kubernetes Jobs.
+//!
+//! The Job uses the environment's image, non-secret variables, environment
+//! secrets, and linked-resource secrets, so `./app migrate --force` and friends
+//! run with the same configuration as the web process.
+
+use std::collections::BTreeMap;
+
+use k8s_openapi::api::batch::v1::{Job, JobSpec};
+use k8s_openapi::api::core::v1::{Container, EnvFromSource, EnvVar, PodSpec, PodTemplateSpec, SecretEnvSource};
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
+use kube::api::{Api, DeleteParams, ListParams, LogParams, Patch, PatchParams};
+use serde_json::{Value, json};
+
+use crate::services::audit;
+
+pub struct CommandTarget {
+    client: kube::Client,
+    namespace: String,
+}
+
+impl CommandTarget {
+    pub async fn connect(namespace: impl Into<String>) -> Result<Self, kube::Error> {
+        Ok(Self {
+            client: kube::Client::try_default().await?,
+            namespace: namespace.into(),
+        })
+    }
+
+    fn jobs(&self) -> Api<Job> {
+        Api::namespaced(self.client.clone(), &self.namespace)
+    }
+
+    /// Enqueue a command and return the Job name.
+    pub async fn run(&self, environment: &str, spec: &Value, command: &str) -> Result<String, String> {
+        let image = spec
+            .get("image")
+            .and_then(Value::as_str)
+            .map(ToString::to_string)
+            .unwrap_or_else(|| {
+                format!(
+                    "stratus/{}:{}",
+                    spec.get("application").and_then(Value::as_str).unwrap_or(environment),
+                    spec.get("branch").and_then(Value::as_str).unwrap_or("main"),
+                )
+            });
+
+        let env = spec
+            .get("env")
+            .and_then(Value::as_object)
+            .map(|env| {
+                env.iter()
+                    .filter_map(|(key, value)| {
+                        value.as_str().map(|value| EnvVar {
+                            name: key.clone(),
+                            value: Some(value.to_string()),
+                            ..Default::default()
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+
+        let mut env_from = vec![EnvFromSource {
+            secret_ref: Some(SecretEnvSource {
+                name: format!("{environment}-secrets"),
+                optional: Some(true),
+            }),
+            ..Default::default()
+        }];
+        for resource in spec
+            .get("resources")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            env_from.push(EnvFromSource {
+                secret_ref: Some(SecretEnvSource {
+                    name: format!("{resource}-env"),
+                    optional: Some(true),
+                }),
+                ..Default::default()
+            });
+        }
+
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let name = format!("{environment}-command-{stamp}");
+
+        let job = Job {
+            metadata: ObjectMeta {
+                name: Some(name.clone()),
+                namespace: Some(self.namespace.clone()),
+                labels: Some(BTreeMap::from([
+                    ("stratus.dev/command".to_string(), environment.to_string()),
+                    ("stratus.dev/component".to_string(), "command".to_string()),
+                ])),
+                annotations: Some(BTreeMap::from([(
+                    "stratus.dev/command-line".to_string(),
+                    command.to_string(),
+                )])),
+                ..Default::default()
+            },
+            spec: Some(JobSpec {
+                backoff_limit: Some(0),
+                ttl_seconds_after_finished: Some(3600),
+                template: PodTemplateSpec {
+                    spec: Some(PodSpec {
+                        restart_policy: Some("Never".to_string()),
+                        containers: vec![Container {
+                            name: "command".to_string(),
+                            image: Some(image),
+                            command: Some(vec!["sh".to_string(), "-c".to_string(), command.to_string()]),
+                            env: Some(env),
+                            env_from: Some(env_from),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        self.jobs()
+            .patch(
+                &name,
+                &PatchParams::apply("stratus-control-plane").force(),
+                &Patch::Apply(job),
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+
+        audit::record(
+            "command.queued",
+            "environment",
+            environment,
+            json!({ "command": command, "job": name }),
+        )
+        .await;
+
+        Ok(name)
+    }
+
+    pub async fn list(&self, environment: &str) -> Result<Vec<Value>, String> {
+        let jobs = self
+            .jobs()
+            .list(&ListParams::default().labels(&format!("stratus.dev/command={environment}")))
+            .await
+            .map_err(|error| error.to_string())?;
+
+        Ok(jobs
+            .items
+            .into_iter()
+            .map(|job| {
+                let name = job.metadata.name.unwrap_or_default();
+                let command = job
+                    .metadata
+                    .annotations
+                    .as_ref()
+                    .and_then(|annotations| annotations.get("stratus.dev/command-line"))
+                    .cloned();
+                let status = job.status.unwrap_or_default();
+                let state = if status.succeeded.unwrap_or(0) > 0 {
+                    "succeeded"
+                } else if status.failed.unwrap_or(0) > 0 {
+                    "failed"
+                } else if status.active.unwrap_or(0) > 0 {
+                    "running"
+                } else {
+                    "queued"
+                };
+
+                json!({
+                    "name": name,
+                    "command": command,
+                    "status": state,
+                    "started_at": status.start_time.map(|time| time.0.to_string()),
+                    "finished_at": status.completion_time.map(|time| time.0.to_string()),
+                })
+            })
+            .collect())
+    }
+
+    pub async fn logs(&self, environment: &str, name: &str) -> Result<String, String> {
+        let job = self
+            .jobs()
+            .get_opt(name)
+            .await
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| format!("command {name} not found"))?;
+
+        let belongs = job
+            .metadata
+            .labels
+            .as_ref()
+            .and_then(|labels| labels.get("stratus.dev/command"))
+            .is_some_and(|owner| owner == environment);
+
+        if !belongs {
+            return Err(format!("command {name} not found"));
+        }
+
+        let pods: Api<k8s_openapi::api::core::v1::Pod> = Api::namespaced(self.client.clone(), &self.namespace);
+        let list = pods
+            .list(&ListParams::default().labels(&format!("job-name={name}")))
+            .await
+            .map_err(|error| error.to_string())?;
+
+        let Some(pod) = list.items.first() else {
+            return Ok(String::new());
+        };
+        let Some(pod_name) = pod.metadata.name.as_deref() else {
+            return Ok(String::new());
+        };
+
+        pods.logs(
+            pod_name,
+            &LogParams {
+                container: Some("command".to_string()),
+                ..Default::default()
+            },
+        )
+        .await
+        .map_err(|error| error.to_string())
+    }
+
+    pub async fn delete(&self, environment: &str, name: &str) -> Result<(), String> {
+        let job = self.jobs().get_opt(name).await.map_err(|error| error.to_string())?;
+
+        let belongs = job
+            .as_ref()
+            .and_then(|job| job.metadata.labels.as_ref())
+            .and_then(|labels| labels.get("stratus.dev/command"))
+            .is_some_and(|owner| owner == environment);
+
+        if belongs {
+            self.jobs()
+                .delete(name, &DeleteParams::default())
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+
+        Ok(())
+    }
+}

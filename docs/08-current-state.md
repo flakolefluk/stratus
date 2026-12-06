@@ -16,15 +16,15 @@
 > and MCP usage/current/organization/bucket/events/log resources, filtered
 > audit CSV download, an authenticated health probe, database read replicas,
 > environment instance sizing, a deployment concurrency guard with
-> abandoned-deployment recovery, and email invitations landed. Git history is
-> in place.
+> abandoned-deployment recovery, email invitations, and one-off environment
+> commands landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **127** total (domain 37, control plane 31, operator 19, gateway 30,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **98 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **102 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -245,6 +245,10 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Email invitations: admin-created one-time links (`/invitations/{token}`,
   7-day expiry, token hash only), public accept page that creates the user and
   membership and signs them in, dashboard invite/revoke UI, API/CLI/MCP
+- One-off environment commands: `POST /environments/{slug}/commands` runs a
+  shell command as a Job with the environment image, variables, secrets, and
+  linked-resource secrets; list, logs, delete, dashboard form/log page,
+  CLI (`env-run`/`env-commands`), and MCP tools (1h TTL cleanup)
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -293,7 +297,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 98 tools + resources + prompts (organizations, applications, environments, previews,
+- 102 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -398,6 +402,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   stayed 200; a backdated queued row was cancelled by the recovery command
 - Invited `carol@example.test`, accepted her link (302 + membership + session),
   revoked a second invite (204), listed via CLI/MCP, and cleaned up
+- `/app/siren --help` ran as a Job to `succeeded`; the API returned logs, the
+  dashboard log page rendered them, and the Job was deleted
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email

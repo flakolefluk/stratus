@@ -1886,6 +1886,19 @@ the API. A second invite was revoked (**204**); CLI invite/list and MCP
 `list_invitations` returned the pending rows; the test user and invitations
 were removed.
 
+## One-off environment commands
+
+`POST /environments/{slug}/commands` runs a shell command as a Kubernetes Job in
+the environment's image, with its non-secret variables, environment secrets,
+and linked-resource secrets. Jobs carry `stratus.dev/command` labels, expose
+list/logs/delete endpoints, auto-delete after an hour, and appear on the
+environment page with a log viewer. CLI `env-run`/`env-commands` and MCP
+`run_command`/`list_commands`/`command_logs`/`delete_command` mirror the API.
+
+Verified on staging: `/app/siren --help` ran to `succeeded`, the API returned
+the help output, the dashboard log page rendered it (**200**), and deleting the
+Job returned **204**. A deliberately missing binary failed as expected.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

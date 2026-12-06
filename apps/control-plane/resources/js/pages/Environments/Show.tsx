@@ -1,3 +1,10 @@
+type Command = {
+    name: string;
+    command?: string | null;
+    status: string;
+    started_at?: string | null;
+};
+
 type Environment = {
     id: number;
     name: string;
@@ -36,6 +43,7 @@ export default function EnvironmentShow({
     deployment,
     resources,
     spec,
+    commands,
     csrf_token,
 }: {
     environment: Environment;
@@ -53,6 +61,7 @@ export default function EnvironmentShow({
     };
     resources: string[];
     spec: Record<string, any>;
+    commands: Command[];
     csrf_token: string;
 }) {
     return (
@@ -116,6 +125,70 @@ export default function EnvironmentShow({
                     Deploy
                 </button>
             </form>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Commands</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    Run a one-off shell command in this environment's image with its
+                    variables and secrets.
+                </p>
+                <form
+                    method="post"
+                    action={`/environments/${environment.slug}/commands`}
+                    className="mt-3 flex items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="flex-1 text-sm">
+                        <span className="block text-neutral-500">Command</span>
+                        <input
+                            type="text"
+                            name="command"
+                            required
+                            placeholder="./app migrate --force"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        Run
+                    </button>
+                </form>
+
+                {commands.length === 0 ? (
+                    <p className="mt-3 text-sm text-neutral-500">No commands yet.</p>
+                ) : (
+                    <table className="mt-4 w-full text-left text-sm">
+                        <thead>
+                            <tr>
+                                <th className="border-b py-2">Command</th>
+                                <th className="border-b py-2">Status</th>
+                                <th className="border-b py-2">Started</th>
+                                <th className="border-b py-2"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {commands.slice(0, 10).map((command) => (
+                                <tr key={command.name}>
+                                    <td className="border-b py-2 font-mono text-xs">
+                                        {command.command ?? command.name}
+                                    </td>
+                                    <td className="border-b py-2">{command.status}</td>
+                                    <td className="border-b py-2 font-mono text-xs">
+                                        {command.started_at ?? '-'}
+                                    </td>
+                                    <td className="border-b py-2 text-right">
+                                        <a
+                                            className="text-xs underline"
+                                            href={`/environments/${environment.slug}/commands/${command.name}/logs`}
+                                        >
+                                            Logs
+                                        </a>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                )}
+            </section>
 
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Instance sizing</h2>

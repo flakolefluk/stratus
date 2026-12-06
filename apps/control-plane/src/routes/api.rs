@@ -1,7 +1,7 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    applications, audit_logs, backups, buckets, build_plans, caches, databases, deploy, deployments, domains,
+    applications, audit_logs, backups, buckets, build_plans, caches, commands, databases, deploy, deployments, domains,
     environment_members, environments, health, invitations, memberships, metrics, organizations, previews, queues,
     resource_grants, tokens, usage, users,
 };
@@ -114,6 +114,10 @@ pub fn routes(route: &mut Router) {
     route.get("/environments/{environment}/events", environments::events_json);
     route.get("/environments/{environment}/pods", environments::pods);
     route.get("/environments/{environment}/metrics", environments::metrics);
+    route.get("/environments/{environment}/commands", commands::index_json);
+    route.post("/environments/{environment}/commands", commands::store);
+    route.get("/environments/{environment}/commands/{name}/logs", commands::logs);
+    route.delete("/environments/{environment}/commands/{name}", commands::destroy);
 
     route.get("/applications/{application}/previews", previews::index_json);
     route.post("/applications/{application}/previews", previews::store);

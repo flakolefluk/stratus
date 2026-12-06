@@ -331,6 +331,64 @@ paths:
       responses:
         "200":
           description: Metrics
+  /environments/{environment}/commands:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: listCommands
+      summary: List recent one-off command Jobs
+      responses:
+        "200":
+          description: Commands
+    post:
+      operationId: runCommand
+      summary: Run a one-off shell command in the environment image
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [command]
+              properties:
+                command:
+                  type: string
+                  description: Shell command, e.g. ./app migrate --force
+      responses:
+        "200":
+          description: Command queued
+        "403":
+          description: Requires write access
+  /environments/{environment}/commands/{name}/logs:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: commandLogs
+      summary: Logs for a one-off command Job
+      responses:
+        "200":
+          description: Plain-text logs
+        "404":
+          description: Command not found
+  /environments/{environment}/commands/{name}:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: deleteCommand
+      summary: Delete a one-off command Job
+      responses:
+        "204":
+          description: Deleted
   /environments/{environment}/pods:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"

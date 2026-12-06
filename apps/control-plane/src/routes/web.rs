@@ -1,7 +1,7 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    applications, auth, backups, buckets, caches, dashboard, databases, deploy, deployments, domains,
+    applications, auth, backups, buckets, caches, commands, dashboard, databases, deploy, deployments, domains,
     environment_members, environments, invitations, memberships, previews, queues, resource_grants, tokens, usage,
     users,
 };
@@ -144,6 +144,12 @@ pub fn routes(route: &mut Router) {
         route.post("/environments/{environment}/protect", environments::protect_web);
         route.post("/environments/{environment}/unprotect", environments::unprotect_web);
         route.post("/environments/{environment}/deploy", deploy::store_web);
+        route.post("/environments/{environment}/commands", commands::store_web);
+        route.get("/environments/{environment}/commands/{name}/logs", commands::logs_page);
+        route.post(
+            "/environments/{environment}/commands/{name}/delete",
+            commands::destroy_web,
+        );
         route.post("/environments/{environment}/rollback", deploy::rollback_web);
         route.delete("/environments/{environment}", environments::destroy);
 

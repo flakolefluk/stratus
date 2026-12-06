@@ -11,6 +11,7 @@ use crate::http::handlers::pagination::PageQuery;
 use crate::models::{Application, Deployment, Domain, Environment, EnvironmentMember, User};
 use crate::services::access::{self, Access};
 use crate::services::audit;
+use crate::services::commands::CommandTarget;
 use crate::services::environments::{EnvironmentInput, EnvironmentTarget};
 use crate::services::events::EnvironmentEvents;
 use crate::services::logs::PodLogs;
@@ -202,6 +203,13 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
         .and_then(serde_json::Value::as_array)
         .cloned()
         .unwrap_or_default();
+    let commands = match &target {
+        Some(_) => match CommandTarget::connect(namespace()).await {
+            Ok(commands) => commands.list(&environment.slug).await.unwrap_or_default(),
+            Err(_) => Vec::new(),
+        },
+        None => Vec::new(),
+    };
     let can_manage_members = access::require_environment_members(&environment).await.is_ok();
     let mut members = Vec::new();
 
@@ -223,7 +231,7 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
 
     Ok(inertia::render(
         "Environments/Show",
-        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec },
+        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands },
     ))
 }
 

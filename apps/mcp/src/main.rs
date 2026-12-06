@@ -1342,6 +1342,51 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "run_command",
+            "description": "Run a one-off shell command in an environment's image.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "command": { "type": "string", "description": "e.g. ./app migrate --force" }
+                },
+                "required": ["environment", "command"]
+            }
+        },
+        {
+            "name": "list_commands",
+            "description": "List recent one-off commands for an environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "command_logs",
+            "description": "Fetch logs for a one-off command Job.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "name": { "type": "string" }
+                },
+                "required": ["environment", "name"]
+            }
+        },
+        {
+            "name": "delete_command",
+            "description": "Delete a one-off command Job.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "name": { "type": "string" }
+                },
+                "required": ["environment", "name"]
+            }
+        },
+        {
             "name": "list_env_secrets",            "description": "List an environment's secret keys. Values are never returned.",
             "inputSchema": {
                 "type": "object",
@@ -2185,6 +2230,36 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let status: Value = api.get(&format!("/environments/{environment}/status")).await?;
             pretty(status)
         }
+        "run_command" => {
+            let environment = required_string(&arguments, "environment")?;
+            let command = required_string(&arguments, "command")?;
+            let result: Value = api
+                .post(
+                    &format!("/environments/{environment}/commands"),
+                    &json!({ "command": command }),
+                )
+                .await?;
+            pretty(result)
+        }
+        "list_commands" => {
+            let environment = required_string(&arguments, "environment")?;
+            let commands: Value = api.get(&format!("/environments/{environment}/commands")).await?;
+            pretty(commands)
+        }
+        "command_logs" => {
+            let environment = required_string(&arguments, "environment")?;
+            let name = required_string(&arguments, "name")?;
+            api.get_text(&format!("/environments/{environment}/commands/{name}/logs"))
+                .await?
+        }
+        "delete_command" => {
+            let environment = required_string(&arguments, "environment")?;
+            let name = required_string(&arguments, "name")?;
+            let result = api
+                .delete(&format!("/environments/{environment}/commands/{name}"))
+                .await?;
+            pretty(result)
+        }
         "list_env_secrets" => {
             let environment = required_string(&arguments, "environment")?;
             let keys: Value = api.get(&format!("/environments/{environment}/secrets")).await?;
@@ -2578,6 +2653,10 @@ mod tests {
             "set_env_secret",
             "unset_env_secret",
             "get_environment_status",
+            "run_command",
+            "list_commands",
+            "command_logs",
+            "delete_command",
             "list_environment_events",
             "update_queue",
             "prune_previews",
