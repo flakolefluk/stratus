@@ -15,6 +15,10 @@ pub const STATS_SQL: &str = "select current_database(), \
      (select count(*) from pg_stat_replication), \
      (select coalesce(max(pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn)), 0)::bigint from pg_stat_replication)";
 
+pub const TABLES_SQL: &str = "select schemaname, relname, n_live_tup, \
+     pg_total_relation_size(relid), pg_size_pretty(pg_total_relation_size(relid)) \
+     from pg_stat_user_tables order by pg_total_relation_size(relid) desc limit 50";
+
 pub fn parse_stats(line: &str) -> serde_json::Value {
     let parts = line.trim().split('|').collect::<Vec<_>>();
     let value = |index: usize| parts.get(index).map(|part| part.trim()).unwrap_or("");
@@ -45,7 +49,7 @@ impl DatabaseStats {
         })
     }
 
-    pub async fn stats(&self, database: &str) -> Result<serde_json::Value, String> {
+    async fn query(&self, database: &str, sql: &str) -> Result<String, String> {
         let pods: Api<Pod> = Api::namespaced(self.client.clone(), &self.namespace);
         let list = pods
             .list(&ListParams::default().labels(&format!("stratus.dev/database={database}")))
@@ -69,7 +73,7 @@ impl DatabaseStats {
                     "-d".to_string(),
                     "stratus".to_string(),
                     "-tAc".to_string(),
-                    STATS_SQL.to_string(),
+                    sql.to_string(),
                 ],
                 &AttachParams {
                     container: Some("postgres".to_string()),
@@ -109,8 +113,40 @@ impl DatabaseStats {
             return Err(format!("psql failed: {stderr}"));
         }
 
+        Ok(stdout)
+    }
+
+    pub async fn stats(&self, database: &str) -> Result<serde_json::Value, String> {
+        let stdout = self.query(database, STATS_SQL).await?;
+
         Ok(parse_stats(&stdout))
     }
+
+    pub async fn tables(&self, database: &str) -> Result<Vec<serde_json::Value>, String> {
+        let stdout = self.query(database, TABLES_SQL).await?;
+
+        Ok(parse_tables(&stdout))
+    }
+}
+
+pub fn parse_tables(output: &str) -> Vec<serde_json::Value> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let parts = line.trim().split('|').collect::<Vec<_>>();
+            if parts.len() < 5 {
+                return None;
+            }
+
+            Some(serde_json::json!({
+                "schema": parts[0],
+                "table": parts[1],
+                "rows": parts[2].parse::<i64>().unwrap_or(0),
+                "size_bytes": parts[3].parse::<u64>().unwrap_or(0),
+                "size": parts[4],
+            }))
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -130,5 +166,15 @@ mod tests {
         assert_eq!(stats["uptime_seconds"], 3600);
         assert_eq!(stats["replicas"], 1);
         assert_eq!(stats["replica_lag_bytes"], 512);
+    }
+
+    #[test]
+    fn parses_table_sizes() {
+        let tables = parse_tables("public|users|12|8192|8 kB\npublic|posts|3|16384|16 kB\nbroken\n");
+
+        assert_eq!(tables.len(), 2);
+        assert_eq!(tables[0]["table"], "users");
+        assert_eq!(tables[0]["rows"], 12);
+        assert_eq!(tables[1]["size"], "16 kB");
     }
 }

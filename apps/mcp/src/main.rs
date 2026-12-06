@@ -997,6 +997,15 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_database_tables",
+            "description": "List user tables with row counts and total sizes.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "database": { "type": "string" } },
+                "required": ["database"]
+            }
+        },
+        {
             "name": "get_cache_stats",
             "description": "Show a cache's memory, keys, clients, and hit statistics.",
             "inputSchema": {
@@ -3259,6 +3268,11 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let stats: Value = api.get(&format!("/databases/{database}/stats")).await?;
             pretty(stats)
         }
+        "list_database_tables" => {
+            let database = required_string(&arguments, "database")?;
+            let tables: Value = api.get(&format!("/databases/{database}/tables")).await?;
+            pretty(tables)
+        }
         "get_cache_stats" => {
             let cache = required_string(&arguments, "cache")?;
             let stats: Value = api.get(&format!("/caches/{cache}/stats")).await?;
@@ -3468,6 +3482,7 @@ mod tests {
             "send_backup_alerts",
             "get_database_stats",
             "get_cache_stats",
+            "list_database_tables",
             "flush_cache",
             "update_cache",
             "prune_audit_logs",

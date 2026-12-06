@@ -1570,6 +1570,17 @@ afterward.
 ## Cache key browser
 ## Configurable usage alerts
 ## Deployment-history retention
+## Database table browser
+
+`GET /api/databases/{database}/tables` executes `pg_stat_user_tables`, returning
+schema, table, live row estimate, total relation size in bytes, and a
+human-readable size for up to 50 tables, largest first. The database page lists
+them under "Tables"; CLI `database-tables`, MCP `list_database_tables`.
+
+Verified with a temporary `tables-probe` database: a `probe_table` with 12 rows
+returned `probe_table | 12 | 32 kB` through the API, CLI, and MCP; the database
+and its PVC/Deployment were removed afterward.
+
 
 `POST /api/deployments/prune` (CLI `deployments-prune`, MCP
 `prune_deployments`) deletes terminal deployments (`succeeded`, `failed`,

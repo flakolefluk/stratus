@@ -90,6 +90,7 @@ stratus backups-alert
 stratus database-restart siren-db
 stratus cache-restart siren-cache
 stratus database-stats siren-db
+stratus database-tables siren-db
 stratus cache-stats siren-cache
 stratus cache-keys siren-cache --pattern 'user:*'
 stratus cache-key-delete siren-cache user:1

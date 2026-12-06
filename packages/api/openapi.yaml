@@ -1285,6 +1285,21 @@ paths:
           description: Restore Job started
         "422":
           description: Invalid to_time
+  /databases/{database}/tables:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: listDatabaseTables
+      summary: List user tables with row counts and total sizes
+      responses:
+        "200":
+          description: Tables, largest first
+        "404":
+          description: Database not found
   /databases/{database}/stats:
     parameters:
       - name: database

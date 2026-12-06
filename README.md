@@ -59,7 +59,7 @@ docs/                   Teardown, plan, ADRs, Siren contract
 - Control plane: compiles, clippy-clean, 38 tests (slug, build plans, base/command overrides, BuildKit args/digest + fake buildctl, deploy job, webhook signatures, env variable validation, password comparison, token scopes/expiry, branch URLs).
 - Operator: compiles, clippy-clean, 22 tests; reconciles `Environment`, `Reverb`, `Preview`, `Database`, `Cache`, `Queue`, and scheduler CronJobs.
 - CLI: **2 passing tests**; real API calls for scoped auth/tokens, status, apps + notifications, envs, env clone, env vars/secrets, env status, previews + pruning/updates, logs, databases/caches/queues with updates, backup cleanup/cross-database restore, releases, deployments + retry, rollback, restart, cancel, domains, filtered audit, metrics, ship, delete, and deploy.
-- MCP: **4 passing tests**; 140 tools plus resources and prompts.
+- MCP: **4 passing tests**; 141 tools plus resources and prompts.
 - CRDs: `App`, `Environment`, `Release`, `Domain`, `Database`, `Cache`, `Queue`, `Preview`, `Reverb`.
 - Helm chart: `helm lint` + `helm template` pass.
 - M1 cluster validation on kind: Siren deploys, serves, broadcasts, and uses managed Postgres/Valkey/queues; previews, TLS, backups, roles, audit, autoscaling, canaries, and the dashboard are verified live.
@@ -69,7 +69,7 @@ docs/                   Teardown, plan, ADRs, Siren contract
 - **Delivery** — zero-downtime rollouts with automatic rollback; deploy and post-deploy commands; one active deployment per environment (409) with abandoned-deployment recovery; deploy lock; deployment approvals (approve/reject, approver email); release history; rollback/retry/cancel/restart; BuildKit and prebuilt images; live log streaming.
 - **Environments** — create/update/clone (optionally copying secrets); scale-to-zero; CPU autoscaling; UTC awake windows; pause/resume; maintenance mode; CPU/memory sizing; health probes; env vars, secrets, and `.env` import/export; linked resources.
 - **Canaries** — header/cookie and weighted traffic splits, promote, abort.
-- **Data** — Postgres with point-in-time recovery, backups/verify/retention, S3 uploads, read replicas, PgBouncer pooling, extra users, extensions, live stats, pod restarts, and idle sleep/wake; persistent Valkey caches with live stats, key browsing, and flush; queue workers with depth, sampled backlog history, autoscaling, min/max bounds, and pause/resume.
+- **Data** — Postgres with point-in-time recovery, backups/verify/retention, S3 uploads, read replicas, PgBouncer pooling, extra users, extensions, live stats, table sizes, pod restarts, and idle sleep/wake; persistent Valkey caches with live stats, key browsing, and flush; queue workers with depth, sampled backlog history, autoscaling, min/max bounds, and pause/resume.
 - **Storage** — attach S3-compatible buckets; browse objects with pagination, upload text or binary files, download, and delete.
 - **Traffic** — dynamic host routing from CRs, per-domain TLS (local CA or cert-manager), Basic auth, rate limits, response caching, WebSocket/Reverb fan-out, and Prometheus metrics.
 - **Access** — users and dashboard sessions; organization, application, environment, and resource roles/grants; scoped API tokens; email invitations with one-time links, resend, and mail delivery (log locally, Resend in production).

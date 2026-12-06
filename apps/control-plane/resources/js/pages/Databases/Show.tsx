@@ -13,9 +13,17 @@ export default function DatabaseShow({
     users,
     can_manage_users,
     stats,
+    tables,
     csrf_token,
 }: {
     resource: Resource;
+    tables: {
+        schema: string;
+        table: string;
+        rows: number;
+        size_bytes: number;
+        size: string;
+    }[];
     stats: {
         size_bytes: number;
         connections: number;
@@ -130,6 +138,36 @@ export default function DatabaseShow({
                     <p className="mt-2 text-sm text-neutral-500">
                         Unavailable (the database may be asleep).
                     </p>
+                )}
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Tables</h2>
+                {tables.length === 0 ? (
+                    <p className="mt-2 text-sm text-neutral-500">
+                        No tables yet (or the database is asleep).
+                    </p>
+                ) : (
+                    <table className="mt-3 w-full text-left text-sm">
+                        <thead className="text-neutral-500">
+                            <tr>
+                                <th className="py-2">Table</th>
+                                <th>Rows</th>
+                                <th>Size</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {tables.map((entry) => (
+                                <tr key={`${entry.schema}.${entry.table}`} className="border-b">
+                                    <td className="py-2 font-mono text-xs">
+                                        {entry.schema}.{entry.table}
+                                    </td>
+                                    <td>{entry.rows}</td>
+                                    <td>{entry.size}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
                 )}
             </section>
 

@@ -722,6 +722,8 @@ enum Command {
     BackupsAlert,
     /// Show a database's size, connections, tables, and cache-hit statistics.
     DatabaseStats { database: String },
+    /// List tables with row counts and sizes.
+    DatabaseTables { database: String },
     /// Restart a cache's pods.
     CacheRestart { cache: String },
     /// Show a cache's live memory, key, and hit statistics.
@@ -3540,6 +3542,29 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     stats["cache_hit_percent"],
                     stats["replicas"]
                 );
+            }
+        }
+        Command::DatabaseTables { database } => {
+            let tables: Vec<serde_json::Value> = client.get(&format!("/databases/{database}/tables")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&tables)?);
+            } else {
+                let rows = tables
+                    .iter()
+                    .map(|table| {
+                        vec![
+                            format!(
+                                "{}.{}",
+                                table["schema"].as_str().unwrap_or("public"),
+                                table["table"].as_str().unwrap_or("-")
+                            ),
+                            table["rows"].to_string(),
+                            table["size"].as_str().unwrap_or("-").to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                print_table(&["TABLE", "ROWS", "SIZE"], &rows);
             }
         }
         Command::CacheRestart { cache } => {
