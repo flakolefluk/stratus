@@ -1267,6 +1267,7 @@ fn tools() -> Value {
                     "queue": { "type": "string" },
                     "queue_name": { "type": "string" },
                     "max_workers": { "type": "integer" },
+                    "min_workers": { "type": "integer" },
                     "fifo": { "type": "boolean" },
                     "keep_awake": { "type": "boolean" },
                     "command": { "type": "array", "items": { "type": "string" } }
@@ -2409,7 +2410,14 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "name": required_string(&arguments, "name")?,
                 "environment": required_string(&arguments, "environment")?,
             });
-            for field in ["queue_name", "max_workers", "fifo", "keep_awake", "command"] {
+            for field in [
+                "queue_name",
+                "max_workers",
+                "min_workers",
+                "fifo",
+                "keep_awake",
+                "command",
+            ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();
                 }

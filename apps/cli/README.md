@@ -159,7 +159,7 @@ stratus database-restore siren-db <backup> --confirm
 stratus database-backup-delete siren-db <backup>
 stratus database-delete <database>
 stratus queues <application>
-stratus queue-create <application> --name siren-worker --environment staging
+stratus queue-create <application> --name siren-worker --environment staging --min-workers 1 --max-workers 3
 stratus queue-delete <queue>
 stratus metrics
 stratus audit --limit 50

@@ -50,7 +50,8 @@ export default function QueueShow({
                 <dd>{spec.environment}</dd>
                 <dt className="text-neutral-500">Workers</dt>
                 <dd>
-                    {spec.desiredWorkers ?? spec.maxWorkers} of {spec.maxWorkers}
+                    {spec.desiredWorkers ?? spec.maxWorkers} (min {spec.minWorkers ?? 1}, max{' '}
+                    {spec.maxWorkers})
                 </dd>
                 <dt className="text-neutral-500">FIFO</dt>
                 <dd>{spec.fifo ? 'yes' : 'no'}</dd>
@@ -84,6 +85,16 @@ export default function QueueShow({
                     className="mt-3 grid grid-cols-2 items-end gap-3"
                 >
                     <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Min workers</span>
+                        <input
+                            type="number"
+                            name="min_workers"
+                            min={1}
+                            defaultValue={spec.minWorkers ?? 1}
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
+                    </label>
                     <label className="text-sm">
                         <span className="block text-neutral-500">Max workers</span>
                         <input

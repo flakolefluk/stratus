@@ -886,6 +886,8 @@ enum Command {
         queue_name: String,
         #[arg(long, default_value_t = 1)]
         max_workers: u32,
+        #[arg(long, default_value_t = 1)]
+        min_workers: u32,
         #[arg(long)]
         fifo: bool,
         #[arg(long, default_value = "true")]
@@ -914,6 +916,8 @@ enum Command {
         queue: String,
         #[arg(long)]
         max_workers: Option<u32>,
+        #[arg(long)]
+        min_workers: Option<u32>,
         #[arg(long)]
         queue_name: Option<String>,
         #[arg(long, num_args = 0..=1, default_missing_value = "true")]
@@ -1479,6 +1483,7 @@ struct CreateQueue {
     environment: String,
     queue_name: String,
     max_workers: u32,
+    min_workers: u32,
     fifo: bool,
     keep_awake: bool,
     command: Vec<String>,
@@ -4062,6 +4067,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             environment,
             queue_name,
             max_workers,
+            min_workers,
             fifo,
             keep_awake,
             command,
@@ -4074,6 +4080,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         environment,
                         queue_name,
                         max_workers,
+                        min_workers,
                         fifo,
                         keep_awake,
                         command: command.split_whitespace().map(ToString::to_string).collect(),
@@ -4168,6 +4175,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
         Command::QueueUpdate {
             queue,
             max_workers,
+            min_workers,
             queue_name,
             fifo,
             keep_awake,
@@ -4176,6 +4184,9 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             let mut body = serde_json::json!({});
             if let Some(max_workers) = max_workers {
                 body["max_workers"] = serde_json::json!(max_workers);
+            }
+            if let Some(min_workers) = min_workers {
+                body["min_workers"] = serde_json::json!(min_workers);
             }
             if let Some(queue_name) = queue_name {
                 body["queue_name"] = serde_json::json!(queue_name);

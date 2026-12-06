@@ -1741,6 +1741,9 @@ paths:
                 max_workers:
                   type: integer
                   default: 1
+                min_workers:
+                  type: integer
+                  default: 1
                 command:
                   type: array
                   items:
@@ -1880,6 +1883,8 @@ paths:
                 queue_name:
                   type: string
                 max_workers:
+                  type: integer
+                min_workers:
                   type: integer
                 fifo:
                   type: boolean

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **172 loops** (46-172 in the third run). PITR, per-domain TLS,
+> Snapshot after **173 loops** (46-173 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -229,6 +229,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Backup verification drills: scratch-database restore Job, table count, cleanup, audit; API/dashboard/CLI/MCP; daily `backups:verify` at 04:00
 - Backup failure alerts: `POST /backups/alert`, CLI, and MCP email the organization when the latest backup failed or is older than `STRATUS_BACKUP_STALE_HOURS` (48); daily `backups:alert` at 04:15
 - Queue pause/resume: `spec.paused` scales the worker Deployment to 0, the autoscaler skips paused queues, and resume restores `desiredWorkers` to `minWorkers`; API/dashboard/CLI/MCP
+- Queue worker bounds: `minWorkers`/`maxWorkers` are settable on create and update (clamped on create) and the autoscaler stays inside them; dashboard, API, CLI, MCP
 - Scheduler run-now: `POST /environments/{environment}/scheduler/run` runs `spec.schedulerCommand` (default `./app schedule:run`) as a one-shot Job through the command runner; API/dashboard/CLI/MCP, visible in the environment commands list
 - One-shot deploy commands (`spec.deployCommand`): Job with the new image/env/secrets before rollout, audit log, failure stops before traffic; dashboard/API/CLI/MCP
 - cert-manager bridge: apply `Certificate` CRs and mirror the issued Secret into the gateway when `STRATUS_CERT_MANAGER_ISSUER` is set

@@ -1565,6 +1565,17 @@ and `status.failed=1` plus a temporary Database CR: the endpoint returned
 afterward.
 
 ## Queue pause and resume
+## Queue worker bounds
+
+Queue create accepts `min_workers` and `max_workers` (min is clamped to max),
+update can change either bound, and the autoscaler/operator keep
+`desiredWorkers` inside them. The dashboard queue page edits both bounds and
+shows `desired (min, max)`.
+
+Verified through the API: `bounds-probe` was created with min 2 / max 3 and
+the CR stored both (`2 3`); CLI `queue-update --min-workers 1` changed the CR
+to `1 3`; deleting the queue removed its Deployment.
+
 ## Scheduler run-now
 
 `POST /api/environments/{environment}/scheduler/run` runs the environment's

@@ -6,7 +6,7 @@ Rust MCP server over stdio, backed by the control-plane API.
 and weighted), maintenance/pause/deploy-lock, one-off commands, database
 users/stats/restart, cache stats/flush/restart, bucket object
 list/put/get/delete, invitations (resend), usage digest, backup alerts, read replicas,
-post-deploy commands, queue pause/resume, scheduler run-now, instance sizing, and JSON resources for usage,
+post-deploy commands, queue pause/resume and worker bounds, scheduler run-now, instance sizing, and JSON resources for usage,
 organizations, buckets, events, and logs.
 
 Tools:

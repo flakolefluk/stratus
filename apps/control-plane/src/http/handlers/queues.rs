@@ -20,6 +20,8 @@ pub struct CreateQueue {
     queue_name: Option<String>,
     #[validate(min_value(1))]
     max_workers: Option<u32>,
+    #[validate(min_value(1))]
+    min_workers: Option<u32>,
     fifo: Option<bool>,
     keep_awake: Option<bool>,
     command: Option<Vec<String>>,
@@ -32,6 +34,8 @@ pub struct UpdateQueue {
     queue_name: Option<String>,
     #[validate(min_value(1))]
     max_workers: Option<u32>,
+    #[validate(min_value(1))]
+    min_workers: Option<u32>,
     fifo: Option<bool>,
     keep_awake: Option<bool>,
     command: Option<Vec<String>>,
@@ -88,11 +92,15 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateQueue>
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
 
+    let max_workers = form.max_workers.unwrap_or(1);
+    let min_workers = form.min_workers.unwrap_or(1).min(max_workers);
+
     let spec = json!({
         "application": application.slug,
         "environment": form.environment,
         "name": form.queue_name.unwrap_or_else(|| "default".to_string()),
-        "maxWorkers": form.max_workers.unwrap_or(1),
+        "maxWorkers": max_workers,
+        "minWorkers": min_workers,
         "fifo": form.fifo.unwrap_or(false),
         "keepAwake": form.keep_awake.unwrap_or(true),
         "command": form.command.unwrap_or_default(),
@@ -123,11 +131,15 @@ pub async fn store(application: Application, Valid(form): Valid<CreateQueue>) ->
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
 
+    let max_workers = form.max_workers.unwrap_or(1);
+    let min_workers = form.min_workers.unwrap_or(1).min(max_workers);
+
     let spec = json!({
         "application": application.slug,
         "environment": form.environment,
         "name": form.queue_name.unwrap_or_else(|| "default".to_string()),
-        "maxWorkers": form.max_workers.unwrap_or(1),
+        "maxWorkers": max_workers,
+        "minWorkers": min_workers,
         "fifo": form.fifo.unwrap_or(false),
         "keepAwake": form.keep_awake.unwrap_or(true),
         "command": form.command.unwrap_or_default(),
@@ -180,6 +192,9 @@ pub async fn update(Params(queue): Params<String>, Valid(form): Valid<UpdateQueu
     if let Some(max_workers) = form.max_workers {
         spec["maxWorkers"] = json!(max_workers);
         spec["desiredWorkers"] = json!(max_workers);
+    }
+    if let Some(min_workers) = form.min_workers {
+        spec["minWorkers"] = json!(min_workers);
     }
     if let Some(fifo) = form.fifo {
         spec["fifo"] = json!(fifo);
