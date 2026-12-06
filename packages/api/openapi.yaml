@@ -1082,9 +1082,20 @@ paths:
           in: query
           schema:
             type: string
+        - name: continuation_token
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 100
+            minimum: 1
+            maximum: 1000
       responses:
         "200":
-          description: Object listing
+          description: Object listing with an optional next_token
         "502":
           description: The S3 endpoint failed
     put:

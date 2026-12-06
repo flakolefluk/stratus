@@ -746,6 +746,10 @@ enum Command {
         bucket: String,
         #[arg(long)]
         prefix: Option<String>,
+        #[arg(long)]
+        continuation: Option<String>,
+        #[arg(long)]
+        limit: Option<u32>,
     },
     /// Upload a text object to a bucket.
     BucketPut {
@@ -3564,11 +3568,27 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("deleted bucket {bucket}");
             }
         }
-        Command::BucketObjects { bucket, prefix } => {
-            let query = prefix
-                .as_deref()
-                .map(|prefix| format!("?prefix={}", url_encode(prefix)))
-                .unwrap_or_default();
+        Command::BucketObjects {
+            bucket,
+            prefix,
+            continuation,
+            limit,
+        } => {
+            let mut params = Vec::new();
+            if let Some(prefix) = prefix.as_deref() {
+                params.push(format!("prefix={}", url_encode(prefix)));
+            }
+            if let Some(continuation) = continuation.as_deref() {
+                params.push(format!("continuation_token={}", url_encode(continuation)));
+            }
+            if let Some(limit) = limit {
+                params.push(format!("limit={limit}"));
+            }
+            let query = if params.is_empty() {
+                String::new()
+            } else {
+                format!("?{}", params.join("&"))
+            };
             let listing: serde_json::Value = client.get(&format!("/buckets/{bucket}/objects{query}")).await?;
 
             if cli.json {
@@ -3588,6 +3608,9 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     })
                     .collect::<Vec<_>>();
                 print_table(&["KEY", "SIZE", "MODIFIED"], &rows);
+                if let Some(next) = listing["next_token"].as_str() {
+                    println!("next: {next}");
+                }
             }
         }
         Command::BucketPut {

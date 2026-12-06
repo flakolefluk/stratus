@@ -20,6 +20,7 @@ export default function BucketShow({
     application,
     objects,
     prefix,
+    next_token,
     error,
     csrf_token,
 }: {
@@ -27,6 +28,7 @@ export default function BucketShow({
     application: { name: string; slug: string };
     objects: Object[];
     prefix: string;
+    next_token: string | null;
     error: string | null;
     csrf_token: string;
 }) {
@@ -142,6 +144,14 @@ export default function BucketShow({
             </table>
             {objects.length === 0 ? (
                 <p className="mt-3 text-sm text-neutral-500">No objects{prefix ? ' for this prefix' : ''}.</p>
+            ) : null}
+            {next_token ? (
+                <a
+                    className="mt-3 inline-block text-sm underline"
+                    href={`/buckets/${bucket.name}?prefix=${encodeURIComponent(prefix)}&continuation_token=${encodeURIComponent(next_token)}`}
+                >
+                    Next page
+                </a>
             ) : null}
 
             <section className="mt-10">

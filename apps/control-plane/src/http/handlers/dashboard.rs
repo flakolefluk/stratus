@@ -602,19 +602,20 @@ pub async fn bucket_detail(
         ));
     }
 
-    let prefix = query.prefix.unwrap_or_default();
+    let prefix = query.prefix.clone().unwrap_or_default();
+    let continuation = query.continuation_token.clone();
     let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
-    let (objects, error) = match crate::services::s3::S3Target::connect(&namespace, &bucket.name).await {
-        Ok(target) => match target.list(&prefix).await {
-            Ok(objects) => (objects, None),
-            Err(error) => (Vec::new(), Some(error)),
+    let (objects, next_token, error) = match crate::services::s3::S3Target::connect(&namespace, &bucket.name).await {
+        Ok(target) => match target.list(&prefix, continuation.as_deref(), 100).await {
+            Ok((objects, next_token)) => (objects, next_token, None),
+            Err(error) => (Vec::new(), None, Some(error)),
         },
-        Err(error) => (Vec::new(), Some(error)),
+        Err(error) => (Vec::new(), None, Some(error)),
     };
 
     Ok(inertia::render(
         "Buckets/Show",
-        props! { bucket => bucket, application => application, objects => objects, prefix => prefix, error => error },
+        props! { bucket => bucket, application => application, objects => objects, prefix => prefix, next_token => next_token, error => error },
     ))
 }
 

@@ -66,7 +66,7 @@ stratus members <org>
 stratus database-backup-upload siren-db siren-db-backup-123 --bucket siren-bucket
 stratus bucket-put-file siren-bucket --key images/logo.png --file ./logo.png
 stratus bucket-object-get siren-bucket --key notes.txt
-stratus bucket-objects siren-bucket --prefix images/
+stratus bucket-objects siren-bucket --prefix images/ --limit 100
 stratus bucket-put siren-bucket --key notes.txt --content hello
 stratus invite <org> --email carol@example.test --role member
 stratus env-clone staging --name StagingCopy --slug staging-copy --copy-secrets

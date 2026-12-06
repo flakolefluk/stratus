@@ -190,6 +190,10 @@ pub async fn destroy_web(bucket: Bucket) -> Response {
 pub struct ObjectQuery {
     #[validate(max_length(1024))]
     pub prefix: Option<String>,
+    #[validate(max_length(2048))]
+    pub continuation_token: Option<String>,
+    #[validate(min_value(1), max_value(1000))]
+    pub limit: Option<u32>,
 }
 
 #[laravel::query]
@@ -229,12 +233,20 @@ pub async fn objects(bucket: Bucket, Query(query): Query<ObjectQuery>) -> Respon
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
 
-    match target.list(query.prefix.as_deref().unwrap_or("")).await {
-        Ok(objects) => Json(serde_json::json!({
+    match target
+        .list(
+            query.prefix.as_deref().unwrap_or(""),
+            query.continuation_token.as_deref(),
+            query.limit.unwrap_or(100),
+        )
+        .await
+    {
+        Ok((objects, next_token)) => Json(serde_json::json!({
             "bucket": bucket.name,
             "bucket_name": bucket.bucket_name,
             "prefix": query.prefix.clone().unwrap_or_default(),
             "objects": objects,
+            "next_token": next_token,
         }))
         .into_response(),
         Err(error) => (StatusCode::BAD_GATEWAY, error).into_response(),

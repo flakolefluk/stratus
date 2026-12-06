@@ -797,7 +797,9 @@ fn tools() -> Value {
                 "type": "object",
                 "properties": {
                     "bucket": { "type": "string" },
-                    "prefix": { "type": "string" }
+                    "prefix": { "type": "string" },
+                    "continuation_token": { "type": "string" },
+                    "limit": { "type": "integer", "default": 100 }
                 },
                 "required": ["bucket"]
             }
@@ -2781,11 +2783,21 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         }
         "list_bucket_objects" => {
             let bucket = required_string(&arguments, "bucket")?;
-            let query = arguments
-                .get("prefix")
-                .and_then(Value::as_str)
-                .map(|prefix| format!("?prefix={}", url_encode(prefix)))
-                .unwrap_or_default();
+            let mut params = Vec::new();
+            if let Some(prefix) = arguments.get("prefix").and_then(Value::as_str) {
+                params.push(format!("prefix={}", url_encode(prefix)));
+            }
+            if let Some(token) = arguments.get("continuation_token").and_then(Value::as_str) {
+                params.push(format!("continuation_token={}", url_encode(token)));
+            }
+            if let Some(limit) = arguments.get("limit").and_then(Value::as_u64) {
+                params.push(format!("limit={limit}"));
+            }
+            let query = if params.is_empty() {
+                String::new()
+            } else {
+                format!("?{}", params.join("&"))
+            };
             let listing: Value = api.get(&format!("/buckets/{bucket}/objects{query}")).await?;
             pretty(listing)
         }

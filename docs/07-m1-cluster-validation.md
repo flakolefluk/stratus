@@ -1909,15 +1909,17 @@ upload, download, and delete controls. CLI (`bucket-objects`, `bucket-put`,
 
 `PUT /buckets/{bucket}/objects/raw` accepts binary bodies up to 25 MB with the
 request content type; the bucket page has a file picker and the CLI has
-`bucket-put-file`.
+`bucket-put-file`. Listings accept `limit` (1–1000) and `continuation_token`
+and return `next_token`; the bucket page links to the next page.
 
 Verified against a local RustFS endpoint: created `stratus-lab`, listed it
 empty, uploaded `notes/hello.txt` (listed with size 8 and timestamp), and
 deleted it (**204**). The dashboard upload (`web/hello.txt`), CLI upload
 (`cli/hello.txt`), and MCP list/delete all worked. A second object downloaded
 identically through the API, the dashboard session, CLI, and MCP. Binary files
-(2 KB via API, 1 KB via CLI) round-tripped byte-for-byte. The bucket record,
-RustFS container, and images were removed afterwards.
+(2 KB via API, 1 KB via CLI) round-tripped byte-for-byte. Five objects listed
+in three pages (2/2/1) with `limit=2` and continuation tokens. The bucket
+record, RustFS container, and images were removed afterwards.
 
 ## Backup uploads to attached buckets
 

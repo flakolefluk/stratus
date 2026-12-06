@@ -165,10 +165,22 @@ impl S3Target {
         Ok(request.body(body.to_vec()))
     }
 
-    pub async fn list(&self, prefix: &str) -> Result<Vec<serde_json::Value>, String> {
-        let mut query = vec![("list-type".to_string(), "2".to_string())];
+    /// List up to `limit` objects, continuing from an opaque token.
+    pub async fn list(
+        &self,
+        prefix: &str,
+        continuation: Option<&str>,
+        limit: u32,
+    ) -> Result<(Vec<serde_json::Value>, Option<String>), String> {
+        let mut query = vec![
+            ("list-type".to_string(), "2".to_string()),
+            ("max-keys".to_string(), limit.clamp(1, 1000).to_string()),
+        ];
         if !prefix.is_empty() {
             query.push(("prefix".to_string(), prefix.to_string()));
+        }
+        if let Some(continuation) = continuation.filter(|token| !token.is_empty()) {
+            query.push(("continuation-token".to_string(), continuation.to_string()));
         }
 
         let response = self
@@ -183,7 +195,7 @@ impl S3Target {
             return Err(format!("S3 list failed ({status}): {}", truncate(&text)));
         }
 
-        Ok(parse_listing(&text))
+        Ok((parse_listing(&text), xml_value(&text, "NextContinuationToken")))
     }
 
     pub async fn get(&self, key: &str) -> Result<Vec<u8>, String> {
@@ -314,6 +326,12 @@ mod tests {
     fn encodes_object_segments() {
         assert_eq!(encode_segment("notes/hello world.txt"), "notes%2Fhello%20world.txt");
         assert_eq!(encode_segment("a+b"), "a%2Bb");
+    }
+
+    #[test]
+    fn extracts_a_next_continuation_token() {
+        let xml = "<ListBucketResult><NextContinuationToken>abc123</NextContinuationToken></ListBucketResult>";
+        assert_eq!(xml_value(xml, "NextContinuationToken").as_deref(), Some("abc123"));
     }
 
     #[test]
