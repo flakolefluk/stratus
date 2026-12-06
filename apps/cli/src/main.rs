@@ -898,6 +898,10 @@ enum Command {
     Queue { queue: String },
     /// Show the pending job depth for a queue.
     QueueDepth { queue: String },
+    /// Stop a queue's workers without deleting the queue.
+    QueuePause { queue: String },
+    /// Resume a paused queue's workers.
+    QueueResume { queue: String },
     /// Recompute worker counts from backlog depth.
     QueueAutoscale {
         #[arg(long)]
@@ -4084,6 +4088,28 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&depth)?);
             } else {
                 println!("queue {} depth={}", queue, depth["depth"]);
+            }
+        }
+        Command::QueuePause { queue } => {
+            let resource: Resource = client
+                .post(&format!("/queues/{queue}/pause"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&resource)?);
+            } else {
+                println!("queue {} paused", resource.name);
+            }
+        }
+        Command::QueueResume { queue } => {
+            let resource: Resource = client
+                .post(&format!("/queues/{queue}/resume"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&resource)?);
+            } else {
+                println!("queue {} resumed", resource.name);
             }
         }
         Command::QueueDelete { queue } => {

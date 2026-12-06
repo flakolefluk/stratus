@@ -1792,6 +1792,36 @@ paths:
       responses:
         "200":
           description: Planned or applied changes
+  /queues/{queue}/pause:
+    parameters:
+      - name: queue
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: pauseQueue
+      summary: Stop a queue's workers without deleting the queue
+      responses:
+        "200":
+          description: Updated queue
+        "404":
+          description: Queue not found
+  /queues/{queue}/resume:
+    parameters:
+      - name: queue
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: resumeQueue
+      summary: Resume a paused queue's workers
+      responses:
+        "200":
+          description: Updated queue
+        "404":
+          description: Queue not found
   /queues/{queue}/depth:
     parameters:
       - name: queue

@@ -228,6 +228,79 @@ pub async fn update_web(Params(queue): Params<String>, Valid(form): Valid<Update
     }
 }
 
+pub async fn pause(Params(queue): Params<String>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_resource("Queue", "queues", &queue, crate::services::access::Access::Write)
+            .await
+    {
+        return response;
+    }
+
+    set_paused(queue, true).await
+}
+
+pub async fn resume(Params(queue): Params<String>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_resource("Queue", "queues", &queue, crate::services::access::Access::Write)
+            .await
+    {
+        return response;
+    }
+
+    set_paused(queue, false).await
+}
+
+async fn set_paused(queue: String, paused: bool) -> Response {
+    let target = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    let resource = match target.get("Queue", "queues", &queue).await {
+        Ok(Some(resource)) => resource,
+        Ok(None) => return (StatusCode::NOT_FOUND, "queue not found").into_response(),
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    let body = if paused {
+        json!({ "paused": true, "desiredWorkers": 0 })
+    } else {
+        let min_workers = resource
+            .pointer("/spec/minWorkers")
+            .and_then(Value::as_u64)
+            .unwrap_or(1);
+        json!({ "paused": false, "desiredWorkers": min_workers })
+    };
+
+    match target.update("Queue", "queues", &queue, body).await {
+        Ok(Some(queue)) => Json(queue).into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "queue not found").into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Pause from the dashboard, then return to the queue page.
+pub async fn pause_web(Params(queue): Params<String>) -> Response {
+    let response = pause(Params(queue.clone())).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/queues/{queue}")).into_response()
+    } else {
+        response
+    }
+}
+
+/// Resume from the dashboard, then return to the queue page.
+pub async fn resume_web(Params(queue): Params<String>) -> Response {
+    let response = resume(Params(queue.clone())).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/queues/{queue}")).into_response()
+    } else {
+        response
+    }
+}
+
 pub async fn depth(Params(queue): Params<String>) -> Response {
     let target = match ResourceTarget::connect(namespace()).await {
         Ok(target) => target,

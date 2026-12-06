@@ -54,6 +54,8 @@ stratus database <name>
 stratus cache <name>
 stratus queue <name>
 stratus queue-depth <name>
+stratus queue-pause <name>
+stratus queue-resume <name>
 stratus database-backup-download <database> <backup> --output dump.sql
 stratus org-update acme --max-databases 5
 stratus notifications <application>

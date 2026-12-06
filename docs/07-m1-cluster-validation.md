@@ -1564,6 +1564,20 @@ and `status.failed=1` plus a temporary Database CR: the endpoint returned
 `alert-probe-db` failed row. The Job, CR, and notification email were removed
 afterward.
 
+## Queue pause and resume
+
+`POST /api/queues/{queue}/pause` sets `spec.paused=true` and
+`desiredWorkers=0`; the operator renders the worker Deployment at 0
+replicas, and the autoscaler skips paused queues. Resume clears the flag and
+restores `desiredWorkers` to `minWorkers`. The dashboard queue page toggles
+the same endpoints; CLI `queue-pause`/`queue-resume`; MCP
+`pause_queue`/`resume_queue`.
+
+Verified with a temporary `pause-probe` Queue on staging: the Deployment
+started at 1 replica, pause set it to 0 and the autoscaler left
+`desiredWorkers=0`, resume returned it to 1, and deleting the Queue removed
+the Deployment.
+
 ## Deploy commands
 
 `Environment.spec.deployCommand` runs a one-shot Job with the new image before

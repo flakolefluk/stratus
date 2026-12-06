@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **170 loops** (46-170 in the third run). PITR, per-domain TLS,
+> Snapshot after **171 loops** (46-171 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -32,7 +32,7 @@
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **143** total (domain 37, control plane 40, operator 22, gateway 34,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **131 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **133 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -229,6 +229,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Persistent caches: per-cache PVC plus Valkey AOF (`appendonly yes`, `dir /data`, `Recreate`) so pause/sleep/resume keep data
 - Backup verification drills: scratch-database restore Job, table count, cleanup, audit; API/dashboard/CLI/MCP; daily `backups:verify` at 04:00
 - Backup failure alerts: `POST /backups/alert`, CLI, and MCP email the organization when the latest backup failed or is older than `STRATUS_BACKUP_STALE_HOURS` (48); daily `backups:alert` at 04:15
+- Queue pause/resume: `spec.paused` scales the worker Deployment to 0, the autoscaler skips paused queues, and resume restores `desiredWorkers` to `minWorkers`; API/dashboard/CLI/MCP
 - One-shot deploy commands (`spec.deployCommand`): Job with the new image/env/secrets before rollout, audit log, failure stops before traffic; dashboard/API/CLI/MCP
 - cert-manager bridge: apply `Certificate` CRs and mirror the issued Secret into the gateway when `STRATUS_CERT_MANAGER_ISSUER` is set
 - Automatic rollback: readiness checks require the expected image; a failed rollout restores the previous succeeded image, waits for readiness, and records the rollback in the failure reason
@@ -384,7 +385,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 131 tools + resources + prompts (organizations, applications, environments, previews,
+- 133 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 

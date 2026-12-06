@@ -640,11 +640,15 @@ pub fn queue_deployment_for(queue: &Queue, environment: &Environment) -> Deploym
     let labels = queue_labels(queue);
     let max_workers = queue.spec.max_workers.max(1);
     let min_workers = queue.spec.min_workers.min(max_workers);
-    let desired_workers = queue
-        .spec
-        .desired_workers
-        .unwrap_or(max_workers)
-        .clamp(min_workers, max_workers);
+    let desired_workers = if queue.spec.paused {
+        0
+    } else {
+        queue
+            .spec
+            .desired_workers
+            .unwrap_or(max_workers)
+            .clamp(min_workers, max_workers)
+    };
     let image = environment
         .spec
         .image
@@ -2406,6 +2410,7 @@ mod tests {
                 max_workers: 5,
                 min_workers: 1,
                 desired_workers: Some(3),
+                paused: false,
                 keep_awake: true,
                 command: vec!["./siren".to_string(), "queue:work".to_string()],
             },
@@ -2418,6 +2423,10 @@ mod tests {
         queue.spec.desired_workers = Some(9);
         let deployment = queue_deployment_for(&queue, &environment);
         assert_eq!(deployment.spec.unwrap().replicas, Some(5));
+
+        queue.spec.paused = true;
+        let deployment = queue_deployment_for(&queue, &environment);
+        assert_eq!(deployment.spec.unwrap().replicas, Some(0));
     }
 
     #[test]
@@ -2574,6 +2583,7 @@ mod tests {
                 max_workers: 2,
                 min_workers: 1,
                 desired_workers: None,
+                paused: false,
                 keep_awake: true,
                 command: vec!["./siren".to_string(), "queue:work".to_string()],
             },

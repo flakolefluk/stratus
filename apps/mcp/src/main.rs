@@ -1241,6 +1241,24 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "pause_queue",
+            "description": "Stop a queue's workers without deleting the queue.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "queue": { "type": "string" } },
+                "required": ["queue"]
+            }
+        },
+        {
+            "name": "resume_queue",
+            "description": "Resume a paused queue's workers.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "queue": { "type": "string" } },
+                "required": ["queue"]
+            }
+        },
+        {
             "name": "update_queue",
             "description": "Update a queue worker's replicas, queue, command, FIFO, or keep-awake setting.",
             "inputSchema": {
@@ -2410,6 +2428,16 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result: Value = api.post("/queues/autoscale", &json!({ "dry_run": dry_run })).await?;
             pretty(result)
         }
+        "pause_queue" => {
+            let queue = required_string(&arguments, "queue")?;
+            let result: Value = api.post(&format!("/queues/{queue}/pause"), &json!({})).await?;
+            pretty(result)
+        }
+        "resume_queue" => {
+            let queue = required_string(&arguments, "queue")?;
+            let result: Value = api.post(&format!("/queues/{queue}/resume"), &json!({})).await?;
+            pretty(result)
+        }
         "update_queue" => {
             let queue = required_string(&arguments, "queue")?;
             let mut body = json!({});
@@ -3295,6 +3323,8 @@ mod tests {
             "delete_command",
             "list_environment_events",
             "update_queue",
+            "pause_queue",
+            "resume_queue",
             "prune_previews",
             "retry_deployment",
             "update_preview",

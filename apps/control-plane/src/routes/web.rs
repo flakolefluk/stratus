@@ -76,6 +76,8 @@ pub fn routes(route: &mut Router) {
         route.post("/caches/{cache}/resume", dashboard::resume_cache);
         route.get("/queues/{queue}", dashboard::queue_detail);
         route.post("/queues/{queue}/update", queues::update_web);
+        route.post("/queues/{queue}/pause", queues::pause_web);
+        route.post("/queues/{queue}/resume", queues::resume_web);
         route.post("/queues/{queue}/delete", queues::destroy_web);
         route.post("/queues/autoscale", dashboard::autoscale_queues_page);
         route.post("/databases/{database}/backups/{backup}/upload", backups::upload_web);

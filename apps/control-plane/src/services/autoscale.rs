@@ -55,6 +55,10 @@ pub async fn apply(dry_run: bool) -> Result<Vec<Change>, String> {
         let name = queue["name"].as_str().unwrap_or_default().to_string();
         let spec = &queue["spec"];
 
+        if spec["paused"].as_bool().unwrap_or(false) {
+            continue;
+        }
+
         let environment = spec["environment"].as_str().unwrap_or_default().to_string();
         let queue_name = spec["name"].as_str().unwrap_or("default").to_string();
         let max = spec["maxWorkers"].as_u64().unwrap_or(1) as u32;

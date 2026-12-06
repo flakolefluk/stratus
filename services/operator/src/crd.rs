@@ -273,6 +273,9 @@ pub struct QueueSpec {
     /// Worker count chosen by the autoscaler; falls back to `max_workers`.
     #[serde(default)]
     pub desired_workers: Option<u32>,
+    /// Stop the workers without deleting the queue definition.
+    #[serde(default)]
+    pub paused: bool,
     #[serde(default)]
     pub keep_awake: bool,
     #[serde(default)]

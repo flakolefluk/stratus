@@ -33,7 +33,17 @@ export default function QueueShow({
             <h1 className="mt-4 text-3xl font-semibold">{resource.name}</h1>
             <p className="mt-1 text-sm text-neutral-500">
                 queue {spec.name} · {status?.readyReplicas ?? 0} ready worker(s)
+                {spec.paused ? ' · paused' : ''}
             </p>
+
+            <div className="mt-4 flex gap-4 text-sm">
+                <form method="post" action={`/queues/${resource.name}/${spec.paused ? 'resume' : 'pause'}`}>
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <button type="submit" className="underline">
+                        {spec.paused ? 'Resume' : 'Pause'}
+                    </button>
+                </form>
+            </div>
 
             <dl className="mt-8 grid grid-cols-2 gap-4 text-sm">
                 <dt className="text-neutral-500">Environment</dt>

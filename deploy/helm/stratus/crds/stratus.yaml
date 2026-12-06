@@ -488,6 +488,9 @@ spec:
                   default: 1
                 desiredWorkers:
                   type: integer
+                paused:
+                  type: boolean
+                  default: false
                 keepAwake:
                   type: boolean
                   default: true
