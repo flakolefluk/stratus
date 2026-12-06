@@ -20,7 +20,8 @@
 > commands, an S3 bucket object browser, backup uploads to buckets, canary
 > deployments, bucket downloads, live log streaming, and gateway maintenance
 > mode, post-deploy commands, environment pause/resume, database users, and a
-> deploy lock and safe environment clones landed. Git history is in place.
+> deploy lock, safe environment clones, and binary bucket uploads landed. Git
+> history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -254,7 +255,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   CLI (`env-run`/`env-commands`), and MCP tools (1h TTL cleanup)
 - S3 bucket object browser: SigV4 client (list/get/put/delete) against the
   attached endpoint and credentials Secret, with a dashboard page (including
-  downloads), API, CLI, and MCP tools
+  downloads and a file picker), API, CLI, and MCP tools; raw binary uploads are
+  limited to 25 MB
 - Backup uploads: `POST /databases/{db}/backups/{backup}/upload` reads the dump
   through the existing reader pod and PUTs `backups/<db>/<backup>.sql` to an
   attached bucket; refuses unfinished/failed backups; dashboard form, CLI, MCP
@@ -463,6 +465,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   which reached `succeeded` with staging still **200**
 - Cloning a paused+locked staging with `copy_secrets` produced a ready clone
   with those flags reset and the marker secret copied; cleanup restored staging
+- 2 KB and 1 KB random files uploaded through the raw API and CLI and compared
+  byte-for-byte after download; buckets and the container were removed
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email

@@ -763,6 +763,14 @@ enum Command {
         #[arg(long)]
         key: String,
     },
+    /// Upload a local file to a bucket.
+    BucketPutFile {
+        bucket: String,
+        #[arg(long)]
+        key: String,
+        #[arg(long)]
+        file: String,
+    },
     /// Download an object (stdout, or --output PATH).
     BucketObjectGet {
         bucket: String,
@@ -1056,6 +1064,23 @@ impl Client {
         let response = self
             .request(reqwest::Method::PUT, self.api(path))
             .json(body)
+            .send()
+            .await
+            .with_context(|| format!("PUT {}", self.api(path)))?;
+
+        decode(response).await
+    }
+
+    async fn put_bytes<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        bytes: Vec<u8>,
+        content_type: &str,
+    ) -> anyhow::Result<T> {
+        let response = self
+            .request(reqwest::Method::PUT, self.api(path))
+            .header(reqwest::header::CONTENT_TYPE, content_type)
+            .body(bytes)
             .send()
             .await
             .with_context(|| format!("PUT {}", self.api(path)))?;
@@ -3593,6 +3618,31 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::json!({ "deleted": key }));
             } else {
                 println!("deleted {key} from {bucket}");
+            }
+        }
+        Command::BucketPutFile { bucket, key, file } => {
+            let bytes = std::fs::read(&file).with_context(|| format!("read {file}"))?;
+            let content_type = match file.rsplit('.').next() {
+                Some("json") => "application/json",
+                Some("png") => "image/png",
+                Some("jpg") | Some("jpeg") => "image/jpeg",
+                Some("gif") => "image/gif",
+                Some("pdf") => "application/pdf",
+                Some("txt") => "text/plain",
+                _ => "application/octet-stream",
+            };
+            let result: serde_json::Value = client
+                .put_bytes(
+                    &format!("/buckets/{bucket}/objects/raw?key={}", url_encode(&key)),
+                    bytes,
+                    content_type,
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("uploaded {} ({} bytes) to {bucket}", key, result["size"]);
             }
         }
         Command::BucketObjectGet { bucket, key, output } => {

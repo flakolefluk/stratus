@@ -344,3 +344,46 @@ pub async fn download_object(bucket: Bucket, Query(query): Query<DeleteObjectQue
         Err(error) => (StatusCode::BAD_GATEWAY, error).into_response(),
     }
 }
+
+pub async fn put_object_raw(
+    bucket: Bucket,
+    Query(query): Query<DeleteObjectQuery>,
+    headers: laravel::axum::http::HeaderMap,
+    body: laravel::axum::body::Bytes,
+) -> Response {
+    let application = match owner(&bucket).await {
+        Ok(application) => application,
+        Err(response) => return response,
+    };
+    if let Err(response) = access::require_application(&application, Access::Write).await {
+        return response;
+    }
+
+    if body.len() > 25 * 1024 * 1024 {
+        return (StatusCode::PAYLOAD_TOO_LARGE, "file must be 25 MB or smaller").into_response();
+    }
+
+    let content_type = headers
+        .get(laravel::axum::http::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("application/octet-stream")
+        .to_string();
+
+    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    match target
+        .put(query.key.trim_start_matches('/'), body.to_vec(), &content_type)
+        .await
+    {
+        Ok(()) => Json(serde_json::json!({
+            "key": query.key,
+            "size": body.len(),
+            "status": "uploaded",
+        }))
+        .into_response(),
+        Err(error) => (StatusCode::BAD_GATEWAY, error).into_response(),
+    }
+}

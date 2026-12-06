@@ -1,3 +1,5 @@
+import { useState, type ChangeEvent } from 'react';
+
 type Bucket = {
     id: number;
     name: string;
@@ -28,6 +30,38 @@ export default function BucketShow({
     error: string | null;
     csrf_token: string;
 }) {
+    const [uploadState, setUploadState] = useState<string | null>(null);
+
+    async function uploadFile(event: ChangeEvent<HTMLInputElement>) {
+        const file = event.target.files?.[0];
+        if (!file) return;
+
+        const key = prefix
+            ? `${prefix.replace(/\/$/, '')}/${file.name}`
+            : file.name;
+        setUploadState(`Uploading ${file.name}...`);
+
+        try {
+            const response = await fetch(
+                `/buckets/${bucket.name}/objects/raw?key=${encodeURIComponent(key)}`,
+                {
+                    method: 'PUT',
+                    headers: {
+                        'content-type': file.type || 'application/octet-stream',
+                    },
+                    body: file,
+                },
+            );
+            if (!response.ok) {
+                throw new Error(await response.text());
+            }
+            setUploadState(`Uploaded ${key}`);
+            window.location.reload();
+        } catch (error) {
+            setUploadState(`Upload failed: ${String(error)}`);
+        }
+    }
+
     return (
         <main className="mx-auto max-w-3xl p-8">
             <a className="text-sm underline" href={`/applications/${application.slug}/resources`}>
@@ -150,6 +184,19 @@ export default function BucketShow({
                         Upload
                     </button>
                 </form>
+
+                <h2 className="mt-8 text-xl font-semibold">Upload file</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    Binary files up to 25 MB go under the current prefix.
+                </p>
+                <input
+                    type="file"
+                    onChange={uploadFile}
+                    className="mt-3 block text-sm"
+                />
+                {uploadState ? (
+                    <p className="mt-2 text-sm text-neutral-600">{uploadState}</p>
+                ) : null}
             </section>
         </main>
     );

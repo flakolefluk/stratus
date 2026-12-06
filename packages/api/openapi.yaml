@@ -1011,6 +1011,36 @@ paths:
       responses:
         "204":
           description: Detached
+  /buckets/{bucket}/objects/raw:
+    parameters:
+      - name: bucket
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      operationId: putBucketObjectRaw
+      summary: Upload binary object bytes (25 MB limit)
+      parameters:
+        - name: key
+          in: query
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: Uploaded
+        "413":
+          description: File too large
+        "502":
+          description: The S3 endpoint failed
   /buckets/{bucket}/objects/download:
     parameters:
       - name: bucket
