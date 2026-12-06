@@ -26,7 +26,7 @@
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
-- Disk: **~4.0 GB free** (Docker build cache pruned; node_modules installed).
+- Disk: **~4.7 GB free** (stale loop target dirs pruned; node_modules installed).
 - Scheduled maintenance runs at 03:00 (audit), 03:30 (previews), 03:45
   (certificate renewal), 04:00 (backup verification), every minute (queue
   autoscale), hourly at :05 (usage collection), and 01:00 (per-database
@@ -34,8 +34,10 @@
 - cert-manager v1.17.1 is installed in the `cert-manager` namespace with a
   `stratus-ca` ClusterIssuer; the control plane runs with
   `STRATUS_CERT_MANAGER_ISSUER=stratus-ca`.
-- **Session stopped at 75.1% context** (the 75% rule). Run compaction before
-  loop 126; resume from this file.
+- **Session stopped at 75.6% context** (the 75% rule). Resume verification
+  passed: prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**,
+  all pods Running, zero Jobs, tree clean. Run compaction, then re-read this
+  file and start loop 126.
 - Docker gotcha: a stale `layerdb` entry blocked the rust base image pull. It
   was cleared from the VM mount namespace:
   `docker run --rm --privileged --pid=host --entrypoint nsenter kindest/node:v1.32.2 -t 1 -m sh -c 'mv /var/lib/docker/image/overlay2/layerdb/sha256/<hash> …bak'`.
