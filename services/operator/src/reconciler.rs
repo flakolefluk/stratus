@@ -112,7 +112,7 @@ pub async fn reconcile_environment(environment: Arc<Environment>, ctx: Arc<Conte
         / 60) as u16;
     let awake_window = awake_window(&environment);
     let scheduled_asleep = awake_window.is_some_and(|(start, end)| !within_awake_window(now_minutes, start, end));
-    let replicas = if scheduled_asleep {
+    let replicas = if environment.spec.paused || scheduled_asleep {
         Some(0)
     } else if environment.spec.max_replicas.is_none() {
         Some(environment.spec.replicas as i32)
@@ -133,7 +133,7 @@ pub async fn reconcile_environment(environment: Arc<Environment>, ctx: Arc<Conte
         .await?;
 
     let canary_name = format!("{name}-canary");
-    let canary_ready_replicas = if environment.spec.canary_image.is_some() {
+    let canary_ready_replicas = if environment.spec.canary_image.is_some() && !environment.spec.paused {
         services
             .patch(&canary_name, &params, &Patch::Apply(canary_service_for(&environment)))
             .await?;
@@ -179,7 +179,7 @@ pub async fn reconcile_environment(environment: Arc<Environment>, ctx: Arc<Conte
 
     let autoscalers: Api<HorizontalPodAutoscaler> = Api::namespaced(ctx.client.clone(), &namespace);
     let autoscaler_name = format!("{name}-hpa");
-    if environment.spec.max_replicas.is_some() {
+    if environment.spec.max_replicas.is_some() && !environment.spec.paused {
         autoscalers
             .patch(&autoscaler_name, &params, &Patch::Apply(autoscaler_for(&environment)))
             .await?;

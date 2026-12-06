@@ -79,6 +79,7 @@ export default function EnvironmentShow({
                 Rollout {deployment.rollout ?? 'unknown'} · ready {deployment.ready_replicas ?? 0}/
                 {deployment.desired ?? 0} · updated {deployment.updated_replicas ?? 0}
                 {deployment.unavailable_replicas ? ` · unavailable ${deployment.unavailable_replicas}` : ''}
+                {spec.paused ? ' · paused' : ''}
             </p>
             <a
                 className="mt-2 inline-block text-sm underline"
@@ -854,6 +855,17 @@ export default function EnvironmentShow({
                     className="rounded-lg border px-3 py-2 text-sm font-medium"
                 >
                     Restart
+                </button>
+            </form>
+
+            <form
+                method="post"
+                action={`/environments/${environment.slug}/${spec.paused ? 'resume' : 'pause'}`}
+                className="mt-3"
+            >
+                <input type="hidden" name="_token" value={csrf_token} />
+                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                    {spec.paused ? 'Resume environment' : 'Pause environment'}
                 </button>
             </form>
         </main>

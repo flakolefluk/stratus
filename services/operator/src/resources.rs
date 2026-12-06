@@ -58,6 +58,7 @@ pub fn environment_for_preview(preview: &Preview, base: Option<&Environment>) ->
         scheduler_command: Vec::new(),
         deploy_command: None,
         post_deploy_command: None,
+        paused: false,
         maintenance: false,
         maintenance_message: None,
         awake_start_utc: None,
@@ -421,6 +422,7 @@ pub fn scheduler_cronjob_for(environment: &Environment) -> CronJob {
         spec: Some(CronJobSpec {
             schedule: "* * * * *".to_string(),
             concurrency_policy: Some("Forbid".to_string()),
+            suspend: Some(environment.spec.paused),
             job_template: JobTemplateSpec {
                 metadata: Some(ObjectMeta {
                     labels: Some(labels.clone()),
@@ -2042,6 +2044,7 @@ mod tests {
                 scheduler_command: Vec::new(),
                 deploy_command: None,
                 post_deploy_command: None,
+                paused: false,
                 maintenance: false,
                 maintenance_message: None,
                 awake_start_utc: None,

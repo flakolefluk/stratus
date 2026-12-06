@@ -1515,3 +1515,81 @@ pub async fn unprotect(environment: Environment) -> Response {
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
+
+pub async fn pause(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    if let Err(error) = target
+        .update(&environment.slug, serde_json::json!({ "paused": true }))
+        .await
+    {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    audit::record(
+        "environment.paused",
+        "environment",
+        &environment.slug,
+        serde_json::json!({}),
+    )
+    .await;
+
+    Json(serde_json::json!({ "environment": environment.slug, "paused": true })).into_response()
+}
+
+pub async fn resume(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    if let Err(error) = target
+        .update(&environment.slug, serde_json::json!({ "paused": false }))
+        .await
+    {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    audit::record(
+        "environment.resumed",
+        "environment",
+        &environment.slug,
+        serde_json::json!({}),
+    )
+    .await;
+
+    Json(serde_json::json!({ "environment": environment.slug, "paused": false })).into_response()
+}
+
+pub async fn pause_web(environment: Environment) -> Response {
+    let slug = environment.slug.clone();
+    let response = pause(environment).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/environments/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
+pub async fn resume_web(environment: Environment) -> Response {
+    let slug = environment.slug.clone();
+    let response = resume(environment).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/environments/{slug}")).into_response()
+    } else {
+        response
+    }
+}

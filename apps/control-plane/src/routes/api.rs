@@ -2,8 +2,8 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     applications, audit_logs, backups, buckets, build_plans, caches, canary, commands, databases, deploy, deployments,
-    domains, environment_members, environments, health, invitations, maintenance, memberships, metrics, organizations, previews,
-    queues, resource_grants, tokens, usage, users,
+    domains, environment_members, environments, health, invitations, maintenance, memberships, metrics, organizations,
+    previews, queues, resource_grants, tokens, usage, users,
 };
 
 pub fn routes(route: &mut Router) {
@@ -72,6 +72,8 @@ pub fn routes(route: &mut Router) {
     route.patch("/environments/{environment}", environments::update);
     route.post("/environments/{environment}/clone", environments::clone);
     route.post("/environments/{environment}/restart", environments::restart);
+    route.post("/environments/{environment}/pause", environments::pause);
+    route.post("/environments/{environment}/resume", environments::resume);
     route.get("/environments/{environment}/status", environments::status);
     route.post("/environments/{environment}/protection", environments::protect);
     route.delete("/environments/{environment}/protection", environments::unprotect);

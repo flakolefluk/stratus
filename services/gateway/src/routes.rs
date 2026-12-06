@@ -8,6 +8,8 @@ pub struct RouteTarget {
     pub canary_upstream: Option<String>,
     /// When set, answer every request with a 503 maintenance page.
     pub maintenance_message: Option<String>,
+    /// Answer every request with a 503 paused page.
+    pub paused: bool,
     pub environment: String,
     pub namespace: String,
     pub scale_to_zero: bool,
@@ -180,6 +182,7 @@ mod tests {
                 upstream: "http://production.default.svc.cluster.local:80".to_string(),
                 canary_upstream: None,
                 maintenance_message: None,
+                paused: false,
                 environment: "production".to_string(),
                 namespace: "default".to_string(),
                 scale_to_zero: true,

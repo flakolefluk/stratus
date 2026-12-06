@@ -1982,6 +1982,18 @@ Verified on staging: a deploy with `echo post-deploy-ok` created a completed
 deploy with `exit 7` recorded `post_deploy_failed` while staging stayed **200**.
 The field and Jobs were cleaned up.
 
+## Environment pause and resume
+
+`paused` on the Environment CR scales the Deployment to zero, suspends the
+scheduler CronJob, removes the HPA and canary, and keeps everything else in
+place. The gateway returns a **503** paused page (`retry-after: 300`) for that
+host, and deploy/rollback/retry return **409** until resumed. The environment
+page has Pause/Resume, and API/CLI/MCP mirror it.
+
+Verified on staging: pause dropped replicas to 0 and the gateway served the
+paused page; a deploy attempt returned **409**; MCP resume brought one pod
+ready and the gateway returned **200**.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

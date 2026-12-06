@@ -113,6 +113,9 @@ pub struct EnvironmentSpec {
     /// Canary replica count. Defaults to 1.
     #[serde(default)]
     pub canary_replicas: Option<u32>,
+    /// Scale the workload to zero and answer with a paused page until resumed.
+    #[serde(default)]
+    pub paused: bool,
     /// Serve a maintenance page from the gateway instead of the app.
     #[serde(default)]
     pub maintenance: bool,

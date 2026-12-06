@@ -170,6 +170,9 @@ spec:
                 canaryReplicas:
                   type: integer
                   minimum: 1
+                paused:
+                  type: boolean
+                  default: false
                 maintenance:
                   type: boolean
                   default: false

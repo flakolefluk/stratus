@@ -1406,6 +1406,24 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "pause_environment",
+            "description": "Scale an environment to zero and serve a paused page.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "resume_environment",
+            "description": "Resume a paused environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
             "name": "get_maintenance",
             "description": "Show maintenance mode for an environment.",
             "inputSchema": {
@@ -2364,6 +2382,20 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let status: Value = api.get(&format!("/environments/{environment}/status")).await?;
             pretty(status)
         }
+        "pause_environment" => {
+            let environment = required_string(&arguments, "environment")?;
+            let result: Value = api
+                .post(&format!("/environments/{environment}/pause"), &json!({}))
+                .await?;
+            pretty(result)
+        }
+        "resume_environment" => {
+            let environment = required_string(&arguments, "environment")?;
+            let result: Value = api
+                .post(&format!("/environments/{environment}/resume"), &json!({}))
+                .await?;
+            pretty(result)
+        }
         "get_maintenance" => {
             let environment = required_string(&arguments, "environment")?;
             let status: Value = api.get(&format!("/environments/{environment}/maintenance")).await?;
@@ -2894,6 +2926,8 @@ mod tests {
             "set_env_secret",
             "unset_env_secret",
             "get_environment_status",
+            "pause_environment",
+            "resume_environment",
             "get_maintenance",
             "enable_maintenance",
             "disable_maintenance",

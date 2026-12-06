@@ -551,6 +551,10 @@ enum Command {
     EnvCanaryPromote { environment: String },
     /// Discard the canary Deployment.
     EnvCanaryAbort { environment: String },
+    /// Scale an environment to zero and serve a paused page.
+    EnvPause { environment: String },
+    /// Resume a paused environment.
+    EnvResume { environment: String },
     /// Show maintenance mode for an environment.
     EnvMaintenance { environment: String },
     /// Serve a maintenance page from the gateway.
@@ -2717,6 +2721,28 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     .collect::<Vec<_>>();
 
                 print_table(&["NAME", "PHASE", "READY", "RESTARTS", "NODE"], &rows);
+            }
+        }
+        Command::EnvPause { environment } => {
+            let result: serde_json::Value = client
+                .post(&format!("/environments/{environment}/pause"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("paused {environment}");
+            }
+        }
+        Command::EnvResume { environment } => {
+            let result: serde_json::Value = client
+                .post(&format!("/environments/{environment}/resume"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("resumed {environment}");
             }
         }
         Command::EnvMaintenance { environment } => {

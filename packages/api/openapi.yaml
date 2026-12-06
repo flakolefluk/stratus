@@ -331,6 +331,24 @@ paths:
       responses:
         "200":
           description: Metrics
+  /environments/{environment}/pause:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    post:
+      operationId: pauseEnvironment
+      summary: Scale an environment to zero and serve a paused page
+      responses:
+        "200":
+          description: Paused
+  /environments/{environment}/resume:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    post:
+      operationId: resumeEnvironment
+      summary: Resume a paused environment
+      responses:
+        "200":
+          description: Resumed
   /environments/{environment}/maintenance:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"

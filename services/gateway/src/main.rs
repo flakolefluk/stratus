@@ -375,6 +375,10 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
         return maintenance_response(&message);
     }
 
+    if target.paused {
+        return paused_response();
+    }
+
     let canary_selected = target.canary_upstream.is_some() && wants_canary(&parts.headers);
     if canary_selected {
         if let Some(upstream) = target.canary_upstream.clone() {
@@ -968,6 +972,20 @@ fn maintenance_response(message: &str) -> Response {
         .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
         .header(header::CACHE_CONTROL, "no-store")
         .header("retry-after", "3600")
+        .body(Body::from(body))
+        .unwrap_or_else(|_| StatusCode::SERVICE_UNAVAILABLE.into_response())
+}
+
+fn paused_response() -> Response {
+    let body = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Paused</title></head>\
+                <body style=\"font-family: system-ui, sans-serif; text-align: center; padding: 4rem\">\
+                <h1>Environment paused</h1><p>Resume it from the dashboard or CLI.</p></body></html>";
+
+    Response::builder()
+        .status(StatusCode::SERVICE_UNAVAILABLE)
+        .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+        .header(header::CACHE_CONTROL, "no-store")
+        .header("retry-after", "300")
         .body(Body::from(body))
         .unwrap_or_else(|_| StatusCode::SERVICE_UNAVAILABLE.into_response())
 }
