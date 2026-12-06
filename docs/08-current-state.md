@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **164 loops** (46-164 in the third run). PITR, per-domain TLS,
+> Snapshot after **169 loops** (46-169 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -48,9 +48,8 @@
   deployment, approval, usage-alert, and digest emails appear in
   `/tmp/stratus-control-plane.log`. Set `MAIL_MAILER=resend` and
   `RESEND_API_KEY` to deliver them; `APP_URL` is used in email links.
-- **Session reached the final verification pass at loop 164.** Continue to the
-  75% stop rule; before compaction write the in-flight state here. Current
-  verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
+- **Session reached 74.5% context after loop 169, at the 75% stop rule.**
+  Stop looping and compact; resume from this file. Final verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
   **200**, all tests **141/141** (domain 37, control plane 38, operator 22,
   gateway 34, CLI 2, MCP 4, wake proxy 4), gateway `/metrics` **200** with
   request counters and 6 routes, all pods Running, zero Jobs, zero managed
