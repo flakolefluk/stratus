@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **125 loops** (46-125 in the third run). PITR, per-domain TLS,
+> Snapshot after **160 loops** (46-160 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -31,7 +31,7 @@
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
-- Tests: **127** total (domain 37, control plane 31, operator 19, gateway 30,
+- Tests: **141** total (domain 37, control plane 38, operator 22, gateway 34,
   CLI 2, MCP 4, wake proxy 4). MCP exposes **129 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
@@ -44,10 +44,15 @@
 - cert-manager v1.17.1 is installed in the `cert-manager` namespace with a
   `stratus-ca` ClusterIssuer; the control plane runs with
   `STRATUS_CERT_MANAGER_ISSUER=stratus-ca`.
-- **Session stopped at 75.6% context** (the 75% rule). Resume verification
-  passed: prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**,
-  all pods Running, zero Jobs, tree clean. Run compaction, then re-read this
-  file and start loop 126.
+- Mail: the control plane runs with `MAIL_MAILER=log` locally, so invitation,
+  deployment, approval, usage-alert, and digest emails appear in
+  `/tmp/stratus-control-plane.log`. Set `MAIL_MAILER=resend` and
+  `RESEND_API_KEY` to deliver them; `APP_URL` is used in email links.
+- **Session reached 71.8% context after loop 160.** Keep looping to the 75%
+  stop rule; before compaction write the in-flight state here. Current
+  verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
+  **200**, all pods Running, zero Jobs, zero managed test resources, tree
+  clean, disk **4.7 GB**.
 - Docker gotcha: a stale `layerdb` entry blocked the rust base image pull. It
   was cleared from the VM mount namespace:
   `docker run --rm --privileged --pid=host --entrypoint nsenter kindest/node:v1.32.2 -t 1 -m sh -c 'mv /var/lib/docker/image/overlay2/layerdb/sha256/<hash> …bak'`.
