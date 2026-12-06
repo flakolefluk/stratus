@@ -2163,7 +2163,8 @@ deployments for each environment and reads them through the control-plane API.
 
 Verified: the resource list returned 16 resources including staging
 deployments, and reading it returned 20 rows. Adding application
-database/cache/queue/member and release resources brought the list to 23.
+database/cache/queue/member, release, and organization member/invitation
+resources brought the list to 25.
 
 ## Per-domain TLS (SNI)
 

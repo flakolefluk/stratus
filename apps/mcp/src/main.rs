@@ -1827,6 +1827,25 @@ async fn list_resources(api: &Api) -> Result<Value, String> {
         }
     }
 
+    if let Ok(Value::Array(organizations)) = api.get::<Value>("/organizations").await {
+        for organization in organizations {
+            if let Some(slug) = organization.get("slug").and_then(Value::as_str) {
+                resources.push(json!({
+                    "uri": format!("stratus://organizations/{slug}/members"),
+                    "name": format!("{slug}-members"),
+                    "description": format!("Members of {slug}"),
+                    "mimeType": "application/json",
+                }));
+                resources.push(json!({
+                    "uri": format!("stratus://organizations/{slug}/invitations"),
+                    "name": format!("{slug}-invitations"),
+                    "description": format!("Pending invitations for {slug}"),
+                    "mimeType": "application/json",
+                }));
+            }
+        }
+    }
+
     Ok(Value::Array(resources))
 }
 
@@ -1846,6 +1865,22 @@ async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
     if uri == "stratus://organizations" {
         let organizations: Value = api.get("/organizations").await?;
         return Ok(pretty(organizations));
+    }
+
+    if let Some(path) = uri.strip_prefix("stratus://organizations/") {
+        let (organization, kind) = path
+            .split_once('/')
+            .ok_or_else(|| format!("unknown resource: {uri}"))?;
+        return match kind {
+            "members" => Ok(pretty(
+                api.get(&format!("/organizations/{organization}/members")).await?,
+            )),
+            "invitations" => Ok(pretty(
+                api.get(&format!("/organizations/{organization}/invitations"))
+                    .await?,
+            )),
+            other => Err(format!("unknown resource kind: {other}")),
+        };
     }
 
     if let Some(path) = uri.strip_prefix("stratus://environments/") {

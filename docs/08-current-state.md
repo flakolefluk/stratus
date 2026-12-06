@@ -552,7 +552,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Filtering audit by `environment/staging` returned only those events in the
   API, dashboard, and CSV
 - MCP listed 16 resources including staging deployments and read 20 rows; the
-  database/cache/queue/member and release resources brought the list to 23
+  database/cache/queue/member, release, and organization member/invitation
+  resources brought the list to 25
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
