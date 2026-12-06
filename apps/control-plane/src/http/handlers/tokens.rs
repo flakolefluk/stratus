@@ -3,6 +3,7 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::models::ApiToken;
+use crate::models::User;
 use crate::services::{audit, tokens};
 
 #[laravel::input]
@@ -18,7 +19,7 @@ pub struct CreateToken {
     user: Option<String>,
 }
 
-pub async fn store(Valid(form): Valid<CreateToken>) -> laravel::Result<Json<Value>> {
+async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
     let scopes = tokens::normalize_scopes(&form.scopes.unwrap_or_default())
         .map_err(|error| laravel::abort_with(StatusCode::UNPROCESSABLE_ENTITY, error))?;
     let expires_at = form
@@ -52,13 +53,17 @@ pub async fn store(Valid(form): Valid<CreateToken>) -> laravel::Result<Json<Valu
     )
     .await;
 
-    Ok(Json(json!({
+    Ok(json!({
         "id": token.id,
         "name": token.name,
         "scopes": scopes,
         "expires_at": token.expires_at,
         "token": plaintext,
-    })))
+    }))
+}
+
+pub async fn store(Valid(form): Valid<CreateToken>) -> laravel::Result<Json<Value>> {
+    Ok(Json(issue_token(form).await?))
 }
 
 pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
@@ -79,6 +84,70 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
             })
             .collect(),
     ))
+}
+
+async fn render(created_token: Option<String>) -> laravel::Result<laravel::inertia::Page> {
+    let tokens = ApiToken::query().order_by(ApiToken::id.desc()).get().await?;
+    let users = User::query().get().await?;
+    let rows = tokens
+        .into_iter()
+        .map(|token| {
+            let user = token
+                .user_id
+                .and_then(|id| users.iter().find(|user| user.id == id))
+                .map(|user| user.email.clone());
+            serde_json::json!({
+                "id": token.id,
+                "name": token.name,
+                "scopes": token.scopes,
+                "last_used_at": token.last_used_at,
+                "expires_at": token.expires_at,
+                "user": user,
+            })
+        })
+        .collect::<Vec<_>>();
+
+    Ok(laravel::inertia::render(
+        "Tokens/Index",
+        laravel::inertia::props! { tokens => rows, created_token => created_token },
+    ))
+}
+
+pub async fn index_page() -> laravel::Result<laravel::inertia::Page> {
+    render(None).await
+}
+
+pub async fn store_web(Valid(form): Valid<CreateToken>) -> laravel::Result<Response> {
+    let value = issue_token(form).await?;
+    let created = value.get("token").and_then(|token| token.as_str()).map(str::to_string);
+
+    Ok(render(created).await?.into_response())
+}
+
+pub async fn rotate_web(mut token: ApiToken) -> laravel::Result<Response> {
+    let (plaintext, token_hash) = tokens::generate();
+    if let Err(error) = update!(token {
+        token_hash,
+        last_used_at: None,
+    })
+    .await
+    {
+        return Err(error);
+    }
+
+    audit::record("token.rotated", "api_token", &token.id.to_string(), json!({})).await;
+
+    Ok(render(Some(plaintext)).await?.into_response())
+}
+
+pub async fn destroy_web(token: ApiToken) -> laravel::Result<Response> {
+    let response = destroy(token).await;
+
+    if response.status().is_success() {
+        Ok(Redirect::to("/tokens").into_response())
+    } else {
+        Ok(response)
+    }
 }
 
 pub async fn destroy(token: ApiToken) -> Response {

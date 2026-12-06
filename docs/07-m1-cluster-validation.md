@@ -1748,6 +1748,17 @@ Verified with `days=1` and `days=3650`: both returned 355 events because all
 events in this fresh local DB are from today; the dashboard page rendered
 `props.days=1` and 200 rows, CLI returned 355, and MCP returned 355.
 
+## Dashboard API tokens
+
+`/tokens` lists tokens with scopes, bound user, expiry, and last use; creates a
+token (name, read/write scopes, optional expiry and user) and shows the
+plaintext once; rotates (new plaintext shown once, old hash invalidated); and
+revokes. Web routes bind `{api_token}` so the model resolves correctly.
+
+Verified: created `ui-token` (scopes `read,write`, plaintext shown), the token
+returned API **200**; rotating showed a new plaintext (old token **401**, new
+**200**); revoking redirected **302** and the new token returned **401**.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

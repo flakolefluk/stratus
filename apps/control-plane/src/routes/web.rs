@@ -2,7 +2,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     applications, auth, backups, buckets, caches, dashboard, databases, deploy, deployments, domains,
-    environment_members, environments, memberships, previews, queues, resource_grants, usage, users,
+    environment_members, environments, memberships, previews, queues, resource_grants, tokens, usage, users,
 };
 use crate::http::middleware::require_dashboard_session;
 
@@ -28,6 +28,10 @@ pub fn routes(route: &mut Router) {
         route.get("/audit", dashboard::audit);
         route.get("/usage", usage::page);
         route.get("/users", users::index_page);
+        route.get("/tokens", tokens::index_page);
+        route.post("/tokens", tokens::store_web);
+        route.post("/tokens/{api_token}/rotate", tokens::rotate_web);
+        route.post("/tokens/{api_token}/delete", tokens::destroy_web);
         route.post("/users", users::store_web);
         route.post("/users/{user}/password", users::password_web);
         route.post("/users/{user}/delete", users::destroy_web);

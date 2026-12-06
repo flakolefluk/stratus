@@ -6,13 +6,13 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **117 loops** (46-117 in the third run). PITR, per-domain TLS,
+> Snapshot after **118 loops** (46-118 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
 > rollback, scheduled backup drills, deploy commands, external S3 buckets,
 > PgBouncer pooling, searchable logs, an events timeline, awake windows,
-> dashboard user management, and audit date filters landed. Git history is in
+> dashboard users/tokens, and audit date filters landed. Git history is in
 > place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
@@ -215,6 +215,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Dashboard user management (create/list/set password/delete)
 - Usage threshold webhooks (`notification_url`, ≥80%, 24h dedupe, audit events)
 - Audit date-range filter (`days`) across API, CSV export, dashboard, CLI, and MCP
+- Dashboard API token management (create with one-time secret, rotate, revoke)
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -354,6 +355,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Created a dashboard user, logged in, changed the password, logged in again, and deleted it from `/users`
 - A local webhook received one `usage.threshold` alert at 180% of the compute cap; a second collect sent 0
 - Audit `days=1`/`days=3650` both returned 355 (all events are recent); dashboard/CLI/MCP all matched
+- Created/rotated/revoked a token from `/tokens`; old token 401, new 200, revoked 401
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
@@ -456,15 +458,15 @@ queue updates, health checks, audit filtering/retention/actors, list pagination,
 organizations/overview/app moves, deployment logs/retry, environment status and
 pod listings, and resource detail endpoints.
 
-## Third run (loops 46-117)
+## Third run (loops 46-118)
 
 Point-in-time recovery (per-database WAL PVC, nightly base backups,
 restore-to-time with a 60s guard), backup verification drills with a daily
 scheduled run, one-shot deploy commands, automatic rollout rollback,
 cert-manager issuance, external S3 buckets, PgBouncer pooling, log search,
 usage CSV export and alerts, environment events, awake windows, dashboard
-users, audit date filters, idle database/cache sleep with wake-on-connect,
-persistent caches
+users and API tokens, audit date filters, idle database/cache sleep with
+wake-on-connect, persistent caches
 (PVC + AOF), automated per-domain certificates from a local CA, application
 access lists with viewer/developer/admin roles, environment and
 database/cache/queue grants, hourly usage metering with rolling 30-day quotas,

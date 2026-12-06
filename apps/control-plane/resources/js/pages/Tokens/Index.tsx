@@ -1,0 +1,102 @@
+type Token = {
+    id: number;
+    name: string;
+    scopes: string;
+    last_used_at: string | null;
+    expires_at: string | null;
+    user: string | null;
+};
+
+export default function TokensIndex({
+    tokens,
+    created_token,
+    csrf_token,
+}: {
+    tokens: Token[];
+    created_token: string | null;
+    csrf_token: string;
+}) {
+    return (
+        <main className="mx-auto max-w-4xl p-8">
+            <a className="text-sm underline" href="/">
+                Applications
+            </a>
+            <h1 className="mt-4 text-3xl font-semibold">API tokens</h1>
+            <p className="mt-1 text-sm text-neutral-500">
+                Tokens are shown once when created or rotated. Use them as a Bearer token.
+            </p>
+
+            {created_token && (
+                <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
+                    <p className="font-medium">New token (copy it now):</p>
+                    <pre className="mt-2 overflow-auto rounded bg-white p-3 font-mono text-xs">{created_token}</pre>
+                </div>
+            )}
+
+            <ul className="mt-6 divide-y rounded border text-sm">
+                {tokens.map((token) => (
+                    <li key={token.id} className="flex items-center justify-between gap-3 px-3 py-3">
+                        <div>
+                            <p className="font-medium">{token.name}</p>
+                            <p className="text-xs text-neutral-500">
+                                scopes <span className="font-mono">{token.scopes}</span>
+                                {token.user ? ` · ${token.user}` : ''}
+                                {token.expires_at ? ` · expires ${token.expires_at}` : ''}
+                            </p>
+                            <p className="text-xs text-neutral-500">
+                                last used {token.last_used_at ?? 'never'}
+                            </p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                            <form method="post" action={`/tokens/${token.id}/rotate`}>
+                                <input type="hidden" name="_token" value={csrf_token} />
+                                <button type="submit" className="text-xs underline">
+                                    Rotate
+                                </button>
+                            </form>
+                            <form method="post" action={`/tokens/${token.id}/delete`}>
+                                <input type="hidden" name="_token" value={csrf_token} />
+                                <button type="submit" className="text-xs text-red-700 underline">
+                                    Revoke
+                                </button>
+                            </form>
+                        </div>
+                    </li>
+                ))}
+            </ul>
+            {tokens.length === 0 && (
+                <p className="mt-4 rounded border border-dashed p-6 text-sm text-neutral-500">
+                    No tokens yet.
+                </p>
+            )}
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Create token</h2>
+                <form method="post" action="/tokens" className="mt-3 grid grid-cols-4 items-end gap-3">
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Name</span>
+                        <input name="name" required className="mt-1 w-full rounded border px-3 py-2" />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Expires in days</span>
+                        <input type="number" name="expires_in_days" min={0} max={3650} className="mt-1 w-full rounded border px-3 py-2" />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">User (email or id)</span>
+                        <input name="user" className="mt-1 w-full rounded border px-3 py-2" />
+                    </label>
+                    <label className="flex items-center gap-2 text-sm">
+                        <input type="checkbox" name="scopes[]" value="read" defaultChecked />
+                        read
+                        <input type="checkbox" name="scopes[]" value="write" defaultChecked />
+                        write
+                    </label>
+                    <button type="submit" className="col-span-4 w-fit rounded-lg border px-3 py-2 text-sm font-medium">
+                        Create token
+                    </button>
+                </form>
+            </section>
+        </main>
+    );
+}
