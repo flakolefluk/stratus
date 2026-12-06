@@ -207,6 +207,12 @@ enum Command {
     },
     /// Show Prometheus metrics.
     Metrics,
+    /// Show recent Kubernetes events for an environment.
+    Events {
+        environment: String,
+        #[arg(long, default_value_t = 100)]
+        limit: u32,
+    },
     /// Show hourly usage totals.
     Usage {
         #[arg(long, default_value_t = 7)]
@@ -1938,6 +1944,24 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
         }
         Command::Metrics => {
             print!("{}", client.get_text("/metrics").await?);
+        }
+        Command::Events { environment, limit } => {
+            let events: serde_json::Value = client
+                .get(&format!("/environments/{environment}/events?limit={limit}"))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&events)?);
+            } else {
+                for event in events.as_array().cloned().unwrap_or_default() {
+                    println!(
+                        "{} {} {}",
+                        event["type"].as_str().unwrap_or("?"),
+                        event["reason"].as_str().unwrap_or("?"),
+                        event["message"].as_str().unwrap_or(""),
+                    );
+                }
+            }
         }
         Command::Usage { days, organization } => {
             let mut path = format!("/usage?days={days}");

@@ -1277,6 +1277,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_environment_events",
+            "description": "List recent Kubernetes events for an environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "limit": { "type": "integer", "default": 100 }
+                },
+                "required": ["environment"]
+            }
+        },
+        {
             "name": "get_environment_status",
             "description": "Deployment and linked-resource readiness for an environment.",
             "inputSchema": {
@@ -2003,6 +2015,14 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "list_environment_events" => {
+            let environment = required_string(&arguments, "environment")?;
+            let limit = arguments.get("limit").and_then(Value::as_u64).unwrap_or(100);
+            let events: Value = api
+                .get(&format!("/environments/{environment}/events?limit={limit}"))
+                .await?;
+            pretty(events)
+        }
         "get_environment_status" => {
             let environment = required_string(&arguments, "environment")?;
             let status: Value = api.get(&format!("/environments/{environment}/status")).await?;
@@ -2393,6 +2413,7 @@ mod tests {
             "set_env_secret",
             "unset_env_secret",
             "get_environment_status",
+            "list_environment_events",
             "update_queue",
             "prune_previews",
             "retry_deployment",

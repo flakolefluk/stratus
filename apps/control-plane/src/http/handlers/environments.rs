@@ -12,6 +12,7 @@ use crate::models::{Application, Deployment, Domain, Environment, EnvironmentMem
 use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::environments::{EnvironmentInput, EnvironmentTarget};
+use crate::services::events::EnvironmentEvents;
 use crate::services::logs::PodLogs;
 use crate::services::quotas;
 use crate::services::resources::ResourceTarget;
@@ -188,6 +189,53 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
     Ok(inertia::render(
         "Environments/Show",
         props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment },
+    ))
+}
+
+#[laravel::query]
+pub struct EventQuery {
+    #[default = 100]
+    #[validate(min_value(1), max_value(500))]
+    limit: u32,
+}
+
+/// Recent Kubernetes events involving this environment's objects.
+pub async fn events_json(environment: Environment, Query(query): Query<EventQuery>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
+    let target = match EnvironmentEvents::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.list(&environment.slug, query.limit as usize).await {
+        Ok(events) => Json(events).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Events page for the dashboard.
+pub async fn events_page(environment: Environment, Query(query): Query<EventQuery>) -> laravel::Result<Page> {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return Err(laravel::abort_with(
+            response.status(),
+            "you do not have access to this environment",
+        ));
+    }
+
+    let events = match EnvironmentEvents::connect(namespace()).await {
+        Ok(target) => target
+            .list(&environment.slug, query.limit as usize)
+            .await
+            .unwrap_or_default(),
+        Err(_) => Vec::new(),
+    };
+
+    Ok(inertia::render(
+        "Environments/Events",
+        props! { environment => environment, events => events, limit => query.limit },
     ))
 }
 

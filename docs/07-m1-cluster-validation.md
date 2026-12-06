@@ -1678,6 +1678,19 @@ Verified: the endpoint returned the CSV headers/attachment, `siren,compute,
 replica_seconds,3600` plus the `__total__` row, the CLI wrote the same file, and
 MCP returned the same two lines.
 
+## Environment events
+
+`GET /api/environments/{environment}/events` lists recent Kubernetes Events
+whose involved object is the environment or an object whose name starts with
+`<environment>-` (Deployments, ReplicaSets, pods). Rows include type, reason,
+message, count, involved kind/name, and first/last timestamps, newest first.
+Dashboard `/environments/{slug}/events` shows the table; CLI `events`; MCP
+`list_environment_events`.
+
+Verified after a staging restart: the API returned 20 events including
+`Killing`, `SuccessfulDelete`, `ScalingReplicaSet`, `Scheduled`, and `Pulled`;
+the dashboard page rendered 39 rows, and CLI/MCP returned the same stream.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

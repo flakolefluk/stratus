@@ -8,6 +8,7 @@ pub mod certificates;
 pub mod cluster;
 pub mod deployment;
 pub mod env_file;
+pub mod events;
 pub mod environments;
 pub mod logs;
 pub mod notifications;
