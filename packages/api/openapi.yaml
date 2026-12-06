@@ -2063,6 +2063,13 @@ paths:
       responses:
         "200":
           description: Number sent
+  /usage/alerts:
+    post:
+      operationId: sendUsageAlerts
+      summary: Send usage threshold alerts now
+      responses:
+        "200":
+          description: Number sent
   /usage/digest:
     post:
       operationId: sendUsageDigest

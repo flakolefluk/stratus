@@ -3,7 +3,7 @@
 
 {% block content %}
     <h1>Usage alert for {{ organization }}</h1>
-    <p>These quotas are at or above 80% of their limit:</p>
+    <p>These quotas are at or above {{ threshold }}% of their limit:</p>
 
     {% call mail.table() %}
         <table>

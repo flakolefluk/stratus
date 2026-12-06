@@ -388,6 +388,9 @@ enum Command {
         /// Email for usage threshold alerts.
         #[arg(long)]
         notification_email: Option<String>,
+        /// Percent of a quota that triggers an alert (0-100).
+        #[arg(long)]
+        usage_alert_threshold: Option<i32>,
     },
     /// Delete an empty organization.
     OrgDelete {
@@ -706,6 +709,8 @@ enum Command {
     },
     /// Email the 30-day usage digest to organizations with a notification email.
     UsageDigest,
+    /// Send usage threshold alerts now.
+    UsageAlerts,
     /// Email organizations whose databases have failed or stale backups.
     BackupsAlert,
     /// Show a database's size, connections, tables, and cache-hit statistics.
@@ -1276,6 +1281,7 @@ struct UpdateOrganization {
     max_queue_worker_seconds: Option<i64>,
     notification_url: Option<String>,
     notification_email: Option<String>,
+    usage_alert_threshold: Option<i32>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -2640,6 +2646,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             max_queue_worker_seconds,
             notification_url,
             notification_email,
+            usage_alert_threshold,
         } => {
             let organization: Organization = client
                 .patch(
@@ -2659,6 +2666,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         max_queue_worker_seconds,
                         notification_url,
                         notification_email,
+                        usage_alert_threshold,
                     },
                 )
                 .await?;
@@ -3469,6 +3477,15 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("{} usage digest(s) sent", result["sent"]);
+            }
+        }
+        Command::UsageAlerts => {
+            let result: serde_json::Value = client.post("/usage/alerts", &serde_json::json!({})).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{} usage alert(s) sent", result["sent"]);
             }
         }
         Command::BackupsAlert => {

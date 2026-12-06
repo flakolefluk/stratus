@@ -1568,6 +1568,19 @@ afterward.
 ## Queue worker bounds
 ## Queue backlog history
 ## Cache key browser
+## Configurable usage alerts
+
+`organizations.usage_alert_threshold` (0-100, default 80) selects the quota
+percentage that triggers the webhook and `UsageAlertMail`; the payload now
+carries the threshold and the email renders it. `POST /api/usage/alerts`
+triggers the alert pass on demand (audit `usage.alerts_sent`); CLI
+`usage-alerts`, MCP `send_usage_alerts`, dashboard threshold field.
+
+Verified: with local's threshold set to 0, `notification_email` set, and
+`usage_alerted_at` cleared, the endpoint returned `{"sent":1}` and the log
+mailer recorded `Usage alert: Local` with "at or above 0%" and the four meter
+rows. The threshold, email, and alert timestamp were restored.
+
 
 `GET /api/caches/{cache}/keys?pattern=*&limit=50` runs a `SCAN` plus `TYPE`
 and `TTL` inside the cache pod (limit 1-200) and returns key/type/TTL;

@@ -23,6 +23,8 @@ pub struct Organization {
     pub notification_url: Option<String>,
     /// Email for usage threshold alerts.
     pub notification_email: Option<String>,
+    /// Percent of a quota that triggers an alert (default 80).
+    pub usage_alert_threshold: i32,
     pub usage_alerted_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

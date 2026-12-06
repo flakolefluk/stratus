@@ -455,6 +455,7 @@ pub struct UpdateQuotas {
     max_queue_worker_seconds: Option<String>,
     notification_url: Option<String>,
     notification_email: Option<String>,
+    usage_alert_threshold: Option<String>,
 }
 
 /// Update an organization's quotas from the dashboard (blank = unlimited).
@@ -529,6 +530,16 @@ pub async fn update_quotas(organization: Organization, Valid(form): Valid<Update
         }
     }
 
+    let threshold = match form.usage_alert_threshold.as_deref().map(str::trim) {
+        None | Some("") => organization.usage_alert_threshold,
+        Some(raw) => match raw.parse::<i32>() {
+            Ok(value) => value.clamp(0, 100),
+            Err(_) => {
+                return Ok((StatusCode::UNPROCESSABLE_ENTITY, "alert threshold must be 0-100").into_response());
+            }
+        },
+    };
+
     let mut organization = organization;
     update!(organization {
         max_applications: max_applications.unwrap_or(None),
@@ -549,6 +560,7 @@ pub async fn update_quotas(organization: Organization, Valid(form): Valid<Update
             .notification_email
             .map(|email| email.trim().to_string())
             .filter(|email| !email.is_empty()),
+        usage_alert_threshold: threshold,
     })
     .await?;
 

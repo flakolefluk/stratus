@@ -28,6 +28,7 @@ pub struct DeploymentMail {
 #[mail(subject = "Usage alert: {organization}", view = "mail.usage-alert")]
 pub struct UsageAlertMail {
     pub organization: String,
+    pub threshold: i32,
     pub alerts: Vec<serde_json::Value>,
 }
 

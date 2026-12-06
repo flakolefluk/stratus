@@ -410,7 +410,8 @@ fn tools() -> Value {
                     "max_cache_mib_seconds": { "type": "integer" },
                     "max_queue_worker_seconds": { "type": "integer" },
                     "notification_url": { "type": "string" },
-                    "notification_email": { "type": "string" }
+                    "notification_email": { "type": "string" },
+                    "usage_alert_threshold": { "type": "integer", "minimum": 0, "maximum": 100 }
                 },
                 "required": ["organization"]
             }
@@ -959,6 +960,11 @@ fn tools() -> Value {
                 "properties": { "cache": { "type": "string" } },
                 "required": ["cache"]
             }
+        },
+        {
+            "name": "send_usage_alerts",
+            "description": "Send usage threshold alerts now.",
+            "inputSchema": { "type": "object", "properties": {} }
         },
         {
             "name": "send_usage_digest",
@@ -2168,6 +2174,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "max_queue_worker_seconds",
                 "notification_url",
                 "notification_email",
+                "usage_alert_threshold",
             ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();
@@ -2194,6 +2201,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "max_queue_worker_seconds",
                 "notification_url",
                 "notification_email",
+                "usage_alert_threshold",
             ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();
@@ -3213,6 +3221,10 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result: Value = api.post(&format!("/caches/{cache}/resume"), &json!({})).await?;
             pretty(result)
         }
+        "send_usage_alerts" => {
+            let result: Value = api.post("/usage/alerts", &json!({})).await?;
+            pretty(result)
+        }
         "send_usage_digest" => {
             let result: Value = api.post("/usage/digest", &json!({})).await?;
             pretty(result)
@@ -3430,6 +3442,7 @@ mod tests {
             "update_database",
             "cleanup_backups",
             "send_usage_digest",
+            "send_usage_alerts",
             "send_backup_alerts",
             "get_database_stats",
             "get_cache_stats",

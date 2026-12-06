@@ -414,10 +414,11 @@ pub async fn send_alerts() -> Result<usize, String> {
             continue;
         }
 
+        let threshold = f64::from(organization.usage_alert_threshold.clamp(0, 100));
         let rows = crate::services::quotas::usage_summary(organization.id).await?;
         let alerts = rows
             .iter()
-            .filter(|row| row.get("percent").and_then(Value::as_f64).unwrap_or(0.0) >= 80.0)
+            .filter(|row| row.get("percent").and_then(Value::as_f64).unwrap_or(0.0) >= threshold)
             .cloned()
             .collect::<Vec<_>>();
         if alerts.is_empty() {
@@ -430,6 +431,7 @@ pub async fn send_alerts() -> Result<usize, String> {
                 "id": organization.id,
                 "slug": organization.slug,
             },
+            "threshold": threshold,
             "alerts": alerts,
         });
         let mut delivered = false;
@@ -469,6 +471,7 @@ pub async fn send_alerts() -> Result<usize, String> {
             match laravel::mail::to(&email)
                 .send(crate::mail::UsageAlertMail {
                     organization: organization.name.clone(),
+                    threshold: organization.usage_alert_threshold,
                     alerts: alerts.clone(),
                 })
                 .await

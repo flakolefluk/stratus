@@ -125,6 +125,23 @@ pub async fn page(Query(query): Query<UsageQuery>) -> laravel::Result<Page> {
     ))
 }
 
+pub async fn alerts() -> Response {
+    match crate::services::usage::send_alerts().await {
+        Ok(sent) => {
+            crate::services::audit::record(
+                "usage.alerts_sent",
+                "usage",
+                "alerts",
+                serde_json::json!({ "sent": sent }),
+            )
+            .await;
+
+            Json(serde_json::json!({ "sent": sent })).into_response()
+        }
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
 pub async fn digest() -> Response {
     match crate::services::usage::send_digests().await {
         Ok(sent) => {

@@ -14,6 +14,7 @@ type Organization = {
     max_queue_worker_seconds: number | null;
     notification_url: string | null;
     notification_email: string | null;
+    usage_alert_threshold: number;
 };
 
 type Member = {
@@ -178,6 +179,19 @@ export default function OrganizationShow({
                             name="notification_email"
                             defaultValue={organization.notification_email ?? ''}
                             placeholder="ops@example.com"
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="col-span-3 text-sm">
+                        <span className="block text-neutral-500">
+                            Alert threshold (% of a quota)
+                        </span>
+                        <input
+                            type="number"
+                            name="usage_alert_threshold"
+                            min={0}
+                            max={100}
+                            defaultValue={organization.usage_alert_threshold ?? 80}
                             className="mt-1 w-full rounded border px-3 py-2"
                         />
                     </label>
