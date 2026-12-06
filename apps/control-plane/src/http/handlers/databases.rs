@@ -22,6 +22,9 @@ pub struct CreateDatabase {
     extensions: Option<Vec<String>>,
     #[validate(max_length(128))]
     backup_schedule: Option<String>,
+    /// Scale to zero after this many idle seconds (requires the wake proxy).
+    #[validate(min_value(0))]
+    sleep_after_seconds: Option<u64>,
 }
 
 #[laravel::input]
@@ -34,6 +37,7 @@ pub struct UpdateDatabase {
     retention: Option<u32>,
     #[validate(max_length(128))]
     backup_schedule: Sometimes<Option<String>>,
+    sleep_after_seconds: Sometimes<Option<u64>>,
 }
 
 fn namespace() -> String {
@@ -108,6 +112,12 @@ pub async fn update(Params(database): Params<String>, Valid(form): Valid<UpdateD
     }
     if let Some(retention) = form.retention {
         spec["retention"] = json!(retention);
+    }
+    if let Sometimes::Present(sleep_after_seconds) = form.sleep_after_seconds {
+        match sleep_after_seconds.filter(|seconds| *seconds > 0) {
+            Some(seconds) => spec["sleepAfterSeconds"] = json!(seconds),
+            None => spec["sleepAfterSeconds"] = serde_json::Value::Null,
+        }
     }
     if let Sometimes::Present(schedule) = &form.backup_schedule {
         match schedule
@@ -329,6 +339,9 @@ async fn create(application: &Application, form: CreateDatabase) -> Result<Value
     });
 
     let mut spec = spec;
+    if let Some(seconds) = form.sleep_after_seconds.filter(|seconds| *seconds > 0) {
+        spec["sleepAfterSeconds"] = json!(seconds);
+    }
     if let Some(schedule) = &form.backup_schedule {
         spec["backupSchedule"] = json!(schedule);
     }

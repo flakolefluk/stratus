@@ -138,6 +138,10 @@ pub struct DatabaseSpec {
     /// Stop the database Deployment while keeping its PVC.
     #[serde(default)]
     pub paused: bool,
+    /// Scale the Deployment to zero after this many idle seconds. The wake
+    /// proxy scales it back up on the next connection.
+    #[serde(default)]
+    pub sleep_after_seconds: Option<u64>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]
@@ -145,6 +149,8 @@ pub struct DatabaseSpec {
 pub struct DatabaseStatus {
     #[serde(default)]
     pub ready: bool,
+    #[serde(default)]
+    pub sleeping: bool,
     pub host: Option<String>,
     pub port: Option<i32>,
 }
@@ -163,6 +169,10 @@ pub struct CacheSpec {
     /// Stop the cache Deployment while keeping its data volume.
     #[serde(default)]
     pub paused: bool,
+    /// Scale the Deployment to zero after this many idle seconds. The wake
+    /// proxy scales it back up on the next connection.
+    #[serde(default)]
+    pub sleep_after_seconds: Option<u64>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]
@@ -170,6 +180,8 @@ pub struct CacheSpec {
 pub struct CacheStatus {
     #[serde(default)]
     pub ready: bool,
+    #[serde(default)]
+    pub sleeping: bool,
     pub host: Option<String>,
     pub port: Option<i32>,
 }

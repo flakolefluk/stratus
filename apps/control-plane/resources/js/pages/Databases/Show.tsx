@@ -21,7 +21,8 @@ export default function DatabaseShow({
 
             <h1 className="mt-4 text-3xl font-semibold">{resource.name}</h1>
             <p className="mt-1 text-sm text-neutral-500">
-                {spec.engine} {spec.version} · {status?.ready ? 'ready' : 'provisioning'}
+                {spec.engine} {spec.version} ·{' '}
+                {status?.sleeping ? 'asleep' : status?.ready ? 'ready' : 'provisioning'}
                 {status?.host ? ` · ${status.host}:${status.port}` : ''}
             </p>
 
@@ -105,6 +106,18 @@ export default function DatabaseShow({
                             defaultValue={spec.backupSchedule ?? ''}
                             placeholder="0 2 * * *"
                             className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <label className="col-span-2 text-sm">
+                        <span className="block text-neutral-500">
+                            Sleep after idle (seconds, 0 to disable)
+                        </span>
+                        <input
+                            type="number"
+                            name="sleep_after_seconds"
+                            min={0}
+                            defaultValue={spec.sleepAfterSeconds ?? 0}
+                            className="mt-1 w-full rounded border px-3 py-2"
                         />
                     </label>
                     <button

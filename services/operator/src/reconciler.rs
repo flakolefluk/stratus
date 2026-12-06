@@ -4,7 +4,8 @@ use std::time::Duration;
 use k8s_openapi::api::apps::v1::Deployment;
 use k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
 use k8s_openapi::api::batch::v1::{CronJob, Job};
-use k8s_openapi::api::core::v1::{ConfigMap, PersistentVolumeClaim, Secret, Service};
+use k8s_openapi::api::core::v1::{ConfigMap, PersistentVolumeClaim, Secret, Service, ServiceAccount};
+use k8s_openapi::api::rbac::v1::{Role, RoleBinding};
 use kube::ResourceExt;
 use kube::api::{Api, Patch, PatchParams};
 use kube::runtime::controller::Action;
@@ -16,12 +17,49 @@ use crate::crd::{
     QueueStatus, Reverb, ReverbStatus,
 };
 use crate::resources::{
-    autoscaler_for, backup_pvc, cache_deployment_for, cache_env_secret_for, cache_service_for,
-    database_backup_cronjob_for, database_basebackup_cronjob_for, database_deployment_for, database_env_secret_for,
-    database_extensions_job, database_hba_configmap, database_pvc_for, database_secret_for, database_service_for,
-    database_wal_pvc_for, deployment_for, environment_for_preview, queue_deployment_for, reverb_deployment_for,
-    reverb_service_for, scheduler_cronjob_for, service_for,
+    autoscaler_for, backup_pvc, cache_auto_sleep, cache_deployment_for_with_replicas, cache_direct_service_for,
+    cache_env_secret_for, cache_service_for, cache_wake_deployment_for, database_auto_sleep,
+    database_backup_cronjob_for, database_basebackup_cronjob_for, database_deployment_for_with_replicas,
+    database_direct_service_for, database_env_secret_for, database_extensions_job, database_hba_configmap,
+    database_pvc_for, database_secret_for, database_service_for, database_wake_deployment_for, database_wal_pvc_for,
+    deployment_for, environment_for_preview, queue_deployment_for, reverb_deployment_for, reverb_service_for,
+    scheduler_cronjob_for, service_for, wake_proxy_role, wake_proxy_role_binding, wake_proxy_service_account,
 };
+
+/// Apply the shared wake-proxy identity into a namespace.
+async fn apply_wake_proxy_rbac(client: kube::Client, namespace: &str, params: &PatchParams) -> Result<(), kube::Error> {
+    let service_accounts: Api<ServiceAccount> = Api::namespaced(client.clone(), namespace);
+    service_accounts
+        .patch(
+            "stratus-wake-proxy",
+            params,
+            &Patch::Apply(wake_proxy_service_account(namespace)),
+        )
+        .await?;
+
+    let roles: Api<Role> = Api::namespaced(client.clone(), namespace);
+    roles
+        .patch("stratus-wake-proxy", params, &Patch::Apply(wake_proxy_role(namespace)))
+        .await?;
+
+    let bindings: Api<RoleBinding> = Api::namespaced(client.clone(), namespace);
+    bindings
+        .patch(
+            "stratus-wake-proxy",
+            params,
+            &Patch::Apply(wake_proxy_role_binding(namespace)),
+        )
+        .await?;
+
+    Ok(())
+}
+
+fn is_asleep(deployment: Option<&Deployment>) -> bool {
+    deployment
+        .and_then(|deployment| deployment.metadata.annotations.as_ref())
+        .and_then(|annotations| annotations.get("stratus.dev/asleep"))
+        .is_some_and(|value| value == "true")
+}
 use rand::Rng;
 
 fn generate_password() -> String {
@@ -258,14 +296,52 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
         .await?;
 
     let deployments: Api<Deployment> = Api::namespaced(ctx.client.clone(), &namespace);
+    let auto_sleep = database_auto_sleep(&database);
+    let current = deployments.get_opt(&name).await?;
+    let replicas = if database.spec.paused {
+        0
+    } else if auto_sleep.is_some() && is_asleep(current.as_ref()) {
+        0
+    } else {
+        1
+    };
     deployments
-        .patch(&name, &params, &Patch::Apply(database_deployment_for(&database)))
+        .patch(
+            &name,
+            &params,
+            &Patch::Apply(database_deployment_for_with_replicas(&database, replicas)),
+        )
         .await?;
 
     let services: Api<Service> = Api::namespaced(ctx.client.clone(), &namespace);
     services
         .patch(&name, &params, &Patch::Apply(database_service_for(&database)))
         .await?;
+
+    if auto_sleep.is_some() {
+        apply_wake_proxy_rbac(ctx.client.clone(), &namespace, &params).await?;
+        services
+            .patch(
+                &format!("{name}-direct"),
+                &params,
+                &Patch::Apply(database_direct_service_for(&database)),
+            )
+            .await?;
+        deployments
+            .patch(
+                &format!("{name}-wake"),
+                &params,
+                &Patch::Apply(database_wake_deployment_for(&database)),
+            )
+            .await?;
+    } else {
+        if deployments.get_opt(&format!("{name}-wake")).await?.is_some() {
+            deployments.delete(&format!("{name}-wake"), &Default::default()).await?;
+        }
+        if services.get_opt(&format!("{name}-direct")).await?.is_some() {
+            services.delete(&format!("{name}-direct"), &Default::default()).await?;
+        }
+    }
 
     let cronjobs: Api<CronJob> = Api::namespaced(ctx.client.clone(), &namespace);
     let backup_cronjob = format!("{name}-backups");
@@ -328,6 +404,7 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
 
     let status = DatabaseStatus {
         ready,
+        sleeping: auto_sleep.is_some() && replicas == 0,
         host: Some(format!("{name}.{namespace}.svc.cluster.local")),
         port: Some(5432),
     };
@@ -341,7 +418,14 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
         .await?;
 
     info!(database = %name, ready, "database reconciled");
-    Ok(Action::requeue(Duration::from_secs(if ready { 300 } else { 15 })))
+    let requeue = if auto_sleep.is_some() {
+        30
+    } else if ready {
+        300
+    } else {
+        15
+    };
+    Ok(Action::requeue(Duration::from_secs(requeue)))
 }
 
 pub fn error_policy_database(database: Arc<Database>, error: &kube::Error, _ctx: Arc<Context>) -> Action {
@@ -355,14 +439,52 @@ pub async fn reconcile_cache(cache: Arc<Cache>, ctx: Arc<Context>) -> Result<Act
     let params = PatchParams::apply("stratus-operator").force();
 
     let deployments: Api<Deployment> = Api::namespaced(ctx.client.clone(), &namespace);
+    let auto_sleep = cache_auto_sleep(&cache);
+    let current = deployments.get_opt(&name).await?;
+    let replicas = if cache.spec.paused {
+        0
+    } else if auto_sleep.is_some() && is_asleep(current.as_ref()) {
+        0
+    } else {
+        1
+    };
     deployments
-        .patch(&name, &params, &Patch::Apply(cache_deployment_for(&cache)))
+        .patch(
+            &name,
+            &params,
+            &Patch::Apply(cache_deployment_for_with_replicas(&cache, replicas)),
+        )
         .await?;
 
     let services: Api<Service> = Api::namespaced(ctx.client.clone(), &namespace);
     services
         .patch(&name, &params, &Patch::Apply(cache_service_for(&cache)))
         .await?;
+
+    if auto_sleep.is_some() {
+        apply_wake_proxy_rbac(ctx.client.clone(), &namespace, &params).await?;
+        services
+            .patch(
+                &format!("{name}-direct"),
+                &params,
+                &Patch::Apply(cache_direct_service_for(&cache)),
+            )
+            .await?;
+        deployments
+            .patch(
+                &format!("{name}-wake"),
+                &params,
+                &Patch::Apply(cache_wake_deployment_for(&cache)),
+            )
+            .await?;
+    } else {
+        if deployments.get_opt(&format!("{name}-wake")).await?.is_some() {
+            deployments.delete(&format!("{name}-wake"), &Default::default()).await?;
+        }
+        if services.get_opt(&format!("{name}-direct")).await?.is_some() {
+            services.delete(&format!("{name}-direct"), &Default::default()).await?;
+        }
+    }
 
     let secrets: Api<Secret> = Api::namespaced(ctx.client.clone(), &namespace);
     secrets
@@ -382,6 +504,7 @@ pub async fn reconcile_cache(cache: Arc<Cache>, ctx: Arc<Context>) -> Result<Act
         > 0;
     let status = CacheStatus {
         ready,
+        sleeping: auto_sleep.is_some() && replicas == 0,
         host: Some(format!("{name}.{namespace}.svc.cluster.local")),
         port: Some(6379),
     };
@@ -395,7 +518,14 @@ pub async fn reconcile_cache(cache: Arc<Cache>, ctx: Arc<Context>) -> Result<Act
         .await?;
 
     info!(cache = %name, ready, "cache reconciled");
-    Ok(Action::requeue(Duration::from_secs(if ready { 300 } else { 15 })))
+    let requeue = if auto_sleep.is_some() {
+        30
+    } else if ready {
+        300
+    } else {
+        15
+    };
+    Ok(Action::requeue(Duration::from_secs(requeue)))
 }
 
 pub fn error_policy_cache(cache: Arc<Cache>, error: &kube::Error, _ctx: Arc<Context>) -> Action {

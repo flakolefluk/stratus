@@ -8,11 +8,12 @@ use std::collections::BTreeMap;
 use k8s_openapi::api::apps::v1::{Deployment, DeploymentSpec, DeploymentStrategy};
 use k8s_openapi::api::batch::v1::{CronJob, CronJobSpec, Job, JobSpec, JobTemplateSpec};
 use k8s_openapi::api::core::v1::{
-    Container, ContainerPort, EnvFromSource, EnvVar, EnvVarSource, ExecAction, HTTPGetAction, PersistentVolumeClaim,
-    PersistentVolumeClaimSpec, PersistentVolumeClaimVolumeSource, PodSecurityContext, PodSpec, PodTemplateSpec, Probe,
-    Secret, SecretEnvSource, SecretKeySelector, SecurityContext, Service, ServicePort, ServiceSpec, TCPSocketAction,
-    Volume, VolumeMount, VolumeResourceRequirements,
+    Capabilities, Container, ContainerPort, EnvFromSource, EnvVar, EnvVarSource, ExecAction, HTTPGetAction,
+    PersistentVolumeClaim, PersistentVolumeClaimSpec, PersistentVolumeClaimVolumeSource, PodSecurityContext, PodSpec,
+    PodTemplateSpec, Probe, Secret, SecretEnvSource, SecretKeySelector, SecurityContext, Service, ServiceAccount,
+    ServicePort, ServiceSpec, TCPSocketAction, Volume, VolumeMount, VolumeResourceRequirements,
 };
+use k8s_openapi::api::rbac::v1::{PolicyRule, Role, RoleBinding, RoleRef, Subject};
 use k8s_openapi::apimachinery::pkg::api::resource::Quantity;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::{LabelSelector, ObjectMeta};
 use k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;
@@ -1115,6 +1116,11 @@ pub fn database_wal_pvc_for(database: &Database) -> PersistentVolumeClaim {
 pub fn database_service_for(database: &Database) -> Service {
     let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
     let labels = database_labels(database);
+    let selector = if database_auto_sleep(database).is_some() {
+        wake_proxy_labels(&database.name_any())
+    } else {
+        labels.clone()
+    };
 
     Service {
         metadata: ObjectMeta {
@@ -1125,7 +1131,7 @@ pub fn database_service_for(database: &Database) -> Service {
             ..Default::default()
         },
         spec: Some(ServiceSpec {
-            selector: Some(labels),
+            selector: Some(selector),
             ports: Some(vec![ServicePort {
                 name: Some("postgres".to_string()),
                 port: 5432,
@@ -1205,10 +1211,118 @@ pub fn cache_deployment_for(cache: &Cache) -> Deployment {
 pub fn cache_service_for(cache: &Cache) -> Service {
     let namespace = cache.namespace().unwrap_or_else(|| "default".to_string());
     let labels = cache_labels(cache);
+    let selector = if cache_auto_sleep(cache).is_some() {
+        wake_proxy_labels(&cache.name_any())
+    } else {
+        labels.clone()
+    };
 
     Service {
         metadata: ObjectMeta {
             name: Some(cache.name_any()),
+            namespace: Some(namespace),
+            labels: Some(labels.clone()),
+            owner_references: cache.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(ServiceSpec {
+            selector: Some(selector),
+            ports: Some(vec![ServicePort {
+                name: Some("redis".to_string()),
+                port: 6379,
+                target_port: Some(IntOrString::Int(6379)),
+                protocol: Some("TCP".to_string()),
+                ..Default::default()
+            }]),
+            type_: Some("ClusterIP".to_string()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+/// Idle seconds after which a database may scale to zero, or `None` when
+/// sleeping is disabled or the database is paused.
+pub fn database_auto_sleep(database: &Database) -> Option<u64> {
+    auto_sleep_seconds(database.spec.paused, database.spec.sleep_after_seconds)
+}
+
+/// Idle seconds after which a cache may scale to zero, or `None` when sleeping
+/// is disabled or the cache is paused.
+pub fn cache_auto_sleep(cache: &Cache) -> Option<u64> {
+    auto_sleep_seconds(cache.spec.paused, cache.spec.sleep_after_seconds)
+}
+
+fn auto_sleep_seconds(paused: bool, seconds: Option<u64>) -> Option<u64> {
+    if paused {
+        None
+    } else {
+        seconds.filter(|seconds| *seconds > 0)
+    }
+}
+
+pub fn database_deployment_for_with_replicas(database: &Database, replicas: i32) -> Deployment {
+    let mut deployment = database_deployment_for(database);
+    if let Some(spec) = deployment.spec.as_mut() {
+        spec.replicas = Some(replicas);
+    }
+    deployment
+}
+
+pub fn cache_deployment_for_with_replicas(cache: &Cache, replicas: i32) -> Deployment {
+    let mut deployment = cache_deployment_for(cache);
+    if let Some(spec) = deployment.spec.as_mut() {
+        spec.replicas = Some(replicas);
+    }
+    deployment
+}
+
+/// The wake proxy's own labels; the managed Service selects these so clients
+/// reach the proxy instead of the (possibly scaled-to-zero) workload.
+pub fn wake_proxy_labels(name: &str) -> BTreeMap<String, String> {
+    BTreeMap::from([
+        ("app.kubernetes.io/name".to_string(), format!("{name}-wake")),
+        ("app.kubernetes.io/managed-by".to_string(), "stratus".to_string()),
+        ("stratus.dev/wake-proxy".to_string(), name.to_string()),
+    ])
+}
+
+/// Direct Service that points at the workload pods, bypassing the wake proxy.
+pub fn database_direct_service_for(database: &Database) -> Service {
+    let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
+    let labels = database_labels(database);
+
+    Service {
+        metadata: ObjectMeta {
+            name: Some(format!("{}-direct", database.name_any())),
+            namespace: Some(namespace),
+            labels: Some(labels.clone()),
+            owner_references: database.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(ServiceSpec {
+            selector: Some(labels),
+            ports: Some(vec![ServicePort {
+                name: Some("postgres".to_string()),
+                port: 5432,
+                target_port: Some(IntOrString::Int(5432)),
+                protocol: Some("TCP".to_string()),
+                ..Default::default()
+            }]),
+            type_: Some("ClusterIP".to_string()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+pub fn cache_direct_service_for(cache: &Cache) -> Service {
+    let namespace = cache.namespace().unwrap_or_else(|| "default".to_string());
+    let labels = cache_labels(cache);
+
+    Service {
+        metadata: ObjectMeta {
+            name: Some(format!("{}-direct", cache.name_any())),
             namespace: Some(namespace),
             labels: Some(labels.clone()),
             owner_references: cache.controller_owner_ref(&()).map(|owner| vec![owner]),
@@ -1227,6 +1341,164 @@ pub fn cache_service_for(cache: &Cache) -> Service {
             ..Default::default()
         }),
         ..Default::default()
+    }
+}
+
+pub fn database_wake_deployment_for(database: &Database) -> Deployment {
+    let seconds = database_auto_sleep(database).expect("auto-sleep database");
+    wake_proxy_deployment(
+        &database.name_any(),
+        &database.namespace().unwrap_or_else(|| "default".to_string()),
+        5432,
+        seconds,
+        database.controller_owner_ref(&()).map(|owner| vec![owner]),
+    )
+}
+
+pub fn cache_wake_deployment_for(cache: &Cache) -> Deployment {
+    let seconds = cache_auto_sleep(cache).expect("auto-sleep cache");
+    wake_proxy_deployment(
+        &cache.name_any(),
+        &cache.namespace().unwrap_or_else(|| "default".to_string()),
+        6379,
+        seconds,
+        cache.controller_owner_ref(&()).map(|owner| vec![owner]),
+    )
+}
+
+fn wake_proxy_deployment(
+    name: &str,
+    namespace: &str,
+    port: i32,
+    sleep_after_seconds: u64,
+    owner_references: Option<Vec<k8s_openapi::apimachinery::pkg::apis::meta::v1::OwnerReference>>,
+) -> Deployment {
+    let labels = wake_proxy_labels(name);
+    let image = std::env::var("STRATUS_WAKE_PROXY_IMAGE").unwrap_or_else(|_| "stratus-wake-proxy:local".to_string());
+    let env = |key: &str, value: String| EnvVar {
+        name: key.to_string(),
+        value: Some(value),
+        ..Default::default()
+    };
+
+    let container = Container {
+        name: "wake-proxy".to_string(),
+        image: Some(image),
+        env: Some(vec![
+            env("WAKE_PROXY_LISTEN", format!("0.0.0.0:{port}")),
+            env("WAKE_TARGET_DEPLOYMENT", name.to_string()),
+            env("WAKE_TARGET_NAMESPACE", namespace.to_string()),
+            env("WAKE_TARGET_SERVICE", format!("{name}-direct")),
+            env("WAKE_TARGET_PORT", port.to_string()),
+            env("WAKE_SLEEP_AFTER_SECONDS", sleep_after_seconds.to_string()),
+            env("RUST_LOG", "info".to_string()),
+        ]),
+        ports: Some(vec![ContainerPort {
+            name: Some("proxy".to_string()),
+            container_port: port,
+            protocol: Some("TCP".to_string()),
+            ..Default::default()
+        }]),
+        security_context: Some(SecurityContext {
+            run_as_non_root: Some(true),
+            run_as_user: Some(65532),
+            allow_privilege_escalation: Some(false),
+            read_only_root_filesystem: Some(true),
+            capabilities: Some(Capabilities {
+                drop: Some(vec!["ALL".to_string()]),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    Deployment {
+        metadata: ObjectMeta {
+            name: Some(format!("{name}-wake")),
+            namespace: Some(namespace.to_string()),
+            labels: Some(labels.clone()),
+            owner_references,
+            ..Default::default()
+        },
+        spec: Some(DeploymentSpec {
+            replicas: Some(1),
+            selector: LabelSelector {
+                match_labels: Some(labels.clone()),
+                ..Default::default()
+            },
+            template: PodTemplateSpec {
+                metadata: Some(ObjectMeta {
+                    labels: Some(labels),
+                    ..Default::default()
+                }),
+                spec: Some(PodSpec {
+                    service_account_name: Some("stratus-wake-proxy".to_string()),
+                    automount_service_account_token: Some(true),
+                    containers: vec![container],
+                    ..Default::default()
+                }),
+            },
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+/// Shared identity the wake proxy uses to scale its target and read endpoints.
+pub fn wake_proxy_service_account(namespace: &str) -> ServiceAccount {
+    ServiceAccount {
+        metadata: ObjectMeta {
+            name: Some("stratus-wake-proxy".to_string()),
+            namespace: Some(namespace.to_string()),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+pub fn wake_proxy_role(namespace: &str) -> Role {
+    Role {
+        metadata: ObjectMeta {
+            name: Some("stratus-wake-proxy".to_string()),
+            namespace: Some(namespace.to_string()),
+            ..Default::default()
+        },
+        rules: Some(vec![
+            PolicyRule {
+                api_groups: Some(vec!["apps".to_string()]),
+                resources: Some(vec!["deployments".to_string()]),
+                verbs: vec!["get".to_string(), "patch".to_string(), "update".to_string()],
+                ..Default::default()
+            },
+            PolicyRule {
+                api_groups: Some(vec![String::new()]),
+                resources: Some(vec!["endpoints".to_string(), "pods".to_string()]),
+                verbs: vec!["get".to_string(), "list".to_string(), "watch".to_string()],
+                ..Default::default()
+            },
+        ]),
+    }
+}
+
+pub fn wake_proxy_role_binding(namespace: &str) -> RoleBinding {
+    RoleBinding {
+        metadata: ObjectMeta {
+            name: Some("stratus-wake-proxy".to_string()),
+            namespace: Some(namespace.to_string()),
+            ..Default::default()
+        },
+        role_ref: RoleRef {
+            api_group: "rbac.authorization.k8s.io".to_string(),
+            kind: "Role".to_string(),
+            name: "stratus-wake-proxy".to_string(),
+        },
+        subjects: Some(vec![Subject {
+            kind: "ServiceAccount".to_string(),
+            name: "stratus-wake-proxy".to_string(),
+            namespace: Some(namespace.to_string()),
+            ..Default::default()
+        }]),
     }
 }
 
@@ -1444,6 +1716,7 @@ mod tests {
                 retention: None,
                 backup_schedule: None,
                 paused: false,
+                sleep_after_seconds: None,
             },
         );
         database.metadata.uid = Some("db-uid".to_string());
@@ -1570,6 +1843,7 @@ mod tests {
                 retention: None,
                 backup_schedule: None,
                 paused: true,
+                sleep_after_seconds: None,
             },
         );
         assert_eq!(database_deployment_for(&database).spec.unwrap().replicas, Some(0));
@@ -1581,6 +1855,7 @@ mod tests {
                 size_mb: 256,
                 eviction_policy: "allkeys-lru".to_string(),
                 paused: true,
+                sleep_after_seconds: None,
             },
         );
         assert_eq!(cache_deployment_for(&cache).spec.unwrap().replicas, Some(0));
@@ -1595,6 +1870,7 @@ mod tests {
                 size_mb: 512,
                 eviction_policy: "allkeys-lru".to_string(),
                 paused: false,
+                sleep_after_seconds: None,
             },
         );
         cache.metadata.uid = Some("cache-uid".to_string());
@@ -1672,6 +1948,108 @@ mod tests {
                 == Some("siren-db-env"))
         );
         assert!(deployment.metadata.owner_references.is_some());
+    }
+    #[test]
+    fn auto_sleep_routes_through_the_wake_proxy() {
+        let mut database = Database::new(
+            "siren-db",
+            DatabaseSpec {
+                application: "siren".to_string(),
+                engine: "postgres".to_string(),
+                version: "17".to_string(),
+                storage_gb: 1,
+                extensions: Vec::new(),
+                retention: None,
+                backup_schedule: None,
+                paused: false,
+                sleep_after_seconds: Some(120),
+            },
+        );
+        database.metadata.uid = Some("db-uid".to_string());
+        database.metadata.namespace = Some("default".to_string());
+
+        assert_eq!(database_auto_sleep(&database), Some(120));
+
+        let service = database_service_for(&database);
+        let selector = service.spec.unwrap().selector.unwrap();
+        assert_eq!(selector.get("stratus.dev/wake-proxy"), Some(&"siren-db".to_string()));
+
+        let proxy = database_wake_deployment_for(&database);
+        assert_eq!(proxy.metadata.name.as_deref(), Some("siren-db-wake"));
+        let pod = proxy.spec.unwrap().template.spec.unwrap();
+        assert_eq!(pod.service_account_name.as_deref(), Some("stratus-wake-proxy"));
+        let env = pod.containers[0].env.as_ref().unwrap();
+        assert!(
+            env.iter()
+                .any(|env| env.name == "WAKE_SLEEP_AFTER_SECONDS" && env.value.as_deref() == Some("120"))
+        );
+        assert!(
+            env.iter()
+                .any(|env| env.name == "WAKE_TARGET_SERVICE" && env.value.as_deref() == Some("siren-db-direct"))
+        );
+    }
+
+    #[test]
+    fn paused_resources_do_not_wake_or_sleep() {
+        let database = Database::new(
+            "siren-db",
+            DatabaseSpec {
+                application: "siren".to_string(),
+                engine: "postgres".to_string(),
+                version: "17".to_string(),
+                storage_gb: 1,
+                extensions: Vec::new(),
+                retention: None,
+                backup_schedule: None,
+                paused: true,
+                sleep_after_seconds: Some(60),
+            },
+        );
+        assert_eq!(database_auto_sleep(&database), None);
+
+        let cache = Cache::new(
+            "siren-cache",
+            CacheSpec {
+                application: "siren".to_string(),
+                size_mb: 256,
+                eviction_policy: "allkeys-lru".to_string(),
+                paused: true,
+                sleep_after_seconds: Some(60),
+            },
+        );
+        assert_eq!(cache_auto_sleep(&cache), None);
+    }
+
+    #[test]
+    fn cache_auto_sleep_uses_its_own_port() {
+        let mut cache = Cache::new(
+            "siren-cache",
+            CacheSpec {
+                application: "siren".to_string(),
+                size_mb: 256,
+                eviction_policy: "allkeys-lru".to_string(),
+                paused: false,
+                sleep_after_seconds: Some(45),
+            },
+        );
+        cache.metadata.uid = Some("cache-uid".to_string());
+        cache.metadata.namespace = Some("default".to_string());
+
+        assert_eq!(cache_auto_sleep(&cache), Some(45));
+
+        let service = cache_service_for(&cache);
+        let selector = service.spec.unwrap().selector.unwrap();
+        assert_eq!(selector.get("stratus.dev/wake-proxy"), Some(&"siren-cache".to_string()));
+
+        let proxy = cache_wake_deployment_for(&cache);
+        let env = proxy.spec.unwrap().template.spec.unwrap().containers[0]
+            .env
+            .clone()
+            .unwrap();
+        assert!(
+            env.iter()
+                .any(|env| env.name == "WAKE_TARGET_PORT" && env.value.as_deref() == Some("6379"))
+        );
     }
 }
 

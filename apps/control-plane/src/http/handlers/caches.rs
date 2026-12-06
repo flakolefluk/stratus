@@ -15,6 +15,9 @@ pub struct CreateCache {
     size_mb: Option<u32>,
     #[validate(max_length(64))]
     eviction_policy: Option<String>,
+    /// Scale to zero after this many idle seconds (requires the wake proxy).
+    #[validate(min_value(0))]
+    sleep_after_seconds: Option<u64>,
 }
 
 #[laravel::input]
@@ -24,6 +27,7 @@ pub struct UpdateCache {
     size_mb: Option<u32>,
     #[validate(max_length(64))]
     eviction_policy: Option<String>,
+    sleep_after_seconds: Option<u64>,
 }
 
 fn namespace() -> String {
@@ -95,6 +99,13 @@ pub async fn update(Params(cache): Params<String>, Valid(form): Valid<UpdateCach
     }
     if let Some(eviction_policy) = &form.eviction_policy {
         spec["evictionPolicy"] = json!(eviction_policy);
+    }
+    if let Some(seconds) = form.sleep_after_seconds {
+        if seconds > 0 {
+            spec["sleepAfterSeconds"] = json!(seconds);
+        } else {
+            spec["sleepAfterSeconds"] = serde_json::Value::Null;
+        }
     }
 
     if spec.as_object().is_some_and(|spec| spec.is_empty()) {
@@ -190,11 +201,14 @@ async fn create(application: &Application, form: CreateCache) -> Result<Value, S
         .await
         .map_err(|error| error.to_string())?;
 
-    let spec = json!({
+    let mut spec = json!({
         "application": application.slug,
         "sizeMb": form.size_mb.unwrap_or(256),
         "evictionPolicy": form.eviction_policy.unwrap_or_else(|| "allkeys-lru".to_string()),
     });
+    if let Some(seconds) = form.sleep_after_seconds.filter(|seconds| *seconds > 0) {
+        spec["sleepAfterSeconds"] = json!(seconds);
+    }
 
     target.apply("Cache", "caches", &form.name, spec.clone()).await?;
 

@@ -437,6 +437,9 @@ enum Command {
         /// Cron schedule for automatic backups.
         #[arg(long)]
         backup_schedule: Option<String>,
+        /// Scale to zero after this many idle seconds (0 disables).
+        #[arg(long)]
+        sleep_after_seconds: Option<u64>,
     },
     /// Delete a managed database.
     DatabaseDelete { database: String },
@@ -459,6 +462,9 @@ enum Command {
         /// Cron schedule; empty disables automatic backups.
         #[arg(long)]
         backup_schedule: Option<String>,
+        /// Scale to zero after this many idle seconds (0 disables).
+        #[arg(long)]
+        sleep_after_seconds: Option<u64>,
     },
     /// Apply the database's backup retention now.
     DatabaseBackupCleanup { database: String },
@@ -515,6 +521,9 @@ enum Command {
         size_mb: u32,
         #[arg(long, default_value = "allkeys-lru")]
         eviction_policy: String,
+        /// Scale to zero after this many idle seconds (0 disables).
+        #[arg(long)]
+        sleep_after_seconds: Option<u64>,
     },
     /// Delete a managed cache.
     CacheDelete { cache: String },
@@ -531,6 +540,9 @@ enum Command {
         size_mb: Option<u32>,
         #[arg(long)]
         eviction_policy: Option<String>,
+        /// Scale to zero after this many idle seconds (0 disables).
+        #[arg(long)]
+        sleep_after_seconds: Option<u64>,
     },
     /// List queue workers for an application.
     Queues {
@@ -1041,6 +1053,7 @@ struct CreateDatabase {
     storage_gb: u32,
     extensions: Vec<String>,
     backup_schedule: Option<String>,
+    sleep_after_seconds: Option<u64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1048,6 +1061,7 @@ struct CreateCache {
     name: String,
     size_mb: u32,
     eviction_policy: String,
+    sleep_after_seconds: Option<u64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2287,6 +2301,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             storage_gb,
             extensions,
             backup_schedule,
+            sleep_after_seconds,
         } => {
             let database: Resource = client
                 .post(
@@ -2298,6 +2313,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         storage_gb,
                         extensions,
                         backup_schedule,
+                        sleep_after_seconds,
                     },
                 )
                 .await?;
@@ -2361,6 +2377,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             extensions,
             retention,
             backup_schedule,
+            sleep_after_seconds,
         } => {
             let mut body = serde_json::json!({});
             if let Some(storage_gb) = storage_gb {
@@ -2374,6 +2391,9 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             }
             if let Some(backup_schedule) = backup_schedule {
                 body["backup_schedule"] = serde_json::json!(backup_schedule);
+            }
+            if let Some(sleep_after_seconds) = sleep_after_seconds {
+                body["sleep_after_seconds"] = serde_json::json!(sleep_after_seconds);
             }
 
             let updated: Resource = client.patch(&format!("/databases/{database}"), &body).await?;
@@ -2553,6 +2573,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             name,
             size_mb,
             eviction_policy,
+            sleep_after_seconds,
         } => {
             let cache: Resource = client
                 .post(
@@ -2561,6 +2582,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         name,
                         size_mb,
                         eviction_policy,
+                        sleep_after_seconds,
                     },
                 )
                 .await?;
@@ -2622,6 +2644,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             cache,
             size_mb,
             eviction_policy,
+            sleep_after_seconds,
         } => {
             let mut body = serde_json::json!({});
             if let Some(size_mb) = size_mb {
@@ -2629,6 +2652,9 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             }
             if let Some(eviction_policy) = eviction_policy {
                 body["eviction_policy"] = serde_json::json!(eviction_policy);
+            }
+            if let Some(sleep_after_seconds) = sleep_after_seconds {
+                body["sleep_after_seconds"] = serde_json::json!(sleep_after_seconds);
             }
 
             let updated: Resource = client.patch(&format!("/caches/{cache}"), &body).await?;

@@ -566,7 +566,8 @@ fn tools() -> Value {
                     "version": { "type": "string", "default": "17" },
                     "storage_gb": { "type": "integer", "default": 1 },
                     "extensions": { "type": "array", "items": { "type": "string" } },
-                    "backup_schedule": { "type": "string" }
+                    "backup_schedule": { "type": "string" },
+                    "sleep_after_seconds": { "type": "integer", "description": "Scale to zero after this many idle seconds; 0 disables." }
                 },
                 "required": ["application", "name"]
             }
@@ -609,7 +610,7 @@ fn tools() -> Value {
         },
         {
             "name": "update_database",
-            "description": "Update a database's storage, extensions, or backup retention.",
+            "description": "Update a database's storage, extensions, backup retention, or idle sleep.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -617,7 +618,8 @@ fn tools() -> Value {
                     "storage_gb": { "type": "integer" },
                     "extensions": { "type": "array", "items": { "type": "string" } },
                     "retention": { "type": "integer" },
-                    "backup_schedule": { "type": "string" }
+                    "backup_schedule": { "type": "string" },
+                    "sleep_after_seconds": { "type": "integer", "description": "Scale to zero after this many idle seconds; 0 disables." }
                 },
                 "required": ["database"]
             }
@@ -658,7 +660,8 @@ fn tools() -> Value {
                     "application": { "type": "string" },
                     "name": { "type": "string" },
                     "size_mb": { "type": "integer", "default": 256 },
-                    "eviction_policy": { "type": "string", "default": "allkeys-lru" }
+                    "eviction_policy": { "type": "string", "default": "allkeys-lru" },
+                    "sleep_after_seconds": { "type": "integer", "description": "Scale to zero after this many idle seconds; 0 disables." }
                 },
                 "required": ["application", "name"]
             }
@@ -701,13 +704,14 @@ fn tools() -> Value {
         },
         {
             "name": "update_cache",
-            "description": "Update a cache's size or eviction policy.",
+            "description": "Update a cache's size, eviction policy, or idle sleep.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "cache": { "type": "string" },
                     "size_mb": { "type": "integer" },
-                    "eviction_policy": { "type": "string" }
+                    "eviction_policy": { "type": "string" },
+                    "sleep_after_seconds": { "type": "integer", "description": "Scale to zero after this many idle seconds; 0 disables." }
                 },
                 "required": ["cache"]
             }
@@ -1745,7 +1749,14 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         "create_database" => {
             let application = required_string(&arguments, "application")?;
             let mut body = json!({ "name": required_string(&arguments, "name")? });
-            for field in ["engine", "version", "storage_gb", "extensions", "backup_schedule"] {
+            for field in [
+                "engine",
+                "version",
+                "storage_gb",
+                "extensions",
+                "backup_schedule",
+                "sleep_after_seconds",
+            ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();
                 }
@@ -1778,7 +1789,13 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         "update_database" => {
             let database = required_string(&arguments, "database")?;
             let mut body = json!({});
-            for field in ["storage_gb", "extensions", "retention", "backup_schedule"] {
+            for field in [
+                "storage_gb",
+                "extensions",
+                "retention",
+                "backup_schedule",
+                "sleep_after_seconds",
+            ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();
                 }
@@ -1811,7 +1828,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         "create_cache" => {
             let application = required_string(&arguments, "application")?;
             let mut body = json!({ "name": required_string(&arguments, "name")? });
-            for field in ["size_mb", "eviction_policy"] {
+            for field in ["size_mb", "eviction_policy", "sleep_after_seconds"] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();
                 }
@@ -1842,7 +1859,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         "update_cache" => {
             let cache = required_string(&arguments, "cache")?;
             let mut body = json!({});
-            for field in ["size_mb", "eviction_policy"] {
+            for field in ["size_mb", "eviction_policy", "sleep_after_seconds"] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();
                 }

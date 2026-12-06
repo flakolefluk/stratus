@@ -23,7 +23,10 @@ rules:
     resources: ["deployments", "statefulsets"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   - apiGroups: [""]
-    resources: ["services", "secrets", "configmaps", "persistentvolumeclaims", "events"]
+    resources: ["services", "secrets", "configmaps", "persistentvolumeclaims", "events", "serviceaccounts"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["roles", "rolebindings"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   - apiGroups: ["batch"]
     resources: ["jobs", "cronjobs"]
@@ -82,6 +85,8 @@ spec:
           env:
             - name: RUST_LOG
               value: info
+            - name: STRATUS_WAKE_PROXY_IMAGE
+              value: "{{ .Values.operator.wakeProxyImage.repository }}:{{ .Values.operator.wakeProxyImage.tag }}"
           resources:
             requests:
               cpu: 50m

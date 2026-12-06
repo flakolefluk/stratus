@@ -10,6 +10,7 @@ exclude = [
   "services/operator",
   "services/gateway",
   "services/resource-manager",
+  "services/wake-proxy",
 ]
 
 [workspace.package]

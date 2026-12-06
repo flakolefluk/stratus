@@ -667,6 +667,10 @@ paths:
                   maximum: 100
                 backup_schedule:
                   type: string
+                sleep_after_seconds:
+                  type: integer
+                  minimum: 0
+                  description: Scale to zero after this many idle seconds; 0 disables.
       responses:
         "200":
           description: Updated
@@ -933,6 +937,10 @@ paths:
                   type: integer
                 eviction_policy:
                   type: string
+                sleep_after_seconds:
+                  type: integer
+                  minimum: 0
+                  description: Scale to zero after this many idle seconds; 0 disables.
       responses:
         "200":
           description: Updated
@@ -1968,6 +1976,10 @@ components:
             type: string
         backup_schedule:
           type: string
+        sleep_after_seconds:
+          type: integer
+          minimum: 0
+          description: Scale to zero after this many idle seconds; 0 disables.
     CreateCache:
       type: object
       required: [name]
@@ -1981,6 +1993,10 @@ components:
         eviction_policy:
           type: string
           default: allkeys-lru
+        sleep_after_seconds:
+          type: integer
+          minimum: 0
+          description: Scale to zero after this many idle seconds; 0 disables.
     Backup:
       type: object
       required: [name, status]

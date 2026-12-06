@@ -302,10 +302,15 @@ spec:
                 paused:
                   type: boolean
                   default: false
+                sleepAfterSeconds:
+                  type: integer
+                  minimum: 0
             status:
               type: object
               properties:
                 ready:
+                  type: boolean
+                sleeping:
                   type: boolean
                 host:
                   type: string
@@ -350,13 +355,15 @@ spec:
                 paused:
                   type: boolean
                   default: false
-                scaleToZero:
-                  type: boolean
-                  default: true
+                sleepAfterSeconds:
+                  type: integer
+                  minimum: 0
             status:
               type: object
               properties:
                 ready:
+                  type: boolean
+                sleeping:
                   type: boolean
                 host:
                   type: string

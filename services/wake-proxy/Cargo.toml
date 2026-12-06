@@ -1,0 +1,17 @@
+[package]
+name = "stratus-wake-proxy"
+description = "Stratus TCP wake proxy: sleeps idle databases and caches, wakes them on connect."
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+anyhow = "1"
+k8s-openapi = { version = "0.24", features = ["latest"] }
+kube = { version = "0.99", features = ["client"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time", "io-util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

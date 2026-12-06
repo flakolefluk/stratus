@@ -60,6 +60,10 @@ operator:
   image:
     repository: ghcr.io/stratus/operator
     tag: "0.1.0"
+  # TCP proxy that sleeps idle databases/caches and wakes them on connect.
+  wakeProxyImage:
+    repository: ghcr.io/stratus/wake-proxy
+    tag: "0.1.0"
 
 postgres:
   # bundled | external

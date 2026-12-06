@@ -6,18 +6,20 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **94 loops** (46-94 in the third run). PITR, per-domain TLS,
-> scoped views, and full dashboard CRUD landed. Git history is in place.
+> Snapshot after **95 loops** (46-95 in the third run). PITR, per-domain TLS,
+> scoped views, full dashboard CRUD, and idle database/cache sleep landed. Git
+> history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
-  response caching, TLS termination, and Basic-auth enforcement.
-- Tests: **113** total (domain 37, control plane 27, operator 13, gateway 30,
-  CLI 2, MCP 4). MCP exposes **77 tools**.
+  response caching, TLS termination, and Basic-auth enforcement. The
+  `stratus-wake-proxy:local` image is imported into the kind node.
+- Tests: **120** total (domain 37, control plane 27, operator 16, gateway 30,
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **77 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
-- Disk: **~2.3 GB free** (node_modules installed for UI builds).
+- Disk: **~1.4 GB free** (node_modules installed; the wake-proxy image is imported).
 - Scheduled maintenance runs at 03:00 (audit), 03:30 (previews), every
   minute (queue autoscale), and 01:00 (per-database `pg_basebackup`).
 - Docker gotcha: a stale `layerdb` entry blocked the rust base image pull. It
@@ -156,11 +158,12 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 
 - Domain **37**
 - Control plane **27**
-- Operator **13**
+- Operator **16**
 - Gateway **30**
 - CLI **2**
 - MCP **4**
-- **Total 113**
+- Wake proxy **4**
+- **Total 120**
 
 ## Implemented
 
@@ -181,6 +184,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Environment variable `.env` import/export
 - Users with dashboard passwords, organization memberships (owner/admin/member), user-bound API tokens, role enforcement, and membership-scoped dashboard views
 - Point-in-time recovery: per-database WAL PVC, WAL archiving, nightly `pg_basebackup`, and restore-to-time Jobs (60s minimum age)
+- Idle database/cache sleep with wake-on-connect (`sleepAfterSeconds`; operator-owned wake proxy, direct Service, and namespaced RBAC)
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -208,6 +212,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 
 **Operator**
 - Environment → Deployment + Service, optional scheduler CronJob
+- Database/Cache auto-sleep: wake proxy Deployment + Service selector switch, direct Service, shared ServiceAccount/Role, sleep annotation
 - Reverb → Deployment + Service (3 replicas)
 - Preview → derived Environment
 - Database → Secret, PVC, Postgres Deployment, Service
@@ -297,6 +302,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - A scoped member saw only their org's app; other org/app pages returned 403
 - Extensions `vector, pgcrypto` installed by the operator; a cache delete returned 302; cancelling a succeeded deployment returned 409
 - Single variables add/remove; `move-app` moved orgs; replicas 2 + scheduler created/removed the CronJob and scaled the Deployment
+- `sleep-lab` slept to 0 and a psql Job woke it in 17s; `sleep-cache` slept and `valkey-cli ping` woke it in 5s with PONG
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
 - Autoscaling created `staging-hpa` (1–3 replicas, 65% CPU), then deleted it and restored 1 replica
@@ -364,6 +370,15 @@ user-visible slice, verifies it live on kind, updates docs, and cleans up.
   one worker should drain in the queue autoscaler.
 - Dashboard forms are session-gated web routes using the shared `csrf_token`
   prop; the API keeps bearer-token auth.
+- Wake proxy image: build `services/wake-proxy` statically
+  (`RUSTFLAGS="-C linker=rust-lld"`, `CC=zigcc`, target
+  `aarch64-unknown-linux-musl`), then `FROM scratch` + binary; import into kind
+  (`docker save` → `docker cp` → `ctr -n k8s.io images import`). Do **not** add a
+  TCP readiness probe on the proxy port: the kubelet probe itself connects every
+  few seconds and keeps the workload awake. The proxy has no probe by design.
+- Wake proxy RBAC is shared per namespace (`stratus-wake-proxy`
+  ServiceAccount/Role/RoleBinding); the operator leaves it in place after the
+  last auto-sleep resource is removed.
 
 ## Recent 30-loop run
 
@@ -375,10 +390,11 @@ queue updates, health checks, audit filtering/retention/actors, list pagination,
 organizations/overview/app moves, deployment logs/retry, environment status and
 pod listings, and resource detail endpoints.
 
-## Third run (loops 46-94)
+## Third run (loops 46-95)
 
 Point-in-time recovery (per-database WAL PVC, nightly base backups,
-restore-to-time with a 60s guard), gateway response caching, TLS termination,
+restore-to-time with a 60s guard), idle database/cache sleep with
+wake-on-connect, gateway response caching, TLS termination,
 per-domain SNI certificates, environment Basic-auth protection, database/cache
 pause/resume, queue autoscaling, audit CSV export, `.env` import/export, HPA
 autoscaling, users with dashboard login + organization roles plus
@@ -401,17 +417,15 @@ control plane, and operator are current.
 
 ## Pending tasks (priority order)
 
-1. **Idle database/cache scale-to-zero with wake-on-connect.** Manual
-   pause/resume and PITR ship; automatic sleep needs a TCP wake proxy in front
-   of the managed services.
-2. **Shared Reverb presence across nodes.** Sticky WS routing keeps presence
-   consistent on one pod; true horizontal presence needs shared state.
-3. **Full Siren BuildKit build.** The pipeline works for the smoke context; the
+1. **Shared Reverb presence across nodes.** Sticky WS routing keeps presence
+   consistent on one pod; true horizontal presence needs shared state in the
+   Reverb crate (Redis scaling), not just the gateway.
+2. **Full Siren BuildKit build.** The pipeline works for the smoke context; the
    full Rust/Node build needs more disk.
-4. **Per-resource policies.** Users, dashboard login, organization roles,
+3. **Per-resource policies.** Users, dashboard login, organization roles,
    token binding, and org/app/env/member enforcement ship; finer-grained
    resource policies are still coarse.
-5. **Automated certificate issuance.** The gateway serves per-domain certs from
+4. **Automated certificate issuance.** The gateway serves per-domain certs from
    a Secret via SNI; cert-manager/ACME provisioning is still manual.
 
 ## Key files

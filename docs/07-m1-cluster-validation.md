@@ -1342,6 +1342,33 @@ Verified live: `pause-db` and `pause-cache` scaled to **0** replicas on pause an
 back to **1** ready replica on resume, through the API, CLI, and MCP; both were
 deleted afterwards with no leftover Deployments, Pods, or PVCs.
 
+## Idle database/cache sleep with wake-on-connect
+
+`spec.sleepAfterSeconds` (API/CLI/MCP `sleep_after_seconds`) turns on idle
+sleep. The operator then:
+
+- points the managed Service at a `<name>-wake` Deployment (the wake proxy)
+  instead of the workload;
+- creates a `<name>-direct` Service the proxy uses to reach the workload pods;
+- grants the shared `stratus-wake-proxy` ServiceAccount a namespaced Role to
+  patch Deployments and read Endpoints/Pods.
+
+The proxy listens on the service port, scales the Deployment from 0 to 1 on the
+next TCP connection, waits for a ready endpoint, and then splices bytes. After
+`sleepAfterSeconds` with no connections it sets `stratus.dev/asleep=true` and
+scales the Deployment to 0. The operator keeps that replicas value (and reports
+`status.sleeping`) rather than fighting the proxy.
+
+Verified live:
+
+- `sleep-lab` (Postgres, 30s): slept to **0** replicas with the annotation and
+  `status.sleeping=true`; a `psql` Job through the Service woke it and returned
+  `4` databases in **17s**; the annotation cleared and replicas returned to 1.
+- `sleep-cache` (Valkey, 20s): slept to **0**; `valkey-cli -h sleep-cache ping`
+  returned **PONG** in **5s** and the Deployment returned to 1.
+- Setting `sleep_after_seconds: 0` deleted the proxy Deployment and direct
+  Service and restored the original Service selector.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

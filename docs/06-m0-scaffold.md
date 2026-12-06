@@ -60,6 +60,7 @@ make check-heavy   # control plane + operator
   `Database`/`Cache` into their managed resources.
 - `services/gateway` — `axum` proxy with dynamic routes from `Environment` CRs
   and a wake registry.
+- `services/wake-proxy` — TCP proxy that sleeps idle databases/caches and wakes them on connect.
 - `services/resource-manager` — heartbeat loop; M2 adds DB/cache lifecycle.
 
 ### Clients (scaffolded)
@@ -119,6 +120,5 @@ worker, pgvector search, dynamic gateway routes, and Reverb broadcasts pass. Rem
 
 1. Shared Reverb presence state / Redis scaling (sticky routing works).
 2. Full Siren BuildKit build once more disk is available.
-3. Idle-based DB/cache scale-to-zero and pre-warming (manual pause/resume and PITR ship).
-4. Per-resource policies (org roles, dashboard login, and token binding ship).
-5. Automated certificate issuance (cert-manager/ACME); per-domain SNI certs are served from a Secret.
+3. Per-resource policies (org roles, dashboard login, and token binding ship).
+4. Automated certificate issuance (cert-manager/ACME); per-domain SNI certs are served from a Secret.
