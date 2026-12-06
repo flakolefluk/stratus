@@ -572,7 +572,8 @@ fn tools() -> Value {
                     "storage_gb": { "type": "integer", "default": 1 },
                     "extensions": { "type": "array", "items": { "type": "string" } },
                     "backup_schedule": { "type": "string" },
-                    "sleep_after_seconds": { "type": "integer", "description": "Scale to zero after this many idle seconds; 0 disables." }
+                    "sleep_after_seconds": { "type": "integer", "description": "Scale to zero after this many idle seconds; 0 disables." },
+                    "pool_size": { "type": "integer", "description": "Enable PgBouncer with this server-pool size." }
                 },
                 "required": ["application", "name"]
             }
@@ -624,7 +625,8 @@ fn tools() -> Value {
                     "extensions": { "type": "array", "items": { "type": "string" } },
                     "retention": { "type": "integer" },
                     "backup_schedule": { "type": "string" },
-                    "sleep_after_seconds": { "type": "integer", "description": "Scale to zero after this many idle seconds; 0 disables." }
+                    "sleep_after_seconds": { "type": "integer", "description": "Scale to zero after this many idle seconds; 0 disables." },
+                    "pool_size": { "type": "integer", "description": "Enable PgBouncer with this server-pool size; null disables." }
                 },
                 "required": ["database"]
             }
@@ -714,7 +716,8 @@ fn tools() -> Value {
                     "name": { "type": "string" },
                     "size_mb": { "type": "integer", "default": 256 },
                     "eviction_policy": { "type": "string", "default": "allkeys-lru" },
-                    "sleep_after_seconds": { "type": "integer", "description": "Scale to zero after this many idle seconds; 0 disables." }
+                    "sleep_after_seconds": { "type": "integer", "description": "Scale to zero after this many idle seconds; 0 disables." },
+                    "pool_size": { "type": "integer", "description": "Enable PgBouncer with this server-pool size." }
                 },
                 "required": ["application", "name"]
             }
@@ -2070,6 +2073,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "extensions",
                 "backup_schedule",
                 "sleep_after_seconds",
+                "pool_size",
             ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();
@@ -2109,6 +2113,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "retention",
                 "backup_schedule",
                 "sleep_after_seconds",
+                "pool_size",
             ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();

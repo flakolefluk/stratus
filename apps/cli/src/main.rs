@@ -496,6 +496,9 @@ enum Command {
         /// Scale to zero after this many idle seconds (0 disables).
         #[arg(long)]
         sleep_after_seconds: Option<u64>,
+        /// Enable PgBouncer with this server-pool size.
+        #[arg(long)]
+        pool_size: Option<u32>,
     },
     /// Delete a managed database.
     DatabaseDelete { database: String },
@@ -521,6 +524,9 @@ enum Command {
         /// Scale to zero after this many idle seconds (0 disables).
         #[arg(long)]
         sleep_after_seconds: Option<u64>,
+        /// Enable PgBouncer with this server-pool size.
+        #[arg(long)]
+        pool_size: Option<u32>,
     },
     /// Apply the database's backup retention now.
     DatabaseBackupCleanup { database: String },
@@ -1143,6 +1149,7 @@ struct CreateDatabase {
     extensions: Vec<String>,
     backup_schedule: Option<String>,
     sleep_after_seconds: Option<u64>,
+    pool_size: Option<u32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2577,6 +2584,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             extensions,
             backup_schedule,
             sleep_after_seconds,
+            pool_size,
         } => {
             let database: Resource = client
                 .post(
@@ -2589,6 +2597,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         extensions,
                         backup_schedule,
                         sleep_after_seconds,
+                        pool_size,
                     },
                 )
                 .await?;
@@ -2653,6 +2662,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             retention,
             backup_schedule,
             sleep_after_seconds,
+            pool_size,
         } => {
             let mut body = serde_json::json!({});
             if let Some(storage_gb) = storage_gb {
@@ -2669,6 +2679,9 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             }
             if let Some(sleep_after_seconds) = sleep_after_seconds {
                 body["sleep_after_seconds"] = serde_json::json!(sleep_after_seconds);
+            }
+            if let Some(pool_size) = pool_size {
+                body["pool_size"] = serde_json::json!(pool_size);
             }
 
             let updated: Resource = client.patch(&format!("/databases/{database}"), &body).await?;

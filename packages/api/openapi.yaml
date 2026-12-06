@@ -859,6 +859,10 @@ paths:
                   type: integer
                   minimum: 0
                   description: Scale to zero after this many idle seconds; 0 disables.
+                pool_size:
+                  type: integer
+                  minimum: 1
+                  description: Enable a PgBouncer sidecar with this server-pool size (null disables).
       responses:
         "200":
           description: Updated
@@ -2325,6 +2329,10 @@ components:
           type: integer
           minimum: 0
           description: Scale to zero after this many idle seconds; 0 disables.
+        pool_size:
+          type: integer
+          minimum: 1
+          description: Enable a PgBouncer sidecar with this server-pool size.
     UsageTotal:
       type: object
       properties:

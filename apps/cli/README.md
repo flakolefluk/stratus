@@ -75,6 +75,7 @@ stratus resource-grants <kind> <name> / resource-grant-add / resource-grant-remo
 stratus database-backup-verify <database> <backup>
 stratus env-update <environment> --deploy-command '...'
 stratus buckets <application> / bucket-create / bucket-delete
+stratus database-create <app> --name <db> --pool-size 10
 stratus database-restore-time <database> --to <rfc3339> [--target <db>]
 stratus database-pause <database>
 stratus database-resume <database>

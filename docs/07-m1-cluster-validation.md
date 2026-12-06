@@ -1633,6 +1633,24 @@ Verified with `siren-uploads` (`https://s3.example.test`, path style):
 - CLI and MCP listed/created/deleted buckets; deleting the bucket removed the
   Secret and environment cleanup left no CRs
 
+## Database connection pooling
+
+Setting `poolSize` on a Database adds a PgBouncer sidecar
+(`edoburu/pgbouncer:v1.23.1-p2`) listening on **6432**, exposes a
+`postgres-pooled` Service port, and adds `DATABASE_POOL_URL` to the database's
+`-env` Secret alongside `DATABASE_URL`. It uses transaction pooling,
+`scram-sha-256`, and `max_client_conn = pool size × 20`. Pooled databases stay
+awake (the wake proxy only handles 5432).
+
+Verified with `pool-db` (`pool_size=10`):
+
+- the Deployment ran both `postgres` and `pgbouncer` containers and reached 2/2
+- the Service exposed 5432 and 6432; `DATABASE_POOL_URL` pointed at
+  `pool-db...:6432`
+- `psql -h pool-db -p 6432 -U stratus -d stratus -c 'select 1'` returned **1**
+- the Database status became `ready=true`; deleting it removed the Deployment,
+  Service, and Pods
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

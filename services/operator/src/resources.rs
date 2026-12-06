@@ -56,6 +56,7 @@ pub fn environment_for_preview(preview: &Preview, base: Option<&Environment>) ->
         resources: Vec::new(),
         scheduler: false,
         scheduler_command: Vec::new(),
+        deploy_command: None,
         scale_to_zero: true,
         basic_auth_secret: base.and_then(|base| base.spec.basic_auth_secret.clone()),
         min_replicas: None,
@@ -878,6 +879,13 @@ pub fn database_env_secret_for(database: &Database, password: &str) -> Secret {
     let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
     let name = database.name_any();
     let url = format!("postgres://stratus:{password}@{name}.{namespace}.svc.cluster.local:5432/stratus");
+    let mut data = BTreeMap::from([("DATABASE_URL".to_string(), url)]);
+    if database.spec.pool_size.is_some() {
+        data.insert(
+            "DATABASE_POOL_URL".to_string(),
+            format!("postgres://stratus:{password}@{name}.{namespace}.svc.cluster.local:6432/stratus"),
+        );
+    }
 
     Secret {
         metadata: ObjectMeta {
@@ -887,7 +895,7 @@ pub fn database_env_secret_for(database: &Database, password: &str) -> Secret {
             owner_references: database.controller_owner_ref(&()).map(|owner| vec![owner]),
             ..Default::default()
         },
-        string_data: Some(BTreeMap::from([("DATABASE_URL".to_string(), url)])),
+        string_data: Some(data),
         type_: Some("Opaque".to_string()),
         ..Default::default()
     }
@@ -1028,6 +1036,84 @@ pub fn database_deployment_for(database: &Database) -> Deployment {
         ..Default::default()
     };
 
+    let mut containers = vec![container];
+    if let Some(pool_size) = database.spec.pool_size {
+        containers.push(Container {
+            name: "pgbouncer".to_string(),
+            image: Some("edoburu/pgbouncer:v1.23.1-p2".to_string()),
+            ports: Some(vec![ContainerPort {
+                name: Some("pgbouncer".to_string()),
+                container_port: 6432,
+                protocol: Some("TCP".to_string()),
+                ..Default::default()
+            }]),
+            env: Some(vec![
+                EnvVar {
+                    name: "DB_HOST".to_string(),
+                    value: Some("127.0.0.1".to_string()),
+                    ..Default::default()
+                },
+                EnvVar {
+                    name: "DB_USER".to_string(),
+                    value: Some("stratus".to_string()),
+                    ..Default::default()
+                },
+                EnvVar {
+                    name: "DB_NAME".to_string(),
+                    value: Some("stratus".to_string()),
+                    ..Default::default()
+                },
+                EnvVar {
+                    name: "DB_PASSWORD".to_string(),
+                    value_from: Some(EnvVarSource {
+                        secret_key_ref: Some(SecretKeySelector {
+                            key: "password".to_string(),
+                            name: format!("{name}-credentials"),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                EnvVar {
+                    name: "AUTH_TYPE".to_string(),
+                    value: Some("scram-sha-256".to_string()),
+                    ..Default::default()
+                },
+                EnvVar {
+                    name: "POOL_MODE".to_string(),
+                    value: Some("transaction".to_string()),
+                    ..Default::default()
+                },
+                EnvVar {
+                    name: "DEFAULT_POOL_SIZE".to_string(),
+                    value: Some(pool_size.max(1).to_string()),
+                    ..Default::default()
+                },
+                EnvVar {
+                    name: "MAX_CLIENT_CONN".to_string(),
+                    value: Some((pool_size.max(1) * 20).to_string()),
+                    ..Default::default()
+                },
+                EnvVar {
+                    name: "LISTEN_PORT".to_string(),
+                    value: Some("6432".to_string()),
+                    ..Default::default()
+                },
+            ]),
+            readiness_probe: Some(Probe {
+                tcp_socket: Some(TCPSocketAction {
+                    port: IntOrString::Int(6432),
+                    ..Default::default()
+                }),
+                initial_delay_seconds: Some(2),
+                period_seconds: Some(10),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+    }
+
     Deployment {
         metadata: ObjectMeta {
             name: Some(name.clone()),
@@ -1067,7 +1153,7 @@ pub fn database_deployment_for(database: &Database) -> Deployment {
                         }]),
                         ..Default::default()
                     }]),
-                    containers: vec![container],
+                    containers,
                     volumes: Some(vec![
                         Volume {
                             name: "data".to_string(),
@@ -1146,13 +1232,25 @@ pub fn database_service_for(database: &Database) -> Service {
         },
         spec: Some(ServiceSpec {
             selector: Some(selector),
-            ports: Some(vec![ServicePort {
-                name: Some("postgres".to_string()),
-                port: 5432,
-                target_port: Some(IntOrString::Int(5432)),
-                protocol: Some("TCP".to_string()),
-                ..Default::default()
-            }]),
+            ports: Some({
+                let mut ports = vec![ServicePort {
+                    name: Some("postgres".to_string()),
+                    port: 5432,
+                    target_port: Some(IntOrString::Int(5432)),
+                    protocol: Some("TCP".to_string()),
+                    ..Default::default()
+                }];
+                if database.spec.pool_size.is_some() {
+                    ports.push(ServicePort {
+                        name: Some("postgres-pooled".to_string()),
+                        port: 6432,
+                        target_port: Some(IntOrString::Int(6432)),
+                        protocol: Some("TCP".to_string()),
+                        ..Default::default()
+                    });
+                }
+                ports
+            }),
             type_: Some("ClusterIP".to_string()),
             ..Default::default()
         }),
@@ -1309,6 +1407,10 @@ pub fn cache_service_for(cache: &Cache) -> Service {
 /// Idle seconds after which a database may scale to zero, or `None` when
 /// sleeping is disabled or the database is paused.
 pub fn database_auto_sleep(database: &Database) -> Option<u64> {
+    if database.spec.pool_size.is_some() {
+        // The wake proxy listens on 5432 only; pooled databases stay awake.
+        return None;
+    }
     auto_sleep_seconds(database.spec.paused, database.spec.sleep_after_seconds)
 }
 
@@ -1585,6 +1687,7 @@ mod tests {
                 resources: vec!["siren-db".to_string()],
                 scheduler: false,
                 scheduler_command: Vec::new(),
+                deploy_command: None,
                 scale_to_zero: true,
                 basic_auth_secret: None,
                 min_replicas: None,
@@ -1782,6 +1885,7 @@ mod tests {
                 backup_schedule: None,
                 paused: false,
                 sleep_after_seconds: None,
+                pool_size: None,
             },
         );
         database.metadata.uid = Some("db-uid".to_string());
@@ -1909,6 +2013,7 @@ mod tests {
                 backup_schedule: None,
                 paused: true,
                 sleep_after_seconds: None,
+                pool_size: None,
             },
         );
         assert_eq!(database_deployment_for(&database).spec.unwrap().replicas, Some(0));
@@ -2034,6 +2139,8 @@ mod tests {
                 backup_schedule: None,
                 paused: false,
                 sleep_after_seconds: Some(120),
+
+                pool_size: None,
             },
         );
         database.metadata.uid = Some("db-uid".to_string());
@@ -2074,6 +2181,8 @@ mod tests {
                 backup_schedule: None,
                 paused: true,
                 sleep_after_seconds: Some(60),
+
+                pool_size: None,
             },
         );
         assert_eq!(database_auto_sleep(&database), None);

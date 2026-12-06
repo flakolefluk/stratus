@@ -150,6 +150,9 @@ pub struct DatabaseSpec {
     /// Stop the database Deployment while keeping its PVC.
     #[serde(default)]
     pub paused: bool,
+    /// Enable a PgBouncer sidecar with this server-pool size.
+    #[serde(default)]
+    pub pool_size: Option<u32>,
     /// Scale the Deployment to zero after this many idle seconds. The wake
     /// proxy scales it back up on the next connection.
     #[serde(default)]
