@@ -2118,6 +2118,9 @@ components:
         max_queue_worker_seconds:
           type: integer
           description: Rolling 30-day queue worker-seconds cap
+        notification_url:
+          type: string
+          description: Webhook URL for usage threshold alerts
     CreateOrganization:
       type: object
       required: [name, slug]
@@ -2150,6 +2153,9 @@ components:
         max_queue_worker_seconds:
           type: integer
           description: Rolling 30-day queue worker-seconds cap
+        notification_url:
+          type: string
+          description: Webhook URL for usage threshold alerts
     UpdateOrganization:
       type: object
       properties:

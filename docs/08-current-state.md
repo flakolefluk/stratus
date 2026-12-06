@@ -6,13 +6,13 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **115 loops** (46-115 in the third run). PITR, per-domain TLS,
+> Snapshot after **116 loops** (46-116 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
-> usage metering/quotas/CSV, zero-downtime rollouts with automatic rollback,
-> scheduled backup drills, deploy commands, external S3 buckets, PgBouncer
-> pooling, searchable logs, an events timeline, awake windows, and dashboard
-> user management landed. Git history is in place.
+> usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
+> rollback, scheduled backup drills, deploy commands, external S3 buckets,
+> PgBouncer pooling, searchable logs, an events timeline, awake windows, and
+> dashboard user management landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -212,6 +212,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Kubernetes events timeline per environment (API, dashboard page, CLI, MCP)
 - UTC awake windows (`awakeStartUtc`/`awakeEndUtc`) that scale past off-hours to zero
 - Dashboard user management (create/list/set password/delete)
+- Usage threshold webhooks (`notification_url`, ≥80%, 24h dedupe, audit events)
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -349,6 +350,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - A staging restart produced 20 events (Killing/ScalingReplicaSet/Scheduled/Pulled); dashboard, CLI, and MCP listed them
 - An off-hours window scaled staging to 0; `00:00-23:59` returned it to 1; clearing restored the normal count
 - Created a dashboard user, logged in, changed the password, logged in again, and deleted it from `/users`
+- A local webhook received one `usage.threshold` alert at 180% of the compute cap; a second collect sent 0
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
@@ -451,14 +453,14 @@ queue updates, health checks, audit filtering/retention/actors, list pagination,
 organizations/overview/app moves, deployment logs/retry, environment status and
 pod listings, and resource detail endpoints.
 
-## Third run (loops 46-115)
+## Third run (loops 46-116)
 
 Point-in-time recovery (per-database WAL PVC, nightly base backups,
 restore-to-time with a 60s guard), backup verification drills with a daily
 scheduled run, one-shot deploy commands, automatic rollout rollback,
 cert-manager issuance, external S3 buckets, PgBouncer pooling, log search,
-usage CSV export, environment events, awake windows, dashboard users, idle
-database/cache sleep with wake-on-connect, persistent caches
+usage CSV export and alerts, environment events, awake windows, dashboard
+users, idle database/cache sleep with wake-on-connect, persistent caches
 (PVC + AOF), automated per-domain certificates from a local CA, application
 access lists with viewer/developer/admin roles, environment and
 database/cache/queue grants, hourly usage metering with rolling 30-day quotas,

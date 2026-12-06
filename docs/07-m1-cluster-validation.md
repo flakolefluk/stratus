@@ -1718,6 +1718,26 @@ Verified: created `ui-user@example.test` from the page (**302**), the list showe
 dashboard **200**), a password change allowed the new password to log in, and
 deleting the user returned **302**.
 
+## Usage threshold alerts
+
+Organizations can set `notification_url`; after each `usage:collect`, any metered
+kind at **≥80%** of its rolling 30-day cap produces one webhook per organization
+per 24 hours:
+
+```json
+{"event":"usage.threshold","organization":{"id":1,"slug":"local"},
+ "alerts":[{"kind":"compute","unit":"replica_seconds","used":7200,"limit":4000,"percent":180}]}
+```
+
+Successful sends set `usage_alerted_at` and record `usage.alert_sent`; HTTP
+failures record `usage.alert_failed`. Dashboard quota form, API, CLI
+`org-update --notification-url`, and MCP `update_organization` expose the URL.
+
+Verified with a local webhook receiver, `notification_url` set, and
+`max_compute_seconds=4000`: `usage:collect` sent one alert at 180%, the receiver
+logged the payload, the audit event matched, and an immediate second collect
+sent **0** (24-hour dedupe). The fields were cleared afterward.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

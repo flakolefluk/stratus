@@ -19,6 +19,9 @@ pub struct Organization {
     pub max_database_gib_seconds: Option<i64>,
     pub max_cache_mib_seconds: Option<i64>,
     pub max_queue_worker_seconds: Option<i64>,
+    /// Webhook for usage threshold alerts.
+    pub notification_url: Option<String>,
+    pub usage_alerted_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

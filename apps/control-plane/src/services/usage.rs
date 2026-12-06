@@ -393,6 +393,91 @@ pub async fn current() -> Result<Vec<CurrentUsage>, String> {
     Ok(usage)
 }
 
+/// POST usage threshold alerts for organizations with a notification URL.
+/// At most one alert is sent per organization per 24 hours.
+pub async fn send_alerts() -> Result<usize, String> {
+    let organizations = Organization::query().get().await.map_err(|error| error.to_string())?;
+    let cutoff: laravel::time::Timestamp = laravel::now().minus(24.hours()).into();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .map_err(|error| error.to_string())?;
+    let mut sent = 0;
+
+    for organization in organizations {
+        let Some(url) = organization.notification_url.clone() else {
+            continue;
+        };
+        if organization.usage_alerted_at.is_some_and(|last| last > cutoff) {
+            continue;
+        }
+
+        let rows = crate::services::quotas::usage_summary(organization.id).await?;
+        let alerts = rows
+            .iter()
+            .filter(|row| row.get("percent").and_then(Value::as_f64).unwrap_or(0.0) >= 80.0)
+            .cloned()
+            .collect::<Vec<_>>();
+        if alerts.is_empty() {
+            continue;
+        }
+
+        let payload = serde_json::json!({
+            "event": "usage.threshold",
+            "organization": {
+                "id": organization.id,
+                "slug": organization.slug,
+            },
+            "alerts": alerts,
+        });
+        let response = client
+            .post(&url)
+            .header("content-type", "application/json")
+            .body(serde_json::to_vec(&payload).map_err(|error| error.to_string())?)
+            .send()
+            .await;
+
+        match response {
+            Ok(response) if response.status().is_success() => {
+                let mut organization = organization;
+                update!(organization {
+                    usage_alerted_at: Some(laravel::now())
+                })
+                .await
+                .map_err(|error| error.to_string())?;
+                crate::services::audit::record(
+                    "usage.alert_sent",
+                    "organization",
+                    &organization.slug,
+                    serde_json::json!({ "alerts": payload["alerts"] }),
+                )
+                .await;
+                sent += 1;
+            }
+            Ok(response) => {
+                crate::services::audit::record(
+                    "usage.alert_failed",
+                    "organization",
+                    &organization.slug,
+                    serde_json::json!({ "status": response.status().as_u16() }),
+                )
+                .await;
+            }
+            Err(error) => {
+                crate::services::audit::record(
+                    "usage.alert_failed",
+                    "organization",
+                    &organization.slug,
+                    serde_json::json!({ "error": error.to_string() }),
+                )
+                .await;
+            }
+        }
+    }
+
+    Ok(sent)
+}
+
 pub async fn organization_for(slug: &str) -> Result<Option<Organization>, String> {
     Organization::query()
         .filter(Organization::slug.eq(slug.to_string()))

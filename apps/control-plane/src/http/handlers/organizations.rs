@@ -34,6 +34,8 @@ pub struct StoreOrganization {
     max_cache_mib_seconds: Option<i64>,
     #[validate(min_value(0))]
     max_queue_worker_seconds: Option<i64>,
+    #[validate(max_length(2048))]
+    notification_url: Option<String>,
 }
 
 #[laravel::input]
@@ -53,6 +55,8 @@ pub struct UpdateOrganization {
     max_database_gib_seconds: Sometimes<Option<i64>>,
     max_cache_mib_seconds: Sometimes<Option<i64>>,
     max_queue_worker_seconds: Sometimes<Option<i64>>,
+    #[validate(max_length(2048))]
+    notification_url: Sometimes<Option<String>>,
 }
 
 pub async fn index_json(Query(page): Query<PageQuery>) -> laravel::Result<Json<Vec<Organization>>> {
@@ -202,6 +206,7 @@ pub async fn store(Valid(form): Valid<StoreOrganization>) -> Response {
         max_database_gib_seconds: form.max_database_gib_seconds,
         max_cache_mib_seconds: form.max_cache_mib_seconds,
         max_queue_worker_seconds: form.max_queue_worker_seconds,
+        notification_url: form.notification_url,
     })
     .await
     {
@@ -255,6 +260,13 @@ pub async fn update(mut organization: Organization, Valid(form): Valid<UpdateOrg
     set_limit!(max_database_gib_seconds, form.max_database_gib_seconds);
     set_limit!(max_cache_mib_seconds, form.max_cache_mib_seconds);
     set_limit!(max_queue_worker_seconds, form.max_queue_worker_seconds);
+
+    if let Sometimes::Present(url) = form.notification_url {
+        let url = url.map(|url| url.trim().to_string()).filter(|url| !url.is_empty());
+        if let Err(error) = update!(organization { notification_url: url }).await {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    }
 
     Json(organization).into_response()
 }

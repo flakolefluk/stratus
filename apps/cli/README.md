@@ -80,6 +80,7 @@ stratus logs <environment> [--grep text] [--since-seconds N] [--type app] [--tai
 stratus usage-export [--days 7] [--output file.csv]
 stratus events <environment> [--limit 100]
 stratus env-update <environment> --awake-start-utc 08:00 --awake-end-utc 18:00
+stratus org-update <org> --notification-url https://hooks.example.com/usage
 stratus database-restore-time <database> --to <rfc3339> [--target <db>]
 stratus database-pause <database>
 stratus database-resume <database>

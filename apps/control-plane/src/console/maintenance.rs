@@ -166,6 +166,11 @@ pub async fn collect_usage(
         .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))?;
     console.info(format!("{count} usage bucket(s) recorded"));
 
+    match usage::send_alerts().await {
+        Ok(sent) => console.info(format!("{sent} usage alert(s) sent")),
+        Err(error) => console.error(format!("usage alerts failed: {error}")),
+    }
+
     Ok(())
 }
 
@@ -173,6 +178,7 @@ pub async fn collect_usage_scheduled() -> laravel::Result<()> {
     usage::collect(3600)
         .await
         .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))?;
+    let _ = usage::send_alerts().await;
 
     Ok(())
 }

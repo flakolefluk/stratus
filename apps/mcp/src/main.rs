@@ -362,7 +362,8 @@ fn tools() -> Value {
                     "max_compute_seconds": { "type": "integer" },
                     "max_database_gib_seconds": { "type": "integer" },
                     "max_cache_mib_seconds": { "type": "integer" },
-                    "max_queue_worker_seconds": { "type": "integer" }
+                    "max_queue_worker_seconds": { "type": "integer" },
+                    "notification_url": { "type": "string" }
                 },
                 "required": ["organization"]
             }
@@ -1514,6 +1515,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "max_database_gib_seconds",
                 "max_cache_mib_seconds",
                 "max_queue_worker_seconds",
+                "notification_url",
             ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();
@@ -1538,6 +1540,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "max_database_gib_seconds",
                 "max_cache_mib_seconds",
                 "max_queue_worker_seconds",
+                "notification_url",
             ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();

@@ -12,6 +12,7 @@ type Organization = {
     max_database_gib_seconds: number | null;
     max_cache_mib_seconds: number | null;
     max_queue_worker_seconds: number | null;
+    notification_url: string | null;
 };
 
 type Member = {
@@ -134,6 +135,16 @@ export default function OrganizationShow({
                             />
                         </label>
                     ))}
+                    <label className="col-span-3 text-sm">
+                        <span className="block text-neutral-500">Usage alert webhook URL</span>
+                        <input
+                            type="url"
+                            name="notification_url"
+                            defaultValue={organization.notification_url ?? ''}
+                            placeholder="https://hooks.example.com/usage"
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
+                    </label>
                     <button
                         type="submit"
                         className="w-fit rounded-lg border px-3 py-2 text-sm font-medium"
