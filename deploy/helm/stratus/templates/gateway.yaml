@@ -84,6 +84,8 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+            - name: metrics
+              containerPort: 9090
             {{- if .Values.gateway.tls.enabled }}
             - name: https
               containerPort: 8443
@@ -91,6 +93,8 @@ spec:
           env:
             - name: GATEWAY_ADDR
               value: "0.0.0.0:8080"
+            - name: GATEWAY_METRICS_ADDR
+              value: "0.0.0.0:9090"
             - name: RUST_LOG
               value: info
             - name: GATEWAY_RATE_LIMIT_RPS
@@ -177,6 +181,9 @@ spec:
     - name: http
       port: {{ .Values.gateway.service.port }}
       targetPort: http
+    - name: metrics
+      port: 9090
+      targetPort: metrics
     {{- if .Values.gateway.tls.enabled }}
     - name: https
       port: {{ .Values.gateway.tls.port }}

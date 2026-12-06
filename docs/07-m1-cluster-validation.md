@@ -2037,6 +2037,18 @@ Verified: paused + locked staging cloned with `copy_secrets` produced a clone
 with all flags false, the marker secret present, and a ready Deployment (1/1).
 Deleting the clone and resuming/unlocking staging restored 200.
 
+## Gateway Prometheus metrics
+
+Setting `GATEWAY_METRICS_ADDR` serves `/metrics` on a separate listener (the
+chart uses `:9090` and adds a `metrics` container/service port). Counters cover
+requests and status classes, cache hits, canary traffic, maintenance and paused
+pages, rate limiting, upstream errors, WebSocket upgrades, and wakes; a gauge
+reports the configured route count.
+
+Verified on the deployed gateway: `/metrics` exposed the counters and route
+gauge; normal requests increased `requests_total`/`responses_2xx_total`, and a
+maintenance request incremented `maintenance_responses_total`.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

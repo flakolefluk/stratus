@@ -26,7 +26,7 @@ use k8s_openapi::api::core::v1::{Endpoints, Secret};
 use kube::api::{Api, ApiResource, DynamicObject, Patch, PatchParams};
 use serde_json::json;
 use stratus_gateway::{
-    RateLimiter, ResponseCache, RouteTarget, Routes, WakeRegistry, cache_ttl, cacheable_request, dynamic,
+    Metrics, RateLimiter, ResponseCache, RouteTarget, Routes, WakeRegistry, cache_ttl, cacheable_request, dynamic,
     is_static_path,
 };
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -53,6 +53,7 @@ struct AppState {
     static_ttl: Duration,
     force_https: bool,
     secrets: Arc<SecretCache>,
+    metrics: Arc<Metrics>,
 }
 
 /// Caches Basic-auth credentials read from Kubernetes Secrets.
@@ -218,6 +219,7 @@ async fn main() -> anyhow::Result<()> {
         .unwrap_or(300)
         .max(1);
     let secrets = Arc::new(SecretCache::new(kube.clone()));
+    let metrics = Arc::new(Metrics::new());
     let cache = Arc::new(ResponseCache::new(cache_bytes, Duration::from_secs(cache_ttl_seconds)));
     let static_ttl_seconds = std::env::var("GATEWAY_CACHE_STATIC_TTL_SECONDS")
         .ok()
@@ -244,13 +246,15 @@ async fn main() -> anyhow::Result<()> {
         static_ttl,
         force_https,
         secrets,
+        metrics,
     };
 
     let app = Router::new()
         .route("/healthz", get(health))
         .fallback(route_request)
-        .with_state(state)
+        .with_state(state.clone())
         .layer(axum::middleware::from_fn(security_headers))
+        .layer(axum::middleware::from_fn_with_state(state.clone(), record_metrics))
         .layer(TraceLayer::new_for_http());
 
     let tls_addr = std::env::var("GATEWAY_TLS_ADDR").unwrap_or_default();
@@ -271,6 +275,25 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
+    if let Ok(metrics_address) = std::env::var("GATEWAY_METRICS_ADDR")
+        && !metrics_address.is_empty()
+    {
+        let metrics_app = Router::new()
+            .route("/metrics", get(metrics_text))
+            .with_state(state.clone());
+        match tokio::net::TcpListener::bind(&metrics_address).await {
+            Ok(listener) => {
+                info!(%metrics_address, "gateway metrics listening");
+                tokio::spawn(async move {
+                    if let Err(error) = axum::serve(listener, metrics_app).await {
+                        warn!(%error, "metrics server stopped");
+                    }
+                });
+            }
+            Err(error) => warn!(%metrics_address, %error, "metrics listener failed"),
+        }
+    }
+
     let address = std::env::var("GATEWAY_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".to_string());
     let listener = tokio::net::TcpListener::bind(&address).await?;
 
@@ -282,6 +305,16 @@ async fn main() -> anyhow::Result<()> {
 
 async fn health() -> &'static str {
     "ok"
+}
+
+async fn metrics_text(State(state): State<AppState>) -> String {
+    state.metrics.render(state.routes.read().await.len())
+}
+
+async fn record_metrics(State(state): State<AppState>, request: Request, next: Next) -> Response {
+    let response = next.run(request).await;
+    state.metrics.record_status(response.status().as_u16());
+    response
 }
 
 /// Marks requests that arrived over the TLS listener so the redirect logic can
@@ -372,15 +405,18 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
     };
 
     if let Some(message) = target.maintenance_message.clone() {
+        state.metrics.inc(&state.metrics.maintenance_responses);
         return maintenance_response(&message);
     }
 
     if target.paused {
+        state.metrics.inc(&state.metrics.paused_responses);
         return paused_response();
     }
 
     let canary_selected = target.canary_upstream.is_some() && wants_canary(&parts.headers);
     if canary_selected {
+        state.metrics.inc(&state.metrics.canary_requests);
         if let Some(upstream) = target.canary_upstream.clone() {
             target.upstream = upstream;
         }
@@ -424,6 +460,7 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
     );
 
     if cacheable && let Some(hit) = state.cache.get(&cache_key, Instant::now()) {
+        state.metrics.inc(&state.metrics.cache_hits);
         let mut builder = Response::builder().status(hit.status);
         for (name, value) in hit.headers {
             builder = builder.header(name, value);
@@ -440,20 +477,21 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
         .touch_with(host_key, Duration::from_secs(target.sleep_seconds.max(1)));
     state.scaled_down.lock().expect("scaled set poisoned").remove(host_key);
 
-    if target.scale_to_zero
-        && target.is_managed()
-        && was_asleep
-        && let Err(error) = wake_environment(&state, &target).await
-    {
-        warn!(%host, %error, "wake failed");
-        return (
-            StatusCode::SERVICE_UNAVAILABLE,
-            format!("environment is waking: {error}"),
-        )
-            .into_response();
+    if target.scale_to_zero && target.is_managed() && was_asleep {
+        state.metrics.inc(&state.metrics.wakes);
+
+        if let Err(error) = wake_environment(&state, &target).await {
+            warn!(%host, %error, "wake failed");
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                format!("environment is waking: {error}"),
+            )
+                .into_response();
+        }
     }
 
     if websocket {
+        state.metrics.inc(&state.metrics.websockets);
         let upstream = if target.sticky_ws {
             let endpoints = reverb_endpoints(&state, &target).await;
             choose_sticky_endpoint(&endpoints)
@@ -519,6 +557,7 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
         Ok(response) => response,
         Err(error) => {
             warn!(%host, %url, %error, "upstream request failed");
+            state.metrics.inc(&state.metrics.upstream_errors);
             return (StatusCode::BAD_GATEWAY, error.to_string()).into_response();
         }
     };

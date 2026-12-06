@@ -21,7 +21,8 @@
 > deployments, bucket downloads, live log streaming, and gateway maintenance
 > mode, post-deploy commands, environment pause/resume, database users, and a
 > deploy lock, safe environment clones, binary bucket uploads, and paginated
-> bucket listings landed. Git history is in place.
+> bucket listings, and gateway Prometheus metrics landed. Git history is in
+> place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -183,11 +184,11 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Domain **37**
 - Control plane **36**
 - Operator **22**
-- Gateway **33**
+- Gateway **34**
 - CLI **2**
 - MCP **4**
 - Wake proxy **4**
-- **Total 138**
+- **Total 139**
 
 ## Implemented
 
@@ -253,6 +254,9 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   shell command as a Job with the environment image, variables, secrets, and
   linked-resource secrets; list, logs, delete, dashboard form/log page,
   CLI (`env-run`/`env-commands`), and MCP tools (1h TTL cleanup)
+- Gateway metrics: `/metrics` on `GATEWAY_METRICS_ADDR` (:9090 in the chart)
+  with request/status, cache-hit, canary, maintenance, paused, rate-limit,
+  upstream-error, WebSocket, wake counters, and a route gauge
 - S3 bucket object browser: SigV4 client (list/get/put/delete) against the
   attached endpoint and credentials Secret, with a dashboard page (including
   downloads and a file picker), API, CLI, and MCP tools; raw binary uploads are
@@ -470,6 +474,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   byte-for-byte after download; buckets and the container were removed
 - Five objects listed in three pages of 2/2/1 with `limit=2` and the returned
   continuation tokens; pagination cleaned up with the bucket
+- `/metrics` reported request/status counters and the route gauge; a 503
+  maintenance request incremented the maintenance counter
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
