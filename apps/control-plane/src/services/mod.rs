@@ -7,6 +7,7 @@ pub mod build;
 pub mod certificates;
 pub mod cluster;
 pub mod commands;
+pub mod database_stats;
 pub mod database_users;
 pub mod deployment;
 pub mod env_file;

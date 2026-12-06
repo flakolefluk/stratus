@@ -1260,6 +1260,21 @@ paths:
           description: Restore Job started
         "422":
           description: Invalid to_time
+  /databases/{database}/stats:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getDatabaseStats
+      summary: Size, connections, tables, cache hit ratio, uptime, and replicas
+      responses:
+        "200":
+          description: Stats
+        "503":
+          description: The database is asleep or unreachable
   /databases/{database}/users:
     parameters:
       - name: database

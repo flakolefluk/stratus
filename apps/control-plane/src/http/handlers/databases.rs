@@ -461,3 +461,26 @@ async fn create(application: &Application, form: CreateDatabase) -> Result<Value
         "status": Value::Null,
     }))
 }
+
+pub async fn stats(Params(database): Params<String>) -> Response {
+    if let Err(response) = crate::services::access::require_resource(
+        "Database",
+        "databases",
+        &database,
+        crate::services::access::Access::View,
+    )
+    .await
+    {
+        return response;
+    }
+
+    let target = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.stats(&database).await {
+        Ok(stats) => Json(stats).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}

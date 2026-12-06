@@ -348,9 +348,13 @@ pub async fn database_detail(Params(database): Params<String>) -> Response {
             } else {
                 serde_json::json!([])
             };
+            let stats = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
+                Ok(target) => target.stats(&database).await.ok(),
+                Err(_) => None,
+            };
             inertia::render(
                 "Databases/Show",
-                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants, users => users, can_manage_users => can_manage_users },
+                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants, users => users, can_manage_users => can_manage_users, stats => stats },
             )
             .into_response()
         }

@@ -2061,6 +2061,16 @@ Verified on a throwaway `cache-lab`: seeded a key, stats reported `keys=1` and
 memory, flush removed the key (`keys=0`), and the dashboard/CLI/MCP matched.
 The cache and its volume were deleted.
 
+## Database statistics
+
+`GET /databases/{name}/stats` runs one `psql` query in the database pod for the
+database name and size, connection/active counts, public table count, cache-hit
+ratio, uptime, and replication count. The database page shows the values; CLI
+and MCP mirror the API.
+
+Verified on `stats-lab`: reported a 7.8 MB size, 1 connection, 1 table, ~93%
+cache hit, 0 replicas through API/dashboard/CLI/MCP; the database was deleted.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

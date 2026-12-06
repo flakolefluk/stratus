@@ -22,14 +22,14 @@
 > mode, post-deploy commands, environment pause/resume, database users, and a
 > deploy lock, safe environment clones, binary bucket uploads, and paginated
 > bucket listings, gateway Prometheus metrics, weighted canary traffic, and
-> cache stats/flush landed. Git history is in place.
+> cache stats/flush and database live stats landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **127** total (domain 37, control plane 31, operator 19, gateway 30,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **123 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **124 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -182,13 +182,13 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 ## Test counts
 
 - Domain **37**
-- Control plane **37**
+- Control plane **38**
 - Operator **22**
 - Gateway **34**
 - CLI **2**
 - MCP **4**
 - Wake proxy **4**
-- **Total 140**
+- **Total 141**
 
 ## Implemented
 
@@ -257,6 +257,9 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Cache operations: `GET /caches/{name}/stats` (memory, keys, clients,
   commands, hits/misses, uptime) and `POST /caches/{name}/flush`, executed with
   `valkey-cli` in the cache pod; dashboard/CLI/MCP
+- Database stats: `GET /databases/{name}/stats` (size, connections, active,
+  tables, cache-hit ratio, uptime, replicas) through `psql` in the pod;
+  dashboard/CLI/MCP
 - Gateway metrics: `/metrics` on `GATEWAY_METRICS_ADDR` (:9090 in the chart)
   with request/status, cache-hit, canary, maintenance, paused, rate-limit,
   upstream-error, WebSocket, wake counters, and a route gauge
@@ -341,7 +344,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 123 tools + resources + prompts (organizations, applications, environments, previews,
+- 124 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -483,6 +486,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   header; weight 0 sent only forced header requests; abort removed it
 - `cache-lab` stats reported memory/keys; flush removed the seeded key and
   stats/dashboard/CLI/MCP matched; the cache was deleted
+- `stats-lab` reported a 7.8 MB size, 1 connection, 1 table, ~93% cache hit,
+  and 0 replicas through the API, dashboard, CLI, and MCP; it was deleted
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email

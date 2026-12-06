@@ -12,9 +12,19 @@ export default function DatabaseShow({
     can_manage_grants,
     users,
     can_manage_users,
+    stats,
     csrf_token,
 }: {
     resource: Resource;
+    stats: {
+        size_bytes: number;
+        connections: number;
+        active_connections: number;
+        tables: number;
+        cache_hit_percent: number;
+        uptime_seconds: number;
+        replicas: number;
+    } | null;
     users: {
         name: string;
         privileges: string;
@@ -76,6 +86,32 @@ export default function DatabaseShow({
                     {status?.readReplicasReady ?? 0}/{spec.readReplicas ?? 0} ready
                 </dd>
             </dl>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Live stats</h2>
+                {stats ? (
+                    <dl className="mt-3 grid grid-cols-3 gap-4 text-sm">
+                        <dt className="text-neutral-500">Size</dt>
+                        <dd>{(stats.size_bytes / 1024 / 1024).toFixed(1)} MB</dd>
+                        <dt className="text-neutral-500">Connections</dt>
+                        <dd>
+                            {stats.connections} ({stats.active_connections} active)
+                        </dd>
+                        <dt className="text-neutral-500">Tables</dt>
+                        <dd>{stats.tables}</dd>
+                        <dt className="text-neutral-500">Cache hit</dt>
+                        <dd>{stats.cache_hit_percent}%</dd>
+                        <dt className="text-neutral-500">Uptime</dt>
+                        <dd>{stats.uptime_seconds}s</dd>
+                        <dt className="text-neutral-500">Replicas</dt>
+                        <dd>{stats.replicas}</dd>
+                    </dl>
+                ) : (
+                    <p className="mt-2 text-sm text-neutral-500">
+                        Unavailable (the database may be asleep).
+                    </p>
+                )}
+            </section>
 
             <form
                 method="post"

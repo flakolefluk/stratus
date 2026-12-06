@@ -675,6 +675,8 @@ enum Command {
         #[arg(long)]
         user: String,
     },
+    /// Show a database's size, connections, tables, and cache-hit statistics.
+    DatabaseStats { database: String },
     /// Show a cache's live memory, key, and hit statistics.
     CacheStats { cache: String },
     /// Delete all keys in a cache.
@@ -3301,6 +3303,22 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     updated.name,
                     text(&updated.spec, "storageGb"),
                     text(&updated.spec, "retention"),
+                );
+            }
+        }
+        Command::DatabaseStats { database } => {
+            let stats: serde_json::Value = client.get(&format!("/databases/{database}/stats")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&stats)?);
+            } else {
+                println!(
+                    "database {database}: size={} bytes connections={} tables={} cache_hit={}% replicas={}",
+                    stats["size_bytes"],
+                    stats["connections"],
+                    stats["tables"],
+                    stats["cache_hit_percent"],
+                    stats["replicas"]
                 );
             }
         }
