@@ -1814,6 +1814,12 @@ async fn list_resources(api: &Api) -> Result<Value, String> {
                                 "description": format!("Recent deployments for {environment_slug}"),
                                 "mimeType": "application/json",
                             }));
+                            resources.push(json!({
+                                "uri": format!("stratus://environments/{environment_slug}/releases"),
+                                "name": format!("{environment_slug}-releases"),
+                                "description": format!("Succeeded releases for {environment_slug}"),
+                                "mimeType": "application/json",
+                            }));
                         }
                     }
                 }
@@ -1855,6 +1861,9 @@ async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
             "deployments" => Ok(pretty(
                 api.get(&format!("/environments/{environment}/deployments?limit=20"))
                     .await?,
+            )),
+            "releases" => Ok(pretty(
+                api.get(&format!("/environments/{environment}/releases")).await?,
             )),
             other => Err(format!("unknown resource kind: {other}")),
         };

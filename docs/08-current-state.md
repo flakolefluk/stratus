@@ -325,7 +325,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   can trigger it on demand
 - Audit filters: the dashboard now exposes `subject_type`/`subject_id` (the API
   already did), and the CSV link carries them
-- MCP `stratus://environments/{slug}/deployments` (20 latest) and
+- MCP `stratus://environments/{slug}/deployments|releases` (20 latest) and
   `stratus://applications/{slug}/databases|caches|queues|members` resources, joining
   the events/logs/usage/organization/bucket resources
 - Safe environment clone: resets `paused`, `deployLocked`, `maintenance`
@@ -552,7 +552,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Filtering audit by `environment/staging` returned only those events in the
   API, dashboard, and CSV
 - MCP listed 16 resources including staging deployments and read 20 rows; the
-  database/cache/queue/member resources brought the list to 20
+  database/cache/queue/member and release resources brought the list to 23
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
