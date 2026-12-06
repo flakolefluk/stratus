@@ -1549,6 +1549,21 @@ Verified with a fresh `drill-db` containing a `drill_check` table:
   Jobs or Pods behind
 - CLI and MCP returned the same table count
 
+## Backup failure alerts
+
+`POST /api/backups/alert` (CLI `backups-alert`, MCP `send_backup_alerts`)
+groups every database by its application's organization and emails
+`notification_email` when the latest backup failed, or when the latest
+successful backup is older than `STRATUS_BACKUP_STALE_HOURS` (default 48).
+Databases with no backups, and backups still running, are skipped;
+`backups:alert` runs the check daily at **04:15**.
+
+Verified with a suspended probe Job labeled `stratus.dev/backup=alert-probe-db`
+and `status.failed=1` plus a temporary Database CR: the endpoint returned
+`{"sent":1}` and the log mailer recorded `Backup alert: Local` with the
+`alert-probe-db` failed row. The Job, CR, and notification email were removed
+afterward.
+
 ## Deploy commands
 
 `Environment.spec.deployCommand` runs a one-shot Job with the new image before

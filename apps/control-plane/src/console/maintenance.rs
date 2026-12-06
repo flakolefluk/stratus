@@ -419,3 +419,21 @@ pub async fn usage_digest_scheduled() -> laravel::Result<()> {
 
     Ok(())
 }
+
+/// Email organizations whose databases have failed or stale backups.
+#[command("backups:alert")]
+pub async fn backup_alerts(console: &mut Console) -> laravel::Result<()> {
+    let sent = crate::services::backups::send_alerts()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+
+    console.info(format!("{sent} backup alert(s) sent"));
+
+    Ok(())
+}
+
+pub async fn backup_alerts_scheduled() -> laravel::Result<()> {
+    let _ = crate::services::backups::send_alerts().await;
+
+    Ok(())
+}

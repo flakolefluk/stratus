@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **169 loops** (46-169 in the third run). PITR, per-domain TLS,
+> Snapshot after **170 loops** (46-170 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -31,14 +31,14 @@
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
-- Tests: **141** total (domain 37, control plane 38, operator 22, gateway 34,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **130 tools**.
+- Tests: **143** total (domain 37, control plane 40, operator 22, gateway 34,
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **131 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
 - Disk: **~3.5 GB free** (stale loop target dirs pruned; node_modules installed).
 - Scheduled maintenance runs at 03:00 (audit), 03:30 (previews), 03:45
-  (certificate renewal), 04:00 (backup verification), every minute (queue
+  (certificate renewal), 04:00 (backup verification), 04:15 (backup alerts), every minute (queue
   autoscale), every five minutes (abandoned deployments), hourly at :05 (usage
   collection), 09:00 (usage digest), and 01:00 (per-database `pg_basebackup`).
 - cert-manager v1.17.1 is installed in the `cert-manager` namespace with a
@@ -50,7 +50,7 @@
   `RESEND_API_KEY` to deliver them; `APP_URL` is used in email links.
 - **Session reached 74.5% context after loop 169, at the 75% stop rule.**
   Stop looping and compact; resume from this file. Final verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
-  **200**, all tests **141/141** (domain 37, control plane 38, operator 22,
+  **200**, all tests **143/143** (domain 37, control plane 40, operator 22,
   gateway 34, CLI 2, MCP 4, wake proxy 4), gateway `/metrics` **200** with
   request counters and 6 routes, all pods Running, zero Jobs, zero managed
   test resources, tree clean, disk **3.5 GB**.
@@ -191,13 +191,13 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 ## Test counts
 
 - Domain **37**
-- Control plane **38**
+- Control plane **40**
 - Operator **22**
 - Gateway **34**
 - CLI **2**
 - MCP **4**
 - Wake proxy **4**
-- **Total 141**
+- **Total 143**
 
 ## Implemented
 
@@ -228,6 +228,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Rolling 30-day usage quotas (`max_compute_seconds`, database/cache/queue meter caps) enforced on deploy/create and shown in the organization overview/dashboard
 - Persistent caches: per-cache PVC plus Valkey AOF (`appendonly yes`, `dir /data`, `Recreate`) so pause/sleep/resume keep data
 - Backup verification drills: scratch-database restore Job, table count, cleanup, audit; API/dashboard/CLI/MCP; daily `backups:verify` at 04:00
+- Backup failure alerts: `POST /backups/alert`, CLI, and MCP email the organization when the latest backup failed or is older than `STRATUS_BACKUP_STALE_HOURS` (48); daily `backups:alert` at 04:15
 - One-shot deploy commands (`spec.deployCommand`): Job with the new image/env/secrets before rollout, audit log, failure stops before traffic; dashboard/API/CLI/MCP
 - cert-manager bridge: apply `Certificate` CRs and mirror the issued Secret into the gateway when `STRATUS_CERT_MANAGER_ISSUER` is set
 - Automatic rollback: readiness checks require the expected image; a failed rollout restores the previous succeeded image, waits for readiness, and records the rollback in the failure reason
@@ -383,7 +384,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 130 tools + resources + prompts (organizations, applications, environments, previews,
+- 131 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -548,6 +549,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - `usage:digest` logged the digest email with the 30-day compute/database/cache/
   queue table to the organization address
 - The CLI `usage-digest` triggered the same email through `/usage/digest`
+- `POST /backups/alert` returned `{"sent":1}` for a failed probe backup and the
+  log mailer recorded `Backup alert: Local` with the failed database row
 - Filtering audit by `environment/staging` returned only those events in the
   API, dashboard, and CSV
 - MCP listed 16 resources including staging deployments and read 20 rows; the

@@ -51,3 +51,11 @@ pub struct UsageDigestMail {
     pub organization: String,
     pub totals: Vec<serde_json::Value>,
 }
+
+/// Failed or stale database backup alert.
+#[derive(Mailable)]
+#[mail(subject = "Backup alert: {organization}", view = "mail.backup-alert")]
+pub struct BackupAlertMail {
+    pub organization: String,
+    pub alerts: Vec<serde_json::Value>,
+}

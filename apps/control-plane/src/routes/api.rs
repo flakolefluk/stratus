@@ -165,6 +165,7 @@ pub fn routes(route: &mut Router) {
     route.post("/databases/{database}/restart", databases::restart);
     route.post("/databases/{database}/resume", databases::resume);
     route.post("/databases/{database}/restore-to-time", databases::restore_to_time);
+    route.post("/backups/alert", backups::alert);
     route.get("/databases/{database}/backups", backups::index);
     route.post("/databases/{database}/backups", backups::store);
     route.post("/databases/{database}/backups/cleanup", backups::cleanup);

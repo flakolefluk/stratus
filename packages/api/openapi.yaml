@@ -1943,6 +1943,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UsageReport"
+  /backups/alert:
+    post:
+      operationId: sendBackupAlerts
+      summary: Email organizations whose databases have failed or stale backups
+      responses:
+        "200":
+          description: Number sent
   /usage/digest:
     post:
       operationId: sendUsageDigest

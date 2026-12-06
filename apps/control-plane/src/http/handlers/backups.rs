@@ -39,6 +39,18 @@ pub async fn store(Params(database): Params<String>) -> Response {
     }
 }
 
+/// Email organizations whose databases have failed or stale backups.
+pub async fn alert() -> Response {
+    match crate::services::backups::send_alerts().await {
+        Ok(sent) => {
+            crate::services::audit::record("backup.alerts_sent", "backup", "alerts", json!({ "sent": sent })).await;
+
+            Json(json!({ "sent": sent })).into_response()
+        }
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
 pub async fn cleanup(Params(database): Params<String>) -> Response {
     let target = match BackupTarget::connect(namespace()).await {
         Ok(target) => target,

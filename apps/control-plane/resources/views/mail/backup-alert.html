@@ -1,0 +1,25 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Backup alert for {{ organization }}</h1>
+    <p>These databases have a failed or stale backup:</p>
+
+    {% call mail.table() %}
+        <table>
+            <thead>
+                <tr><th>Database</th><th>State</th><th>Backup</th><th>Detail</th></tr>
+            </thead>
+            <tbody>
+                {% for alert in alerts %}
+                    <tr>
+                        <td>{{ alert.database }}</td>
+                        <td>{{ alert.state }}</td>
+                        <td>{{ alert.backup }}</td>
+                        <td>{{ alert.message }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endcall %}
+{% endblock %}

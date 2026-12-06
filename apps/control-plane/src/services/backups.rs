@@ -13,9 +13,13 @@ use k8s_openapi::apimachinery::pkg::api::resource::Quantity;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use kube::api::{Api, AttachParams, DeleteParams, ListParams, LogParams, Patch, PatchParams};
 use serde_json::{Value, json};
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 use tokio::io::AsyncReadExt;
 
+use crate::models::{Application, Organization};
 use crate::services::audit;
+use crate::services::resources::ResourceTarget;
 
 pub struct BackupTarget {
     client: kube::Client,
@@ -969,5 +973,154 @@ echo "restored into $TARGET_DB"
         audit::record("backup.deleted", "backup", name, json!({})).await;
 
         Ok(())
+    }
+}
+
+/// Describe why a database's most recent backup needs attention.
+///
+/// Returns `None` while the latest backup is still running, when no backup
+/// exists, or when the latest success is within `stale_hours`.
+pub fn backup_alert(database: &str, backups: &[Value], now: OffsetDateTime, stale_hours: i64) -> Option<Value> {
+    let latest = backups.first()?;
+    let name = latest.get("name").and_then(Value::as_str).unwrap_or_default();
+
+    match latest.get("status").and_then(Value::as_str).unwrap_or_default() {
+        "failed" => Some(json!({
+            "database": database,
+            "state": "failed",
+            "backup": name,
+            "message": "the most recent backup failed",
+        })),
+        "succeeded" => {
+            let started = latest.get("started_at").and_then(Value::as_str)?;
+            let started = OffsetDateTime::parse(started, &Rfc3339).ok()?;
+            let age_hours = (now - started).whole_hours();
+
+            (age_hours >= stale_hours).then(|| {
+                json!({
+                    "database": database,
+                    "state": "stale",
+                    "backup": name,
+                    "age_hours": age_hours,
+                    "message": format!("the most recent backup is {age_hours}h old"),
+                })
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Email organizations whose databases have failed or stale backups.
+pub async fn send_alerts() -> Result<usize, String> {
+    let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
+    let resources = ResourceTarget::connect(namespace.clone())
+        .await
+        .map_err(|error| error.to_string())?;
+    let backups = BackupTarget::connect(namespace)
+        .await
+        .map_err(|error| error.to_string())?;
+    let stale_hours = std::env::var("STRATUS_BACKUP_STALE_HOURS")
+        .ok()
+        .and_then(|value| value.parse::<i64>().ok())
+        .unwrap_or(48);
+    let applications = Application::query().get().await.map_err(|error| error.to_string())?;
+    let organizations = Organization::query().get().await.map_err(|error| error.to_string())?;
+    let now = OffsetDateTime::now_utc();
+    let mut grouped: BTreeMap<String, (String, String, Vec<Value>)> = BTreeMap::new();
+
+    for database in resources.list_all("Database", "databases").await? {
+        let Some(name) = database.get("name").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(slug) = database.pointer("/spec/application").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(application) = applications.iter().find(|application| application.slug == slug) else {
+            continue;
+        };
+        let Some(organization) = organizations
+            .iter()
+            .find(|organization| organization.id == application.organization_id)
+        else {
+            continue;
+        };
+        let Some(email) = organization.notification_email.clone() else {
+            continue;
+        };
+
+        let listed = backups.list(name).await.unwrap_or_default();
+        let Some(alert) = backup_alert(name, &listed, now, stale_hours) else {
+            continue;
+        };
+
+        grouped
+            .entry(email)
+            .or_insert_with(|| (organization.name.clone(), organization.slug.clone(), Vec::new()))
+            .2
+            .push(alert);
+    }
+
+    let mut sent = 0;
+    for (email, (organization, slug, alerts)) in grouped {
+        match laravel::mail::to(&email)
+            .send(crate::mail::BackupAlertMail {
+                organization,
+                alerts: alerts.clone(),
+            })
+            .await
+        {
+            Ok(_) => {
+                sent += 1;
+                audit::record(
+                    "backup.alert_sent",
+                    "organization",
+                    &slug,
+                    json!({ "alerts": alerts.len() }),
+                )
+                .await;
+            }
+            Err(error) => {
+                tracing::warn!(%error, organization = %slug, "backup alert failed");
+            }
+        }
+    }
+
+    Ok(sent)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn backup(status: &str, started_at: Option<&str>) -> Value {
+        json!({
+            "name": "siren-db-backup-1765000000",
+            "status": status,
+            "started_at": started_at,
+        })
+    }
+
+    #[test]
+    fn flags_failed_latest_backup() {
+        let now = OffsetDateTime::now_utc();
+        let alert = backup_alert("siren-db", &[backup("failed", None)], now, 48).expect("alert");
+
+        assert_eq!(alert["state"], "failed");
+        assert_eq!(alert["database"], "siren-db");
+    }
+
+    #[test]
+    fn flags_stale_success_but_not_fresh_or_running() {
+        let now = OffsetDateTime::now_utc();
+        let fresh = (now - time::Duration::hours(2)).format(&Rfc3339).unwrap();
+        let old = (now - time::Duration::hours(72)).format(&Rfc3339).unwrap();
+
+        assert!(backup_alert("db", &[backup("succeeded", Some(&fresh))], now, 48).is_none());
+        assert!(backup_alert("db", &[backup("running", Some(&old))], now, 48).is_none());
+        assert!(backup_alert("db", &[], now, 48).is_none());
+
+        let alert = backup_alert("db", &[backup("succeeded", Some(&old))], now, 48).expect("alert");
+        assert_eq!(alert["state"], "stale");
+        assert_eq!(alert["age_hours"], 72);
     }
 }

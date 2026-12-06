@@ -941,6 +941,11 @@ fn tools() -> Value {
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
+            "name": "send_backup_alerts",
+            "description": "Email organizations whose databases have failed or stale backups.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
             "name": "get_database_stats",
             "description": "Show a database's size, connections, tables, cache hit ratio, and replicas.",
             "inputSchema": {
@@ -1868,16 +1873,13 @@ async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
     }
 
     if let Some(path) = uri.strip_prefix("stratus://organizations/") {
-        let (organization, kind) = path
-            .split_once('/')
-            .ok_or_else(|| format!("unknown resource: {uri}"))?;
+        let (organization, kind) = path.split_once('/').ok_or_else(|| format!("unknown resource: {uri}"))?;
         return match kind {
             "members" => Ok(pretty(
                 api.get(&format!("/organizations/{organization}/members")).await?,
             )),
             "invitations" => Ok(pretty(
-                api.get(&format!("/organizations/{organization}/invitations"))
-                    .await?,
+                api.get(&format!("/organizations/{organization}/invitations")).await?,
             )),
             other => Err(format!("unknown resource kind: {other}")),
         };
@@ -1897,9 +1899,7 @@ async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
                 api.get(&format!("/environments/{environment}/deployments?limit=20"))
                     .await?,
             )),
-            "releases" => Ok(pretty(
-                api.get(&format!("/environments/{environment}/releases")).await?,
-            )),
+            "releases" => Ok(pretty(api.get(&format!("/environments/{environment}/releases")).await?)),
             other => Err(format!("unknown resource kind: {other}")),
         };
     }
@@ -3093,6 +3093,10 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result: Value = api.post("/usage/digest", &json!({})).await?;
             pretty(result)
         }
+        "send_backup_alerts" => {
+            let result: Value = api.post("/backups/alert", &json!({})).await?;
+            pretty(result)
+        }
         "get_database_stats" => {
             let database = required_string(&arguments, "database")?;
             let stats: Value = api.get(&format!("/databases/{database}/stats")).await?;
@@ -3297,6 +3301,7 @@ mod tests {
             "update_database",
             "cleanup_backups",
             "send_usage_digest",
+            "send_backup_alerts",
             "get_database_stats",
             "get_cache_stats",
             "flush_cache",
