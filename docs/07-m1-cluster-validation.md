@@ -1095,6 +1095,29 @@ had 0 replicas), grouped under `siren`; the organization filter returned the
 same total, an unknown org returned **404**, and the dashboard page loaded the
 report and 3 live rows.
 
+## Environment grants
+
+`environment_members` adds an explicit grant for one environment. Application
+roles stay the baseline; a grant can elevate a user who is blocked at the
+application level (for example, a contractor who can deploy to staging but
+cannot open the application overview). Environment admins can manage grants;
+environment developers can deploy and edit that environment.
+
+API: `GET/POST /api/environments/{environment}/members` and
+`DELETE /api/environments/{environment}/members/{member}`. Dashboard environment
+pages show the grant list and add/remove forms to application or environment
+admins. CLI `env-members`/`env-member-add`/`env-member-remove`; MCP
+`list_environment_members`/`set_environment_member`/`remove_environment_member`.
+
+Verified with bob (denied at the application level by a viewer-only app list):
+
+- environment PATCH **403** before the grant
+- after a `developer` grant, PATCH **200** while the application overview stayed
+  **403**; a `viewer` grant cannot list the member list (**403**)
+- after an `admin` grant, bob listed and added environment members
+- removing the grant returned PATCH to **403**
+- CLI, MCP, and the dashboard (members + `can_manage_members`) matched
+
 ## Environment variable import/export
 
 `GET /api/environments/{environment}/variables/export` returns a `text/plain`

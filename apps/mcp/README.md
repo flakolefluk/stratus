@@ -40,6 +40,7 @@ Tools:
 - `get_domain_certificate` / `issue_domain_certificate` (local CA, auto-issue on domain add)
 - `list_application_members` / `set_application_member` / `remove_application_member`
 - `get_usage` (hourly compute/storage/cache/queue totals)
+- `list_environment_members` / `set_environment_member` / `remove_environment_member`
 - `refresh_preview_database`; `delete_organization` with `force`
 - `verify_domain`
 - `pause_database` / `resume_database` / `pause_cache` / `resume_cache`

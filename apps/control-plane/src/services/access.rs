@@ -10,7 +10,9 @@ use axum::http::StatusCode;
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Application, ApplicationMember, Deployment, Environment, Membership, Preview, User};
+use crate::models::{
+    Application, ApplicationMember, Deployment, Environment, EnvironmentMember, Membership, Preview, User,
+};
 use crate::services::resources::ResourceTarget;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -258,13 +260,85 @@ pub async fn require_application(application: &Application, access: Access) -> R
     }
 }
 
-/// Load the application behind an environment and check access to it.
+/// Explicit role granted on one environment.
+pub async fn environment_role(environment: &Environment) -> laravel::Result<Option<ApplicationRole>> {
+    let Some(user) = current_user() else {
+        return Ok(None);
+    };
+
+    let member = EnvironmentMember::query()
+        .filter(EnvironmentMember::environment_id.eq(environment.id))
+        .filter(EnvironmentMember::user_id.eq(user.id))
+        .first()
+        .await?;
+
+    Ok(member.and_then(|member| ApplicationRole::parse(&member.role)))
+}
+
+/// Access to an environment: the application role is the baseline, and an
+/// explicit environment grant can elevate it (for example, a contractor who
+/// can deploy to staging but not see the rest of the application).
 pub async fn require_environment(environment: &Environment, access: Access) -> Result<(), Response> {
+    if current_user().is_none() {
+        return Ok(());
+    }
+
     let application = Application::find_or_fail(environment.application_id)
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
 
-    require_application(&application, access).await
+    let application_role = application_role(&application)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
+    if application_role.is_some_and(|role| role.rank() >= access.rank()) {
+        return Ok(());
+    }
+
+    if let Some(role) = environment_role(environment)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?
+        && role.rank() >= access.rank()
+    {
+        return Ok(());
+    }
+
+    match application_role {
+        Some(role) => Err((
+            StatusCode::FORBIDDEN,
+            format!("requires the {access:?} access level; you have {role}"),
+        )
+            .into_response()),
+        None => Err((StatusCode::FORBIDDEN, "you do not have access to this environment").into_response()),
+    }
+}
+
+/// Only application admins or environment admins may change environment grants.
+pub async fn require_environment_members(environment: &Environment) -> Result<(), Response> {
+    if current_user().is_none() {
+        return Ok(());
+    }
+
+    let application = Application::find_or_fail(environment.application_id)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
+
+    if application_role(&application)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?
+        == Some(ApplicationRole::Admin)
+    {
+        return Ok(());
+    }
+
+    if environment_role(environment)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?
+        == Some(ApplicationRole::Admin)
+    {
+        return Ok(());
+    }
+
+    Err((StatusCode::FORBIDDEN, "requires application or environment admin").into_response())
 }
 
 /// Resolve the application behind a managed CR (database, cache, queue) and

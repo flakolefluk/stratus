@@ -70,6 +70,7 @@ stratus domain-certificate <hostname>
 stratus domain-certificate-issue <hostname>
 stratus app-members <application> / app-member-add / app-member-remove
 stratus usage [--days 7] [--organization <slug>]
+stratus env-members <environment> / env-member-add / env-member-remove
 stratus database-restore-time <database> --to <rfc3339> [--target <db>]
 stratus database-pause <database>
 stratus database-resume <database>

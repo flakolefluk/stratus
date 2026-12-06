@@ -439,6 +439,52 @@ paths:
       responses:
         "200":
           description: Status
+  /environments/{environment}/members:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: listEnvironmentMembers
+      summary: List explicit environment grants
+      responses:
+        "200":
+          description: Members
+    post:
+      operationId: setEnvironmentMember
+      summary: Grant or update access to one environment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user]
+              properties:
+                user:
+                  type: string
+                  description: User id or email
+                role:
+                  type: string
+                  enum: [viewer, developer, admin]
+                  default: developer
+      responses:
+        "200":
+          description: Member
+        "422":
+          description: Invalid role
+  /environments/{environment}/members/{member}:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+      - name: member
+        in: path
+        required: true
+        schema:
+          type: integer
+    delete:
+      operationId: removeEnvironmentMember
+      summary: Remove an environment grant
+      responses:
+        "204":
+          description: Removed
   /environments/{environment}/domains:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -2139,6 +2185,17 @@ components:
           type: number
         unit:
           type: string
+    EnvironmentMember:
+      type: object
+      required: [id, user_id, role]
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+        role:
+          type: string
+          enum: [viewer, developer, admin]
     ApplicationMember:
       type: object
       required: [id, user_id, role]

@@ -1,8 +1,8 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    applications, audit_logs, backups, build_plans, caches, databases, deploy, deployments, domains, environments,
-    memberships, metrics, organizations, previews, queues, tokens, usage, users,
+    applications, audit_logs, backups, build_plans, caches, databases, deploy, deployments, domains,
+    environment_members, environments, memberships, metrics, organizations, previews, queues, tokens, usage, users,
 };
 
 pub fn routes(route: &mut Router) {
@@ -84,6 +84,15 @@ pub fn routes(route: &mut Router) {
         environments::destroy_secret,
     );
     route.get("/environments/{environment}/domains", domains::index_json);
+    route.get(
+        "/environments/{environment}/members",
+        environment_members::index_members,
+    );
+    route.post("/environments/{environment}/members", environment_members::store_member);
+    route.delete(
+        "/environments/{environment}/members/{member}",
+        environment_members::destroy_member,
+    );
     route.post("/environments/{environment}/domains", domains::store);
     route.get("/domains/{domain}/certificate", domains::certificate);
     route.post("/domains/{domain}/certificate", domains::issue_certificate);

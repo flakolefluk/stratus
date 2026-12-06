@@ -9,6 +9,7 @@ pub mod databases;
 pub mod deploy;
 pub mod deployments;
 pub mod domains;
+pub mod environment_members;
 pub mod environments;
 pub mod memberships;
 pub mod metrics;

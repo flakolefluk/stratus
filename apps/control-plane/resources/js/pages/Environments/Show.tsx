@@ -19,17 +19,28 @@ type Domain = {
     status: string;
 };
 
+type EnvironmentMember = {
+    id: number;
+    role: string;
+    user_id: number;
+    user: { name: string; email: string } | null;
+};
+
 export default function EnvironmentShow({
     environment,
     releases,
     variables,
     domains,
+    members,
+    can_manage_members,
     csrf_token,
 }: {
     environment: Environment;
     releases: Release[];
     variables: Record<string, string>;
     domains: Domain[];
+    members: EnvironmentMember[];
+    can_manage_members: boolean;
     csrf_token: string;
 }) {
     return (
@@ -180,6 +191,81 @@ export default function EnvironmentShow({
                 </ul>
                 {domains.length === 0 && (
                     <p className="mt-2 text-sm text-neutral-500">No custom domains yet.</p>
+                )}
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Environment access</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    Optional grants for this environment. A grant lets a user work here even
+                    when the application access list would deny them; application roles still
+                    apply as the baseline.
+                </p>
+                {can_manage_members ? (
+                    <>
+                        <ul className="mt-3 divide-y rounded border">
+                            {members.map((member) => (
+                                <li
+                                    key={member.id}
+                                    className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
+                                >
+                                    <span>
+                                        {member.user?.name ?? `user ${member.user_id}`}
+                                        <span className="ml-2 font-mono text-xs text-neutral-500">
+                                            {member.user?.email}
+                                        </span>
+                                        <span className="ml-2 text-neutral-500">{member.role}</span>
+                                    </span>
+                                    <form
+                                        method="post"
+                                        action={`/environments/${environment.slug}/members/${member.id}/delete`}
+                                    >
+                                        <input type="hidden" name="_token" value={csrf_token} />
+                                        <button type="submit" className="text-red-700 underline">
+                                            Remove
+                                        </button>
+                                    </form>
+                                </li>
+                            ))}
+                        </ul>
+                        {members.length === 0 && (
+                            <p className="mt-2 text-sm text-neutral-500">No environment grants.</p>
+                        )}
+                        <form
+                            method="post"
+                            action={`/environments/${environment.slug}/members`}
+                            className="mt-3 flex items-end gap-3"
+                        >
+                            <input type="hidden" name="_token" value={csrf_token} />
+                            <label className="text-sm">
+                                <span className="block text-neutral-500">User (email or id)</span>
+                                <input
+                                    type="text"
+                                    name="user"
+                                    placeholder="bob@example.test"
+                                    className="mt-1 rounded border px-3 py-2"
+                                />
+                            </label>
+                            <label className="text-sm">
+                                <span className="block text-neutral-500">Role</span>
+                                <select name="role" className="mt-1 rounded border px-3 py-2">
+                                    <option value="viewer">viewer</option>
+                                    <option value="developer">developer</option>
+                                    <option value="admin">admin</option>
+                                </select>
+                            </label>
+                            <button
+                                type="submit"
+                                className="rounded-lg border px-3 py-2 text-sm font-medium"
+                            >
+                                Save grant
+                            </button>
+                        </form>
+                    </>
+                ) : (
+                    <p className="mt-2 text-sm text-neutral-500">
+                        Only application or environment admins can change grants.
+                    </p>
                 )}
             </section>
 

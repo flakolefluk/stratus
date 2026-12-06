@@ -370,6 +370,17 @@ enum Command {
         #[arg(long)]
         offset: Option<u64>,
     },
+    /// List explicit grants for an environment.
+    EnvMembers { environment: String },
+    /// Grant a user access to one environment.
+    EnvMemberAdd {
+        environment: String,
+        user: String,
+        #[arg(long, default_value = "developer")]
+        role: String,
+    },
+    /// Remove an environment grant.
+    EnvMemberRemove { environment: String, member: i64 },
     /// Create an environment and its Kubernetes objects.
     EnvCreate {
         application: String,
@@ -2087,6 +2098,49 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     .collect::<Vec<_>>();
 
                 print_table(&["ID", "NAME", "SLUG", "RUNTIME", "REGION"], &rows);
+            }
+        }
+        Command::EnvMembers { environment } => {
+            let members: serde_json::Value = client.get(&format!("/environments/{environment}/members")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&members)?);
+            } else {
+                for member in members.as_array().cloned().unwrap_or_default() {
+                    println!(
+                        "member {} user={} role={}",
+                        member["id"], member["user_id"], member["role"]
+                    );
+                }
+            }
+        }
+        Command::EnvMemberAdd {
+            environment,
+            user,
+            role,
+        } => {
+            let member: serde_json::Value = client
+                .post(
+                    &format!("/environments/{environment}/members"),
+                    &serde_json::json!({ "user": user, "role": role }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&member)?);
+            } else {
+                println!("environment {environment} member {user} set to {role}");
+            }
+        }
+        Command::EnvMemberRemove { environment, member } => {
+            client
+                .delete(&format!("/environments/{environment}/members/{member}"))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "removed": member }));
+            } else {
+                println!("removed environment {environment} member {member}");
             }
         }
         Command::Envs {

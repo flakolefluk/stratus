@@ -7,7 +7,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 
 use crate::http::handlers::pagination::PageQuery;
-use crate::models::{Application, Deployment, Domain, Environment};
+use crate::models::{Application, Deployment, Domain, Environment, EnvironmentMember, User};
 use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::environments::{EnvironmentInput, EnvironmentTarget};
@@ -154,10 +154,28 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
         .order_by(Domain::hostname.asc())
         .get()
         .await?;
+    let can_manage_members = access::require_environment_members(&environment).await.is_ok();
+    let mut members = Vec::new();
+
+    if can_manage_members {
+        for member in EnvironmentMember::query()
+            .filter(EnvironmentMember::environment_id.eq(environment.id))
+            .get()
+            .await?
+        {
+            let user = User::query().filter(User::id.eq(member.user_id)).first().await?;
+            members.push(serde_json::json!({
+                "id": member.id,
+                "user_id": member.user_id,
+                "role": member.role,
+                "user": user,
+            }));
+        }
+    }
 
     Ok(inertia::render(
         "Environments/Show",
-        props! { environment => environment, releases => releases, variables => variables, domains => domains },
+        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members },
     ))
 }
 

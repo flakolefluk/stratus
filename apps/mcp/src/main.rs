@@ -1070,6 +1070,40 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_environment_members",
+            "description": "List explicit grants for an environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "set_environment_member",
+            "description": "Grant or update a user's access to one environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "user": { "type": "string" },
+                    "role": { "type": "string", "enum": ["viewer", "developer", "admin"] }
+                },
+                "required": ["environment", "user"]
+            }
+        },
+        {
+            "name": "remove_environment_member",
+            "description": "Remove an environment grant.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "member": { "type": "integer" }
+                },
+                "required": ["environment", "member"]
+            }
+        },
+        {
             "name": "list_environment_pods",
             "description": "List pods, readiness, and restart counts for an environment.",
             "inputSchema": {
@@ -1780,6 +1814,38 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result = api.delete(&format!("/environments/{environment}/protection")).await?;
             pretty(result)
         }
+        "list_environment_members" => {
+            let environment = required_string(&arguments, "environment")?;
+            let members: Value = api.get(&format!("/environments/{environment}/members")).await?;
+            pretty(members)
+        }
+        "set_environment_member" => {
+            let environment = required_string(&arguments, "environment")?;
+            let user = required_string(&arguments, "user")?;
+            let role = arguments
+                .get("role")
+                .and_then(Value::as_str)
+                .unwrap_or("developer")
+                .to_string();
+            let member: Value = api
+                .post(
+                    &format!("/environments/{environment}/members"),
+                    &json!({ "user": user, "role": role }),
+                )
+                .await?;
+            pretty(member)
+        }
+        "remove_environment_member" => {
+            let environment = required_string(&arguments, "environment")?;
+            let member = arguments
+                .get("member")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| "missing required field: member".to_string())?;
+            let result = api
+                .delete(&format!("/environments/{environment}/members/{member}"))
+                .await?;
+            pretty(result)
+        }
         "get_environment_status" => {
             let environment = required_string(&arguments, "environment")?;
             let status: Value = api.get(&format!("/environments/{environment}/status")).await?;
@@ -2155,6 +2221,9 @@ mod tests {
             "get_backup_schedule",
             "get_environment_metrics",
             "get_usage",
+            "list_environment_members",
+            "set_environment_member",
+            "remove_environment_member",
             "refresh_preview_database",
             "verify_domain",
             "get_domain_certificate",
