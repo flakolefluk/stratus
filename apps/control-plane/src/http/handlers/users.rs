@@ -96,6 +96,72 @@ pub async fn update(user: User, Valid(form): Valid<UpdateUser>) -> laravel::Resu
     Ok(Json(user).into_response())
 }
 
+/// Dashboard user list with password presence.
+pub async fn index_page() -> laravel::Result<laravel::inertia::Page> {
+    let users = User::query().order_by(User::name.asc()).get().await?;
+    let rows = users
+        .into_iter()
+        .map(|user| {
+            serde_json::json!({
+                "id": user.id,
+                "name": user.name,
+                "email": user.email,
+                "has_password": user.password_hash.is_some(),
+            })
+        })
+        .collect::<Vec<_>>();
+
+    Ok(laravel::inertia::render(
+        "Users/Index",
+        laravel::inertia::props! { users => rows },
+    ))
+}
+
+pub async fn store_web(Valid(form): Valid<CreateUser>) -> laravel::Result<Response> {
+    let response = store(Valid(form)).await?;
+
+    if response.status().is_success() {
+        Ok(Redirect::to("/users").into_response())
+    } else {
+        Ok(response)
+    }
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct SetPassword {
+    #[validate(required, min_length(8), max_length(72))]
+    password: String,
+}
+
+pub async fn password_web(user: User, Valid(form): Valid<SetPassword>) -> laravel::Result<Response> {
+    let response = update(
+        user,
+        Valid(UpdateUser {
+            name: None,
+            email: None,
+            password: Some(form.password),
+        }),
+    )
+    .await?;
+
+    if response.status().is_success() {
+        Ok(Redirect::to("/users").into_response())
+    } else {
+        Ok(response)
+    }
+}
+
+pub async fn destroy_web(user: User) -> laravel::Result<Response> {
+    let response = destroy(user).await?;
+
+    if response.status().is_success() {
+        Ok(Redirect::to("/users").into_response())
+    } else {
+        Ok(response)
+    }
+}
+
 pub async fn destroy(user: User) -> laravel::Result<Response> {
     let id = user.id;
     let email = user.email.clone();

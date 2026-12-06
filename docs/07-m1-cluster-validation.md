@@ -1705,6 +1705,19 @@ Verified on staging: setting a window one hour ahead scaled the Deployment to
 to the normal replica count. CLI `--awake-start-utc/--awake-end-utc` and MCP
 fields update it.
 
+## Dashboard user management
+
+`/users` lists dashboard users with `password set` state, creates a user (name,
+email, optional password), sets/replaces a password, and deletes a user.
+Creation and password changes hash with bcrypt; deleting a user also removes
+organization memberships. This complements the organization member picker and
+the existing `/api/users` endpoints, CLI `users`, and MCP user tools.
+
+Verified: created `ui-user@example.test` from the page (**302**), the list showed
+`has_password=true`, the new user logged in with email/password (**302**, then
+dashboard **200**), a password change allowed the new password to log in, and
+deleting the user returned **302**.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`
