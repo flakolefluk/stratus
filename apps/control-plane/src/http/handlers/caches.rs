@@ -67,6 +67,9 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateCache>
     if let Err(error) = quotas::enforce_resources(&application, "Cache").await {
         return (StatusCode::CONFLICT, error).into_response();
     }
+    if let Err(error) = quotas::enforce_usage(&application, quotas::UsageKind::Cache).await {
+        return (StatusCode::CONFLICT, error).into_response();
+    }
 
     match create(&application, form).await {
         Ok(_) => Redirect::to(&format!("/applications/{slug}/resources")).into_response(),
@@ -82,6 +85,9 @@ pub async fn store(application: Application, Valid(form): Valid<CreateCache>) ->
     }
 
     if let Err(error) = quotas::enforce_resources(&application, "Cache").await {
+        return (StatusCode::CONFLICT, error).into_response();
+    }
+    if let Err(error) = quotas::enforce_usage(&application, quotas::UsageKind::Cache).await {
         return (StatusCode::CONFLICT, error).into_response();
     }
 

@@ -316,6 +316,14 @@ enum Command {
         max_queues: Option<u32>,
         #[arg(long)]
         max_previews: Option<u32>,
+        #[arg(long)]
+        max_compute_seconds: Option<i64>,
+        #[arg(long)]
+        max_database_gib_seconds: Option<i64>,
+        #[arg(long)]
+        max_cache_mib_seconds: Option<i64>,
+        #[arg(long)]
+        max_queue_worker_seconds: Option<i64>,
     },
     /// Delete an empty organization.
     OrgDelete {
@@ -922,6 +930,10 @@ struct UpdateOrganization {
     max_caches: Option<u32>,
     max_queues: Option<u32>,
     max_previews: Option<u32>,
+    max_compute_seconds: Option<i64>,
+    max_database_gib_seconds: Option<i64>,
+    max_cache_mib_seconds: Option<i64>,
+    max_queue_worker_seconds: Option<i64>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -2080,6 +2092,10 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             max_caches,
             max_queues,
             max_previews,
+            max_compute_seconds,
+            max_database_gib_seconds,
+            max_cache_mib_seconds,
+            max_queue_worker_seconds,
         } => {
             let organization: Organization = client
                 .patch(
@@ -2093,6 +2109,10 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         max_caches,
                         max_queues,
                         max_previews,
+                        max_compute_seconds,
+                        max_database_gib_seconds,
+                        max_cache_mib_seconds,
+                        max_queue_worker_seconds,
                     },
                 )
                 .await?;

@@ -77,6 +77,9 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateDataba
     if let Err(error) = quotas::enforce_resources(&application, "Database").await {
         return (StatusCode::CONFLICT, error).into_response();
     }
+    if let Err(error) = quotas::enforce_usage(&application, quotas::UsageKind::Database).await {
+        return (StatusCode::CONFLICT, error).into_response();
+    }
 
     match create(&application, form).await {
         Ok(_) => Redirect::to(&format!("/applications/{slug}/resources")).into_response(),
@@ -92,6 +95,9 @@ pub async fn store(application: Application, Valid(form): Valid<CreateDatabase>)
     }
 
     if let Err(error) = quotas::enforce_resources(&application, "Database").await {
+        return (StatusCode::CONFLICT, error).into_response();
+    }
+    if let Err(error) = quotas::enforce_usage(&application, quotas::UsageKind::Database).await {
         return (StatusCode::CONFLICT, error).into_response();
     }
 

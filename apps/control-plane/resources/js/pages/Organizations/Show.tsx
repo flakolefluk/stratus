@@ -8,6 +8,10 @@ type Organization = {
     max_caches: number | null;
     max_queues: number | null;
     max_previews: number | null;
+    max_compute_seconds: number | null;
+    max_database_gib_seconds: number | null;
+    max_cache_mib_seconds: number | null;
+    max_queue_worker_seconds: number | null;
 };
 
 type Member = {
@@ -26,6 +30,15 @@ type Application = {
     slug: string;
 };
 
+type Usage = {
+    kind: string;
+    unit: string;
+    label: string;
+    used: number;
+    limit: number | null;
+    percent: number | null;
+};
+
 function quota(value: number | null): string {
     return value === null ? 'unlimited' : String(value);
 }
@@ -34,10 +47,12 @@ export default function OrganizationShow({
     organization,
     applications,
     members,
+    usage,
     csrf_token,
 }: {
     organization: Organization;
     applications: Application[];
+    usage: Usage[];
     members: Member[];
     csrf_token: string;
 }) {
@@ -95,6 +110,18 @@ export default function OrganizationShow({
                         ['max_caches', 'Caches', organization.max_caches],
                         ['max_queues', 'Queues', organization.max_queues],
                         ['max_previews', 'Previews', organization.max_previews],
+                        ['max_compute_seconds', 'Compute seconds (30d)', organization.max_compute_seconds],
+                        [
+                            'max_database_gib_seconds',
+                            'Database GiB-seconds (30d)',
+                            organization.max_database_gib_seconds,
+                        ],
+                        ['max_cache_mib_seconds', 'Cache MiB-seconds (30d)', organization.max_cache_mib_seconds],
+                        [
+                            'max_queue_worker_seconds',
+                            'Queue worker-seconds (30d)',
+                            organization.max_queue_worker_seconds,
+                        ],
                     ].map(([name, label, value]) => (
                         <label key={String(name)} className="text-sm">
                             <span className="block text-neutral-500">{label}</span>
@@ -114,6 +141,32 @@ export default function OrganizationShow({
                         Save quotas
                     </button>
                 </form>
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Metered usage (30 days)</h2>
+                <table className="mt-3 w-full text-left text-sm">
+                    <thead className="text-neutral-500">
+                        <tr>
+                            <th className="py-2">Kind</th>
+                            <th>Used</th>
+                            <th>Limit</th>
+                            <th className="text-right">Percent</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                        {usage.map((row) => (
+                            <tr key={row.kind}>
+                                <td className="py-2">{row.kind}</td>
+                                <td>{row.used.toFixed(0)}</td>
+                                <td>{row.limit === null ? 'unlimited' : row.limit}</td>
+                                <td className="text-right">
+                                    {row.percent === null ? '-' : `${row.percent.toFixed(0)}%`}
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
             </section>
 
             <section className="mt-10">

@@ -9,6 +9,7 @@ use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::build::{BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, plan_for_with};
 use crate::services::deployment::{DatabaseDeploymentStore, OperatorDeployTarget};
+use crate::services::quotas;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -28,6 +29,9 @@ pub struct RollbackRequest {
 /// Deploy from the dashboard, then return to the environment page.
 pub async fn store_web(environment: Environment, Valid(form): Valid<DeployRequest>) -> Response {
     if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+    if let Err(response) = enforce_compute(&environment).await {
         return response;
     }
 
@@ -53,6 +57,9 @@ pub async fn store(environment: Environment, Valid(form): Valid<DeployRequest>) 
     if let Err(response) = access::require_environment(&environment, Access::Write).await {
         return response;
     }
+    if let Err(response) = enforce_compute(&environment).await {
+        return response;
+    }
 
     match deploy(environment, form).await {
         Ok(body) => Json(body).into_response(),
@@ -74,6 +81,9 @@ pub async fn rollback_web(environment: Environment, Valid(form): Valid<RollbackR
 
 pub async fn rollback(environment: Environment, Valid(form): Valid<RollbackRequest>) -> Response {
     if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+    if let Err(response) = enforce_compute(&environment).await {
         return response;
     }
 
@@ -170,6 +180,10 @@ pub async fn retry(deployment: Deployment) -> Response {
             .into_response();
     };
 
+    if let Err(response) = enforce_compute(&environment).await {
+        return response;
+    }
+
     audit::record(
         "deployment.retried",
         "deployment",
@@ -182,6 +196,16 @@ pub async fn retry(deployment: Deployment) -> Response {
         Ok(body) => Json(body).into_response(),
         Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
     }
+}
+
+async fn enforce_compute(environment: &Environment) -> Result<(), Response> {
+    let application = crate::models::Application::find_or_fail(environment.application_id)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
+
+    quotas::enforce_usage(&application, quotas::UsageKind::Compute)
+        .await
+        .map_err(|error| (StatusCode::CONFLICT, error).into_response())
 }
 
 async fn deploy(environment: Environment, form: DeployRequest) -> Result<serde_json::Value, String> {

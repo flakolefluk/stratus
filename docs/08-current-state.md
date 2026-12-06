@@ -6,9 +6,9 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **101 loops** (46-101 in the third run). PITR, per-domain TLS,
+> Snapshot after **102 loops** (46-102 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, automated
-> certificates, app/environment/resource access, usage metering, and
+> certificates, app/environment/resource access, usage metering and quotas, and
 > zero-downtime rollouts landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
@@ -193,6 +193,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Environment access grants (`environment_members`) that elevate over application roles, with dashboard/API/CLI/MCP management
 - Zero-downtime environment rollouts: `RollingUpdate` (maxUnavailable 0, maxSurge 1, minReady 5s, 300s deadline), rollout status in the CR, deploy waits for the new ReplicaSet, and a dashboard rollout line
 - Database/cache/queue grants (`resource_grants`) that elevate over application roles, with dashboard/API/CLI/MCP management
+- Rolling 30-day usage quotas (`max_compute_seconds`, database/cache/queue meter caps) enforced on deploy/create and shown in the organization overview/dashboard
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -317,6 +318,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - A developer environment grant let bob PATCH an environment while the application overview stayed 403; admin let him manage grants; removing it returned 403
 - A staging image rollout served 220/220 **200** responses; rollback served 160/160; the CR and dashboard reported `complete` with one updated/available replica
 - A database grant let bob read a DB while the app list stayed 403; viewer could not PATCH, developer could; removing returned 403
+- A compute cap of 1 made staging deploy 409 (3,600 seconds used); a database cap of 0 blocked creation; the dashboard quota form set and cleared both
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
 - Autoscaling created `staging-hpa` (1–3 replicas, 65% CPU), then deleted it and restored 1 replica
@@ -414,14 +416,14 @@ queue updates, health checks, audit filtering/retention/actors, list pagination,
 organizations/overview/app moves, deployment logs/retry, environment status and
 pod listings, and resource detail endpoints.
 
-## Third run (loops 46-101)
+## Third run (loops 46-102)
 
 Point-in-time recovery (per-database WAL PVC, nightly base backups,
 restore-to-time with a 60s guard), idle database/cache sleep with
 wake-on-connect, automated per-domain certificates from a local CA, application
 access lists with viewer/developer/admin roles, environment and
-database/cache/queue grants, hourly usage metering, zero-downtime rollouts,
-gateway response caching, TLS termination,
+database/cache/queue grants, hourly usage metering with rolling 30-day quotas,
+zero-downtime rollouts, gateway response caching, TLS termination,
 per-domain SNI certificates, environment Basic-auth protection, database/cache
 pause/resume, queue autoscaling, audit CSV export, `.env` import/export, HPA
 autoscaling, users with dashboard login + organization roles plus

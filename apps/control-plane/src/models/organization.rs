@@ -14,6 +14,11 @@ pub struct Organization {
     pub max_caches: Option<i32>,
     pub max_queues: Option<i32>,
     pub max_previews: Option<i32>,
+    /// Rolling 30-day usage caps; `None` is unlimited.
+    pub max_compute_seconds: Option<i64>,
+    pub max_database_gib_seconds: Option<i64>,
+    pub max_cache_mib_seconds: Option<i64>,
+    pub max_queue_worker_seconds: Option<i64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

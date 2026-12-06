@@ -26,6 +26,14 @@ pub struct StoreOrganization {
     max_queues: Option<i32>,
     #[validate(min_value(0))]
     max_previews: Option<i32>,
+    #[validate(min_value(0))]
+    max_compute_seconds: Option<i64>,
+    #[validate(min_value(0))]
+    max_database_gib_seconds: Option<i64>,
+    #[validate(min_value(0))]
+    max_cache_mib_seconds: Option<i64>,
+    #[validate(min_value(0))]
+    max_queue_worker_seconds: Option<i64>,
 }
 
 #[laravel::input]
@@ -41,6 +49,10 @@ pub struct UpdateOrganization {
     max_caches: Sometimes<Option<i32>>,
     max_queues: Sometimes<Option<i32>>,
     max_previews: Sometimes<Option<i32>>,
+    max_compute_seconds: Sometimes<Option<i64>>,
+    max_database_gib_seconds: Sometimes<Option<i64>>,
+    max_cache_mib_seconds: Sometimes<Option<i64>>,
+    max_queue_worker_seconds: Sometimes<Option<i64>>,
 }
 
 pub async fn index_json(Query(page): Query<PageQuery>) -> laravel::Result<Json<Vec<Organization>>> {
@@ -141,7 +153,12 @@ pub async fn overview(organization: Organization, Query(page): Query<PageQuery>)
         }
     }
 
+    let usage = crate::services::quotas::usage_summary(organization.id)
+        .await
+        .unwrap_or_default();
+
     Json(serde_json::json!({
+        "usage": usage,
         "organization": {
             "slug": organization.slug,
             "name": organization.name,
@@ -181,6 +198,10 @@ pub async fn store(Valid(form): Valid<StoreOrganization>) -> Response {
         max_caches: form.max_caches,
         max_queues: form.max_queues,
         max_previews: form.max_previews,
+        max_compute_seconds: form.max_compute_seconds,
+        max_database_gib_seconds: form.max_database_gib_seconds,
+        max_cache_mib_seconds: form.max_cache_mib_seconds,
+        max_queue_worker_seconds: form.max_queue_worker_seconds,
     })
     .await
     {
@@ -230,6 +251,10 @@ pub async fn update(mut organization: Organization, Valid(form): Valid<UpdateOrg
     set_limit!(max_caches, form.max_caches);
     set_limit!(max_queues, form.max_queues);
     set_limit!(max_previews, form.max_previews);
+    set_limit!(max_compute_seconds, form.max_compute_seconds);
+    set_limit!(max_database_gib_seconds, form.max_database_gib_seconds);
+    set_limit!(max_cache_mib_seconds, form.max_cache_mib_seconds);
+    set_limit!(max_queue_worker_seconds, form.max_queue_worker_seconds);
 
     Json(organization).into_response()
 }

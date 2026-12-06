@@ -1164,6 +1164,24 @@ and a database `grant-db`:
 - removing the grant returned GET to **403**
 - CLI, MCP, and the dashboard (`can_manage_grants` + grant rows) matched
 
+## Usage-based organization quotas
+
+Organizations carry rolling 30-day caps for metered usage:
+`max_compute_seconds`, `max_database_gib_seconds`, `max_cache_mib_seconds`, and
+`max_queue_worker_seconds`. `quotas::enforce_usage` sums usage records for the
+last 30 days before a deploy, rollback, retry, or database/cache/queue create,
+and returns **409** once the cap is reached. The organization dashboard shows
+used/limit/percent, and the API overview includes the same rows.
+
+Verified with the `local` organization (3,600 compute seconds already metered):
+
+- setting `max_compute_seconds=1` made staging deploy return **409** with the
+  used/limit message; resetting it restored deploys
+- setting `max_database_gib_seconds=0` blocked database creation with **409**
+  and no CR was created; resetting restored creation
+- the dashboard quota form set the compute cap (deploy then **409**) and cleared
+  it (reset **302**); the organization page rendered the four usage rows
+
 ## Environment variable import/export
 
 `GET /api/environments/{environment}/variables/export` returns a `text/plain`

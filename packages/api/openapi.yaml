@@ -1968,6 +1968,18 @@ components:
           type: integer
         max_previews:
           type: integer
+        max_compute_seconds:
+          type: integer
+          description: Rolling 30-day compute seconds cap
+        max_database_gib_seconds:
+          type: integer
+          description: Rolling 30-day database GiB-seconds cap
+        max_cache_mib_seconds:
+          type: integer
+          description: Rolling 30-day cache MiB-seconds cap
+        max_queue_worker_seconds:
+          type: integer
+          description: Rolling 30-day queue worker-seconds cap
     CreateOrganization:
       type: object
       required: [name, slug]
@@ -1988,6 +2000,18 @@ components:
           type: integer
         max_previews:
           type: integer
+        max_compute_seconds:
+          type: integer
+          description: Rolling 30-day compute seconds cap
+        max_database_gib_seconds:
+          type: integer
+          description: Rolling 30-day database GiB-seconds cap
+        max_cache_mib_seconds:
+          type: integer
+          description: Rolling 30-day cache MiB-seconds cap
+        max_queue_worker_seconds:
+          type: integer
+          description: Rolling 30-day queue worker-seconds cap
     UpdateOrganization:
       type: object
       properties:
@@ -2006,6 +2030,14 @@ components:
         max_queues:
           type: [integer, "null"]
         max_previews:
+          type: [integer, "null"]
+        max_compute_seconds:
+          type: [integer, "null"]
+        max_database_gib_seconds:
+          type: [integer, "null"]
+        max_cache_mib_seconds:
+          type: [integer, "null"]
+        max_queue_worker_seconds:
           type: [integer, "null"]
     Application:
       type: object

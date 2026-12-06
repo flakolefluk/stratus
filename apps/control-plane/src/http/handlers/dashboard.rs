@@ -396,6 +396,10 @@ pub struct UpdateQuotas {
     max_caches: Option<String>,
     max_queues: Option<String>,
     max_previews: Option<String>,
+    max_compute_seconds: Option<String>,
+    max_database_gib_seconds: Option<String>,
+    max_cache_mib_seconds: Option<String>,
+    max_queue_worker_seconds: Option<String>,
 }
 
 /// Update an organization's quotas from the dashboard (blank = unlimited).
@@ -405,6 +409,16 @@ pub async fn update_quotas(organization: Organization, Valid(form): Valid<Update
             None | Some("") => Ok(None),
             Some(raw) => raw
                 .parse::<i32>()
+                .map(Some)
+                .map_err(|_| format!("`{raw}` is not a number")),
+        }
+    };
+
+    let parse_i64 = |value: &Option<String>| -> Result<Option<i64>, String> {
+        match value.as_deref().map(str::trim) {
+            None | Some("") => Ok(None),
+            Some(raw) => raw
+                .parse::<i64>()
                 .map(Some)
                 .map_err(|_| format!("`{raw}` is not a number")),
         }
@@ -444,6 +458,22 @@ pub async fn update_quotas(organization: Organization, Valid(form): Valid<Update
         }
     }
 
+    let usage_limits = (
+        parse_i64(&form.max_compute_seconds),
+        parse_i64(&form.max_database_gib_seconds),
+        parse_i64(&form.max_cache_mib_seconds),
+        parse_i64(&form.max_queue_worker_seconds),
+    );
+    for quota in [&usage_limits.0, &usage_limits.1, &usage_limits.2, &usage_limits.3] {
+        match quota {
+            Ok(Some(value)) if *value < 0 => {
+                return Ok((StatusCode::UNPROCESSABLE_ENTITY, "quotas cannot be negative").into_response());
+            }
+            Err(error) => return Ok((StatusCode::UNPROCESSABLE_ENTITY, error.clone()).into_response()),
+            _ => {}
+        }
+    }
+
     let mut organization = organization;
     update!(organization {
         max_applications: max_applications.unwrap_or(None),
@@ -452,6 +482,10 @@ pub async fn update_quotas(organization: Organization, Valid(form): Valid<Update
         max_caches: max_caches.unwrap_or(None),
         max_queues: max_queues.unwrap_or(None),
         max_previews: max_previews.unwrap_or(None),
+        max_compute_seconds: usage_limits.0.unwrap_or(None),
+        max_database_gib_seconds: usage_limits.1.unwrap_or(None),
+        max_cache_mib_seconds: usage_limits.2.unwrap_or(None),
+        max_queue_worker_seconds: usage_limits.3.unwrap_or(None),
     })
     .await?;
 
@@ -488,9 +522,13 @@ pub async fn organization_detail(organization: Organization) -> laravel::Result<
         }));
     }
 
+    let usage = crate::services::quotas::usage_summary(organization.id)
+        .await
+        .unwrap_or_default();
+
     Ok(inertia::render(
         "Organizations/Show",
-        props! { organization => organization, applications => applications, members => members },
+        props! { organization => organization, applications => applications, members => members, usage => usage },
     ))
 }
 

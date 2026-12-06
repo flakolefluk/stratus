@@ -79,6 +79,9 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateQueue>
     if let Err(error) = quotas::enforce_resources(&application, "Queue").await {
         return (StatusCode::CONFLICT, error).into_response();
     }
+    if let Err(error) = quotas::enforce_usage(&application, quotas::UsageKind::Queue).await {
+        return (StatusCode::CONFLICT, error).into_response();
+    }
 
     let target = match ResourceTarget::connect(namespace()).await {
         Ok(target) => target,
@@ -109,6 +112,9 @@ pub async fn store(application: Application, Valid(form): Valid<CreateQueue>) ->
     }
 
     if let Err(error) = quotas::enforce_resources(&application, "Queue").await {
+        return (StatusCode::CONFLICT, error).into_response();
+    }
+    if let Err(error) = quotas::enforce_usage(&application, quotas::UsageKind::Queue).await {
         return (StatusCode::CONFLICT, error).into_response();
     }
 
