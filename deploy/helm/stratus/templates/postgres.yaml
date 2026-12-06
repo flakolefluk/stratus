@@ -1,0 +1,21 @@
+{{- if eq .Values.postgres.mode "bundled" }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: stratus-postgres
+  namespace: {{ include "stratus.namespace" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+spec:
+  instances: 1
+  imageName: {{ .Values.postgres.image | quote }}
+  storage:
+    size: {{ .Values.postgres.storage }}
+  bootstrap:
+    initdb:
+      database: {{ .Values.postgres.database }}
+      owner: {{ .Values.postgres.username }}
+  monitoring:
+    enablePodMonitor: false
+{{- end }}

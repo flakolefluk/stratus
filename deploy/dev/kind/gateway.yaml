@@ -1,0 +1,80 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: stratus-gateway
+  namespace: default
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: stratus-gateway
+rules:
+  - apiGroups: ["stratus.dev"]
+    resources: ["environments", "reverbs"]
+    verbs: ["get", "list", "watch", "patch", "update"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["endpoints"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: stratus-gateway
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: stratus-gateway
+subjects:
+  - kind: ServiceAccount
+    name: stratus-gateway
+    namespace: default
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stratus-gateway
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: stratus-gateway
+  template:
+    metadata:
+      labels:
+        app: stratus-gateway
+    spec:
+      serviceAccountName: stratus-gateway
+      containers:
+        - name: gateway
+          image: gateway:linux
+          env:
+            - name: GATEWAY_ADDR
+              value: 0.0.0.0:8080
+            - name: RUST_LOG
+              value: info
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 1
+            periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stratus-gateway
+  namespace: default
+spec:
+  selector:
+    app: stratus-gateway
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

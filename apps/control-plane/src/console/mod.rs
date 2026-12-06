@@ -1,0 +1,16 @@
+//! Console commands and schedule.
+//!
+//! M2 adds: previews cleanup, certificate checks, usage rollups, backup
+//! scheduling, and reconciliation nudges.
+
+pub mod maintenance;
+pub mod schedule;
+
+use maintenance::{autoscale_queues_scheduled, prune_audit_scheduled, prune_previews_scheduled};
+
+#[laravel::schedule::tasks]
+fn schedule(schedule: &mut laravel::schedule::Schedule) {
+    schedule.call(prune_audit_scheduled).daily_at("03:00");
+    schedule.call(prune_previews_scheduled).daily_at("03:30");
+    schedule.call(autoscale_queues_scheduled).every_minute();
+}

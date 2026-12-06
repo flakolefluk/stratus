@@ -1,0 +1,1060 @@
+//! Stratus edge gateway.
+//!
+//! Host → upstream proxying, dynamic routes from `Environment` CRs, and
+//! scale-to-zero wake/idle handling.
+
+mod tls;
+
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use axum::Router;
+use axum::body::Body;
+use axum::extract::{Request, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use futures_util::future::join_all;
+use futures_util::{SinkExt, StreamExt};
+use hyper::upgrade;
+use hyper_util::rt::TokioIo;
+use k8s_openapi::api::apps::v1::Deployment as K8sDeployment;
+use k8s_openapi::api::core::v1::{Endpoints, Secret};
+use kube::api::{Api, ApiResource, DynamicObject, Patch, PatchParams};
+use serde_json::json;
+use stratus_gateway::{
+    RateLimiter, ResponseCache, RouteTarget, Routes, WakeRegistry, cache_ttl, cacheable_request, dynamic,
+    is_static_path,
+};
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::sync::RwLock;
+use tokio::time::sleep;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
+use tokio_tungstenite::tungstenite::protocol::Role;
+use tokio_tungstenite::{WebSocketStream, connect_async};
+use tower_http::trace::TraceLayer;
+use tracing::{info, warn};
+use tracing_subscriber::EnvFilter;
+
+#[derive(Clone)]
+struct AppState {
+    routes: Arc<RwLock<Routes>>,
+    wake: Arc<WakeRegistry>,
+    http: reqwest::Client,
+    kube: Option<kube::Client>,
+    scaled_down: Arc<Mutex<HashSet<String>>>,
+    limiter: Option<Arc<RateLimiter>>,
+    cache: Arc<ResponseCache>,
+    static_ttl: Duration,
+    force_https: bool,
+    secrets: Arc<SecretCache>,
+}
+
+/// Caches Basic-auth credentials read from Kubernetes Secrets.
+struct SecretCache {
+    client: Option<kube::Client>,
+    entries: Mutex<HashMap<String, (Instant, Option<(String, String)>)>>,
+}
+
+impl SecretCache {
+    fn new(client: Option<kube::Client>) -> Self {
+        Self {
+            client,
+            entries: Mutex::new(HashMap::new()),
+        }
+    }
+
+    async fn credentials(&self, namespace: &str, name: &str) -> Option<(String, String)> {
+        let key = format!("{namespace}/{name}");
+
+        {
+            let entries = self.entries.lock().expect("secret cache poisoned");
+            if let Some((stored, credentials)) = entries.get(&key)
+                && stored.elapsed() < Duration::from_secs(15)
+            {
+                return credentials.clone();
+            }
+        }
+
+        let client = self.client.clone()?;
+        let secrets: Api<Secret> = Api::namespaced(client, namespace);
+        let credentials = match secrets.get_opt(name).await {
+            Ok(Some(secret)) => {
+                let data = secret.data.unwrap_or_default();
+                let read = |key: &str| data.get(key).map(|value| String::from_utf8_lossy(&value.0).to_string());
+
+                read("username").zip(read("password"))
+            }
+            _ => None,
+        };
+
+        self.entries
+            .lock()
+            .expect("secret cache poisoned")
+            .insert(key, (Instant::now(), credentials.clone()));
+
+        credentials
+    }
+}
+
+fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+
+    left.iter().zip(right).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
+}
+
+fn basic_auth_ok(headers: &HeaderMap, username: &str, password: &str) -> bool {
+    use base64::Engine;
+
+    let Some(value) = headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok()) else {
+        return false;
+    };
+    let Some(encoded) = value.strip_prefix("Basic ").or_else(|| value.strip_prefix("basic ")) else {
+        return false;
+    };
+    let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(encoded.trim()) else {
+        return false;
+    };
+    let Ok(decoded) = String::from_utf8(decoded) else {
+        return false;
+    };
+    let Some((user, pass)) = decoded.split_once(':') else {
+        return false;
+    };
+
+    constant_time_eq(user.as_bytes(), username.as_bytes()) & constant_time_eq(pass.as_bytes(), password.as_bytes())
+}
+
+/// Holds a host awake for the lifetime of a WebSocket connection, including
+/// the wake-up and handshake window.
+struct ConnectionGuard {
+    wake: Arc<WakeRegistry>,
+    host: String,
+}
+
+impl ConnectionGuard {
+    fn new(wake: Arc<WakeRegistry>, host: impl Into<String>) -> Self {
+        let host = host.into();
+        wake.begin_connection(&host);
+        Self { wake, host }
+    }
+}
+
+impl Drop for ConnectionGuard {
+    fn drop(&mut self) {
+        self.wake.end_connection(&self.host);
+    }
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    // reqwest and kube pull rustls with different providers; pick one explicitly.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+
+    tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::from_default_env())
+        .init();
+
+    let static_routes = Routes::parse(&std::env::var("GATEWAY_ROUTES").unwrap_or_default());
+    if static_routes.is_empty() {
+        info!("no static GATEWAY_ROUTES; waiting for Environment CRs");
+    }
+
+    let routes = Arc::new(RwLock::new(static_routes.clone()));
+    let wake = Arc::new(WakeRegistry::with_default_idle());
+    let scaled_down = Arc::new(Mutex::new(HashSet::new()));
+
+    let kube = kube::Client::try_default().await.ok();
+    let kube = match kube {
+        Some(client) => {
+            tokio::spawn(dynamic::watch_routes(client.clone(), routes.clone(), static_routes));
+            tokio::spawn(idle_watcher(
+                routes.clone(),
+                wake.clone(),
+                client.clone(),
+                scaled_down.clone(),
+            ));
+            Some(client)
+        }
+        None => {
+            warn!("no Kubernetes client; using static routes without wake");
+            None
+        }
+    };
+
+    let http = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(60))
+        .build()?;
+
+    let per_second = std::env::var("GATEWAY_RATE_LIMIT_RPS")
+        .ok()
+        .and_then(|value| value.parse::<f64>().ok())
+        .unwrap_or(50.0);
+    let burst = std::env::var("GATEWAY_RATE_LIMIT_BURST")
+        .ok()
+        .and_then(|value| value.parse::<f64>().ok())
+        .unwrap_or(100.0)
+        .max(1.0);
+    let limiter = (per_second > 0.0).then(|| Arc::new(RateLimiter::new(per_second, burst)));
+    if let Some(limiter) = &limiter {
+        info!(per_second, burst, "gateway rate limiting enabled");
+    }
+
+    let cache_bytes = std::env::var("GATEWAY_CACHE_BYTES")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .unwrap_or(64 * 1024 * 1024);
+    let cache_ttl_seconds = std::env::var("GATEWAY_CACHE_MAX_TTL_SECONDS")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(300)
+        .max(1);
+    let secrets = Arc::new(SecretCache::new(kube.clone()));
+    let cache = Arc::new(ResponseCache::new(cache_bytes, Duration::from_secs(cache_ttl_seconds)));
+    let static_ttl_seconds = std::env::var("GATEWAY_CACHE_STATIC_TTL_SECONDS")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(300);
+    let static_ttl = Duration::from_secs(static_ttl_seconds);
+    if cache.enabled() {
+        info!(
+            cache_bytes,
+            cache_ttl_seconds, static_ttl_seconds, "gateway response cache enabled"
+        );
+    }
+
+    let force_https = matches!(std::env::var("GATEWAY_REDIRECT_HTTPS").as_deref(), Ok("1") | Ok("true"));
+
+    let state = AppState {
+        routes,
+        wake,
+        http,
+        kube,
+        scaled_down,
+        limiter,
+        cache,
+        static_ttl,
+        force_https,
+        secrets,
+    };
+
+    let app = Router::new()
+        .route("/healthz", get(health))
+        .fallback(route_request)
+        .with_state(state)
+        .layer(axum::middleware::from_fn(security_headers))
+        .layer(TraceLayer::new_for_http());
+
+    let tls_addr = std::env::var("GATEWAY_TLS_ADDR").unwrap_or_default();
+    if !tls_addr.is_empty() {
+        let cert = std::env::var("GATEWAY_TLS_CERT")
+            .map_err(|_| anyhow::anyhow!("GATEWAY_TLS_ADDR is set but GATEWAY_TLS_CERT is not"))?;
+        let key = std::env::var("GATEWAY_TLS_KEY")
+            .map_err(|_| anyhow::anyhow!("GATEWAY_TLS_ADDR is set but GATEWAY_TLS_KEY is not"))?;
+        let config = tls::load_config(&cert, &key)?;
+
+        let tls_app = app.clone().layer(axum::middleware::from_fn(mark_https));
+
+        tokio::spawn(async move {
+            if let Err(error) = tls::serve(tls_app, &tls_addr, config).await {
+                warn!(%error, "tls server stopped");
+            }
+        });
+    }
+
+    let address = std::env::var("GATEWAY_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".to_string());
+    let listener = tokio::net::TcpListener::bind(&address).await?;
+
+    info!(%address, "stratus gateway listening");
+    axum::serve(listener, app).await?;
+
+    Ok(())
+}
+
+async fn health() -> &'static str {
+    "ok"
+}
+
+/// Marks requests that arrived over the TLS listener so the redirect logic can
+/// tell them apart from plain HTTP.
+async fn mark_https(mut request: Request, next: Next) -> Response {
+    request
+        .headers_mut()
+        .insert("x-forwarded-proto", HeaderValue::from_static("https"));
+
+    next.run(request).await
+}
+
+async fn security_headers(request: Request, next: Next) -> Response {
+    static REQUEST_ID: AtomicU64 = AtomicU64::new(1);
+
+    let mut response = next.run(request).await;
+    let request_id = format!(
+        "stratus-{:x}-{:x}",
+        std::process::id(),
+        REQUEST_ID.fetch_add(1, Ordering::Relaxed)
+    );
+    let headers = response.headers_mut();
+
+    for (name, value) in [
+        ("x-content-type-options", "nosniff"),
+        ("x-frame-options", "SAMEORIGIN"),
+        ("referrer-policy", "strict-origin-when-cross-origin"),
+        ("permissions-policy", "geolocation=(), microphone=(), camera=()"),
+    ] {
+        headers.entry(name).or_insert(HeaderValue::from_static(value));
+    }
+
+    if let Ok(value) = HeaderValue::from_str(&request_id) {
+        headers.entry("x-stratus-request-id").or_insert(value);
+    }
+
+    response
+}
+
+fn client_key(headers: &HeaderMap, host: &str) -> String {
+    let forwarded = headers
+        .get("x-forwarded-for")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(',').next())
+        .map(str::trim)
+        .or_else(|| headers.get("x-real-ip").and_then(|value| value.to_str().ok()))
+        .unwrap_or("unknown");
+
+    format!("{host}:{forwarded}")
+}
+
+async fn route_request(State(state): State<AppState>, request: Request) -> Response {
+    let (parts, body) = request.into_parts();
+
+    let host = parts
+        .headers
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+
+    let path_and_query = parts
+        .uri
+        .path_and_query()
+        .map(|value| value.as_str())
+        .unwrap_or("/")
+        .to_string();
+
+    if state.force_https
+        && !host.is_empty()
+        && parts
+            .headers
+            .get("x-forwarded-proto")
+            .and_then(|value| value.to_str().ok())
+            != Some("https")
+    {
+        let location = format!("https://{host}{path_and_query}");
+        return (StatusCode::PERMANENT_REDIRECT, [(header::LOCATION, location)]).into_response();
+    }
+
+    let target = {
+        let routes = state.routes.read().await;
+        routes.resolve(&host).cloned()
+    };
+
+    let Some(target) = target else {
+        return (StatusCode::NOT_FOUND, format!("no route for host: {host}")).into_response();
+    };
+
+    if let Some(secret) = &target.basic_auth_secret {
+        let credentials = state.secrets.credentials(&target.namespace, secret).await;
+        let authorized = credentials
+            .as_ref()
+            .is_some_and(|(username, password)| basic_auth_ok(&parts.headers, username, password));
+
+        if !authorized {
+            let mut response = (StatusCode::UNAUTHORIZED, "authentication required").into_response();
+            response.headers_mut().insert(
+                header::WWW_AUTHENTICATE,
+                HeaderValue::from_static("Basic realm=\"Stratus\""),
+            );
+            return response;
+        }
+    }
+
+    let host_key = host.split(':').next().unwrap_or(&host);
+
+    if let Some(limiter) = &state.limiter
+        && !limiter.allow(&client_key(&parts.headers, host_key))
+    {
+        let mut response = (StatusCode::TOO_MANY_REQUESTS, "rate limit exceeded").into_response();
+        response
+            .headers_mut()
+            .insert("retry-after", HeaderValue::from_static("1"));
+        return response;
+    }
+
+    let websocket = is_websocket_upgrade(&parts.headers);
+    let cacheable = state.cache.enabled() && !websocket && cacheable_request(parts.method.as_str(), &parts.headers);
+    let cache_key = format!("{} {host_key}{path_and_query}", parts.method);
+
+    if cacheable && let Some(hit) = state.cache.get(&cache_key, Instant::now()) {
+        let mut builder = Response::builder().status(hit.status);
+        for (name, value) in hit.headers {
+            builder = builder.header(name, value);
+        }
+        return builder
+            .header("x-cache", "hit")
+            .body(Body::from(hit.body))
+            .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
+    }
+
+    let connection = websocket.then(|| ConnectionGuard::new(state.wake.clone(), host_key));
+    let was_asleep = state
+        .wake
+        .touch_with(host_key, Duration::from_secs(target.sleep_seconds.max(1)));
+    state.scaled_down.lock().expect("scaled set poisoned").remove(host_key);
+
+    if target.scale_to_zero
+        && target.is_managed()
+        && was_asleep
+        && let Err(error) = wake_environment(&state, &target).await
+    {
+        warn!(%host, %error, "wake failed");
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("environment is waking: {error}"),
+        )
+            .into_response();
+    }
+
+    if websocket {
+        let upstream = if target.sticky_ws {
+            let endpoints = reverb_endpoints(&state, &target).await;
+            choose_sticky_endpoint(&endpoints)
+        } else {
+            None
+        };
+
+        return proxy_websocket(
+            &target,
+            parts,
+            body,
+            &host,
+            &path_and_query,
+            connection.expect("websocket connection guard"),
+            upstream.as_deref(),
+        )
+        .await;
+    }
+
+    if target.fan_out && is_pusher_event_publish(parts.method.as_str(), &path_and_query) {
+        let endpoints = reverb_endpoints(&state, &target).await;
+        if endpoints.len() > 1 {
+            return fan_out_event(&state, &parts, body, &host, &path_and_query, endpoints).await;
+        }
+    }
+
+    let url = format!("{}{}", target.upstream, path_and_query);
+
+    let body = match axum::body::to_bytes(body, 10 * 1024 * 1024).await {
+        Ok(body) => body,
+        Err(error) => {
+            return (StatusCode::PAYLOAD_TOO_LARGE, error.to_string()).into_response();
+        }
+    };
+
+    let mut headers = reqwest::header::HeaderMap::new();
+    for (name, value) in parts.headers.iter() {
+        if is_hop_by_hop(name.as_str()) {
+            continue;
+        }
+
+        let Ok(name) = reqwest::header::HeaderName::from_bytes(name.as_str().as_bytes()) else {
+            continue;
+        };
+        let Ok(value) = reqwest::header::HeaderValue::from_bytes(value.as_bytes()) else {
+            continue;
+        };
+        headers.append(name, value);
+    }
+
+    if let Ok(value) = reqwest::header::HeaderValue::from_str(&host) {
+        headers.insert("x-forwarded-host", value);
+    }
+    headers.insert("x-forwarded-proto", reqwest::header::HeaderValue::from_static("http"));
+
+    let upstream_request = state
+        .http
+        .request(parts.method.clone(), &url)
+        .headers(headers)
+        .body(body);
+
+    let upstream_response = match upstream_request.send().await {
+        Ok(response) => response,
+        Err(error) => {
+            warn!(%host, %url, %error, "upstream request failed");
+            return (StatusCode::BAD_GATEWAY, error.to_string()).into_response();
+        }
+    };
+
+    let status = upstream_response.status();
+    let response_headers = upstream_response.headers().clone();
+    let mut builder = Response::builder().status(status);
+
+    for (name, value) in &response_headers {
+        if is_hop_by_hop(name.as_str()) {
+            continue;
+        }
+        builder = builder.header(name, value);
+    }
+
+    match upstream_response.bytes().await {
+        Ok(body) => {
+            let ttl = cache_ttl(&response_headers, Duration::from_secs(300)).or_else(|| {
+                (!state.static_ttl.is_zero()
+                    && !response_headers.contains_key(header::CACHE_CONTROL)
+                    && is_static_path(&path_and_query))
+                .then_some(state.static_ttl)
+            });
+
+            if cacheable
+                && status == StatusCode::OK
+                && let Some(ttl) = ttl
+            {
+                let pairs = response_headers
+                    .iter()
+                    .filter(|(name, _)| !is_hop_by_hop(name.as_str()))
+                    .filter_map(|(name, value)| value.to_str().ok().map(|value| (name.to_string(), value.to_string())))
+                    .collect();
+                state
+                    .cache
+                    .insert(&cache_key, status.as_u16(), pairs, body.to_vec(), ttl, Instant::now());
+            }
+
+            if cacheable {
+                builder = builder.header("x-cache", "miss");
+            }
+
+            builder
+                .body(Body::from(body))
+                .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+        }
+        Err(error) => (StatusCode::BAD_GATEWAY, error.to_string()).into_response(),
+    }
+}
+
+async fn proxy_websocket(
+    target: &RouteTarget,
+    parts: axum::http::request::Parts,
+    body: Body,
+    host: &str,
+    path_and_query: &str,
+    connection: ConnectionGuard,
+    upstream: Option<&str>,
+) -> Response {
+    let Some(key) = parts
+        .headers
+        .get("sec-websocket-key")
+        .and_then(|value| value.to_str().ok())
+    else {
+        return (StatusCode::BAD_REQUEST, "missing Sec-WebSocket-Key").into_response();
+    };
+
+    let upstream_url = websocket_url(upstream.unwrap_or(&target.upstream), path_and_query);
+    let mut upstream_request = match upstream_url.as_str().into_client_request() {
+        Ok(request) => request,
+        Err(error) => {
+            return (StatusCode::BAD_REQUEST, error.to_string()).into_response();
+        }
+    };
+
+    {
+        let headers = upstream_request.headers_mut();
+        for (name, value) in &parts.headers {
+            if should_forward_websocket_header(name.as_str()) {
+                headers.insert(name.clone(), value.clone());
+            }
+        }
+
+        if let Ok(value) = axum::http::HeaderValue::from_str(host) {
+            headers.insert(header::HOST, value);
+        }
+    }
+
+    let (upstream, upstream_response) = match connect_async(upstream_request).await {
+        Ok(pair) => pair,
+        Err(error) => {
+            warn!(%host, %upstream_url, %error, "websocket upstream failed");
+            return (StatusCode::BAD_GATEWAY, format!("websocket upstream failed: {error}")).into_response();
+        }
+    };
+
+    let mut builder = Response::builder()
+        .status(StatusCode::SWITCHING_PROTOCOLS)
+        .header(header::UPGRADE, "websocket")
+        .header(header::CONNECTION, "upgrade")
+        .header("sec-websocket-accept", derive_accept_key(key.as_bytes()));
+
+    if let Some(protocol) = upstream_response.headers().get("sec-websocket-protocol") {
+        builder = builder.header("sec-websocket-protocol", protocol);
+    }
+
+    let on_upgrade = upgrade::on(Request::from_parts(parts, body));
+    tokio::spawn(async move {
+        match on_upgrade.await {
+            Ok(upgraded) => {
+                let client = WebSocketStream::from_raw_socket(TokioIo::new(upgraded), Role::Server, None).await;
+                pipe_websockets(client, upstream).await;
+            }
+            Err(error) => warn!(%error, "client websocket upgrade failed"),
+        }
+
+        drop(connection);
+    });
+
+    builder
+        .body(Body::empty())
+        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+async fn pipe_websockets<C, U>(mut client: WebSocketStream<C>, mut upstream: WebSocketStream<U>)
+where
+    C: AsyncRead + AsyncWrite + Unpin,
+    U: AsyncRead + AsyncWrite + Unpin,
+{
+    loop {
+        tokio::select! {
+            message = client.next() => {
+                match message {
+                    Some(Ok(message)) => {
+                        let closing = matches!(message, Message::Close(_));
+                        if upstream.send(message).await.is_err() || closing {
+                            break;
+                        }
+                    }
+                    Some(Err(_)) | None => {
+                        let _ = upstream.send(Message::Close(None)).await;
+                        break;
+                    }
+                }
+            }
+            message = upstream.next() => {
+                match message {
+                    Some(Ok(message)) => {
+                        let closing = matches!(message, Message::Close(_));
+                        if client.send(message).await.is_err() || closing {
+                            break;
+                        }
+                    }
+                    Some(Err(_)) | None => {
+                        let _ = client.send(Message::Close(None)).await;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn is_websocket_upgrade(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::UPGRADE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.eq_ignore_ascii_case("websocket"))
+}
+
+fn should_forward_websocket_header(name: &str) -> bool {
+    !matches!(
+        name.to_ascii_lowercase().as_str(),
+        "connection"
+            | "upgrade"
+            | "host"
+            | "content-length"
+            | "transfer-encoding"
+            | "sec-websocket-key"
+            | "sec-websocket-version"
+            | "sec-websocket-extensions"
+    ) && !is_hop_by_hop(name)
+}
+
+fn websocket_url(upstream: &str, path_and_query: &str) -> String {
+    let scheme = if let Some(rest) = upstream.strip_prefix("https://") {
+        format!("wss://{rest}")
+    } else if let Some(rest) = upstream.strip_prefix("http://") {
+        format!("ws://{rest}")
+    } else {
+        upstream.to_string()
+    };
+
+    format!("{scheme}{path_and_query}")
+}
+
+fn is_pusher_event_publish(method: &str, path_and_query: &str) -> bool {
+    let path = path_and_query.split('?').next().unwrap_or(path_and_query);
+
+    method.eq_ignore_ascii_case("POST")
+        && path.starts_with("/apps/")
+        && (path.ends_with("/events") || path.ends_with("/batch_events"))
+}
+
+async fn fan_out_event(
+    state: &AppState,
+    parts: &axum::http::request::Parts,
+    body: Body,
+    host: &str,
+    path_and_query: &str,
+    endpoints: Vec<String>,
+) -> Response {
+    let body = match axum::body::to_bytes(body, 10 * 1024 * 1024).await {
+        Ok(body) => body,
+        Err(error) => {
+            return (StatusCode::PAYLOAD_TOO_LARGE, error.to_string()).into_response();
+        }
+    };
+
+    let mut headers = reqwest::header::HeaderMap::new();
+    for (name, value) in parts.headers.iter() {
+        if is_hop_by_hop(name.as_str()) {
+            continue;
+        }
+
+        let Ok(name) = reqwest::header::HeaderName::from_bytes(name.as_str().as_bytes()) else {
+            continue;
+        };
+        let Ok(value) = reqwest::header::HeaderValue::from_bytes(value.as_bytes()) else {
+            continue;
+        };
+        headers.append(name, value);
+    }
+
+    if let Ok(value) = reqwest::header::HeaderValue::from_str(host) {
+        headers.insert("x-forwarded-host", value);
+    }
+    headers.insert("x-forwarded-proto", reqwest::header::HeaderValue::from_static("http"));
+
+    let requests = endpoints.iter().map(|endpoint| {
+        state
+            .http
+            .request(parts.method.clone(), format!("{endpoint}{path_and_query}"))
+            .headers(headers.clone())
+            .body(body.clone())
+    });
+
+    let responses = join_all(requests.map(|request| request.send())).await;
+    let mut failure = None;
+
+    for response in responses {
+        match response {
+            Ok(response) if response.status().is_success() => {
+                let status = response.status();
+                let content_type = response.headers().get(reqwest::header::CONTENT_TYPE).cloned();
+                let bytes = response.bytes().await.ok();
+
+                info!(
+                    host = %host,
+                    endpoints = endpoints.len(),
+                    "fanned out reverb event"
+                );
+
+                let mut builder = Response::builder().status(status);
+                if let Some(content_type) = content_type {
+                    builder = builder.header(header::CONTENT_TYPE, content_type.as_bytes());
+                }
+
+                return builder
+                    .body(Body::from(bytes.unwrap_or_default()))
+                    .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
+            }
+            Ok(response) => failure = Some(format!("upstream returned {}", response.status())),
+            Err(error) => failure = Some(error.to_string()),
+        }
+    }
+
+    (
+        StatusCode::BAD_GATEWAY,
+        failure.unwrap_or_else(|| "no reverb endpoints succeeded".to_string()),
+    )
+        .into_response()
+}
+
+async fn reverb_endpoints(state: &AppState, target: &RouteTarget) -> Vec<String> {
+    let Some(client) = state.kube.as_ref() else {
+        return Vec::new();
+    };
+
+    let endpoints: Api<Endpoints> = Api::namespaced(client.clone(), &target.namespace);
+    let Ok(Some(endpoints)) = endpoints.get_opt(&target.environment).await else {
+        return Vec::new();
+    };
+
+    endpoint_urls(&endpoints)
+}
+
+fn choose_sticky_endpoint(endpoints: &[String]) -> Option<String> {
+    let mut candidates: Vec<(&String, std::net::IpAddr)> = endpoints
+        .iter()
+        .filter_map(|url| {
+            let host = url.strip_prefix("http://")?.split(':').next()?;
+            Some((url, host.parse().ok()?))
+        })
+        .collect();
+
+    candidates.sort_by_key(|(_, address)| *address);
+    candidates
+        .first()
+        .map(|(url, _)| (*url).clone())
+        .or_else(|| endpoints.first().cloned())
+}
+
+fn endpoint_urls(endpoints: &Endpoints) -> Vec<String> {
+    let mut urls = Vec::new();
+
+    for subset in endpoints.subsets.iter().flatten() {
+        let port = subset
+            .ports
+            .iter()
+            .flatten()
+            .find(|port| port.name.as_deref() == Some("ws"))
+            .or_else(|| subset.ports.as_ref().and_then(|ports| ports.first()))
+            .map(|port| port.port)
+            .unwrap_or(8080);
+
+        for address in subset.addresses.iter().flatten() {
+            let url = format!("http://{}:{}", address.ip, port);
+            if !urls.contains(&url) {
+                urls.push(url);
+            }
+        }
+    }
+
+    urls
+}
+
+async fn wake_environment(state: &AppState, target: &RouteTarget) -> Result<(), String> {
+    let client = state.kube.as_ref().ok_or("no Kubernetes client")?;
+
+    patch_replicas(client, target, 1).await?;
+
+    for _ in 0..60 {
+        if deployment_ready(client, target).await? {
+            return Ok(());
+        }
+        sleep(Duration::from_secs(1)).await;
+    }
+
+    Err("timed out waiting for the deployment".to_string())
+}
+
+async fn idle_watcher(
+    routes: Arc<RwLock<Routes>>,
+    wake: Arc<WakeRegistry>,
+    client: kube::Client,
+    scaled_down: Arc<Mutex<HashSet<String>>>,
+) {
+    loop {
+        sleep(Duration::from_secs(5)).await;
+
+        let targets = {
+            let routes = routes.read().await;
+            routes.managed_targets()
+        };
+
+        for (host, target) in targets {
+            if !target.scale_to_zero {
+                continue;
+            }
+            if wake.has_active_connections(&host) {
+                continue;
+            }
+            if scaled_down.lock().expect("scaled set poisoned").contains(&host) {
+                continue;
+            }
+
+            let Some(idle) = wake.idle_for(&host) else {
+                continue;
+            };
+
+            if idle < Duration::from_secs(target.sleep_seconds.max(1)) {
+                continue;
+            }
+
+            match patch_replicas(&client, &target, 0).await {
+                Ok(()) => {
+                    scaled_down.lock().expect("scaled set poisoned").insert(host.clone());
+                    info!(%host, environment = %target.environment, "scaled to zero");
+                }
+                Err(error) => warn!(%host, %error, "scale-to-zero failed"),
+            }
+        }
+    }
+}
+
+async fn patch_replicas(client: &kube::Client, target: &RouteTarget, replicas: i32) -> Result<(), String> {
+    let resource = ApiResource {
+        group: "stratus.dev".to_string(),
+        version: "v1alpha1".to_string(),
+        api_version: "stratus.dev/v1alpha1".to_string(),
+        kind: "Environment".to_string(),
+        plural: "environments".to_string(),
+    };
+    let environments: Api<DynamicObject> = Api::namespaced_with(client.clone(), &target.namespace, &resource);
+
+    environments
+        .patch(
+            &target.environment,
+            &PatchParams::default(),
+            &Patch::Merge(json!({ "spec": { "replicas": replicas } })),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+
+    Ok(())
+}
+
+async fn deployment_ready(client: &kube::Client, target: &RouteTarget) -> Result<bool, String> {
+    let deployments: Api<K8sDeployment> = Api::namespaced(client.clone(), &target.namespace);
+
+    match deployments.get_opt(&target.environment).await {
+        Ok(Some(deployment)) => Ok(deployment.status.and_then(|status| status.ready_replicas).unwrap_or(0) > 0),
+        Ok(None) => Ok(false),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+fn is_hop_by_hop(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "connection"
+            | "keep-alive"
+            | "proxy-authenticate"
+            | "proxy-authorization"
+            | "te"
+            | "trailer"
+            | "transfer-encoding"
+            | "upgrade"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::HeaderValue;
+
+    #[test]
+    fn verifies_basic_auth_credentials() {
+        use base64::Engine;
+
+        let encoded = base64::engine::general_purpose::STANDARD.encode("user:pass");
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_str(&format!("Basic {encoded}")).unwrap(),
+        );
+
+        assert!(basic_auth_ok(&headers, "user", "pass"));
+        assert!(!basic_auth_ok(&headers, "user", "wrong"));
+        assert!(!basic_auth_ok(&headers, "other", "pass"));
+        assert!(!basic_auth_ok(&HeaderMap::new(), "user", "pass"));
+    }
+
+    #[test]
+    fn detects_websocket_upgrades() {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::UPGRADE, HeaderValue::from_static("WebSocket"));
+        assert!(is_websocket_upgrade(&headers));
+
+        headers.insert(header::UPGRADE, HeaderValue::from_static("h2c"));
+        assert!(!is_websocket_upgrade(&headers));
+        assert!(!is_websocket_upgrade(&HeaderMap::new()));
+    }
+
+    #[test]
+    fn websocket_url_keeps_the_path() {
+        assert_eq!(
+            websocket_url("http://siren.default.svc.cluster.local:80", "/app/key?x=1"),
+            "ws://siren.default.svc.cluster.local:80/app/key?x=1"
+        );
+        assert_eq!(
+            websocket_url("https://siren.local", "/app/key"),
+            "wss://siren.local/app/key"
+        );
+    }
+
+    #[test]
+    fn handshake_headers_are_not_forwarded_twice() {
+        assert!(!should_forward_websocket_header("Sec-WebSocket-Key"));
+        assert!(!should_forward_websocket_header("upgrade"));
+        assert!(!should_forward_websocket_header("connection"));
+        assert!(should_forward_websocket_header("cookie"));
+        assert!(should_forward_websocket_header("origin"));
+        assert!(should_forward_websocket_header("sec-websocket-protocol"));
+    }
+
+    #[test]
+    fn computes_the_rfc6455_accept_key() {
+        assert_eq!(
+            derive_accept_key(b"dGhlIHNhbXBsZSBub25jZQ=="),
+            "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
+        );
+    }
+
+    #[test]
+    fn identifies_pusher_event_publishes() {
+        assert!(is_pusher_event_publish("POST", "/apps/10001/events"));
+        assert!(is_pusher_event_publish("POST", "/apps/10001/batch_events?x=1"));
+        assert!(!is_pusher_event_publish("POST", "/apps/10001/channels"));
+        assert!(!is_pusher_event_publish("GET", "/apps/10001/events"));
+    }
+
+    #[test]
+    fn builds_endpoint_urls_from_subsets() {
+        use k8s_openapi::api::core::v1::{EndpointAddress, EndpointPort, EndpointSubset};
+
+        let endpoints = Endpoints {
+            subsets: Some(vec![EndpointSubset {
+                addresses: Some(vec![
+                    EndpointAddress {
+                        ip: "10.0.0.1".to_string(),
+                        ..Default::default()
+                    },
+                    EndpointAddress {
+                        ip: "10.0.0.2".to_string(),
+                        ..Default::default()
+                    },
+                ]),
+                ports: Some(vec![EndpointPort {
+                    name: Some("ws".to_string()),
+                    port: 8080,
+                    ..Default::default()
+                }]),
+                ..Default::default()
+            }]),
+            ..Default::default()
+        };
+
+        assert_eq!(
+            endpoint_urls(&endpoints),
+            vec!["http://10.0.0.1:8080".to_string(), "http://10.0.0.2:8080".to_string()]
+        );
+    }
+
+    #[test]
+    fn sticky_routing_picks_the_lowest_ip_numerically() {
+        let endpoints = vec![
+            "http://10.0.0.10:8080".to_string(),
+            "http://10.0.0.2:8080".to_string(),
+            "http://10.0.0.7:8080".to_string(),
+        ];
+
+        assert_eq!(
+            choose_sticky_endpoint(&endpoints),
+            Some("http://10.0.0.2:8080".to_string())
+        );
+        assert_eq!(choose_sticky_endpoint(&[]), None);
+    }
+}

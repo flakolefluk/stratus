@@ -1,0 +1,159 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: stratus-gateway
+  namespace: {{ include "stratus.namespace" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: stratus-gateway
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["stratus.dev"]
+    resources: ["environments", "reverbs"]
+    verbs: ["get", "list", "watch", "patch", "update"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["endpoints"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: stratus-gateway
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: stratus-gateway
+subjects:
+  - kind: ServiceAccount
+    name: stratus-gateway
+    namespace: {{ include "stratus.namespace" . }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stratus-gateway
+  namespace: {{ include "stratus.namespace" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  replicas: {{ .Values.gateway.replicas }}
+  selector:
+    matchLabels:
+      {{- include "stratus.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: gateway
+  template:
+    metadata:
+      labels:
+        {{- include "stratus.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: gateway
+    spec:
+      serviceAccountName: stratus-gateway
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: gateway
+          image: "{{ .Values.gateway.image.repository }}:{{ .Values.gateway.image.tag }}"
+          command: ["stratus-gateway"]
+          ports:
+            - name: http
+              containerPort: 8080
+            {{- if .Values.gateway.tls.enabled }}
+            - name: https
+              containerPort: 8443
+            {{- end }}
+          env:
+            - name: GATEWAY_ADDR
+              value: "0.0.0.0:8080"
+            - name: RUST_LOG
+              value: info
+            - name: GATEWAY_RATE_LIMIT_RPS
+              value: "{{ .Values.gateway.rateLimit.rps }}"
+            - name: GATEWAY_RATE_LIMIT_BURST
+              value: "{{ .Values.gateway.rateLimit.burst }}"
+            - name: GATEWAY_CACHE_BYTES
+              value: "{{ .Values.gateway.cache.bytes }}"
+            - name: GATEWAY_CACHE_MAX_TTL_SECONDS
+              value: "{{ .Values.gateway.cache.maxTtlSeconds }}"
+            - name: GATEWAY_CACHE_STATIC_TTL_SECONDS
+              value: "{{ .Values.gateway.cache.staticTtlSeconds }}"
+            {{- if .Values.gateway.tls.enabled }}
+            - name: GATEWAY_TLS_ADDR
+              value: "0.0.0.0:8443"
+            - name: GATEWAY_TLS_CERT
+              value: /tls/tls.crt
+            - name: GATEWAY_TLS_KEY
+              value: /tls/tls.key
+            {{- end }}
+          {{- if .Values.gateway.tls.enabled }}
+          volumeMounts:
+            - name: gateway-tls
+              mountPath: /tls
+              readOnly: true
+          {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 1
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      {{- if .Values.gateway.tls.enabled }}
+      volumes:
+        - name: gateway-tls
+          secret:
+            secretName: {{ .Values.gateway.tls.secretName }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stratus-gateway
+  namespace: {{ include "stratus.namespace" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.gateway.service.type }}
+  selector:
+    {{- include "stratus.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+  ports:
+    - name: http
+      port: {{ .Values.gateway.service.port }}
+      targetPort: http
+    {{- if .Values.gateway.tls.enabled }}
+    - name: https
+      port: {{ .Values.gateway.tls.port }}
+      targetPort: https
+    {{- end }}

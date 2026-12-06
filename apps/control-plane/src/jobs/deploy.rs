@@ -1,0 +1,422 @@
+//! Deploy orchestration.
+//!
+//! The state machine lives in `stratus-domain`. This job owns the side effects:
+//! build, roll out, wait for readiness, post-deploy. Each transition is
+//! persisted so the API/dashboard can follow a release.
+
+use std::path::Path;
+
+use laravel::model::create;
+use stratus_domain::{DeployEvent, DeploymentRun, DeploymentState, TransitionError};
+use thiserror::Error;
+
+use crate::models::Deployment;
+use crate::services::build::{BuildBackend, BuildError, BuildOutput, BuildPlan};
+
+#[derive(Debug, Error)]
+pub enum DeployError {
+    #[error("build failed: {0}")]
+    Build(#[from] BuildError),
+    #[error("rollout failed: {0}")]
+    Rollout(String),
+    #[error("deployment was cancelled")]
+    Cancelled,
+    #[error("status store failed: {0}")]
+    Store(String),
+    #[error("invalid deployment transition: {0}")]
+    Transition(#[from] TransitionError),
+}
+
+/// Applies the release to the data plane and waits for it to be healthy.
+pub trait DeployTarget {
+    async fn roll_out(&self, plan: &BuildPlan, build: &BuildOutput) -> Result<(), String>;
+    async fn wait_ready(&self) -> Result<(), String>;
+    async fn post_deploy(&self) -> Result<(), String>;
+}
+
+/// Persists the deployment status after every transition.
+pub trait DeploymentStore {
+    async fn set_status(&self, deployment_id: i64, state: DeploymentState) -> Result<(), String>;
+    async fn set_build(&self, deployment_id: i64, image: &str, digest: &str, logs: &str) -> Result<(), String>;
+    async fn set_failure(&self, deployment_id: i64, reason: &str) -> Result<(), String>;
+    async fn status(&self, deployment_id: i64) -> Result<Option<String>, String>;
+}
+
+pub struct DeployJob<'a, B, T, S> {
+    pub deployment_id: i64,
+    pub application: &'a str,
+    pub environment: &'a str,
+    pub notifications_url: Option<&'a str>,
+    pub plan: &'a BuildPlan,
+    pub context: &'a Path,
+    pub backend: &'a B,
+    pub target: &'a T,
+    pub store: &'a S,
+}
+
+impl<B, T, S> DeployJob<'_, B, T, S>
+where
+    B: BuildBackend,
+    T: DeployTarget,
+    S: DeploymentStore,
+{
+    pub async fn run(self) -> Result<DeploymentState, DeployError> {
+        let mut run = DeploymentRun::new();
+        persist(self.store, self.deployment_id, &run).await?;
+
+        run.apply(DeployEvent::Start)?;
+        persist(self.store, self.deployment_id, &run).await?;
+
+        let build = match self.backend.build(self.plan, self.context).await {
+            Ok(build) => build,
+            Err(error) => {
+                run.apply(DeployEvent::BuildFailed)?;
+                persist(self.store, self.deployment_id, &run).await?;
+                let reason = error.to_string();
+                let _ = self.store.set_failure(self.deployment_id, &reason).await;
+                self.notify("deployment.failed", "build_failed", None, Some(&reason))
+                    .await;
+                return Err(DeployError::Build(error));
+            }
+        };
+
+        run.apply(DeployEvent::BuildSucceeded)?;
+        persist(self.store, self.deployment_id, &run).await?;
+
+        self.store
+            .set_build(self.deployment_id, &build.image, &build.digest, &build.logs)
+            .await
+            .map_err(DeployError::Store)?;
+
+        if self.is_cancelled().await? {
+            let _ = self.store.set_failure(self.deployment_id, "cancelled").await;
+            self.notify("deployment.cancelled", "cancelled", None, Some("cancelled"))
+                .await;
+            return Err(DeployError::Cancelled);
+        }
+
+        if let Err(error) = self.target.roll_out(self.plan, &build).await {
+            run.apply(DeployEvent::DeployCommandsFailed)?;
+            persist(self.store, self.deployment_id, &run).await?;
+            let _ = self.store.set_failure(self.deployment_id, &error).await;
+            self.notify("deployment.failed", "deploy_failed", None, Some(&error))
+                .await;
+            return Err(DeployError::Rollout(error));
+        }
+
+        run.apply(DeployEvent::DeployCommandsSucceeded)?;
+        persist(self.store, self.deployment_id, &run).await?;
+
+        if let Err(error) = self.target.wait_ready().await {
+            run.apply(DeployEvent::HealthFailed)?;
+            persist(self.store, self.deployment_id, &run).await?;
+            let _ = self.store.set_failure(self.deployment_id, &error).await;
+            self.notify("deployment.failed", "health_failed", None, Some(&error))
+                .await;
+            return Err(DeployError::Rollout(error));
+        }
+
+        run.apply(DeployEvent::HealthPassed)?;
+        persist(self.store, self.deployment_id, &run).await?;
+
+        if self.is_cancelled().await? {
+            let _ = self.store.set_failure(self.deployment_id, "cancelled").await;
+            self.notify("deployment.cancelled", "cancelled", None, Some("cancelled"))
+                .await;
+            return Err(DeployError::Cancelled);
+        }
+
+        run.apply(DeployEvent::BeginPostDeploy)?;
+        persist(self.store, self.deployment_id, &run).await?;
+
+        if let Err(error) = self.target.post_deploy().await {
+            run.apply(DeployEvent::PostDeployFailed)?;
+            persist(self.store, self.deployment_id, &run).await?;
+            let _ = self.store.set_failure(self.deployment_id, &error).await;
+            self.notify("deployment.failed", "post_deploy_failed", None, Some(&error))
+                .await;
+            return Err(DeployError::Rollout(error));
+        }
+
+        run.apply(DeployEvent::PostDeploySucceeded)?;
+        persist(self.store, self.deployment_id, &run).await?;
+
+        self.notify("deployment.succeeded", "succeeded", Some(&build.image), None)
+            .await;
+
+        Ok(run.state())
+    }
+
+    async fn notify(&self, event: &str, status: &str, image: Option<&str>, reason: Option<&str>) {
+        crate::services::notifications::deployment(
+            self.notifications_url,
+            self.application,
+            self.environment,
+            serde_json::json!({
+                "id": self.deployment_id,
+                "event": event,
+                "status": status,
+                "image": image,
+                "failure_reason": reason,
+            }),
+        )
+        .await;
+    }
+
+    async fn is_cancelled(&self) -> Result<bool, DeployError> {
+        let status = self
+            .store
+            .status(self.deployment_id)
+            .await
+            .map_err(DeployError::Store)?;
+
+        Ok(matches!(status.as_deref(), Some("cancelled") | Some("superseded")))
+    }
+}
+
+async fn persist<S: DeploymentStore>(store: &S, deployment_id: i64, run: &DeploymentRun) -> Result<(), DeployError> {
+    store
+        .set_status(deployment_id, run.state())
+        .await
+        .map_err(DeployError::Store)
+}
+
+/// Create a queued deployment for an environment.
+pub async fn enqueue(environment_id: i64) -> laravel::Result<Deployment> {
+    create!(Deployment {
+        environment_id,
+        commit_sha: "HEAD".to_string(),
+        status: DeploymentState::Queued.as_str().to_string(),
+        triggered_by: "manual".to_string(),
+        image: None,
+        digest: None,
+        failure_reason: None,
+        logs: None,
+        started_at: None,
+        finished_at: None,
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+
+    use super::*;
+    use crate::services::build::{FakeBuildBackend, plan_for};
+
+    #[derive(Default)]
+    struct FakeTarget {
+        calls: Mutex<Vec<&'static str>>,
+        fail_rollout: bool,
+        fail_ready: bool,
+        fail_post: bool,
+    }
+
+    impl DeployTarget for FakeTarget {
+        async fn roll_out(&self, _plan: &BuildPlan, _build: &BuildOutput) -> Result<(), String> {
+            self.calls.lock().unwrap().push("roll_out");
+            if self.fail_rollout {
+                return Err("rollout failed".to_string());
+            }
+            Ok(())
+        }
+
+        async fn wait_ready(&self) -> Result<(), String> {
+            self.calls.lock().unwrap().push("wait_ready");
+            if self.fail_ready {
+                return Err("not ready".to_string());
+            }
+            Ok(())
+        }
+
+        async fn post_deploy(&self) -> Result<(), String> {
+            self.calls.lock().unwrap().push("post_deploy");
+            if self.fail_post {
+                return Err("post deploy failed".to_string());
+            }
+            Ok(())
+        }
+    }
+
+    #[derive(Default)]
+    struct FakeStore {
+        statuses: Mutex<Vec<DeploymentState>>,
+    }
+
+    impl DeploymentStore for FakeStore {
+        async fn set_status(&self, _deployment_id: i64, state: DeploymentState) -> Result<(), String> {
+            self.statuses.lock().unwrap().push(state);
+            Ok(())
+        }
+
+        async fn set_build(&self, _deployment_id: i64, _image: &str, _digest: &str, _logs: &str) -> Result<(), String> {
+            Ok(())
+        }
+
+        async fn status(&self, _deployment_id: i64) -> Result<Option<String>, String> {
+            Ok(None)
+        }
+
+        async fn set_failure(&self, _deployment_id: i64, _reason: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    fn plan() -> BuildPlan {
+        plan_for("siren", "abc123", "siren", "stratus-registry:5000")
+    }
+
+    fn job<'a>(
+        plan: &'a BuildPlan,
+        backend: &'a FakeBuildBackend,
+        target: &'a FakeTarget,
+        store: &'a FakeStore,
+        context: &'a Path,
+    ) -> DeployJob<'a, FakeBuildBackend, FakeTarget, FakeStore> {
+        DeployJob {
+            deployment_id: 7,
+            application: "siren",
+            environment: "production",
+            notifications_url: None,
+            plan,
+            context,
+            backend,
+            target,
+            store,
+        }
+    }
+
+    #[tokio::test]
+    async fn happy_path_persists_every_transition() {
+        let plan = plan();
+        let backend = FakeBuildBackend::default();
+        let target = FakeTarget::default();
+        let store = FakeStore::default();
+        let context = PathBuf::from("/workspace");
+
+        let state = job(&plan, &backend, &target, &store, &context).run().await.unwrap();
+
+        assert_eq!(state, DeploymentState::Succeeded);
+        assert_eq!(
+            *store.statuses.lock().unwrap(),
+            [
+                DeploymentState::Queued,
+                DeploymentState::Building,
+                DeploymentState::Deploying,
+                DeploymentState::HealthChecking,
+                DeploymentState::Live,
+                DeploymentState::PostDeploying,
+                DeploymentState::Succeeded,
+            ]
+        );
+        assert_eq!(backend.plans.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn build_failure_stops_before_rollout() {
+        struct FailingBackend;
+
+        impl BuildBackend for FailingBackend {
+            async fn build(&self, _plan: &BuildPlan, _context: &Path) -> Result<BuildOutput, BuildError> {
+                Err(BuildError::Metadata("boom".to_string()))
+            }
+        }
+
+        let plan = plan();
+        let target = FakeTarget::default();
+        let store = FakeStore::default();
+        let context = PathBuf::from("/workspace");
+        let backend = FailingBackend;
+
+        let result = DeployJob {
+            deployment_id: 7,
+            application: "siren",
+            environment: "production",
+            notifications_url: None,
+            plan: &plan,
+            context: &context,
+            backend: &backend,
+            target: &target,
+            store: &store,
+        }
+        .run()
+        .await;
+
+        assert!(result.is_err());
+        assert_eq!(
+            *store.statuses.lock().unwrap(),
+            [
+                DeploymentState::Queued,
+                DeploymentState::Building,
+                DeploymentState::BuildFailed
+            ]
+        );
+        assert!(target.calls.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn rollout_failure_is_deploy_failed() {
+        let plan = plan();
+        let backend = FakeBuildBackend::default();
+        let target = FakeTarget {
+            fail_rollout: true,
+            ..Default::default()
+        };
+        let store = FakeStore::default();
+        let context = PathBuf::from("/workspace");
+
+        let result = job(&plan, &backend, &target, &store, &context).run().await;
+
+        assert!(result.is_err());
+        assert_eq!(
+            *store.statuses.lock().unwrap(),
+            [
+                DeploymentState::Queued,
+                DeploymentState::Building,
+                DeploymentState::Deploying,
+                DeploymentState::DeployFailed,
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn readiness_failure_never_switches_traffic() {
+        let plan = plan();
+        let backend = FakeBuildBackend::default();
+        let target = FakeTarget {
+            fail_ready: true,
+            ..Default::default()
+        };
+        let store = FakeStore::default();
+        let context = PathBuf::from("/workspace");
+
+        let result = job(&plan, &backend, &target, &store, &context).run().await;
+
+        assert!(result.is_err());
+        let statuses = store.statuses.lock().unwrap().clone();
+        assert!(statuses.contains(&DeploymentState::HealthFailed));
+        assert!(!statuses.contains(&DeploymentState::Live));
+    }
+
+    #[tokio::test]
+    async fn post_deploy_failure_keeps_the_release_live() {
+        let plan = plan();
+        let backend = FakeBuildBackend::default();
+        let target = FakeTarget {
+            fail_post: true,
+            ..Default::default()
+        };
+        let store = FakeStore::default();
+        let context = PathBuf::from("/workspace");
+
+        let result = job(&plan, &backend, &target, &store, &context).run().await;
+
+        assert!(result.is_err());
+        let statuses = store.statuses.lock().unwrap().clone();
+        assert!(statuses.contains(&DeploymentState::Live));
+        assert_eq!(statuses.last(), Some(&DeploymentState::PostDeployFailed));
+        assert!(DeploymentState::PostDeployFailed.serves_traffic());
+    }
+}

@@ -1,0 +1,178 @@
+use laravel::model::{create, update};
+use laravel::prelude::*;
+use serde_json::{Value, json};
+
+use crate::models::{Membership, Organization};
+use crate::services::access::{self, Role};
+use crate::services::audit;
+
+use super::users::resolve_user;
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct AddMember {
+    #[validate(required, max_length(255))]
+    user: String,
+    #[validate(max_length(16))]
+    role: Option<String>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct UpdateMember {
+    #[validate(required, max_length(16))]
+    role: String,
+}
+
+pub async fn index_json(organization: Organization) -> laravel::Result<Json<Vec<Value>>> {
+    let memberships = Membership::query()
+        .filter(Membership::organization_id.eq(organization.id))
+        .get()
+        .await?;
+
+    let mut rows = Vec::new();
+    for membership in memberships {
+        let user = crate::models::User::query()
+            .filter(crate::models::User::id.eq(membership.user_id))
+            .first()
+            .await?;
+
+        rows.push(json!({
+            "id": membership.id,
+            "role": membership.role,
+            "user_id": membership.user_id,
+            "user": user,
+        }));
+    }
+
+    Ok(Json(rows))
+}
+
+pub async fn store(organization: Organization, Valid(form): Valid<AddMember>) -> laravel::Result<Response> {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return Ok(response);
+    }
+
+    let role = match form.role.as_deref() {
+        Some(value) => match Role::parse(value) {
+            Some(role) => role,
+            None => {
+                return Ok((StatusCode::UNPROCESSABLE_ENTITY, "role must be owner, admin, or member").into_response());
+            }
+        },
+        None => Role::Member,
+    };
+
+    let Some(user) = resolve_user(&form.user).await? else {
+        return Ok((StatusCode::NOT_FOUND, "user not found").into_response());
+    };
+
+    if Membership::query()
+        .filter(Membership::organization_id.eq(organization.id))
+        .filter(Membership::user_id.eq(user.id))
+        .first()
+        .await?
+        .is_some()
+    {
+        return Ok((StatusCode::CONFLICT, "user is already a member").into_response());
+    }
+
+    let membership = create!(Membership {
+        organization_id: organization.id,
+        user_id: user.id,
+        role: role.as_str().to_string(),
+    })
+    .await?;
+
+    audit::record(
+        "member.added",
+        "organization",
+        &organization.slug,
+        json!({ "user": user.email, "role": role.as_str() }),
+    )
+    .await;
+
+    Ok(Json(json!({
+        "id": membership.id,
+        "role": membership.role,
+        "user": user,
+    }))
+    .into_response())
+}
+
+pub async fn update(
+    organization: Organization,
+    Params((_, membership)): Params<(String, String)>,
+    Valid(form): Valid<UpdateMember>,
+) -> laravel::Result<Response> {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return Ok(response);
+    }
+
+    let Some(role) = Role::parse(&form.role) else {
+        return Ok((StatusCode::UNPROCESSABLE_ENTITY, "role must be owner, admin, or member").into_response());
+    };
+
+    let id: i64 = match membership.parse() {
+        Ok(id) => id,
+        Err(_) => return Ok((StatusCode::NOT_FOUND, "membership not found").into_response()),
+    };
+
+    let Some(mut membership) = Membership::query()
+        .filter(Membership::id.eq(id))
+        .filter(Membership::organization_id.eq(organization.id))
+        .first()
+        .await?
+    else {
+        return Ok((StatusCode::NOT_FOUND, "membership not found").into_response());
+    };
+
+    update!(membership {
+        role: role.as_str().to_string()
+    })
+    .await?;
+
+    audit::record(
+        "member.updated",
+        "organization",
+        &organization.slug,
+        json!({ "membership": id, "role": role.as_str() }),
+    )
+    .await;
+
+    Ok(Json(json!({ "id": membership.id, "role": membership.role })).into_response())
+}
+
+pub async fn destroy(
+    organization: Organization,
+    Params((_, membership)): Params<(String, String)>,
+) -> laravel::Result<Response> {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return Ok(response);
+    }
+
+    let id: i64 = match membership.parse() {
+        Ok(id) => id,
+        Err(_) => return Ok((StatusCode::NOT_FOUND, "membership not found").into_response()),
+    };
+
+    let deleted = Membership::query()
+        .filter(Membership::id.eq(id))
+        .filter(Membership::organization_id.eq(organization.id))
+        .delete()
+        .await?;
+
+    if deleted == 0 {
+        return Ok((StatusCode::NOT_FOUND, "membership not found").into_response());
+    }
+
+    audit::record(
+        "member.removed",
+        "organization",
+        &organization.slug,
+        json!({ "membership": id }),
+    )
+    .await;
+
+    Ok(StatusCode::NO_CONTENT.into_response())
+}

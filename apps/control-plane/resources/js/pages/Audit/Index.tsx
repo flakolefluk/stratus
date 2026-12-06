@@ -1,0 +1,87 @@
+type Event = {
+    id: number;
+    action: string;
+    actor: string;
+    subject_type: string;
+    subject_id: string;
+    created_at: string;
+};
+
+export default function AuditIndex({
+    events,
+    action,
+    actor,
+}: {
+    events: Event[];
+    action: string;
+    actor: string;
+}) {
+    return (
+        <main className="mx-auto max-w-5xl p-8">
+            <a className="text-sm underline" href="/">
+                Applications
+            </a>
+
+            <h1 className="mt-4 text-3xl font-semibold">Audit log</h1>
+            <p className="mt-1 text-sm text-neutral-500">
+                The 200 most recent events, newest first.
+            </p>
+
+            <form method="get" action="/audit" className="mt-6 flex items-end gap-3">
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Action</span>
+                    <input
+                        type="text"
+                        name="action"
+                        defaultValue={action}
+                        placeholder="deployment.succeeded"
+                        className="mt-1 rounded border px-3 py-2"
+                    />
+                </label>
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Actor</span>
+                    <input
+                        type="text"
+                        name="actor"
+                        defaultValue={actor}
+                        className="mt-1 rounded border px-3 py-2"
+                    />
+                </label>
+                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                    Filter
+                </button>
+            </form>
+
+            {events.length === 0 ? (
+                <p className="mt-6 rounded-lg border border-dashed p-8 text-neutral-500">
+                    No events match.
+                </p>
+            ) : (
+                <table className="mt-6 w-full text-left text-sm">
+                    <thead>
+                        <tr>
+                            <th className="border-b py-2">When</th>
+                            <th className="border-b py-2">Action</th>
+                            <th className="border-b py-2">Actor</th>
+                            <th className="border-b py-2">Subject</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {events.map((event) => (
+                            <tr key={event.id}>
+                                <td className="border-b py-2 text-xs text-neutral-500">
+                                    {event.created_at}
+                                </td>
+                                <td className="border-b py-2 font-mono text-xs">{event.action}</td>
+                                <td className="border-b py-2">{event.actor}</td>
+                                <td className="border-b py-2 text-xs">
+                                    {event.subject_type}/{event.subject_id}
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            )}
+        </main>
+    );
+}

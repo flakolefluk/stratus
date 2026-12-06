@@ -1,0 +1,31 @@
+[package]
+name = "stratus-gateway"
+description = "Stratus edge gateway: host routing, wake proxy, cache, rate limits."
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+name = "stratus_gateway"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+axum = "0.8"
+futures-util = "0.3"
+http = "1"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio", "server-auto", "service", "http1"] }
+k8s-openapi = { version = "0.24", features = ["latest"] }
+kube = { version = "0.99", features = ["client"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+rustls = { version = "0.23", features = ["aws-lc-rs"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-rustls = "0.26"
+tokio-tungstenite = "0.29"
+tower-http = { version = "0.6", features = ["trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

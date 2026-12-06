@@ -1,0 +1,10 @@
+{{- if .Values.createNamespace }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ include "stratus.namespace" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+    # BuildKit needs a relaxed profile; M1 moves it to a dedicated build namespace.
+    pod-security.kubernetes.io/enforce: baseline
+{{- end }}

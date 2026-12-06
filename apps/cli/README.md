@@ -1,0 +1,121 @@
+# Stratus CLI
+
+Rust CLI (`clap`) over the control-plane API.
+
+```sh
+cargo run --manifest-path apps/cli/Cargo.toml -- --help
+```
+
+Implemented:
+
+```sh
+stratus status
+stratus auth --name cli
+stratus ship --name Siren --slug siren --region local \
+  --environment production --host siren.local --image siren:linux
+stratus apps
+stratus envs <application>
+stratus previews <application>
+stratus preview-create <application> --pull-request 9 --branch pr-9 \
+  --host pr-9.siren.local --image siren:linux \
+  --env APP_URL=http://pr-9.siren.local:18084
+stratus preview-delete <preview-id>
+stratus env-create <application> --name Staging --slug staging --branch main \
+  --host staging.siren.local --image siren:linux --env APP_URL=http://...
+stratus env-delete <environment>
+stratus env-update <environment> [--branch] [--image] [--host] [--replicas] \
+  [--scale-to-zero] [--sleep-timeout-seconds] [--env KEY=VALUE] \
+  [--secret KEY=VALUE] [--scheduler] [--scheduler-command CMD]
+stratus logs <environment> [--tail 200] [--follow] [--type app]
+stratus deployment <id>
+stratus releases <environment>
+stratus env-clone <environment> --name Clone --slug clone --host clone.siren.local
+stratus env-vars <environment>
+stratus env-set <environment> FEATURE_FLAG on
+stratus env-unset <environment> FEATURE_FLAG
+stratus env-secrets <environment>
+stratus env-secret-set <environment> API_TOKEN secret
+stratus env-secret-unset <environment> API_TOKEN
+stratus env-status <environment>
+stratus queue-update <queue> --max-workers 2 --keep-awake
+stratus previews-prune --older-than-days 7 --apply
+stratus deployment-retry <id>
+stratus audit --action deployment.retried --limit 10
+stratus audit-prune --older-than-days 30 --apply
+stratus apps --limit 10 --offset 20
+stratus orgs
+stratus org-create --name Acme --slug acme
+stratus org-overview local
+stratus app-update siren --organization acme
+stratus app-overview siren
+stratus env-pods staging
+stratus deployment-logs 62
+stratus database <name>
+stratus cache <name>
+stratus queue <name>
+stratus queue-depth <name>
+stratus database-backup-download <database> <backup> --output dump.sql
+stratus org-update acme --max-databases 5
+stratus notifications <application>
+stratus database-backup-schedule <database>
+stratus env-metrics <environment>
+stratus preview-refresh <preview>
+stratus org-delete <org> --confirm --force
+stratus users / user-create / user-delete
+stratus members <org> / member-add / member-role / member-remove
+stratus tokens
+stratus token-rotate <id>
+stratus domain-verify <hostname>
+stratus database-pause <database>
+stratus database-resume <database>
+stratus cache-pause <cache>
+stratus cache-resume <cache>
+stratus queue-autoscale [--dry-run]
+stratus audit-export [--output audit-log.csv] [--limit 5000]
+stratus env-update <environment> --min-replicas 1 --max-replicas 3 --cpu-target 65
+stratus env-update <environment> --no-autoscaling
+stratus env-export <environment> [--output .env]
+stratus env-import <environment> --file .env
+stratus protect <environment> --username <user> --password <pass>
+stratus unprotect <environment>
+stratus preview-create siren --pull-request 12 --branch feature --database-branch
+stratus preview-update <preview> --branch feature --host pr-1.example.com
+stratus database-update <database> --retention 3 --storage-gb 2 --backup-schedule '0 2 * * *'
+stratus env-update <environment> --health-path /up --health-period-seconds 5
+stratus database-backup-cleanup <database>
+stratus database-restore <database> <backup> --target <other> --confirm
+stratus cache-update <cache> --size-mb 384 --eviction-policy volatile-lru
+stratus app-update <app> --notifications-url https://example.com/hook
+stratus auth --name reader --scope read --expires-in-days 30
+stratus rollback <environment>
+stratus rollback <environment> --release 42
+stratus restart <environment>
+stratus domains <environment>
+stratus domain-add <environment> <hostname>
+stratus domain-remove <hostname>
+stratus app-update <application> --repository owner/repo --branch main
+stratus app-delete <application> --confirm
+stratus databases <application>
+stratus database-create <application> --name siren-db --storage-gb 1 --extension vector
+stratus database-backup siren-db
+stratus database-backups siren-db
+stratus database-restore siren-db <backup> --confirm
+stratus database-backup-delete siren-db <backup>
+stratus database-delete <database>
+stratus queues <application>
+stratus queue-create <application> --name siren-worker --environment staging
+stratus queue-delete <queue>
+stratus metrics
+stratus audit --limit 50
+stratus deployment-cancel <id>
+stratus caches <application>
+stratus cache-create <application> --name siren-cache --size-mb 256
+stratus cache-delete <cache>
+stratus metrics
+stratus deploy <environment> [--image IMAGE] [--no-wait]
+```
+
+`--json` is global. Authenticate with `stratus auth --name cli` and export
+`STRATUS_TOKEN`. `auth` creates a token; all other configured commands send it.
+
+Configuration comes from `STRATUS_API_URL` and `STRATUS_TOKEN`.

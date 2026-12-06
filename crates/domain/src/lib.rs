@@ -1,0 +1,18 @@
+//! Pure domain logic for Stratus.
+//!
+//! This crate has no external dependencies so it can be tested on a
+//! disk-constrained machine and reused by the control plane, operator, CLI,
+//! and MCP server.
+
+pub mod autoscale;
+pub mod build;
+pub mod deploy;
+pub mod env;
+pub mod orchestrator;
+pub mod preview;
+
+pub use autoscale::Runtime;
+pub use build::{BuildRuntime, BuildSpec, render_dockerfile, render_dockerfile_with_base};
+pub use deploy::{DeploymentState, TransitionError};
+pub use env::{EnvSource, EnvVar, ResolvedEnv, resolve};
+pub use orchestrator::{DeployEvent, DeploymentRun};

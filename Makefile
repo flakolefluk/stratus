@@ -1,0 +1,62 @@
+SHELL := /bin/bash
+export PATH := $(HOME)/.cargo/bin:$(HOME)/.laravel/bin:$(PATH)
+CARGO ?= $(HOME)/.cargo/bin/cargo
+KUBECTL ?= kubectl
+HELM ?= helm
+
+.PHONY: help test fmt clippy check check-light check-heavy dev cluster helm-lint yaml install clean
+
+help:
+	@echo "Stratus — common targets"
+	@echo "  make test        Run the dependency-free domain tests"
+	@echo "  make fmt         Format the domain crate (heavy crates are excluded)"
+	@echo "  make check       Run fmt + clippy + test on the domain crate"
+	@echo "  make dev         Create a kind cluster and install the dev dependencies"
+	@echo "  make cluster     Create a k3d cluster (requires k3d)"
+	@echo "  make helm-lint   Lint the Helm chart (requires helm)"
+	@echo "  make yaml        Parse all YAML files with Ruby"
+	@echo "  make install     Print the k3s install command"
+
+test:
+	$(CARGO) test --manifest-path crates/domain/Cargo.toml --offline
+
+fmt:
+	$(CARGO) fmt --manifest-path crates/domain/Cargo.toml -- --check
+
+clippy:
+	$(CARGO) clippy --manifest-path crates/domain/Cargo.toml --offline -- -D warnings
+
+check: fmt clippy test
+
+check-light:
+	$(CARGO) check --manifest-path apps/cli/Cargo.toml
+	$(CARGO) check --manifest-path apps/mcp/Cargo.toml
+	$(CARGO) check --manifest-path services/gateway/Cargo.toml
+	$(CARGO) test --manifest-path services/gateway/Cargo.toml
+
+check-heavy:
+	$(CARGO) clippy --manifest-path apps/control-plane/Cargo.toml -- -D warnings
+	$(CARGO) test --manifest-path apps/control-plane/Cargo.toml --lib
+	$(CARGO) clippy --manifest-path services/operator/Cargo.toml -- -D warnings
+	$(CARGO) test --manifest-path services/operator/Cargo.toml
+
+dev:
+	@echo "M0: dev stack is documented but not started (disk-constrained environment)."
+	@echo "Run: kind create cluster --name stratus"
+	@echo "Then: kubectl apply -f deploy/compose/ (or helm install stratus deploy/helm/stratus)"
+
+cluster:
+	k3d cluster create stratus --agents 1 --port "8080:80@loadbalancer" --port "8443:443@loadbalancer"
+
+helm-lint:
+	$(HELM) lint deploy/helm/stratus
+
+yaml:
+	ruby -e 'require "yaml"; files = Dir.glob("{deploy/compose,deploy/dev/kind,deploy/helm/stratus/crds,packages}/**/*.{yaml,yml}") + ["deploy/helm/stratus/values.yaml"]; files.each { |f| YAML.load_file(f); puts "ok #{f}" }'
+
+install:
+	@echo "curl -sfL https://get.k3s.io | sh -"
+	@echo "helm install stratus oci://ghcr.io/stratus/charts/stratus -n stratus-system --create-namespace --set domain=apps.example.com"
+
+clean:
+	$(CARGO) clean --manifest-path crates/domain/Cargo.toml

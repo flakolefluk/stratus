@@ -1,0 +1,1518 @@
+//! Pure builders for the Kubernetes objects an environment owns.
+//!
+//! Keeping these separate from the reconciler makes the desired shape testable
+//! without a cluster. M1 applies them with server-side apply.
+
+use std::collections::BTreeMap;
+
+use k8s_openapi::api::apps::v1::{Deployment, DeploymentSpec, DeploymentStrategy};
+use k8s_openapi::api::batch::v1::{CronJob, CronJobSpec, Job, JobSpec, JobTemplateSpec};
+use k8s_openapi::api::core::v1::{
+    Container, ContainerPort, EnvFromSource, EnvVar, EnvVarSource, ExecAction, HTTPGetAction, PersistentVolumeClaim,
+    PersistentVolumeClaimSpec, PersistentVolumeClaimVolumeSource, PodSecurityContext, PodSpec, PodTemplateSpec, Probe,
+    Secret, SecretEnvSource, SecretKeySelector, SecurityContext, Service, ServicePort, ServiceSpec, TCPSocketAction,
+    Volume, VolumeMount, VolumeResourceRequirements,
+};
+use k8s_openapi::apimachinery::pkg::api::resource::Quantity;
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::{LabelSelector, ObjectMeta};
+use k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;
+use kube::{Resource, ResourceExt};
+
+use crate::crd::{Cache, Database, Environment, EnvironmentSpec, Preview, Queue, Reverb};
+
+pub const APP_PORT: i32 = 8080;
+pub const SERVICE_PORT: i32 = 80;
+
+pub fn labels(environment: &Environment) -> BTreeMap<String, String> {
+    let mut labels = BTreeMap::new();
+    labels.insert("app.kubernetes.io/name".to_string(), environment.name_any());
+    labels.insert("app.kubernetes.io/managed-by".to_string(), "stratus".to_string());
+    labels.insert(
+        "stratus.dev/application".to_string(),
+        environment.spec.application.clone(),
+    );
+    labels.insert("stratus.dev/environment".to_string(), environment.name_any());
+    labels
+}
+
+/// Derive the `Environment` a preview runs as.
+///
+/// The preview inherits the base environment's image, env, and sleep policy,
+/// then overrides the branch, hosts, and any explicitly set fields. Previews
+/// default to scale-to-zero so idle PRs cost nothing.
+pub fn environment_for_preview(preview: &Preview, base: Option<&Environment>) -> Environment {
+    let name = stratus_domain::preview::environment_name(&preview.spec.application, preview.spec.pull_request);
+    let namespace = preview.namespace().unwrap_or_else(|| "default".to_string());
+    let base_host = base.and_then(|base| base.spec.hosts.first().map(String::as_str));
+
+    let mut spec = base.map(|base| base.spec.clone()).unwrap_or_else(|| EnvironmentSpec {
+        application: preview.spec.application.clone(),
+        branch: preview.spec.branch.clone(),
+        replicas: 1,
+        image: None,
+        command: Vec::new(),
+        env: BTreeMap::new(),
+        resources: Vec::new(),
+        scheduler: false,
+        scheduler_command: Vec::new(),
+        scale_to_zero: true,
+        basic_auth_secret: base.and_then(|base| base.spec.basic_auth_secret.clone()),
+        min_replicas: None,
+        max_replicas: None,
+        target_cpu_percent: None,
+        sleep_timeout_seconds: 60,
+        hosts: Vec::new(),
+        health_path: None,
+        health_initial_delay_seconds: None,
+        health_period_seconds: None,
+    });
+
+    spec.application = preview.spec.application.clone();
+    spec.branch = preview.spec.branch.clone();
+    spec.replicas = preview.spec.replicas.unwrap_or(spec.replicas.max(1));
+    spec.scale_to_zero = preview.spec.scale_to_zero.unwrap_or(true);
+    spec.sleep_timeout_seconds = preview.spec.sleep_timeout_seconds.unwrap_or(spec.sleep_timeout_seconds);
+    spec.env.extend(preview.spec.env.clone());
+
+    if let Some(image) = &preview.spec.image {
+        spec.image = Some(image.clone());
+    }
+
+    spec.hosts = if preview.spec.hosts.is_empty() {
+        vec![stratus_domain::preview::host(
+            base_host,
+            &preview.spec.application,
+            preview.spec.pull_request,
+        )]
+    } else {
+        preview.spec.hosts.clone()
+    };
+
+    let mut environment = Environment::new(&name, spec);
+    environment.metadata.namespace = Some(namespace.clone());
+    environment.metadata.owner_references = preview.controller_owner_ref(&()).map(|owner| vec![owner]);
+    environment.metadata.labels = Some(BTreeMap::from([
+        ("app.kubernetes.io/managed-by".to_string(), "stratus".to_string()),
+        ("stratus.dev/application".to_string(), preview.spec.application.clone()),
+        ("stratus.dev/preview".to_string(), preview.name_any()),
+    ]));
+    environment
+}
+
+pub fn deployment_for(environment: &Environment) -> Deployment {
+    let name = environment.name_any();
+    let namespace = environment.namespace().unwrap_or_else(|| "default".to_string());
+    let labels = labels(environment);
+    let image = environment
+        .spec
+        .image
+        .clone()
+        .unwrap_or_else(|| format!("stratus/{}:{}", environment.spec.application, environment.spec.branch));
+
+    let env = environment
+        .spec
+        .env
+        .iter()
+        .map(|(key, value)| EnvVar {
+            name: key.clone(),
+            value: Some(value.clone()),
+            ..Default::default()
+        })
+        .collect();
+
+    let initial_delay = environment.spec.health_initial_delay_seconds.unwrap_or(2);
+    let period = environment.spec.health_period_seconds.unwrap_or(10);
+
+    let probe = if environment.spec.command.is_empty() {
+        Probe {
+            http_get: Some(HTTPGetAction {
+                path: Some(
+                    environment
+                        .spec
+                        .health_path
+                        .clone()
+                        .unwrap_or_else(|| "/up".to_string()),
+                ),
+                port: IntOrString::Int(APP_PORT),
+                ..Default::default()
+            }),
+            initial_delay_seconds: Some(initial_delay as i32),
+            period_seconds: Some(period as i32),
+            ..Default::default()
+        }
+    } else {
+        Probe {
+            tcp_socket: Some(TCPSocketAction {
+                port: IntOrString::Int(APP_PORT),
+                ..Default::default()
+            }),
+            initial_delay_seconds: Some(initial_delay as i32),
+            period_seconds: Some(period as i32),
+            ..Default::default()
+        }
+    };
+
+    let container = Container {
+        name: "app".to_string(),
+        image: Some(image),
+        command: if environment.spec.command.is_empty() {
+            None
+        } else {
+            Some(environment.spec.command.clone())
+        },
+        ports: Some(vec![ContainerPort {
+            name: Some("http".to_string()),
+            container_port: APP_PORT,
+            protocol: Some("TCP".to_string()),
+            ..Default::default()
+        }]),
+        env: Some(env),
+        env_from: env_from_for(environment),
+        readiness_probe: Some(probe.clone()),
+        liveness_probe: Some(probe),
+        security_context: Some(SecurityContext {
+            allow_privilege_escalation: Some(false),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    Deployment {
+        metadata: ObjectMeta {
+            name: Some(name),
+            namespace: Some(namespace),
+            labels: Some(labels.clone()),
+            owner_references: environment.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(DeploymentSpec {
+            replicas: environment
+                .spec
+                .max_replicas
+                .is_none()
+                .then_some(environment.spec.replicas as i32),
+            selector: LabelSelector {
+                match_labels: Some(labels.clone()),
+                ..Default::default()
+            },
+            template: PodTemplateSpec {
+                metadata: Some(ObjectMeta {
+                    labels: Some(labels),
+                    ..Default::default()
+                }),
+                spec: Some(PodSpec {
+                    containers: vec![container],
+                    security_context: Some(PodSecurityContext {
+                        run_as_non_root: Some(true),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }),
+            },
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+pub fn scheduler_cronjob_for(environment: &Environment) -> CronJob {
+    let name = format!("{}-scheduler", environment.name_any());
+    let namespace = environment.namespace().unwrap_or_else(|| "default".to_string());
+    let labels = labels(environment);
+    let image = environment
+        .spec
+        .image
+        .clone()
+        .unwrap_or_else(|| format!("stratus/{}:{}", environment.spec.application, environment.spec.branch));
+    let command = if environment.spec.scheduler_command.is_empty() {
+        vec!["./app".to_string(), "schedule:run".to_string()]
+    } else {
+        environment.spec.scheduler_command.clone()
+    };
+
+    let env = environment
+        .spec
+        .env
+        .iter()
+        .map(|(key, value)| EnvVar {
+            name: key.clone(),
+            value: Some(value.clone()),
+            ..Default::default()
+        })
+        .collect();
+
+    let env_from = env_from_for(environment);
+
+    let container = Container {
+        name: "scheduler".to_string(),
+        image: Some(image),
+        command: Some(command),
+        env: Some(env),
+        env_from,
+        ..Default::default()
+    };
+
+    CronJob {
+        metadata: ObjectMeta {
+            name: Some(name),
+            namespace: Some(namespace),
+            labels: Some(labels.clone()),
+            owner_references: environment.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(CronJobSpec {
+            schedule: "* * * * *".to_string(),
+            concurrency_policy: Some("Forbid".to_string()),
+            job_template: JobTemplateSpec {
+                metadata: Some(ObjectMeta {
+                    labels: Some(labels.clone()),
+                    ..Default::default()
+                }),
+                spec: Some(JobSpec {
+                    backoff_limit: Some(1),
+                    template: PodTemplateSpec {
+                        metadata: Some(ObjectMeta {
+                            labels: Some(labels),
+                            ..Default::default()
+                        }),
+                        spec: Some(PodSpec {
+                            restart_policy: Some("Never".to_string()),
+                            containers: vec![container],
+                            ..Default::default()
+                        }),
+                    },
+                    ..Default::default()
+                }),
+            },
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+pub fn service_for(environment: &Environment) -> Service {
+    let name = environment.name_any();
+    let namespace = environment.namespace().unwrap_or_else(|| "default".to_string());
+    let labels = labels(environment);
+
+    Service {
+        metadata: ObjectMeta {
+            name: Some(name),
+            namespace: Some(namespace),
+            labels: Some(labels.clone()),
+            owner_references: environment.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(ServiceSpec {
+            selector: Some(labels),
+            ports: Some(vec![ServicePort {
+                name: Some("http".to_string()),
+                port: SERVICE_PORT,
+                target_port: Some(IntOrString::Int(APP_PORT)),
+                protocol: Some("TCP".to_string()),
+                ..Default::default()
+            }]),
+            type_: Some("ClusterIP".to_string()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+pub fn reverb_deployment_for(reverb: &Reverb) -> Deployment {
+    let name = reverb.name_any();
+    let namespace = reverb.namespace().unwrap_or_else(|| "default".to_string());
+    let labels = reverb_labels(reverb);
+
+    let env = reverb
+        .spec
+        .env
+        .iter()
+        .map(|(key, value)| EnvVar {
+            name: key.clone(),
+            value: Some(value.clone()),
+            ..Default::default()
+        })
+        .collect();
+
+    let container = Container {
+        name: "reverb".to_string(),
+        image: Some(reverb.spec.image.clone()),
+        command: Some(reverb.spec.command.clone()),
+        ports: Some(vec![ContainerPort {
+            name: Some("ws".to_string()),
+            container_port: reverb.spec.port as i32,
+            protocol: Some("TCP".to_string()),
+            ..Default::default()
+        }]),
+        env: Some(env),
+        security_context: Some(SecurityContext {
+            allow_privilege_escalation: Some(false),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    Deployment {
+        metadata: ObjectMeta {
+            name: Some(name),
+            namespace: Some(namespace),
+            labels: Some(labels.clone()),
+            owner_references: reverb.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(DeploymentSpec {
+            replicas: Some(reverb.spec.replicas as i32),
+            selector: LabelSelector {
+                match_labels: Some(labels.clone()),
+                ..Default::default()
+            },
+            template: PodTemplateSpec {
+                metadata: Some(ObjectMeta {
+                    labels: Some(labels),
+                    ..Default::default()
+                }),
+                spec: Some(PodSpec {
+                    containers: vec![container],
+                    security_context: Some(PodSecurityContext {
+                        run_as_non_root: Some(true),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }),
+            },
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+pub fn reverb_service_for(reverb: &Reverb) -> Service {
+    let name = reverb.name_any();
+    let namespace = reverb.namespace().unwrap_or_else(|| "default".to_string());
+    let labels = reverb_labels(reverb);
+
+    Service {
+        metadata: ObjectMeta {
+            name: Some(name),
+            namespace: Some(namespace),
+            labels: Some(labels.clone()),
+            owner_references: reverb.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(ServiceSpec {
+            selector: Some(labels),
+            ports: Some(vec![ServicePort {
+                name: Some("ws".to_string()),
+                port: reverb.spec.port as i32,
+                target_port: Some(IntOrString::Int(reverb.spec.port as i32)),
+                protocol: Some("TCP".to_string()),
+                ..Default::default()
+            }]),
+            type_: Some("ClusterIP".to_string()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+fn env_from_for(environment: &Environment) -> Option<Vec<EnvFromSource>> {
+    let mut refs = vec![EnvFromSource {
+        secret_ref: Some(SecretEnvSource {
+            name: format!("{}-secrets", environment.name_any()),
+            optional: Some(true),
+        }),
+        ..Default::default()
+    }];
+
+    for resource in &environment.spec.resources {
+        refs.push(EnvFromSource {
+            secret_ref: Some(SecretEnvSource {
+                name: format!("{resource}-env"),
+                optional: Some(true),
+            }),
+            ..Default::default()
+        });
+    }
+
+    Some(refs)
+}
+
+fn reverb_labels(reverb: &Reverb) -> BTreeMap<String, String> {
+    let mut labels = BTreeMap::new();
+    labels.insert("app.kubernetes.io/name".to_string(), reverb.name_any());
+    labels.insert("app.kubernetes.io/managed-by".to_string(), "stratus".to_string());
+    labels.insert("stratus.dev/reverb".to_string(), reverb.name_any());
+    labels
+}
+
+fn database_labels(database: &Database) -> BTreeMap<String, String> {
+    let mut labels = BTreeMap::new();
+    labels.insert("app.kubernetes.io/name".to_string(), database.name_any());
+    labels.insert("app.kubernetes.io/managed-by".to_string(), "stratus".to_string());
+    labels.insert("stratus.dev/database".to_string(), database.name_any());
+    labels
+}
+
+fn cache_labels(cache: &Cache) -> BTreeMap<String, String> {
+    let mut labels = BTreeMap::new();
+    labels.insert("app.kubernetes.io/name".to_string(), cache.name_any());
+    labels.insert("app.kubernetes.io/managed-by".to_string(), "stratus".to_string());
+    labels.insert("stratus.dev/cache".to_string(), cache.name_any());
+    labels
+}
+
+fn queue_labels(queue: &Queue) -> BTreeMap<String, String> {
+    let mut labels = BTreeMap::new();
+    labels.insert("app.kubernetes.io/name".to_string(), queue.name_any());
+    labels.insert("app.kubernetes.io/managed-by".to_string(), "stratus".to_string());
+    labels.insert("stratus.dev/queue".to_string(), queue.name_any());
+    labels
+}
+
+pub fn queue_deployment_for(queue: &Queue, environment: &Environment) -> Deployment {
+    let name = queue.name_any();
+    let namespace = queue.namespace().unwrap_or_else(|| "default".to_string());
+    let labels = queue_labels(queue);
+    let max_workers = queue.spec.max_workers.max(1);
+    let min_workers = queue.spec.min_workers.min(max_workers);
+    let desired_workers = queue
+        .spec
+        .desired_workers
+        .unwrap_or(max_workers)
+        .clamp(min_workers, max_workers);
+    let image = environment
+        .spec
+        .image
+        .clone()
+        .unwrap_or_else(|| format!("stratus/{}:{}", environment.spec.application, environment.spec.branch));
+    let command = if queue.spec.command.is_empty() {
+        vec!["./app".to_string(), "queue:work".to_string()]
+    } else {
+        queue.spec.command.clone()
+    };
+
+    let env = environment
+        .spec
+        .env
+        .iter()
+        .map(|(key, value)| EnvVar {
+            name: key.clone(),
+            value: Some(value.clone()),
+            ..Default::default()
+        })
+        .collect();
+
+    let env_from = env_from_for(environment);
+
+    let container = Container {
+        name: "worker".to_string(),
+        image: Some(image),
+        command: Some(command),
+        env: Some(env),
+        env_from,
+        ..Default::default()
+    };
+
+    Deployment {
+        metadata: ObjectMeta {
+            name: Some(name),
+            namespace: Some(namespace),
+            labels: Some(labels.clone()),
+            owner_references: queue.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(DeploymentSpec {
+            replicas: Some(desired_workers as i32),
+            selector: LabelSelector {
+                match_labels: Some(labels.clone()),
+                ..Default::default()
+            },
+            template: PodTemplateSpec {
+                metadata: Some(ObjectMeta {
+                    labels: Some(labels),
+                    ..Default::default()
+                }),
+                spec: Some(PodSpec {
+                    containers: vec![container],
+                    ..Default::default()
+                }),
+            },
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+pub fn database_backup_cronjob_for(database: &Database) -> Option<CronJob> {
+    let schedule = database
+        .spec
+        .backup_schedule
+        .as_ref()
+        .map(|schedule| schedule.trim())
+        .filter(|schedule| !schedule.is_empty())?;
+
+    let name = database.name_any();
+    let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
+    let cronjob_name = format!("{name}-backups");
+    let labels = BTreeMap::from([
+        ("app.kubernetes.io/name".to_string(), cronjob_name.clone()),
+        ("app.kubernetes.io/managed-by".to_string(), "stratus".to_string()),
+        ("stratus.dev/database".to_string(), name.clone()),
+        ("stratus.dev/backup".to_string(), name.clone()),
+    ]);
+    let command = format!("pg_dump -h {name} -U stratus -d stratus -f /backups/{name}-$(date +%s).sql");
+
+    Some(CronJob {
+        metadata: ObjectMeta {
+            name: Some(cronjob_name),
+            namespace: Some(namespace),
+            labels: Some(labels.clone()),
+            owner_references: database.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(CronJobSpec {
+            schedule: schedule.to_string(),
+            concurrency_policy: Some("Forbid".to_string()),
+            successful_jobs_history_limit: Some(3),
+            failed_jobs_history_limit: Some(1),
+            job_template: JobTemplateSpec {
+                metadata: Some(ObjectMeta {
+                    labels: Some(labels.clone()),
+                    ..Default::default()
+                }),
+                spec: Some(JobSpec {
+                    backoff_limit: Some(1),
+                    template: PodTemplateSpec {
+                        metadata: Some(ObjectMeta {
+                            labels: Some(labels),
+                            ..Default::default()
+                        }),
+                        spec: Some(PodSpec {
+                            restart_policy: Some("Never".to_string()),
+                            containers: vec![Container {
+                                name: "backup".to_string(),
+                                image: Some("pgvector/pgvector:pg17".to_string()),
+                                command: Some(vec!["sh".to_string(), "-c".to_string(), command]),
+                                env: Some(vec![EnvVar {
+                                    name: "PGPASSWORD".to_string(),
+                                    value_from: Some(EnvVarSource {
+                                        secret_key_ref: Some(SecretKeySelector {
+                                            key: "password".to_string(),
+                                            name: format!("{name}-credentials"),
+                                            ..Default::default()
+                                        }),
+                                        ..Default::default()
+                                    }),
+                                    ..Default::default()
+                                }]),
+                                volume_mounts: Some(vec![VolumeMount {
+                                    name: "backups".to_string(),
+                                    mount_path: "/backups".to_string(),
+                                    ..Default::default()
+                                }]),
+                                ..Default::default()
+                            }],
+                            volumes: Some(vec![Volume {
+                                name: "backups".to_string(),
+                                persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
+                                    claim_name: "stratus-backups".to_string(),
+                                    ..Default::default()
+                                }),
+                                ..Default::default()
+                            }]),
+                            ..Default::default()
+                        }),
+                    },
+                    ..Default::default()
+                }),
+            },
+            ..Default::default()
+        }),
+        ..Default::default()
+    })
+}
+
+pub fn backup_pvc() -> PersistentVolumeClaim {
+    PersistentVolumeClaim {
+        metadata: ObjectMeta {
+            name: Some("stratus-backups".to_string()),
+            ..Default::default()
+        },
+        spec: Some(PersistentVolumeClaimSpec {
+            access_modes: Some(vec!["ReadWriteOnce".to_string()]),
+            resources: Some(VolumeResourceRequirements {
+                requests: Some(BTreeMap::from([("storage".to_string(), Quantity("5Gi".to_string()))])),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+pub fn database_extensions_job(database: &Database) -> Option<Job> {
+    if database.spec.extensions.is_empty() {
+        return None;
+    }
+
+    let name = database.name_any();
+    let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
+    let labels = database_labels(database);
+    let mut statements = Vec::new();
+
+    for extension in &database.spec.extensions {
+        let extension = extension.replace('"', "\"\"");
+        statements.push(format!("CREATE EXTENSION IF NOT EXISTS \"{extension}\""));
+    }
+
+    let command = format!(
+        "psql -h {name} -U stratus -d stratus -v ON_ERROR_STOP=1 -c '{}'",
+        statements.join("; ").replace('\'', "'\\''")
+    );
+
+    Some(Job {
+        metadata: ObjectMeta {
+            name: Some(format!("{name}-extensions")),
+            namespace: Some(namespace),
+            labels: Some(labels.clone()),
+            annotations: Some(BTreeMap::from([(
+                "stratus.dev/extensions".to_string(),
+                database.spec.extensions.join(","),
+            )])),
+            owner_references: database.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(JobSpec {
+            backoff_limit: Some(3),
+            template: PodTemplateSpec {
+                metadata: Some(ObjectMeta {
+                    labels: Some(labels),
+                    ..Default::default()
+                }),
+                spec: Some(PodSpec {
+                    restart_policy: Some("Never".to_string()),
+                    containers: vec![Container {
+                        name: "extensions".to_string(),
+                        image: Some("pgvector/pgvector:pg17".to_string()),
+                        command: Some(vec!["sh".to_string(), "-c".to_string(), command]),
+                        env: Some(vec![EnvVar {
+                            name: "PGPASSWORD".to_string(),
+                            value_from: Some(EnvVarSource {
+                                secret_key_ref: Some(SecretKeySelector {
+                                    key: "password".to_string(),
+                                    name: format!("{name}-credentials"),
+                                    ..Default::default()
+                                }),
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        }]),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }),
+            },
+            ..Default::default()
+        }),
+        ..Default::default()
+    })
+}
+
+pub fn database_secret_for(database: &Database, password: &str) -> Secret {
+    let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
+
+    Secret {
+        metadata: ObjectMeta {
+            name: Some(format!("{}-credentials", database.name_any())),
+            namespace: Some(namespace),
+            labels: Some(database_labels(database)),
+            owner_references: database.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        string_data: Some(BTreeMap::from([("password".to_string(), password.to_string())])),
+        type_: Some("Opaque".to_string()),
+        ..Default::default()
+    }
+}
+
+pub fn database_env_secret_for(database: &Database, password: &str) -> Secret {
+    let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
+    let name = database.name_any();
+    let url = format!("postgres://stratus:{password}@{name}.{namespace}.svc.cluster.local:5432/stratus");
+
+    Secret {
+        metadata: ObjectMeta {
+            name: Some(format!("{name}-env")),
+            namespace: Some(namespace),
+            labels: Some(database_labels(database)),
+            owner_references: database.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        string_data: Some(BTreeMap::from([("DATABASE_URL".to_string(), url)])),
+        type_: Some("Opaque".to_string()),
+        ..Default::default()
+    }
+}
+
+pub fn cache_env_secret_for(cache: &Cache) -> Secret {
+    let namespace = cache.namespace().unwrap_or_else(|| "default".to_string());
+    let name = cache.name_any();
+    let url = format!("redis://{name}.{namespace}.svc.cluster.local:6379");
+
+    Secret {
+        metadata: ObjectMeta {
+            name: Some(format!("{name}-env")),
+            namespace: Some(namespace),
+            labels: Some(cache_labels(cache)),
+            owner_references: cache.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        string_data: Some(BTreeMap::from([("REDIS_URL".to_string(), url)])),
+        type_: Some("Opaque".to_string()),
+        ..Default::default()
+    }
+}
+
+pub fn database_pvc_for(database: &Database) -> PersistentVolumeClaim {
+    let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
+
+    PersistentVolumeClaim {
+        metadata: ObjectMeta {
+            name: Some(format!("{}-data", database.name_any())),
+            namespace: Some(namespace),
+            labels: Some(database_labels(database)),
+            owner_references: database.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(PersistentVolumeClaimSpec {
+            access_modes: Some(vec!["ReadWriteOnce".to_string()]),
+            resources: Some(VolumeResourceRequirements {
+                requests: Some(BTreeMap::from([(
+                    "storage".to_string(),
+                    Quantity(format!("{}Gi", database.spec.storage_gb.max(1))),
+                )])),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+pub fn database_deployment_for(database: &Database) -> Deployment {
+    let name = database.name_any();
+    let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
+    let labels = database_labels(database);
+    let secret = format!("{name}-credentials");
+    let image = format!("pgvector/pgvector:pg{}", database.spec.version.trim_start_matches("pg"));
+
+    let env = vec![
+        EnvVar {
+            name: "POSTGRES_DB".to_string(),
+            value: Some("stratus".to_string()),
+            ..Default::default()
+        },
+        EnvVar {
+            name: "POSTGRES_USER".to_string(),
+            value: Some("stratus".to_string()),
+            ..Default::default()
+        },
+        EnvVar {
+            name: "POSTGRES_PASSWORD".to_string(),
+            value_from: Some(EnvVarSource {
+                secret_key_ref: Some(SecretKeySelector {
+                    key: "password".to_string(),
+                    name: secret,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+        EnvVar {
+            name: "PGDATA".to_string(),
+            value: Some("/var/lib/postgresql/data/pgdata".to_string()),
+            ..Default::default()
+        },
+    ];
+
+    let container = Container {
+        name: "postgres".to_string(),
+        image: Some(image),
+        ports: Some(vec![ContainerPort {
+            name: Some("postgres".to_string()),
+            container_port: 5432,
+            protocol: Some("TCP".to_string()),
+            ..Default::default()
+        }]),
+        env: Some(env),
+        volume_mounts: Some(vec![VolumeMount {
+            name: "data".to_string(),
+            mount_path: "/var/lib/postgresql/data".to_string(),
+            ..Default::default()
+        }]),
+        readiness_probe: Some(Probe {
+            exec: Some(ExecAction {
+                command: Some(vec!["pg_isready".to_string(), "-U".to_string(), "stratus".to_string()]),
+            }),
+            initial_delay_seconds: Some(5),
+            period_seconds: Some(10),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    Deployment {
+        metadata: ObjectMeta {
+            name: Some(name.clone()),
+            namespace: Some(namespace.clone()),
+            labels: Some(labels.clone()),
+            owner_references: database.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(DeploymentSpec {
+            replicas: Some(if database.spec.paused { 0 } else { 1 }),
+            strategy: Some(DeploymentStrategy {
+                type_: Some("Recreate".to_string()),
+                ..Default::default()
+            }),
+            selector: LabelSelector {
+                match_labels: Some(labels.clone()),
+                ..Default::default()
+            },
+            template: PodTemplateSpec {
+                metadata: Some(ObjectMeta {
+                    labels: Some(labels),
+                    ..Default::default()
+                }),
+                spec: Some(PodSpec {
+                    containers: vec![container],
+                    volumes: Some(vec![Volume {
+                        name: "data".to_string(),
+                        persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
+                            claim_name: format!("{name}-data"),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }]),
+                    ..Default::default()
+                }),
+            },
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+pub fn database_service_for(database: &Database) -> Service {
+    let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
+    let labels = database_labels(database);
+
+    Service {
+        metadata: ObjectMeta {
+            name: Some(database.name_any()),
+            namespace: Some(namespace),
+            labels: Some(labels.clone()),
+            owner_references: database.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(ServiceSpec {
+            selector: Some(labels),
+            ports: Some(vec![ServicePort {
+                name: Some("postgres".to_string()),
+                port: 5432,
+                target_port: Some(IntOrString::Int(5432)),
+                protocol: Some("TCP".to_string()),
+                ..Default::default()
+            }]),
+            type_: Some("ClusterIP".to_string()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+pub fn cache_deployment_for(cache: &Cache) -> Deployment {
+    let name = cache.name_any();
+    let namespace = cache.namespace().unwrap_or_else(|| "default".to_string());
+    let labels = cache_labels(cache);
+
+    let container = Container {
+        name: "valkey".to_string(),
+        image: Some("valkey/valkey:8".to_string()),
+        args: Some(vec![
+            "--maxmemory".to_string(),
+            format!("{}mb", cache.spec.size_mb),
+            "--maxmemory-policy".to_string(),
+            cache.spec.eviction_policy.clone(),
+        ]),
+        ports: Some(vec![ContainerPort {
+            name: Some("redis".to_string()),
+            container_port: 6379,
+            protocol: Some("TCP".to_string()),
+            ..Default::default()
+        }]),
+        readiness_probe: Some(Probe {
+            tcp_socket: Some(TCPSocketAction {
+                port: IntOrString::Int(6379),
+                ..Default::default()
+            }),
+            initial_delay_seconds: Some(1),
+            period_seconds: Some(10),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    Deployment {
+        metadata: ObjectMeta {
+            name: Some(name),
+            namespace: Some(namespace),
+            labels: Some(labels.clone()),
+            owner_references: cache.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(DeploymentSpec {
+            replicas: Some(if cache.spec.paused { 0 } else { 1 }),
+            selector: LabelSelector {
+                match_labels: Some(labels.clone()),
+                ..Default::default()
+            },
+            template: PodTemplateSpec {
+                metadata: Some(ObjectMeta {
+                    labels: Some(labels),
+                    ..Default::default()
+                }),
+                spec: Some(PodSpec {
+                    containers: vec![container],
+                    ..Default::default()
+                }),
+            },
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+pub fn cache_service_for(cache: &Cache) -> Service {
+    let namespace = cache.namespace().unwrap_or_else(|| "default".to_string());
+    let labels = cache_labels(cache);
+
+    Service {
+        metadata: ObjectMeta {
+            name: Some(cache.name_any()),
+            namespace: Some(namespace),
+            labels: Some(labels.clone()),
+            owner_references: cache.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(ServiceSpec {
+            selector: Some(labels),
+            ports: Some(vec![ServicePort {
+                name: Some("redis".to_string()),
+                port: 6379,
+                target_port: Some(IntOrString::Int(6379)),
+                protocol: Some("TCP".to_string()),
+                ..Default::default()
+            }]),
+            type_: Some("ClusterIP".to_string()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::crd::{CacheSpec, DatabaseSpec, EnvironmentSpec, QueueSpec, ReverbSpec};
+
+    fn environment() -> Environment {
+        let mut environment = Environment::new(
+            "production",
+            EnvironmentSpec {
+                application: "siren".to_string(),
+                branch: "main".to_string(),
+                replicas: 2,
+                image: Some("registry.stratus-system.svc:5000/siren:abc123".to_string()),
+                command: vec!["./siren".to_string(), "reverb:start".to_string()],
+                env: BTreeMap::from([("APP_ENV".to_string(), "production".to_string())]),
+                resources: vec!["siren-db".to_string()],
+                scheduler: false,
+                scheduler_command: Vec::new(),
+                scale_to_zero: true,
+                basic_auth_secret: None,
+                min_replicas: None,
+                max_replicas: None,
+                target_cpu_percent: None,
+                sleep_timeout_seconds: 300,
+                hosts: vec!["siren.local".to_string()],
+                health_path: None,
+                health_initial_delay_seconds: None,
+                health_period_seconds: None,
+            },
+        );
+        environment.metadata.uid = Some("test-uid".to_string());
+        environment.metadata.namespace = Some("stratus-system".to_string());
+        environment
+    }
+
+    #[test]
+    fn deployment_matches_the_environment() {
+        let deployment = deployment_for(&environment());
+        let spec = deployment.spec.expect("deployment spec");
+        let template = spec.template.spec.expect("pod spec");
+        let container = &template.containers[0];
+
+        assert_eq!(deployment.metadata.name.as_deref(), Some("production"));
+        assert_eq!(spec.replicas, Some(2));
+        assert_eq!(
+            container.image.as_deref(),
+            Some("registry.stratus-system.svc:5000/siren:abc123")
+        );
+        assert_eq!(container.ports.as_ref().unwrap()[0].container_port, 8080);
+        assert_eq!(
+            container.command.as_ref().unwrap(),
+            &["./siren".to_string(), "reverb:start".to_string()]
+        );
+        assert!(container.readiness_probe.as_ref().unwrap().tcp_socket.is_some());
+        assert_eq!(container.env.as_ref().unwrap()[0].name, "APP_ENV".to_string());
+        assert!(
+            container.env_from.as_ref().unwrap().iter().any(|source| source
+                .secret_ref
+                .as_ref()
+                .map(|secret| secret.name.as_str())
+                == Some("siren-db-env"))
+        );
+        assert!(deployment.metadata.owner_references.is_some());
+    }
+
+    #[test]
+    fn service_targets_the_app_port() {
+        let service = service_for(&environment());
+        let spec = service.spec.expect("service spec");
+        let port = &spec.ports.unwrap()[0];
+
+        assert_eq!(port.port, 80);
+        assert_eq!(port.target_port, Some(IntOrString::Int(8080)));
+        assert!(service.metadata.owner_references.is_some());
+    }
+
+    #[test]
+    fn labels_include_application_and_environment() {
+        let labels = labels(&environment());
+
+        assert_eq!(labels.get("stratus.dev/application").map(String::as_str), Some("siren"));
+        assert_eq!(
+            labels.get("stratus.dev/environment").map(String::as_str),
+            Some("production")
+        );
+        assert_eq!(
+            labels.get("app.kubernetes.io/managed-by").map(String::as_str),
+            Some("stratus")
+        );
+    }
+
+    #[test]
+    fn reverb_creates_a_deployment_and_service() {
+        let mut reverb = Reverb::new(
+            "siren-reverb",
+            ReverbSpec {
+                image: "siren:linux".to_string(),
+                command: vec!["./siren".to_string(), "reverb:start".to_string()],
+                port: 8080,
+                replicas: 1,
+                env: BTreeMap::from([("REVERB_APP_KEY".to_string(), "key".to_string())]),
+                hosts: vec!["ws.siren.local".to_string()],
+            },
+        );
+        reverb.metadata.uid = Some("test-uid".to_string());
+        reverb.metadata.namespace = Some("default".to_string());
+
+        let deployment = reverb_deployment_for(&reverb);
+        let spec = deployment.spec.expect("deployment spec");
+        let container = &spec.template.spec.unwrap().containers[0];
+
+        assert_eq!(container.image.as_deref(), Some("siren:linux"));
+        assert_eq!(
+            container.command.as_ref().unwrap(),
+            &["./siren".to_string(), "reverb:start".to_string()]
+        );
+        assert_eq!(container.ports.as_ref().unwrap()[0].container_port, 8080);
+        assert!(deployment.metadata.owner_references.is_some());
+
+        let service = reverb_service_for(&reverb);
+        let port = &service.spec.unwrap().ports.unwrap()[0];
+        assert_eq!(port.port, 8080);
+        assert_eq!(port.target_port, Some(IntOrString::Int(8080)));
+    }
+
+    #[test]
+    fn preview_derives_an_environment_from_the_base() {
+        let base = environment();
+        let mut preview = Preview::new(
+            "siren-pr-7",
+            crate::crd::PreviewSpec {
+                application: "siren".to_string(),
+                pull_request: 7,
+                branch: "feature/incidents".to_string(),
+                environment: Some("production".to_string()),
+                image: Some("stratus/siren:pr-7".to_string()),
+                hosts: Vec::new(),
+                env: BTreeMap::from([("PREVIEW".to_string(), "true".to_string())]),
+                replicas: None,
+                scale_to_zero: None,
+                sleep_timeout_seconds: None,
+            },
+        );
+        preview.metadata.uid = Some("preview-uid".to_string());
+        preview.metadata.namespace = Some("stratus-system".to_string());
+
+        let environment = environment_for_preview(&preview, Some(&base));
+        let spec = &environment.spec;
+
+        assert_eq!(environment.metadata.name.as_deref(), Some("siren-pr-7"));
+        assert_eq!(environment.metadata.namespace.as_deref(), Some("stratus-system"));
+        assert_eq!(spec.application, "siren");
+        assert_eq!(spec.branch, "feature/incidents");
+        assert_eq!(spec.image.as_deref(), Some("stratus/siren:pr-7"));
+        assert_eq!(spec.replicas, 2);
+        assert!(spec.scale_to_zero);
+        assert_eq!(spec.env.get("APP_ENV").map(String::as_str), Some("production"));
+        assert_eq!(spec.env.get("PREVIEW").map(String::as_str), Some("true"));
+        assert_eq!(spec.hosts, vec!["pr-7.siren.local".to_string()]);
+        assert!(environment.metadata.owner_references.is_some());
+        assert_eq!(
+            environment
+                .metadata
+                .labels
+                .as_ref()
+                .and_then(|labels| labels.get("stratus.dev/preview"))
+                .map(String::as_str),
+            Some("siren-pr-7")
+        );
+    }
+
+    #[test]
+    fn preview_without_a_base_gets_defaults() {
+        let mut preview = Preview::new(
+            "app-pr-1",
+            crate::crd::PreviewSpec {
+                application: "My App".to_string(),
+                pull_request: 1,
+                branch: "pr-1".to_string(),
+                environment: None,
+                image: None,
+                hosts: vec!["preview.example.test".to_string()],
+                env: BTreeMap::new(),
+                replicas: Some(0),
+                scale_to_zero: None,
+                sleep_timeout_seconds: Some(30),
+            },
+        );
+        preview.metadata.namespace = Some("default".to_string());
+
+        let environment = environment_for_preview(&preview, None);
+        let spec = &environment.spec;
+
+        assert_eq!(environment.metadata.name.as_deref(), Some("my-app-pr-1"));
+        assert_eq!(spec.replicas, 0);
+        assert!(spec.image.is_none());
+        assert!(spec.scale_to_zero);
+        assert_eq!(spec.sleep_timeout_seconds, 30);
+        assert_eq!(spec.hosts, vec!["preview.example.test".to_string()]);
+    }
+
+    #[test]
+    fn database_builds_secret_pvc_deployment_and_service() {
+        let mut database = Database::new(
+            "siren-db",
+            DatabaseSpec {
+                application: "siren".to_string(),
+                engine: "postgres".to_string(),
+                version: "17".to_string(),
+                storage_gb: 2,
+                extensions: vec!["vector".to_string()],
+                retention: None,
+                backup_schedule: None,
+                paused: false,
+            },
+        );
+        database.metadata.uid = Some("db-uid".to_string());
+        database.metadata.namespace = Some("default".to_string());
+
+        let secret = database_secret_for(&database, "hunter2");
+        assert_eq!(secret.metadata.name.as_deref(), Some("siren-db-credentials"));
+        assert_eq!(
+            secret.string_data.as_ref().unwrap().get("password").map(String::as_str),
+            Some("hunter2")
+        );
+
+        let pvc = database_pvc_for(&database);
+        let spec = pvc.spec.unwrap();
+        assert_eq!(
+            spec.resources.unwrap().requests.unwrap().get("storage"),
+            Some(&Quantity("2Gi".to_string()))
+        );
+
+        let deployment = database_deployment_for(&database);
+        let pod = deployment.spec.unwrap().template.spec.unwrap();
+        let container = &pod.containers[0];
+
+        assert_eq!(container.image.as_deref(), Some("pgvector/pgvector:pg17"));
+        assert_eq!(container.ports.as_ref().unwrap()[0].container_port, 5432);
+        assert!(container.env.as_ref().unwrap().iter().any(|env| {
+            env.name == "POSTGRES_PASSWORD"
+                && env
+                    .value_from
+                    .as_ref()
+                    .and_then(|source| source.secret_key_ref.as_ref())
+                    .map(|key| key.name.as_str())
+                    == Some("siren-db-credentials")
+        }));
+        assert!(pod.volumes.unwrap()[0].persistent_volume_claim.is_some());
+
+        let env_secret = database_env_secret_for(&database, "hunter2");
+        let url = &env_secret.string_data.as_ref().unwrap()["DATABASE_URL"];
+        assert!(url.contains("postgres://stratus:hunter2@"));
+        assert!(url.contains("siren-db.default.svc.cluster.local:5432/stratus"));
+
+        let service = database_service_for(&database);
+        assert_eq!(service.spec.unwrap().ports.unwrap()[0].port, 5432);
+    }
+
+    #[test]
+    fn scheduler_builds_a_cronjob_for_the_environment() {
+        let mut environment = environment();
+        environment.spec.scheduler = true;
+        environment.spec.scheduler_command = vec!["./siren".to_string(), "schedule:run".to_string()];
+
+        let cronjob = scheduler_cronjob_for(&environment);
+        let spec = cronjob.spec.unwrap();
+        let job = spec.job_template.spec.unwrap();
+        let container = &job.template.spec.unwrap().containers[0];
+
+        assert_eq!(cronjob.metadata.name.as_deref(), Some("production-scheduler"));
+        assert_eq!(spec.schedule, "* * * * *");
+        assert_eq!(spec.concurrency_policy.as_deref(), Some("Forbid"));
+        assert_eq!(
+            container.command.as_ref().unwrap(),
+            &["./siren".to_string(), "schedule:run".to_string()]
+        );
+        assert!(cronjob.metadata.owner_references.is_some());
+    }
+
+    #[test]
+    fn autoscaler_tracks_min_max_and_cpu() {
+        let mut environment = environment();
+        environment.spec.min_replicas = Some(2);
+        environment.spec.max_replicas = Some(6);
+        environment.spec.target_cpu_percent = Some(65);
+
+        let autoscaler = autoscaler_for(&environment);
+        assert_eq!(autoscaler.metadata.name.as_deref(), Some("production-hpa"));
+
+        let spec = autoscaler.spec.unwrap();
+        assert_eq!(spec.min_replicas, Some(2));
+        assert_eq!(spec.max_replicas, 6);
+
+        // The HPA owns the replica count while autoscaling is on.
+        let deployment = deployment_for(&environment);
+        assert_eq!(deployment.spec.unwrap().replicas, None);
+    }
+
+    #[test]
+    fn queue_workers_follow_the_autoscaler_within_bounds() {
+        let environment = environment();
+
+        let mut queue = Queue::new(
+            "siren-worker",
+            QueueSpec {
+                application: "siren".to_string(),
+                environment: "production".to_string(),
+                name: "default".to_string(),
+                fifo: false,
+                max_workers: 5,
+                min_workers: 1,
+                desired_workers: Some(3),
+                keep_awake: true,
+                command: vec!["./siren".to_string(), "queue:work".to_string()],
+            },
+        );
+        queue.metadata.namespace = Some("default".to_string());
+
+        let deployment = queue_deployment_for(&queue, &environment);
+        assert_eq!(deployment.spec.unwrap().replicas, Some(3));
+
+        queue.spec.desired_workers = Some(9);
+        let deployment = queue_deployment_for(&queue, &environment);
+        assert_eq!(deployment.spec.unwrap().replicas, Some(5));
+    }
+
+    #[test]
+    fn paused_resources_scale_their_deployments_to_zero() {
+        let database = Database::new(
+            "siren-db",
+            DatabaseSpec {
+                application: "siren".to_string(),
+                engine: "postgres".to_string(),
+                version: "17".to_string(),
+                storage_gb: 1,
+                extensions: Vec::new(),
+                retention: None,
+                backup_schedule: None,
+                paused: true,
+            },
+        );
+        assert_eq!(database_deployment_for(&database).spec.unwrap().replicas, Some(0));
+
+        let cache = Cache::new(
+            "siren-cache",
+            CacheSpec {
+                application: "siren".to_string(),
+                size_mb: 256,
+                eviction_policy: "allkeys-lru".to_string(),
+                paused: true,
+            },
+        );
+        assert_eq!(cache_deployment_for(&cache).spec.unwrap().replicas, Some(0));
+    }
+
+    #[test]
+    fn cache_builds_a_valkey_deployment_and_service() {
+        let mut cache = Cache::new(
+            "siren-cache",
+            CacheSpec {
+                application: "siren".to_string(),
+                size_mb: 512,
+                eviction_policy: "allkeys-lru".to_string(),
+                paused: false,
+            },
+        );
+        cache.metadata.uid = Some("cache-uid".to_string());
+        cache.metadata.namespace = Some("default".to_string());
+
+        let deployment = cache_deployment_for(&cache);
+        let container = &deployment
+            .spec
+            .as_ref()
+            .unwrap()
+            .template
+            .spec
+            .as_ref()
+            .unwrap()
+            .containers[0];
+
+        assert_eq!(container.image.as_deref(), Some("valkey/valkey:8"));
+        assert_eq!(container.ports.as_ref().unwrap()[0].container_port, 6379);
+        assert_eq!(
+            container.args.as_ref().unwrap(),
+            &[
+                "--maxmemory".to_string(),
+                "512mb".to_string(),
+                "--maxmemory-policy".to_string(),
+                "allkeys-lru".to_string()
+            ]
+        );
+
+        let service = cache_service_for(&cache);
+        assert_eq!(service.spec.unwrap().ports.unwrap()[0].port, 6379);
+
+        let env_secret = cache_env_secret_for(&cache);
+        let url = &env_secret.string_data.as_ref().unwrap()["REDIS_URL"];
+        assert_eq!(url, "redis://siren-cache.default.svc.cluster.local:6379");
+    }
+
+    #[test]
+    fn queue_builds_a_worker_deployment_from_the_environment() {
+        let environment = environment();
+        let mut queue = Queue::new(
+            "siren-worker",
+            QueueSpec {
+                application: "siren".to_string(),
+                environment: "production".to_string(),
+                name: "default".to_string(),
+                fifo: false,
+                max_workers: 2,
+                min_workers: 1,
+                desired_workers: None,
+                keep_awake: true,
+                command: vec!["./siren".to_string(), "queue:work".to_string()],
+            },
+        );
+        queue.metadata.uid = Some("queue-uid".to_string());
+        queue.metadata.namespace = Some("default".to_string());
+
+        let deployment = queue_deployment_for(&queue, &environment);
+        let spec = deployment.spec.unwrap();
+        let container = &spec.template.spec.unwrap().containers[0];
+
+        assert_eq!(spec.replicas, Some(2));
+        assert_eq!(
+            container.image.as_deref(),
+            Some("registry.stratus-system.svc:5000/siren:abc123")
+        );
+        assert_eq!(
+            container.command.as_ref().unwrap(),
+            &["./siren".to_string(), "queue:work".to_string()]
+        );
+        assert!(
+            container.env_from.as_ref().unwrap().iter().any(|source| source
+                .secret_ref
+                .as_ref()
+                .map(|secret| secret.name.as_str())
+                == Some("siren-db-env"))
+        );
+        assert!(deployment.metadata.owner_references.is_some());
+    }
+}
+
+pub fn autoscaler_for(environment: &Environment) -> k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler {
+    use k8s_openapi::api::autoscaling::v2::{
+        CrossVersionObjectReference, HorizontalPodAutoscaler, HorizontalPodAutoscalerSpec, MetricSpec, MetricTarget,
+        ResourceMetricSource,
+    };
+
+    let name = environment.name_any();
+    let namespace = environment.namespace().unwrap_or_else(|| "default".to_string());
+    let max = environment
+        .spec
+        .max_replicas
+        .unwrap_or(environment.spec.replicas.max(2));
+    let min = environment.spec.min_replicas.unwrap_or(1).min(max);
+    let cpu = environment.spec.target_cpu_percent.unwrap_or(70).clamp(1, 100);
+
+    HorizontalPodAutoscaler {
+        metadata: ObjectMeta {
+            name: Some(format!("{name}-hpa")),
+            namespace: Some(namespace),
+            labels: Some(labels(environment)),
+            owner_references: environment.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(HorizontalPodAutoscalerSpec {
+            scale_target_ref: CrossVersionObjectReference {
+                api_version: Some("apps/v1".to_string()),
+                kind: "Deployment".to_string(),
+                name,
+            },
+            min_replicas: Some(min as i32),
+            max_replicas: max as i32,
+            metrics: Some(vec![MetricSpec {
+                type_: "Resource".to_string(),
+                resource: Some(ResourceMetricSource {
+                    name: "cpu".to_string(),
+                    target: MetricTarget {
+                        type_: "Utilization".to_string(),
+                        average_utilization: Some(cpu as i32),
+                        ..Default::default()
+                    },
+                }),
+                ..Default::default()
+            }]),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}

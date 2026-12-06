@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  domain:
+    name: Domain (fmt, clippy, test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --manifest-path crates/domain/Cargo.toml -- --check
+      - run: cargo clippy --manifest-path crates/domain/Cargo.toml --offline -- -D warnings
+      - run: cargo test --manifest-path crates/domain/Cargo.toml --offline
+
+  yaml:
+    name: YAML syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ruby -e 'require "yaml"; files = Dir.glob("{deploy/compose,deploy/dev/kind,deploy/helm/stratus/crds,packages}/**/*.{yaml,yml}") + ["deploy/helm/stratus/values.yaml"]; files.each { |f| YAML.load_file(f); puts "ok #{f}" }'
+
+  shell:
+    name: Shell syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh -n deploy/install/k3s.sh
+
+  lightweight:
+    name: CLI, MCP, gateway
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.1
+      - run: cargo check --manifest-path apps/cli/Cargo.toml
+      - run: cargo check --manifest-path apps/mcp/Cargo.toml
+      - run: cargo check --manifest-path services/gateway/Cargo.toml
+      - run: cargo test --manifest-path services/gateway/Cargo.toml
+
+  heavy:
+    name: Control plane + operator
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          components: clippy
+      - run: sudo apt-get update && sudo apt-get install -y pkg-config libssl-dev
+      - run: cargo clippy --manifest-path apps/control-plane/Cargo.toml -- -D warnings
+      - run: cargo test --manifest-path apps/control-plane/Cargo.toml --lib
+      - run: cargo clippy --manifest-path services/operator/Cargo.toml -- -D warnings
+      - run: cargo test --manifest-path services/operator/Cargo.toml

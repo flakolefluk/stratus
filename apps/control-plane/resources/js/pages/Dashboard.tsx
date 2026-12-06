@@ -1,0 +1,54 @@
+type Application = {
+    id: number;
+    name: string;
+    slug: string;
+    region: string;
+    runtime: string;
+    branch: string;
+    repository?: string | null;
+};
+
+export default function Dashboard({ applications }: { applications: Application[] }) {
+    return (
+        <main className="mx-auto max-w-4xl p-8">
+            <header className="mb-8">
+                <p className="text-sm uppercase tracking-wide text-neutral-500">Stratus</p>
+                <h1 className="text-3xl font-semibold">Applications</h1>
+                <p className="mt-2 text-neutral-600">
+                    Laravel Rust environments on your own Kubernetes cluster.
+                </p>
+                <a className="mt-2 inline-block text-sm underline" href="/organizations">
+                    Organizations and quotas
+                </a>
+                <a className="mt-2 ml-4 inline-block text-sm underline" href="/audit">
+                    Audit log
+                </a>
+            </header>
+
+            {applications.length === 0 ? (
+                <p className="rounded-lg border border-dashed p-8 text-neutral-500">
+                    No applications yet. Create one through the API or the CLI.
+                </p>
+            ) : (
+                <ul className="divide-y rounded-lg border">
+                    {applications.map((application) => (
+                        <li key={application.id} className="flex items-center justify-between p-4">
+                            <div>
+                                <p className="font-medium">{application.name}</p>
+                                <p className="text-sm text-neutral-500">
+                                    {application.slug} · {application.region} · {application.runtime}
+                                </p>
+                            </div>
+                            <a
+                                className="text-sm underline"
+                                href={`/applications/${application.slug}`}
+                            >
+                                Open
+                            </a>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </main>
+    );
+}

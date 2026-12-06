@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = ["crates/domain"]
+# Binary crates are excluded while the machine is disk-constrained.
+# They are standalone crates for now; unify the workspace once dependencies are vendored.
+exclude = [
+  "apps/control-plane",
+  "apps/cli",
+  "apps/mcp",
+  "services/operator",
+  "services/gateway",
+  "services/resource-manager",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "Apache-2.0"
+repository = "https://github.com/stratus-cloud/stratus"

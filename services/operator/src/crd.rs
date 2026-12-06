@@ -1,0 +1,312 @@
+// CRDs are the data-plane contract. Some specs are not constructed by the
+// controller yet; M1 grows into them.
+#![allow(dead_code)]
+
+use std::collections::BTreeMap;
+
+use kube::CustomResource;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// An application: repository + build/start contract.
+#[derive(CustomResource, Deserialize, Serialize, Clone, Debug, JsonSchema)]
+#[kube(group = "stratus.dev", version = "v1alpha1", kind = "App", namespaced)]
+#[kube(status = "AppStatus")]
+#[serde(rename_all = "camelCase")]
+pub struct AppSpec {
+    pub repository: String,
+    #[serde(default = "default_branch")]
+    pub branch: String,
+    #[serde(default)]
+    pub root_directory: Option<String>,
+    pub build_command: String,
+    pub start_command: String,
+    #[serde(default = "default_port")]
+    pub port: u16,
+    #[serde(default = "default_runtime")]
+    pub runtime: String,
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AppStatus {
+    pub ready: bool,
+    pub message: String,
+}
+
+/// A deployed environment of an app.
+#[derive(CustomResource, Deserialize, Serialize, Clone, Debug, JsonSchema)]
+#[kube(group = "stratus.dev", version = "v1alpha1", kind = "Environment", namespaced)]
+#[kube(status = "EnvironmentStatus")]
+#[serde(rename_all = "camelCase")]
+pub struct EnvironmentSpec {
+    pub application: String,
+    pub branch: String,
+    #[serde(default = "default_replicas")]
+    pub replicas: u32,
+    #[serde(default)]
+    pub image: Option<String>,
+    #[serde(default)]
+    pub command: Vec<String>,
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+    /// Managed resource names (Database/Cache) whose env secrets are injected.
+    #[serde(default)]
+    pub resources: Vec<String>,
+    #[serde(default)]
+    pub scheduler: bool,
+    #[serde(default)]
+    pub scheduler_command: Vec<String>,
+    #[serde(default)]
+    pub scale_to_zero: bool,
+    /// Secret name holding Basic-auth credentials for the environment's hosts.
+    #[serde(default)]
+    pub basic_auth_secret: Option<String>,
+    /// Lower bound for the autoscaler; requires `max_replicas`.
+    #[serde(default)]
+    pub min_replicas: Option<u32>,
+    /// Enables a CPU autoscaler with this upper bound.
+    #[serde(default)]
+    pub max_replicas: Option<u32>,
+    /// Target average CPU utilization percent for the autoscaler.
+    #[serde(default)]
+    pub target_cpu_percent: Option<u32>,
+    #[serde(default = "default_sleep_timeout")]
+    pub sleep_timeout_seconds: u32,
+    #[serde(default)]
+    pub hosts: Vec<String>,
+    /// HTTP readiness path. Defaults to `/up`.
+    #[serde(default)]
+    pub health_path: Option<String>,
+    /// Readiness probe initial delay in seconds.
+    #[serde(default)]
+    pub health_initial_delay_seconds: Option<u32>,
+    /// Readiness probe period in seconds.
+    #[serde(default)]
+    pub health_period_seconds: Option<u32>,
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EnvironmentStatus {
+    #[serde(default)]
+    pub ready_replicas: u32,
+    pub url: Option<String>,
+}
+
+/// An immutable release produced by the build service.
+#[derive(CustomResource, Deserialize, Serialize, Clone, Debug, JsonSchema)]
+#[kube(group = "stratus.dev", version = "v1alpha1", kind = "Release", namespaced)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseSpec {
+    pub environment: String,
+    pub image: String,
+    pub digest: String,
+    pub commit: String,
+}
+
+/// A hostname attached to an environment.
+#[derive(CustomResource, Deserialize, Serialize, Clone, Debug, JsonSchema)]
+#[kube(group = "stratus.dev", version = "v1alpha1", kind = "Domain", namespaced)]
+#[serde(rename_all = "camelCase")]
+pub struct DomainSpec {
+    pub environment: String,
+    pub hostname: String,
+    #[serde(default)]
+    pub wildcard: bool,
+}
+
+/// A managed database.
+#[derive(CustomResource, Deserialize, Serialize, Clone, Debug, JsonSchema)]
+#[kube(group = "stratus.dev", version = "v1alpha1", kind = "Database", namespaced)]
+#[kube(status = "DatabaseStatus")]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseSpec {
+    #[serde(default)]
+    pub application: String,
+    pub engine: String,
+    pub version: String,
+    pub storage_gb: u32,
+    #[serde(default)]
+    pub extensions: Vec<String>,
+    /// Backups retained for this database. Falls back to the platform default.
+    #[serde(default)]
+    pub retention: Option<u32>,
+    /// Cron schedule for automatic backups, e.g. `0 2 * * *`.
+    #[serde(default)]
+    pub backup_schedule: Option<String>,
+    /// Stop the database Deployment while keeping its PVC.
+    #[serde(default)]
+    pub paused: bool,
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseStatus {
+    #[serde(default)]
+    pub ready: bool,
+    pub host: Option<String>,
+    pub port: Option<i32>,
+}
+
+/// A managed cache.
+#[derive(CustomResource, Deserialize, Serialize, Clone, Debug, JsonSchema)]
+#[kube(group = "stratus.dev", version = "v1alpha1", kind = "Cache", namespaced)]
+#[kube(status = "CacheStatus")]
+#[serde(rename_all = "camelCase")]
+pub struct CacheSpec {
+    #[serde(default)]
+    pub application: String,
+    pub size_mb: u32,
+    #[serde(default = "default_eviction")]
+    pub eviction_policy: String,
+    /// Stop the cache Deployment while keeping its data volume.
+    #[serde(default)]
+    pub paused: bool,
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CacheStatus {
+    #[serde(default)]
+    pub ready: bool,
+    pub host: Option<String>,
+    pub port: Option<i32>,
+}
+
+/// A managed queue and its worker pool.
+#[derive(CustomResource, Deserialize, Serialize, Clone, Debug, JsonSchema)]
+#[kube(group = "stratus.dev", version = "v1alpha1", kind = "Queue", namespaced)]
+#[kube(status = "QueueStatus")]
+#[serde(rename_all = "camelCase")]
+pub struct QueueSpec {
+    #[serde(default)]
+    pub application: String,
+    pub environment: String,
+    pub name: String,
+    #[serde(default)]
+    pub fifo: bool,
+    #[serde(default = "default_workers")]
+    pub max_workers: u32,
+    /// Lower bound the autoscaler may choose.
+    #[serde(default = "default_workers")]
+    pub min_workers: u32,
+    /// Worker count chosen by the autoscaler; falls back to `max_workers`.
+    #[serde(default)]
+    pub desired_workers: Option<u32>,
+    #[serde(default)]
+    pub keep_awake: bool,
+    #[serde(default)]
+    pub command: Vec<String>,
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueStatus {
+    #[serde(default)]
+    pub ready_replicas: u32,
+    #[serde(default)]
+    pub workers: u32,
+    #[serde(default)]
+    pub depth: u32,
+}
+
+/// A pull-request preview environment.
+#[derive(CustomResource, Deserialize, Serialize, Clone, Debug, JsonSchema)]
+#[kube(group = "stratus.dev", version = "v1alpha1", kind = "Preview", namespaced)]
+#[kube(status = "PreviewStatus")]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewSpec {
+    pub application: String,
+    pub pull_request: u64,
+    pub branch: String,
+    /// Base environment to derive from. Defaults to `production`.
+    #[serde(default)]
+    pub environment: Option<String>,
+    /// Image override; otherwise inherited from the base environment.
+    #[serde(default)]
+    pub image: Option<String>,
+    /// Hostnames; otherwise `pr-{number}.{base-host}`.
+    #[serde(default)]
+    pub hosts: Vec<String>,
+    /// Extra environment variables merged over the base environment.
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+    /// Replica override; otherwise inherited from the base environment.
+    #[serde(default)]
+    pub replicas: Option<u32>,
+    /// Scale-to-zero override; previews default to enabled.
+    #[serde(default)]
+    pub scale_to_zero: Option<bool>,
+    /// Idle timeout override; otherwise inherited from the base environment.
+    #[serde(default)]
+    pub sleep_timeout_seconds: Option<u32>,
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewStatus {
+    #[serde(default)]
+    pub ready: bool,
+    /// The derived `Environment` object name.
+    pub environment: Option<String>,
+    pub url: Option<String>,
+}
+
+/// A managed Reverb WebSocket server.
+#[derive(CustomResource, Deserialize, Serialize, Clone, Debug, JsonSchema)]
+#[kube(group = "stratus.dev", version = "v1alpha1", kind = "Reverb", namespaced)]
+#[kube(status = "ReverbStatus")]
+#[serde(rename_all = "camelCase")]
+pub struct ReverbSpec {
+    pub image: String,
+    pub command: Vec<String>,
+    #[serde(default = "default_reverb_port")]
+    pub port: u16,
+    #[serde(default = "default_replicas")]
+    pub replicas: u32,
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+    #[serde(default)]
+    pub hosts: Vec<String>,
+}
+
+#[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReverbStatus {
+    #[serde(default)]
+    pub ready_replicas: u32,
+    pub url: Option<String>,
+}
+
+fn default_branch() -> String {
+    "main".to_string()
+}
+
+fn default_port() -> u16 {
+    8080
+}
+
+fn default_runtime() -> String {
+    "laravel-rust".to_string()
+}
+
+fn default_replicas() -> u32 {
+    1
+}
+
+fn default_sleep_timeout() -> u32 {
+    300
+}
+
+fn default_eviction() -> String {
+    "allkeys-lru".to_string()
+}
+
+fn default_workers() -> u32 {
+    1
+}
+
+fn default_reverb_port() -> u16 {
+    8080
+}

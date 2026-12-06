@@ -1,0 +1,280 @@
+use laravel::model::{create, update};
+use laravel::prelude::*;
+use laravel::validation::Sometimes;
+
+use crate::http::handlers::pagination::PageQuery;
+use crate::models::{Application, Deployment, Environment, Organization, Preview};
+use crate::services::applications;
+use crate::services::resources::ResourceTarget;
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct StoreOrganization {
+    #[validate(required, max_length(255))]
+    name: String,
+    #[validate(required, max_length(120))]
+    slug: String,
+    #[validate(min_value(0))]
+    max_applications: Option<i32>,
+    #[validate(min_value(0))]
+    max_environments: Option<i32>,
+    #[validate(min_value(0))]
+    max_databases: Option<i32>,
+    #[validate(min_value(0))]
+    max_caches: Option<i32>,
+    #[validate(min_value(0))]
+    max_queues: Option<i32>,
+    #[validate(min_value(0))]
+    max_previews: Option<i32>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct UpdateOrganization {
+    #[validate(max_length(255))]
+    name: Option<String>,
+    #[validate(max_length(120))]
+    slug: Option<String>,
+    max_applications: Sometimes<Option<i32>>,
+    max_environments: Sometimes<Option<i32>>,
+    max_databases: Sometimes<Option<i32>>,
+    max_caches: Sometimes<Option<i32>>,
+    max_queues: Sometimes<Option<i32>>,
+    max_previews: Sometimes<Option<i32>>,
+}
+
+pub async fn index_json(Query(page): Query<PageQuery>) -> laravel::Result<Json<Vec<Organization>>> {
+    let organizations = Organization::query()
+        .order_by(Organization::name.asc())
+        .limit(page.limit())
+        .offset(page.offset())
+        .get()
+        .await?;
+
+    Ok(Json(organizations))
+}
+
+pub async fn show_json(organization: Organization) -> Json<Organization> {
+    Json(organization)
+}
+
+fn namespace() -> String {
+    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+}
+
+pub async fn overview(organization: Organization, Query(page): Query<PageQuery>) -> Response {
+    let applications = match Application::query()
+        .filter(Application::organization_id.eq(organization.id))
+        .order_by(Application::name.asc())
+        .limit(page.limit())
+        .offset(page.offset())
+        .get()
+        .await
+    {
+        Ok(applications) => applications,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    let mut application_ids = Vec::new();
+    let mut application_summaries = Vec::new();
+    let mut environments_total = 0;
+    let mut previews_total = 0;
+    let mut environment_ids = Vec::new();
+
+    for application in &applications {
+        let environments = match Environment::query()
+            .filter(Environment::application_id.eq(application.id))
+            .get()
+            .await
+        {
+            Ok(environments) => environments,
+            Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+        };
+        let previews = match Preview::query()
+            .filter(Preview::application_id.eq(application.id))
+            .count()
+            .await
+        {
+            Ok(previews) => previews,
+            Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+        };
+
+        environments_total += environments.len();
+        previews_total += previews;
+        environment_ids.extend(environments.iter().map(|environment| environment.id));
+        application_ids.push(application.id);
+        application_summaries.push(serde_json::json!({
+            "slug": application.slug,
+            "name": application.name,
+            "environments": environments.len(),
+            "previews": previews,
+        }));
+    }
+
+    let deployments = match Deployment::query().get().await {
+        Ok(deployments) => deployments
+            .into_iter()
+            .filter(|deployment| environment_ids.contains(&deployment.environment_id))
+            .collect::<Vec<_>>(),
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    let (mut databases, mut caches, mut queues) = (0, 0, 0);
+
+    if let Ok(resources) = ResourceTarget::connect(namespace()).await {
+        for application in &applications {
+            databases += resources
+                .list("Database", "databases", &application.slug)
+                .await
+                .map(|items| items.len())
+                .unwrap_or(0);
+            caches += resources
+                .list("Cache", "caches", &application.slug)
+                .await
+                .map(|items| items.len())
+                .unwrap_or(0);
+            queues += resources
+                .list("Queue", "queues", &application.slug)
+                .await
+                .map(|items| items.len())
+                .unwrap_or(0);
+        }
+    }
+
+    Json(serde_json::json!({
+        "organization": {
+            "slug": organization.slug,
+            "name": organization.name,
+        },
+        "applications": application_summaries,
+        "totals": {
+            "applications": application_ids.len(),
+            "environments": environments_total,
+            "previews": previews_total,
+            "deployments": deployments.len(),
+            "databases": databases,
+            "caches": caches,
+            "queues": queues,
+        },
+    }))
+    .into_response()
+}
+
+pub async fn store(Valid(form): Valid<StoreOrganization>) -> Response {
+    let conflict = Organization::query()
+        .filter(Organization::slug.eq(form.slug.clone()))
+        .first()
+        .await;
+
+    match conflict {
+        Ok(Some(_)) => return (StatusCode::CONFLICT, "organization slug is already used").into_response(),
+        Ok(None) => {}
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }
+
+    match create!(Organization {
+        name: form.name,
+        slug: form.slug,
+        max_applications: form.max_applications,
+        max_environments: form.max_environments,
+        max_databases: form.max_databases,
+        max_caches: form.max_caches,
+        max_queues: form.max_queues,
+        max_previews: form.max_previews,
+    })
+    .await
+    {
+        Ok(organization) => Json(organization).into_response(),
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }
+}
+
+pub async fn update(mut organization: Organization, Valid(form): Valid<UpdateOrganization>) -> Response {
+    if let Some(name) = form.name
+        && let Err(error) = update!(organization { name: name }).await
+    {
+        return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+    }
+
+    if let Some(slug) = form.slug {
+        let conflict = Organization::query()
+            .filter(Organization::slug.eq(slug.clone()))
+            .filter(Organization::id.ne(organization.id))
+            .first()
+            .await;
+
+        match conflict {
+            Ok(Some(_)) => return (StatusCode::CONFLICT, "organization slug is already used").into_response(),
+            Ok(None) => {}
+            Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+        }
+
+        if let Err(error) = update!(organization { slug: slug }).await {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    }
+
+    macro_rules! set_limit {
+        ($field:ident, $value:expr) => {
+            if let Sometimes::Present(limit) = $value {
+                if let Err(error) = update!(organization { $field: limit }).await {
+                    return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+                }
+            }
+        };
+    }
+
+    set_limit!(max_applications, form.max_applications);
+    set_limit!(max_environments, form.max_environments);
+    set_limit!(max_databases, form.max_databases);
+    set_limit!(max_caches, form.max_caches);
+    set_limit!(max_queues, form.max_queues);
+    set_limit!(max_previews, form.max_previews);
+
+    Json(organization).into_response()
+}
+
+#[laravel::query]
+pub struct DeleteOrganization {
+    #[default = false]
+    force: bool,
+}
+
+pub async fn destroy(organization: Organization, Query(query): Query<DeleteOrganization>) -> Response {
+    if let Err(response) =
+        crate::services::access::authorize(organization.id, crate::services::access::Role::Owner).await
+    {
+        return response;
+    }
+
+    let applications = match Application::query()
+        .filter(Application::organization_id.eq(organization.id))
+        .get()
+        .await
+    {
+        Ok(applications) => applications,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    if !applications.is_empty() && !query.force {
+        return (
+            StatusCode::CONFLICT,
+            format!(
+                "organization still has {} application(s); pass force=true to delete them",
+                applications.len()
+            ),
+        )
+            .into_response();
+    }
+
+    for application in applications {
+        if let Err(error) = applications::delete_cascade(application).await {
+            return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+        }
+    }
+
+    match organization.delete().await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }
+}

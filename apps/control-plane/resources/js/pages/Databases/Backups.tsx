@@ -1,0 +1,93 @@
+type Backup = {
+    name: string;
+    status: 'succeeded' | 'failed' | 'running';
+    started_at: string | null;
+};
+
+export default function DatabaseBackups({
+    database,
+    backups,
+    schedule,
+    csrf_token,
+}: {
+    database: string;
+    backups: Backup[];
+    schedule: string | null;
+    csrf_token: string;
+}) {
+    return (
+        <main className="mx-auto max-w-3xl p-8">
+            <a className="text-sm underline" href="/">
+                Applications
+            </a>
+
+            <h1 className="mt-4 text-3xl font-semibold">{database} backups</h1>
+            <p className="mt-1 text-sm text-neutral-500">
+                On-demand and scheduled dumps stored on the backups volume.
+            </p>
+            <p className="mt-1 text-sm">
+                Schedule:{' '}
+                <span className="font-mono text-xs">{schedule ?? 'not scheduled'}</span>
+            </p>
+
+            {backups.length === 0 ? (
+                <p className="mt-6 rounded-lg border border-dashed p-8 text-neutral-500">
+                    No backups yet. Run one through the API or the CLI.
+                </p>
+            ) : (
+                <table className="mt-6 w-full text-left text-sm">
+                    <thead>
+                        <tr>
+                            <th className="border-b py-2">Backup</th>
+                            <th className="border-b py-2">Status</th>
+                            <th className="border-b py-2">Started</th>
+                            <th className="border-b py-2"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {backups.map((backup) => (
+                            <tr key={backup.name}>
+                                <td className="border-b py-2 font-mono text-xs">{backup.name}</td>
+                                <td className="border-b py-2">{backup.status}</td>
+                                <td className="border-b py-2">{backup.started_at ?? '—'}</td>
+                                <td className="border-b py-2 text-right">
+                                    {backup.status === 'succeeded' ? (
+                                        <div className="flex items-center justify-end gap-3">
+                                            <a
+                                                className="text-xs underline"
+                                                href={`/databases/${database}/backups/${backup.name}/download`}
+                                            >
+                                                Download
+                                            </a>
+                                            <form
+                                                method="post"
+                                                action={`/databases/${database}/backups/${backup.name}/restore`}
+                                                onSubmit={(event) => {
+                                                    if (
+                                                        !window.confirm(
+                                                            `Restore ${backup.name} over ${database}?`,
+                                                        )
+                                                    ) {
+                                                        event.preventDefault();
+                                                    }
+                                                }}
+                                            >
+                                                <input type="hidden" name="_token" value={csrf_token} />
+                                                <button
+                                                    type="submit"
+                                                    className="text-xs underline"
+                                                >
+                                                    Restore
+                                                </button>
+                                            </form>
+                                        </div>
+                                    ) : null}
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            )}
+        </main>
+    );
+}

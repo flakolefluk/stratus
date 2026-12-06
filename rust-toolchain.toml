@@ -1,0 +1,7 @@
+[toolchain]
+# The pinned 1.100.1 toolchain on this machine is incomplete; use the installed
+# stable channel (currently 1.100.1). CI pins 1.100.1 explicitly.
+channel = "stable"
+components = ["rustfmt", "clippy"]
+profile = "minimal"
+

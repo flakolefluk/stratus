@@ -1,0 +1,366 @@
+//! Creates and removes `Environment` resources in the cluster.
+//!
+//! The control plane owns the request-shaped object; the operator turns it into
+//! a Deployment and Service.
+
+use std::collections::BTreeMap;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use k8s_openapi::api::apps::v1::Deployment as K8sDeployment;
+use kube::api::{Api, ApiResource, DeleteParams, DynamicObject, Patch, PatchParams};
+use serde_json::json;
+
+use crate::services::audit;
+
+pub struct EnvironmentTarget {
+    client: kube::Client,
+    namespace: String,
+}
+
+pub struct EnvironmentInput<'a> {
+    pub name: &'a str,
+    pub application: &'a str,
+    pub branch: &'a str,
+    pub host: &'a str,
+    pub image: Option<&'a str>,
+    pub env: Option<&'a BTreeMap<String, String>>,
+    pub resources: Option<&'a [String]>,
+    pub scheduler: Option<bool>,
+    pub scheduler_command: Option<&'a [String]>,
+    pub health_path: Option<&'a str>,
+    pub health_initial_delay_seconds: Option<u32>,
+    pub health_period_seconds: Option<u32>,
+}
+
+impl EnvironmentTarget {
+    pub async fn connect(namespace: impl Into<String>) -> Result<Self, kube::Error> {
+        Ok(Self {
+            client: kube::Client::try_default().await?,
+            namespace: namespace.into(),
+        })
+    }
+
+    fn environments(&self) -> Api<DynamicObject> {
+        let resource = ApiResource {
+            group: "stratus.dev".to_string(),
+            version: "v1alpha1".to_string(),
+            api_version: "stratus.dev/v1alpha1".to_string(),
+            kind: "Environment".to_string(),
+            plural: "environments".to_string(),
+        };
+
+        Api::namespaced_with(self.client.clone(), &self.namespace, &resource)
+    }
+
+    pub async fn apply(&self, input: EnvironmentInput<'_>) -> Result<(), String> {
+        let mut spec = json!({
+            "application": input.application,
+            "branch": input.branch,
+            "replicas": 1,
+            "hosts": [input.host],
+            "scaleToZero": false,
+        });
+
+        if let Some(image) = input.image {
+            spec["image"] = json!(image);
+        }
+        if let Some(env) = input.env {
+            spec["env"] = json!(env);
+        }
+        if let Some(resources) = input.resources {
+            spec["resources"] = json!(resources);
+        }
+        if let Some(scheduler) = input.scheduler {
+            spec["scheduler"] = json!(scheduler);
+        }
+        if let Some(scheduler_command) = input.scheduler_command {
+            spec["schedulerCommand"] = json!(scheduler_command);
+        }
+        if let Some(health_path) = input.health_path {
+            spec["healthPath"] = json!(health_path);
+        }
+        if let Some(health_initial_delay_seconds) = input.health_initial_delay_seconds {
+            spec["healthInitialDelaySeconds"] = json!(health_initial_delay_seconds);
+        }
+        if let Some(health_period_seconds) = input.health_period_seconds {
+            spec["healthPeriodSeconds"] = json!(health_period_seconds);
+        }
+
+        let body = json!({
+            "apiVersion": "stratus.dev/v1alpha1",
+            "kind": "Environment",
+            "metadata": {
+                "name": input.name,
+                "namespace": self.namespace,
+            },
+            "spec": spec,
+        });
+
+        self.environments()
+            .patch(
+                input.name,
+                &PatchParams::apply("stratus-control-plane").force(),
+                &Patch::Apply(body),
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+
+        audit::record(
+            "environment.upserted",
+            "environment",
+            input.name,
+            json!({
+                "application": input.application,
+                "branch": input.branch,
+                "host": input.host,
+            }),
+        )
+        .await;
+
+        Ok(())
+    }
+
+    pub async fn spec(&self, name: &str) -> Result<serde_json::Value, String> {
+        let environment = self
+            .environments()
+            .get_opt(name)
+            .await
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| format!("environment {name} not found"))?;
+
+        Ok(environment.data.get("spec").cloned().unwrap_or_else(|| json!({})))
+    }
+
+    pub async fn apply_spec(&self, name: &str, spec: serde_json::Value) -> Result<(), String> {
+        let body = json!({
+            "apiVersion": "stratus.dev/v1alpha1",
+            "kind": "Environment",
+            "metadata": {
+                "name": name,
+                "namespace": self.namespace,
+            },
+            "spec": spec,
+        });
+
+        self.environments()
+            .patch(
+                name,
+                &PatchParams::apply("stratus-control-plane").force(),
+                &Patch::Apply(body),
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+
+        Ok(())
+    }
+
+    /// Non-secret environment variables stored on the environment's spec.
+    pub async fn variables(&self, name: &str) -> Result<BTreeMap<String, String>, String> {
+        Ok(variables_from_spec(&self.spec(name).await?))
+    }
+
+    /// Merge variables into the environment's env map.
+    pub async fn set_variables(&self, name: &str, variables: &BTreeMap<String, String>) -> Result<(), String> {
+        self.update(name, json!({ "env": variables })).await
+    }
+
+    /// Remove one variable. A JSON merge patch deletes keys set to `null`.
+    pub async fn remove_variable(&self, name: &str, key: &str) -> Result<(), String> {
+        let mut env = serde_json::Map::new();
+        env.insert(key.to_string(), serde_json::Value::Null);
+
+        self.update(name, json!({ "env": env })).await
+    }
+
+    /// Merge fields into an existing environment's spec.
+    pub async fn update(&self, name: &str, spec: serde_json::Value) -> Result<(), String> {
+        let metadata = spec.clone();
+        self.environments()
+            .patch(name, &PatchParams::default(), &Patch::Merge(json!({ "spec": spec })))
+            .await
+            .map_err(|error| error.to_string())?;
+
+        audit::record("environment.updated", "environment", name, metadata).await;
+
+        Ok(())
+    }
+
+    /// Rollout state of the environment's Deployment.
+    pub async fn deployment_status(&self, name: &str) -> Result<serde_json::Value, String> {
+        let deployments: Api<K8sDeployment> = Api::namespaced(self.client.clone(), &self.namespace);
+
+        let Some(deployment) = deployments.get_opt(name).await.map_err(|error| error.to_string())? else {
+            return Ok(json!({ "found": false, "ready": false }));
+        };
+
+        let desired = deployment.spec.as_ref().and_then(|spec| spec.replicas).unwrap_or(1);
+        let status = deployment.status.unwrap_or_default();
+        let ready_replicas = status.ready_replicas.unwrap_or(0);
+        let available = status.available_replicas.unwrap_or(0);
+        let updated = status.updated_replicas.unwrap_or(0);
+
+        Ok(json!({
+            "found": true,
+            "desired": desired,
+            "ready_replicas": ready_replicas,
+            "available_replicas": available,
+            "updated_replicas": updated,
+            "ready": ready_replicas >= desired,
+        }))
+    }
+
+    /// Restart the environment's Deployment with a template annotation.
+    pub async fn restart(&self, name: &str) -> Result<(), String> {
+        let deployments: Api<K8sDeployment> = Api::namespaced(self.client.clone(), &self.namespace);
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs()
+            .to_string();
+
+        deployments
+            .patch(
+                name,
+                &PatchParams::default(),
+                &Patch::Merge(json!({
+                    "spec": {
+                        "template": {
+                            "metadata": {
+                                "annotations": {
+                                    "kubectl.kubernetes.io/restartedAt": stamp,
+                                }
+                            }
+                        }
+                    }
+                })),
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+
+        Ok(())
+    }
+
+    pub async fn add_host(&self, name: &str, host: &str) -> Result<(), String> {
+        self.update_hosts(name, |hosts| {
+            if !hosts.iter().any(|existing| existing == host) {
+                hosts.push(host.to_string());
+            }
+        })
+        .await
+    }
+
+    pub async fn remove_host(&self, name: &str, host: &str) -> Result<(), String> {
+        self.update_hosts(name, |hosts| {
+            hosts.retain(|existing| existing != host);
+        })
+        .await
+    }
+
+    async fn update_hosts(&self, name: &str, update: impl FnOnce(&mut Vec<String>)) -> Result<(), String> {
+        let environments = self.environments();
+        let environment = environments
+            .get_opt(name)
+            .await
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| format!("environment {name} not found"))?;
+
+        let mut hosts = environment
+            .data
+            .pointer("/spec/hosts")
+            .and_then(serde_json::Value::as_array)
+            .map(|hosts| {
+                hosts
+                    .iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+
+        update(&mut hosts);
+
+        environments
+            .patch(
+                name,
+                &PatchParams::default(),
+                &Patch::Merge(json!({ "spec": { "hosts": hosts } })),
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+
+        Ok(())
+    }
+
+    pub async fn delete(&self, name: &str) -> Result<(), String> {
+        let environments = self.environments();
+
+        if environments
+            .get_opt(name)
+            .await
+            .map_err(|error| error.to_string())?
+            .is_none()
+        {
+            return Ok(());
+        }
+
+        environments
+            .delete(name, &DeleteParams::default())
+            .await
+            .map_err(|error| error.to_string())?;
+
+        audit::record("environment.deleted", "environment", name, json!({})).await;
+
+        Ok(())
+    }
+}
+
+fn variables_from_spec(spec: &serde_json::Value) -> BTreeMap<String, String> {
+    spec.get("env")
+        .and_then(serde_json::Value::as_object)
+        .map(|env| {
+            env.iter()
+                .filter_map(|(key, value)| value.as_str().map(|value| (key.clone(), value.to_string())))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Environment variable names must be non-empty, bounded, and shell-safe.
+pub fn invalid_variable_key(key: &str) -> Option<&'static str> {
+    if key.is_empty() {
+        return Some("variable name must not be empty");
+    }
+    if key.len() > 255 {
+        return Some("variable name must be at most 255 characters");
+    }
+    if !key
+        .chars()
+        .all(|character| character.is_ascii_alphanumeric() || character == '_')
+    {
+        return Some("variable name may contain only letters, numbers, and underscores");
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_variables_from_the_spec() {
+        let spec = json!({ "env": { "APP_ENV": "production", "COUNT": 2 } });
+        let variables = variables_from_spec(&spec);
+
+        assert_eq!(variables.get("APP_ENV").map(String::as_str), Some("production"));
+        assert!(!variables.contains_key("COUNT"));
+    }
+
+    #[test]
+    fn rejects_unsafe_variable_names() {
+        assert!(invalid_variable_key("APP_ENV").is_none());
+        assert!(invalid_variable_key("").is_some());
+        assert!(invalid_variable_key("APP-ENV").is_some());
+        assert!(invalid_variable_key("APP ENV").is_some());
+        assert!(invalid_variable_key(&"A".repeat(256)).is_some());
+    }
+}

@@ -1,0 +1,247 @@
+use std::path::PathBuf;
+
+use laravel::prelude::*;
+use serde_json::json;
+
+use crate::jobs::deploy::{DeployJob, enqueue};
+use crate::models::{Application, Deployment, Environment};
+use crate::services::audit;
+use crate::services::build::{BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, plan_for_with};
+use crate::services::deployment::{DatabaseDeploymentStore, OperatorDeployTarget};
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct DeployRequest {
+    /// Deploy an existing image instead of building one.
+    #[validate(max_length(512))]
+    image: Option<String>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct RollbackRequest {
+    /// Release (succeeded deployment) to roll back to. Defaults to the latest.
+    release: Option<i64>,
+}
+
+/// Deploy from the dashboard, then return to the environment page.
+pub async fn store_web(environment: Environment, Valid(form): Valid<DeployRequest>) -> Response {
+    if form
+        .image
+        .as_deref()
+        .map(str::trim)
+        .filter(|image| !image.is_empty())
+        .is_none()
+    {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "image is required").into_response();
+    }
+
+    let slug = environment.slug.clone();
+
+    match deploy(environment, form).await {
+        Ok(_) => Redirect::to(&format!("/environments/{slug}")).into_response(),
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+    }
+}
+
+pub async fn store(environment: Environment, Valid(form): Valid<DeployRequest>) -> Response {
+    match deploy(environment, form).await {
+        Ok(body) => Json(body).into_response(),
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+    }
+}
+
+/// Roll back from the dashboard, then return to the environment page.
+pub async fn rollback_web(environment: Environment, Valid(form): Valid<RollbackRequest>) -> Response {
+    let slug = environment.slug.clone();
+    let response = rollback(environment, Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/environments/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
+pub async fn rollback(environment: Environment, Valid(form): Valid<RollbackRequest>) -> Response {
+    let previous = match form.release {
+        Some(release) => {
+            let deployment = match Deployment::query()
+                .filter(Deployment::id.eq(release))
+                .filter(Deployment::environment_id.eq(environment.id))
+                .first()
+                .await
+            {
+                Ok(deployment) => deployment,
+                Err(error) => {
+                    return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+                }
+            };
+
+            match deployment {
+                Some(deployment) => deployment,
+                None => {
+                    return (
+                        StatusCode::NOT_FOUND,
+                        format!("release {release} not found for this environment"),
+                    )
+                        .into_response();
+                }
+            }
+        }
+        None => {
+            let deployments = match Deployment::query()
+                .filter(Deployment::environment_id.eq(environment.id))
+                .order_by(Deployment::id.desc())
+                .get()
+                .await
+            {
+                Ok(deployments) => deployments,
+                Err(error) => {
+                    return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+                }
+            };
+
+            let Some(previous) = deployments
+                .into_iter()
+                .find(|deployment| deployment.status == "succeeded" && deployment.image.is_some())
+            else {
+                return (StatusCode::CONFLICT, "no succeeded deployment with a stored image").into_response();
+            };
+
+            previous
+        }
+    };
+
+    if previous.status != "succeeded" || previous.image.is_none() {
+        return (
+            StatusCode::CONFLICT,
+            format!(
+                "release {} is not a succeeded deployment with a stored image",
+                previous.id
+            ),
+        )
+            .into_response();
+    }
+
+    let image = previous.image;
+    audit::record(
+        "deployment.rollback",
+        "environment",
+        &environment.slug,
+        json!({ "image": &image, "release": previous.id }),
+    )
+    .await;
+
+    match deploy(environment, DeployRequest { image }).await {
+        Ok(body) => Json(body).into_response(),
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+    }
+}
+
+pub async fn retry(deployment: Deployment) -> Response {
+    let environment = match Environment::find_or_fail(deployment.environment_id).await {
+        Ok(environment) => environment,
+        Err(error) => return (StatusCode::NOT_FOUND, error.to_string()).into_response(),
+    };
+
+    let Some(image) = deployment.image.clone() else {
+        return (
+            StatusCode::CONFLICT,
+            "deployment has no stored image; start a new deploy instead",
+        )
+            .into_response();
+    };
+
+    audit::record(
+        "deployment.retried",
+        "deployment",
+        &deployment.id.to_string(),
+        json!({ "environment": environment.slug, "image": &image }),
+    )
+    .await;
+
+    match deploy(environment, DeployRequest { image: Some(image) }).await {
+        Ok(body) => Json(body).into_response(),
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+    }
+}
+
+async fn deploy(environment: Environment, form: DeployRequest) -> Result<serde_json::Value, String> {
+    let application = Application::find_or_fail(environment.application_id)
+        .await
+        .map_err(|error| error.to_string())?;
+
+    let deployment = enqueue(environment.id).await.map_err(|error| error.to_string())?;
+    let deployment_id = deployment.id;
+    let image = form.image.clone();
+
+    audit::record(
+        "deployment.queued",
+        "environment",
+        &environment.slug,
+        json!({ "deployment_id": deployment_id, "image": image }),
+    )
+    .await;
+
+    let registry = std::env::var("STRATUS_REGISTRY").unwrap_or_else(|_| "stratus-registry:5000".to_string());
+    let base_image = std::env::var("STRATUS_BUILD_BASE_IMAGE").ok();
+    let commands = std::env::var("STRATUS_BUILD_COMMANDS").ok().map(|commands| {
+        commands
+            .split(',')
+            .map(str::trim)
+            .filter(|command| !command.is_empty())
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+    });
+    let plan = plan_for_with(
+        &application.slug,
+        "manual",
+        &application.slug,
+        &registry,
+        base_image.as_deref(),
+        commands,
+    );
+    let context = PathBuf::from(std::env::var("STRATUS_SOURCE_ROOT").unwrap_or_else(|_| "/workspace".to_string()));
+
+    let backend = match form.image {
+        Some(image) => BuildBackendKind::Prebuilt(PrebuiltBuildBackend::new(image)),
+        None => BuildBackendKind::BuildKit(BuildKitBackend::new(
+            std::env::var("STRATUS_BUILDKIT_ADDR").unwrap_or_else(|_| "tcp://127.0.0.1:1234".to_string()),
+            true,
+        )),
+    };
+
+    let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
+    let target = OperatorDeployTarget::connect(namespace, environment.slug.clone())
+        .await
+        .map_err(|error| error.to_string())?;
+    let store = DatabaseDeploymentStore;
+    let application_slug = application.slug.clone();
+    let environment_slug = environment.slug.clone();
+    let notifications_url = application.notifications_url.clone();
+
+    laravel::task::spawn(async move {
+        let job = DeployJob {
+            deployment_id,
+            application: &application_slug,
+            environment: &environment_slug,
+            notifications_url: notifications_url.as_deref(),
+            plan: &plan,
+            context: &context,
+            backend: &backend,
+            target: &target,
+            store: &store,
+        };
+
+        if let Err(error) = job.run().await {
+            tracing::error!(%error, deployment_id, "deploy job failed");
+        }
+    });
+
+    Ok(json!({
+        "deployment_id": deployment_id,
+        "status": "queued",
+        "environment": environment.slug,
+    }))
+}

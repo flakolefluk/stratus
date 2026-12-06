@@ -1,0 +1,88 @@
+//! Reads Pod logs for an environment through the Kubernetes API.
+
+use k8s_openapi::api::core::v1::Pod;
+use kube::api::{Api, ListParams, LogParams};
+
+pub struct PodLogs {
+    client: kube::Client,
+    namespace: String,
+}
+
+impl PodLogs {
+    pub async fn connect(namespace: impl Into<String>) -> Result<Self, kube::Error> {
+        Ok(Self {
+            client: kube::Client::try_default().await?,
+            namespace: namespace.into(),
+        })
+    }
+
+    pub async fn pods(&self, environment: &str) -> Result<Vec<serde_json::Value>, String> {
+        let pods: Api<Pod> = Api::namespaced(self.client.clone(), &self.namespace);
+        let selector = format!("app.kubernetes.io/name={environment}");
+        let list = pods
+            .list(&ListParams::default().labels(&selector))
+            .await
+            .map_err(|error| error.to_string())?;
+
+        let mut items = list
+            .items
+            .into_iter()
+            .map(|pod| {
+                let status = pod.status.clone().unwrap_or_default();
+                let containers = status.container_statuses.unwrap_or_default();
+
+                serde_json::json!({
+                    "name": pod.metadata.name,
+                    "phase": status.phase,
+                    "node": pod.spec.and_then(|spec| spec.node_name),
+                    "ready": !containers.is_empty() && containers.iter().all(|container| container.ready),
+                    "restarts": containers.iter().map(|container| container.restart_count).sum::<i32>(),
+                    "images": containers.iter().map(|container| container.image.clone()).collect::<Vec<_>>(),
+                    "started_at": status.start_time,
+                })
+            })
+            .collect::<Vec<_>>();
+
+        items.sort_by(|left, right| {
+            left["name"]
+                .as_str()
+                .unwrap_or_default()
+                .cmp(right["name"].as_str().unwrap_or_default())
+        });
+
+        Ok(items)
+    }
+
+    pub async fn tail(&self, environment: &str, container: &str, tail_lines: i64) -> Result<String, String> {
+        let pods: Api<Pod> = Api::namespaced(self.client.clone(), &self.namespace);
+        let selector = format!("app.kubernetes.io/name={environment}");
+        let list = pods
+            .list(&ListParams::default().labels(&selector))
+            .await
+            .map_err(|error| error.to_string())?;
+
+        let pod = list
+            .items
+            .iter()
+            .find(|pod| pod.status.as_ref().and_then(|status| status.phase.as_deref()) == Some("Running"))
+            .or_else(|| list.items.first())
+            .ok_or_else(|| format!("no pods for environment {environment}"))?;
+
+        let name = pod
+            .metadata
+            .name
+            .as_deref()
+            .ok_or_else(|| "pod has no name".to_string())?;
+
+        pods.logs(
+            name,
+            &LogParams {
+                container: Some(container.to_string()),
+                tail_lines: Some(tail_lines.clamp(1, 5000)),
+                ..Default::default()
+            },
+        )
+        .await
+        .map_err(|error| error.to_string())
+    }
+}

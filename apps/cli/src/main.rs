@@ -1,0 +1,3099 @@
+use std::process::ExitCode;
+use std::time::Duration;
+
+use anyhow::{Context, bail};
+use clap::{Parser, Subcommand};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
+/// Stratus CLI — deploy and operate Laravel Rust apps on your own cloud.
+#[derive(Debug, Parser)]
+#[command(name = "stratus", version, about)]
+struct Cli {
+    /// Control-plane API URL.
+    #[arg(long, env = "STRATUS_API_URL", default_value = "http://127.0.0.1:8000")]
+    api_url: String,
+
+    /// API token. Prefer STRATUS_TOKEN in CI.
+    #[arg(long, env = "STRATUS_TOKEN", hide_env_values = true)]
+    token: Option<String>,
+
+    /// Print JSON instead of tables.
+    #[arg(long, global = true)]
+    json: bool,
+
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Show control-plane health.
+    Status,
+    /// Authenticate this machine with a control plane.
+    Auth {
+        #[arg(long, default_value = "cli")]
+        name: String,
+        /// Scope, repeatable: --scope read / --scope write
+        #[arg(long = "scope")]
+        scopes: Vec<String>,
+        /// Expire the token after this many days.
+        #[arg(long)]
+        expires_in_days: Option<u32>,
+    },
+    /// List users.
+    Users,
+    /// Create a user.
+    UserCreate {
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        email: String,
+    },
+    /// Delete a user and their memberships.
+    UserDelete { user: i64 },
+    /// List organization members.
+    Members { organization: String },
+    /// Add a user to an organization.
+    MemberAdd {
+        organization: String,
+        #[arg(long)]
+        user: String,
+        #[arg(long, default_value = "member")]
+        role: String,
+    },
+    /// Change a member's role.
+    MemberRole {
+        organization: String,
+        #[arg(long)]
+        membership: i64,
+        #[arg(long)]
+        role: String,
+    },
+    /// Remove a member from an organization.
+    MemberRemove {
+        organization: String,
+        #[arg(long)]
+        membership: i64,
+    },
+    /// List API tokens.
+    Tokens,
+    /// Rotate a token, returning the new plaintext once.
+    TokenRotate { token: i64 },
+    /// Create an application, environment, and first deployment.
+    Ship {
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        slug: Option<String>,
+        #[arg(long, default_value = "local")]
+        region: String,
+        #[arg(long, default_value_t = 1)]
+        organization: i64,
+        #[arg(long)]
+        repository: Option<String>,
+        #[arg(long, default_value = "main")]
+        branch: String,
+        #[arg(long, default_value = "production")]
+        environment: String,
+        #[arg(long)]
+        host: Option<String>,
+        #[arg(long)]
+        image: Option<String>,
+        /// Environment variable, repeatable: --env KEY=VALUE
+        #[arg(long = "env", value_name = "KEY=VALUE")]
+        env: Vec<String>,
+        #[arg(long)]
+        no_wait: bool,
+    },
+    /// Deploy an environment.
+    Deploy {
+        environment: String,
+        /// Deploy an existing image instead of building one.
+        #[arg(long)]
+        image: Option<String>,
+        /// Return immediately instead of following the deployment.
+        #[arg(long)]
+        no_wait: bool,
+    },
+    /// Roll an environment back to its last succeeded image.
+    Rollback {
+        environment: String,
+        /// Release (deployment) to roll back to. Defaults to the latest.
+        #[arg(long)]
+        release: Option<i64>,
+        /// Return immediately instead of following the deployment.
+        #[arg(long)]
+        no_wait: bool,
+    },
+    /// List succeeded releases for an environment.
+    Releases { environment: String },
+    /// Clone an environment.
+    EnvClone {
+        environment: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        slug: String,
+        #[arg(long)]
+        host: Option<String>,
+    },
+    /// Restart an environment's pods.
+    Restart { environment: String },
+    /// Download non-secret environment variables as a `.env` file.
+    EnvExport {
+        environment: String,
+        #[arg(long, default_value = ".env")]
+        output: String,
+    },
+    /// Merge a `.env` file into an environment.
+    EnvImport {
+        environment: String,
+        #[arg(long)]
+        file: String,
+    },
+    /// Require HTTP Basic auth for an environment's hosts.
+    Protect {
+        environment: String,
+        #[arg(long)]
+        username: String,
+        #[arg(long)]
+        password: String,
+    },
+    /// Remove HTTP Basic auth from an environment.
+    Unprotect { environment: String },
+    /// List custom domains for an environment.
+    Domains { environment: String },
+    /// Attach a custom domain.
+    DomainAdd { environment: String, hostname: String },
+    /// Remove a custom domain.
+    DomainRemove { domain: String },
+    /// Check DNS resolution for a custom domain.
+    DomainVerify { domain: String },
+    /// Show a deployment.
+    Deployment { deployment: i64 },
+    /// Print build logs for a deployment.
+    DeploymentLogs { deployment: i64 },
+    /// Cancel a queued or running deployment.
+    DeploymentCancel { deployment: i64 },
+    /// Stream logs for an environment.
+    Logs {
+        environment: String,
+        #[arg(long, default_value = "app")]
+        r#type: String,
+        #[arg(long, default_value_t = 200)]
+        tail: i64,
+        #[arg(long)]
+        follow: bool,
+    },
+    /// Show Prometheus metrics.
+    Metrics,
+    /// Show recent audit events.
+    Audit {
+        #[arg(long, default_value_t = 50)]
+        limit: u32,
+        #[arg(long)]
+        action: Option<String>,
+        #[arg(long)]
+        subject_type: Option<String>,
+        #[arg(long)]
+        subject_id: Option<String>,
+        #[arg(long)]
+        actor: Option<String>,
+        /// Return events older than this id (pagination).
+        #[arg(long)]
+        before_id: Option<i64>,
+    },
+    /// Download the audit log as CSV.
+    AuditExport {
+        #[arg(long, default_value = "audit-log.csv")]
+        output: String,
+        #[arg(long, default_value_t = 5000)]
+        limit: u32,
+    },
+    /// Dry-run or delete audit events older than N days.
+    AuditPrune {
+        #[arg(long)]
+        older_than_days: u32,
+        /// Actually delete; without this the command only reports.
+        #[arg(long)]
+        apply: bool,
+    },
+    /// Dry-run or delete previews older than N days.
+    PreviewsPrune {
+        #[arg(long)]
+        older_than_days: u32,
+        #[arg(long)]
+        application: Option<String>,
+        #[arg(long)]
+        pull_request: Option<i64>,
+        /// Actually delete; without this the command only reports.
+        #[arg(long)]
+        apply: bool,
+    },
+    /// Retry a deployment using its stored image.
+    DeploymentRetry {
+        deployment: i64,
+        #[arg(long)]
+        no_wait: bool,
+    },
+    /// List organizations.
+    Orgs {
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        offset: Option<u64>,
+    },
+    /// Create an organization.
+    OrgCreate {
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        slug: String,
+        #[arg(long)]
+        max_applications: Option<u32>,
+        #[arg(long)]
+        max_environments: Option<u32>,
+        #[arg(long)]
+        max_databases: Option<u32>,
+        #[arg(long)]
+        max_caches: Option<u32>,
+        #[arg(long)]
+        max_queues: Option<u32>,
+        #[arg(long)]
+        max_previews: Option<u32>,
+    },
+    /// Show usage summary for an organization.
+    OrgOverview { organization: String },
+    /// Update an organization's name, slug, or quotas.
+    OrgUpdate {
+        organization: String,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        slug: Option<String>,
+        #[arg(long)]
+        max_applications: Option<u32>,
+        #[arg(long)]
+        max_environments: Option<u32>,
+        #[arg(long)]
+        max_databases: Option<u32>,
+        #[arg(long)]
+        max_caches: Option<u32>,
+        #[arg(long)]
+        max_queues: Option<u32>,
+        #[arg(long)]
+        max_previews: Option<u32>,
+    },
+    /// Delete an empty organization.
+    OrgDelete {
+        organization: String,
+        #[arg(long)]
+        confirm: bool,
+        /// Delete the organization's applications and resources too.
+        #[arg(long)]
+        force: bool,
+    },
+    /// List applications.
+    Apps {
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        offset: Option<u64>,
+    },
+    /// Update an application's repository or branch.
+    AppUpdate {
+        application: String,
+        #[arg(long)]
+        repository: Option<String>,
+        #[arg(long)]
+        branch: Option<String>,
+        /// Webhook URL for deployment events.
+        #[arg(long)]
+        notifications_url: Option<String>,
+        /// Move the application to this organization slug.
+        #[arg(long)]
+        organization: Option<String>,
+    },
+    /// Show usage and deployment summary for an application.
+    AppOverview { application: String },
+    /// List recent notification deliveries for an application.
+    Notifications {
+        application: String,
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        offset: Option<u64>,
+    },
+    /// Delete an application and its environments.
+    AppDelete {
+        application: String,
+        #[arg(long)]
+        confirm: bool,
+    },
+    /// List environments for an application.
+    Envs {
+        application: String,
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        offset: Option<u64>,
+    },
+    /// Create an environment and its Kubernetes objects.
+    EnvCreate {
+        application: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        slug: String,
+        #[arg(long, default_value = "main")]
+        branch: String,
+        #[arg(long)]
+        host: Option<String>,
+        #[arg(long)]
+        image: Option<String>,
+        /// Managed resource to link, repeatable: --resource siren-db
+        #[arg(long = "resource")]
+        resources: Vec<String>,
+        /// Enable the per-minute scheduler.
+        #[arg(long)]
+        scheduler: bool,
+        /// Scheduler command, split on whitespace.
+        #[arg(long)]
+        scheduler_command: Option<String>,
+        /// HTTP readiness path (default /up).
+        #[arg(long)]
+        health_path: Option<String>,
+        #[arg(long)]
+        health_initial_delay_seconds: Option<u32>,
+        #[arg(long)]
+        health_period_seconds: Option<u32>,
+        /// Environment variable, repeatable: --env KEY=VALUE
+        #[arg(long = "env", value_name = "KEY=VALUE")]
+        env: Vec<String>,
+        /// Secret variable, repeatable: --secret KEY=VALUE
+        #[arg(long = "secret", value_name = "KEY=VALUE")]
+        secrets: Vec<String>,
+    },
+    /// Delete an environment and its Kubernetes objects.
+    EnvDelete { environment: String },
+    /// List an environment's non-secret variables.
+    EnvVars { environment: String },
+    /// Show environment deployment and linked-resource readiness.
+    EnvStatus { environment: String },
+    /// List pods for an environment.
+    EnvPods { environment: String },
+    /// Show a metrics summary for an environment.
+    EnvMetrics { environment: String },
+    /// Set environment variables (merged): KEY=VALUE ...
+    EnvSet {
+        environment: String,
+        #[arg(value_name = "KEY=VALUE", required = true)]
+        variables: Vec<String>,
+    },
+    /// Remove an environment variable.
+    EnvUnset { environment: String, key: String },
+    /// List secret keys for an environment (values are never returned).
+    EnvSecrets { environment: String },
+    /// Set environment secrets (merged): KEY=VALUE ...
+    EnvSecretSet {
+        environment: String,
+        #[arg(value_name = "KEY=VALUE", required = true)]
+        secrets: Vec<String>,
+    },
+    /// Remove one environment secret.
+    EnvSecretUnset { environment: String, key: String },
+    /// List managed databases for an application.
+    Databases { application: String },
+    /// Create a managed database.
+    DatabaseCreate {
+        application: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long, default_value = "postgres")]
+        engine: String,
+        #[arg(long, default_value = "17")]
+        version: String,
+        #[arg(long, default_value_t = 1)]
+        storage_gb: u32,
+        /// Extension, repeatable: --extension vector
+        #[arg(long = "extension")]
+        extensions: Vec<String>,
+        /// Cron schedule for automatic backups.
+        #[arg(long)]
+        backup_schedule: Option<String>,
+    },
+    /// Delete a managed database.
+    DatabaseDelete { database: String },
+    /// Stop a managed database, keeping its data.
+    DatabasePause { database: String },
+    /// Start a paused database.
+    DatabaseResume { database: String },
+    /// Show one managed database.
+    Database { database: String },
+    /// Update a database's storage, extensions, or backup retention.
+    DatabaseUpdate {
+        database: String,
+        #[arg(long)]
+        storage_gb: Option<u32>,
+        /// Extension, repeatable: --extension vector
+        #[arg(long = "extension")]
+        extensions: Vec<String>,
+        #[arg(long)]
+        retention: Option<u32>,
+        /// Cron schedule; empty disables automatic backups.
+        #[arg(long)]
+        backup_schedule: Option<String>,
+    },
+    /// Apply the database's backup retention now.
+    DatabaseBackupCleanup { database: String },
+    /// Show the database's automatic backup schedule.
+    DatabaseBackupSchedule { database: String },
+    /// Run an on-demand backup of a managed database.
+    DatabaseBackup { database: String },
+    /// List backups for a managed database.
+    DatabaseBackups { database: String },
+    /// Restore a backup into a managed database.
+    DatabaseRestore {
+        database: String,
+        backup: String,
+        /// Restore into another managed database instead of the source.
+        #[arg(long)]
+        target: Option<String>,
+        /// Confirm the destructive restore.
+        #[arg(long)]
+        confirm: bool,
+    },
+    /// Delete a backup Job and its file.
+    DatabaseBackupDelete { database: String, backup: String },
+    /// Download a backup file to disk.
+    DatabaseBackupDownload {
+        database: String,
+        backup: String,
+        #[arg(long, default_value = "backup.sql")]
+        output: String,
+    },
+    /// List managed caches for an application.
+    Caches { application: String },
+    /// Create a managed cache.
+    CacheCreate {
+        application: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long, default_value_t = 256)]
+        size_mb: u32,
+        #[arg(long, default_value = "allkeys-lru")]
+        eviction_policy: String,
+    },
+    /// Delete a managed cache.
+    CacheDelete { cache: String },
+    /// Stop a managed cache, keeping its volume.
+    CachePause { cache: String },
+    /// Start a paused cache.
+    CacheResume { cache: String },
+    /// Show one managed cache.
+    Cache { cache: String },
+    /// Update a cache's size or eviction policy.
+    CacheUpdate {
+        cache: String,
+        #[arg(long)]
+        size_mb: Option<u32>,
+        #[arg(long)]
+        eviction_policy: Option<String>,
+    },
+    /// List queue workers for an application.
+    Queues { application: String },
+    /// Create a queue worker.
+    QueueCreate {
+        application: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        environment: String,
+        #[arg(long, default_value = "default")]
+        queue_name: String,
+        #[arg(long, default_value_t = 1)]
+        max_workers: u32,
+        #[arg(long)]
+        fifo: bool,
+        #[arg(long, default_value = "true")]
+        keep_awake: bool,
+        /// Worker command, split on whitespace.
+        #[arg(long, default_value = "./app queue:work")]
+        command: String,
+    },
+    /// Delete a queue worker.
+    QueueDelete { queue: String },
+    /// Show one queue worker.
+    Queue { queue: String },
+    /// Show the pending job depth for a queue.
+    QueueDepth { queue: String },
+    /// Recompute worker counts from backlog depth.
+    QueueAutoscale {
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Update a queue worker's replicas, queue, command, FIFO, or keep-awake.
+    QueueUpdate {
+        queue: String,
+        #[arg(long)]
+        max_workers: Option<u32>,
+        #[arg(long)]
+        queue_name: Option<String>,
+        #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+        fifo: Option<bool>,
+        #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+        keep_awake: Option<bool>,
+        /// Worker command, split on whitespace.
+        #[arg(long)]
+        command: Option<String>,
+    },
+    /// Update an environment's branch, image, host, replicas, or env vars.
+    EnvUpdate {
+        environment: String,
+        #[arg(long)]
+        branch: Option<String>,
+        #[arg(long)]
+        image: Option<String>,
+        #[arg(long)]
+        host: Option<String>,
+        #[arg(long)]
+        replicas: Option<u32>,
+        #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+        scale_to_zero: Option<bool>,
+        #[arg(long)]
+        sleep_timeout_seconds: Option<u32>,
+        #[arg(long)]
+        min_replicas: Option<u32>,
+        #[arg(long)]
+        max_replicas: Option<u32>,
+        #[arg(long)]
+        cpu_target: Option<u32>,
+        /// Remove the autoscaler.
+        #[arg(long)]
+        no_autoscaling: bool,
+        /// Managed resource to link, repeatable: --resource siren-db
+        #[arg(long = "resource")]
+        resources: Vec<String>,
+        /// Enable or disable the scheduler.
+        #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+        scheduler: Option<bool>,
+        /// Scheduler command, split on whitespace.
+        #[arg(long)]
+        scheduler_command: Option<String>,
+        /// HTTP readiness path (default /up).
+        #[arg(long)]
+        health_path: Option<String>,
+        #[arg(long)]
+        health_initial_delay_seconds: Option<u32>,
+        #[arg(long)]
+        health_period_seconds: Option<u32>,
+        /// Environment variable to merge, repeatable: --env KEY=VALUE
+        #[arg(long = "env", value_name = "KEY=VALUE")]
+        env: Vec<String>,
+        /// Secret to merge, repeatable: --secret KEY=VALUE
+        #[arg(long = "secret", value_name = "KEY=VALUE")]
+        secrets: Vec<String>,
+    },
+    /// List pull-request previews for an application.
+    Previews {
+        application: String,
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        offset: Option<u64>,
+    },
+    /// Create or update a preview.
+    PreviewCreate {
+        application: String,
+        #[arg(long)]
+        pull_request: i64,
+        #[arg(long)]
+        branch: String,
+        #[arg(long)]
+        host: Option<String>,
+        #[arg(long)]
+        image: Option<String>,
+        #[arg(long)]
+        base_environment: Option<String>,
+        /// Copy the base environment's database into a preview branch.
+        #[arg(long)]
+        database_branch: bool,
+        /// Preview env var, repeatable: --env APP_URL=http://...
+        #[arg(long = "env", value_name = "KEY=VALUE")]
+        env: Vec<String>,
+    },
+    /// Delete a preview.
+    PreviewDelete { preview: i64 },
+    /// Copy the base database into a fresh preview branch.
+    PreviewRefresh { preview: i64 },
+    /// Update a preview's branch, host, image, base environment, or env vars.
+    PreviewUpdate {
+        preview: i64,
+        #[arg(long)]
+        branch: Option<String>,
+        #[arg(long)]
+        host: Option<String>,
+        #[arg(long)]
+        image: Option<String>,
+        #[arg(long)]
+        environment: Option<String>,
+        #[arg(long)]
+        replicas: Option<u32>,
+        #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+        scale_to_zero: Option<bool>,
+        #[arg(long)]
+        sleep_timeout_seconds: Option<u32>,
+        /// Preview environment variable, repeatable: --env KEY=VALUE
+        #[arg(long = "env", value_name = "KEY=VALUE")]
+        env: Vec<String>,
+    },
+}
+
+#[derive(Clone)]
+struct Client {
+    base: String,
+    token: Option<String>,
+    http: reqwest::Client,
+}
+
+impl Client {
+    fn new(api_url: impl Into<String>, token: Option<String>) -> Self {
+        Self {
+            base: api_url.into().trim_end_matches('/').to_string(),
+            token,
+            http: reqwest::Client::new(),
+        }
+    }
+
+    fn api(&self, path: &str) -> String {
+        format!("{}/api{path}", self.base)
+    }
+
+    fn request(&self, method: reqwest::Method, url: String) -> reqwest::RequestBuilder {
+        let mut request = self.http.request(method, url);
+
+        if let Some(token) = &self.token {
+            request = request.bearer_auth(token);
+        }
+
+        request
+    }
+
+    async fn get<T: DeserializeOwned>(&self, path: &str) -> anyhow::Result<T> {
+        let response = self
+            .request(reqwest::Method::GET, self.api(path))
+            .send()
+            .await
+            .with_context(|| format!("GET {}", self.api(path)))?;
+
+        decode(response).await
+    }
+
+    async fn post<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> anyhow::Result<T> {
+        let response = self
+            .request(reqwest::Method::POST, self.api(path))
+            .json(body)
+            .send()
+            .await
+            .with_context(|| format!("POST {}", self.api(path)))?;
+
+        decode(response).await
+    }
+
+    async fn patch<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> anyhow::Result<T> {
+        let response = self
+            .request(reqwest::Method::PATCH, self.api(path))
+            .json(body)
+            .send()
+            .await
+            .with_context(|| format!("PATCH {}", self.api(path)))?;
+
+        decode(response).await
+    }
+
+    async fn put<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> anyhow::Result<T> {
+        let response = self
+            .request(reqwest::Method::PUT, self.api(path))
+            .json(body)
+            .send()
+            .await
+            .with_context(|| format!("PUT {}", self.api(path)))?;
+
+        decode(response).await
+    }
+
+    async fn get_bytes(&self, path: &str) -> anyhow::Result<Vec<u8>> {
+        let response = self
+            .request(reqwest::Method::GET, self.api(path))
+            .send()
+            .await
+            .with_context(|| format!("GET {}", self.api(path)))?;
+
+        let status = response.status();
+        let bytes = response.bytes().await?.to_vec();
+
+        if !status.is_success() {
+            anyhow::bail!("request failed: {status} {}", String::from_utf8_lossy(&bytes));
+        }
+
+        Ok(bytes)
+    }
+
+    async fn get_text(&self, path: &str) -> anyhow::Result<String> {
+        let response = self
+            .request(reqwest::Method::GET, self.api(path))
+            .send()
+            .await
+            .with_context(|| format!("GET {}", self.api(path)))?;
+
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+
+        if !status.is_success() {
+            bail!("request failed: {status} {body}");
+        }
+
+        Ok(body)
+    }
+
+    async fn delete(&self, path: &str) -> anyhow::Result<()> {
+        let response = self
+            .request(reqwest::Method::DELETE, self.api(path))
+            .send()
+            .await
+            .with_context(|| format!("DELETE {}", self.api(path)))?;
+
+        if response.status().is_success() {
+            return Ok(());
+        }
+
+        bail!(
+            "DELETE {} failed: {} {}",
+            self.api(path),
+            response.status(),
+            response.text().await.unwrap_or_default()
+        )
+    }
+
+    async fn health(&self) -> anyhow::Result<String> {
+        let url = format!("{}/up", self.base);
+        let response = self.http.get(&url).send().await.with_context(|| format!("GET {url}"))?;
+
+        if response.status().is_success() {
+            Ok("ok".to_string())
+        } else {
+            bail!("control plane returned {}", response.status())
+        }
+    }
+}
+
+async fn decode<T: DeserializeOwned>(response: reqwest::Response) -> anyhow::Result<T> {
+    let status = response.status();
+    let body = response.text().await.unwrap_or_default();
+
+    if !status.is_success() {
+        bail!("request failed: {status} {body}");
+    }
+
+    serde_json::from_str(&body).with_context(|| format!("failed to decode response: {body}"))
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct Organization {
+    id: i64,
+    name: String,
+    slug: String,
+}
+
+#[derive(Debug, Serialize)]
+struct StoreOrganization {
+    name: String,
+    slug: String,
+    max_applications: Option<u32>,
+    max_environments: Option<u32>,
+    max_databases: Option<u32>,
+    max_caches: Option<u32>,
+    max_queues: Option<u32>,
+    max_previews: Option<u32>,
+}
+
+#[derive(Debug, Serialize)]
+struct UpdateOrganization {
+    name: Option<String>,
+    slug: Option<String>,
+    max_applications: Option<u32>,
+    max_environments: Option<u32>,
+    max_databases: Option<u32>,
+    max_caches: Option<u32>,
+    max_queues: Option<u32>,
+    max_previews: Option<u32>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct Application {
+    id: i64,
+    organization_id: i64,
+    name: String,
+    slug: String,
+    region: String,
+    runtime: String,
+    notifications_url: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct Environment {
+    id: i64,
+    name: String,
+    slug: String,
+    branch: String,
+    status: String,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct Preview {
+    id: i64,
+    pull_request: i64,
+    branch: String,
+    host: String,
+    status: String,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct Deployment {
+    id: i64,
+    environment_id: i64,
+    commit_sha: String,
+    status: String,
+    failure_reason: Option<String>,
+    image: Option<String>,
+    digest: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct EnvironmentVariables {
+    environment: String,
+    variables: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct EnvironmentSecrets {
+    environment: String,
+    keys: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct DeployRequest {
+    image: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct CreatePreview {
+    pull_request: i64,
+    branch: String,
+    host: Option<String>,
+    image: Option<String>,
+    environment: Option<String>,
+    database_branch: bool,
+    env: Option<std::collections::BTreeMap<String, String>>,
+}
+
+#[derive(Debug, Serialize)]
+struct CreateEnvironment {
+    name: String,
+    slug: String,
+    branch: String,
+    host: Option<String>,
+    image: Option<String>,
+    resources: Option<Vec<String>>,
+    scheduler: Option<bool>,
+    scheduler_command: Option<Vec<String>>,
+    health_path: Option<String>,
+    health_initial_delay_seconds: Option<u32>,
+    health_period_seconds: Option<u32>,
+    env: Option<std::collections::BTreeMap<String, String>>,
+    secrets: Option<std::collections::BTreeMap<String, String>>,
+}
+
+#[derive(Debug, Serialize)]
+struct UpdateEnvironment {
+    branch: Option<String>,
+    image: Option<String>,
+    host: Option<String>,
+    replicas: Option<u32>,
+    scale_to_zero: Option<bool>,
+    sleep_timeout_seconds: Option<u32>,
+    min_replicas: Option<u32>,
+    max_replicas: Option<u32>,
+    target_cpu_percent: Option<u32>,
+    autoscaling: Option<bool>,
+    resources: Option<Vec<String>>,
+    scheduler: Option<bool>,
+    scheduler_command: Option<Vec<String>>,
+    health_path: Option<String>,
+    health_initial_delay_seconds: Option<u32>,
+    health_period_seconds: Option<u32>,
+    env: Option<std::collections::BTreeMap<String, String>>,
+    secrets: Option<std::collections::BTreeMap<String, String>>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct Resource {
+    name: String,
+    spec: serde_json::Value,
+    status: serde_json::Value,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct Backup {
+    name: String,
+    status: String,
+    started_at: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct DomainRecord {
+    id: i64,
+    hostname: String,
+    kind: String,
+    status: String,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct AuditEvent {
+    id: i64,
+    actor: String,
+    action: String,
+    subject_type: String,
+    subject_id: String,
+    created_at: String,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct Release {
+    id: i64,
+    image: Option<String>,
+    digest: Option<String>,
+    commit_sha: String,
+    created_at: String,
+}
+
+#[derive(Debug, Serialize)]
+struct CreateApplication {
+    organization_id: i64,
+    name: String,
+    slug: String,
+    region: String,
+    repository: Option<String>,
+    branch: String,
+}
+
+#[derive(Debug, Serialize)]
+struct UpdateApplication {
+    repository: Option<String>,
+    branch: Option<String>,
+    notifications_url: Option<String>,
+    organization: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct CreateDatabase {
+    name: String,
+    engine: String,
+    version: String,
+    storage_gb: u32,
+    extensions: Vec<String>,
+    backup_schedule: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct CreateCache {
+    name: String,
+    size_mb: u32,
+    eviction_policy: String,
+}
+
+#[derive(Debug, Serialize)]
+struct CreateQueue {
+    name: String,
+    environment: String,
+    queue_name: String,
+    max_workers: u32,
+    fifo: bool,
+    keep_awake: bool,
+    command: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct DeployResponse {
+    deployment_id: i64,
+    status: String,
+    #[serde(default)]
+    environment: Option<String>,
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let client = Client::new(cli.api_url.clone(), cli.token.clone());
+
+    match run(cli, client).await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("error: {error:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
+    match cli.command {
+        Command::Status => {
+            let status = client.health().await?;
+            if cli.json {
+                println!("{}", serde_json::json!({ "status": status }));
+            } else {
+                println!("control plane: {status} ({})", client.base);
+            }
+        }
+        Command::Auth {
+            name,
+            scopes,
+            expires_in_days,
+        } => {
+            let response: serde_json::Value = client
+                .post(
+                    "/tokens",
+                    &serde_json::json!({
+                        "name": name,
+                        "scopes": (!scopes.is_empty()).then_some(scopes),
+                        "expires_in_days": expires_in_days,
+                    }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else {
+                println!(
+                    "token created ({}): {}",
+                    response["scopes"].as_str().unwrap_or("read,write"),
+                    response["token"].as_str().unwrap_or("?")
+                );
+                println!("export STRATUS_TOKEN=<token>");
+            }
+        }
+        Command::Users => {
+            let users: Vec<serde_json::Value> = client.get("/users").await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&users)?);
+            } else {
+                let rows = users
+                    .iter()
+                    .map(|user| {
+                        vec![
+                            user["id"].to_string(),
+                            user["name"].as_str().unwrap_or("-").to_string(),
+                            user["email"].as_str().unwrap_or("-").to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                print_table(&["ID", "NAME", "EMAIL"], &rows);
+            }
+        }
+        Command::UserCreate { name, email } => {
+            let user: serde_json::Value = client
+                .post("/users", &serde_json::json!({ "name": name, "email": email }))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&user)?);
+            } else {
+                println!(
+                    "created user {} <{}>",
+                    user["name"].as_str().unwrap_or("-"),
+                    user["email"].as_str().unwrap_or("-")
+                );
+            }
+        }
+        Command::UserDelete { user } => {
+            client.delete(&format!("/users/{user}")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "deleted": user }));
+            } else {
+                println!("deleted user {user}");
+            }
+        }
+        Command::Members { organization } => {
+            let members: Vec<serde_json::Value> = client.get(&format!("/organizations/{organization}/members")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&members)?);
+            } else {
+                let rows = members
+                    .iter()
+                    .map(|member| {
+                        vec![
+                            member["id"].to_string(),
+                            member["user"]["email"].as_str().unwrap_or("-").to_string(),
+                            member["role"].as_str().unwrap_or("-").to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                print_table(&["ID", "EMAIL", "ROLE"], &rows);
+            }
+        }
+        Command::MemberAdd {
+            organization,
+            user,
+            role,
+        } => {
+            let member: serde_json::Value = client
+                .post(
+                    &format!("/organizations/{organization}/members"),
+                    &serde_json::json!({ "user": user, "role": role }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&member)?);
+            } else {
+                println!(
+                    "added {} as {} to {organization}",
+                    member["user"]["email"].as_str().unwrap_or("-"),
+                    member["role"].as_str().unwrap_or("-")
+                );
+            }
+        }
+        Command::MemberRole {
+            organization,
+            membership,
+            role,
+        } => {
+            let member: serde_json::Value = client
+                .patch(
+                    &format!("/organizations/{organization}/members/{membership}"),
+                    &serde_json::json!({ "role": role }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&member)?);
+            } else {
+                println!(
+                    "membership {membership} is now {}",
+                    member["role"].as_str().unwrap_or("-")
+                );
+            }
+        }
+        Command::MemberRemove {
+            organization,
+            membership,
+        } => {
+            client
+                .delete(&format!("/organizations/{organization}/members/{membership}"))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "removed": membership }));
+            } else {
+                println!("removed membership {membership} from {organization}");
+            }
+        }
+        Command::Tokens => {
+            let tokens: Vec<serde_json::Value> = client.get("/tokens").await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&tokens)?);
+            } else {
+                let rows = tokens
+                    .iter()
+                    .map(|token| {
+                        vec![
+                            token["id"].to_string(),
+                            token["name"].as_str().unwrap_or("-").to_string(),
+                            token["scopes"].as_str().unwrap_or("-").to_string(),
+                            token["expires_at"].as_str().unwrap_or("-").to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+
+                print_table(&["ID", "NAME", "SCOPES", "EXPIRES"], &rows);
+            }
+        }
+        Command::TokenRotate { token } => {
+            let response: serde_json::Value = client
+                .post(&format!("/tokens/{token}/rotate"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else {
+                println!("token {} rotated: {}", token, response["token"].as_str().unwrap_or("?"));
+                println!("export STRATUS_TOKEN=<token>");
+            }
+        }
+        Command::Ship {
+            name,
+            slug,
+            region,
+            organization,
+            repository,
+            branch,
+            environment,
+            host,
+            image,
+            env,
+            no_wait,
+        } => {
+            let name = name.unwrap_or_else(|| {
+                std::env::current_dir()
+                    .ok()
+                    .and_then(|path| path.file_name().map(|name| name.to_string_lossy().to_string()))
+                    .unwrap_or_else(|| "app".to_string())
+            });
+            let slug = slug.unwrap_or_else(|| slugify(&name));
+
+            let applications: Vec<Application> = client.get("/applications").await?;
+            let application = match applications.into_iter().find(|app| app.slug == slug) {
+                Some(application) => {
+                    println!("application {} (existing)", application.slug);
+                    application
+                }
+                None => {
+                    let application: Application = client
+                        .post(
+                            "/applications",
+                            &CreateApplication {
+                                organization_id: organization,
+                                name,
+                                slug,
+                                region,
+                                repository,
+                                branch: branch.clone(),
+                            },
+                        )
+                        .await?;
+                    println!("application {} (created)", application.slug);
+                    application
+                }
+            };
+
+            let environments: Vec<Environment> = client
+                .get(&format!("/applications/{}/environments", application.slug))
+                .await?;
+            let environment = match environments.into_iter().find(|candidate| candidate.slug == environment) {
+                Some(environment) => {
+                    println!("environment {} (existing)", environment.slug);
+                    environment
+                }
+                None => {
+                    let created: Environment = client
+                        .post(
+                            &format!("/applications/{}/environments", application.slug),
+                            &CreateEnvironment {
+                                name: title_case(&environment),
+                                slug: environment.clone(),
+                                branch: branch.clone(),
+                                host,
+                                image: image.clone(),
+                                resources: None,
+                                scheduler: None,
+                                scheduler_command: None,
+                                health_path: None,
+                                health_initial_delay_seconds: None,
+                                health_period_seconds: None,
+                                env: parse_env(&env)?,
+                                secrets: None,
+                            },
+                        )
+                        .await?;
+                    println!("environment {} (created)", created.slug);
+                    created
+                }
+            };
+
+            if let Some(image) = image {
+                let response: DeployResponse = client
+                    .post(
+                        &format!("/environments/{}/deploy", environment.slug),
+                        &DeployRequest { image: Some(image) },
+                    )
+                    .await?;
+                println!("deployment {} {}", response.deployment_id, response.status);
+
+                if !no_wait {
+                    follow_deployment(&client, &environment.slug, response.deployment_id, cli.json).await?;
+                }
+            } else {
+                println!(
+                    "no --image given; deploy later with `stratus deploy {}`",
+                    environment.slug
+                );
+            }
+        }
+        Command::Deploy {
+            environment,
+            image,
+            no_wait,
+        } => {
+            let response: DeployResponse = client
+                .post(&format!("/environments/{environment}/deploy"), &DeployRequest { image })
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else {
+                println!("deployment {} {}", response.deployment_id, response.status);
+            }
+
+            if no_wait {
+                return Ok(());
+            }
+
+            follow_deployment(&client, &environment, response.deployment_id, cli.json).await?;
+        }
+        Command::Rollback {
+            environment,
+            release,
+            no_wait,
+        } => {
+            let response: DeployResponse = client
+                .post(
+                    &format!("/environments/{environment}/rollback"),
+                    &serde_json::json!({ "release": release }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else {
+                println!("deployment {} {}", response.deployment_id, response.status);
+            }
+
+            if no_wait {
+                return Ok(());
+            }
+
+            follow_deployment(&client, &environment, response.deployment_id, cli.json).await?;
+        }
+        Command::Releases { environment } => {
+            let releases: Vec<Release> = client.get(&format!("/environments/{environment}/releases")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&releases)?);
+            } else {
+                let rows = releases
+                    .iter()
+                    .map(|release| {
+                        vec![
+                            release.id.to_string(),
+                            release.image.clone().unwrap_or_else(|| "-".to_string()),
+                            release.digest.clone().unwrap_or_else(|| "-".to_string()),
+                            release.commit_sha.clone(),
+                            release.created_at.clone(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+
+                print_table(&["ID", "IMAGE", "DIGEST", "COMMIT", "CREATED"], &rows);
+            }
+        }
+        Command::EnvClone {
+            environment,
+            name,
+            slug,
+            host,
+        } => {
+            let cloned: Environment = client
+                .post(
+                    &format!("/environments/{environment}/clone"),
+                    &serde_json::json!({ "name": name, "slug": slug, "host": host }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&cloned)?);
+            } else {
+                println!("environment {} cloned to {}", environment, cloned.slug);
+            }
+        }
+        Command::EnvExport { environment, output } => {
+            let bytes = client
+                .get_bytes(&format!("/environments/{environment}/variables/export"))
+                .await?;
+            std::fs::write(&output, &bytes)?;
+
+            if cli.json {
+                println!(
+                    "{}",
+                    serde_json::json!({ "environment": environment, "output": output, "bytes": bytes.len() })
+                );
+            } else {
+                println!("wrote {} ({} bytes)", output, bytes.len());
+            }
+        }
+        Command::EnvImport { environment, file } => {
+            let content = std::fs::read_to_string(&file)?;
+
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/environments/{environment}/variables/import"),
+                    &serde_json::json!({ "content": content }),
+                )
+                .await?;
+
+            let count = result["variables"].as_object().map(|map| map.len()).unwrap_or(0);
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("imported into {environment} ({count} variables total)");
+            }
+        }
+        Command::Protect {
+            environment,
+            username,
+            password,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/environments/{environment}/protection"),
+                    &serde_json::json!({ "username": username, "password": password }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{environment} now requires HTTP Basic auth as {username}");
+            }
+        }
+        Command::Unprotect { environment } => {
+            client
+                .delete(&format!("/environments/{environment}/protection"))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "protected": false }));
+            } else {
+                println!("{environment} is no longer protected");
+            }
+        }
+        Command::Restart { environment } => {
+            let result: serde_json::Value = client
+                .post(&format!("/environments/{environment}/restart"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("restarting {environment}");
+            }
+        }
+        Command::Domains { environment } => {
+            let domains: Vec<DomainRecord> = client.get(&format!("/environments/{environment}/domains")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&domains)?);
+            } else {
+                let rows = domains
+                    .iter()
+                    .map(|domain| vec![domain.hostname.clone(), domain.kind.clone(), domain.status.clone()])
+                    .collect::<Vec<_>>();
+
+                print_table(&["HOSTNAME", "KIND", "STATUS"], &rows);
+            }
+        }
+        Command::DomainAdd { environment, hostname } => {
+            let domain: DomainRecord = client
+                .post(
+                    &format!("/environments/{environment}/domains"),
+                    &serde_json::json!({ "hostname": hostname }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&domain)?);
+            } else {
+                println!("domain {} added", domain.hostname);
+            }
+        }
+        Command::DomainVerify { domain } => {
+            let domain: DomainRecord = client
+                .post(&format!("/domains/{domain}/verify"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&domain)?);
+            } else {
+                println!("domain {} status={}", domain.hostname, domain.status);
+            }
+        }
+        Command::DomainRemove { domain } => {
+            client.delete(&format!("/domains/{domain}")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "deleted": domain }));
+            } else {
+                println!("deleted domain {domain}");
+            }
+        }
+        Command::Deployment { deployment } => {
+            let deployment: Deployment = client.get(&format!("/deployments/{deployment}")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&deployment)?);
+            } else {
+                println!("deployment {}", deployment.id);
+                println!("environment: {}", deployment.environment_id);
+                println!("status:      {}", deployment.status);
+                println!("commit:      {}", deployment.commit_sha);
+                println!("image:       {}", deployment.image.as_deref().unwrap_or("-"));
+                println!("digest:      {}", deployment.digest.as_deref().unwrap_or("-"));
+                if let Some(reason) = deployment.failure_reason {
+                    println!("failure:     {reason}");
+                }
+            }
+        }
+        Command::DeploymentLogs { deployment } => {
+            print!("{}", client.get_text(&format!("/deployments/{deployment}/logs")).await?);
+        }
+        Command::DeploymentCancel { deployment } => {
+            let cancelled: Deployment = client
+                .post(&format!("/deployments/{deployment}/cancel"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&cancelled)?);
+            } else {
+                println!("deployment {} {}", cancelled.id, cancelled.status);
+            }
+        }
+        Command::Logs {
+            environment,
+            r#type,
+            tail,
+            follow,
+        } => {
+            let path = format!("/environments/{environment}/logs?tail={tail}&container={type}");
+
+            if !follow {
+                print!("{}", client.get_text(&path).await?);
+            } else {
+                follow_logs(&client, &path).await?;
+            }
+        }
+        Command::AppUpdate {
+            application,
+            repository,
+            branch,
+            notifications_url,
+            organization,
+        } => {
+            let application: Application = client
+                .patch(
+                    &format!("/applications/{application}"),
+                    &UpdateApplication {
+                        repository,
+                        branch,
+                        notifications_url,
+                        organization,
+                    },
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&application)?);
+            } else {
+                println!(
+                    "application {} updated; notifications={}",
+                    application.slug,
+                    application.notifications_url.as_deref().unwrap_or("-"),
+                );
+            }
+        }
+        Command::AppOverview { application } => {
+            let overview: serde_json::Value = client.get(&format!("/applications/{application}/overview")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&overview)?);
+            } else {
+                println!(
+                    "application {} environments={} previews={} deployments={} succeeded={} failed={}",
+                    application,
+                    overview["environments"].as_array().map(Vec::len).unwrap_or(0),
+                    overview["previews"],
+                    overview["deployments"]["total"],
+                    overview["deployments"]["succeeded"],
+                    overview["deployments"]["failed"],
+                );
+                println!(
+                    "resources databases={} caches={} queues={}",
+                    overview["resources"]["databases"],
+                    overview["resources"]["caches"],
+                    overview["resources"]["queues"],
+                );
+            }
+        }
+        Command::Notifications {
+            application,
+            limit,
+            offset,
+        } => {
+            let path = format!("/applications/{application}/notifications{}", page_query(limit, offset));
+            let deliveries: Vec<serde_json::Value> = client.get(&path).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&deliveries)?);
+            } else {
+                let rows = deliveries
+                    .iter()
+                    .map(|delivery| {
+                        vec![
+                            delivery["event"].as_str().unwrap_or("-").to_string(),
+                            delivery["status"].as_str().unwrap_or("-").to_string(),
+                            delivery["attempts"].to_string(),
+                            delivery["response_code"].to_string(),
+                            delivery["created_at"].as_str().unwrap_or("-").to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+
+                print_table(&["EVENT", "STATUS", "ATTEMPTS", "CODE", "CREATED"], &rows);
+            }
+        }
+        Command::AppDelete { application, confirm } => {
+            if !confirm {
+                anyhow::bail!("deleting an application is destructive; pass --confirm");
+            }
+
+            client.delete(&format!("/applications/{application}")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "deleted": application }));
+            } else {
+                println!("deleted application {application}");
+            }
+        }
+        Command::Metrics => {
+            print!("{}", client.get_text("/metrics").await?);
+        }
+        Command::Audit {
+            limit,
+            action,
+            subject_type,
+            subject_id,
+            actor,
+            before_id,
+        } => {
+            let mut path = format!("/audit-logs?limit={limit}");
+            for (key, value) in [
+                ("action", action),
+                ("subject_type", subject_type),
+                ("subject_id", subject_id),
+                ("actor", actor),
+            ] {
+                if let Some(value) = value {
+                    path.push_str(&format!("&{key}={}", url_encode(&value)));
+                }
+            }
+            if let Some(before_id) = before_id {
+                path.push_str(&format!("&before_id={before_id}"));
+            }
+
+            let events: Vec<AuditEvent> = client.get(&path).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&events)?);
+            } else {
+                let rows = events
+                    .iter()
+                    .map(|event| {
+                        vec![
+                            event.id.to_string(),
+                            event.actor.clone(),
+                            event.action.clone(),
+                            format!("{}:{}", event.subject_type, event.subject_id),
+                            event.created_at.clone(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+
+                print_table(&["ID", "ACTOR", "ACTION", "SUBJECT", "CREATED"], &rows);
+            }
+        }
+        Command::AuditExport { output, limit } => {
+            let bytes = client.get_bytes(&format!("/audit-logs/export?limit={limit}")).await?;
+            std::fs::write(&output, &bytes)?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "output": output, "bytes": bytes.len() }));
+            } else {
+                println!("wrote {} ({} bytes)", output, bytes.len());
+            }
+        }
+        Command::AuditPrune { older_than_days, apply } => {
+            let response: serde_json::Value = client
+                .post(
+                    "/audit-logs/prune",
+                    &serde_json::json!({
+                        "older_than_days": older_than_days,
+                        "dry_run": !apply,
+                    }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else if apply {
+                println!("deleted {} audit event(s)", response["deleted"]);
+            } else {
+                println!(
+                    "{} audit event(s) older than {} day(s) would be deleted",
+                    response["matched"], older_than_days
+                );
+            }
+        }
+        Command::Orgs { limit, offset } => {
+            let path = format!("/organizations{}", page_query(limit, offset));
+            let organizations: Vec<Organization> = client.get(&path).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&organizations)?);
+            } else {
+                let rows = organizations
+                    .iter()
+                    .map(|organization| {
+                        vec![
+                            organization.id.to_string(),
+                            organization.name.clone(),
+                            organization.slug.clone(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+
+                print_table(&["ID", "NAME", "SLUG"], &rows);
+            }
+        }
+        Command::OrgCreate {
+            name,
+            slug,
+            max_applications,
+            max_environments,
+            max_databases,
+            max_caches,
+            max_queues,
+            max_previews,
+        } => {
+            let organization: Organization = client
+                .post(
+                    "/organizations",
+                    &StoreOrganization {
+                        name,
+                        slug,
+                        max_applications,
+                        max_environments,
+                        max_databases,
+                        max_caches,
+                        max_queues,
+                        max_previews,
+                    },
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&organization)?);
+            } else {
+                println!("organization {} created ({})", organization.slug, organization.name);
+            }
+        }
+        Command::OrgOverview { organization } => {
+            let overview: serde_json::Value = client.get(&format!("/organizations/{organization}/overview")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&overview)?);
+            } else {
+                let totals = &overview["totals"];
+                println!(
+                    "organization {} applications={} environments={} previews={} deployments={}",
+                    organization,
+                    totals["applications"],
+                    totals["environments"],
+                    totals["previews"],
+                    totals["deployments"],
+                );
+                println!(
+                    "resources databases={} caches={} queues={}",
+                    totals["databases"], totals["caches"], totals["queues"],
+                );
+            }
+        }
+        Command::OrgUpdate {
+            organization,
+            name,
+            slug,
+            max_applications,
+            max_environments,
+            max_databases,
+            max_caches,
+            max_queues,
+            max_previews,
+        } => {
+            let organization: Organization = client
+                .patch(
+                    &format!("/organizations/{organization}"),
+                    &UpdateOrganization {
+                        name,
+                        slug,
+                        max_applications,
+                        max_environments,
+                        max_databases,
+                        max_caches,
+                        max_queues,
+                        max_previews,
+                    },
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&organization)?);
+            } else {
+                println!("organization {} updated", organization.slug);
+            }
+        }
+        Command::OrgDelete {
+            organization,
+            confirm,
+            force,
+        } => {
+            if !confirm {
+                anyhow::bail!("deleting an organization is destructive; pass --confirm");
+            }
+
+            let path = if force {
+                format!("/organizations/{organization}?force=true")
+            } else {
+                format!("/organizations/{organization}")
+            };
+            client.delete(&path).await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "deleted": organization }));
+            } else {
+                println!("deleted organization {organization}");
+            }
+        }
+        Command::Apps { limit, offset } => {
+            let path = format!("/applications{}", page_query(limit, offset));
+            let applications: Vec<Application> = client.get(&path).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&applications)?);
+            } else {
+                let rows = applications
+                    .iter()
+                    .map(|application| {
+                        vec![
+                            application.id.to_string(),
+                            application.name.clone(),
+                            application.slug.clone(),
+                            application.runtime.clone(),
+                            application.region.clone(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+
+                print_table(&["ID", "NAME", "SLUG", "RUNTIME", "REGION"], &rows);
+            }
+        }
+        Command::Envs {
+            application,
+            limit,
+            offset,
+        } => {
+            let path = format!("/applications/{application}/environments{}", page_query(limit, offset));
+            let environments: Vec<Environment> = client.get(&path).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&environments)?);
+            } else {
+                let rows = environments
+                    .iter()
+                    .map(|environment| {
+                        vec![
+                            environment.id.to_string(),
+                            environment.name.clone(),
+                            environment.slug.clone(),
+                            environment.branch.clone(),
+                            environment.status.clone(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+
+                print_table(&["ID", "NAME", "SLUG", "BRANCH", "STATUS"], &rows);
+            }
+        }
+        Command::EnvCreate {
+            application,
+            name,
+            slug,
+            branch,
+            host,
+            image,
+            resources,
+            scheduler,
+            scheduler_command,
+            health_path,
+            health_initial_delay_seconds,
+            health_period_seconds,
+            env,
+            secrets,
+        } => {
+            let environment: Environment = client
+                .post(
+                    &format!("/applications/{application}/environments"),
+                    &CreateEnvironment {
+                        name,
+                        slug,
+                        branch,
+                        host,
+                        image,
+                        resources: (!resources.is_empty()).then_some(resources),
+                        scheduler: scheduler.then_some(true),
+                        scheduler_command: scheduler_command
+                            .map(|command| command.split_whitespace().map(ToString::to_string).collect()),
+                        health_path,
+                        health_initial_delay_seconds,
+                        health_period_seconds,
+                        env: parse_env(&env)?,
+                        secrets: parse_env(&secrets)?,
+                    },
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&environment)?);
+            } else {
+                println!(
+                    "environment {} {} branch={}",
+                    environment.id, environment.slug, environment.branch
+                );
+            }
+        }
+        Command::EnvDelete { environment } => {
+            client.delete(&format!("/environments/{environment}")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "deleted": environment }));
+            } else {
+                println!("deleted environment {environment}");
+            }
+        }
+        Command::EnvStatus { environment } => {
+            let status: serde_json::Value = client.get(&format!("/environments/{environment}/status")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&status)?);
+            } else {
+                let deployment = &status["deployment"];
+                println!(
+                    "environment {} ready={} deployment={}/{} scale_to_zero={}",
+                    environment,
+                    status["ready"],
+                    deployment["ready_replicas"],
+                    deployment["desired"],
+                    status["replicas"]["scale_to_zero"],
+                );
+
+                if let Some(resources) = status["resources"].as_array() {
+                    for resource in resources {
+                        println!(
+                            "  {} {} ready={}",
+                            resource["kind"].as_str().unwrap_or("-"),
+                            resource["name"].as_str().unwrap_or("-"),
+                            resource["ready"],
+                        );
+                    }
+                }
+            }
+        }
+        Command::EnvPods { environment } => {
+            let pods: Vec<serde_json::Value> = client.get(&format!("/environments/{environment}/pods")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&pods)?);
+            } else {
+                let rows = pods
+                    .iter()
+                    .map(|pod| {
+                        vec![
+                            pod["name"].as_str().unwrap_or("-").to_string(),
+                            pod["phase"].as_str().unwrap_or("-").to_string(),
+                            pod["ready"].to_string(),
+                            pod["restarts"].to_string(),
+                            pod["node"].as_str().unwrap_or("-").to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+
+                print_table(&["NAME", "PHASE", "READY", "RESTARTS", "NODE"], &rows);
+            }
+        }
+        Command::EnvMetrics { environment } => {
+            let metrics: serde_json::Value = client.get(&format!("/environments/{environment}/metrics")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&metrics)?);
+            } else {
+                println!(
+                    "environment {} pods={}/{} restarts={} replicas={}/{} latest_deployment={}",
+                    environment,
+                    metrics["pods"]["ready"],
+                    metrics["pods"]["total"],
+                    metrics["pods"]["restarts"],
+                    metrics["deployment"]["ready_replicas"],
+                    metrics["deployment"]["desired"],
+                    metrics["latest_deployment"]["id"],
+                );
+            }
+        }
+        Command::EnvVars { environment } => {
+            let response: EnvironmentVariables = client.get(&format!("/environments/{environment}/variables")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else {
+                let rows = response
+                    .variables
+                    .iter()
+                    .map(|(key, value)| vec![key.clone(), value.clone()])
+                    .collect::<Vec<_>>();
+
+                print_table(&["KEY", "VALUE"], &rows);
+            }
+        }
+        Command::EnvSet { environment, variables } => {
+            let variables = parse_env(&variables)?.unwrap_or_default();
+            let response: EnvironmentVariables = client
+                .put(
+                    &format!("/environments/{environment}/variables"),
+                    &serde_json::json!({ "variables": variables }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else {
+                println!(
+                    "environment {} now has {} variable(s)",
+                    response.environment,
+                    response.variables.len()
+                );
+            }
+        }
+        Command::EnvUnset { environment, key } => {
+            client
+                .delete(&format!("/environments/{environment}/variables/{key}"))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "environment": environment, "removed": key }));
+            } else {
+                println!("removed {key} from {environment}");
+            }
+        }
+        Command::EnvSecrets { environment } => {
+            let response: EnvironmentSecrets = client.get(&format!("/environments/{environment}/secrets")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else {
+                let rows = response.keys.iter().map(|key| vec![key.clone()]).collect::<Vec<_>>();
+                print_table(&["KEY"], &rows);
+            }
+        }
+        Command::EnvSecretSet { environment, secrets } => {
+            let secrets = parse_env(&secrets)?.unwrap_or_default();
+            let response: EnvironmentSecrets = client
+                .put(
+                    &format!("/environments/{environment}/secrets"),
+                    &serde_json::json!({ "secrets": secrets }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else {
+                println!(
+                    "environment {} now has {} secret(s); pods are restarting",
+                    response.environment,
+                    response.keys.len()
+                );
+            }
+        }
+        Command::EnvSecretUnset { environment, key } => {
+            client
+                .delete(&format!("/environments/{environment}/secrets/{key}"))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "environment": environment, "removed": key }));
+            } else {
+                println!("removed secret {key} from {environment}");
+            }
+        }
+        Command::EnvUpdate {
+            environment,
+            branch,
+            image,
+            host,
+            replicas,
+            scale_to_zero,
+            sleep_timeout_seconds,
+            min_replicas,
+            max_replicas,
+            cpu_target,
+            no_autoscaling,
+            resources,
+            scheduler,
+            scheduler_command,
+            health_path,
+            health_initial_delay_seconds,
+            health_period_seconds,
+            env,
+            secrets,
+        } => {
+            let updated: Environment = client
+                .patch(
+                    &format!("/environments/{environment}"),
+                    &UpdateEnvironment {
+                        branch,
+                        image,
+                        host,
+                        replicas,
+                        scale_to_zero,
+                        sleep_timeout_seconds,
+                        min_replicas,
+                        max_replicas,
+                        target_cpu_percent: cpu_target,
+                        autoscaling: no_autoscaling.then_some(false),
+                        resources: (!resources.is_empty()).then_some(resources),
+                        scheduler,
+                        scheduler_command: scheduler_command
+                            .map(|command| command.split_whitespace().map(ToString::to_string).collect()),
+                        health_path,
+                        health_initial_delay_seconds,
+                        health_period_seconds,
+                        env: parse_env(&env)?,
+                        secrets: parse_env(&secrets)?,
+                    },
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&updated)?);
+            } else {
+                println!("environment {} {} branch={}", updated.id, updated.slug, updated.branch);
+            }
+        }
+        Command::Databases { application } => {
+            let databases: Vec<Resource> = client.get(&format!("/applications/{application}/databases")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&databases)?);
+            } else {
+                let rows = databases
+                    .iter()
+                    .map(|database| {
+                        vec![
+                            database.name.clone(),
+                            text(&database.spec, "engine"),
+                            text(&database.spec, "version"),
+                            text(&database.spec, "storageGb"),
+                            ready(&database.status),
+                            endpoint(&database.status),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+
+                print_table(&["NAME", "ENGINE", "VERSION", "STORAGE", "READY", "ENDPOINT"], &rows);
+            }
+        }
+        Command::DatabaseCreate {
+            application,
+            name,
+            engine,
+            version,
+            storage_gb,
+            extensions,
+            backup_schedule,
+        } => {
+            let database: Resource = client
+                .post(
+                    &format!("/applications/{application}/databases"),
+                    &CreateDatabase {
+                        name,
+                        engine,
+                        version,
+                        storage_gb,
+                        extensions,
+                        backup_schedule,
+                    },
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&database)?);
+            } else {
+                println!("database {} created", database.name);
+            }
+        }
+        Command::Database { database } => {
+            let resource: Resource = client.get(&format!("/databases/{database}")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&resource)?);
+            } else {
+                println!(
+                    "database {} engine={} version={} ready={} endpoint={}",
+                    resource.name,
+                    text(&resource.spec, "engine"),
+                    text(&resource.spec, "version"),
+                    ready(&resource.status),
+                    endpoint(&resource.status),
+                );
+            }
+        }
+        Command::DatabaseDelete { database } => {
+            client.delete(&format!("/databases/{database}")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "deleted": database }));
+            } else {
+                println!("deleted database {database}");
+            }
+        }
+        Command::DatabasePause { database } => {
+            let resource: Resource = client
+                .post(&format!("/databases/{database}/pause"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&resource)?);
+            } else {
+                println!("database {database} paused");
+            }
+        }
+        Command::DatabaseResume { database } => {
+            let resource: Resource = client
+                .post(&format!("/databases/{database}/resume"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&resource)?);
+            } else {
+                println!("database {database} resumed");
+            }
+        }
+        Command::DatabaseUpdate {
+            database,
+            storage_gb,
+            extensions,
+            retention,
+            backup_schedule,
+        } => {
+            let mut body = serde_json::json!({});
+            if let Some(storage_gb) = storage_gb {
+                body["storage_gb"] = serde_json::json!(storage_gb);
+            }
+            if !extensions.is_empty() {
+                body["extensions"] = serde_json::json!(extensions);
+            }
+            if let Some(retention) = retention {
+                body["retention"] = serde_json::json!(retention);
+            }
+            if let Some(backup_schedule) = backup_schedule {
+                body["backup_schedule"] = serde_json::json!(backup_schedule);
+            }
+
+            let updated: Resource = client.patch(&format!("/databases/{database}"), &body).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&updated)?);
+            } else {
+                println!(
+                    "database {} updated: storage={} retention={}",
+                    updated.name,
+                    text(&updated.spec, "storageGb"),
+                    text(&updated.spec, "retention"),
+                );
+            }
+        }
+        Command::DatabaseBackupCleanup { database } => {
+            let response: serde_json::Value = client
+                .post(
+                    &format!("/databases/{database}/backups/cleanup"),
+                    &serde_json::json!({}),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else {
+                println!("deleted {} backup(s) for {database}", response["deleted"]);
+            }
+        }
+        Command::DatabaseBackupSchedule { database } => {
+            let schedule: serde_json::Value = client.get(&format!("/databases/{database}/backups/schedule")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&schedule)?);
+            } else {
+                println!(
+                    "database {} backup schedule={} suspended={} last_run={}",
+                    database,
+                    schedule["schedule"].as_str().unwrap_or("-"),
+                    schedule["suspended"],
+                    schedule["last_schedule_time"].as_str().unwrap_or("-"),
+                );
+            }
+        }
+        Command::DatabaseBackup { database } => {
+            let response: serde_json::Value = client
+                .post(&format!("/databases/{database}/backups"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else {
+                println!("backup {} started", response["backup"].as_str().unwrap_or("?"));
+            }
+        }
+        Command::DatabaseBackups { database } => {
+            let backups: Vec<Backup> = client.get(&format!("/databases/{database}/backups")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&backups)?);
+            } else {
+                let rows = backups
+                    .iter()
+                    .map(|backup| {
+                        vec![
+                            backup.name.clone(),
+                            backup.status.clone(),
+                            backup.started_at.clone().unwrap_or_else(|| "-".to_string()),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+
+                print_table(&["NAME", "STATUS", "STARTED"], &rows);
+            }
+        }
+        Command::DatabaseBackupDownload {
+            database,
+            backup,
+            output,
+        } => {
+            let bytes = client
+                .get_bytes(&format!("/databases/{database}/backups/{backup}/download"))
+                .await?;
+            std::fs::write(&output, &bytes)?;
+
+            if cli.json {
+                println!(
+                    "{}",
+                    serde_json::json!({ "backup": backup, "output": output, "bytes": bytes.len() })
+                );
+            } else {
+                println!("downloaded {backup} to {output} ({} bytes)", bytes.len());
+            }
+        }
+        Command::DatabaseBackupDelete { database, backup } => {
+            client
+                .delete(&format!("/databases/{database}/backups/{backup}"))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "deleted": backup }));
+            } else {
+                println!("deleted backup {backup}");
+            }
+        }
+        Command::DatabaseRestore {
+            database,
+            backup,
+            target,
+            confirm,
+        } => {
+            if !confirm {
+                anyhow::bail!("restore is destructive; pass --confirm");
+            }
+
+            let response: serde_json::Value = client
+                .post(
+                    &format!("/databases/{database}/backups/{backup}/restore"),
+                    &serde_json::json!({ "confirm": true, "target": target }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else {
+                println!("restore {} started", response["restore"].as_str().unwrap_or("?"));
+            }
+        }
+        Command::Caches { application } => {
+            let caches: Vec<Resource> = client.get(&format!("/applications/{application}/caches")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&caches)?);
+            } else {
+                let rows = caches
+                    .iter()
+                    .map(|cache| {
+                        vec![
+                            cache.name.clone(),
+                            text(&cache.spec, "sizeMb"),
+                            text(&cache.spec, "evictionPolicy"),
+                            ready(&cache.status),
+                            endpoint(&cache.status),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+
+                print_table(&["NAME", "SIZE_MB", "EVICTION", "READY", "ENDPOINT"], &rows);
+            }
+        }
+        Command::CacheCreate {
+            application,
+            name,
+            size_mb,
+            eviction_policy,
+        } => {
+            let cache: Resource = client
+                .post(
+                    &format!("/applications/{application}/caches"),
+                    &CreateCache {
+                        name,
+                        size_mb,
+                        eviction_policy,
+                    },
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&cache)?);
+            } else {
+                println!("cache {} created", cache.name);
+            }
+        }
+        Command::Cache { cache } => {
+            let resource: Resource = client.get(&format!("/caches/{cache}")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&resource)?);
+            } else {
+                println!(
+                    "cache {} size={}MB policy={} ready={} endpoint={}",
+                    resource.name,
+                    text(&resource.spec, "sizeMb"),
+                    text(&resource.spec, "evictionPolicy"),
+                    ready(&resource.status),
+                    endpoint(&resource.status),
+                );
+            }
+        }
+        Command::CacheDelete { cache } => {
+            client.delete(&format!("/caches/{cache}")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "deleted": cache }));
+            } else {
+                println!("deleted cache {cache}");
+            }
+        }
+        Command::CachePause { cache } => {
+            let resource: Resource = client
+                .post(&format!("/caches/{cache}/pause"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&resource)?);
+            } else {
+                println!("cache {cache} paused");
+            }
+        }
+        Command::CacheResume { cache } => {
+            let resource: Resource = client
+                .post(&format!("/caches/{cache}/resume"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&resource)?);
+            } else {
+                println!("cache {cache} resumed");
+            }
+        }
+        Command::CacheUpdate {
+            cache,
+            size_mb,
+            eviction_policy,
+        } => {
+            let mut body = serde_json::json!({});
+            if let Some(size_mb) = size_mb {
+                body["size_mb"] = serde_json::json!(size_mb);
+            }
+            if let Some(eviction_policy) = eviction_policy {
+                body["eviction_policy"] = serde_json::json!(eviction_policy);
+            }
+
+            let updated: Resource = client.patch(&format!("/caches/{cache}"), &body).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&updated)?);
+            } else {
+                println!(
+                    "cache {} updated: size={}MB policy={}",
+                    updated.name,
+                    text(&updated.spec, "sizeMb"),
+                    text(&updated.spec, "evictionPolicy"),
+                );
+            }
+        }
+        Command::Queues { application } => {
+            let queues: Vec<Resource> = client.get(&format!("/applications/{application}/queues")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&queues)?);
+            } else {
+                let rows = queues
+                    .iter()
+                    .map(|queue| {
+                        vec![
+                            queue.name.clone(),
+                            text(&queue.spec, "environment"),
+                            text(&queue.spec, "name"),
+                            text(&queue.spec, "maxWorkers"),
+                            text(&queue.status, "readyReplicas"),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+
+                print_table(&["NAME", "ENVIRONMENT", "QUEUE", "WORKERS", "READY"], &rows);
+            }
+        }
+        Command::QueueCreate {
+            application,
+            name,
+            environment,
+            queue_name,
+            max_workers,
+            fifo,
+            keep_awake,
+            command,
+        } => {
+            let queue: Resource = client
+                .post(
+                    &format!("/applications/{application}/queues"),
+                    &CreateQueue {
+                        name,
+                        environment,
+                        queue_name,
+                        max_workers,
+                        fifo,
+                        keep_awake,
+                        command: command.split_whitespace().map(ToString::to_string).collect(),
+                    },
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&queue)?);
+            } else {
+                println!("queue {} created", queue.name);
+            }
+        }
+        Command::Queue { queue } => {
+            let resource: Resource = client.get(&format!("/queues/{queue}")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&resource)?);
+            } else {
+                println!(
+                    "queue {} workers={} ready={}",
+                    resource.name,
+                    text(&resource.spec, "maxWorkers"),
+                    ready(&resource.status),
+                );
+            }
+        }
+        Command::QueueDepth { queue } => {
+            let depth: serde_json::Value = client.get(&format!("/queues/{queue}/depth")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&depth)?);
+            } else {
+                println!("queue {} depth={}", queue, depth["depth"]);
+            }
+        }
+        Command::QueueDelete { queue } => {
+            client.delete(&format!("/queues/{queue}")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "deleted": queue }));
+            } else {
+                println!("deleted queue {queue}");
+            }
+        }
+        Command::QueueAutoscale { dry_run } => {
+            let result: serde_json::Value = client
+                .post("/queues/autoscale", &serde_json::json!({ "dry_run": dry_run }))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                for change in result["changes"].as_array().cloned().unwrap_or_default() {
+                    println!(
+                        "{} depth={} workers={} -> {}",
+                        change["queue"].as_str().unwrap_or("-"),
+                        change["depth"],
+                        change["workers"],
+                        change["desired"],
+                    );
+                }
+                println!(
+                    "{} queue(s) {}",
+                    result["changes"].as_array().map(Vec::len).unwrap_or(0),
+                    if dry_run { "would change" } else { "changed" }
+                );
+            }
+        }
+        Command::QueueUpdate {
+            queue,
+            max_workers,
+            queue_name,
+            fifo,
+            keep_awake,
+            command,
+        } => {
+            let mut body = serde_json::json!({});
+            if let Some(max_workers) = max_workers {
+                body["max_workers"] = serde_json::json!(max_workers);
+            }
+            if let Some(queue_name) = queue_name {
+                body["queue_name"] = serde_json::json!(queue_name);
+            }
+            if let Some(fifo) = fifo {
+                body["fifo"] = serde_json::json!(fifo);
+            }
+            if let Some(keep_awake) = keep_awake {
+                body["keep_awake"] = serde_json::json!(keep_awake);
+            }
+            if let Some(command) = command {
+                body["command"] =
+                    serde_json::json!(command.split_whitespace().map(ToString::to_string).collect::<Vec<_>>());
+            }
+
+            let updated: Resource = client.patch(&format!("/queues/{queue}"), &body).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&updated)?);
+            } else {
+                println!(
+                    "queue {} updated: workers={} keep_awake={}",
+                    updated.name,
+                    text(&updated.spec, "maxWorkers"),
+                    text(&updated.spec, "keepAwake"),
+                );
+            }
+        }
+        Command::PreviewsPrune {
+            older_than_days,
+            application,
+            pull_request,
+            apply,
+        } => {
+            let response: serde_json::Value = client
+                .post(
+                    "/previews/prune",
+                    &serde_json::json!({
+                        "older_than_days": older_than_days,
+                        "application": application,
+                        "pull_request": pull_request,
+                        "dry_run": !apply,
+                    }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else {
+                println!(
+                    "{} preview(s) {} older than {} day(s)",
+                    response["pruned"],
+                    if apply { "deleted" } else { "would be deleted" },
+                    older_than_days,
+                );
+                if let Some(previews) = response["previews"].as_array() {
+                    for preview in previews {
+                        println!(
+                            "  {} PR #{} {}",
+                            preview["application"].as_str().unwrap_or("-"),
+                            preview["pull_request"],
+                            preview["host"].as_str().unwrap_or("-"),
+                        );
+                    }
+                }
+            }
+        }
+        Command::DeploymentRetry { deployment, no_wait } => {
+            let response: DeployResponse = client
+                .post(&format!("/deployments/{deployment}/retry"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else {
+                println!("deployment {} {}", response.deployment_id, response.status);
+            }
+
+            if no_wait {
+                return Ok(());
+            }
+
+            if let Some(environment) = response.environment {
+                follow_deployment(&client, &environment, response.deployment_id, cli.json).await?;
+            }
+        }
+        Command::Previews {
+            application,
+            limit,
+            offset,
+        } => {
+            let path = format!("/applications/{application}/previews{}", page_query(limit, offset));
+            let previews: Vec<Preview> = client.get(&path).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&previews)?);
+            } else {
+                let rows = previews
+                    .iter()
+                    .map(|preview| {
+                        vec![
+                            preview.id.to_string(),
+                            preview.pull_request.to_string(),
+                            preview.branch.clone(),
+                            preview.host.clone(),
+                            preview.status.clone(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+
+                print_table(&["ID", "PR", "BRANCH", "HOST", "STATUS"], &rows);
+            }
+        }
+        Command::PreviewCreate {
+            application,
+            pull_request,
+            branch,
+            host,
+            image,
+            base_environment,
+            database_branch,
+            env,
+        } => {
+            let environment = parse_env(&env)?;
+
+            let preview: Preview = client
+                .post(
+                    &format!("/applications/{application}/previews"),
+                    &CreatePreview {
+                        pull_request,
+                        branch,
+                        host,
+                        image,
+                        environment: base_environment,
+                        database_branch,
+                        env: environment,
+                    },
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&preview)?);
+            } else {
+                println!(
+                    "preview {} pr={} host={} status={}",
+                    preview.id, preview.pull_request, preview.host, preview.status
+                );
+            }
+        }
+        Command::PreviewDelete { preview } => {
+            client.delete(&format!("/previews/{preview}")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "deleted": preview }));
+            } else {
+                println!("deleted preview {preview}");
+            }
+        }
+        Command::PreviewRefresh { preview } => {
+            let response: serde_json::Value = client
+                .post(&format!("/previews/{preview}/database/refresh"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else {
+                println!(
+                    "preview {} refreshed database {} (was {})",
+                    preview, response["database"], response["previous"]
+                );
+            }
+        }
+        Command::PreviewUpdate {
+            preview,
+            branch,
+            host,
+            image,
+            environment,
+            replicas,
+            scale_to_zero,
+            sleep_timeout_seconds,
+            env,
+        } => {
+            let mut body = serde_json::json!({});
+
+            for (key, value) in [
+                ("branch", branch),
+                ("host", host),
+                ("image", image),
+                ("environment", environment),
+            ] {
+                if let Some(value) = value {
+                    body[key] = serde_json::json!(value);
+                }
+            }
+            if let Some(replicas) = replicas {
+                body["replicas"] = serde_json::json!(replicas);
+            }
+            if let Some(scale_to_zero) = scale_to_zero {
+                body["scale_to_zero"] = serde_json::json!(scale_to_zero);
+            }
+            if let Some(sleep_timeout_seconds) = sleep_timeout_seconds {
+                body["sleep_timeout_seconds"] = serde_json::json!(sleep_timeout_seconds);
+            }
+            if let Some(env) = parse_env(&env)? {
+                body["env"] = serde_json::json!(env);
+            }
+
+            let updated: Preview = client.patch(&format!("/previews/{preview}"), &body).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&updated)?);
+            } else {
+                println!(
+                    "preview {} PR #{} branch={} host={}",
+                    updated.id, updated.pull_request, updated.branch, updated.host
+                );
+            }
+        }
+    }
+
+    Ok(())
+}
+
+async fn follow_deployment(client: &Client, environment: &str, deployment_id: i64, json: bool) -> anyhow::Result<()> {
+    let path = format!("/environments/{environment}/deployments");
+
+    for _ in 0..300 {
+        let deployments: Vec<Deployment> = client.get(&path).await?;
+
+        if let Some(deployment) = deployments.into_iter().find(|item| item.id == deployment_id) {
+            if !json {
+                println!("deployment {deployment_id}: {}", deployment.status);
+            }
+
+            if is_terminal(&deployment.status) {
+                if json {
+                    println!("{}", serde_json::to_string_pretty(&deployment)?);
+                } else if let Some(reason) = deployment.failure_reason {
+                    println!("failed: {reason}");
+                }
+
+                return Ok(());
+            }
+        }
+
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+
+    bail!("deployment {deployment_id} did not finish within 10 minutes")
+}
+
+async fn follow_logs(client: &Client, path: &str) -> anyhow::Result<()> {
+    let mut previous = String::new();
+
+    loop {
+        let current = client.get_text(path).await?;
+
+        if current.starts_with(&previous) {
+            print!("{}", &current[previous.len()..]);
+        } else {
+            print!("{current}");
+        }
+
+        previous = current;
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+}
+
+fn slugify(input: &str) -> String {
+    let mut output = String::new();
+    let mut dash = false;
+
+    for character in input.chars() {
+        if character.is_ascii_alphanumeric() {
+            output.push(character.to_ascii_lowercase());
+            dash = false;
+        } else if !dash {
+            output.push('-');
+            dash = true;
+        }
+    }
+
+    output.trim_matches('-').to_string()
+}
+
+fn title_case(input: &str) -> String {
+    let mut characters = input.chars();
+    match characters.next() {
+        Some(first) => format!("{}{}", first.to_uppercase(), characters.as_str()),
+        None => String::new(),
+    }
+}
+
+fn text(value: &serde_json::Value, key: &str) -> String {
+    match value.get(key) {
+        Some(serde_json::Value::String(value)) => value.clone(),
+        Some(value) => value.to_string(),
+        None => "-".to_string(),
+    }
+}
+
+fn ready(status: &serde_json::Value) -> String {
+    status
+        .get("ready")
+        .and_then(serde_json::Value::as_bool)
+        .map(|ready| if ready { "yes" } else { "no" })
+        .unwrap_or("-")
+        .to_string()
+}
+
+fn endpoint(status: &serde_json::Value) -> String {
+    let host = status.get("host").and_then(serde_json::Value::as_str).unwrap_or("-");
+    let port = status
+        .get("port")
+        .and_then(serde_json::Value::as_i64)
+        .map(|port| port.to_string())
+        .unwrap_or_else(|| "-".to_string());
+
+    format!("{host}:{port}")
+}
+
+fn page_query(limit: Option<u32>, offset: Option<u64>) -> String {
+    match (limit, offset) {
+        (None, None) => String::new(),
+        (limit, offset) => format!("?limit={}&offset={}", limit.unwrap_or(100), offset.unwrap_or(0)),
+    }
+}
+
+fn url_encode(value: &str) -> String {
+    value
+        .bytes()
+        .map(|byte| {
+            if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+                (byte as char).to_string()
+            } else {
+                format!("%{byte:02X}")
+            }
+        })
+        .collect()
+}
+
+fn parse_env(entries: &[String]) -> anyhow::Result<Option<std::collections::BTreeMap<String, String>>> {
+    let parsed = entries
+        .iter()
+        .map(|entry| {
+            entry
+                .split_once('=')
+                .map(|(key, value)| (key.to_string(), value.to_string()))
+                .ok_or_else(|| anyhow::anyhow!("--env must be KEY=VALUE, got {entry}"))
+        })
+        .collect::<anyhow::Result<std::collections::BTreeMap<_, _>>>()?;
+
+    Ok((!parsed.is_empty()).then_some(parsed))
+}
+
+fn is_terminal(status: &str) -> bool {
+    matches!(
+        status,
+        "succeeded"
+            | "build_failed"
+            | "deploy_failed"
+            | "health_failed"
+            | "post_deploy_failed"
+            | "cancelled"
+            | "superseded"
+    )
+}
+
+fn print_table(headers: &[&str], rows: &[Vec<String>]) {
+    let mut widths = headers.iter().map(|header| header.len()).collect::<Vec<_>>();
+
+    for row in rows {
+        for (index, value) in row.iter().enumerate() {
+            if index < widths.len() {
+                widths[index] = widths[index].max(value.len());
+            }
+        }
+    }
+
+    print_row(headers, &widths);
+    for row in rows {
+        print_row(row, &widths);
+    }
+}
+
+fn print_row<T: AsRef<str>>(cells: &[T], widths: &[usize]) {
+    let line = cells
+        .iter()
+        .enumerate()
+        .map(|(index, cell)| format!("{:width$}", cell.as_ref(), width = widths[index]))
+        .collect::<Vec<_>>()
+        .join("  ");
+
+    println!("{}", line.trim_end());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn terminal_states_are_recognized() {
+        assert!(is_terminal("succeeded"));
+        assert!(is_terminal("build_failed"));
+        assert!(!is_terminal("building"));
+        assert!(!is_terminal("live"));
+    }
+
+    #[test]
+    fn api_paths_are_built_from_the_base_url() {
+        let client = Client::new("http://127.0.0.1:8000/", None);
+        assert_eq!(client.api("/applications"), "http://127.0.0.1:8000/api/applications");
+    }
+}

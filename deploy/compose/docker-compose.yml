@@ -1,0 +1,54 @@
+# Local development dependencies only.
+# The control plane, operator, and gateway run with `cargo run` (or `laravel dev`).
+#
+#   docker compose -f deploy/compose/docker-compose.yml up -d
+#
+# Disk-constrained machines: start only the services you need.
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_DB: stratus
+    ports:
+      - "5432:5432"
+    volumes:
+      - stratus-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d stratus"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  valkey:
+    image: valkey/valkey:8
+    ports:
+      - "6379:6379"
+    volumes:
+      - stratus-valkey:/data
+
+  registry:
+    image: ghcr.io/project-zot/zot:latest
+    ports:
+      - "5000:5000"
+    volumes:
+      - stratus-registry:/var/lib/registry
+
+  buildkit:
+    image: moby/buildkit:rootless
+    privileged: true
+    command:
+      - --addr
+      - tcp://0.0.0.0:1234
+      - --oci-worker-no-process-sandbox
+    ports:
+      - "1234:1234"
+    volumes:
+      - stratus-buildkit:/home/user/.local/share/buildkit
+
+volumes:
+  stratus-pg:
+  stratus-valkey:
+  stratus-registry:
+  stratus-buildkit:

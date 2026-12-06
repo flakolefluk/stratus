@@ -1,0 +1,141 @@
+use laravel::inertia::{self, Page, props};
+use laravel::model::{create, update};
+use laravel::prelude::*;
+
+use crate::http::handlers::pagination::PageQuery;
+use crate::models::{Deployment, Environment};
+use crate::services::audit;
+
+pub async fn index_json(
+    environment: Environment,
+    Query(page): Query<PageQuery>,
+) -> laravel::Result<Json<Vec<Deployment>>> {
+    let deployments = Deployment::query()
+        .filter(Deployment::environment_id.eq(environment.id))
+        .order_by(Deployment::id.desc())
+        .limit(page.limit())
+        .offset(page.offset())
+        .get()
+        .await?;
+
+    Ok(Json(deployments))
+}
+
+pub async fn show(deployment: Deployment) -> Page {
+    inertia::render("Deployments/Show", props! { deployment })
+}
+
+pub async fn show_json(deployment: Deployment) -> Json<Deployment> {
+    Json(deployment)
+}
+
+pub async fn logs_page(deployment: Deployment) -> Page {
+    let logs = deployment.logs.clone().filter(|logs| !logs.trim().is_empty());
+
+    inertia::render("Deployments/Logs", props! { deployment => deployment, logs => logs })
+}
+
+pub async fn logs(deployment: Deployment) -> Response {
+    match deployment.logs.filter(|logs| !logs.trim().is_empty()) {
+        Some(logs) => (StatusCode::OK, logs).into_response(),
+        None => (StatusCode::NOT_FOUND, "no build logs for this deployment").into_response(),
+    }
+}
+
+pub async fn releases(environment: Environment) -> laravel::Result<Json<Vec<serde_json::Value>>> {
+    let deployments = Deployment::query()
+        .filter(Deployment::environment_id.eq(environment.id))
+        .filter(Deployment::status.eq("succeeded"))
+        .order_by(Deployment::id.desc())
+        .get()
+        .await?;
+
+    Ok(Json(
+        deployments
+            .into_iter()
+            .map(|deployment| {
+                serde_json::json!({
+                    "id": deployment.id,
+                    "image": deployment.image,
+                    "digest": deployment.digest,
+                    "commit_sha": deployment.commit_sha,
+                    "created_at": deployment.created_at,
+                })
+            })
+            .collect(),
+    ))
+}
+
+pub async fn cancel(deployment: Deployment) -> Response {
+    let terminal = matches!(
+        deployment.status.as_str(),
+        "succeeded"
+            | "build_failed"
+            | "deploy_failed"
+            | "health_failed"
+            | "post_deploy_failed"
+            | "cancelled"
+            | "superseded"
+    );
+
+    if terminal {
+        return (StatusCode::CONFLICT, "deployment is already terminal").into_response();
+    }
+
+    let mut deployment = deployment;
+    if let Err(error) = update!(deployment {
+        status: "cancelled".to_string(),
+        failure_reason: Some("cancelled".to_string()),
+        finished_at: Some(laravel::now()),
+    })
+    .await
+    {
+        return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+    }
+
+    audit::record(
+        "deployment.cancelled",
+        "deployment",
+        &deployment.id.to_string(),
+        serde_json::json!({ "environment_id": deployment.environment_id }),
+    )
+    .await;
+
+    Json(deployment).into_response()
+}
+
+pub async fn store(environment: Environment) -> laravel::Result<Json<Deployment>> {
+    let deployment = create!(Deployment {
+        environment_id: environment.id,
+        commit_sha: "HEAD".to_string(),
+        status: "queued".to_string(),
+        triggered_by: "manual".to_string(),
+        image: None,
+        digest: None,
+        failure_reason: None,
+        logs: None,
+        started_at: None,
+        finished_at: None,
+    })
+    .await?;
+
+    Ok(Json(deployment))
+}
+
+pub async fn store_web(environment: Environment) -> laravel::Result<Redirect> {
+    let _deployment = create!(Deployment {
+        environment_id: environment.id,
+        commit_sha: "HEAD".to_string(),
+        status: "queued".to_string(),
+        triggered_by: "manual".to_string(),
+        image: None,
+        digest: None,
+        failure_reason: None,
+        logs: None,
+        started_at: None,
+        finished_at: None,
+    })
+    .await?;
+
+    Ok(Redirect::to("/"))
+}

@@ -1,0 +1,2026 @@
+#![recursion_limit = "512"]
+
+//! Stratus MCP server over stdio.
+//!
+//! Implements the MCP JSON-RPC handshake and proxies tools to the control-plane
+//! API. Configuration: `STRATUS_API_URL`, `STRATUS_TOKEN`.
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+struct Api {
+    base: String,
+    token: Option<String>,
+    http: reqwest::Client,
+}
+
+impl Api {
+    fn new() -> Self {
+        let base = std::env::var("STRATUS_API_URL").unwrap_or_else(|_| "http://127.0.0.1:8000".to_string());
+
+        Self::with_base(base, std::env::var("STRATUS_TOKEN").ok())
+    }
+
+    fn with_base(base: impl Into<String>, token: Option<String>) -> Self {
+        Self {
+            base: base.into().trim_end_matches('/').to_string(),
+            token,
+            http: reqwest::Client::new(),
+        }
+    }
+
+    fn url(&self, path: &str) -> String {
+        format!("{}/api{path}", self.base)
+    }
+
+    fn request(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
+        let request = self.http.request(method, self.url(path));
+
+        match &self.token {
+            Some(token) => request.bearer_auth(token),
+            None => request,
+        }
+    }
+
+    async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, String> {
+        let response = self
+            .request(reqwest::Method::GET, path)
+            .send()
+            .await
+            .map_err(|error| error.to_string())?;
+
+        decode(response).await
+    }
+
+    async fn get_text(&self, path: &str) -> Result<String, String> {
+        let response = self
+            .request(reqwest::Method::GET, path)
+            .send()
+            .await
+            .map_err(|error| error.to_string())?;
+
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+
+        if !status.is_success() {
+            return Err(format!("{status} {body}"));
+        }
+
+        Ok(body)
+    }
+
+    async fn post<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T, String> {
+        let response = self
+            .request(reqwest::Method::POST, path)
+            .json(body)
+            .send()
+            .await
+            .map_err(|error| error.to_string())?;
+
+        decode(response).await
+    }
+
+    async fn patch<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T, String> {
+        let response = self
+            .request(reqwest::Method::PATCH, path)
+            .json(body)
+            .send()
+            .await
+            .map_err(|error| error.to_string())?;
+
+        decode(response).await
+    }
+
+    async fn put<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T, String> {
+        let response = self
+            .request(reqwest::Method::PUT, path)
+            .json(body)
+            .send()
+            .await
+            .map_err(|error| error.to_string())?;
+
+        decode(response).await
+    }
+
+    async fn delete(&self, path: &str) -> Result<Value, String> {
+        let response = self
+            .request(reqwest::Method::DELETE, path)
+            .send()
+            .await
+            .map_err(|error| error.to_string())?;
+
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+
+        if !status.is_success() {
+            return Err(format!("{status} {body}"));
+        }
+
+        serde_json::from_str(&body).or_else(|_| Ok(json!({ "deleted": true })))
+    }
+
+    async fn health(&self) -> Result<Value, String> {
+        let url = format!("{}/up", self.base);
+        let response = self.http.get(&url).send().await.map_err(|error| error.to_string())?;
+
+        if response.status().is_success() {
+            Ok(json!({ "status": "ok", "url": self.base }))
+        } else {
+            Err(format!("control plane returned {}", response.status()))
+        }
+    }
+}
+
+async fn decode<T: DeserializeOwned>(response: reqwest::Response) -> Result<T, String> {
+    let status = response.status();
+    let body = response.text().await.unwrap_or_default();
+
+    if !status.is_success() {
+        return Err(format!("{status} {body}"));
+    }
+
+    serde_json::from_str(&body).map_err(|error| format!("{error}: {body}"))
+}
+
+#[tokio::main]
+async fn main() -> std::io::Result<()> {
+    let api = Api::new();
+    let mut lines = BufReader::new(tokio::io::stdin()).lines();
+    let mut stdout = tokio::io::stdout();
+
+    while let Some(line) = lines.next_line().await? {
+        let request: Value = match serde_json::from_str(&line) {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+
+        let id = request.get("id").cloned();
+        let method = request.get("method").and_then(Value::as_str).unwrap_or("");
+        let params = request.get("params").cloned().unwrap_or(Value::Null);
+
+        let response = match method {
+            "initialize" => Some(json!({
+                "protocolVersion": "2025-06-18",
+                "serverInfo": { "name": "stratus", "version": env!("CARGO_PKG_VERSION") },
+                "capabilities": { "tools": {}, "resources": {}, "prompts": {} }
+            })),
+            "notifications/initialized" | "notifications/cancelled" => None,
+            "ping" => Some(json!({})),
+            "tools/list" => Some(json!({ "tools": tools() })),
+            "resources/list" => match list_resources(&api).await {
+                Ok(resources) => Some(json!({ "resources": resources })),
+                Err(error) => Some(json!({ "resources": [], "error": error })),
+            },
+            "prompts/list" => Some(json!({ "prompts": prompts() })),
+            "resources/read" => {
+                let uri = params.get("uri").and_then(Value::as_str).unwrap_or("");
+                match read_resource(&api, uri).await {
+                    Ok(text) => Some(json!({
+                        "contents": [{ "uri": uri, "mimeType": "application/json", "text": text }]
+                    })),
+                    Err(error) => Some(json!({ "contents": [], "error": error })),
+                }
+            }
+            "prompts/get" => {
+                let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+                let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
+                match prompt(name, &arguments) {
+                    Ok(prompt) => Some(prompt),
+                    Err(error) => Some(json!({ "description": error, "messages": [] })),
+                }
+            }
+            "tools/call" => {
+                let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+                let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
+
+                match call_tool(&api, name, arguments).await {
+                    Ok(text) => Some(json!({
+                        "content": [{ "type": "text", "text": text }],
+                        "isError": false
+                    })),
+                    Err(error) => Some(json!({
+                        "content": [{ "type": "text", "text": error }],
+                        "isError": true
+                    })),
+                }
+            }
+            _ => {
+                if let Some(id) = id {
+                    let response = json!({
+                        "jsonrpc": "2.0",
+                        "id": id,
+                        "error": { "code": -32601, "message": "method not found" }
+                    });
+                    write_response(&mut stdout, &response).await?;
+                }
+                continue;
+            }
+        };
+
+        if let (Some(id), Some(result)) = (id, response) {
+            let response = json!({ "jsonrpc": "2.0", "id": id, "result": result });
+            write_response(&mut stdout, &response).await?;
+        }
+    }
+
+    Ok(())
+}
+
+async fn write_response(stdout: &mut tokio::io::Stdout, response: &Value) -> std::io::Result<()> {
+    stdout.write_all(response.to_string().as_bytes()).await?;
+    stdout.write_all(b"\n").await?;
+    stdout.flush().await
+}
+
+fn tools() -> Value {
+    json!([
+        {
+            "name": "status",
+            "description": "Check control-plane health.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
+            "name": "list_users",
+            "description": "List users.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
+            "name": "create_user",
+            "description": "Create a user.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "name": { "type": "string" },
+                    "email": { "type": "string" }
+                },
+                "required": ["name", "email"]
+            }
+        },
+        {
+            "name": "delete_user",
+            "description": "Delete a user and their memberships.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "user": { "type": "integer" } },
+                "required": ["user"]
+            }
+        },
+        {
+            "name": "list_members",
+            "description": "List an organization's members and roles.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "organization": { "type": "string" } },
+                "required": ["organization"]
+            }
+        },
+        {
+            "name": "add_member",
+            "description": "Add a user to an organization as owner, admin, or member.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "user": { "type": "string" },
+                    "role": { "type": "string" }
+                },
+                "required": ["organization", "user"]
+            }
+        },
+        {
+            "name": "remove_member",
+            "description": "Remove a membership from an organization.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "membership": { "type": "integer" }
+                },
+                "required": ["organization", "membership"]
+            }
+        },
+        {
+            "name": "list_organizations",
+            "description": "List organizations.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "limit": { "type": "integer", "default": 100 },
+                    "offset": { "type": "integer", "default": 0 }
+                }
+            }
+        },
+        {
+            "name": "get_organization_overview",
+            "description": "Usage summary for an organization.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "limit": { "type": "integer", "default": 100 },
+                    "offset": { "type": "integer", "default": 0 }
+                },
+                "required": ["organization"]
+            }
+        },
+        {
+            "name": "create_organization",
+            "description": "Create an organization.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "name": { "type": "string" },
+                    "slug": { "type": "string" },
+                    "max_applications": { "type": "integer" },
+                    "max_environments": { "type": "integer" },
+                    "max_databases": { "type": "integer" },
+                    "max_caches": { "type": "integer" },
+                    "max_queues": { "type": "integer" },
+                    "max_previews": { "type": "integer" }
+                },
+                "required": ["name", "slug"]
+            }
+        },
+        {
+            "name": "update_organization",
+            "description": "Update an organization's name or slug.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "name": { "type": "string" },
+                    "slug": { "type": "string" },
+                    "max_applications": { "type": "integer" },
+                    "max_environments": { "type": "integer" },
+                    "max_databases": { "type": "integer" },
+                    "max_caches": { "type": "integer" },
+                    "max_queues": { "type": "integer" },
+                    "max_previews": { "type": "integer" }
+                },
+                "required": ["organization"]
+            }
+        },
+        {
+            "name": "delete_organization",
+            "description": "Delete an empty organization.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "confirm": { "type": "boolean" },
+                    "force": { "type": "boolean" }
+                },
+                "required": ["organization", "confirm"]
+            }
+        },
+        {
+            "name": "list_applications",
+            "description": "List applications.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "limit": { "type": "integer", "default": 100 },
+                    "offset": { "type": "integer", "default": 0 }
+                }
+            }
+        },
+        {
+            "name": "list_environments",
+            "description": "List environments for an application.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "application": { "type": "string" },
+                    "limit": { "type": "integer", "default": 100 },
+                    "offset": { "type": "integer", "default": 0 }
+                },
+                "required": ["application"]
+            }
+        },
+        {
+            "name": "list_previews",
+            "description": "List pull-request previews for an application.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "application": { "type": "string" },
+                    "limit": { "type": "integer", "default": 100 },
+                    "offset": { "type": "integer", "default": 0 }
+                },
+                "required": ["application"]
+            }
+        },
+        {
+            "name": "create_preview",
+            "description": "Create or update a pull-request preview.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "application": { "type": "string" },
+                    "pull_request": { "type": "integer" },
+                    "branch": { "type": "string" },
+                    "host": { "type": "string" },
+                    "image": { "type": "string" },
+                    "environment": { "type": "string" },
+                    "database_branch": { "type": "boolean", "default": false },
+                    "env": { "type": "object", "additionalProperties": { "type": "string" } }
+                },
+                "required": ["application", "pull_request", "branch"]
+            }
+        },
+        {
+            "name": "delete_preview",
+            "description": "Delete a preview and its derived environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "preview": { "type": "integer" } },
+                "required": ["preview"]
+            }
+        },
+        {
+            "name": "refresh_preview_database",
+            "description": "Copy the base database into a fresh preview branch.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "preview": { "type": "integer" } },
+                "required": ["preview"]
+            }
+        },
+        {
+            "name": "update_preview",
+            "description": "Update a preview's branch, host, image, base environment, env vars, or scale settings.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "preview": { "type": "integer" },
+                    "branch": { "type": "string" },
+                    "host": { "type": "string" },
+                    "image": { "type": "string" },
+                    "environment": { "type": "string" },
+                    "env": { "type": "object", "additionalProperties": { "type": "string" } },
+                    "replicas": { "type": "integer" },
+                    "scale_to_zero": { "type": "boolean" },
+                    "sleep_timeout_seconds": { "type": "integer" }
+                },
+                "required": ["preview"]
+            }
+        },
+        {
+            "name": "prune_previews",
+            "description": "List or delete previews older than N days.",            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "older_than_days": { "type": "integer" },
+                    "application": { "type": "string" },
+                    "pull_request": { "type": "integer" },
+                    "dry_run": { "type": "boolean", "default": true }
+                },
+                "required": ["older_than_days"]
+            }
+        },
+        {
+            "name": "deploy",
+            "description": "Trigger a deployment for an environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "image": { "type": "string" },
+                    "wait": { "type": "boolean", "default": false }
+                },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "list_deployments",
+            "description": "List deployments for an environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "limit": { "type": "integer", "default": 100 },
+                    "offset": { "type": "integer", "default": 0 }
+                },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "logs",
+            "description": "Read container logs for an environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "tail": { "type": "integer", "default": 200 },
+                    "container": { "type": "string", "default": "app" }
+                },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "update_environment",
+            "description": "Update an environment's branch, image, host, env, or scaling.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "branch": { "type": "string" },
+                    "image": { "type": "string" },
+                    "host": { "type": "string" },
+                    "replicas": { "type": "integer" },
+                    "scale_to_zero": { "type": "boolean" },
+                    "sleep_timeout_seconds": { "type": "integer" },
+                    "resources": { "type": "array", "items": { "type": "string" } },
+                    "scheduler": { "type": "boolean" },
+                    "scheduler_command": { "type": "array", "items": { "type": "string" } },
+                    "health_path": { "type": "string" },
+                    "health_initial_delay_seconds": { "type": "integer" },
+                    "health_period_seconds": { "type": "integer" },
+                    "env": { "type": "object", "additionalProperties": { "type": "string" } },
+                    "secrets": { "type": "object", "additionalProperties": { "type": "string" } }
+                },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "list_databases",
+            "description": "List managed databases for an application.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "application": { "type": "string" } },
+                "required": ["application"]
+            }
+        },
+        {
+            "name": "create_database",
+            "description": "Create a managed database.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "application": { "type": "string" },
+                    "name": { "type": "string" },
+                    "engine": { "type": "string", "default": "postgres" },
+                    "version": { "type": "string", "default": "17" },
+                    "storage_gb": { "type": "integer", "default": 1 },
+                    "extensions": { "type": "array", "items": { "type": "string" } },
+                    "backup_schedule": { "type": "string" }
+                },
+                "required": ["application", "name"]
+            }
+        },
+        {
+            "name": "get_database",
+            "description": "Show one managed database.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "database": { "type": "string" } },
+                "required": ["database"]
+            }
+        },
+        {
+            "name": "delete_database",
+            "description": "Delete a managed database.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "database": { "type": "string" } },
+                "required": ["database"]
+            }
+        },
+        {
+            "name": "pause_database",
+            "description": "Stop a managed database, keeping its data.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "database": { "type": "string" } },
+                "required": ["database"]
+            }
+        },
+        {
+            "name": "resume_database",
+            "description": "Start a paused database.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "database": { "type": "string" } },
+                "required": ["database"]
+            }
+        },
+        {
+            "name": "update_database",
+            "description": "Update a database's storage, extensions, or backup retention.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "database": { "type": "string" },
+                    "storage_gb": { "type": "integer" },
+                    "extensions": { "type": "array", "items": { "type": "string" } },
+                    "retention": { "type": "integer" },
+                    "backup_schedule": { "type": "string" }
+                },
+                "required": ["database"]
+            }
+        },
+        {
+            "name": "get_backup_schedule",
+            "description": "Show the database's automatic backup schedule.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "database": { "type": "string" } },
+                "required": ["database"]
+            }
+        },
+        {
+            "name": "cleanup_backups",
+            "description": "Apply the database's backup retention now.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "database": { "type": "string" } },
+                "required": ["database"]
+            }
+        },
+        {
+            "name": "list_caches",
+            "description": "List managed caches for an application.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "application": { "type": "string" } },
+                "required": ["application"]
+            }
+        },
+        {
+            "name": "create_cache",
+            "description": "Create a managed cache.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "application": { "type": "string" },
+                    "name": { "type": "string" },
+                    "size_mb": { "type": "integer", "default": 256 },
+                    "eviction_policy": { "type": "string", "default": "allkeys-lru" }
+                },
+                "required": ["application", "name"]
+            }
+        },
+        {
+            "name": "get_cache",
+            "description": "Show one managed cache.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "cache": { "type": "string" } },
+                "required": ["cache"]
+            }
+        },
+        {
+            "name": "delete_cache",
+            "description": "Delete a managed cache.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "cache": { "type": "string" } },
+                "required": ["cache"]
+            }
+        },
+        {
+            "name": "pause_cache",
+            "description": "Stop a managed cache, keeping its volume.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "cache": { "type": "string" } },
+                "required": ["cache"]
+            }
+        },
+        {
+            "name": "resume_cache",
+            "description": "Start a paused cache.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "cache": { "type": "string" } },
+                "required": ["cache"]
+            }
+        },
+        {
+            "name": "update_cache",
+            "description": "Update a cache's size or eviction policy.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "cache": { "type": "string" },
+                    "size_mb": { "type": "integer" },
+                    "eviction_policy": { "type": "string" }
+                },
+                "required": ["cache"]
+            }
+        },
+        {
+            "name": "create_backup",
+            "description": "Start an on-demand backup of a managed database.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "database": { "type": "string" } },
+                "required": ["database"]
+            }
+        },
+        {
+            "name": "list_backups",
+            "description": "List backups for a managed database.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "database": { "type": "string" } },
+                "required": ["database"]
+            }
+        },
+        {
+            "name": "delete_backup",
+            "description": "Delete a backup Job.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "database": { "type": "string" },
+                    "backup": { "type": "string" }
+                },
+                "required": ["database", "backup"]
+            }
+        },
+        {
+            "name": "get_deployment",
+            "description": "Show one deployment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "deployment": { "type": "integer" } },
+                "required": ["deployment"]
+            }
+        },
+        {
+            "name": "get_deployment_logs",
+            "description": "Read build logs for a deployment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "deployment": { "type": "integer" } },
+                "required": ["deployment"]
+            }
+        },
+        {
+            "name": "rollback_environment",
+            "description": "Roll an environment back to its last succeeded image, or to a specific release.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "release": { "type": "integer" }
+                },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "verify_domain",
+            "description": "Check DNS resolution for a custom domain.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "domain": { "type": "string" } },
+                "required": ["domain"]
+            }
+        },
+        {
+            "name": "update_application",
+            "description": "Update an application's repository, branch, or deployment notification URL.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "application": { "type": "string" },
+                    "repository": { "type": "string" },
+                    "branch": { "type": "string" },
+                    "notifications_url": { "type": "string" },
+                    "organization": { "type": "string" }
+                },
+                "required": ["application"]
+            }
+        },
+        {
+            "name": "list_notification_deliveries",
+            "description": "List recent notification deliveries for an application.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "application": { "type": "string" },
+                    "limit": { "type": "integer", "default": 100 },
+                    "offset": { "type": "integer", "default": 0 }
+                },
+                "required": ["application"]
+            }
+        },
+        {
+            "name": "get_application_overview",
+            "description": "Usage and deployment summary for an application.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "application": { "type": "string" } },
+                "required": ["application"]
+            }
+        },
+        {
+            "name": "delete_application",
+            "description": "Delete an application, its environments, and previews.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "application": { "type": "string" },
+                    "confirm": { "type": "boolean" }
+                },
+                "required": ["application", "confirm"]
+            }
+        },
+        {
+            "name": "get_metrics",
+            "description": "Read Prometheus metrics.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
+            "name": "list_queues",
+            "description": "List queue workers for an application.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "application": { "type": "string" } },
+                "required": ["application"]
+            }
+        },
+        {
+            "name": "create_queue",
+            "description": "Create a queue worker.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "application": { "type": "string" },
+                    "name": { "type": "string" },
+                    "environment": { "type": "string" },
+                    "queue_name": { "type": "string", "default": "default" },
+                    "max_workers": { "type": "integer", "default": 1 },
+                    "fifo": { "type": "boolean" },
+                    "keep_awake": { "type": "boolean" },
+                    "command": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["application", "name", "environment"]
+            }
+        },
+        {
+            "name": "get_queue_depth",
+            "description": "Read the pending job depth from the queue's Valkey.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "queue": { "type": "string" } },
+                "required": ["queue"]
+            }
+        },
+        {
+            "name": "get_queue",
+            "description": "Show one queue worker.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "queue": { "type": "string" } },
+                "required": ["queue"]
+            }
+        },
+        {
+            "name": "delete_queue",
+            "description": "Delete a queue worker.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "queue": { "type": "string" } },
+                "required": ["queue"]
+            }
+        },
+        {
+            "name": "autoscale_queues",
+            "description": "Recompute queue worker counts from backlog depth.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "dry_run": { "type": "boolean" } }
+            }
+        },
+        {
+            "name": "update_queue",
+            "description": "Update a queue worker's replicas, queue, command, FIFO, or keep-awake setting.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "queue": { "type": "string" },
+                    "queue_name": { "type": "string" },
+                    "max_workers": { "type": "integer" },
+                    "fifo": { "type": "boolean" },
+                    "keep_awake": { "type": "boolean" },
+                    "command": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["queue"]
+            }
+        },
+        {
+            "name": "prune_audit_logs",
+            "description": "List or delete audit events older than N days.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "older_than_days": { "type": "integer" },
+                    "dry_run": { "type": "boolean", "default": true }
+                },
+                "required": ["older_than_days"]
+            }
+        },
+        {
+            "name": "list_audit_logs",            "description": "List recent audit events, optionally filtered.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "limit": { "type": "integer", "default": 50 },
+                    "action": { "type": "string" },
+                    "subject_type": { "type": "string" },
+                    "subject_id": { "type": "string" },
+                    "actor": { "type": "string" },
+                    "before_id": { "type": "integer" }
+                }
+            }
+        },
+        {
+            "name": "cancel_deployment",
+            "description": "Cancel a queued or running deployment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "deployment": { "type": "integer" } },
+                "required": ["deployment"]
+            }
+        },
+        {
+            "name": "retry_deployment",
+            "description": "Retry a deployment using its stored image.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "deployment": { "type": "integer" } },
+                "required": ["deployment"]
+            }
+        },
+        {
+            "name": "list_releases",
+            "description": "List succeeded releases for an environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "clone_environment",
+            "description": "Clone an environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "name": { "type": "string" },
+                    "slug": { "type": "string" },
+                    "host": { "type": "string" }
+                },
+                "required": ["environment", "name", "slug"]
+            }
+        },
+        {
+            "name": "get_environment_metrics",
+            "description": "Pod/restart/deployment metrics summary for an environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "list_environment_pods",
+            "description": "List pods, readiness, and restart counts for an environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "list_env_vars",
+            "description": "List an environment's non-secret variables.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "set_env_var",
+            "description": "Set one non-secret environment variable.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "key": { "type": "string" },
+                    "value": { "type": "string" }
+                },
+                "required": ["environment", "key", "value"]
+            }
+        },
+        {
+            "name": "unset_env_var",
+            "description": "Remove one non-secret environment variable.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "key": { "type": "string" }
+                },
+                "required": ["environment", "key"]
+            }
+        },
+        {
+            "name": "protect_environment",
+            "description": "Require HTTP Basic auth for an environment's hosts.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "username": { "type": "string" },
+                    "password": { "type": "string" }
+                },
+                "required": ["environment", "username", "password"]
+            }
+        },
+        {
+            "name": "unprotect_environment",
+            "description": "Remove HTTP Basic auth from an environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "get_environment_status",
+            "description": "Deployment and linked-resource readiness for an environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "list_env_secrets",            "description": "List an environment's secret keys. Values are never returned.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "set_env_secret",
+            "description": "Set one environment secret and restart the environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "key": { "type": "string" },
+                    "value": { "type": "string" }
+                },
+                "required": ["environment", "key", "value"]
+            }
+        },
+        {
+            "name": "unset_env_secret",
+            "description": "Remove one environment secret and restart the environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "key": { "type": "string" }
+                },
+                "required": ["environment", "key"]
+            }
+        }
+    ])
+}
+
+async fn list_resources(api: &Api) -> Result<Value, String> {
+    let applications: Value = api.get("/applications").await?;
+    let mut resources = vec![json!({
+        "uri": "stratus://applications",
+        "name": "applications",
+        "description": "All Stratus applications",
+        "mimeType": "application/json",
+    })];
+
+    if let Some(items) = applications.as_array() {
+        for application in items {
+            if let Some(slug) = application.get("slug").and_then(Value::as_str) {
+                resources.push(json!({
+                    "uri": format!("stratus://applications/{slug}/environments"),
+                    "name": format!("{slug}-environments"),
+                    "description": format!("Environments for {slug}"),
+                    "mimeType": "application/json",
+                }));
+                resources.push(json!({
+                    "uri": format!("stratus://applications/{slug}/previews"),
+                    "name": format!("{slug}-previews"),
+                    "description": format!("Pull-request previews for {slug}"),
+                    "mimeType": "application/json",
+                }));
+            }
+        }
+    }
+
+    Ok(Value::Array(resources))
+}
+
+async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
+    if uri == "stratus://applications" {
+        let applications: Value = api.get("/applications").await?;
+        return Ok(pretty(applications));
+    }
+
+    let path = uri
+        .strip_prefix("stratus://applications/")
+        .ok_or_else(|| format!("unknown resource: {uri}"))?;
+    let (application, kind) = path.split_once('/').ok_or_else(|| format!("unknown resource: {uri}"))?;
+
+    let value: Value = match kind {
+        "environments" => api.get(&format!("/applications/{application}/environments")).await?,
+        "previews" => api.get(&format!("/applications/{application}/previews")).await?,
+        other => return Err(format!("unknown resource kind: {other}")),
+    };
+
+    Ok(pretty(value))
+}
+
+fn prompts() -> Value {
+    json!([
+        {
+            "name": "deploy_environment",
+            "description": "Deploy an environment and follow the result.",
+            "arguments": [{ "name": "environment", "required": true }]
+        },
+        {
+            "name": "create_preview",
+            "description": "Create a pull-request preview.",
+            "arguments": [
+                { "name": "application", "required": true },
+                { "name": "pull_request", "required": true },
+                { "name": "branch", "required": true }
+            ]
+        },
+        {
+            "name": "troubleshoot_environment",
+            "description": "Inspect deployments and logs for an environment.",
+            "arguments": [{ "name": "environment", "required": true }]
+        }
+    ])
+}
+
+fn prompt(name: &str, arguments: &Value) -> Result<Value, String> {
+    let environment = arguments
+        .get("environment")
+        .and_then(Value::as_str)
+        .unwrap_or("production");
+    let application = arguments.get("application").and_then(Value::as_str).unwrap_or("siren");
+    let pull_request = arguments.get("pull_request").and_then(Value::as_i64).unwrap_or(1);
+    let branch = arguments.get("branch").and_then(Value::as_str).unwrap_or("main");
+
+    let text = match name {
+        "deploy_environment" => format!(
+            "Call deploy with environment={environment}, then list_deployments and get_deployment until the status is terminal. Report the image, digest, and any failure_reason."
+        ),
+        "create_preview" => format!(
+            "Call create_preview with application={application}, pull_request={pull_request}, branch={branch}. Then list_previews and report the host and status."
+        ),
+        "troubleshoot_environment" => format!(
+            "For environment={environment}: call list_deployments, get_deployment for the latest, then logs with tail=200. Summarize the failure and the most relevant log lines."
+        ),
+        other => return Err(format!("unknown prompt: {other}")),
+    };
+
+    Ok(json!({
+        "description": format!("Stratus prompt: {name}"),
+        "messages": [{
+            "role": "user",
+            "content": { "type": "text", "text": text }
+        }]
+    }))
+}
+
+async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, String> {
+    let text = match name {
+        "status" => pretty(api.health().await?),
+        "list_users" => {
+            let users: Value = api.get("/users").await?;
+            pretty(users)
+        }
+        "create_user" => {
+            let name = required_string(&arguments, "name")?;
+            let email = required_string(&arguments, "email")?;
+            let user: Value = api.post("/users", &json!({ "name": name, "email": email })).await?;
+            pretty(user)
+        }
+        "delete_user" => {
+            let user = required_i64(&arguments, "user")?;
+            let result = api.delete(&format!("/users/{user}")).await?;
+            pretty(result)
+        }
+        "list_members" => {
+            let organization = required_string(&arguments, "organization")?;
+            let members: Value = api.get(&format!("/organizations/{organization}/members")).await?;
+            pretty(members)
+        }
+        "add_member" => {
+            let organization = required_string(&arguments, "organization")?;
+            let user = required_string(&arguments, "user")?;
+            let role = arguments.get("role").and_then(Value::as_str).unwrap_or("member");
+            let member: Value = api
+                .post(
+                    &format!("/organizations/{organization}/members"),
+                    &json!({ "user": user, "role": role }),
+                )
+                .await?;
+            pretty(member)
+        }
+        "remove_member" => {
+            let organization = required_string(&arguments, "organization")?;
+            let membership = required_i64(&arguments, "membership")?;
+            let result = api
+                .delete(&format!("/organizations/{organization}/members/{membership}"))
+                .await?;
+            pretty(result)
+        }
+        "list_organizations" => {
+            let organizations: Value = api.get(&format!("/organizations{}", page_suffix(&arguments))).await?;
+            pretty(organizations)
+        }
+        "get_organization_overview" => {
+            let organization = required_string(&arguments, "organization")?;
+            let overview: Value = api
+                .get(&format!(
+                    "/organizations/{organization}/overview{}",
+                    page_suffix(&arguments)
+                ))
+                .await?;
+            pretty(overview)
+        }
+        "create_organization" => {
+            let mut body = json!({
+                "name": required_string(&arguments, "name")?,
+                "slug": required_string(&arguments, "slug")?,
+            });
+            for field in [
+                "max_applications",
+                "max_environments",
+                "max_databases",
+                "max_caches",
+                "max_queues",
+                "max_previews",
+            ] {
+                if let Some(value) = arguments.get(field) {
+                    body[field] = value.clone();
+                }
+            }
+            let organization: Value = api.post("/organizations", &body).await?;
+            pretty(organization)
+        }
+        "update_organization" => {
+            let organization = required_string(&arguments, "organization")?;
+            let mut body = json!({});
+            for field in [
+                "name",
+                "slug",
+                "max_applications",
+                "max_environments",
+                "max_databases",
+                "max_caches",
+                "max_queues",
+                "max_previews",
+            ] {
+                if let Some(value) = arguments.get(field) {
+                    body[field] = value.clone();
+                }
+            }
+            let updated: Value = api.patch(&format!("/organizations/{organization}"), &body).await?;
+            pretty(updated)
+        }
+        "delete_organization" => {
+            let organization = required_string(&arguments, "organization")?;
+            if arguments.get("confirm").and_then(Value::as_bool) != Some(true) {
+                return Err("delete_organization requires confirm: true".to_string());
+            }
+            let force = arguments.get("force").and_then(Value::as_bool).unwrap_or(false);
+            let path = if force {
+                format!("/organizations/{organization}?force=true")
+            } else {
+                format!("/organizations/{organization}")
+            };
+            let result = api.delete(&path).await?;
+            pretty(result)
+        }
+        "list_applications" => {
+            let applications: Value = api.get(&format!("/applications{}", page_suffix(&arguments))).await?;
+            pretty(applications)
+        }
+        "list_environments" => {
+            let application = required_string(&arguments, "application")?;
+            let environments: Value = api
+                .get(&format!(
+                    "/applications/{application}/environments{}",
+                    page_suffix(&arguments)
+                ))
+                .await?;
+            pretty(environments)
+        }
+        "list_previews" => {
+            let application = required_string(&arguments, "application")?;
+            let previews: Value = api
+                .get(&format!(
+                    "/applications/{application}/previews{}",
+                    page_suffix(&arguments)
+                ))
+                .await?;
+            pretty(previews)
+        }
+        "create_preview" => {
+            let application = required_string(&arguments, "application")?;
+            let body = json!({
+                "pull_request": required_i64(&arguments, "pull_request")?,
+                "branch": required_string(&arguments, "branch")?,
+                "host": arguments.get("host").cloned().unwrap_or(Value::Null),
+                "image": arguments.get("image").cloned().unwrap_or(Value::Null),
+                "environment": arguments.get("environment").cloned().unwrap_or(Value::Null),
+                "database_branch": arguments.get("database_branch").cloned().unwrap_or(Value::Bool(false)),
+                "env": arguments.get("env").cloned().unwrap_or(Value::Null),
+            });
+            let preview: Value = api
+                .post(&format!("/applications/{application}/previews"), &body)
+                .await?;
+            pretty(preview)
+        }
+        "delete_preview" => {
+            let preview = required_i64(&arguments, "preview")?;
+            let result = api.delete(&format!("/previews/{preview}")).await?;
+            pretty(result)
+        }
+        "refresh_preview_database" => {
+            let preview = required_i64(&arguments, "preview")?;
+            let result: Value = api
+                .post(&format!("/previews/{preview}/database/refresh"), &json!({}))
+                .await?;
+            pretty(result)
+        }
+        "update_preview" => {
+            let preview = required_i64(&arguments, "preview")?;
+            let mut body = json!({});
+            for field in [
+                "branch",
+                "host",
+                "image",
+                "environment",
+                "env",
+                "replicas",
+                "scale_to_zero",
+                "sleep_timeout_seconds",
+                "min_replicas",
+                "max_replicas",
+                "target_cpu_percent",
+                "autoscaling",
+            ] {
+                if let Some(value) = arguments.get(field) {
+                    body[field] = value.clone();
+                }
+            }
+            let updated: Value = api.patch(&format!("/previews/{preview}"), &body).await?;
+            pretty(updated)
+        }
+        "prune_previews" => {
+            let mut body = json!({
+                "older_than_days": required_i64(&arguments, "older_than_days")?,
+                "dry_run": arguments.get("dry_run").and_then(Value::as_bool).unwrap_or(true),
+            });
+            if let Some(application) = arguments.get("application") {
+                body["application"] = application.clone();
+            }
+            if let Some(pull_request) = arguments.get("pull_request") {
+                body["pull_request"] = pull_request.clone();
+            }
+            let result: Value = api.post("/previews/prune", &body).await?;
+            pretty(result)
+        }
+        "deploy" => {
+            let environment = required_string(&arguments, "environment")?;
+            let body = json!({ "image": arguments.get("image").cloned().unwrap_or(Value::Null) });
+            let deployment: Value = api.post(&format!("/environments/{environment}/deploy"), &body).await?;
+            pretty(deployment)
+        }
+        "list_deployments" => {
+            let environment = required_string(&arguments, "environment")?;
+            let deployments: Value = api
+                .get(&format!(
+                    "/environments/{environment}/deployments{}",
+                    page_suffix(&arguments)
+                ))
+                .await?;
+            pretty(deployments)
+        }
+        "get_deployment" => {
+            let deployment = arguments
+                .get("deployment")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| "missing required field: deployment".to_string())?;
+            let deployment: Value = api.get(&format!("/deployments/{deployment}")).await?;
+            pretty(deployment)
+        }
+        "get_deployment_logs" => {
+            let deployment = required_i64(&arguments, "deployment")?;
+            api.get_text(&format!("/deployments/{deployment}/logs")).await?
+        }
+        "rollback_environment" => {
+            let environment = required_string(&arguments, "environment")?;
+            let mut body = json!({});
+            if let Some(release) = arguments.get("release") {
+                body["release"] = release.clone();
+            }
+            let result: Value = api
+                .post(&format!("/environments/{environment}/rollback"), &body)
+                .await?;
+            pretty(result)
+        }
+        "verify_domain" => {
+            let domain = required_string(&arguments, "domain")?;
+            let result: Value = api.post(&format!("/domains/{domain}/verify"), &json!({})).await?;
+            pretty(result)
+        }
+        "update_application" => {
+            let application = required_string(&arguments, "application")?;
+            let mut body = json!({});
+            for field in ["repository", "branch", "notifications_url", "organization"] {
+                if let Some(value) = arguments.get(field) {
+                    body[field] = value.clone();
+                }
+            }
+            let updated: Value = api.patch(&format!("/applications/{application}"), &body).await?;
+            pretty(updated)
+        }
+        "list_notification_deliveries" => {
+            let application = required_string(&arguments, "application")?;
+            let deliveries: Value = api
+                .get(&format!(
+                    "/applications/{application}/notifications{}",
+                    page_suffix(&arguments)
+                ))
+                .await?;
+            pretty(deliveries)
+        }
+        "get_application_overview" => {
+            let application = required_string(&arguments, "application")?;
+            let overview: Value = api.get(&format!("/applications/{application}/overview")).await?;
+            pretty(overview)
+        }
+        "delete_application" => {
+            let application = required_string(&arguments, "application")?;
+            if arguments.get("confirm").and_then(Value::as_bool) != Some(true) {
+                return Err("delete_application requires confirm: true".to_string());
+            }
+            let result = api.delete(&format!("/applications/{application}")).await?;
+            pretty(result)
+        }
+        "get_metrics" => api.get_text("/metrics").await?,
+        "list_queues" => {
+            let application = required_string(&arguments, "application")?;
+            let queues: Value = api.get(&format!("/applications/{application}/queues")).await?;
+            pretty(queues)
+        }
+        "create_queue" => {
+            let application = required_string(&arguments, "application")?;
+            let mut body = json!({
+                "name": required_string(&arguments, "name")?,
+                "environment": required_string(&arguments, "environment")?,
+            });
+            for field in ["queue_name", "max_workers", "fifo", "keep_awake", "command"] {
+                if let Some(value) = arguments.get(field) {
+                    body[field] = value.clone();
+                }
+            }
+            let queue: Value = api.post(&format!("/applications/{application}/queues"), &body).await?;
+            pretty(queue)
+        }
+        "get_queue_depth" => {
+            let queue = required_string(&arguments, "queue")?;
+            let depth: Value = api.get(&format!("/queues/{queue}/depth")).await?;
+            pretty(depth)
+        }
+        "get_queue" => {
+            let queue = required_string(&arguments, "queue")?;
+            let queue: Value = api.get(&format!("/queues/{queue}")).await?;
+            pretty(queue)
+        }
+        "delete_queue" => {
+            let queue = required_string(&arguments, "queue")?;
+            let result = api.delete(&format!("/queues/{queue}")).await?;
+            pretty(result)
+        }
+        "autoscale_queues" => {
+            let dry_run = arguments.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
+            let result: Value = api.post("/queues/autoscale", &json!({ "dry_run": dry_run })).await?;
+            pretty(result)
+        }
+        "update_queue" => {
+            let queue = required_string(&arguments, "queue")?;
+            let mut body = json!({});
+            for field in ["queue_name", "max_workers", "fifo", "keep_awake", "command"] {
+                if let Some(value) = arguments.get(field) {
+                    body[field] = value.clone();
+                }
+            }
+            let updated: Value = api.patch(&format!("/queues/{queue}"), &body).await?;
+            pretty(updated)
+        }
+        "prune_audit_logs" => {
+            let body = json!({
+                "older_than_days": required_i64(&arguments, "older_than_days")?,
+                "dry_run": arguments.get("dry_run").and_then(Value::as_bool).unwrap_or(true),
+            });
+            let result: Value = api.post("/audit-logs/prune", &body).await?;
+            pretty(result)
+        }
+        "list_audit_logs" => {
+            let limit = arguments.get("limit").and_then(Value::as_i64).unwrap_or(50);
+            let mut path = format!("/audit-logs?limit={limit}");
+            for field in ["action", "subject_type", "subject_id", "actor"] {
+                if let Some(value) = arguments.get(field).and_then(Value::as_str) {
+                    path.push_str(&format!("&{field}={}", url_encode(value)));
+                }
+            }
+            if let Some(before_id) = arguments.get("before_id").and_then(Value::as_i64) {
+                path.push_str(&format!("&before_id={before_id}"));
+            }
+            let events: Value = api.get(&path).await?;
+            pretty(events)
+        }
+        "cancel_deployment" => {
+            let deployment = arguments
+                .get("deployment")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| "missing required field: deployment".to_string())?;
+            let cancelled: Value = api
+                .post(&format!("/deployments/{deployment}/cancel"), &json!({}))
+                .await?;
+            pretty(cancelled)
+        }
+        "retry_deployment" => {
+            let deployment = required_i64(&arguments, "deployment")?;
+            let retried: Value = api
+                .post(&format!("/deployments/{deployment}/retry"), &json!({}))
+                .await?;
+            pretty(retried)
+        }
+        "list_releases" => {
+            let environment = required_string(&arguments, "environment")?;
+            let releases: Value = api.get(&format!("/environments/{environment}/releases")).await?;
+            pretty(releases)
+        }
+        "clone_environment" => {
+            let environment = required_string(&arguments, "environment")?;
+            let mut body = json!({
+                "name": required_string(&arguments, "name")?,
+                "slug": required_string(&arguments, "slug")?,
+            });
+            if let Some(host) = arguments.get("host") {
+                body["host"] = host.clone();
+            }
+            let cloned: Value = api.post(&format!("/environments/{environment}/clone"), &body).await?;
+            pretty(cloned)
+        }
+        "get_environment_metrics" => {
+            let environment = required_string(&arguments, "environment")?;
+            let metrics: Value = api.get(&format!("/environments/{environment}/metrics")).await?;
+            pretty(metrics)
+        }
+        "list_environment_pods" => {
+            let environment = required_string(&arguments, "environment")?;
+            let pods: Value = api.get(&format!("/environments/{environment}/pods")).await?;
+            pretty(pods)
+        }
+        "list_env_vars" => {
+            let environment = required_string(&arguments, "environment")?;
+            let variables: Value = api.get(&format!("/environments/{environment}/variables")).await?;
+            pretty(variables)
+        }
+        "set_env_var" => {
+            let environment = required_string(&arguments, "environment")?;
+            let mut variables = serde_json::Map::new();
+            variables.insert(
+                required_string(&arguments, "key")?,
+                Value::String(required_string(&arguments, "value")?),
+            );
+            let body = json!({ "variables": variables });
+            let variables: Value = api
+                .put(&format!("/environments/{environment}/variables"), &body)
+                .await?;
+            pretty(variables)
+        }
+        "unset_env_var" => {
+            let environment = required_string(&arguments, "environment")?;
+            let key = required_string(&arguments, "key")?;
+            let result = api
+                .delete(&format!("/environments/{environment}/variables/{key}"))
+                .await?;
+            pretty(result)
+        }
+        "protect_environment" => {
+            let environment = required_string(&arguments, "environment")?;
+            let username = required_string(&arguments, "username")?;
+            let password = required_string(&arguments, "password")?;
+            let result: Value = api
+                .post(
+                    &format!("/environments/{environment}/protection"),
+                    &json!({ "username": username, "password": password }),
+                )
+                .await?;
+            pretty(result)
+        }
+        "unprotect_environment" => {
+            let environment = required_string(&arguments, "environment")?;
+            let result = api.delete(&format!("/environments/{environment}/protection")).await?;
+            pretty(result)
+        }
+        "get_environment_status" => {
+            let environment = required_string(&arguments, "environment")?;
+            let status: Value = api.get(&format!("/environments/{environment}/status")).await?;
+            pretty(status)
+        }
+        "list_env_secrets" => {
+            let environment = required_string(&arguments, "environment")?;
+            let keys: Value = api.get(&format!("/environments/{environment}/secrets")).await?;
+            pretty(keys)
+        }
+        "set_env_secret" => {
+            let environment = required_string(&arguments, "environment")?;
+            let mut secrets = serde_json::Map::new();
+            secrets.insert(
+                required_string(&arguments, "key")?,
+                Value::String(required_string(&arguments, "value")?),
+            );
+            let body = json!({ "secrets": secrets });
+            let keys: Value = api.put(&format!("/environments/{environment}/secrets"), &body).await?;
+            pretty(keys)
+        }
+        "unset_env_secret" => {
+            let environment = required_string(&arguments, "environment")?;
+            let key = required_string(&arguments, "key")?;
+            let result = api
+                .delete(&format!("/environments/{environment}/secrets/{key}"))
+                .await?;
+            pretty(result)
+        }
+        "logs" => {
+            let environment = required_string(&arguments, "environment")?;
+            let tail = arguments.get("tail").and_then(Value::as_i64).unwrap_or(200);
+            let container = arguments.get("container").and_then(Value::as_str).unwrap_or("app");
+            api.get_text(&format!(
+                "/environments/{environment}/logs?tail={tail}&container={container}"
+            ))
+            .await?
+        }
+        "update_environment" => {
+            let environment = required_string(&arguments, "environment")?;
+            let mut body = json!({});
+
+            for field in [
+                "branch",
+                "image",
+                "host",
+                "replicas",
+                "scale_to_zero",
+                "sleep_timeout_seconds",
+                "min_replicas",
+                "max_replicas",
+                "target_cpu_percent",
+                "autoscaling",
+                "resources",
+                "scheduler",
+                "scheduler_command",
+                "health_path",
+                "health_initial_delay_seconds",
+                "health_period_seconds",
+                "env",
+                "secrets",
+            ] {
+                if let Some(value) = arguments.get(field) {
+                    body[field] = value.clone();
+                }
+            }
+
+            let updated: Value = api.patch(&format!("/environments/{environment}"), &body).await?;
+            pretty(updated)
+        }
+        "list_databases" => {
+            let application = required_string(&arguments, "application")?;
+            let databases: Value = api.get(&format!("/applications/{application}/databases")).await?;
+            pretty(databases)
+        }
+        "create_database" => {
+            let application = required_string(&arguments, "application")?;
+            let mut body = json!({ "name": required_string(&arguments, "name")? });
+            for field in ["engine", "version", "storage_gb", "extensions", "backup_schedule"] {
+                if let Some(value) = arguments.get(field) {
+                    body[field] = value.clone();
+                }
+            }
+            let database: Value = api
+                .post(&format!("/applications/{application}/databases"), &body)
+                .await?;
+            pretty(database)
+        }
+        "get_database" => {
+            let database = required_string(&arguments, "database")?;
+            let database: Value = api.get(&format!("/databases/{database}")).await?;
+            pretty(database)
+        }
+        "delete_database" => {
+            let database = required_string(&arguments, "database")?;
+            let result = api.delete(&format!("/databases/{database}")).await?;
+            pretty(result)
+        }
+        "pause_database" => {
+            let database = required_string(&arguments, "database")?;
+            let result: Value = api.post(&format!("/databases/{database}/pause"), &json!({})).await?;
+            pretty(result)
+        }
+        "resume_database" => {
+            let database = required_string(&arguments, "database")?;
+            let result: Value = api.post(&format!("/databases/{database}/resume"), &json!({})).await?;
+            pretty(result)
+        }
+        "update_database" => {
+            let database = required_string(&arguments, "database")?;
+            let mut body = json!({});
+            for field in ["storage_gb", "extensions", "retention", "backup_schedule"] {
+                if let Some(value) = arguments.get(field) {
+                    body[field] = value.clone();
+                }
+            }
+            let updated: Value = api.patch(&format!("/databases/{database}"), &body).await?;
+            pretty(updated)
+        }
+        "get_backup_schedule" => {
+            let database = required_string(&arguments, "database")?;
+            let schedule: Value = api.get(&format!("/databases/{database}/backups/schedule")).await?;
+            pretty(schedule)
+        }
+        "cleanup_backups" => {
+            let database = required_string(&arguments, "database")?;
+            let result: Value = api
+                .post(&format!("/databases/{database}/backups/cleanup"), &json!({}))
+                .await?;
+            pretty(result)
+        }
+        "list_caches" => {
+            let application = required_string(&arguments, "application")?;
+            let caches: Value = api.get(&format!("/applications/{application}/caches")).await?;
+            pretty(caches)
+        }
+        "create_cache" => {
+            let application = required_string(&arguments, "application")?;
+            let mut body = json!({ "name": required_string(&arguments, "name")? });
+            for field in ["size_mb", "eviction_policy"] {
+                if let Some(value) = arguments.get(field) {
+                    body[field] = value.clone();
+                }
+            }
+            let cache: Value = api.post(&format!("/applications/{application}/caches"), &body).await?;
+            pretty(cache)
+        }
+        "get_cache" => {
+            let cache = required_string(&arguments, "cache")?;
+            let cache: Value = api.get(&format!("/caches/{cache}")).await?;
+            pretty(cache)
+        }
+        "delete_cache" => {
+            let cache = required_string(&arguments, "cache")?;
+            let result = api.delete(&format!("/caches/{cache}")).await?;
+            pretty(result)
+        }
+        "pause_cache" => {
+            let cache = required_string(&arguments, "cache")?;
+            let result: Value = api.post(&format!("/caches/{cache}/pause"), &json!({})).await?;
+            pretty(result)
+        }
+        "resume_cache" => {
+            let cache = required_string(&arguments, "cache")?;
+            let result: Value = api.post(&format!("/caches/{cache}/resume"), &json!({})).await?;
+            pretty(result)
+        }
+        "update_cache" => {
+            let cache = required_string(&arguments, "cache")?;
+            let mut body = json!({});
+            for field in ["size_mb", "eviction_policy"] {
+                if let Some(value) = arguments.get(field) {
+                    body[field] = value.clone();
+                }
+            }
+            let updated: Value = api.patch(&format!("/caches/{cache}"), &body).await?;
+            pretty(updated)
+        }
+        "create_backup" => {
+            let database = required_string(&arguments, "database")?;
+            let result: Value = api.post(&format!("/databases/{database}/backups"), &json!({})).await?;
+            pretty(result)
+        }
+        "list_backups" => {
+            let database = required_string(&arguments, "database")?;
+            let backups: Value = api.get(&format!("/databases/{database}/backups")).await?;
+            pretty(backups)
+        }
+        "delete_backup" => {
+            let database = required_string(&arguments, "database")?;
+            let backup = required_string(&arguments, "backup")?;
+            let result = api.delete(&format!("/databases/{database}/backups/{backup}")).await?;
+            pretty(result)
+        }
+        other => return Err(format!("unknown tool: {other}")),
+    };
+
+    Ok(text)
+}
+
+fn page_suffix(arguments: &Value) -> String {
+    let mut parts = Vec::new();
+
+    if let Some(limit) = arguments.get("limit").and_then(Value::as_u64) {
+        parts.push(format!("limit={limit}"));
+    }
+    if let Some(offset) = arguments.get("offset").and_then(Value::as_u64) {
+        parts.push(format!("offset={offset}"));
+    }
+
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!("?{}", parts.join("&"))
+    }
+}
+
+fn url_encode(value: &str) -> String {
+    value
+        .bytes()
+        .map(|byte| {
+            if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+                (byte as char).to_string()
+            } else {
+                format!("%{byte:02X}")
+            }
+        })
+        .collect()
+}
+
+fn required_string(arguments: &Value, field: &str) -> Result<String, String> {
+    arguments
+        .get(field)
+        .and_then(Value::as_str)
+        .map(ToString::to_string)
+        .ok_or_else(|| format!("missing required field: {field}"))
+}
+
+fn required_i64(arguments: &Value, field: &str) -> Result<i64, String> {
+    arguments
+        .get(field)
+        .and_then(Value::as_i64)
+        .ok_or_else(|| format!("missing required field: {field}"))
+}
+
+fn pretty(value: Value) -> String {
+    serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lists_the_expected_tools() {
+        let tools = tools();
+        let names = tools
+            .as_array()
+            .expect("tools array")
+            .iter()
+            .filter_map(|tool| tool.get("name").and_then(Value::as_str))
+            .collect::<Vec<_>>();
+
+        for expected in [
+            "status",
+            "list_applications",
+            "list_environments",
+            "list_previews",
+            "create_preview",
+            "delete_preview",
+            "deploy",
+            "list_deployments",
+            "logs",
+            "update_environment",
+            "list_databases",
+            "create_database",
+            "delete_database",
+            "pause_database",
+            "resume_database",
+            "list_caches",
+            "create_cache",
+            "delete_cache",
+            "pause_cache",
+            "resume_cache",
+            "create_backup",
+            "list_backups",
+            "delete_backup",
+            "get_deployment",
+            "rollback_environment",
+            "update_application",
+            "delete_application",
+            "get_metrics",
+            "list_audit_logs",
+            "cancel_deployment",
+            "list_queues",
+            "autoscale_queues",
+            "protect_environment",
+            "unprotect_environment",
+            "create_queue",
+            "delete_queue",
+            "list_releases",
+            "clone_environment",
+            "list_env_vars",
+            "set_env_var",
+            "unset_env_var",
+            "list_env_secrets",
+            "set_env_secret",
+            "unset_env_secret",
+            "get_environment_status",
+            "update_queue",
+            "prune_previews",
+            "retry_deployment",
+            "update_preview",
+            "update_database",
+            "cleanup_backups",
+            "update_cache",
+            "prune_audit_logs",
+            "list_users",
+            "create_user",
+            "delete_user",
+            "list_members",
+            "add_member",
+            "remove_member",
+            "list_organizations",
+            "create_organization",
+            "update_organization",
+            "delete_organization",
+            "get_application_overview",
+            "get_organization_overview",
+            "get_deployment_logs",
+            "list_environment_pods",
+            "get_database",
+            "get_cache",
+            "get_queue",
+            "get_queue_depth",
+            "list_notification_deliveries",
+            "get_backup_schedule",
+            "get_environment_metrics",
+            "refresh_preview_database",
+            "verify_domain",
+        ] {
+            assert!(names.contains(&expected), "missing {expected}");
+        }
+    }
+
+    #[test]
+    fn validates_required_fields() {
+        assert_eq!(
+            required_string(&json!({ "application": "siren" }), "application").unwrap(),
+            "siren"
+        );
+        assert!(required_string(&json!({}), "application").is_err());
+        assert_eq!(required_i64(&json!({ "preview": 3 }), "preview").unwrap(), 3);
+        assert!(required_i64(&json!({ "preview": "3" }), "preview").is_err());
+    }
+
+    #[test]
+    fn builds_api_paths() {
+        let api = Api::with_base("http://127.0.0.1:8000/", None);
+        assert_eq!(api.url("/applications"), "http://127.0.0.1:8000/api/applications");
+    }
+
+    #[test]
+    fn lists_prompts_and_renders_them() {
+        let prompts = prompts();
+        let names = prompts
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|prompt| prompt.get("name").and_then(Value::as_str))
+            .collect::<Vec<_>>();
+
+        assert!(names.contains(&"deploy_environment"));
+        assert!(names.contains(&"create_preview"));
+        assert!(names.contains(&"troubleshoot_environment"));
+
+        let prompt = prompt("deploy_environment", &json!({ "environment": "staging" })).unwrap();
+        let text = prompt["messages"][0]["content"]["text"].as_str().unwrap();
+        assert!(text.contains("environment=staging"));
+    }
+}

@@ -1,0 +1,136 @@
+use laravel::prelude::*;
+
+use crate::http::handlers::{
+    applications, audit_logs, backups, build_plans, caches, databases, deploy, deployments, domains, environments,
+    memberships, metrics, organizations, previews, queues, tokens, users,
+};
+
+pub fn routes(route: &mut Router) {
+    route.get("/applications", applications::index_json);
+    route.post("/applications", applications::store);
+    route.get("/metrics", metrics::index);
+    route.get("/audit-logs", audit_logs::index);
+    route.get("/audit-logs/export", audit_logs::export);
+    route.post("/audit-logs/prune", audit_logs::prune);
+
+    route.get("/organizations", organizations::index_json);
+    route.post("/organizations", organizations::store);
+    route.get("/organizations/{organization}", organizations::show_json);
+    route.get("/organizations/{organization}/overview", organizations::overview);
+    route.patch("/organizations/{organization}", organizations::update);
+    route.delete("/organizations/{organization}", organizations::destroy);
+
+    route.get("/users", users::index_json);
+    route.post("/users", users::store);
+    route.get("/users/{user}", users::show);
+    route.patch("/users/{user}", users::update);
+    route.delete("/users/{user}", users::destroy);
+    route.get("/organizations/{organization}/members", memberships::index_json);
+    route.post("/organizations/{organization}/members", memberships::store);
+    route.patch(
+        "/organizations/{organization}/members/{membership}",
+        memberships::update,
+    );
+    route.delete(
+        "/organizations/{organization}/members/{membership}",
+        memberships::destroy,
+    );
+    route.get("/tokens", tokens::index_json);
+    route.post("/tokens", tokens::store);
+    route.delete("/tokens/{api_token}", tokens::destroy);
+    route.post("/tokens/{api_token}/rotate", tokens::rotate);
+    route.patch("/applications/{application}", applications::update);
+    route.delete("/applications/{application}", applications::destroy);
+
+    route.get("/applications/{application}/build-plan", build_plans::show);
+    route.get("/applications/{application}/overview", applications::overview);
+    route.get("/applications/{application}/notifications", applications::notifications);
+
+    route.get("/applications/{application}/environments", environments::index_json);
+    route.post("/applications/{application}/environments", environments::store);
+    route.delete("/environments/{environment}", environments::destroy);
+    route.patch("/environments/{environment}", environments::update);
+    route.post("/environments/{environment}/clone", environments::clone);
+    route.post("/environments/{environment}/restart", environments::restart);
+    route.get("/environments/{environment}/status", environments::status);
+    route.post("/environments/{environment}/protection", environments::protect);
+    route.delete("/environments/{environment}/protection", environments::unprotect);
+    route.get("/environments/{environment}/variables", environments::index_variables);
+    route.get(
+        "/environments/{environment}/variables/export",
+        environments::export_variables,
+    );
+    route.post(
+        "/environments/{environment}/variables/import",
+        environments::import_variables,
+    );
+    route.put("/environments/{environment}/variables", environments::update_variables);
+    route.delete(
+        "/environments/{environment}/variables/{key}",
+        environments::destroy_variable,
+    );
+    route.get("/environments/{environment}/secrets", environments::index_secrets);
+    route.put("/environments/{environment}/secrets", environments::update_secrets);
+    route.delete(
+        "/environments/{environment}/secrets/{key}",
+        environments::destroy_secret,
+    );
+    route.get("/environments/{environment}/domains", domains::index_json);
+    route.post("/environments/{environment}/domains", domains::store);
+    route.post("/domains/{domain}/verify", domains::verify);
+    route.delete("/domains/{domain}", domains::destroy);
+    route.get("/environments/{environment}/logs", environments::logs);
+    route.get("/environments/{environment}/pods", environments::pods);
+    route.get("/environments/{environment}/metrics", environments::metrics);
+
+    route.get("/applications/{application}/previews", previews::index_json);
+    route.post("/applications/{application}/previews", previews::store);
+    route.patch("/previews/{preview}", previews::update);
+    route.post("/previews/{preview}/database/refresh", previews::refresh_database);
+    route.post("/previews/prune", previews::prune);
+    route.delete("/previews/{preview}", previews::destroy);
+
+    route.get("/applications/{application}/databases", databases::index_json);
+    route.post("/applications/{application}/databases", databases::store);
+    route.get("/databases/{database}", databases::show);
+    route.patch("/databases/{database}", databases::update);
+    route.delete("/databases/{database}", databases::destroy);
+    route.post("/databases/{database}/pause", databases::pause);
+    route.post("/databases/{database}/resume", databases::resume);
+    route.get("/databases/{database}/backups", backups::index);
+    route.post("/databases/{database}/backups", backups::store);
+    route.post("/databases/{database}/backups/cleanup", backups::cleanup);
+    route.delete("/databases/{database}/backups/{backup}", backups::destroy);
+    route.post("/databases/{database}/backups/{backup}/restore", backups::restore);
+    route.get("/databases/{database}/backups/schedule", backups::schedule);
+    route.get("/databases/{database}/backups/{backup}/download", backups::download);
+
+    route.get("/applications/{application}/caches", caches::index_json);
+    route.post("/applications/{application}/caches", caches::store);
+    route.get("/caches/{cache}", caches::show);
+    route.patch("/caches/{cache}", caches::update);
+    route.delete("/caches/{cache}", caches::destroy);
+    route.post("/caches/{cache}/pause", caches::pause);
+    route.post("/caches/{cache}/resume", caches::resume);
+
+    route.get("/applications/{application}/queues", queues::index_json);
+    route.post("/applications/{application}/queues", queues::store);
+    route.get("/queues/{queue}", queues::show);
+    route.get("/queues/{queue}/depth", queues::depth);
+    route.post("/queues/autoscale", queues::autoscale);
+    route.patch("/queues/{queue}", queues::update);
+    route.delete("/queues/{queue}", queues::destroy);
+
+    route.post("/webhooks/github", previews::github_webhook);
+    route.post("/webhooks/gitlab", previews::gitlab_webhook);
+
+    route.get("/environments/{environment}/deployments", deployments::index_json);
+    route.get("/environments/{environment}/releases", deployments::releases);
+    route.post("/environments/{environment}/deployments", deployments::store);
+    route.get("/deployments/{deployment}", deployments::show_json);
+    route.get("/deployments/{deployment}/logs", deployments::logs);
+    route.post("/deployments/{deployment}/cancel", deployments::cancel);
+    route.post("/deployments/{deployment}/retry", deploy::retry);
+    route.post("/environments/{environment}/deploy", deploy::store);
+    route.post("/environments/{environment}/rollback", deploy::rollback);
+}

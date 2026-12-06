@@ -1,0 +1,36 @@
+[package]
+name = "stratus-control-plane"
+description = "Stratus control plane — a Laravel Rust application."
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "Apache-2.0"
+repository = "https://github.com/stratus-cloud/stratus"
+publish = false
+
+[lib]
+name = "app"
+
+[dependencies]
+# Pinned to the version Siren is validated against. Upgrade deliberately.
+laravel-rust = { version = "=0.1.4", features = ["database-postgres", "redis", "reverb"] }
+stratus-domain = { path = "../../crates/domain" }
+axum = "0.8"
+k8s-openapi = { version = "0.24", features = ["latest"] }
+kube = { version = "0.99", features = ["client", "ws"] }
+hmac = "0.13"
+sha2 = "0.11"
+hex = "0.4"
+mimalloc = "0.1"
+rand = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "time"] }
+tracing = "0.1"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

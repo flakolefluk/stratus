@@ -1,0 +1,88 @@
+{{- if .Values.buildkit.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: stratus-buildkit-cache
+  namespace: {{ include "stratus.namespace" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: {{ .Values.buildkit.storage }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stratus-buildkit
+  namespace: {{ include "stratus.namespace" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+    app.kubernetes.io/component: buildkit
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "stratus.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: buildkit
+  template:
+    metadata:
+      labels:
+        {{- include "stratus.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: buildkit
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: buildkitd
+          image: {{ .Values.buildkit.image | quote }}
+          args:
+            - --addr
+            - tcp://0.0.0.0:1234
+            - --oci-worker-no-process-sandbox
+          ports:
+            - name: buildkit
+              containerPort: 1234
+          volumeMounts:
+            - name: cache
+              mountPath: /home/user/.local/share/buildkit
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          securityContext:
+            # Rootless BuildKit needs the unconfined profile. M1 moves BuildKit
+            # to a dedicated build node pool / namespace.
+            allowPrivilegeEscalation: true
+            seccompProfile:
+              type: Unconfined
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: cache
+          persistentVolumeClaim:
+            claimName: stratus-buildkit-cache
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stratus-buildkit
+  namespace: {{ include "stratus.namespace" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "stratus.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: buildkit
+  ports:
+    - name: buildkit
+      port: 1234
+      targetPort: buildkit
+{{- end }}

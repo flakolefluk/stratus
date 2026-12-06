@@ -1,0 +1,199 @@
+use laravel::prelude::*;
+use laravel::validation::Sometimes;
+use serde_json::{Value, json};
+
+use crate::models::Application;
+use crate::services::backups::BackupTarget;
+use crate::services::quotas;
+use crate::services::resources::ResourceTarget;
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct CreateDatabase {
+    #[validate(required, max_length(63))]
+    name: String,
+    #[validate(max_length(32))]
+    engine: Option<String>,
+    #[validate(max_length(32))]
+    version: Option<String>,
+    #[validate(min_value(1))]
+    storage_gb: Option<u32>,
+    extensions: Option<Vec<String>>,
+    #[validate(max_length(128))]
+    backup_schedule: Option<String>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct UpdateDatabase {
+    #[validate(min_value(1))]
+    storage_gb: Option<u32>,
+    extensions: Option<Vec<String>>,
+    #[validate(min_value(1), max_value(100))]
+    retention: Option<u32>,
+    #[validate(max_length(128))]
+    backup_schedule: Sometimes<Option<String>>,
+}
+
+fn namespace() -> String {
+    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+}
+
+pub async fn index_json(application: Application) -> Response {
+    match list(&application).await {
+        Ok(databases) => Json(databases).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Create a database from the dashboard, then return to the resources page.
+pub async fn store_web(application: Application, Valid(form): Valid<CreateDatabase>) -> Response {
+    let slug = application.slug.clone();
+
+    if let Err(error) = quotas::enforce_resources(&application, "Database").await {
+        return (StatusCode::CONFLICT, error).into_response();
+    }
+
+    match create(&application, form).await {
+        Ok(_) => Redirect::to(&format!("/applications/{slug}/resources")).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn store(application: Application, Valid(form): Valid<CreateDatabase>) -> Response {
+    if let Err(error) = quotas::enforce_resources(&application, "Database").await {
+        return (StatusCode::CONFLICT, error).into_response();
+    }
+
+    match create(&application, form).await {
+        Ok(database) => Json(database).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn show(Params(database): Params<String>) -> Response {
+    let target = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.get("Database", "databases", &database).await {
+        Ok(Some(database)) => Json(database).into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "database not found").into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn update(Params(database): Params<String>, Valid(form): Valid<UpdateDatabase>) -> Response {
+    let target = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    let mut spec = json!({});
+
+    if let Some(storage_gb) = form.storage_gb {
+        spec["storageGb"] = json!(storage_gb);
+    }
+    if let Some(extensions) = &form.extensions {
+        spec["extensions"] = json!(extensions);
+    }
+    if let Some(retention) = form.retention {
+        spec["retention"] = json!(retention);
+    }
+    if let Sometimes::Present(schedule) = &form.backup_schedule {
+        match schedule
+            .as_ref()
+            .map(|schedule| schedule.trim().to_string())
+            .filter(|schedule| !schedule.is_empty())
+        {
+            Some(schedule) => spec["backupSchedule"] = json!(schedule),
+            None => spec["backupSchedule"] = serde_json::Value::Null,
+        }
+    }
+
+    if spec.as_object().is_some_and(|spec| spec.is_empty()) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "no fields to update").into_response();
+    }
+
+    match target.update("Database", "databases", &database, spec).await {
+        Ok(Some(database)) => Json(database).into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "database not found").into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn pause(Params(database): Params<String>) -> Response {
+    set_paused(database, true).await
+}
+
+pub async fn resume(Params(database): Params<String>) -> Response {
+    set_paused(database, false).await
+}
+
+async fn set_paused(database: String, paused: bool) -> Response {
+    let target = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target
+        .update("Database", "databases", &database, json!({ "paused": paused }))
+        .await
+    {
+        Ok(Some(database)) => Json(database).into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "database not found").into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn destroy(Params(database): Params<String>) -> Response {
+    if let Ok(backups) = BackupTarget::connect(namespace()).await {
+        let _ = backups.delete_for_database(&database).await;
+    }
+
+    let target = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.delete("Database", "databases", &database).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+async fn list(application: &Application) -> Result<Vec<Value>, String> {
+    let target = ResourceTarget::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+
+    target.list("Database", "databases", &application.slug).await
+}
+
+async fn create(application: &Application, form: CreateDatabase) -> Result<Value, String> {
+    let target = ResourceTarget::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+
+    let spec = json!({
+        "application": application.slug,
+        "engine": form.engine.unwrap_or_else(|| "postgres".to_string()),
+        "version": form.version.unwrap_or_else(|| "17".to_string()),
+        "storageGb": form.storage_gb.unwrap_or(1),
+        "extensions": form.extensions.unwrap_or_default(),
+    });
+
+    let mut spec = spec;
+    if let Some(schedule) = &form.backup_schedule {
+        spec["backupSchedule"] = json!(schedule);
+    }
+
+    target.apply("Database", "databases", &form.name, spec.clone()).await?;
+
+    Ok(json!({
+        "name": form.name,
+        "spec": spec,
+        "status": Value::Null,
+    }))
+}

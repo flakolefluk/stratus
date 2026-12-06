@@ -1,0 +1,165 @@
+use laravel::prelude::*;
+use serde_json::{Value, json};
+
+use crate::models::Application;
+use crate::services::quotas;
+use crate::services::resources::ResourceTarget;
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct CreateCache {
+    #[validate(required, max_length(63))]
+    name: String,
+    #[validate(min_value(1))]
+    size_mb: Option<u32>,
+    #[validate(max_length(64))]
+    eviction_policy: Option<String>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct UpdateCache {
+    #[validate(min_value(1))]
+    size_mb: Option<u32>,
+    #[validate(max_length(64))]
+    eviction_policy: Option<String>,
+}
+
+fn namespace() -> String {
+    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+}
+
+pub async fn index_json(application: Application) -> Response {
+    match list(&application).await {
+        Ok(caches) => Json(caches).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Create a cache from the dashboard, then return to the resources page.
+pub async fn store_web(application: Application, Valid(form): Valid<CreateCache>) -> Response {
+    let slug = application.slug.clone();
+
+    if let Err(error) = quotas::enforce_resources(&application, "Cache").await {
+        return (StatusCode::CONFLICT, error).into_response();
+    }
+
+    match create(&application, form).await {
+        Ok(_) => Redirect::to(&format!("/applications/{slug}/resources")).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn store(application: Application, Valid(form): Valid<CreateCache>) -> Response {
+    if let Err(error) = quotas::enforce_resources(&application, "Cache").await {
+        return (StatusCode::CONFLICT, error).into_response();
+    }
+
+    match create(&application, form).await {
+        Ok(cache) => Json(cache).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn show(Params(cache): Params<String>) -> Response {
+    let target = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.get("Cache", "caches", &cache).await {
+        Ok(Some(cache)) => Json(cache).into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "cache not found").into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn update(Params(cache): Params<String>, Valid(form): Valid<UpdateCache>) -> Response {
+    let target = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    let mut spec = json!({});
+
+    if let Some(size_mb) = form.size_mb {
+        spec["sizeMb"] = json!(size_mb);
+    }
+    if let Some(eviction_policy) = &form.eviction_policy {
+        spec["evictionPolicy"] = json!(eviction_policy);
+    }
+
+    if spec.as_object().is_some_and(|spec| spec.is_empty()) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "no fields to update").into_response();
+    }
+
+    match target.update("Cache", "caches", &cache, spec).await {
+        Ok(Some(cache)) => Json(cache).into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "cache not found").into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn pause(Params(cache): Params<String>) -> Response {
+    set_paused(cache, true).await
+}
+
+pub async fn resume(Params(cache): Params<String>) -> Response {
+    set_paused(cache, false).await
+}
+
+async fn set_paused(cache: String, paused: bool) -> Response {
+    let target = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target
+        .update("Cache", "caches", &cache, json!({ "paused": paused }))
+        .await
+    {
+        Ok(Some(cache)) => Json(cache).into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "cache not found").into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn destroy(Params(cache): Params<String>) -> Response {
+    let target = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.delete("Cache", "caches", &cache).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+async fn list(application: &Application) -> Result<Vec<Value>, String> {
+    let target = ResourceTarget::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+
+    target.list("Cache", "caches", &application.slug).await
+}
+
+async fn create(application: &Application, form: CreateCache) -> Result<Value, String> {
+    let target = ResourceTarget::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+
+    let spec = json!({
+        "application": application.slug,
+        "sizeMb": form.size_mb.unwrap_or(256),
+        "evictionPolicy": form.eviction_policy.unwrap_or_else(|| "allkeys-lru".to_string()),
+    });
+
+    target.apply("Cache", "caches", &form.name, spec.clone()).await?;
+
+    Ok(json!({
+        "name": form.name,
+        "spec": spec,
+        "status": Value::Null,
+    }))
+}

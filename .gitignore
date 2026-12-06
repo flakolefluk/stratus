@@ -1,0 +1,33 @@
+# Rust
+/target
+**/target
+
+# Node
+node_modules
+**/node_modules
+dist
+public/build
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Local
+.DS_Store
+*.log
+.idea
+.vscode
+
+# Platform state
+*.sqlite
+*.sqlite3
+storage/logs/*
+storage/framework/*
+!storage/logs/.gitkeep
+!storage/framework/.gitkeep
+
+# Build output
+/tmp
+*.tar
+*.tar.gz

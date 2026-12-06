@@ -1,0 +1,1012 @@
+use std::collections::BTreeMap;
+
+use serde_json::json;
+
+use laravel::inertia::{self, Page, props};
+use laravel::model::{create, update};
+use laravel::prelude::*;
+
+use crate::http::handlers::pagination::PageQuery;
+use crate::models::{Application, Deployment, Environment};
+use crate::services::audit;
+use crate::services::environments::{EnvironmentInput, EnvironmentTarget};
+use crate::services::logs::PodLogs;
+use crate::services::quotas;
+use crate::services::resources::ResourceTarget;
+use crate::services::secrets::EnvironmentSecrets;
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct StoreEnvironment {
+    #[validate(required, max_length(255))]
+    name: String,
+    #[validate(required, max_length(255))]
+    slug: String,
+    #[validate(required, max_length(255))]
+    branch: String,
+    #[validate(max_length(255))]
+    host: Option<String>,
+    #[validate(max_length(512))]
+    image: Option<String>,
+    env: Option<BTreeMap<String, String>>,
+    secrets: Option<BTreeMap<String, String>>,
+    resources: Option<Vec<String>>,
+    scheduler: Option<bool>,
+    scheduler_command: Option<Vec<String>>,
+    #[validate(max_length(255))]
+    health_path: Option<String>,
+    #[validate(min_value(0))]
+    health_initial_delay_seconds: Option<u32>,
+    #[validate(min_value(1))]
+    health_period_seconds: Option<u32>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct UpdateEnvironment {
+    #[validate(max_length(255))]
+    branch: Option<String>,
+    #[validate(max_length(512))]
+    image: Option<String>,
+    #[validate(max_length(255))]
+    host: Option<String>,
+    env: Option<BTreeMap<String, String>>,
+    secrets: Option<BTreeMap<String, String>>,
+    resources: Option<Vec<String>>,
+    scheduler: Option<bool>,
+    scheduler_command: Option<Vec<String>>,
+    #[validate(min_value(0))]
+    replicas: Option<u32>,
+    scale_to_zero: Option<bool>,
+    #[validate(min_value(1))]
+    sleep_timeout_seconds: Option<u32>,
+    #[validate(min_value(0))]
+    min_replicas: Option<u32>,
+    #[validate(min_value(1))]
+    max_replicas: Option<u32>,
+    #[validate(min_value(1), max_value(100))]
+    target_cpu_percent: Option<u32>,
+    /// Set false to remove the autoscaler.
+    autoscaling: Option<bool>,
+    #[validate(max_length(255))]
+    health_path: Option<String>,
+    #[validate(min_value(0))]
+    health_initial_delay_seconds: Option<u32>,
+    #[validate(min_value(1))]
+    health_period_seconds: Option<u32>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct CloneEnvironment {
+    #[validate(required, max_length(255))]
+    name: String,
+    #[validate(required, max_length(255))]
+    slug: String,
+    #[validate(max_length(255))]
+    host: Option<String>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct VariablesRequest {
+    variables: BTreeMap<String, String>,
+}
+
+#[derive(serde::Deserialize)]
+pub struct KeyParams {
+    key: String,
+}
+
+fn namespace() -> String {
+    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+}
+
+fn default_host(slug: &str) -> String {
+    let base = std::env::var("STRATUS_BASE_DOMAIN").unwrap_or_else(|_| "apps.local".to_string());
+    format!("{slug}.{}", base.trim_start_matches('.'))
+}
+
+pub async fn index_json(
+    application: Application,
+    Query(page): Query<PageQuery>,
+) -> laravel::Result<Json<Vec<Environment>>> {
+    let environments = Environment::query()
+        .filter(Environment::application_id.eq(application.id))
+        .order_by(Environment::name.asc())
+        .limit(page.limit())
+        .offset(page.offset())
+        .get()
+        .await?;
+
+    Ok(Json(environments))
+}
+
+pub async fn show(environment: Environment) -> laravel::Result<Page> {
+    let releases = Deployment::query()
+        .filter(Deployment::environment_id.eq(environment.id))
+        .filter(Deployment::status.eq("succeeded"))
+        .order_by(Deployment::id.desc())
+        .limit(10)
+        .get()
+        .await?;
+
+    Ok(inertia::render(
+        "Environments/Show",
+        props! { environment => environment, releases => releases },
+    ))
+}
+
+#[laravel::query]
+pub struct LogQuery {
+    #[default = 200]
+    tail: i64,
+    container: Option<String>,
+}
+
+pub async fn logs(environment: Environment, Query(query): Query<LogQuery>) -> Response {
+    let container = query.container.as_deref().unwrap_or("app");
+
+    let target = match PodLogs::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.tail(&environment.slug, container, query.tail).await {
+        Ok(logs) => (StatusCode::OK, logs).into_response(),
+        Err(error) if error.starts_with("no pods") => (StatusCode::NOT_FOUND, error).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn metrics(environment: Environment) -> Response {
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    let deployment = match target.deployment_status(&environment.slug).await {
+        Ok(status) => status,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    let pods = match PodLogs::connect(namespace()).await {
+        Ok(logs) => logs.pods(&environment.slug).await.unwrap_or_default(),
+        Err(_) => Vec::new(),
+    };
+
+    let ready_pods = pods
+        .iter()
+        .filter(|pod| pod.get("ready").and_then(serde_json::Value::as_bool) == Some(true))
+        .count();
+    let restarts = pods
+        .iter()
+        .filter_map(|pod| pod.get("restarts").and_then(serde_json::Value::as_i64))
+        .sum::<i64>();
+
+    let latest = Deployment::query()
+        .filter(Deployment::environment_id.eq(environment.id))
+        .order_by(Deployment::id.desc())
+        .first()
+        .await
+        .ok()
+        .flatten();
+
+    Json(serde_json::json!({
+        "environment": environment.slug,
+        "pods": {
+            "total": pods.len(),
+            "ready": ready_pods,
+            "restarts": restarts,
+        },
+        "deployment": deployment,
+        "latest_deployment": latest.map(|deployment| serde_json::json!({
+            "id": deployment.id,
+            "status": deployment.status,
+            "image": deployment.image,
+        })),
+        "generated_at": laravel::now(),
+    }))
+    .into_response()
+}
+
+pub async fn pods(environment: Environment) -> Response {
+    let target = match PodLogs::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.pods(&environment.slug).await {
+        Ok(pods) => Json(pods).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn store(application: Application, Valid(form): Valid<StoreEnvironment>) -> Response {
+    match create_environment(application, form).await {
+        Ok(environment) => Json(environment).into_response(),
+        Err(ResponseError::Database(error)) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+        Err(ResponseError::Cluster(error)) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+        Err(ResponseError::Conflict(error)) => (StatusCode::CONFLICT, error).into_response(),
+    }
+}
+
+pub async fn store_web(application: Application, Valid(form): Valid<StoreEnvironment>) -> laravel::Result<Redirect> {
+    let slug = application.slug.clone();
+
+    match create_environment(application, form).await {
+        Ok(_) => Ok(Redirect::to(&format!("/applications/{slug}"))),
+        Err(ResponseError::Database(error)) => Err(error),
+        Err(ResponseError::Cluster(error)) => Err(laravel::abort_with(StatusCode::SERVICE_UNAVAILABLE, error)),
+        Err(ResponseError::Conflict(error)) => Err(laravel::abort_with(StatusCode::CONFLICT, error)),
+    }
+}
+
+pub async fn update(environment: Environment, Valid(form): Valid<UpdateEnvironment>) -> Response {
+    match update_environment(environment, form).await {
+        Ok(environment) => Json(environment).into_response(),
+        Err(ResponseError::Database(error)) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+        Err(ResponseError::Cluster(error)) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+        Err(ResponseError::Conflict(error)) => (StatusCode::CONFLICT, error).into_response(),
+    }
+}
+
+async fn update_environment(
+    mut environment: Environment,
+    form: UpdateEnvironment,
+) -> Result<Environment, ResponseError> {
+    let mut settings: serde_json::Value = environment
+        .settings
+        .as_deref()
+        .and_then(|settings| serde_json::from_str(settings).ok())
+        .unwrap_or_else(|| serde_json::json!({}));
+
+    if let Some(host) = &form.host {
+        settings["host"] = serde_json::json!(host);
+    }
+    if let Some(image) = &form.image {
+        settings["image"] = serde_json::json!(image);
+    }
+
+    let branch = form.branch.clone().unwrap_or_else(|| environment.branch.clone());
+    let settings = settings.to_string();
+
+    update!(environment {
+        branch: branch.clone(),
+        settings: Some(settings.clone()),
+    })
+    .await?;
+
+    let host = serde_json::from_str::<serde_json::Value>(&settings)
+        .ok()
+        .and_then(|settings| {
+            settings
+                .get("host")
+                .and_then(|host| host.as_str())
+                .map(ToString::to_string)
+        })
+        .unwrap_or_default();
+    let image = serde_json::from_str::<serde_json::Value>(&settings)
+        .ok()
+        .and_then(|settings| {
+            settings
+                .get("image")
+                .and_then(|image| image.as_str())
+                .map(ToString::to_string)
+        });
+
+    let mut spec = serde_json::json!({});
+
+    if form.branch.is_some() {
+        spec["branch"] = serde_json::json!(branch);
+    }
+    if form.image.is_some()
+        && let Some(image) = image
+    {
+        spec["image"] = serde_json::json!(image);
+    }
+    if form.host.is_some() && !host.is_empty() {
+        spec["hosts"] = serde_json::json!([host]);
+    }
+    if let Some(env) = &form.env {
+        spec["env"] = serde_json::json!(env);
+    }
+    if let Some(resources) = &form.resources {
+        spec["resources"] = serde_json::json!(resources);
+    }
+    if let Some(scheduler) = form.scheduler {
+        spec["scheduler"] = serde_json::json!(scheduler);
+    }
+    if let Some(scheduler_command) = &form.scheduler_command {
+        spec["schedulerCommand"] = serde_json::json!(scheduler_command);
+    }
+    if let Some(replicas) = form.replicas {
+        spec["replicas"] = serde_json::json!(replicas);
+    }
+    if let Some(scale_to_zero) = form.scale_to_zero {
+        spec["scaleToZero"] = serde_json::json!(scale_to_zero);
+    }
+    if let Some(sleep_timeout_seconds) = form.sleep_timeout_seconds {
+        spec["sleepTimeoutSeconds"] = serde_json::json!(sleep_timeout_seconds);
+    }
+    if let Some(min_replicas) = form.min_replicas {
+        spec["minReplicas"] = serde_json::json!(min_replicas);
+    }
+    if let Some(max_replicas) = form.max_replicas {
+        spec["maxReplicas"] = serde_json::json!(max_replicas);
+    }
+    if let Some(target_cpu_percent) = form.target_cpu_percent {
+        spec["targetCpuPercent"] = serde_json::json!(target_cpu_percent);
+    }
+    if let Some(false) = form.autoscaling {
+        spec["minReplicas"] = serde_json::Value::Null;
+        spec["maxReplicas"] = serde_json::Value::Null;
+        spec["targetCpuPercent"] = serde_json::Value::Null;
+    }
+    if let Some(health_path) = &form.health_path {
+        spec["healthPath"] = serde_json::json!(health_path);
+    }
+    if let Some(health_initial_delay_seconds) = form.health_initial_delay_seconds {
+        spec["healthInitialDelaySeconds"] = serde_json::json!(health_initial_delay_seconds);
+    }
+    if let Some(health_period_seconds) = form.health_period_seconds {
+        spec["healthPeriodSeconds"] = serde_json::json!(health_period_seconds);
+    }
+
+    if spec.as_object().is_some_and(|spec| !spec.is_empty()) {
+        let target = EnvironmentTarget::connect(namespace())
+            .await
+            .map_err(|error| ResponseError::Cluster(error.to_string()))?;
+        target
+            .update(&environment.slug, spec)
+            .await
+            .map_err(ResponseError::Cluster)?;
+    }
+
+    if let Some(secrets) = &form.secrets {
+        let store = EnvironmentSecrets::connect(namespace())
+            .await
+            .map_err(|error| ResponseError::Cluster(error.to_string()))?;
+        store
+            .apply(&environment.slug, secrets)
+            .await
+            .map_err(ResponseError::Cluster)?;
+
+        let target = EnvironmentTarget::connect(namespace())
+            .await
+            .map_err(|error| ResponseError::Cluster(error.to_string()))?;
+        target
+            .restart(&environment.slug)
+            .await
+            .map_err(ResponseError::Cluster)?;
+    }
+
+    Ok(environment)
+}
+
+/// Clone from the dashboard, then return to the application.
+pub async fn clone_web(environment: Environment, Valid(form): Valid<CloneEnvironment>) -> Response {
+    let application_id = environment.application_id;
+    let response = clone(environment, Valid(form)).await;
+
+    if !response.status().is_success() {
+        return response;
+    }
+
+    match crate::models::Application::find_or_fail(application_id).await {
+        Ok(application) => Redirect::to(&format!("/applications/{}", application.slug)).into_response(),
+        Err(_) => Redirect::to("/").into_response(),
+    }
+}
+
+pub async fn clone(environment: Environment, Valid(form): Valid<CloneEnvironment>) -> Response {
+    match clone_environment(environment, form).await {
+        Ok(environment) => Json(environment).into_response(),
+        Err(ResponseError::Database(error)) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+        Err(ResponseError::Cluster(error)) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+        Err(ResponseError::Conflict(error)) => (StatusCode::CONFLICT, error).into_response(),
+    }
+}
+
+async fn clone_environment(source: Environment, form: CloneEnvironment) -> Result<Environment, ResponseError> {
+    let application = Application::find_or_fail(source.application_id).await?;
+
+    let conflict = Environment::query()
+        .filter(Environment::slug.eq(form.slug.clone()))
+        .get()
+        .await?
+        .into_iter()
+        .next();
+
+    if conflict.is_some() {
+        return Err(ResponseError::Conflict(format!(
+            "environment slug `{}` is already used",
+            form.slug
+        )));
+    }
+
+    let target = EnvironmentTarget::connect(namespace())
+        .await
+        .map_err(|error| ResponseError::Cluster(error.to_string()))?;
+    let mut spec = target.spec(&source.slug).await.map_err(ResponseError::Cluster)?;
+
+    let host = form.host.unwrap_or_else(|| default_host(&form.slug));
+    spec["hosts"] = serde_json::json!([host]);
+    spec["replicas"] = serde_json::json!(1);
+
+    let image = spec
+        .get("image")
+        .and_then(serde_json::Value::as_str)
+        .map(ToString::to_string);
+
+    let environment = create!(Environment {
+        application_id: application.id,
+        name: form.name,
+        slug: form.slug.clone(),
+        branch: source.branch.clone(),
+        status: "active".to_string(),
+        settings: Some(
+            serde_json::json!({
+                "host": host,
+                "image": image,
+            })
+            .to_string(),
+        ),
+    })
+    .await?;
+
+    if let Err(error) = target.apply_spec(&environment.slug, spec).await {
+        let _ = environment.delete().await;
+        return Err(ResponseError::Cluster(error));
+    }
+
+    audit::record(
+        "environment.cloned",
+        "environment",
+        &environment.slug,
+        serde_json::json!({ "source": source.slug }),
+    )
+    .await;
+
+    Ok(environment)
+}
+
+pub async fn index_variables(environment: Environment) -> Response {
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.variables(&environment.slug).await {
+        Ok(variables) => variables_response(&environment, variables),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn update_variables(environment: Environment, Valid(form): Valid<VariablesRequest>) -> Response {
+    if let Some((key, reason)) = form
+        .variables
+        .keys()
+        .find_map(|key| crate::services::environments::invalid_variable_key(key).map(|reason| (key, reason)))
+    {
+        return (StatusCode::UNPROCESSABLE_ENTITY, format!("`{key}`: {reason}")).into_response();
+    }
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    if let Err(error) = target.set_variables(&environment.slug, &form.variables).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    match target.variables(&environment.slug).await {
+        Ok(variables) => variables_response(&environment, variables),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Download non-secret variables as a `.env` file.
+pub async fn export_variables(environment: Environment) -> Response {
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.variables(&environment.slug).await {
+        Ok(variables) => {
+            let mut response = crate::services::env_file::render(&variables).into_response();
+            let headers = response.headers_mut();
+            headers.insert(
+                "content-type",
+                "text/plain; charset=utf-8".parse().expect("valid header"),
+            );
+            headers.insert(
+                "content-disposition",
+                format!("attachment; filename=\"{}.env\"", environment.slug)
+                    .parse()
+                    .expect("valid header"),
+            );
+
+            response
+        }
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct ImportVariables {
+    #[validate(required, max_length(65536))]
+    content: String,
+}
+
+/// Import from the dashboard, then return to the environment page.
+pub async fn import_variables_web(environment: Environment, Valid(form): Valid<ImportVariables>) -> Response {
+    let slug = environment.slug.clone();
+    let response = import_variables(environment, Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/environments/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
+/// Merge a `.env` file's variables into the environment.
+pub async fn import_variables(environment: Environment, Valid(form): Valid<ImportVariables>) -> Response {
+    let variables = match crate::services::env_file::parse(&form.content) {
+        Ok(variables) => variables,
+        Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
+    };
+
+    if variables.is_empty() {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "no variables found").into_response();
+    }
+
+    if let Some((key, reason)) = variables
+        .keys()
+        .find_map(|key| crate::services::environments::invalid_variable_key(key).map(|reason| (key, reason)))
+    {
+        return (StatusCode::UNPROCESSABLE_ENTITY, format!("`{key}`: {reason}")).into_response();
+    }
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    if let Err(error) = target.set_variables(&environment.slug, &variables).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    match target.variables(&environment.slug).await {
+        Ok(variables) => variables_response(&environment, variables),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn destroy_variable(environment: Environment, Params(params): Params<KeyParams>) -> Response {
+    let key = params.key;
+    if let Some(reason) = crate::services::environments::invalid_variable_key(&key) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, reason).into_response();
+    }
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    if let Err(error) = target.remove_variable(&environment.slug, &key).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    match target.variables(&environment.slug).await {
+        Ok(variables) => variables_response(&environment, variables),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+fn variables_response(environment: &Environment, variables: BTreeMap<String, String>) -> Response {
+    Json(serde_json::json!({
+        "environment": environment.slug,
+        "variables": variables,
+    }))
+    .into_response()
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct SecretsRequest {
+    secrets: BTreeMap<String, String>,
+}
+
+fn invalid_secret_key(secrets: &BTreeMap<String, String>) -> Option<(String, &'static str)> {
+    secrets.iter().find_map(|(key, _)| {
+        crate::services::environments::invalid_variable_key(key).map(|reason| (key.clone(), reason))
+    })
+}
+
+fn secrets_response(environment: &Environment, keys: Vec<String>) -> Response {
+    Json(serde_json::json!({
+        "environment": environment.slug,
+        "keys": keys,
+    }))
+    .into_response()
+}
+
+pub async fn index_secrets(environment: Environment) -> Response {
+    let store = match EnvironmentSecrets::connect(namespace()).await {
+        Ok(store) => store,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match store.keys(&environment.slug).await {
+        Ok(keys) => secrets_response(&environment, keys),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn update_secrets(environment: Environment, Valid(form): Valid<SecretsRequest>) -> Response {
+    if let Some((key, reason)) = invalid_secret_key(&form.secrets) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, format!("`{key}`: {reason}")).into_response();
+    }
+
+    let store = match EnvironmentSecrets::connect(namespace()).await {
+        Ok(store) => store,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    if let Err(error) = store.apply(&environment.slug, &form.secrets).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    if let Err(error) = target.restart(&environment.slug).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    audit::record(
+        "environment.secrets_updated",
+        "environment",
+        &environment.slug,
+        serde_json::json!({ "keys": form.secrets.keys().collect::<Vec<_>>() }),
+    )
+    .await;
+
+    match store.keys(&environment.slug).await {
+        Ok(keys) => secrets_response(&environment, keys),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn destroy_secret(environment: Environment, Params(params): Params<KeyParams>) -> Response {
+    let key = params.key;
+    if let Some(reason) = crate::services::environments::invalid_variable_key(&key) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, reason).into_response();
+    }
+
+    let store = match EnvironmentSecrets::connect(namespace()).await {
+        Ok(store) => store,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    if let Err(error) = store.remove(&environment.slug, &key).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    if let Err(error) = target.restart(&environment.slug).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    audit::record(
+        "environment.secret_removed",
+        "environment",
+        &environment.slug,
+        serde_json::json!({ "key": key }),
+    )
+    .await;
+
+    match store.keys(&environment.slug).await {
+        Ok(keys) => secrets_response(&environment, keys),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn status(environment: Environment) -> Response {
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    let spec = match target.spec(&environment.slug).await {
+        Ok(spec) => spec,
+        Err(error) => return (StatusCode::NOT_FOUND, error).into_response(),
+    };
+
+    let deployment = match target.deployment_status(&environment.slug).await {
+        Ok(status) => status,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    let mut resources = Vec::new();
+
+    if let Ok(resource_target) = ResourceTarget::connect(namespace()).await
+        && let Some(names) = spec.get("resources").and_then(serde_json::Value::as_array)
+    {
+        for name in names.iter().filter_map(serde_json::Value::as_str) {
+            for (kind, plural) in [("Database", "databases"), ("Cache", "caches"), ("Queue", "queues")] {
+                if let Ok(Some(resource)) = resource_target.get(kind, plural, name).await {
+                    resources.push(serde_json::json!({
+                        "kind": kind,
+                        "name": name,
+                        "ready": resource
+                            .pointer("/status/ready")
+                            .and_then(serde_json::Value::as_bool)
+                            .unwrap_or(false),
+                        "status": resource.get("status").cloned().unwrap_or(serde_json::Value::Null),
+                    }));
+                }
+            }
+        }
+    }
+
+    let resources_ready = resources
+        .iter()
+        .all(|resource| resource.get("ready").and_then(serde_json::Value::as_bool) == Some(true));
+    let deployment_ready = deployment
+        .get("ready")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+
+    Json(serde_json::json!({
+        "environment": environment.slug,
+        "ready": deployment_ready && resources_ready,
+        "hosts": spec.get("hosts").cloned().unwrap_or_else(|| serde_json::json!([])),
+        "url": spec.pointer("/hosts/0").cloned().unwrap_or(serde_json::Value::Null),
+        "replicas": {
+            "desired": spec.get("replicas").and_then(serde_json::Value::as_u64).unwrap_or(1),
+            "scale_to_zero": spec.get("scaleToZero").and_then(serde_json::Value::as_bool).unwrap_or(false),
+        },
+        "deployment": deployment,
+        "resources": resources,
+    }))
+    .into_response()
+}
+
+pub async fn restart(environment: Environment) -> Response {
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.restart(&environment.slug).await {
+        Ok(()) => Json(serde_json::json!({ "status": "restarting", "environment": environment.slug })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Delete from the dashboard, then return to the application.
+pub async fn destroy_web(environment: Environment) -> Response {
+    let application_id = environment.application_id;
+    let response = destroy(environment).await;
+
+    if !response.status().is_success() {
+        return response;
+    }
+
+    match crate::models::Application::find_or_fail(application_id).await {
+        Ok(application) => Redirect::to(&format!("/applications/{}", application.slug)).into_response(),
+        Err(_) => Redirect::to("/").into_response(),
+    }
+}
+
+pub async fn destroy(environment: Environment) -> Response {
+    let name = environment.slug.clone();
+
+    if let Ok(target) = EnvironmentTarget::connect(namespace()).await
+        && let Err(error) = target.delete(&name).await
+    {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    if let Err(error) = environment.delete().await {
+        return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+    }
+
+    if let Ok(store) = EnvironmentSecrets::connect(namespace()).await {
+        let _ = store.delete(&name).await;
+    }
+
+    StatusCode::NO_CONTENT.into_response()
+}
+
+enum ResponseError {
+    Database(laravel::Error),
+    Cluster(String),
+    Conflict(String),
+}
+
+impl From<laravel::Error> for ResponseError {
+    fn from(error: laravel::Error) -> Self {
+        Self::Database(error)
+    }
+}
+
+async fn create_environment(application: Application, form: StoreEnvironment) -> Result<Environment, ResponseError> {
+    quotas::enforce_environments(&application)
+        .await
+        .map_err(ResponseError::Conflict)?;
+
+    let conflict = Environment::query()
+        .filter(Environment::slug.eq(form.slug.clone()))
+        .get()
+        .await?
+        .into_iter()
+        .find(|environment| environment.application_id != application.id);
+
+    if conflict.is_some() {
+        return Err(ResponseError::Conflict(format!(
+            "environment slug `{}` is already used by another application",
+            form.slug
+        )));
+    }
+
+    let host = form.host.clone().unwrap_or_else(|| default_host(&form.slug));
+    let image = form.image.clone();
+
+    let environment = create!(Environment {
+        application_id: application.id,
+        name: form.name,
+        slug: form.slug.clone(),
+        branch: form.branch.clone(),
+        status: "active".to_string(),
+        settings: Some(
+            serde_json::json!({
+                "host": host,
+                "image": image,
+            })
+            .to_string(),
+        ),
+    })
+    .await?;
+
+    let target = EnvironmentTarget::connect(namespace())
+        .await
+        .map_err(|error| ResponseError::Cluster(error.to_string()))?;
+
+    if let Some(secrets) = &form.secrets
+        && !secrets.is_empty()
+    {
+        let store = EnvironmentSecrets::connect(namespace())
+            .await
+            .map_err(|error| ResponseError::Cluster(error.to_string()))?;
+        if let Err(error) = store.apply(&environment.slug, secrets).await {
+            let _ = environment.delete().await;
+            return Err(ResponseError::Cluster(error));
+        }
+    }
+
+    if let Err(error) = target
+        .apply(EnvironmentInput {
+            name: &environment.slug,
+            application: &application.slug,
+            branch: &environment.branch,
+            host: &host,
+            image: image.as_deref(),
+            env: form.env.as_ref(),
+            resources: form.resources.as_deref(),
+            scheduler: form.scheduler,
+            scheduler_command: form.scheduler_command.as_deref(),
+            health_path: form.health_path.as_deref(),
+            health_initial_delay_seconds: form.health_initial_delay_seconds,
+            health_period_seconds: form.health_period_seconds,
+        })
+        .await
+    {
+        let _ = environment.delete().await;
+        return Err(ResponseError::Cluster(error));
+    }
+
+    Ok(environment)
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct ProtectEnvironment {
+    #[validate(required, max_length(64))]
+    username: String,
+    #[validate(required, min_length(6), max_length(128))]
+    password: String,
+}
+
+/// Protect from the dashboard, then return to the environment page.
+pub async fn protect_web(environment: Environment, Valid(form): Valid<ProtectEnvironment>) -> Response {
+    let slug = environment.slug.clone();
+    let response = protect(environment, Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/environments/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
+pub async fn unprotect_web(environment: Environment) -> Response {
+    let slug = environment.slug.clone();
+    let response = unprotect(environment).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/environments/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
+/// Require HTTP Basic auth for every host of this environment.
+pub async fn protect(environment: Environment, Valid(form): Valid<ProtectEnvironment>) -> Response {
+    let store = match EnvironmentSecrets::connect(namespace()).await {
+        Ok(store) => store,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    if let Err(error) = store
+        .apply_basic_auth(&environment.slug, &form.username, &form.password)
+        .await
+    {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    let secret = format!("{}-basic-auth", environment.slug);
+    match target
+        .update(&environment.slug, json!({ "basicAuthSecret": secret }))
+        .await
+    {
+        Ok(()) => Json(json!({
+            "protected": true,
+            "username": form.username,
+            "secret": secret,
+        }))
+        .into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn unprotect(environment: Environment) -> Response {
+    let store = match EnvironmentSecrets::connect(namespace()).await {
+        Ok(store) => store,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    if let Err(error) = store.delete_basic_auth(&environment.slug).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target
+        .update(&environment.slug, json!({ "basicAuthSecret": null }))
+        .await
+    {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}

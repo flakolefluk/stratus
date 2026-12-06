@@ -1,0 +1,13 @@
+{{- $console := .Values.ingress.host -}}
+Stratus installed.
+
+Console: https://{{ $console }}
+Base domain: {{ .Values.domain }}
+
+Next steps:
+  1. Point DNS for {{ $console }} at the ingress load balancer.
+  2. Create an organization and connect the Siren repository.
+  3. Run: stratus ship
+
+The first deployment builds with BuildKit, pushes to the bundled registry,
+and runs Siren with Postgres + pgvector, Valkey, and Reverb.

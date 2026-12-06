@@ -1,0 +1,603 @@
+//! On-demand Postgres backups as Kubernetes Jobs.
+
+use std::collections::BTreeMap;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use k8s_openapi::api::batch::v1::{CronJob, Job, JobSpec};
+use k8s_openapi::api::core::v1::{
+    Container, EnvVar, EnvVarSource, PersistentVolumeClaim, PersistentVolumeClaimSpec,
+    PersistentVolumeClaimVolumeSource, Pod, PodSpec, PodTemplateSpec, SecretKeySelector, Volume, VolumeMount,
+    VolumeResourceRequirements,
+};
+use k8s_openapi::apimachinery::pkg::api::resource::Quantity;
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
+use kube::api::{Api, AttachParams, ListParams, Patch, PatchParams};
+use serde_json::{Value, json};
+use tokio::io::AsyncReadExt;
+
+use crate::services::audit;
+
+pub struct BackupTarget {
+    client: kube::Client,
+    namespace: String,
+}
+
+impl BackupTarget {
+    pub async fn connect(namespace: impl Into<String>) -> Result<Self, kube::Error> {
+        Ok(Self {
+            client: kube::Client::try_default().await?,
+            namespace: namespace.into(),
+        })
+    }
+
+    fn storage(&self) -> PersistentVolumeClaim {
+        PersistentVolumeClaim {
+            metadata: ObjectMeta {
+                name: Some("stratus-backups".to_string()),
+                namespace: Some(self.namespace.clone()),
+                ..Default::default()
+            },
+            spec: Some(PersistentVolumeClaimSpec {
+                access_modes: Some(vec!["ReadWriteOnce".to_string()]),
+                resources: Some(VolumeResourceRequirements {
+                    requests: Some(BTreeMap::from([("storage".to_string(), Quantity("5Gi".to_string()))])),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    pub async fn create(&self, database: &str) -> Result<String, String> {
+        let pvcs: Api<PersistentVolumeClaim> = Api::namespaced(self.client.clone(), &self.namespace);
+        pvcs.patch(
+            "stratus-backups",
+            &PatchParams::apply("stratus-control-plane").force(),
+            &Patch::Apply(self.storage()),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let name = format!("{database}-backup-{stamp}");
+
+        let job = Job {
+            metadata: ObjectMeta {
+                name: Some(name.clone()),
+                namespace: Some(self.namespace.clone()),
+                labels: Some(BTreeMap::from([
+                    ("stratus.dev/backup".to_string(), database.to_string()),
+                    ("stratus.dev/database".to_string(), database.to_string()),
+                ])),
+                ..Default::default()
+            },
+            spec: Some(JobSpec {
+                backoff_limit: Some(0),
+                template: PodTemplateSpec {
+                    metadata: Some(ObjectMeta {
+                        labels: Some(BTreeMap::from([(
+                            "stratus.dev/backup".to_string(),
+                            database.to_string(),
+                        )])),
+                        ..Default::default()
+                    }),
+                    spec: Some(PodSpec {
+                        restart_policy: Some("Never".to_string()),
+                        containers: vec![Container {
+                            name: "pg-dump".to_string(),
+                            image: Some("pgvector/pgvector:pg17".to_string()),
+                            command: Some(vec![
+                                "sh".to_string(),
+                                "-c".to_string(),
+                                format!("pg_dump -h {database} -U stratus -d stratus -f /backups/{name}.sql"),
+                            ]),
+                            env: Some(vec![
+                                EnvVar {
+                                    name: "PGPASSWORD".to_string(),
+                                    value_from: Some(EnvVarSource {
+                                        secret_key_ref: Some(SecretKeySelector {
+                                            key: "password".to_string(),
+                                            name: format!("{database}-credentials"),
+                                            ..Default::default()
+                                        }),
+                                        ..Default::default()
+                                    }),
+                                    ..Default::default()
+                                },
+                                EnvVar {
+                                    name: "PGDATABASE".to_string(),
+                                    value: Some("stratus".to_string()),
+                                    ..Default::default()
+                                },
+                                EnvVar {
+                                    name: "PGUSER".to_string(),
+                                    value: Some("stratus".to_string()),
+                                    ..Default::default()
+                                },
+                            ]),
+                            volume_mounts: Some(vec![VolumeMount {
+                                name: "backups".to_string(),
+                                mount_path: "/backups".to_string(),
+                                ..Default::default()
+                            }]),
+                            ..Default::default()
+                        }],
+                        volumes: Some(vec![Volume {
+                            name: "backups".to_string(),
+                            persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
+                                claim_name: "stratus-backups".to_string(),
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        }]),
+                        ..Default::default()
+                    }),
+                },
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let jobs: Api<Job> = Api::namespaced(self.client.clone(), &self.namespace);
+        jobs.patch(
+            &name,
+            &PatchParams::apply("stratus-control-plane").force(),
+            &Patch::Apply(job),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+
+        let _ = self.cleanup(database).await;
+
+        audit::record("backup.created", "database", database, json!({ "backup": name })).await;
+
+        Ok(name)
+    }
+
+    pub async fn cleanup(&self, database: &str) -> Result<usize, String> {
+        let mut configured = None;
+
+        if let Ok(resources) = crate::services::resources::ResourceTarget::connect(self.namespace.clone()).await
+            && let Ok(Some(database)) = resources.get("Database", "databases", database).await
+        {
+            configured = database
+                .pointer("/spec/retention")
+                .and_then(Value::as_u64)
+                .map(|retention| retention as usize);
+        }
+
+        let retention = configured
+            .or_else(|| {
+                std::env::var("STRATUS_BACKUP_RETENTION")
+                    .ok()
+                    .and_then(|value| value.parse::<usize>().ok())
+            })
+            .unwrap_or(5)
+            .clamp(1, 100);
+
+        let jobs: Api<Job> = Api::namespaced(self.client.clone(), &self.namespace);
+        let selector = format!("stratus.dev/backup={database}");
+        let list = jobs
+            .list(&ListParams::default().labels(&selector))
+            .await
+            .map_err(|error| error.to_string())?;
+
+        let mut names = list
+            .items
+            .into_iter()
+            .filter_map(|job| job.metadata.name)
+            .collect::<Vec<_>>();
+        names.sort_by(|left, right| right.cmp(left));
+
+        let mut deleted = 0;
+        for name in names.into_iter().skip(retention) {
+            self.delete(&name).await?;
+            deleted += 1;
+        }
+
+        Ok(deleted)
+    }
+
+    pub async fn delete_for_database(&self, database: &str) -> Result<usize, String> {
+        let jobs: Api<Job> = Api::namespaced(self.client.clone(), &self.namespace);
+        let selector = format!("stratus.dev/database={database}");
+        let list = jobs
+            .list(&ListParams::default().labels(&selector))
+            .await
+            .map_err(|error| error.to_string())?;
+
+        let mut deleted = 0;
+        for job in list.items {
+            let Some(name) = job.metadata.name else {
+                continue;
+            };
+            let backup = job
+                .metadata
+                .labels
+                .as_ref()
+                .and_then(|labels| labels.get("stratus.dev/backup"))
+                .is_some();
+
+            if backup {
+                self.delete(&name).await?;
+            } else {
+                jobs.delete(&name, &Default::default())
+                    .await
+                    .map_err(|error| error.to_string())?;
+            }
+            deleted += 1;
+        }
+
+        Ok(deleted)
+    }
+
+    pub async fn schedule(&self, database: &str) -> Result<Option<Value>, String> {
+        let cronjobs: Api<CronJob> = Api::namespaced(self.client.clone(), &self.namespace);
+        let name = format!("{database}-backups");
+
+        let Some(cronjob) = cronjobs.get_opt(&name).await.map_err(|error| error.to_string())? else {
+            return Ok(None);
+        };
+
+        let spec = cronjob.spec.unwrap_or_default();
+        let status = cronjob.status.unwrap_or_default();
+
+        Ok(Some(json!({
+            "database": database,
+            "schedule": spec.schedule,
+            "suspended": spec.suspend.unwrap_or(false),
+            "last_schedule_time": status.last_schedule_time,
+            "last_successful_time": status.last_successful_time,
+            "active": status.active.map(|active| active.into_iter().filter_map(|reference| reference.name).collect::<Vec<_>>()).unwrap_or_default(),
+        })))
+    }
+
+    pub async fn download(&self, database: &str, backup: &str) -> Result<Vec<u8>, String> {
+        let jobs: Api<Job> = Api::namespaced(self.client.clone(), &self.namespace);
+        let job = jobs
+            .get_opt(backup)
+            .await
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| format!("backup {backup} not found"))?;
+
+        let owner = job
+            .metadata
+            .labels
+            .as_ref()
+            .and_then(|labels| labels.get("stratus.dev/database"))
+            .map(String::as_str)
+            .unwrap_or_default();
+
+        if owner != database {
+            return Err(format!("backup {backup} does not belong to database {database}"));
+        }
+
+        let pvcs: Api<PersistentVolumeClaim> = Api::namespaced(self.client.clone(), &self.namespace);
+        pvcs.patch(
+            "stratus-backups",
+            &PatchParams::apply("stratus-control-plane").force(),
+            &Patch::Apply(self.storage()),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+
+        let pods: Api<Pod> = Api::namespaced(self.client.clone(), &self.namespace);
+        let pod_name = format!("{backup}-reader");
+        let _ = pods.delete(&pod_name, &Default::default()).await;
+
+        let pod = Pod {
+            metadata: ObjectMeta {
+                name: Some(pod_name.clone()),
+                namespace: Some(self.namespace.clone()),
+                labels: Some(BTreeMap::from([(
+                    "stratus.dev/backup-reader".to_string(),
+                    backup.to_string(),
+                )])),
+                ..Default::default()
+            },
+            spec: Some(PodSpec {
+                restart_policy: Some("Never".to_string()),
+                containers: vec![Container {
+                    name: "reader".to_string(),
+                    image: Some("pgvector/pgvector:pg17".to_string()),
+                    command: Some(vec!["sleep".to_string(), "600".to_string()]),
+                    volume_mounts: Some(vec![VolumeMount {
+                        name: "backups".to_string(),
+                        mount_path: "/backups".to_string(),
+                        ..Default::default()
+                    }]),
+                    ..Default::default()
+                }],
+                volumes: Some(vec![Volume {
+                    name: "backups".to_string(),
+                    persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
+                        claim_name: "stratus-backups".to_string(),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }]),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        pods.create(&Default::default(), &pod)
+            .await
+            .map_err(|error| error.to_string())?;
+
+        let mut running = false;
+        for _ in 0..60 {
+            if let Ok(Some(pod)) = pods.get_opt(&pod_name).await
+                && pod.status.as_ref().and_then(|status| status.phase.as_deref()) == Some("Running")
+            {
+                running = true;
+                break;
+            }
+
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        }
+
+        if !running {
+            let _ = pods.delete(&pod_name, &Default::default()).await;
+            return Err("backup reader pod did not start".to_string());
+        }
+
+        let path = format!("/backups/{backup}.sql");
+        let mut attached = pods
+            .exec(
+                &pod_name,
+                ["cat", path.as_str()],
+                &AttachParams {
+                    container: Some("reader".to_string()),
+                    stdout: true,
+                    stderr: false,
+                    ..Default::default()
+                },
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+
+        let mut stdout = attached
+            .stdout()
+            .ok_or_else(|| "reader produced no stdout".to_string())?;
+        let mut bytes = Vec::new();
+        stdout
+            .read_to_end(&mut bytes)
+            .await
+            .map_err(|error| error.to_string())?;
+        let _ = attached.join().await;
+
+        let _ = pods.delete(&pod_name, &Default::default()).await;
+
+        if bytes.is_empty() {
+            return Err(format!("backup file for {backup} is empty"));
+        }
+
+        Ok(bytes)
+    }
+
+    pub async fn restore(&self, database: &str, backup: &str, target: Option<&str>) -> Result<String, String> {
+        let connection = target.unwrap_or(database);
+        let pvcs: Api<PersistentVolumeClaim> = Api::namespaced(self.client.clone(), &self.namespace);
+        pvcs.patch(
+            "stratus-backups",
+            &PatchParams::apply("stratus-control-plane").force(),
+            &Patch::Apply(self.storage()),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let name = format!("{backup}-restore-{stamp}");
+
+        let job = Job {
+            metadata: ObjectMeta {
+                name: Some(name.clone()),
+                namespace: Some(self.namespace.clone()),
+                labels: Some(BTreeMap::from([
+                    ("stratus.dev/restore".to_string(), database.to_string()),
+                    ("stratus.dev/database".to_string(), database.to_string()),
+                    ("stratus.dev/restore-target".to_string(), connection.to_string()),
+                ])),
+                ..Default::default()
+            },
+            spec: Some(JobSpec {
+                backoff_limit: Some(0),
+                template: PodTemplateSpec {
+                    metadata: Some(ObjectMeta {
+                        labels: Some(BTreeMap::from([(
+                            "stratus.dev/restore".to_string(),
+                            database.to_string(),
+                        )])),
+                        ..Default::default()
+                    }),
+                    spec: Some(PodSpec {
+                        restart_policy: Some("Never".to_string()),
+                        containers: vec![Container {
+                            name: "psql-restore".to_string(),
+                            image: Some("pgvector/pgvector:pg17".to_string()),
+                            command: Some(vec![
+                                "sh".to_string(),
+                                "-c".to_string(),
+                                format!(
+                                    "psql -h {connection} -U stratus -d stratus -c 'DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;' \
+                                     && psql -v ON_ERROR_STOP=1 -h {connection} -U stratus -d stratus -f /backups/{backup}.sql"
+                                ),
+                            ]),
+                            env: Some(vec![EnvVar {
+                                name: "PGPASSWORD".to_string(),
+                                value_from: Some(EnvVarSource {
+                                    secret_key_ref: Some(SecretKeySelector {
+                                        key: "password".to_string(),
+                                        name: format!("{connection}-credentials"),
+                                        ..Default::default()
+                                    }),
+                                    ..Default::default()
+                                }),
+                                ..Default::default()
+                            }]),
+                            volume_mounts: Some(vec![VolumeMount {
+                                name: "backups".to_string(),
+                                mount_path: "/backups".to_string(),
+                                ..Default::default()
+                            }]),
+                            ..Default::default()
+                        }],
+                        volumes: Some(vec![Volume {
+                            name: "backups".to_string(),
+                            persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
+                                claim_name: "stratus-backups".to_string(),
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        }]),
+                        ..Default::default()
+                    }),
+                },
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let jobs: Api<Job> = Api::namespaced(self.client.clone(), &self.namespace);
+        jobs.patch(
+            &name,
+            &PatchParams::apply("stratus-control-plane").force(),
+            &Patch::Apply(job),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+
+        audit::record(
+            "backup.restored",
+            "database",
+            database,
+            json!({ "backup": backup, "restore": name, "target": connection }),
+        )
+        .await;
+
+        Ok(name)
+    }
+
+    pub async fn list(&self, database: &str) -> Result<Vec<Value>, String> {
+        let jobs: Api<Job> = Api::namespaced(self.client.clone(), &self.namespace);
+        let selector = format!("stratus.dev/backup={database}");
+        let list = jobs
+            .list(&ListParams::default().labels(&selector))
+            .await
+            .map_err(|error| error.to_string())?;
+
+        let mut backups = list
+            .items
+            .into_iter()
+            .map(|job| {
+                let name = job.metadata.name.unwrap_or_default();
+                let status = job.status.unwrap_or_default();
+                let state = if status.succeeded.unwrap_or(0) > 0 {
+                    "succeeded"
+                } else if status.failed.unwrap_or(0) > 0 {
+                    "failed"
+                } else {
+                    "running"
+                };
+
+                json!({
+                    "name": name,
+                    "status": state,
+                    "started_at": job.metadata.creation_timestamp.map(|time| time.0.to_rfc3339()),
+                })
+            })
+            .collect::<Vec<_>>();
+
+        backups.sort_by(|left, right| {
+            right["name"]
+                .as_str()
+                .unwrap_or("")
+                .cmp(left["name"].as_str().unwrap_or(""))
+        });
+
+        Ok(backups)
+    }
+
+    pub async fn delete(&self, name: &str) -> Result<(), String> {
+        let jobs: Api<Job> = Api::namespaced(self.client.clone(), &self.namespace);
+
+        if jobs.get_opt(name).await.map_err(|error| error.to_string())?.is_none() {
+            return Ok(());
+        }
+
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let cleanup_name = format!("{name}-cleanup-{stamp}");
+
+        let cleanup = Job {
+            metadata: ObjectMeta {
+                name: Some(cleanup_name.clone()),
+                namespace: Some(self.namespace.clone()),
+                labels: Some(BTreeMap::from([("stratus.dev/cleanup".to_string(), name.to_string())])),
+                ..Default::default()
+            },
+            spec: Some(JobSpec {
+                backoff_limit: Some(0),
+                ttl_seconds_after_finished: Some(60),
+                template: PodTemplateSpec {
+                    spec: Some(PodSpec {
+                        restart_policy: Some("Never".to_string()),
+                        containers: vec![Container {
+                            name: "cleanup".to_string(),
+                            image: Some("pgvector/pgvector:pg17".to_string()),
+                            command: Some(vec![
+                                "sh".to_string(),
+                                "-c".to_string(),
+                                format!("rm -f /backups/{name}.sql"),
+                            ]),
+                            volume_mounts: Some(vec![VolumeMount {
+                                name: "backups".to_string(),
+                                mount_path: "/backups".to_string(),
+                                ..Default::default()
+                            }]),
+                            ..Default::default()
+                        }],
+                        volumes: Some(vec![Volume {
+                            name: "backups".to_string(),
+                            persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
+                                claim_name: "stratus-backups".to_string(),
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        }]),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        jobs.patch(
+            &cleanup_name,
+            &PatchParams::apply("stratus-control-plane").force(),
+            &Patch::Apply(cleanup),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+
+        jobs.delete(name, &Default::default())
+            .await
+            .map_err(|error| error.to_string())?;
+
+        audit::record("backup.deleted", "backup", name, json!({})).await;
+
+        Ok(())
+    }
+}

@@ -1,0 +1,466 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use k8s_openapi::api::apps::v1::Deployment;
+use k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
+use k8s_openapi::api::batch::v1::{CronJob, Job};
+use k8s_openapi::api::core::v1::{PersistentVolumeClaim, Secret, Service};
+use kube::ResourceExt;
+use kube::api::{Api, Patch, PatchParams};
+use kube::runtime::controller::Action;
+use serde_json::json;
+use tracing::{info, warn};
+
+use crate::crd::{
+    App, Cache, CacheStatus, Database, DatabaseStatus, Environment, EnvironmentStatus, Preview, PreviewStatus, Queue,
+    QueueStatus, Reverb, ReverbStatus,
+};
+use crate::resources::{
+    autoscaler_for, backup_pvc, cache_deployment_for, cache_env_secret_for, cache_service_for,
+    database_backup_cronjob_for, database_deployment_for, database_env_secret_for, database_extensions_job,
+    database_pvc_for, database_secret_for, database_service_for, deployment_for, environment_for_preview,
+    queue_deployment_for, reverb_deployment_for, reverb_service_for, scheduler_cronjob_for, service_for,
+};
+use rand::Rng;
+
+fn generate_password() -> String {
+    rand::rng()
+        .sample_iter(&rand::distr::Alphanumeric)
+        .take(32)
+        .map(char::from)
+        .collect()
+}
+
+pub struct Context {
+    pub client: kube::Client,
+}
+
+pub async fn reconcile(app: Arc<App>, _ctx: Arc<Context>) -> Result<Action, kube::Error> {
+    let name = app.name_any();
+    let spec = &app.spec;
+
+    info!(
+        app = %name,
+        repository = %spec.repository,
+        branch = %spec.branch,
+        runtime = %spec.runtime,
+        "reconciling app"
+    );
+
+    // M1 owns the build/release path. Environment reconciliation already
+    // creates the workload below.
+    Ok(Action::requeue(Duration::from_secs(300)))
+}
+
+pub fn error_policy(app: Arc<App>, error: &kube::Error, _ctx: Arc<Context>) -> Action {
+    warn!(app = %app.name_any(), error = %error, "reconcile failed");
+    Action::requeue(Duration::from_secs(30))
+}
+
+pub async fn reconcile_environment(environment: Arc<Environment>, ctx: Arc<Context>) -> Result<Action, kube::Error> {
+    let name = environment.name_any();
+    let namespace = environment.namespace().unwrap_or_else(|| "default".to_string());
+    let params = PatchParams::apply("stratus-operator").force();
+
+    let deployments: Api<Deployment> = Api::namespaced(ctx.client.clone(), &namespace);
+    deployments
+        .patch(&name, &params, &Patch::Apply(deployment_for(&environment)))
+        .await?;
+
+    let services: Api<Service> = Api::namespaced(ctx.client.clone(), &namespace);
+    services
+        .patch(&name, &params, &Patch::Apply(service_for(&environment)))
+        .await?;
+
+    let cronjobs: Api<CronJob> = Api::namespaced(ctx.client.clone(), &namespace);
+    let scheduler_name = format!("{name}-scheduler");
+    if environment.spec.scheduler {
+        cronjobs
+            .patch(
+                &scheduler_name,
+                &params,
+                &Patch::Apply(scheduler_cronjob_for(&environment)),
+            )
+            .await?;
+    } else if cronjobs.get_opt(&scheduler_name).await?.is_some() {
+        cronjobs.delete(&scheduler_name, &Default::default()).await?;
+    }
+
+    let autoscalers: Api<HorizontalPodAutoscaler> = Api::namespaced(ctx.client.clone(), &namespace);
+    let autoscaler_name = format!("{name}-hpa");
+    if environment.spec.max_replicas.is_some() {
+        autoscalers
+            .patch(&autoscaler_name, &params, &Patch::Apply(autoscaler_for(&environment)))
+            .await?;
+    } else if autoscalers.get_opt(&autoscaler_name).await?.is_some() {
+        autoscalers.delete(&autoscaler_name, &Default::default()).await?;
+    }
+
+    let status = EnvironmentStatus {
+        ready_replicas: environment.spec.replicas,
+        url: Some(format!("https://{name}")),
+    };
+    let environments: Api<Environment> = Api::namespaced(ctx.client.clone(), &namespace);
+    environments
+        .patch_status(
+            &name,
+            &PatchParams::default(),
+            &Patch::Merge(json!({ "status": status })),
+        )
+        .await?;
+
+    info!(environment = %name, replicas = environment.spec.replicas, "environment reconciled");
+    Ok(Action::requeue(Duration::from_secs(300)))
+}
+
+pub fn error_policy_environment(environment: Arc<Environment>, error: &kube::Error, _ctx: Arc<Context>) -> Action {
+    warn!(environment = %environment.name_any(), error = %error, "environment reconcile failed");
+    Action::requeue(Duration::from_secs(30))
+}
+
+pub async fn reconcile_preview(preview: Arc<Preview>, ctx: Arc<Context>) -> Result<Action, kube::Error> {
+    let name = preview.name_any();
+    let namespace = preview.namespace().unwrap_or_else(|| "default".to_string());
+    let base_name = preview
+        .spec
+        .environment
+        .clone()
+        .unwrap_or_else(|| "production".to_string());
+
+    let environments: Api<Environment> = Api::namespaced(ctx.client.clone(), &namespace);
+    let base = environments.get_opt(&base_name).await?;
+    let derived = environment_for_preview(&preview, base.as_ref());
+    let derived_name = derived.name_any();
+
+    // Create the derived environment once; later reconciles patch only the
+    // fields the preview owns so a deployed image is never reset.
+    let existing = environments.get_opt(&derived_name).await?;
+
+    if existing.is_none() {
+        let params = PatchParams::apply("stratus-operator").force();
+        environments
+            .patch(&derived_name, &params, &Patch::Apply(&derived))
+            .await?;
+        info!(preview = %name, environment = %derived_name, "preview environment created");
+    } else {
+        let mut spec = json!({
+            "application": &derived.spec.application,
+            "branch": &derived.spec.branch,
+            "hosts": &derived.spec.hosts,
+        });
+
+        if preview.spec.image.is_some() {
+            spec["image"] = json!(&derived.spec.image);
+        }
+        if !preview.spec.env.is_empty() {
+            spec["env"] = json!(&preview.spec.env);
+        }
+        if preview.spec.replicas.is_some() {
+            spec["replicas"] = json!(derived.spec.replicas);
+        }
+        if preview.spec.scale_to_zero.is_some() {
+            spec["scaleToZero"] = json!(derived.spec.scale_to_zero);
+        }
+        if preview.spec.sleep_timeout_seconds.is_some() {
+            spec["sleepTimeoutSeconds"] = json!(derived.spec.sleep_timeout_seconds);
+        }
+
+        environments
+            .patch(
+                &derived_name,
+                &PatchParams::default(),
+                &Patch::Merge(json!({ "spec": spec })),
+            )
+            .await?;
+    }
+
+    let ready = environments.get_opt(&derived_name).await?.is_some();
+    let url = derived.spec.hosts.first().map(|host| format!("https://{host}"));
+    let status = PreviewStatus {
+        ready,
+        environment: Some(derived_name.clone()),
+        url,
+    };
+    let previews: Api<Preview> = Api::namespaced(ctx.client.clone(), &namespace);
+    previews
+        .patch_status(
+            &name,
+            &PatchParams::default(),
+            &Patch::Merge(json!({ "status": status })),
+        )
+        .await?;
+
+    info!(preview = %name, environment = %derived_name, ready, "preview reconciled");
+    Ok(Action::requeue(Duration::from_secs(30)))
+}
+
+pub fn error_policy_preview(preview: Arc<Preview>, error: &kube::Error, _ctx: Arc<Context>) -> Action {
+    warn!(preview = %preview.name_any(), error = %error, "preview reconcile failed");
+    Action::requeue(Duration::from_secs(30))
+}
+
+pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> Result<Action, kube::Error> {
+    let name = database.name_any();
+    let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
+    let params = PatchParams::apply("stratus-operator").force();
+
+    let secrets: Api<Secret> = Api::namespaced(ctx.client.clone(), &namespace);
+    let secret_name = format!("{name}-credentials");
+    let password = match secrets.get_opt(&secret_name).await? {
+        Some(secret) => secret
+            .data
+            .and_then(|data| data.get("password").cloned())
+            .map(|password| String::from_utf8_lossy(&password.0).to_string())
+            .unwrap_or_else(generate_password),
+        None => {
+            let password = generate_password();
+            secrets
+                .patch(
+                    &secret_name,
+                    &params,
+                    &Patch::Apply(database_secret_for(&database, &password)),
+                )
+                .await?;
+            password
+        }
+    };
+
+    secrets
+        .patch(
+            &format!("{name}-env"),
+            &params,
+            &Patch::Apply(database_env_secret_for(&database, &password)),
+        )
+        .await?;
+
+    let pvcs: Api<PersistentVolumeClaim> = Api::namespaced(ctx.client.clone(), &namespace);
+    pvcs.patch(
+        &format!("{name}-data"),
+        &params,
+        &Patch::Apply(database_pvc_for(&database)),
+    )
+    .await?;
+
+    let deployments: Api<Deployment> = Api::namespaced(ctx.client.clone(), &namespace);
+    deployments
+        .patch(&name, &params, &Patch::Apply(database_deployment_for(&database)))
+        .await?;
+
+    let services: Api<Service> = Api::namespaced(ctx.client.clone(), &namespace);
+    services
+        .patch(&name, &params, &Patch::Apply(database_service_for(&database)))
+        .await?;
+
+    let cronjobs: Api<CronJob> = Api::namespaced(ctx.client.clone(), &namespace);
+    let backup_cronjob = format!("{name}-backups");
+
+    if let Some(cronjob) = database_backup_cronjob_for(&database) {
+        if pvcs.get_opt("stratus-backups").await?.is_none() {
+            pvcs.patch("stratus-backups", &params, &Patch::Apply(backup_pvc()))
+                .await?;
+        }
+
+        cronjobs.patch(&backup_cronjob, &params, &Patch::Apply(cronjob)).await?;
+    } else if cronjobs.get_opt(&backup_cronjob).await?.is_some() {
+        cronjobs.delete(&backup_cronjob, &Default::default()).await?;
+    }
+
+    let ready = deployments
+        .get_opt(&name)
+        .await?
+        .and_then(|deployment| deployment.status)
+        .and_then(|status| status.ready_replicas)
+        .unwrap_or(0)
+        > 0;
+
+    let jobs: Api<Job> = Api::namespaced(ctx.client.clone(), &namespace);
+    let extensions_name = format!("{name}-extensions");
+
+    if let Some(job) = database_extensions_job(&database).filter(|_| ready) {
+        let desired = job
+            .metadata
+            .annotations
+            .as_ref()
+            .and_then(|annotations| annotations.get("stratus.dev/extensions"))
+            .cloned();
+
+        if let Some(existing) = jobs.get_opt(&extensions_name).await? {
+            let current = existing
+                .metadata
+                .annotations
+                .as_ref()
+                .and_then(|annotations| annotations.get("stratus.dev/extensions"))
+                .cloned();
+
+            if current != desired {
+                jobs.delete(&extensions_name, &Default::default()).await?;
+            }
+        }
+
+        jobs.patch(&extensions_name, &params, &Patch::Apply(job)).await?;
+    } else if database.spec.extensions.is_empty() && jobs.get_opt(&extensions_name).await?.is_some() {
+        jobs.delete(&extensions_name, &Default::default()).await?;
+    }
+
+    let status = DatabaseStatus {
+        ready,
+        host: Some(format!("{name}.{namespace}.svc.cluster.local")),
+        port: Some(5432),
+    };
+    let databases: Api<Database> = Api::namespaced(ctx.client.clone(), &namespace);
+    databases
+        .patch_status(
+            &name,
+            &PatchParams::default(),
+            &Patch::Merge(json!({ "status": status })),
+        )
+        .await?;
+
+    info!(database = %name, ready, "database reconciled");
+    Ok(Action::requeue(Duration::from_secs(if ready { 300 } else { 15 })))
+}
+
+pub fn error_policy_database(database: Arc<Database>, error: &kube::Error, _ctx: Arc<Context>) -> Action {
+    warn!(database = %database.name_any(), error = %error, "database reconcile failed");
+    Action::requeue(Duration::from_secs(30))
+}
+
+pub async fn reconcile_cache(cache: Arc<Cache>, ctx: Arc<Context>) -> Result<Action, kube::Error> {
+    let name = cache.name_any();
+    let namespace = cache.namespace().unwrap_or_else(|| "default".to_string());
+    let params = PatchParams::apply("stratus-operator").force();
+
+    let deployments: Api<Deployment> = Api::namespaced(ctx.client.clone(), &namespace);
+    deployments
+        .patch(&name, &params, &Patch::Apply(cache_deployment_for(&cache)))
+        .await?;
+
+    let services: Api<Service> = Api::namespaced(ctx.client.clone(), &namespace);
+    services
+        .patch(&name, &params, &Patch::Apply(cache_service_for(&cache)))
+        .await?;
+
+    let secrets: Api<Secret> = Api::namespaced(ctx.client.clone(), &namespace);
+    secrets
+        .patch(
+            &format!("{name}-env"),
+            &params,
+            &Patch::Apply(cache_env_secret_for(&cache)),
+        )
+        .await?;
+
+    let ready = deployments
+        .get_opt(&name)
+        .await?
+        .and_then(|deployment| deployment.status)
+        .and_then(|status| status.ready_replicas)
+        .unwrap_or(0)
+        > 0;
+    let status = CacheStatus {
+        ready,
+        host: Some(format!("{name}.{namespace}.svc.cluster.local")),
+        port: Some(6379),
+    };
+    let caches: Api<Cache> = Api::namespaced(ctx.client.clone(), &namespace);
+    caches
+        .patch_status(
+            &name,
+            &PatchParams::default(),
+            &Patch::Merge(json!({ "status": status })),
+        )
+        .await?;
+
+    info!(cache = %name, ready, "cache reconciled");
+    Ok(Action::requeue(Duration::from_secs(if ready { 300 } else { 15 })))
+}
+
+pub fn error_policy_cache(cache: Arc<Cache>, error: &kube::Error, _ctx: Arc<Context>) -> Action {
+    warn!(cache = %cache.name_any(), error = %error, "cache reconcile failed");
+    Action::requeue(Duration::from_secs(30))
+}
+
+pub async fn reconcile_queue(queue: Arc<Queue>, ctx: Arc<Context>) -> Result<Action, kube::Error> {
+    let name = queue.name_any();
+    let namespace = queue.namespace().unwrap_or_else(|| "default".to_string());
+
+    let environments: Api<Environment> = Api::namespaced(ctx.client.clone(), &namespace);
+    let Some(environment) = environments.get_opt(&queue.spec.environment).await? else {
+        warn!(queue = %name, environment = %queue.spec.environment, "queue environment not found");
+        return Ok(Action::requeue(Duration::from_secs(30)));
+    };
+
+    let params = PatchParams::apply("stratus-operator").force();
+    let deployments: Api<Deployment> = Api::namespaced(ctx.client.clone(), &namespace);
+    deployments
+        .patch(
+            &name,
+            &params,
+            &Patch::Apply(queue_deployment_for(&queue, &environment)),
+        )
+        .await?;
+
+    let ready = deployments
+        .get_opt(&name)
+        .await?
+        .and_then(|deployment| deployment.status)
+        .and_then(|status| status.ready_replicas)
+        .unwrap_or(0) as u32;
+    let status = QueueStatus {
+        ready_replicas: ready,
+        workers: ready,
+        depth: 0,
+    };
+    let queues: Api<Queue> = Api::namespaced(ctx.client.clone(), &namespace);
+    queues
+        .patch_status(
+            &name,
+            &PatchParams::default(),
+            &Patch::Merge(json!({ "status": status })),
+        )
+        .await?;
+
+    info!(queue = %name, workers = ready, "queue reconciled");
+    Ok(Action::requeue(Duration::from_secs(60)))
+}
+
+pub fn error_policy_queue(queue: Arc<Queue>, error: &kube::Error, _ctx: Arc<Context>) -> Action {
+    warn!(queue = %queue.name_any(), error = %error, "queue reconcile failed");
+    Action::requeue(Duration::from_secs(30))
+}
+
+pub async fn reconcile_reverb(reverb: Arc<Reverb>, ctx: Arc<Context>) -> Result<Action, kube::Error> {
+    let name = reverb.name_any();
+    let namespace = reverb.namespace().unwrap_or_else(|| "default".to_string());
+    let params = PatchParams::apply("stratus-operator").force();
+
+    let deployments: Api<Deployment> = Api::namespaced(ctx.client.clone(), &namespace);
+    deployments
+        .patch(&name, &params, &Patch::Apply(reverb_deployment_for(&reverb)))
+        .await?;
+
+    let services: Api<Service> = Api::namespaced(ctx.client.clone(), &namespace);
+    services
+        .patch(&name, &params, &Patch::Apply(reverb_service_for(&reverb)))
+        .await?;
+
+    let status = ReverbStatus {
+        ready_replicas: reverb.spec.replicas,
+        url: Some(format!("ws://{name}:{}", reverb.spec.port)),
+    };
+    let reverbs: Api<Reverb> = Api::namespaced(ctx.client.clone(), &namespace);
+    reverbs
+        .patch_status(
+            &name,
+            &PatchParams::default(),
+            &Patch::Merge(json!({ "status": status })),
+        )
+        .await?;
+
+    info!(reverb = %name, replicas = reverb.spec.replicas, "reverb reconciled");
+    Ok(Action::requeue(Duration::from_secs(300)))
+}
+
+pub fn error_policy_reverb(reverb: Arc<Reverb>, error: &kube::Error, _ctx: Arc<Context>) -> Action {
+    warn!(reverb = %reverb.name_any(), error = %error, "reverb reconcile failed");
+    Action::requeue(Duration::from_secs(30))
+}

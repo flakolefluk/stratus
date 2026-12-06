@@ -1,0 +1,128 @@
+# Laravel Rust runtime spec (v0.1)
+# The platform's only supported runtime in v0.1. Siren is the reference app.
+name: laravel-rust
+language: rust
+status: v0.1
+
+detect:
+  files:
+    - Cargo.toml
+  cargo_requires:
+    - laravel-rust
+  framework: laravel-rust
+
+versions:
+  # Read `rust-version` / `rust-toolchain.toml` from the repo; fall back to stable.
+  default: stable
+  minimum: "1.99"
+
+base_image: "ghcr.io/stratus/rust:1.100-bookworm"
+workdir: /workspace
+port: 8080
+user: "1000:1000"
+
+build:
+  # `{binary}` is the [package] name from Cargo.toml.
+  default: "npm ci && npm run build && cargo build --release"
+  output: "target/release/{binary}"
+  timeout_seconds: 1800
+  cache:
+    - "/usr/local/cargo/registry"
+    - "/usr/local/cargo/git"
+    - "/workspace/target"
+  env:
+    CARGO_TERM_COLOR: never
+
+deploy:
+  default: "./{binary} migrate --force"
+  timeout_seconds: 900
+  once_per_deploy: true
+
+start:
+  default: "./{binary}"
+  env:
+    SERVER_HOST: "0.0.0.0"
+    SERVER_PORT: "8080"
+    APP_ENV: production
+    APP_DEBUG: "false"
+
+health:
+  startup:
+    path: /up
+    interval_seconds: 2
+    tries: 60
+    timeout_seconds: 2
+  readiness:
+    path: /up
+    interval_seconds: 5
+    tries: 6
+    timeout_seconds: 2
+  liveness:
+    path: /up
+    interval_seconds: 10
+    tries: 3
+    timeout_seconds: 2
+
+queue:
+  default_command: "./{binary} queue:work --queue={queues}"
+  supports:
+    - database
+    - redis
+    - sqs
+  notes:
+    - "Durable workflows require a worker that stays awake; never scale workflow queues to zero."
+    - "Finish the current job on SIGTERM; 90s minimum grace."
+
+scheduler:
+  command: "./{binary} schedule:work"
+  notes:
+    - "Must run on an always-on worker or wake the environment before a due task."
+
+env:
+  delivery: process
+  injected:
+    - APP_URL
+    - APP_KEY
+    - DATABASE_URL
+    - REDIS_URL
+    - REVERB_APP_ID
+    - REVERB_APP_KEY
+    - REVERB_APP_SECRET
+    - REVERB_HOST
+    - REVERB_PORT
+    - REVERB_SCHEME
+    - VITE_REVERB_APP_KEY
+    - VITE_REVERB_HOST
+    - VITE_REVERB_PORT
+    - VITE_REVERB_SCHEME
+
+proxy:
+  # Laravel Rust needs to trust the platform proxy for request.ip() and HTTPS URLs.
+  trusted_proxies_required: true
+  note: "Document `.with_middleware(|m, _| m.trust_proxies([...]))`; do not patch user code."
+
+filesystem:
+  ephemeral: true
+  disk_per_gb_ram_mb: 512
+  notes:
+    - "storage/ is per-replica and reset on deploy; use S3-compatible storage for uploads."
+
+scale_to_zero:
+  supported: true
+  applies_to: web
+  wake_target_seconds: 3
+  notes:
+    - "Web only. Queue workers and durable workflows must stay awake."
+
+doctor:
+  blockers:
+    - "APP_DEBUG=true in production"
+    - "SEARCH_ENGINE=database without pgvector when the app uses search"
+  warnings:
+    - "Missing trust_proxies behind the gateway"
+    - "SERVER_HOST not 0.0.0.0"
+    - "QUEUE_CONNECTION=database with more than one replica"
+    - "FILESYSTEM_DISK=local with uploads"
+    - "BROADCAST_CONNECTION=log when Reverb is attached"
+  info:
+    - "Cargo cache estimate (target/ + registry) may exceed 5 GB"

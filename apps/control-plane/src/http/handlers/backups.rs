@@ -1,0 +1,121 @@
+use laravel::prelude::*;
+use serde_json::json;
+
+use crate::services::backups::BackupTarget;
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct RestoreRequest {
+    confirm: bool,
+    target: Option<String>,
+}
+
+fn namespace() -> String {
+    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+}
+
+pub async fn index(Params(database): Params<String>) -> Response {
+    let target = match BackupTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.list(&database).await {
+        Ok(backups) => Json(backups).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn store(Params(database): Params<String>) -> Response {
+    let target = match BackupTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.create(&database).await {
+        Ok(name) => Json(json!({ "backup": name, "status": "running" })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn cleanup(Params(database): Params<String>) -> Response {
+    let target = match BackupTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.cleanup(&database).await {
+        Ok(deleted) => Json(json!({ "database": database, "deleted": deleted })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn schedule(Params(database): Params<String>) -> Response {
+    let target = match BackupTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.schedule(&database).await {
+        Ok(Some(schedule)) => Json(schedule).into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "no backup schedule for this database").into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn download(Params((database, backup)): Params<(String, String)>) -> Response {
+    let target = match BackupTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.download(&database, &backup).await {
+        Ok(bytes) => {
+            let mut response = (StatusCode::OK, bytes).into_response();
+            let headers = response.headers_mut();
+            headers.insert("content-type", "application/sql".parse().expect("valid header"));
+            headers.insert(
+                "content-disposition",
+                format!("attachment; filename=\"{backup}.sql\"")
+                    .parse()
+                    .expect("valid header"),
+            );
+            response
+        }
+        Err(error) if error.contains("not found") || error.contains("does not belong") => {
+            (StatusCode::NOT_FOUND, error).into_response()
+        }
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn restore(
+    Params((database, backup)): Params<(String, String)>,
+    Valid(form): Valid<RestoreRequest>,
+) -> Response {
+    if !form.confirm {
+        return (StatusCode::BAD_REQUEST, "restore requires confirm: true").into_response();
+    }
+
+    let target = match BackupTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.restore(&database, &backup, form.target.as_deref()).await {
+        Ok(name) => Json(json!({ "restore": name, "status": "running" })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn destroy(Params((_database, backup)): Params<(String, String)>) -> Response {
+    let target = match BackupTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.delete(&backup).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}

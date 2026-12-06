@@ -1,0 +1,247 @@
+use laravel::prelude::*;
+use laravel::redis::{self, Commands};
+use serde_json::{Value, json};
+
+use crate::models::Application;
+use crate::services::autoscale;
+use crate::services::environments::EnvironmentTarget;
+use crate::services::quotas;
+use crate::services::resources::ResourceTarget;
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct CreateQueue {
+    #[validate(required, max_length(63))]
+    name: String,
+    #[validate(required, max_length(63))]
+    environment: String,
+    #[validate(max_length(63))]
+    queue_name: Option<String>,
+    #[validate(min_value(1))]
+    max_workers: Option<u32>,
+    fifo: Option<bool>,
+    keep_awake: Option<bool>,
+    command: Option<Vec<String>>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct UpdateQueue {
+    #[validate(max_length(63))]
+    queue_name: Option<String>,
+    #[validate(min_value(1))]
+    max_workers: Option<u32>,
+    fifo: Option<bool>,
+    keep_awake: Option<bool>,
+    command: Option<Vec<String>>,
+}
+
+fn namespace() -> String {
+    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+}
+
+pub async fn index_json(application: Application) -> Response {
+    let target = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.list("Queue", "queues", &application.slug).await {
+        Ok(queues) => Json(queues).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Create a queue worker from the dashboard, then return to the resources page.
+pub async fn store_web(application: Application, Valid(form): Valid<CreateQueue>) -> Response {
+    let slug = application.slug.clone();
+
+    if let Err(error) = quotas::enforce_resources(&application, "Queue").await {
+        return (StatusCode::CONFLICT, error).into_response();
+    }
+
+    let target = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    let spec = json!({
+        "application": application.slug,
+        "environment": form.environment,
+        "name": form.queue_name.unwrap_or_else(|| "default".to_string()),
+        "maxWorkers": form.max_workers.unwrap_or(1),
+        "fifo": form.fifo.unwrap_or(false),
+        "keepAwake": form.keep_awake.unwrap_or(true),
+        "command": form.command.unwrap_or_default(),
+    });
+
+    match target.apply("Queue", "queues", &form.name, spec).await {
+        Ok(()) => Redirect::to(&format!("/applications/{slug}/resources")).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn store(application: Application, Valid(form): Valid<CreateQueue>) -> Response {
+    if let Err(error) = quotas::enforce_resources(&application, "Queue").await {
+        return (StatusCode::CONFLICT, error).into_response();
+    }
+
+    let target = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    let spec = json!({
+        "application": application.slug,
+        "environment": form.environment,
+        "name": form.queue_name.unwrap_or_else(|| "default".to_string()),
+        "maxWorkers": form.max_workers.unwrap_or(1),
+        "fifo": form.fifo.unwrap_or(false),
+        "keepAwake": form.keep_awake.unwrap_or(true),
+        "command": form.command.unwrap_or_default(),
+    });
+
+    match target.apply("Queue", "queues", &form.name, spec.clone()).await {
+        Ok(()) => Json(json!({ "name": form.name, "spec": spec, "status": Value::Null })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn show(Params(queue): Params<String>) -> Response {
+    let target = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.get("Queue", "queues", &queue).await {
+        Ok(Some(queue)) => Json(queue).into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "queue not found").into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn update(Params(queue): Params<String>, Valid(form): Valid<UpdateQueue>) -> Response {
+    let target = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    let mut spec = json!({});
+
+    if let Some(queue_name) = &form.queue_name {
+        spec["name"] = json!(queue_name);
+    }
+    if let Some(max_workers) = form.max_workers {
+        spec["maxWorkers"] = json!(max_workers);
+        spec["desiredWorkers"] = json!(max_workers);
+    }
+    if let Some(fifo) = form.fifo {
+        spec["fifo"] = json!(fifo);
+    }
+    if let Some(keep_awake) = form.keep_awake {
+        spec["keepAwake"] = json!(keep_awake);
+    }
+    if let Some(command) = &form.command {
+        spec["command"] = json!(command);
+    }
+
+    if spec.as_object().is_some_and(|spec| spec.is_empty()) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "no fields to update").into_response();
+    }
+
+    match target.update("Queue", "queues", &queue, spec).await {
+        Ok(Some(queue)) => Json(queue).into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "queue not found").into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct AutoscaleQueues {
+    dry_run: Option<bool>,
+}
+
+pub async fn autoscale(Valid(form): Valid<AutoscaleQueues>) -> Response {
+    let dry_run = form.dry_run.unwrap_or(false);
+
+    match autoscale::apply(dry_run).await {
+        Ok(changes) => Json(json!({ "dry_run": dry_run, "changes": changes })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn depth(Params(queue): Params<String>) -> Response {
+    let target = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    let resource = match target.get("Queue", "queues", &queue).await {
+        Ok(Some(queue)) => queue,
+        Ok(None) => return (StatusCode::NOT_FOUND, "queue not found").into_response(),
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    let environment = resource
+        .pointer("/spec/environment")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let queue_name = resource
+        .pointer("/spec/name")
+        .and_then(Value::as_str)
+        .unwrap_or("default");
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    let spec = match target.spec(environment).await {
+        Ok(spec) => spec,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+    let redis_url = match std::env::var("STRATUS_QUEUE_REDIS_URL").ok().or_else(|| {
+        spec.pointer("/env/REDIS_URL")
+            .and_then(Value::as_str)
+            .map(ToString::to_string)
+    }) {
+        Some(url) => url,
+        None => {
+            return (StatusCode::CONFLICT, "queue environment has no REDIS_URL").into_response();
+        }
+    };
+
+    let connection_name = format!("queue-depth-{queue}");
+    redis::manager().add_connection(
+        &connection_name,
+        laravel::config::redis::ConnectionConfig::new(redis_url),
+    );
+
+    let result = queue_depth(&connection_name, queue_name).await;
+    redis::manager().remove_connection(&connection_name);
+
+    match result {
+        Ok(depth) => Json(json!({ "queue": queue, "depth": depth })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+async fn queue_depth(connection_name: &str, queue: &str) -> Result<usize, String> {
+    let mut connection = redis::connection(connection_name).map_err(|error| error.to_string())?;
+    connection
+        .llen(format!("queues:{{{queue}}}"))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+pub async fn destroy(Params(queue): Params<String>) -> Response {
+    let target = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.delete("Queue", "queues", &queue).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}

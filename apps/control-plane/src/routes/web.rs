@@ -1,0 +1,74 @@
+use laravel::prelude::*;
+
+use crate::http::handlers::{
+    applications, auth, backups, caches, dashboard, databases, deploy, deployments, environments, previews, queues,
+};
+use crate::http::middleware::require_dashboard_session;
+
+pub fn routes(route: &mut Router) {
+    route.get("/login", auth::show_login);
+    route.post("/login", auth::login);
+    route.post("/logout", auth::logout);
+
+    route.middleware(require_dashboard_session).group(|route| {
+        route.get("/", dashboard::index);
+        route.get("/organizations", dashboard::organizations);
+        route.get("/audit", dashboard::audit);
+        route.get("/databases/{database}/backups", dashboard::database_backups);
+        route.post("/databases/{database}/pause", dashboard::pause_database);
+        route.post("/databases/{database}/resume", dashboard::resume_database);
+        route.post("/caches/{cache}/pause", dashboard::pause_cache);
+        route.post("/caches/{cache}/resume", dashboard::resume_cache);
+        route.post("/queues/autoscale", dashboard::autoscale_queues_page);
+        route.get("/databases/{database}/backups/{backup}/download", backups::download);
+        route.post(
+            "/databases/{database}/backups/{backup}/restore",
+            dashboard::restore_backup,
+        );
+
+        route.get("/applications/{application}", applications::show);
+        route.post("/applications/{application}/delete", applications::destroy_web);
+        route.get(
+            "/applications/{application}/resources",
+            dashboard::application_resources,
+        );
+        route.post("/applications", applications::store_web);
+
+        route.post("/applications/{application}/environments", environments::store_web);
+        route.post("/applications/{application}/previews", previews::store_web);
+        route.post("/applications/{application}/databases", databases::store_web);
+        route.post("/applications/{application}/caches", caches::store_web);
+        route.post("/applications/{application}/queues", queues::store_web);
+        route.post("/previews/{preview}/delete", previews::destroy_web);
+
+        route.get("/environments/{environment}", environments::show);
+        route.post("/environments/{environment}/delete", environments::destroy_web);
+        route.post("/environments/{environment}/clone", environments::clone_web);
+        route.get(
+            "/environments/{environment}/variables/export",
+            environments::export_variables,
+        );
+        route.post(
+            "/environments/{environment}/variables/import",
+            environments::import_variables_web,
+        );
+        route.get("/environments/{environment}/metrics", dashboard::environment_metrics);
+        route.get(
+            "/environments/{environment}/deployments",
+            dashboard::environment_deployments,
+        );
+        route.post("/environments/{environment}/restart", dashboard::restart_environment);
+        route.post("/environments/{environment}/protect", environments::protect_web);
+        route.post("/environments/{environment}/unprotect", environments::unprotect_web);
+        route.post("/environments/{environment}/deploy", deploy::store_web);
+        route.post("/environments/{environment}/rollback", deploy::rollback_web);
+        route.post("/environments/{environment}/deployments", deployments::store_web);
+        route.delete("/environments/{environment}", environments::destroy);
+
+        route.get("/deployments/{deployment}", deployments::show);
+        route.post("/deployments/{deployment}/retry", dashboard::retry_deployment);
+        route.get("/deployments/{deployment}/logs", deployments::logs_page);
+    });
+
+    route.fallback(async || laravel::abort(404));
+}

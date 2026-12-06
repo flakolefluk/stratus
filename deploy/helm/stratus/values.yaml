@@ -1,0 +1,99 @@
+# Default values for Stratus.
+# The chart is designed for k3s on a single VPS first, then any conformant Kubernetes.
+
+domain: apps.example.com
+
+createNamespace: true
+namespace: stratus-system
+
+image:
+  repository: ghcr.io/stratus/control-plane
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+controlPlane:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  env:
+    APP_ENV: production
+    APP_DEBUG: "false"
+    LOG_CHANNEL: stderr
+    CACHE_STORE: database
+    SESSION_DRIVER: database
+    QUEUE_CONNECTION: database
+    BROADCAST_CONNECTION: log
+
+gateway:
+  replicas: 1
+  image:
+    repository: ghcr.io/stratus/gateway
+    tag: "0.1.0"
+  service:
+    type: LoadBalancer
+    port: 80
+  tls:
+    # Mount an existing TLS secret and terminate HTTPS in the gateway.
+    enabled: false
+    secretName: stratus-gateway-tls
+    port: 443
+  rateLimit:
+    rps: 50
+    burst: 100
+  cache:
+    # Total bytes of cacheable responses held in memory per gateway pod.
+    bytes: 67108864
+    # Upper bound applied to any upstream freshness lifetime.
+    maxTtlSeconds: 300
+    # Fallback TTL for fingerprint assets that omit Cache-Control (0 disables).
+    staticTtlSeconds: 300
+
+operator:
+  replicas: 1
+  image:
+    repository: ghcr.io/stratus/operator
+    tag: "0.1.0"
+
+postgres:
+  # bundled | external
+  mode: bundled
+  # Used when mode=external. Leave empty to derive the bundled CNPG URL.
+  url: ""
+  image: ghcr.io/cloudnative-pg/postgresql:17
+  storage: 10Gi
+  database: stratus
+  username: stratus
+
+valkey:
+  enabled: true
+  # Used when enabled=false (external Valkey/Redis URL).
+  url: ""
+  image: valkey/valkey:8
+  storage: 1Gi
+
+registry:
+  enabled: true
+  # Used when enabled=false (external OCI registry host:port).
+  url: ""
+  image: ghcr.io/project-zot/zot:latest
+  storage: 10Gi
+
+buildkit:
+  enabled: true
+  # Used when enabled=false (external BuildKit address).
+  addr: ""
+  image: moby/buildkit:rootless
+  storage: 10Gi
+
+ingress:
+  enabled: true
+  className: traefik
+  host: console.apps.example.com
+  tlsSecret: stratus-console-tls
+
+resources: {}

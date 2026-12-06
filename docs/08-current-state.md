@@ -1,0 +1,399 @@
+# Current state and session handoff
+
+> Snapshot: **2026-12-05**. Local kind validation environment.
+> This file is the source of truth for resuming work after a context
+> compaction or a machine restart.
+
+## Compaction checkpoint
+
+> Snapshot after **76 loops** (46-76 in the third run). Stopped with the
+> backlog exhausted for safe, single-loop slices; everything is green.
+
+- Binaries in `/tmp` are built from the current source: control plane,
+  operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
+  response caching, TLS termination, and Basic-auth enforcement.
+- Tests: **113** total (domain 37, control plane 27, operator 13, gateway 30,
+  CLI 2, MCP 4). MCP exposes **76 tools**.
+- Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
+  `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
+- No test CRs, Jobs, or pods remain; no preview branches linger.
+- Disk: **~2.1 GB free** (node_modules installed for UI builds).
+- Scheduled maintenance runs at 03:00 (audit), 03:30 (previews), and every
+  minute (queue autoscale).
+- Docker gotcha: a stale `layerdb` entry blocked the rust base image pull. It
+  was cleared from the VM mount namespace:
+  `docker run --rm --privileged --pid=host --entrypoint nsenter kindest/node:v1.32.2 -t 1 -m sh -c 'mv /var/lib/docker/image/overlay2/layerdb/sha256/<hash> …bak'`.
+  The rust builder image is pruned again; **re-pull `rust:1.100-bookworm`
+  before the next gateway image build**.
+- Gateway image rollout: `docker save gateway:linux -o /tmp/gateway.tar`,
+  `docker cp` into `stratus-control-plane`, `ctr -n k8s.io images import`,
+  `kubectl rollout restart deploy/stratus-gateway`, then restart the 18084
+  port-forward.
+
+## What Stratus is
+
+Self-hosted, Apache-2.0 Laravel Cloud. Laravel Rust control plane + Rust
+operator, gateway, CLI, and MCP server on Kubernetes. v0.1 supports Laravel
+Rust apps only; **Siren** is the acceptance tenant.
+
+Repository: `/Users/ignaciofalk/dev/personal/laravel-oc`
+No git repository is initialized.
+
+## Running services
+
+Kind cluster `stratus`, context `kind-stratus`, single node.
+
+| Component | Where | Notes |
+|---|---|---|
+| control plane | host process `/tmp/stratus-control-plane` | cwd **`apps/control-plane`**, port 8000 |
+| operator | host process `/tmp/stratus-operator` | kubeconfig from host |
+| gateway | `default/stratus-gateway` | service :80 + :443 (TLS), port-forwards 18084/18443 |
+| Postgres | `default/stratus-postgres` | PVC, port-forward 55432 |
+| Valkey | `default/stratus-valkey` | port-forward 56379 |
+| Siren staging | `default/staging` | 1 replica, host `staging.siren.local` |
+| Siren production | `default/production` | scale-to-zero, host `127.0.0.1` |
+| Preview PR 7 | `default/siren-pr-7` | scale-to-zero |
+| Reverb | `default/siren-reverb` | **3 replicas**, hosts `ws.siren.local` + internal gateway |
+| Smoke | `default/smoke` | operator fixture |
+
+Host processes and port-forwards are started manually; see **Restart** below.
+
+## URLs
+
+- Dashboard: `http://127.0.0.1:8000/`
+- API: `http://127.0.0.1:8000/api/...`
+- Health: `http://127.0.0.1:8000/up`, gateway `http://127.0.0.1:18084/healthz`
+- Production Siren: `http://127.0.0.1:18084/siren`
+- Staging: `http://staging.siren.local:18084/siren` (hosts entry needed)
+- PR 7: `http://pr-7.siren.local:18084/siren` (hosts entry needed)
+- Reverb WS: `ws://ws.siren.local:18084/app/siren-key?...` (hosts entry needed)
+
+Hosts entries:
+
+```
+127.0.0.1 siren.local staging.siren.local pr-7.siren.local ws.siren.local
+```
+
+Without entries, use curl with `Host:`.
+
+## Auth (important)
+
+API auth is **enabled** (`STRATUS_AUTH_REQUIRED=true`). API routes require a
+bearer token; webhooks are excluded.
+
+The dashboard is gated by `STRATUS_DASHBOARD_PASSWORD` (currently
+`stratus-dev`). `/login` sets a session cookie; `/logout` clears it. Unset the
+variable to leave the dashboard open in local development.
+
+- Dev token: `/tmp/stratus-token` (contents `stratus_...`)
+- Token names in DB: `dev`, `cli-token`
+- If the token is lost:
+  - restart without `STRATUS_AUTH_REQUIRED`, or
+  - clear the table (`DELETE FROM api_tokens;`) and bootstrap a new token via
+    `POST /api/tokens` while the table is empty.
+- CLI/MCP: `export STRATUS_TOKEN=$(cat /tmp/stratus-token)`.
+- Dashboard: `http://127.0.0.1:8000/login`, password `stratus-dev`.
+- Tokens default to `read,write`; `read` tokens get **403** on writes and token
+  management. `stratus auth --scope read` creates a read-only token.
+
+## Restart recipe
+
+```sh
+orb start   # if OrbStack stopped
+
+kubectl port-forward svc/stratus-postgres 55432:5432 &
+kubectl port-forward svc/stratus-valkey 56379:6379 &
+kubectl port-forward svc/stratus-gateway 18084:80 &
+kubectl port-forward svc/stratus-gateway 18443:443 &   # optional, TLS
+
+# control plane (must run from the app directory for views/public assets)
+cd apps/control-plane
+APP_NAME=Stratus APP_ENV=production APP_DEBUG=false \
+APP_URL=http://127.0.0.1:8000 \
+APP_KEY='base64:qODy4XCSjd2MBpIf+uzjyUFZafcJgyOFSW5+jTx4rqQ=' \
+DATABASE_URL='postgres://postgres:postgres@127.0.0.1:55432/stratus' \
+REDIS_URL='redis://127.0.0.1:56379' \
+STRATUS_BASE_DOMAIN=siren.local STRATUS_DEFAULT_REGION=local \
+STRATUS_REGISTRY=host.docker.internal:5050 STRATUS_NAMESPACE=default \
+STRATUS_BACKUP_RETENTION=2 STRATUS_AUTH_REQUIRED=true \
+STRATUS_AUDIT_RETENTION_DAYS=90 \
+STRATUS_PREVIEW_TTL_DAYS=7 \
+STRATUS_QUEUE_REDIS_URL='redis://127.0.0.1:56379' \
+STRATUS_DASHBOARD_PASSWORD=stratus-dev \
+GITHUB_WEBHOOK_SECRET=testsecret GITLAB_WEBHOOK_SECRET=gitlabsecret \
+STRATUS_PREVIEW_HOST_SUFFIX=siren.local STRATUS_PREVIEW_URL_PORT=18084 \
+STRATUS_PREVIEW_URL_SCHEME=http STRATUS_PREVIEW_IMAGE=siren:linux \
+STRATUS_PREVIEW_BASE_ENV=production RUST_LOG=info \
+nohup /tmp/stratus-control-plane >/tmp/stratus-control-plane.log 2>&1 &
+
+# operator
+RUST_LOG=info nohup /tmp/stratus-operator >/tmp/stratus-operator.log 2>&1 &
+```
+
+Binaries live in `/tmp`; build targets were removed to save disk. Rebuild with
+`cargo build --manifest-path ...` if `/tmp` is lost.
+
+Frontend assets exist at `apps/control-plane/public/build`; `node_modules` is
+installed. Rebuild with `npm run build` after changing `resources/js`.
+
+## Test counts
+
+- Domain **37**
+- Control plane **27**
+- Operator **13**
+- Gateway **30**
+- CLI **2**
+- MCP **4**
+- **Total 113**
+
+## Implemented
+
+**Control plane**
+- Applications, environments (create/update/delete/clone), previews, deployments
+- Environment provisioning into CRs; global-slug collision guard
+- Deploy API (prebuilt or BuildKit), rollback to latest or a specific release, restart, cancel, failure reasons
+- Deployments: image/digest persistence, details, release history
+- Domains add/remove (updates Environment hosts)
+- Databases, caches, queues APIs; database backups, restore, retention, cleanup; database/cache pause/resume
+- GitHub and GitLab preview webhooks
+- Env secrets (write-only K8s Secret), secret key list/merge/remove, linked
+  resource secrets, and non-secret environment variables (list/merge/remove API, CLI, MCP)
+- Queue autoscaling from backlog depth (min/max workers, every minute)
+- Dashboard application/environment pages (create/delete/clone, deployments list, metrics, protection, `.env` import/export, deploy/restart/rollback), resources page with create forms, pause/resume, and queue autoscale, organizations/quotas, audit log (filters), backups (download + restore), deployment logs, deploy-prebuilt, restart, and retry
+- Audit log CSV export with the same filters as the JSON list
+- HTTP Basic auth protection per environment, enforced by the gateway
+- Environment variable `.env` import/export
+- Users, organization memberships (owner/admin/member), and user-bound API tokens with role enforcement
+- CPU-based horizontal autoscaling per environment (operator-managed HPA)
+- Environment status (Deployment and linked-resource readiness), queue updates
+  (replicas, queue, command, FIFO, keep-awake)
+- Preview pruning (TTL dry-run/apply), preview updates, deployment retry,
+  filtered audit queries, per-database backup retention and cleanup, cache updates
+- Scoped API tokens, token expiry, deployment notification webhooks, cross-database restores
+- Configurable readiness path/delay/period, scheduled database backup CronJobs
+- Database extensions applied by an operator Job; list pagination; audit pruning
+- Preview database branches (`database_branch`), organization CRUD, application/org overview
+- Moving applications between organizations, preview lifecycle notifications
+- Audit events record the token name/dashboard, deployment build logs, environment pod status
+- Application deletion removes previews, derived environments, and preview database branches
+- Detail endpoints for databases, caches, and queues
+- Organization quotas (apps, environments, databases, caches, queues, previews)
+- Backup downloads through a short-lived reader pod; queue depth from Valkey
+- Notification delivery log with retries, backup schedule status, environment metrics
+- Application delete removes managed resources and notification deliveries; database delete removes backup/restore Jobs
+- Scheduled audit retention (`maintenance:prune-audit` at 03:00)
+- Gateway security headers, request IDs, per-host/IP rate limiting, response caching, and TLS termination
+- Scheduled preview cleanup (03:30), preview branch refresh, organization force delete
+- Token rotation, domain DNS verification
+- Scheduler CronJob toggle
+- Audit log, Prometheus metrics, API tokens/auth, password-gated dashboard
+
+**Operator**
+- Environment → Deployment + Service, optional scheduler CronJob
+- Reverb → Deployment + Service (3 replicas)
+- Preview → derived Environment
+- Database → Secret, PVC, Postgres Deployment, Service
+- Cache → Valkey Deployment, Service
+- Queue → worker Deployment; linked resource env Secrets
+- Env secret injection via optional `envFrom`
+
+**Gateway**
+- Environment + Reverb CR routes, HTTP + WebSocket proxy
+- Pusher event fan-out across Reverb pods
+- Sticky WS routing for presence consistency
+- Scale-to-zero wake/idle, active WS connection guard
+
+**CLI**
+- auth, status, apps, app-update/app-delete, envs, env-create/update/delete/clone
+- previews, preview create/delete, logs, databases/caches/queues, backups,
+  restore/delete, releases, deployments, rollback, restart, cancel, domains,
+  audit, metrics, ship, deploy
+
+**MCP**
+- 76 tools + resources + prompts (organizations, applications, environments, previews,
+  deployments, logs, resources, backups, releases, env vars/secrets, status,
+  queue/database/cache updates, preview pruning, retry, metrics, audit)
+
+## Verified highlights
+
+- Siren serves through the gateway (production/staging/PR 7)
+- Reverb 3 replicas: publish fan-out + sticky presence
+- BuildKit API build → registry → Deployment (smoke context)
+- Backup → drop table → restore cycle
+- GitLab/GitHub preview create → serve → close
+- Scheduler CronJob manual run
+- Secrets injected but not returned by the API
+- Environment variables list/merge/remove update the CR and roll the Deployment
+- Secret values stay write-only; list/remove expose keys only and restart pods
+- Environment status and queue updates verified against staging
+- Preview pruning kept PR 7 while deleting targeted PRs 900-902
+- Preview updates change the Preview and derived Environment CRs
+- Database retention cleanup kept 1 of 3 labeled backup Jobs; cache resize updated Valkey args
+- Read/write token scopes enforced; token deletion fixed
+- Deployment webhook delivered `deployment.succeeded`; cross-database restore copied 2 rows
+- Expired tokens return 401; health probe fields land on the Deployment; backup CronJob ran a manual Job
+- `vector` extension installed by the operator; pagination slices; audit prune deleted 127 then later events
+- Preview branch copied 23 tables into `siren_pr_930` and dropped it on delete
+- Organization CRUD and application overview verified through API, CLI, and MCP
+- Org overview totals; app moved to a temp org and back; preview create/delete webhooks delivered
+- Audit actor `audit-bot` recorded; prebuilt build logs returned; staging pod status listed
+- Deleting a temp app cascaded its preview, environment, and `siren_pr_950` branch
+- Cache/queue/database detail endpoints returned resources and 404s
+- Quotas blocked the second app/environment/database/preview with 409
+- Backup download returned the SQL file; queue depth read 3 from Valkey
+- Notification deliveries logged 1 delivered attempt and 3 failed attempts
+- Backup schedule status and staging metrics summaries verified
+- App delete cleared DB/cache/queue CRs and notification deliveries; DB delete cleared backup/restore Jobs
+- `schedule:list` shows the 03:00 audit prune; dry run counted 54 events
+- Gateway returned security headers/request IDs; 300 parallel requests produced 179 × 429
+- Preview cleanup command deleted PR 995; schedule lists audit 03:00 and previews 03:30
+- Branch refresh moved PR to `siren_pr_1001_...` and dropped the old DB
+- Organization force delete removed its app and cache; no-force returned 409
+- Token rotation invalidated the old token (401) and issued a working new one (200)
+- Domain verification marked localhost verified and an invalid host pending
+- Response cache served a 344 KB Siren asset `miss` then `hit`; HTML and cookied requests bypassed it
+- HTTPS in the gateway served Siren (200), cached an asset, and upgraded `wss://` (101); HTTP stayed up
+- Pausing a database/cache scaled its Deployment to 0 and kept data; resume returned it to 1 replica
+- Queue autoscaler took a 5-worker queue to 1 when idle, 3 with 60 jobs, back to 1 after draining
+- Dashboard `/applications/{slug}/resources` rendered the cache list (component props verified)
+- Audit export returned `text/csv` with 50 event rows; `action=token.rotated` filtered to that action; CLI wrote the file
+- Dashboard `/organizations` listed the Local org, its app count, and unlimited quotas
+- Staging `.env` exported 20 vars; an imported quoted value round-tripped and the vars were removed
+- Backups page listed a succeeded dump; its download returned 724 bytes of `application/sql`; a page-driven restore reset 2 rows to the dump's 1; DB delete removed the Job
+- Deployment log page showed the stored prebuilt-image log line
+- Dashboard restart changed the Deployment restartedAt; retry created deployment 63
+- Application page listed production/staging/PR 7; two orphaned preview environment rows were deleted
+- Dashboard deployed `siren:linux` (deployment 64) and created/deleted PR 1234
+- Resource-page pause scaled a cache Deployment to 0 and resume restored 1 ready replica; autoscale returned 302
+- Audit page showed 178 events; `action=token.rotated` filtered to rotated-token events
+- Dashboard forms created a database, cache, worker, and environment; all were removed
+- Environment page protection made the gateway 401/200 and unprotect reopened it; metrics showed 1 ready replica; backups page showed the cron schedule
+- Dashboard deployments list showed five releases; dashboard deletes removed a temp environment and application
+- Dashboard clone created `staging-copy`; the `.env` UI exported 20 variables and imported `UI_VAR`
+- Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
+- Autoscaling created `staging-hpa` (1–3 replicas, 65% CPU), then deleted it and restored 1 replica
+- Deployment retry and filtered audit verified through API, CLI, and MCP
+- Specific-release rollback validates ownership/status and redeploys that image
+- API auth 401/200, webhook signature paths bypass bearer auth
+- Dashboard redirects guests to `/login`, accepts the password, survives CSRF checks, and logs out
+
+## Working in loops (read this first on resume)
+
+This project advances in short vertical loops. Each loop ships one
+user-visible slice, verifies it live on kind, updates docs, and cleans up.
+
+**Start of loop**
+
+1. Read this file.
+2. `kubectl get pods`, check `/tmp/stratus-*` processes, `df -h /`.
+3. Pick one M1 gap or stub from **Pending tasks**.
+4. Free disk before a large build (remove old targets, prune Docker cache).
+
+**During the loop**
+
+- Implement following `AGENTS.md` conventions.
+- Match sibling handlers/builders; don't invent a parallel pattern.
+- Add or update tests where the slice has unit-testable logic.
+- Build the actual binary (`cargo build`), not only `cargo test`.
+- Verify against the live cluster: curl, kubectl, CLI, and MCP.
+- Use throwaway CRs/environments and delete them afterward.
+
+**End of loop**
+
+- Update `README.md`, `docs/06`, `docs/07`, this file, OpenAPI, CRD YAML, and
+  CLI/MCP READMEs when behavior changed.
+- Update test counts.
+- Clean up test resources and temp build targets.
+- Report: shipped, verification output, counts, disk, next candidate.
+
+**Disk rules**
+
+- Use `CARGO_TARGET_DIR` under the session temp directory and remove it after
+  copying the binary to `/tmp`.
+- Keep `/tmp/stratus-control-plane`, `/tmp/stratus-operator`, `/tmp/stratus-cli`,
+  `/tmp/stratus-mcp`.
+- Prune Docker build cache/images when space is tight.
+- OrbStack has stopped twice under pressure. Recover with `orb start`, then
+  restart port-forwards, operator, and control plane.
+
+**Hard-won gotchas**
+
+- Control plane must run with cwd `apps/control-plane`.
+- `cargo test` does not rebuild `bin`; the operator can silently run stale.
+- API auth is enabled; use `STRATUS_TOKEN=$(cat /tmp/stratus-token)`.
+- Environment CR names are global; duplicate slugs return `409`.
+- Reverb pinning: WS connections stick to the lowest endpoint IP; publishes fan
+  out to all replicas.
+- Before compaction, write pending state here. On resume, read this file before
+  touching anything.
+- Gateway TLS: Secret `stratus-gateway-tls` (`tls.crt`/`tls.key`) mounted at
+  `/tls`, with `GATEWAY_TLS_ADDR=0.0.0.0:8443` and the cert/key paths. Regenerate
+  with `openssl req -x509 -newkey rsa:2048 -nodes -keyout tls.key -out tls.crt
+  -days 365 -subj '/CN=*.siren.local' -addext
+  'subjectAltName=DNS:siren.local,DNS:*.siren.local'`, recreate the Secret, and
+  restart the gateway. The Helm chart does this when `gateway.tls.enabled=true`.
+- `STRATUS_QUEUE_JOBS_PER_WORKER` (default 20) controls how many backlog items
+  one worker should drain in the queue autoscaler.
+- Dashboard forms are session-gated web routes using the shared `csrf_token`
+  prop; the API keeps bearer-token auth.
+
+## Recent 30-loop run
+
+Added and verified live: environment variables and secret key management,
+release history, environment clone, scoped/expiring tokens, deployment
+notifications, preview pruning/updates/database branches, database
+retention/cleanup/extensions/scheduled backups/cross-database restore, cache and
+queue updates, health checks, audit filtering/retention/actors, list pagination,
+organizations/overview/app moves, deployment logs/retry, environment status and
+pod listings, and resource detail endpoints.
+
+## Third run (loops 46-76)
+
+Gateway response caching, TLS termination, environment Basic-auth protection,
+database/cache pause/resume, queue autoscaling, audit CSV export, `.env`
+import/export, HPA autoscaling, users + organization roles + user-bound tokens
+with enforcement, and a full dashboard: application overview, resources with
+create/pause/resume/autoscale, organizations/quotas, audit log, deployment logs
+and lists, backups with download + restore, preview create/delete, environment
+clone, `.env` UI, metrics, protection, deploy, restart, rollback, retry, and
+deletes.
+
+## Second run (loops 31-45)
+
+Quotas, backup downloads, queue depth, notification delivery logs, backup
+schedule status, environment metrics, cascade cleanup, scheduled audit/preview
+maintenance, gateway headers/request IDs/rate limits, preview branch refresh,
+organization force delete, token rotation, and domain verification.
+
+The run stopped at 45 per request; the project is clean and the binaries,
+control plane, and operator are current.
+
+## Pending tasks (priority order)
+
+1. **Point-in-time recovery.** WAL archiving on managed Postgres, daily base
+   backups, and restore-to-time into a scratch database. Requires touching the
+   Database Deployment (archive flags + backups PVC mount + init chown), a
+   base-backup CronJob, and a multi-step restore Job; verify on a throwaway
+   database, not Siren's.
+2. **Idle database/cache scale-to-zero with wake-on-connect.** Manual
+   pause/resume ships; automatic sleep needs a TCP wake proxy in front of the
+   managed services.
+3. **Shared Reverb presence across nodes.** Sticky WS routing keeps presence
+   consistent on one pod; true horizontal presence needs shared state.
+4. **Full Siren BuildKit build.** The pipeline works for the smoke context; the
+   full Rust/Node build needs more disk.
+5. **Per-resource policies and dashboard user login.** Users, organization
+   roles, token binding, and org/app/member enforcement ship; the dashboard is
+   still a single shared password.
+6. **Per-domain TLS certificates.** The gateway terminates TLS with one
+   wildcard cert; SNI/cert-manager integration for custom domains is not done.
+
+## Key files
+
+- `apps/control-plane/src/` — routes, handlers, services, models, middleware
+- `services/operator/src/` — CRDs, builders, reconcilers
+- `services/gateway/src/` — dynamic routes, proxy, wake, WS
+- `apps/cli/src/main.rs`, `apps/mcp/src/main.rs`
+- `deploy/helm/stratus/crds/stratus.yaml`
+- `docs/07-m1-cluster-validation.md` — detailed validation record
+- `docs/06-m0-scaffold.md` — scaffold and remaining work

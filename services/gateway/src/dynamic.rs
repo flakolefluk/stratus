@@ -1,0 +1,241 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use kube::Client;
+use kube::api::{Api, ApiResource, DynamicObject, ListParams};
+use serde_json::Value;
+use tokio::sync::RwLock;
+use tracing::{info, warn};
+
+use crate::routes::{RouteTarget, Routes};
+
+/// One environment's hosts and the Service they point at.
+#[derive(Debug, Clone)]
+pub struct EnvironmentRoutes {
+    pub name: String,
+    pub namespace: String,
+    pub hosts: Vec<String>,
+    pub scale_to_zero: bool,
+    pub sleep_seconds: u64,
+    pub basic_auth_secret: Option<String>,
+}
+
+/// One Reverb server's hosts and Service port.
+#[derive(Debug, Clone)]
+pub struct ReverbRoutes {
+    pub name: String,
+    pub namespace: String,
+    pub hosts: Vec<String>,
+    pub port: u16,
+}
+
+pub fn routes_from_environments(items: &[EnvironmentRoutes]) -> Routes {
+    let mut routes = Routes::default();
+
+    for item in items {
+        let upstream = format!("http://{}.{}.svc.cluster.local:80", item.name, item.namespace);
+
+        for host in &item.hosts {
+            routes.insert(
+                host,
+                RouteTarget {
+                    upstream: upstream.clone(),
+                    environment: item.name.clone(),
+                    namespace: item.namespace.clone(),
+                    scale_to_zero: item.scale_to_zero,
+                    sleep_seconds: item.sleep_seconds,
+                    fan_out: false,
+                    sticky_ws: false,
+                    basic_auth_secret: item.basic_auth_secret.clone(),
+                },
+            );
+        }
+    }
+
+    routes
+}
+
+pub fn routes_from_reverbs(items: &[ReverbRoutes]) -> Routes {
+    let mut routes = Routes::default();
+
+    for item in items {
+        let upstream = format!(
+            "http://{}.{}.svc.cluster.local:{}",
+            item.name, item.namespace, item.port
+        );
+
+        for host in &item.hosts {
+            routes.insert(
+                host,
+                RouteTarget {
+                    upstream: upstream.clone(),
+                    environment: item.name.clone(),
+                    namespace: item.namespace.clone(),
+                    scale_to_zero: false,
+                    sleep_seconds: 300,
+                    fan_out: true,
+                    sticky_ws: true,
+                    basic_auth_secret: None,
+                },
+            );
+        }
+    }
+
+    routes
+}
+
+fn resource(kind: &str, plural: &str) -> ApiResource {
+    ApiResource {
+        group: "stratus.dev".to_string(),
+        version: "v1alpha1".to_string(),
+        api_version: "stratus.dev/v1alpha1".to_string(),
+        kind: kind.to_string(),
+        plural: plural.to_string(),
+    }
+}
+
+pub async fn watch_routes(client: Client, routes: Arc<RwLock<Routes>>, static_routes: Routes) {
+    let environments: Api<DynamicObject> = Api::all_with(client.clone(), &resource("Environment", "environments"));
+    let reverbs: Api<DynamicObject> = Api::all_with(client.clone(), &resource("Reverb", "reverbs"));
+
+    loop {
+        let mut next = static_routes.clone();
+
+        match environments.list(&ListParams::default()).await {
+            Ok(list) => {
+                let items: Vec<EnvironmentRoutes> = list
+                    .items
+                    .into_iter()
+                    .filter_map(|object| {
+                        let hosts = hosts_of(&object)?;
+                        let name = object.metadata.name?;
+                        let namespace = object.metadata.namespace.unwrap_or_else(|| "default".to_string());
+
+                        let scale_to_zero = object
+                            .data
+                            .pointer("/spec/scaleToZero")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false);
+                        let sleep_seconds = object
+                            .data
+                            .pointer("/spec/sleepTimeoutSeconds")
+                            .and_then(Value::as_u64)
+                            .unwrap_or(300);
+
+                        let basic_auth_secret = object
+                            .data
+                            .pointer("/spec/basicAuthSecret")
+                            .and_then(Value::as_str)
+                            .map(ToString::to_string);
+
+                        Some(EnvironmentRoutes {
+                            name,
+                            namespace,
+                            hosts,
+                            scale_to_zero,
+                            sleep_seconds,
+                            basic_auth_secret,
+                        })
+                    })
+                    .collect();
+
+                next.merge(routes_from_environments(&items));
+            }
+            Err(error) => {
+                warn!(%error, "failed to list environments; keeping current routes");
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                continue;
+            }
+        }
+
+        match reverbs.list(&ListParams::default()).await {
+            Ok(list) => {
+                let items: Vec<ReverbRoutes> = list
+                    .items
+                    .into_iter()
+                    .filter_map(|object| {
+                        let hosts = hosts_of(&object)?;
+                        let name = object.metadata.name?;
+                        let namespace = object.metadata.namespace.unwrap_or_else(|| "default".to_string());
+                        let port = object
+                            .data
+                            .pointer("/spec/port")
+                            .and_then(Value::as_u64)
+                            .unwrap_or(8080) as u16;
+
+                        Some(ReverbRoutes {
+                            name,
+                            namespace,
+                            hosts,
+                            port,
+                        })
+                    })
+                    .collect();
+
+                next.merge(routes_from_reverbs(&items));
+            }
+            Err(error) => {
+                warn!(%error, "failed to list reverbs; keeping current routes");
+            }
+        }
+
+        let count = next.len();
+        *routes.write().await = next;
+        info!(count, "gateway routes updated");
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    }
+}
+
+fn hosts_of(object: &DynamicObject) -> Option<Vec<String>> {
+    let hosts = object
+        .data
+        .pointer("/spec/hosts")
+        .and_then(Value::as_array)?
+        .iter()
+        .filter_map(Value::as_str)
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
+
+    if hosts.is_empty() { None } else { Some(hosts) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_hosts_to_environment_services() {
+        let routes = routes_from_environments(&[EnvironmentRoutes {
+            name: "production".to_string(),
+            namespace: "default".to_string(),
+            hosts: vec!["siren.local".to_string(), "127.0.0.1".to_string()],
+            scale_to_zero: true,
+            sleep_seconds: 20,
+            basic_auth_secret: None,
+        }]);
+
+        assert_eq!(routes.len(), 2);
+        let target = routes.resolve("siren.local").expect("route");
+        assert_eq!(target.upstream, "http://production.default.svc.cluster.local:80");
+        assert!(target.scale_to_zero);
+        assert_eq!(target.sleep_seconds, 20);
+        assert_eq!(target.environment, "production");
+        assert!(!target.fan_out);
+    }
+
+    #[test]
+    fn maps_reverb_hosts_with_fan_out() {
+        let routes = routes_from_reverbs(&[ReverbRoutes {
+            name: "siren-reverb".to_string(),
+            namespace: "default".to_string(),
+            hosts: vec!["ws.siren.local".to_string()],
+            port: 8080,
+        }]);
+
+        let target = routes.resolve("ws.siren.local").expect("route");
+        assert_eq!(target.upstream, "http://siren-reverb.default.svc.cluster.local:8080");
+        assert!(target.fan_out);
+        assert!(target.sticky_ws);
+        assert!(!target.scale_to_zero);
+    }
+}

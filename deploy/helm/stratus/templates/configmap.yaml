@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: stratus-config
+  namespace: {{ include "stratus.namespace" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+data:
+  {{- range $key, $value := .Values.controlPlane.env }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}
+  STRATUS_DEFAULT_REGION: "us-east-1"
+  STRATUS_REGISTRY: {{ default "stratus-registry:5000" .Values.registry.url | quote }}
+  STRATUS_BUILDKIT_ADDR: {{ default "tcp://stratus-buildkit:1234" .Values.buildkit.addr | quote }}

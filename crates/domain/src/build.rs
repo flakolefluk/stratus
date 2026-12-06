@@ -1,0 +1,177 @@
+//! Build plans.
+//!
+//! A build plan is the deterministic contract between the control plane and
+//! BuildKit: base image, cache mounts, user build commands, and the runtime
+//! entrypoint. It is intentionally a pure function so it can be snapshot-tested.
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BuildRuntime {
+    LaravelRust { rust_version: String, node_version: String },
+}
+
+impl BuildRuntime {
+    pub fn laravel_rust() -> Self {
+        Self::LaravelRust {
+            rust_version: "1.100".to_string(),
+            node_version: "22".to_string(),
+        }
+    }
+
+    pub fn base_image(&self) -> String {
+        match self {
+            Self::LaravelRust { rust_version, .. } => {
+                format!("ghcr.io/stratus/rust:{rust_version}-bookworm")
+            }
+        }
+    }
+
+    pub fn node_version(&self) -> &str {
+        match self {
+            Self::LaravelRust { node_version, .. } => node_version,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuildSpec {
+    pub runtime: BuildRuntime,
+    pub workdir: String,
+    pub binary: String,
+    pub port: u16,
+    pub build_commands: Vec<String>,
+    pub cargo_cache: bool,
+    pub npm_cache: bool,
+}
+
+impl BuildSpec {
+    /// The default Laravel Rust plan, matching Siren's production build.
+    pub fn laravel_rust(binary: impl Into<String>) -> Self {
+        Self {
+            runtime: BuildRuntime::laravel_rust(),
+            workdir: "/workspace".to_string(),
+            binary: binary.into(),
+            port: 8080,
+            build_commands: vec![
+                "npm ci".to_string(),
+                "npm run build".to_string(),
+                "cargo build --release".to_string(),
+            ],
+            cargo_cache: true,
+            npm_cache: true,
+        }
+    }
+
+    pub fn binary_path(&self) -> String {
+        format!("{}/target/release/{}", self.workdir, self.binary)
+    }
+}
+
+/// Render a modern Dockerfile. Commands are joined into one `RUN` so the
+/// generated image has a single layer and cache mounts apply to the build.
+pub fn render_dockerfile(spec: &BuildSpec) -> String {
+    render_dockerfile_with_base(spec, &spec.runtime.base_image())
+}
+
+/// Render the same Dockerfile against an explicit base image.
+///
+/// The control plane uses this for local/private builders whose base image is
+/// hosted somewhere other than the default registry.
+pub fn render_dockerfile_with_base(spec: &BuildSpec, base_image: &str) -> String {
+    let mut dockerfile = String::new();
+
+    dockerfile.push_str(&format!("FROM {base_image}\n"));
+    dockerfile.push_str(&format!("WORKDIR {}\n", spec.workdir));
+    dockerfile.push_str(&format!("COPY . {}\n", spec.workdir));
+
+    let mut mounts = Vec::new();
+    if spec.npm_cache {
+        mounts.push("--mount=type=cache,target=/root/.npm".to_string());
+    }
+    if spec.cargo_cache {
+        mounts.push("--mount=type=cache,target=/usr/local/cargo/registry".to_string());
+        mounts.push("--mount=type=cache,target=/usr/local/cargo/git".to_string());
+        mounts.push(format!("--mount=type=cache,target={}/target", spec.workdir));
+    }
+
+    let commands = spec.build_commands.join(" && ");
+    dockerfile.push_str("RUN");
+    for mount in mounts {
+        dockerfile.push_str(&format!(" \\\n    {mount}"));
+    }
+    dockerfile.push_str(&format!(
+        " \\\n    {commands} \\\n    && cp {} /usr/local/bin/{} \\\n    && useradd --create-home --uid 1000 app \\\n    && chown 1000:1000 /workspace\n",
+        spec.binary_path(),
+        spec.binary
+    ));
+
+    dockerfile.push_str("USER 1000:1000\n");
+    dockerfile.push_str(&format!("EXPOSE {}\n", spec.port));
+    dockerfile.push_str(&format!("CMD [\"/usr/local/bin/{}\"]\n", spec.binary));
+
+    dockerfile
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn laravel_rust_plan_has_the_expected_commands() {
+        let spec = BuildSpec::laravel_rust("siren");
+
+        assert_eq!(spec.runtime.base_image(), "ghcr.io/stratus/rust:1.100-bookworm");
+        assert_eq!(spec.binary_path(), "/workspace/target/release/siren");
+        assert_eq!(spec.port, 8080);
+        assert_eq!(
+            spec.build_commands,
+            ["npm ci", "npm run build", "cargo build --release"]
+        );
+    }
+
+    #[test]
+    fn dockerfile_contains_cache_mounts_and_entrypoint() {
+        let dockerfile = render_dockerfile(&BuildSpec::laravel_rust("siren"));
+
+        assert!(dockerfile.contains("FROM ghcr.io/stratus/rust:1.100-bookworm"));
+        assert!(dockerfile.contains("--mount=type=cache,target=/root/.npm"));
+        assert!(dockerfile.contains("target=/workspace/target"));
+        assert!(dockerfile.contains("npm ci && npm run build && cargo build --release"));
+        assert!(dockerfile.contains("cp /workspace/target/release/siren /usr/local/bin/siren"));
+        assert!(dockerfile.contains("USER 1000:1000"));
+        assert!(dockerfile.contains("EXPOSE 8080"));
+        assert!(dockerfile.contains("CMD [\"/usr/local/bin/siren\"]"));
+    }
+
+    #[test]
+    fn custom_base_image_replaces_the_default() {
+        let dockerfile = render_dockerfile_with_base(&BuildSpec::laravel_rust("siren"), "example.test/base:1");
+
+        assert!(dockerfile.starts_with("FROM example.test/base:1\n"));
+        assert!(dockerfile.contains("cargo build --release"));
+    }
+
+    #[test]
+    fn cache_mounts_can_be_disabled() {
+        let mut spec = BuildSpec::laravel_rust("siren");
+        spec.cargo_cache = false;
+        spec.npm_cache = false;
+
+        let dockerfile = render_dockerfile(&spec);
+
+        assert!(!dockerfile.contains("--mount=type=cache"));
+    }
+
+    #[test]
+    fn user_commands_are_preserved_in_order() {
+        let mut spec = BuildSpec::laravel_rust("siren");
+        spec.build_commands = vec![
+            "npm ci".to_string(),
+            "npm run build".to_string(),
+            "cargo build --release --locked".to_string(),
+        ];
+
+        let dockerfile = render_dockerfile(&spec);
+
+        assert!(dockerfile.contains("npm ci && npm run build && cargo build --release --locked"));
+    }
+}

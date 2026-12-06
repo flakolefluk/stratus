@@ -1,0 +1,25 @@
+use laravel::model::{BelongsTo, model};
+use laravel::time::Timestamp;
+
+use crate::models::Environment;
+
+#[model]
+pub struct Deployment {
+    pub id: i64,
+    pub environment_id: i64,
+    pub commit_sha: String,
+    pub status: String,
+    pub triggered_by: String,
+    pub image: Option<String>,
+    pub digest: Option<String>,
+    pub failure_reason: Option<String>,
+    #[serde(skip)]
+    pub logs: Option<String>,
+    pub started_at: Option<Timestamp>,
+    pub finished_at: Option<Timestamp>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub environment: BelongsTo<Environment>,
+}

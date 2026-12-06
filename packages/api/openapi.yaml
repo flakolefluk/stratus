@@ -1,0 +1,2043 @@
+openapi: 3.1.0
+info:
+  title: Stratus API
+  version: 0.1.0
+  description: |
+    Self-hosted Laravel Cloud. v0.1 supports Laravel Rust applications only.
+    JSON:API is the target shape; this M0 document covers the walking skeleton.
+servers:
+  - url: http://127.0.0.1:8000/api
+    description: Local
+security:
+  - bearerAuth: []
+paths:
+  /organizations:
+    get:
+      operationId: listOrganizations
+      summary: List organizations
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Organizations
+    post:
+      operationId: createOrganization
+      summary: Create an organization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrganization"
+      responses:
+        "200":
+          description: Created
+        "409":
+          description: Slug already used
+  /organizations/{organization}:
+    parameters:
+      - name: organization
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getOrganization
+      summary: Show an organization
+      responses:
+        "200":
+          description: Organization
+    patch:
+      operationId: updateOrganization
+      summary: Update an organization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOrganization"
+      responses:
+        "200":
+          description: Updated
+        "409":
+          description: Slug already used
+    delete:
+      operationId: deleteOrganization
+      summary: Delete an organization (optionally with its applications)
+      parameters:
+        - name: force
+          in: query
+          description: Delete applications, resources, and previews too
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "204":
+          description: Deleted
+        "409":
+          description: Organization still has applications
+  /organizations/{organization}/overview:
+    parameters:
+      - name: organization
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getOrganizationOverview
+      summary: Usage summary for an organization
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Overview
+  /applications:
+    get:
+      operationId: listApplications
+      summary: List applications
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Applications
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Application"
+    post:
+      operationId: createApplication
+      summary: Create an application
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateApplication"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Application"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /applications/{application}:
+    parameters:
+      - $ref: "#/components/parameters/ApplicationSlug"
+    patch:
+      operationId: updateApplication
+      summary: Update repository, branch, or deployment notifications
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                repository:
+                  type: string
+                branch:
+                  type: string
+                notifications_url:
+                  type: [string, "null"]
+                  description: Webhook URL for deployment events; null clears it
+                organization:
+                  type: string
+                  description: Move the application to this organization slug
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Application"
+  /applications/{application}/overview:
+    parameters:
+      - $ref: "#/components/parameters/ApplicationSlug"
+    get:
+      operationId: getApplicationOverview
+      summary: Usage and deployment summary
+      responses:
+        "200":
+          description: Overview
+  /applications/{application}/notifications:
+    parameters:
+      - $ref: "#/components/parameters/ApplicationSlug"
+    get:
+      operationId: listNotificationDeliveries
+      summary: List notification deliveries
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Deliveries
+  /applications/{application}/build-plan:
+    parameters:
+      - $ref: "#/components/parameters/ApplicationSlug"
+    get:
+      operationId: getBuildPlan
+      summary: Show the deterministic build plan for an application
+      responses:
+        "200":
+          description: Build plan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BuildPlan"
+  /applications/{application}/environments:
+    parameters:
+      - $ref: "#/components/parameters/ApplicationSlug"
+    get:
+      operationId: listEnvironments
+      summary: List environments for an application
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Environments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Environment"
+    post:
+      operationId: createEnvironment
+      summary: Create an environment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEnvironment"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Environment"
+  /environments/{environment}/deploy:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    post:
+      operationId: deployEnvironment
+      summary: Trigger a deployment
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeployRequest"
+      responses:
+        "202":
+          description: Deployment queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deployment_id:
+                    type: integer
+                  status:
+                    type: string
+  /environments/{environment}:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    delete:
+      operationId: deleteEnvironment
+      summary: Delete an environment and its Kubernetes objects
+      responses:
+        "204":
+          description: Deleted
+    patch:
+      operationId: updateEnvironment
+      summary: Update an environment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateEnvironment"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Environment"
+  /environments/{environment}/metrics:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: getEnvironmentMetrics
+      summary: Pod, restart, and deployment metrics summary
+      responses:
+        "200":
+          description: Metrics
+  /environments/{environment}/pods:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: listEnvironmentPods
+      summary: List pods, readiness, and restart counts
+      responses:
+        "200":
+          description: Pods
+  /environments/{environment}/logs:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: environmentLogs
+      summary: Read container logs for an environment
+      parameters:
+        - name: tail
+          in: query
+          schema:
+            type: integer
+            default: 200
+            minimum: 1
+            maximum: 5000
+        - name: container
+          in: query
+          schema:
+            type: string
+            default: app
+      responses:
+        "200":
+          description: Plain-text logs
+          content:
+            text/plain:
+              schema:
+                type: string
+        "404":
+          description: No pod for the environment
+  /environments/{environment}/rollback:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    post:
+      operationId: rollbackEnvironment
+      summary: Redeploy a succeeded release (defaults to the latest)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                release:
+                  type: integer
+                  description: Succeeded deployment id; omit for the latest
+      responses:
+        "200":
+          description: Deployment queued
+        "404":
+          description: Release not found for this environment
+        "409":
+          description: Release is not a succeeded deployment with an image
+  /environments/{environment}/restart:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    post:
+      operationId: restartEnvironment
+      summary: Restart the environment's pods
+      responses:
+        "200":
+          description: Restarting
+  /environments/{environment}/protection:
+    parameters:
+      - name: environment
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: protectEnvironment
+      summary: Require HTTP Basic auth for an environment's hosts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+      responses:
+        "200":
+          description: Protected
+        "503":
+          description: Cluster unavailable
+    delete:
+      operationId: unprotectEnvironment
+      summary: Remove HTTP Basic auth from an environment
+      responses:
+        "204":
+          description: Unprotected
+  /environments/{environment}/status:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: getEnvironmentStatus
+      summary: Deployment and linked-resource readiness
+      responses:
+        "200":
+          description: Status
+  /environments/{environment}/domains:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: listDomains
+      summary: List custom domains
+      responses:
+        "200":
+          description: Domains
+    post:
+      operationId: createDomain
+      summary: Attach a custom domain
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hostname]
+              properties:
+                hostname:
+                  type: string
+      responses:
+        "200":
+          description: Created
+  /domains/{domain}/verify:
+    parameters:
+      - name: domain
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: verifyDomain
+      summary: Check DNS resolution for a custom domain
+      responses:
+        "200":
+          description: Domain with verified/pending status
+  /domains/{domain}:
+    parameters:
+      - name: domain
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: deleteDomain
+      summary: Remove a custom domain
+      responses:
+        "204":
+          description: Deleted
+  /environments/{environment}/deployments:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: listDeployments
+      summary: List deployments for an environment
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Deployments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Deployment"
+    post:
+      operationId: createDeployment
+      summary: Trigger a deployment
+      responses:
+        "202":
+          description: Queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Deployment"
+  /applications/{application}/previews:
+    parameters:
+      - $ref: "#/components/parameters/ApplicationSlug"
+    get:
+      operationId: listPreviews
+      summary: List pull-request previews for an application
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Previews
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Preview"
+    post:
+      operationId: createPreview
+      summary: Create or update a pull-request preview
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePreview"
+      responses:
+        "200":
+          description: Preview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Preview"
+  /previews/{preview}:
+    parameters:
+      - name: preview
+        in: path
+        required: true
+        schema:
+          type: integer
+    patch:
+      operationId: updatePreview
+      summary: Update a preview's branch, host, image, env vars, or scale settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                branch:
+                  type: string
+                host:
+                  type: string
+                environment:
+                  type: string
+                image:
+                  type: string
+                env:
+                  type: object
+                  additionalProperties:
+                    type: string
+                replicas:
+                  type: integer
+                min_replicas:
+                  type: integer
+                max_replicas:
+                  type: integer
+                target_cpu_percent:
+                  type: integer
+                autoscaling:
+                  type: boolean
+                scale_to_zero:
+                  type: boolean
+                sleep_timeout_seconds:
+                  type: integer
+      responses:
+        "200":
+          description: Updated
+        "404":
+          description: Preview not found
+    delete:
+      operationId: deletePreview
+      summary: Delete a preview and its derived environment
+      responses:
+        "204":
+          description: Deleted
+  /previews/{preview}/database/refresh:
+    parameters:
+      - name: preview
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: refreshPreviewDatabase
+      summary: Copy the base database into a fresh preview branch
+      responses:
+        "200":
+          description: Refreshed
+        "409":
+          description: Preview has no database branch
+  /previews/prune:
+    post:
+      operationId: prunePreviews
+      summary: List or delete previews older than N days
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [older_than_days]
+              properties:
+                older_than_days:
+                  type: integer
+                application:
+                  type: string
+                pull_request:
+                  type: integer
+                dry_run:
+                  type: boolean
+                  default: true
+      responses:
+        "200":
+          description: Prune report
+  /applications/{application}/databases:
+    parameters:
+      - $ref: "#/components/parameters/ApplicationSlug"
+    get:
+      operationId: listDatabases
+      summary: List managed databases for an application
+      responses:
+        "200":
+          description: Databases
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ManagedResource"
+    post:
+      operationId: createDatabase
+      summary: Create a managed database
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDatabase"
+      responses:
+        "200":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedResource"
+  /databases/{database}:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getDatabase
+      summary: Show one managed database
+      responses:
+        "200":
+          description: Database
+        "404":
+          description: Not found
+    patch:
+      operationId: updateDatabase
+      summary: Update a database's storage, extensions, or backup retention
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                storage_gb:
+                  type: integer
+                extensions:
+                  type: array
+                  items:
+                    type: string
+                retention:
+                  type: integer
+                  minimum: 1
+                  maximum: 100
+                backup_schedule:
+                  type: string
+      responses:
+        "200":
+          description: Updated
+        "404":
+          description: Database not found
+        "422":
+          description: No fields to update
+    delete:
+      operationId: deleteDatabase
+      summary: Delete a managed database
+      responses:
+        "204":
+          description: Deleted
+  /databases/{database}/pause:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: pauseDatabase
+      summary: Stop a managed database while keeping its data
+      responses:
+        "200":
+          description: Paused
+        "404":
+          description: Database not found
+  /databases/{database}/resume:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: resumeDatabase
+      summary: Start a paused database
+      responses:
+        "200":
+          description: Resumed
+        "404":
+          description: Database not found
+  /databases/{database}/backups:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: listBackups
+      summary: List backups for a managed database
+      responses:
+        "200":
+          description: Backups
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Backup"
+    post:
+      operationId: createBackup
+      summary: Start an on-demand backup
+      responses:
+        "200":
+          description: Backup started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  backup:
+                    type: string
+                  status:
+                    type: string
+  /databases/{database}/backups/cleanup:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: cleanupBackups
+      summary: Apply the database's backup retention now
+      responses:
+        "200":
+          description: Number deleted
+  /databases/{database}/backups/schedule:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getBackupSchedule
+      summary: Show the database's automatic backup schedule
+      responses:
+        "200":
+          description: Schedule
+        "404":
+          description: No schedule
+  /databases/{database}/backups/{backup}/download:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: backup
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: downloadBackup
+      summary: Download a backup file
+      responses:
+        "200":
+          description: SQL dump
+          content:
+            application/sql:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: Backup not found or does not belong to the database
+  /databases/{database}/backups/{backup}:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: backup
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: deleteBackup
+      summary: Delete a backup Job
+      responses:
+        "204":
+          description: Deleted
+  /databases/{database}/backups/{backup}/restore:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: backup
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: restoreBackup
+      summary: Restore a backup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm:
+                  type: boolean
+                target:
+                  type: string
+                  description: Restore into another managed database
+      responses:
+        "200":
+          description: Restore started
+  /applications/{application}/caches:
+    parameters:
+      - $ref: "#/components/parameters/ApplicationSlug"
+    get:
+      operationId: listCaches
+      summary: List managed caches for an application
+      responses:
+        "200":
+          description: Caches
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ManagedResource"
+    post:
+      operationId: createCache
+      summary: Create a managed cache
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCache"
+      responses:
+        "200":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedResource"
+  /caches/{cache}:
+    parameters:
+      - name: cache
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getCache
+      summary: Show one managed cache
+      responses:
+        "200":
+          description: Cache
+        "404":
+          description: Not found
+    patch:
+      operationId: updateCache
+      summary: Update a cache's size or eviction policy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                size_mb:
+                  type: integer
+                eviction_policy:
+                  type: string
+      responses:
+        "200":
+          description: Updated
+        "404":
+          description: Cache not found
+        "422":
+          description: No fields to update
+    delete:
+      operationId: deleteCache
+      summary: Delete a managed cache
+      responses:
+        "204":
+          description: Deleted
+  /deployments/{deployment}:
+    parameters:
+      - name: deployment
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: getDeployment
+      summary: Show a deployment
+      responses:
+        "200":
+          description: Deployment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Deployment"
+  /applications/{application}/queues:
+    parameters:
+      - $ref: "#/components/parameters/ApplicationSlug"
+    get:
+      operationId: listQueues
+      summary: List queue workers for an application
+      responses:
+        "200":
+          description: Queues
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ManagedResource"
+    post:
+      operationId: createQueue
+      summary: Create a queue worker
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, environment]
+              properties:
+                name:
+                  type: string
+                environment:
+                  type: string
+                queue_name:
+                  type: string
+                  default: default
+                max_workers:
+                  type: integer
+                  default: 1
+                command:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        "200":
+          description: Created
+  /caches/{cache}/pause:
+    parameters:
+      - name: cache
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: pauseCache
+      summary: Stop a managed cache while keeping its volume
+      responses:
+        "200":
+          description: Paused
+        "404":
+          description: Cache not found
+  /caches/{cache}/resume:
+    parameters:
+      - name: cache
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: resumeCache
+      summary: Start a paused cache
+      responses:
+        "200":
+          description: Resumed
+        "404":
+          description: Cache not found
+  /queues/autoscale:
+    post:
+      operationId: autoscaleQueues
+      summary: Recompute queue worker counts from backlog depth
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dry_run:
+                  type: boolean
+      responses:
+        "200":
+          description: Planned or applied changes
+  /queues/{queue}/depth:
+    parameters:
+      - name: queue
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getQueueDepth
+      summary: Read the pending job depth from the queue's Valkey
+      responses:
+        "200":
+          description: Depth
+        "404":
+          description: Queue not found
+  /queues/{queue}:
+    parameters:
+      - name: queue
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getQueue
+      summary: Show one queue worker
+      responses:
+        "200":
+          description: Queue
+        "404":
+          description: Not found
+    patch:
+      operationId: updateQueue
+      summary: Update a queue worker's replicas, queue, command, FIFO, or keep-awake
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                queue_name:
+                  type: string
+                max_workers:
+                  type: integer
+                fifo:
+                  type: boolean
+                keep_awake:
+                  type: boolean
+                command:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        "200":
+          description: Updated
+        "404":
+          description: Queue not found
+        "422":
+          description: No fields to update
+    delete:
+      operationId: deleteQueue
+      summary: Delete a queue worker
+      responses:
+        "204":
+          description: Deleted
+  /audit-logs:
+    get:
+      operationId: listAuditLogs
+      summary: List audit events
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 100
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: subject_type
+          in: query
+          schema:
+            type: string
+        - name: subject_id
+          in: query
+          schema:
+            type: string
+        - name: actor
+          in: query
+          schema:
+            type: string
+        - name: before_id
+          in: query
+          description: Return events older than this id (pagination)
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Audit events
+  /audit-logs/export:
+    get:
+      operationId: exportAuditLogs
+      summary: Download filtered audit events as CSV
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            maximum: 5000
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: subject_type
+          in: query
+          schema:
+            type: string
+        - name: subject_id
+          in: query
+          schema:
+            type: string
+        - name: actor
+          in: query
+          schema:
+            type: string
+        - name: before_id
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: CSV attachment
+  /audit-logs/prune:
+    post:
+      operationId: pruneAuditLogs
+      summary: List or delete audit events older than N days
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [older_than_days]
+              properties:
+                older_than_days:
+                  type: integer
+                dry_run:
+                  type: boolean
+                  default: true
+      responses:
+        "200":
+          description: Prune report
+  /deployments/{deployment}/logs:
+    parameters:
+      - name: deployment
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: getDeploymentLogs
+      summary: Read build logs for a deployment
+      responses:
+        "200":
+          description: Plain-text build logs
+          content:
+            text/plain:
+              schema:
+                type: string
+        "404":
+          description: No build logs
+  /deployments/{deployment}/retry:
+    parameters:
+      - name: deployment
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: retryDeployment
+      summary: Retry a deployment using its stored image
+      responses:
+        "200":
+          description: Deployment queued
+        "409":
+          description: No stored image
+  /deployments/{deployment}/cancel:
+    parameters:
+      - name: deployment
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: cancelDeployment
+      summary: Cancel a queued or running deployment
+      responses:
+        "200":
+          description: Cancelled
+        "409":
+          description: Already terminal
+  /users:
+    get:
+      operationId: listUsers
+      summary: List users
+      responses:
+        "200":
+          description: Users
+    post:
+      operationId: createUser
+      summary: Create a user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email]
+              properties:
+                name:
+                  type: string
+                email:
+                  type: string
+      responses:
+        "200":
+          description: Created
+        "409":
+          description: Email already registered
+  /users/{user}:
+    parameters:
+      - name: user
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: getUser
+      summary: Show one user
+      responses:
+        "200":
+          description: User
+    patch:
+      operationId: updateUser
+      summary: Update a user
+      responses:
+        "200":
+          description: Updated
+    delete:
+      operationId: deleteUser
+      summary: Delete a user and their memberships
+      responses:
+        "204":
+          description: Deleted
+  /organizations/{organization}/members:
+    parameters:
+      - name: organization
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: listMembers
+      summary: List organization members and roles
+      responses:
+        "200":
+          description: Members
+    post:
+      operationId: addMember
+      summary: Add a user to the organization (admin or owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user]
+              properties:
+                user:
+                  type: string
+                role:
+                  type: string
+                  enum: [owner, admin, member]
+      responses:
+        "200":
+          description: Added
+        "403":
+          description: Requires the admin role
+        "409":
+          description: Already a member
+  /organizations/{organization}/members/{membership}:
+    parameters:
+      - name: organization
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: membership
+        in: path
+        required: true
+        schema:
+          type: integer
+    patch:
+      operationId: updateMember
+      summary: Change a member's role (admin or owner)
+      responses:
+        "200":
+          description: Updated
+        "403":
+          description: Requires the admin role
+    delete:
+      operationId: removeMember
+      summary: Remove a member (admin or owner)
+      responses:
+        "204":
+          description: Removed
+        "403":
+          description: Requires the admin role
+  /tokens:
+    get:
+      operationId: listTokens
+      summary: List API tokens
+      responses:
+        "200":
+          description: Tokens
+    post:
+      operationId: createToken
+      summary: Create an API token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                scopes:
+                  type: array
+                  items:
+                    type: string
+                    enum: [read, write]
+                expires_in_days:
+                  type: integer
+                  minimum: 0
+      responses:
+        "200":
+          description: Token (plaintext returned once)
+  /tokens/{token}/rotate:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: rotateToken
+      summary: Rotate a token, returning the new plaintext once
+      responses:
+        "200":
+          description: Rotated token
+  /tokens/{token}:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: integer
+    delete:
+      operationId: deleteToken
+      summary: Revoke a token
+      responses:
+        "204":
+          description: Revoked
+  /environments/{environment}/releases:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: listReleases
+      summary: List succeeded releases
+      responses:
+        "200":
+          description: Releases
+  /environments/{environment}/clone:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    post:
+      operationId: cloneEnvironment
+      summary: Clone an environment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, slug]
+              properties:
+                name:
+                  type: string
+                slug:
+                  type: string
+                host:
+                  type: string
+      responses:
+        "200":
+          description: Cloned
+  /environments/{environment}/variables:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: listEnvironmentVariables
+      summary: List an environment's non-secret variables
+      responses:
+        "200":
+          description: Variables
+    put:
+      operationId: setEnvironmentVariables
+      summary: Merge variables into an environment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [variables]
+              properties:
+                variables:
+                  type: object
+                  additionalProperties:
+                    type: string
+      responses:
+        "200":
+          description: Merged variables
+        "422":
+          description: Invalid variable name
+  /environments/{environment}/variables/{key}:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: deleteEnvironmentVariable
+      summary: Remove one environment variable
+      responses:
+        "200":
+          description: Remaining variables
+  /environments/{environment}/variables/export:
+    parameters:
+      - name: environment
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: exportEnvironmentVariables
+      summary: Download non-secret variables as a .env file
+      responses:
+        "200":
+          description: text/plain .env attachment
+  /environments/{environment}/variables/import:
+    parameters:
+      - name: environment
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: importEnvironmentVariables
+      summary: Merge a .env file into an environment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content:
+                  type: string
+      responses:
+        "200":
+          description: Variables after the merge
+        "422":
+          description: Unparseable file or invalid key
+  /environments/{environment}/secrets:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: listEnvironmentSecretKeys
+      summary: List secret keys (values are never returned)
+      responses:
+        "200":
+          description: Secret keys
+    put:
+      operationId: setEnvironmentSecrets
+      summary: Merge secrets and restart the environment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [secrets]
+              properties:
+                secrets:
+                  type: object
+                  additionalProperties:
+                    type: string
+      responses:
+        "200":
+          description: Secret keys after the merge
+        "422":
+          description: Invalid secret name
+  /environments/{environment}/secrets/{key}:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: deleteEnvironmentSecret
+      summary: Remove one secret and restart the environment
+      responses:
+        "200":
+          description: Remaining secret keys
+  /webhooks/gitlab:
+    post:
+      operationId: gitlabWebhook
+      summary: GitLab merge-request webhook
+      security: []
+      parameters:
+        - name: X-Gitlab-Event
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Gitlab-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Preview created, updated, or deleted
+        "401":
+          description: Invalid token
+  /webhooks/github:
+    post:
+      operationId: githubWebhook
+      summary: GitHub pull-request webhook
+      security: []
+      parameters:
+        - name: X-GitHub-Event
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Hub-Signature-256
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Preview created, updated, or deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  preview_id:
+                    type: integer
+                  pull_request:
+                    type: integer
+        "401":
+          description: Invalid signature
+        "503":
+          description: Webhook secret is not configured
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    ApplicationSlug:
+      name: application
+      in: path
+      required: true
+      schema:
+        type: string
+    EnvironmentSlug:
+      name: environment
+      in: path
+      required: true
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        default: 100
+        minimum: 1
+        maximum: 500
+    Offset:
+      name: offset
+      in: query
+      schema:
+        type: integer
+        default: 0
+        minimum: 0
+  responses:
+    ValidationError:
+      description: Validation failed
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message:
+                type: string
+              errors:
+                type: object
+                additionalProperties:
+                  type: array
+                  items:
+                    type: string
+  schemas:
+    Organization:
+      type: object
+      required: [id, name, slug]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        slug:
+          type: string
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        max_applications:
+          type: integer
+        max_environments:
+          type: integer
+        max_databases:
+          type: integer
+        max_caches:
+          type: integer
+        max_queues:
+          type: integer
+        max_previews:
+          type: integer
+    CreateOrganization:
+      type: object
+      required: [name, slug]
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+        max_applications:
+          type: integer
+        max_environments:
+          type: integer
+        max_databases:
+          type: integer
+        max_caches:
+          type: integer
+        max_queues:
+          type: integer
+        max_previews:
+          type: integer
+    UpdateOrganization:
+      type: object
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+        max_applications:
+          type: [integer, "null"]
+        max_environments:
+          type: [integer, "null"]
+        max_databases:
+          type: [integer, "null"]
+        max_caches:
+          type: [integer, "null"]
+        max_queues:
+          type: [integer, "null"]
+        max_previews:
+          type: [integer, "null"]
+    Application:
+      type: object
+      required: [id, name, slug, region, runtime, branch]
+      properties:
+        id:
+          type: integer
+        organization_id:
+          type: integer
+        name:
+          type: string
+        slug:
+          type: string
+        region:
+          type: string
+        repository:
+          type: [string, "null"]
+        branch:
+          type: string
+        root_directory:
+          type: [string, "null"]
+        framework:
+          type: [string, "null"]
+        runtime:
+          type: string
+          enum: [laravel-rust]
+        notifications_url:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CreateApplication:
+      type: object
+      required: [organization_id, name, slug, region]
+      properties:
+        organization_id:
+          type: integer
+        name:
+          type: string
+          maxLength: 255
+        slug:
+          type: string
+          maxLength: 255
+        region:
+          type: string
+        repository:
+          type: string
+        branch:
+          type: string
+          default: main
+    BuildPlan:
+      type: object
+      required: [image, binary, binary_path, dockerfile]
+      properties:
+        image:
+          type: string
+        binary:
+          type: string
+        binary_path:
+          type: string
+        dockerfile:
+          type: string
+    Environment:
+      type: object
+      required: [id, application_id, name, slug, branch, status]
+      properties:
+        id:
+          type: integer
+        application_id:
+          type: integer
+        name:
+          type: string
+        slug:
+          type: string
+        branch:
+          type: string
+        status:
+          type: string
+        settings:
+          type: [string, "null"]
+    CreateEnvironment:
+      type: object
+      required: [name, slug, branch]
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+        branch:
+          type: string
+        host:
+          type: string
+        image:
+          type: string
+        env:
+          type: object
+          additionalProperties:
+            type: string
+        secrets:
+          type: object
+          additionalProperties:
+            type: string
+        scheduler:
+          type: boolean
+        scheduler_command:
+          type: array
+          items:
+            type: string
+        health_path:
+          type: string
+        health_initial_delay_seconds:
+          type: integer
+          minimum: 0
+        health_period_seconds:
+          type: integer
+          minimum: 1
+    UpdateEnvironment:
+      type: object
+      properties:
+        branch:
+          type: string
+        image:
+          type: string
+        host:
+          type: string
+        replicas:
+          type: integer
+          minimum: 0
+        scale_to_zero:
+          type: boolean
+        sleep_timeout_seconds:
+          type: integer
+          minimum: 1
+        env:
+          type: object
+          additionalProperties:
+            type: string
+        secrets:
+          type: object
+          additionalProperties:
+            type: string
+        scheduler:
+          type: boolean
+        scheduler_command:
+          type: array
+          items:
+            type: string
+        health_path:
+          type: string
+        health_initial_delay_seconds:
+          type: integer
+          minimum: 0
+        health_period_seconds:
+          type: integer
+          minimum: 1
+    ManagedResource:
+      type: object
+      required: [name, spec, status]
+      properties:
+        name:
+          type: string
+        spec:
+          type: object
+        status:
+          type: object
+    CreateDatabase:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        engine:
+          type: string
+          default: postgres
+        version:
+          type: string
+          default: "17"
+        storage_gb:
+          type: integer
+          minimum: 1
+          default: 1
+        extensions:
+          type: array
+          items:
+            type: string
+        backup_schedule:
+          type: string
+    CreateCache:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        size_mb:
+          type: integer
+          minimum: 1
+          default: 256
+        eviction_policy:
+          type: string
+          default: allkeys-lru
+    Backup:
+      type: object
+      required: [name, status]
+      properties:
+        name:
+          type: string
+        status:
+          type: string
+          enum: [running, succeeded, failed]
+        started_at:
+          type: [string, "null"]
+          format: date-time
+    Preview:
+      type: object
+      required: [id, application_id, environment_id, pull_request, branch, host, status]
+      properties:
+        id:
+          type: integer
+        application_id:
+          type: integer
+        environment_id:
+          type: integer
+        pull_request:
+          type: integer
+        branch:
+          type: string
+        host:
+          type: string
+        status:
+          type: string
+          enum: [provisioning, ready, failed]
+    CreatePreview:
+      type: object
+      required: [pull_request, branch]
+      properties:
+        pull_request:
+          type: integer
+          minimum: 1
+        branch:
+          type: string
+        environment:
+          type: string
+          description: Base environment to derive from. Defaults to production.
+        image:
+          type: string
+        host:
+          type: string
+        database_branch:
+          type: boolean
+          description: Copy the base environment's database into a preview branch
+        env:
+          type: object
+          additionalProperties:
+            type: string
+        replicas:
+          type: integer
+          minimum: 0
+        scale_to_zero:
+          type: boolean
+        sleep_timeout_seconds:
+          type: integer
+          minimum: 1
+    DeployRequest:
+      type: object
+      properties:
+        image:
+          type: string
+          description: Deploy an existing image instead of building one.
+    Deployment:
+      type: object
+      required: [id, environment_id, commit_sha, status, triggered_by]
+      properties:
+        id:
+          type: integer
+        environment_id:
+          type: integer
+        commit_sha:
+          type: string
+        status:
+          type: string
+          enum:
+            - queued
+            - building
+            - build_failed
+            - deploying
+            - deploy_failed
+            - health_checking
+            - health_failed
+            - live
+            - post_deploying
+            - succeeded
+            - post_deploy_failed
+            - cancelled
+            - superseded
+        triggered_by:
+          type: string
+        image:
+          type: [string, "null"]
+        digest:
+          type: [string, "null"]
+        failure_reason:
+          type: [string, "null"]

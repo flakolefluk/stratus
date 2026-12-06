@@ -1,0 +1,22 @@
+[package]
+name = "stratus-operator"
+description = "Stratus Kubernetes operator."
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+anyhow = "1"
+futures = "0.3"
+k8s-openapi = { version = "0.24", features = ["latest"] }
+kube = { version = "0.99", features = ["client", "derive", "runtime"] }
+rand = "0.9"
+schemars = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+stratus-domain = { path = "../../crates/domain" }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

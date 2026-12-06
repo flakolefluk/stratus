@@ -1,0 +1,60 @@
+# Stratus MCP server
+
+Rust MCP server over stdio, backed by the control-plane API.
+
+Tools:
+
+- `status`
+- `list_applications`
+- `list_environments` (`application`)
+- `list_previews` (`application`)
+- `create_preview` (`application`, `pull_request`, `branch`, optional `host`,
+  `image`, `environment`, `env`)
+- `delete_preview` (`preview`)
+- `deploy` (`environment`, optional `image`)
+- `list_deployments` (`environment`), `logs`, `get_metrics`
+- `logs` (`environment`, optional `tail`, `container`)
+- `update_environment` (`environment`, optional `branch`, `image`, `host`,
+  `replicas`, `scale_to_zero`, `sleep_timeout_seconds`, `env`, `secrets`,
+  `scheduler`, `scheduler_command`)
+- `list_databases` / `create_database` / `delete_database`
+- `list_caches` / `create_cache` / `delete_cache`
+- `list_queues` / `create_queue` / `delete_queue`
+- `create_backup` / `list_backups` / `delete_backup`
+- `get_deployment` / `rollback_environment` / `cancel_deployment`
+- `list_releases` / `clone_environment`
+- `list_env_vars` / `set_env_var` / `unset_env_var`
+- `list_env_secrets` / `set_env_secret` / `unset_env_secret`
+- `get_environment_status` / `update_queue`
+- `prune_previews` / `retry_deployment` / filtered `list_audit_logs`
+- `update_preview` / `update_database` / `cleanup_backups` / `update_cache`
+- `update_environment` health/scale fields; database `backup_schedule`
+- `prune_audit_logs`; `limit`/`offset` on list tools
+- `create_preview` with `database_branch`
+- `list_organizations` / `create_organization` / `update_organization` / `delete_organization`
+- `get_application_overview` / `get_organization_overview`; `update_application` organization moves
+- `get_deployment_logs` / `list_environment_pods`
+- `get_database` / `get_cache` / `get_queue`
+- `get_queue_depth`; organization quota fields
+- `list_notification_deliveries` / `get_backup_schedule` / `get_environment_metrics`
+- `refresh_preview_database`; `delete_organization` with `force`
+- `verify_domain`
+- `pause_database` / `resume_database` / `pause_cache` / `resume_cache`
+- `autoscale_queues`
+- `protect_environment` / `unprotect_environment`
+- `list_users` / `create_user` / `delete_user`
+- `list_members` / `add_member` / `remove_member`
+- `update_application` / `delete_application`
+- `get_metrics` / `list_audit_logs`
+
+Also exposes MCP resources (`stratus://applications`, environments, previews)
+and prompts (`deploy_environment`, `create_preview`,
+`troubleshoot_environment`).
+
+Configuration: `STRATUS_API_URL`, `STRATUS_TOKEN`.
+
+Run:
+
+```sh
+cargo run --manifest-path apps/mcp/Cargo.toml
+```

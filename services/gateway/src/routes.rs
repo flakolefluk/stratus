@@ -1,0 +1,192 @@
+use std::collections::HashMap;
+
+/// Where a host routes, plus the environment metadata needed for wake.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RouteTarget {
+    pub upstream: String,
+    pub environment: String,
+    pub namespace: String,
+    pub scale_to_zero: bool,
+    pub sleep_seconds: u64,
+    /// Fan out Pusher event publishes to every endpoint of the service.
+    pub fan_out: bool,
+    /// Pin WebSocket connections to one endpoint so stateful channels
+    /// (presence) share a single node.
+    pub sticky_ws: bool,
+    /// Secret name holding `username`/`password` for HTTP Basic auth.
+    pub basic_auth_secret: Option<String>,
+}
+
+impl RouteTarget {
+    pub fn static_upstream(upstream: impl Into<String>) -> Self {
+        Self {
+            upstream: upstream.into(),
+            ..Default::default()
+        }
+    }
+
+    pub fn is_managed(&self) -> bool {
+        !self.environment.is_empty() && !self.namespace.is_empty()
+    }
+}
+
+/// Host → target table.
+///
+/// `GATEWAY_ROUTES` format:
+///   `siren.local=http://127.0.0.1:18082,api.local=http://10.0.0.12:8080`
+///
+/// A `*` entry is the fallback upstream. Environment CRs add managed targets.
+#[derive(Debug, Clone, Default)]
+pub struct Routes {
+    exact: HashMap<String, RouteTarget>,
+    wildcards: Vec<(String, RouteTarget)>,
+    fallback: Option<RouteTarget>,
+}
+
+impl Routes {
+    pub fn parse(input: &str) -> Self {
+        let mut routes = Self::default();
+
+        for entry in input.split(',').map(str::trim).filter(|entry| !entry.is_empty()) {
+            let Some((host, upstream)) = entry.split_once('=') else {
+                continue;
+            };
+
+            let host = host.trim().to_ascii_lowercase();
+            let upstream = upstream.trim().trim_end_matches('/').to_string();
+
+            if upstream.is_empty() {
+                continue;
+            }
+
+            let target = RouteTarget::static_upstream(upstream);
+
+            if host == "*" {
+                routes.fallback = Some(target);
+            } else if let Some(suffix) = host.strip_prefix('*') {
+                routes.wildcards.push((suffix.to_string(), target));
+            } else {
+                routes.exact.insert(host, target);
+            }
+        }
+
+        routes
+    }
+
+    pub fn insert(&mut self, host: impl Into<String>, target: RouteTarget) {
+        self.exact.insert(host.into().trim().to_ascii_lowercase(), target);
+    }
+
+    pub fn resolve(&self, host: &str) -> Option<&RouteTarget> {
+        let host = host.split(':').next().unwrap_or(host).trim().to_ascii_lowercase();
+
+        self.exact
+            .get(&host)
+            .or_else(|| {
+                self.wildcards
+                    .iter()
+                    .find(|(suffix, _)| host.ends_with(suffix))
+                    .map(|(_, target)| target)
+            })
+            .or(self.fallback.as_ref())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.exact.is_empty() && self.wildcards.is_empty() && self.fallback.is_none()
+    }
+
+    pub fn len(&self) -> usize {
+        self.exact.len() + self.wildcards.len() + usize::from(self.fallback.is_some())
+    }
+
+    pub fn managed_targets(&self) -> Vec<(String, RouteTarget)> {
+        self.exact
+            .iter()
+            .filter(|(_, target)| target.is_managed())
+            .map(|(host, target)| (host.clone(), target.clone()))
+            .collect()
+    }
+
+    /// Overlay another table on top of this one. Dynamic CR routes win over
+    /// static `GATEWAY_ROUTES`, while unrelated static hosts are kept.
+    pub fn merge(&mut self, other: Routes) {
+        self.exact.extend(other.exact);
+        self.wildcards.extend(other.wildcards);
+        if other.fallback.is_some() {
+            self.fallback = other.fallback;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_exact_and_fallback_routes() {
+        let routes = Routes::parse("siren.local=http://127.0.0.1:18082, *.example.com=http://10.0.0.2:8080");
+
+        assert_eq!(
+            routes.resolve("siren.local").map(|target| target.upstream.as_str()),
+            Some("http://127.0.0.1:18082")
+        );
+        assert_eq!(
+            routes
+                .resolve("anything.example.com")
+                .map(|target| target.upstream.as_str()),
+            Some("http://10.0.0.2:8080")
+        );
+        assert_eq!(routes.resolve("unknown.local"), None);
+    }
+
+    #[test]
+    fn host_header_ports_are_ignored() {
+        let routes = Routes::parse("siren.local=http://127.0.0.1:18082");
+
+        assert_eq!(
+            routes
+                .resolve("siren.local:18083")
+                .map(|target| target.upstream.as_str()),
+            Some("http://127.0.0.1:18082")
+        );
+        assert_eq!(
+            routes.resolve("SIREN.LOCAL").map(|target| target.upstream.as_str()),
+            Some("http://127.0.0.1:18082")
+        );
+    }
+
+    #[test]
+    fn invalid_entries_are_skipped() {
+        let routes = Routes::parse("nope, =http://x, siren.local=, good.local=http://ok/");
+
+        assert_eq!(
+            routes.resolve("good.local").map(|target| target.upstream.as_str()),
+            Some("http://ok")
+        );
+        assert_eq!(routes.resolve("siren.local"), None);
+        assert_eq!(routes.resolve("nope"), None);
+    }
+
+    #[test]
+    fn managed_targets_carry_environment_metadata() {
+        let mut routes = Routes::default();
+        routes.insert(
+            "siren.local",
+            RouteTarget {
+                upstream: "http://production.default.svc.cluster.local:80".to_string(),
+                environment: "production".to_string(),
+                namespace: "default".to_string(),
+                scale_to_zero: true,
+                sleep_seconds: 30,
+                fan_out: false,
+                sticky_ws: false,
+                basic_auth_secret: None,
+            },
+        );
+
+        let target = routes.resolve("siren.local").expect("route");
+        assert!(target.is_managed());
+        assert!(target.scale_to_zero);
+        assert_eq!(target.sleep_seconds, 30);
+    }
+}
