@@ -66,6 +66,8 @@ stratus members <org> / member-add / member-role / member-remove
 stratus tokens
 stratus token-rotate <id>
 stratus domain-verify <hostname>
+stratus domain-certificate <hostname>
+stratus domain-certificate-issue <hostname>
 stratus database-restore-time <database> --to <rfc3339> [--target <db>]
 stratus database-pause <database>
 stratus database-resume <database>

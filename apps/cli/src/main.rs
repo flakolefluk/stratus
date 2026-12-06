@@ -179,6 +179,10 @@ enum Command {
     DomainRemove { domain: String },
     /// Check DNS resolution for a custom domain.
     DomainVerify { domain: String },
+    /// Show a domain's certificate.
+    DomainCertificate { domain: String },
+    /// Issue or renew a domain certificate.
+    DomainCertificateIssue { domain: String },
     /// Show a deployment.
     Deployment { deployment: i64 },
     /// Print build logs for a deployment.
@@ -1583,6 +1587,36 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&domain)?);
             } else {
                 println!("domain {} added", domain.hostname);
+            }
+        }
+        Command::DomainCertificate { domain } => {
+            let certificate: serde_json::Value = client.get(&format!("/domains/{domain}/certificate")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&certificate)?);
+            } else {
+                println!(
+                    "certificate {} issuer={} expires={}",
+                    certificate["hostname"].as_str().unwrap_or(&domain),
+                    certificate["issuer"].as_str().unwrap_or("unknown"),
+                    certificate["expires_at"].as_str().unwrap_or("unknown"),
+                );
+            }
+        }
+        Command::DomainCertificateIssue { domain } => {
+            let certificate: serde_json::Value = client
+                .post(&format!("/domains/{domain}/certificate"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&certificate)?);
+            } else {
+                println!(
+                    "certificate {} issued by {} (expires {})",
+                    certificate["hostname"].as_str().unwrap_or(&domain),
+                    certificate["issuer"].as_str().unwrap_or("unknown"),
+                    certificate["expires_at"].as_str().unwrap_or("unknown"),
+                );
             }
         }
         Command::DomainVerify { domain } => {

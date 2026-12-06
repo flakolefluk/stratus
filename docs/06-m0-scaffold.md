@@ -116,9 +116,9 @@ sh -n deploy/install/k3s.sh
 ## Next (M1)
 
 Done: Siren is deployed on kind and serving; migrations, seed, incident fan-out,
-worker, pgvector search, dynamic gateway routes, and Reverb broadcasts pass. Remaining:
+worker, pgvector search, dynamic gateway routes, Reverb broadcasts, and automated
+per-domain certificates pass. Remaining:
 
 1. Shared Reverb presence state / Redis scaling (sticky routing works).
 2. Full Siren BuildKit build once more disk is available.
 3. Per-resource policies (org roles, dashboard login, and token binding ship).
-4. Automated certificate issuance (cert-manager/ACME); per-domain SNI certs are served from a Secret.

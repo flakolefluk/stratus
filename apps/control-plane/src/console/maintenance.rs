@@ -4,7 +4,7 @@ use laravel::console::{Console, command};
 use laravel::prelude::*;
 
 use crate::models::AuditLog;
-use crate::services::{autoscale, previews};
+use crate::services::{autoscale, certificates, previews};
 
 fn retention_days() -> u32 {
     std::env::var("STRATUS_AUDIT_RETENTION_DAYS")
@@ -102,6 +102,38 @@ pub async fn prune_previews_scheduled() -> laravel::Result<()> {
     }
 
     previews::prune(days, None, None, false)
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+
+    Ok(())
+}
+
+/// Renew certificates that are missing or close to expiry.
+#[command("maintenance:renew-certificates")]
+pub async fn renew_certificates(
+    /// Renew certificates expiring within this many days.
+    #[arg(long, default_value_t = 30)]
+    within_days: i64,
+    #[arg(long)] dry_run: bool,
+    console: &mut Console,
+) -> laravel::Result<()> {
+    if dry_run {
+        console.info(format!(
+            "certificates expiring within {within_days} day(s) would be renewed"
+        ));
+        return Ok(());
+    }
+
+    let renewed = certificates::renew_due(within_days)
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+    console.info(format!("{renewed} certificate(s) renewed"));
+
+    Ok(())
+}
+
+pub async fn renew_certificates_scheduled() -> laravel::Result<()> {
+    certificates::renew_due(30)
         .await
         .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
 

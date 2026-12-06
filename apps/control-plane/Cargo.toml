@@ -23,9 +23,12 @@ sha2 = "0.11"
 hex = "0.4"
 mimalloc = "0.1"
 rand = "0.9"
+rcgen = "0.13"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 jiff = "1"
+base64 = "0.22"
+time = "0.3"
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "time"] }
 tracing = "0.1"

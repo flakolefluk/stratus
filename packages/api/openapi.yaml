@@ -431,6 +431,35 @@ paths:
       responses:
         "200":
           description: Domain with verified/pending status
+  /domains/{domain}/certificate:
+    parameters:
+      - name: domain
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getDomainCertificate
+      summary: Show the certificate issued for a custom domain
+      responses:
+        "200":
+          description: Certificate
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DomainCertificate"
+        "404":
+          description: No certificate issued
+    post:
+      operationId: issueDomainCertificate
+      summary: Issue or renew a certificate for a custom domain
+      responses:
+        "200":
+          description: Certificate
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DomainCertificate"
   /domains/{domain}:
     parameters:
       - name: domain
@@ -1980,6 +2009,21 @@ components:
           type: integer
           minimum: 0
           description: Scale to zero after this many idle seconds; 0 disables.
+    DomainCertificate:
+      type: object
+      required: [hostname, issuer, expires_at, certificate, ca]
+      properties:
+        hostname:
+          type: string
+        issuer:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        certificate:
+          type: string
+        ca:
+          type: string
     CreateCache:
       type: object
       required: [name]

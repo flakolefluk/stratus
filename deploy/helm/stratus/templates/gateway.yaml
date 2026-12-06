@@ -1,3 +1,14 @@
+{{- if and .Values.gateway.tls.enabled (eq .Values.gateway.tls.certificatesSecret "stratus-gateway-certificates") }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: stratus-gateway-certificates
+  namespace: {{ include "stratus.namespace" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+type: Opaque
+---
+{{- end }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:

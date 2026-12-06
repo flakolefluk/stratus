@@ -77,6 +77,8 @@ pub fn routes(route: &mut Router) {
     );
     route.get("/environments/{environment}/domains", domains::index_json);
     route.post("/environments/{environment}/domains", domains::store);
+    route.get("/domains/{domain}/certificate", domains::certificate);
+    route.post("/domains/{domain}/certificate", domains::issue_certificate);
     route.post("/domains/{domain}/verify", domains::verify);
     route.delete("/domains/{domain}", domains::destroy);
     route.get("/environments/{environment}/logs", environments::logs);

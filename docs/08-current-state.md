@@ -6,22 +6,23 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **95 loops** (46-95 in the third run). PITR, per-domain TLS,
-> scoped views, full dashboard CRUD, and idle database/cache sleep landed. Git
-> history is in place.
+> Snapshot after **96 loops** (46-96 in the third run). PITR, per-domain TLS,
+> scoped views, full dashboard CRUD, idle database/cache sleep, and automated
+> certificates landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
-- Tests: **120** total (domain 37, control plane 27, operator 16, gateway 30,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **77 tools**.
+- Tests: **122** total (domain 37, control plane 29, operator 16, gateway 30,
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **79 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
-- Disk: **~1.4 GB free** (node_modules installed; the wake-proxy image is imported).
-- Scheduled maintenance runs at 03:00 (audit), 03:30 (previews), every
-  minute (queue autoscale), and 01:00 (per-database `pg_basebackup`).
+- Disk: **~3.9 GB free** (Docker build cache pruned; node_modules installed).
+- Scheduled maintenance runs at 03:00 (audit), 03:30 (previews), 03:45
+  (certificate renewal), every minute (queue autoscale), and 01:00
+  (per-database `pg_basebackup`).
 - Docker gotcha: a stale `layerdb` entry blocked the rust base image pull. It
   was cleared from the VM mount namespace:
   `docker run --rm --privileged --pid=host --entrypoint nsenter kindest/node:v1.32.2 -t 1 -m sh -c 'mv /var/lib/docker/image/overlay2/layerdb/sha256/<hash> …bak'`.
@@ -157,13 +158,13 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 ## Test counts
 
 - Domain **37**
-- Control plane **27**
+- Control plane **29**
 - Operator **16**
 - Gateway **30**
 - CLI **2**
 - MCP **4**
 - Wake proxy **4**
-- **Total 120**
+- **Total 122**
 
 ## Implemented
 
@@ -185,6 +186,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Users with dashboard passwords, organization memberships (owner/admin/member), user-bound API tokens, role enforcement, and membership-scoped dashboard views
 - Point-in-time recovery: per-database WAL PVC, WAL archiving, nightly `pg_basebackup`, and restore-to-time Jobs (60s minimum age)
 - Idle database/cache sleep with wake-on-connect (`sleepAfterSeconds`; operator-owned wake proxy, direct Service, and namespaced RBAC)
+- Automated per-domain certificates from an internal CA (`stratus-ca`), stored in `stratus-gateway-certificates`, with gateway rollout, auto-issue on domain add, delete cleanup, and daily renewal at 03:45
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -204,7 +206,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Notification delivery log with retries, backup schedule status, environment metrics
 - Application delete removes managed resources and notification deliveries; database delete removes backup/restore Jobs
 - Scheduled audit retention (`maintenance:prune-audit` at 03:00)
-- Gateway security headers, request IDs, per-host/IP rate limiting, response caching, TLS termination, and per-domain SNI certificates
+- Gateway security headers, request IDs, per-host/IP rate limiting, response caching, TLS termination, and per-domain SNI certificates (loaded from the control-plane-issued Secret on rollout)
 - Scheduled preview cleanup (03:30), preview branch refresh, organization force delete
 - Token rotation, domain DNS verification
 - Scheduler CronJob toggle
@@ -233,7 +235,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 77 tools + resources + prompts (organizations, applications, environments, previews,
+- 79 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -303,6 +305,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Extensions `vector, pgcrypto` installed by the operator; a cache delete returned 302; cancelling a succeeded deployment returned 409
 - Single variables add/remove; `move-app` moved orgs; replicas 2 + scheduler created/removed the CronJob and scaled the Deployment
 - `sleep-lab` slept to 0 and a psql Job woke it in 17s; `sleep-cache` slept and `valkey-cli ping` woke it in 5s with PONG
+- Adding `auto.example.test` auto-issued a certificate and served HTTPS 200; renewal changed the serial; deleting removed the keys and fell back to the wildcard cert
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
 - Autoscaling created `staging-hpa` (1–3 replicas, 65% CPU), then deleted it and restored 1 replica
@@ -379,6 +382,12 @@ user-visible slice, verifies it live on kind, updates docs, and cleans up.
 - Wake proxy RBAC is shared per namespace (`stratus-wake-proxy`
   ServiceAccount/Role/RoleBinding); the operator leaves it in place after the
   last auto-sleep resource is removed.
+- Certificates: the control plane signs with `stratus-ca` and writes
+  `stratus-gateway-certificates`, then patches the gateway pod template with a
+  `stratus.dev/certificates` nanosecond timestamp. The gateway only reloads
+  `/certs` at startup, so every issue/renew restarts the gateway. Re-establish
+  the 18443 port-forward after a rollout; a service port-forward can stay bound
+  to the terminating pod and serve the old certificate.
 
 ## Recent 30-loop run
 
@@ -390,11 +399,12 @@ queue updates, health checks, audit filtering/retention/actors, list pagination,
 organizations/overview/app moves, deployment logs/retry, environment status and
 pod listings, and resource detail endpoints.
 
-## Third run (loops 46-95)
+## Third run (loops 46-96)
 
 Point-in-time recovery (per-database WAL PVC, nightly base backups,
 restore-to-time with a 60s guard), idle database/cache sleep with
-wake-on-connect, gateway response caching, TLS termination,
+wake-on-connect, automated per-domain certificates from a local CA, gateway
+response caching, TLS termination,
 per-domain SNI certificates, environment Basic-auth protection, database/cache
 pause/resume, queue autoscaling, audit CSV export, `.env` import/export, HPA
 autoscaling, users with dashboard login + organization roles plus
@@ -425,8 +435,6 @@ control plane, and operator are current.
 3. **Per-resource policies.** Users, dashboard login, organization roles,
    token binding, and org/app/env/member enforcement ship; finer-grained
    resource policies are still coarse.
-4. **Automated certificate issuance.** The gateway serves per-domain certs from
-   a Secret via SNI; cert-manager/ACME provisioning is still manual.
 
 ## Key files
 

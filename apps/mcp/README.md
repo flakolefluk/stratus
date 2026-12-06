@@ -37,6 +37,7 @@ Tools:
 - `get_database` / `get_cache` / `get_queue`
 - `get_queue_depth`; organization quota fields
 - `list_notification_deliveries` / `get_backup_schedule` / `get_environment_metrics`
+- `get_domain_certificate` / `issue_domain_certificate` (local CA, auto-issue on domain add)
 - `refresh_preview_database`; `delete_organization` with `force`
 - `verify_domain`
 - `pause_database` / `resume_database` / `pause_cache` / `resume_cache`

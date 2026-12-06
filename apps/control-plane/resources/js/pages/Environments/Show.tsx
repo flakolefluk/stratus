@@ -13,15 +13,23 @@ type Release = {
     created_at: string;
 };
 
+type Domain = {
+    id: number;
+    hostname: string;
+    status: string;
+};
+
 export default function EnvironmentShow({
     environment,
     releases,
     variables,
+    domains,
     csrf_token,
 }: {
     environment: Environment;
     releases: Release[];
     variables: Record<string, string>;
+    domains: Domain[];
     csrf_token: string;
 }) {
     return (
@@ -120,6 +128,59 @@ export default function EnvironmentShow({
                         Save
                     </button>
                 </form>
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Domains</h2>
+                <form
+                    method="post"
+                    action={`/environments/${environment.slug}/domains`}
+                    className="mt-3 flex items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Hostname</span>
+                        <input
+                            type="text"
+                            name="hostname"
+                            placeholder="app.example.com"
+                            className="mt-1 rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <button
+                        type="submit"
+                        className="rounded-lg border px-3 py-2 text-sm font-medium"
+                    >
+                        Add domain
+                    </button>
+                </form>
+                <ul className="mt-3 divide-y rounded border">
+                    {domains.map((domain) => (
+                        <li key={domain.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                            <span className="font-mono">
+                                {domain.hostname}
+                                <span className="ml-2 font-sans text-neutral-500">{domain.status}</span>
+                            </span>
+                            <span className="flex items-center gap-3">
+                                <form method="post" action={`/domains/${domain.hostname}/certificate`}>
+                                    <input type="hidden" name="_token" value={csrf_token} />
+                                    <button type="submit" className="underline">
+                                        Issue certificate
+                                    </button>
+                                </form>
+                                <form method="post" action={`/domains/${domain.hostname}/delete`}>
+                                    <input type="hidden" name="_token" value={csrf_token} />
+                                    <button type="submit" className="text-red-700 underline">
+                                        Remove
+                                    </button>
+                                </form>
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+                {domains.length === 0 && (
+                    <p className="mt-2 text-sm text-neutral-500">No custom domains yet.</p>
+                )}
             </section>
 
             <section className="mt-10">

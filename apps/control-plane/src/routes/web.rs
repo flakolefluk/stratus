@@ -1,7 +1,7 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    applications, auth, backups, caches, dashboard, databases, deploy, deployments, environments, memberships,
+    applications, auth, backups, caches, dashboard, databases, deploy, deployments, domains, environments, memberships,
     previews, queues,
 };
 use crate::http::middleware::require_dashboard_session;
@@ -70,6 +70,9 @@ pub fn routes(route: &mut Router) {
         route.get("/environments/{environment}", environments::show);
         route.post("/environments/{environment}/delete", environments::destroy_web);
         route.post("/environments/{environment}/update", environments::update_web);
+        route.post("/environments/{environment}/domains", domains::store_web);
+        route.post("/domains/{domain}/delete", domains::destroy_web);
+        route.post("/domains/{domain}/certificate", domains::issue_certificate_web);
         route.post("/environments/{environment}/clone", environments::clone_web);
         route.post(
             "/environments/{environment}/variables/add",

@@ -7,7 +7,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 
 use crate::http::handlers::pagination::PageQuery;
-use crate::models::{Application, Deployment, Environment};
+use crate::models::{Application, Deployment, Domain, Environment};
 use crate::services::audit;
 use crate::services::environments::{EnvironmentInput, EnvironmentTarget};
 use crate::services::logs::PodLogs;
@@ -134,10 +134,15 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
         Ok(target) => target.variables(&environment.slug).await.unwrap_or_default(),
         Err(_) => BTreeMap::new(),
     };
+    let domains = Domain::query()
+        .filter(Domain::environment_id.eq(environment.id))
+        .order_by(Domain::hostname.asc())
+        .get()
+        .await?;
 
     Ok(inertia::render(
         "Environments/Show",
-        props! { environment => environment, releases => releases, variables => variables },
+        props! { environment => environment, releases => releases, variables => variables, domains => domains },
     ))
 }
 

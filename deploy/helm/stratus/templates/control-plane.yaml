@@ -29,6 +29,12 @@ rules:
     resources: ["services", "endpoints", "pods", "pods/log", "persistentvolumeclaims"]
     verbs: ["get", "list"]
   - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list", "create", "update", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "patch", "update"]
+  - apiGroups: [""]
     resources: ["persistentvolumeclaims"]
     verbs: ["create", "delete"]
 ---
@@ -86,6 +92,10 @@ spec:
               value: "https://{{ .Values.ingress.host }}"
             - name: STRATUS_BASE_DOMAIN
               value: {{ .Values.domain | quote }}
+            - name: STRATUS_AUTO_CERTIFICATES
+              value: {{ .Values.gateway.tls.autoCertificates | quote }}
+            - name: STRATUS_GATEWAY_CERT_SECRET
+              value: {{ .Values.gateway.tls.certificatesSecret | quote }}
           envFrom:
             - secretRef:
                 name: stratus-secrets

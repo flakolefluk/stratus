@@ -1385,6 +1385,33 @@ does not trust that Host header — tenant apps must allow their custom domains)
 Certificate issuance is still manual; cert-manager/ACME integration is not
 implemented.
 
+## Automated certificate issuance
+
+The control plane issues per-domain certificates from a local CA and the
+gateway serves them without a manual certificate file drop:
+
+- The CA (`ca.crt`/`ca.key`) lives in the `stratus-ca` Secret and is generated
+  on first use.
+- `POST /api/domains/{domain}/certificate` (CLI `domain-certificate-issue`, MCP
+  `issue_domain_certificate`) signs a 90-day certificate with the domain as a
+  SAN and writes `<domain>.crt`, `<domain>.key`, and `<domain>.expires` into
+  `stratus-gateway-certificates`.
+- Adding a domain through the API or dashboard issues automatically
+  (`STRATUS_AUTO_CERTIFICATES`, default on); deleting a domain removes its keys.
+- The control plane rolls the gateway Deployment on every issue/renew, so the
+  gateway reloads `/certs` and the SNI resolver picks up the new certificate.
+- `maintenance:renew-certificates` runs daily at **03:45** and renews anything
+  expiring within 30 days.
+
+Verified live: adding `auto.example.test` to staging issued the certificate
+automatically and the new gateway pod logged `loaded per-domain TLS
+certificates certificates=1`; `openssl s_client -servername auto.example.test`
+showed `subject=CN=auto.example.test`, `issuer=CN=Stratus Local CA`, and the SAN;
+`https://auto.example.test:18443/up` returned **200**. Renewing changed the
+serial from `58E0C613A10FF3D1` to `8840B0C6699A2EFF` after the rollout. Deleting
+the domain removed its keys and the gateway fell back to the wildcard
+certificate. CLI and MCP certificate calls returned `Stratus Local CA`.
+
 ## TLS termination
 
 Set `GATEWAY_TLS_ADDR` (for example `0.0.0.0:8443`), `GATEWAY_TLS_CERT`, and

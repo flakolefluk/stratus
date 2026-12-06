@@ -3,6 +3,7 @@ use laravel::model::update;
 use laravel::prelude::*;
 
 use crate::models::{Domain, Environment};
+use crate::services::certificates;
 use crate::services::environments::EnvironmentTarget;
 
 #[laravel::input]
@@ -53,7 +54,48 @@ pub async fn store(environment: Environment, Valid(form): Valid<StoreDomain>) ->
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
 
+    if auto_issue_enabled()
+        && let Err(error) = certificates::issue(&domain.hostname).await
+    {
+        tracing::warn!(%error, hostname = %domain.hostname, "certificate issuance failed");
+    }
+
     Json(domain).into_response()
+}
+
+fn auto_issue_enabled() -> bool {
+    std::env::var("STRATUS_AUTO_CERTIFICATES")
+        .map(|value| value != "false" && value != "0")
+        .unwrap_or(true)
+}
+
+/// Issue or renew a certificate from the dashboard, then return to the
+/// environment page.
+pub async fn issue_certificate_web(domain: Domain) -> Response {
+    let environment = Environment::find_or_fail(domain.environment_id).await.ok();
+    let response = issue_certificate(domain).await;
+
+    match (response.status().is_success(), environment) {
+        (true, Some(environment)) => Redirect::to(&format!("/environments/{}", environment.slug)).into_response(),
+        _ => response,
+    }
+}
+
+/// Issue or renew the certificate stored for a domain.
+pub async fn issue_certificate(domain: Domain) -> Response {
+    match certificates::issue(&domain.hostname).await {
+        Ok(certificate) => Json(certificate).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Show the certificate stored for a domain.
+pub async fn certificate(domain: Domain) -> Response {
+    match certificates::show(&domain.hostname).await {
+        Ok(Some(certificate)) => Json(certificate).into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "no certificate issued").into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
 }
 
 pub async fn verify(mut domain: Domain) -> Response {
@@ -88,9 +130,38 @@ pub async fn destroy(domain: Domain) -> Response {
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
 
+    let hostname = domain.hostname.clone();
+
     if let Err(error) = domain.delete().await {
         return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
     }
 
+    if let Err(error) = certificates::remove(&hostname).await {
+        tracing::warn!(%error, hostname = %hostname, "certificate removal failed");
+    }
+
     StatusCode::NO_CONTENT.into_response()
+}
+
+/// Add a domain from the dashboard, then return to the environment page.
+pub async fn store_web(environment: Environment, Valid(form): Valid<StoreDomain>) -> Response {
+    let slug = environment.slug.clone();
+    let response = store(environment, Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/environments/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
+/// Delete a domain from the dashboard, then return to the environment page.
+pub async fn destroy_web(domain: Domain) -> Response {
+    let environment = Environment::find_or_fail(domain.environment_id).await.ok();
+    let response = destroy(domain).await;
+
+    match (response.status().is_success(), environment) {
+        (true, Some(environment)) => Redirect::to(&format!("/environments/{}", environment.slug)).into_response(),
+        _ => response,
+    }
 }

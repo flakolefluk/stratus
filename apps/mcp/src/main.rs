@@ -799,6 +799,24 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "get_domain_certificate",
+            "description": "Show the certificate issued for a custom domain.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "domain": { "type": "string" } },
+                "required": ["domain"]
+            }
+        },
+        {
+            "name": "issue_domain_certificate",
+            "description": "Issue or renew a certificate for a custom domain.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "domain": { "type": "string" } },
+                "required": ["domain"]
+            }
+        },
+        {
             "name": "update_application",
             "description": "Update an application's repository, branch, or deployment notification URL.",
             "inputSchema": {
@@ -1467,6 +1485,16 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result: Value = api.post(&format!("/domains/{domain}/verify"), &json!({})).await?;
             pretty(result)
         }
+        "get_domain_certificate" => {
+            let domain = required_string(&arguments, "domain")?;
+            let result: Value = api.get(&format!("/domains/{domain}/certificate")).await?;
+            pretty(result)
+        }
+        "issue_domain_certificate" => {
+            let domain = required_string(&arguments, "domain")?;
+            let result: Value = api.post(&format!("/domains/{domain}/certificate"), &json!({})).await?;
+            pretty(result)
+        }
         "update_application" => {
             let application = required_string(&arguments, "application")?;
             let mut body = json!({});
@@ -2042,6 +2070,8 @@ mod tests {
             "get_environment_metrics",
             "refresh_preview_database",
             "verify_domain",
+            "get_domain_certificate",
+            "issue_domain_certificate",
         ] {
             assert!(names.contains(&expected), "missing {expected}");
         }

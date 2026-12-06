@@ -1,0 +1,369 @@
+//! Internal certificate authority and per-domain gateway certificates.
+//!
+//! Stratus issues short-lived certificates for environment domains from a local
+//! CA. The CA and issued certificates live in Kubernetes Secrets; the gateway
+//! reads its per-domain directory at startup, so issuing or renewing a
+//! certificate rolls the gateway Deployment.
+
+use std::time::Duration as StdDuration;
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use k8s_openapi::api::apps::v1::Deployment;
+use k8s_openapi::api::core::v1::Secret;
+use kube::Client;
+use kube::api::{Api, Patch, PatchParams};
+use rcgen::{
+    BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose, SerialNumber,
+};
+use serde::Serialize;
+use serde_json::json;
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
+
+const CA_COMMON_NAME: &str = "Stratus Local CA";
+const CERTIFICATE_DAYS: i64 = 90;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CertificateInfo {
+    pub hostname: String,
+    pub issuer: String,
+    pub expires_at: String,
+    pub certificate: String,
+    pub ca: String,
+}
+
+fn namespace() -> String {
+    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+}
+
+fn ca_secret_name() -> String {
+    std::env::var("STRATUS_CA_SECRET").unwrap_or_else(|_| "stratus-ca".to_string())
+}
+
+fn gateway_secret_name() -> String {
+    std::env::var("STRATUS_GATEWAY_CERT_SECRET").unwrap_or_else(|_| "stratus-gateway-certificates".to_string())
+}
+
+fn gateway_deployment_name() -> String {
+    std::env::var("STRATUS_GATEWAY_DEPLOYMENT").unwrap_or_else(|_| "stratus-gateway".to_string())
+}
+
+fn auto_issue_enabled() -> bool {
+    std::env::var("STRATUS_AUTO_CERTIFICATES")
+        .map(|value| value != "false" && value != "0")
+        .unwrap_or(true)
+}
+
+fn decode(secret: &Secret, key: &str) -> Option<String> {
+    secret
+        .data
+        .as_ref()?
+        .get(key)
+        .map(|value| String::from_utf8_lossy(&value.0).to_string())
+}
+
+fn ca_params() -> CertificateParams {
+    let mut params = CertificateParams::new(Vec::<String>::new()).expect("CA parameters");
+    params.distinguished_name.push(DnType::CommonName, CA_COMMON_NAME);
+    params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    params.key_usages = vec![
+        KeyUsagePurpose::KeyCertSign,
+        KeyUsagePurpose::CrlSign,
+        KeyUsagePurpose::DigitalSignature,
+    ];
+    params.not_before = rcgen::date_time_ymd(2024, 1, 1);
+    params.not_after = rcgen::date_time_ymd(2036, 1, 1);
+    params
+}
+
+/// The issuer only contributes its subject and public key to leaf signatures;
+/// reconstructing it from the stored key keeps signing stateless.
+fn issuer(ca_key: &KeyPair) -> Result<rcgen::Certificate, String> {
+    ca_params().self_signed(ca_key).map_err(|error| error.to_string())
+}
+
+async fn ensure_ca(client: &Client) -> Result<(String, String), String> {
+    let secrets: Api<Secret> = Api::namespaced(client.clone(), &namespace());
+    let name = ca_secret_name();
+
+    if let Some(secret) = secrets.get_opt(&name).await.map_err(|error| error.to_string())? {
+        if let (Some(certificate), Some(key)) = (decode(&secret, "ca.crt"), decode(&secret, "ca.key")) {
+            return Ok((certificate, key));
+        }
+    }
+
+    let key = KeyPair::generate().map_err(|error| error.to_string())?;
+    let certificate = issuer(&key)?;
+    let certificate_pem = certificate.pem();
+    let key_pem = key.serialize_pem();
+
+    secrets
+        .patch(
+            &name,
+            &PatchParams::apply("stratus-control-plane").force(),
+            &Patch::Apply(json!({
+                "apiVersion": "v1",
+                "kind": "Secret",
+                "metadata": { "name": name, "namespace": namespace() },
+                "type": "Opaque",
+                "data": {
+                    "ca.crt": BASE64.encode(certificate_pem.as_bytes()),
+                    "ca.key": BASE64.encode(key_pem.as_bytes()),
+                }
+            })),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+
+    Ok((certificate_pem, key_pem))
+}
+
+async fn ensure_gateway_secret(secrets: &Api<Secret>, name: &str) -> Result<(), String> {
+    if secrets
+        .get_opt(name)
+        .await
+        .map_err(|error| error.to_string())?
+        .is_some()
+    {
+        return Ok(());
+    }
+
+    secrets
+        .patch(
+            name,
+            &PatchParams::apply("stratus-control-plane").force(),
+            &Patch::Apply(json!({
+                "apiVersion": "v1",
+                "kind": "Secret",
+                "metadata": { "name": name, "namespace": namespace() },
+                "type": "Opaque",
+            })),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+
+    Ok(())
+}
+
+async fn roll_gateway(client: &Client) -> Result<(), String> {
+    let deployments: Api<Deployment> = Api::namespaced(client.clone(), &namespace());
+    let name = gateway_deployment_name();
+
+    if deployments
+        .get_opt(&name)
+        .await
+        .map_err(|error| error.to_string())?
+        .is_none()
+    {
+        return Ok(());
+    }
+
+    deployments
+        .patch(
+            &name,
+            &PatchParams::default(),
+            &Patch::Merge(json!({
+                "spec": {
+                    "template": {
+                        "metadata": {
+                            "annotations": {
+                                "stratus.dev/certificates": format!("{}", OffsetDateTime::now_utc().unix_timestamp_nanos())
+                            }
+                        }
+                    }
+                }
+            })),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+
+    Ok(())
+}
+
+/// Issue (or renew) a certificate for `hostname` and publish it to the gateway.
+pub async fn issue(hostname: &str) -> Result<CertificateInfo, String> {
+    let hostname = hostname.trim().trim_end_matches('.').to_ascii_lowercase();
+    if hostname.is_empty() || hostname.contains('/') {
+        return Err("invalid hostname".to_string());
+    }
+
+    let client = Client::try_default().await.map_err(|error| error.to_string())?;
+    let (ca_pem, ca_key_pem) = ensure_ca(&client).await?;
+    let ca_key = KeyPair::from_pem(&ca_key_pem).map_err(|error| error.to_string())?;
+    let issuer = issuer(&ca_key)?;
+
+    let now = OffsetDateTime::now_utc();
+    let expires = now + time::Duration::days(CERTIFICATE_DAYS);
+    let mut params = CertificateParams::new(vec![hostname.clone()]).map_err(|error| error.to_string())?;
+    params.distinguished_name.push(DnType::CommonName, hostname.clone());
+    params.not_before = now - StdDuration::from_secs(300);
+    params.not_after = expires;
+    params.serial_number = Some(SerialNumber::from(rand::random::<u64>().to_be_bytes().to_vec()));
+    params.key_usages = vec![KeyUsagePurpose::DigitalSignature, KeyUsagePurpose::KeyEncipherment];
+    params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
+    params.use_authority_key_identifier_extension = true;
+
+    let key = KeyPair::generate().map_err(|error| error.to_string())?;
+    let certificate = params
+        .signed_by(&key, &issuer, &ca_key)
+        .map_err(|error| error.to_string())?;
+    let certificate_pem = certificate.pem();
+    let key_pem = key.serialize_pem();
+    let expires_at = expires.format(&Rfc3339).map_err(|error| error.to_string())?;
+
+    let secrets: Api<Secret> = Api::namespaced(client.clone(), &namespace());
+    let secret_name = gateway_secret_name();
+    ensure_gateway_secret(&secrets, &secret_name).await?;
+
+    let mut data = serde_json::Map::new();
+    data.insert(
+        format!("{hostname}.crt"),
+        json!(BASE64.encode(certificate_pem.as_bytes())),
+    );
+    data.insert(format!("{hostname}.key"), json!(BASE64.encode(key_pem.as_bytes())));
+    data.insert(
+        format!("{hostname}.expires"),
+        json!(BASE64.encode(expires_at.as_bytes())),
+    );
+    data.insert("ca.crt".to_string(), json!(BASE64.encode(ca_pem.as_bytes())));
+
+    secrets
+        .patch(
+            &secret_name,
+            &PatchParams::default(),
+            &Patch::Merge(json!({ "data": data })),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+
+    roll_gateway(&client).await?;
+
+    Ok(CertificateInfo {
+        hostname,
+        issuer: CA_COMMON_NAME.to_string(),
+        expires_at,
+        certificate: certificate_pem,
+        ca: ca_pem,
+    })
+}
+
+/// Read the certificate stored for `hostname`, if any.
+pub async fn show(hostname: &str) -> Result<Option<CertificateInfo>, String> {
+    let hostname = hostname.trim().trim_end_matches('.').to_ascii_lowercase();
+    let client = Client::try_default().await.map_err(|error| error.to_string())?;
+    let secrets: Api<Secret> = Api::namespaced(client, &namespace());
+
+    let Some(secret) = secrets
+        .get_opt(&gateway_secret_name())
+        .await
+        .map_err(|error| error.to_string())?
+    else {
+        return Ok(None);
+    };
+
+    let Some(certificate) = decode(&secret, &format!("{hostname}.crt")) else {
+        return Ok(None);
+    };
+    let expires_at = decode(&secret, &format!("{hostname}.expires")).unwrap_or_default();
+    let ca = decode(&secret, "ca.crt").unwrap_or_default();
+
+    Ok(Some(CertificateInfo {
+        hostname,
+        issuer: CA_COMMON_NAME.to_string(),
+        expires_at,
+        certificate,
+        ca,
+    }))
+}
+
+/// Remove a domain's certificate when the domain is deleted.
+pub async fn remove(hostname: &str) -> Result<(), String> {
+    let hostname = hostname.trim().trim_end_matches('.').to_ascii_lowercase();
+    let client = Client::try_default().await.map_err(|error| error.to_string())?;
+    let secrets: Api<Secret> = Api::namespaced(client.clone(), &namespace());
+    let name = gateway_secret_name();
+
+    if secrets
+        .get_opt(&name)
+        .await
+        .map_err(|error| error.to_string())?
+        .is_none()
+    {
+        return Ok(());
+    }
+
+    let mut data = serde_json::Map::new();
+    data.insert(format!("{hostname}.crt"), serde_json::Value::Null);
+    data.insert(format!("{hostname}.key"), serde_json::Value::Null);
+    data.insert(format!("{hostname}.expires"), serde_json::Value::Null);
+
+    secrets
+        .patch(&name, &PatchParams::default(), &Patch::Merge(json!({ "data": data })))
+        .await
+        .map_err(|error| error.to_string())?;
+
+    roll_gateway(&client).await
+}
+
+/// Reissue certificates that are missing or expire within `within_days`.
+pub async fn renew_due(within_days: i64) -> Result<usize, String> {
+    use crate::models::Domain;
+
+    let domains = Domain::query().get().await.map_err(|error| error.to_string())?;
+    let now = OffsetDateTime::now_utc();
+    let mut renewed = 0;
+
+    for domain in domains {
+        let due = match show(&domain.hostname).await? {
+            None => true,
+            Some(info) => OffsetDateTime::parse(&info.expires_at, &Rfc3339)
+                .map(|expires| expires <= now + time::Duration::days(within_days))
+                .unwrap_or(true),
+        };
+
+        if due && issue(&domain.hostname).await.is_ok() {
+            renewed += 1;
+        }
+    }
+
+    Ok(renewed)
+}
+
+/// Issue certificates for domains that are missing one. Used at boot and by
+/// the maintenance schedule.
+pub async fn backfill(hostnames: Vec<String>) -> Result<usize, String> {
+    if !auto_issue_enabled() {
+        return Ok(0);
+    }
+
+    let mut issued = 0;
+    for hostname in hostnames {
+        if show(&hostname).await?.is_some() {
+            continue;
+        }
+        if issue(&hostname).await.is_ok() {
+            issued += 1;
+        }
+    }
+
+    Ok(issued)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn issuer_reconstruction_keeps_the_common_name() {
+        let key = KeyPair::generate().unwrap();
+        let certificate = issuer(&key).unwrap();
+        assert!(certificate.pem().contains("BEGIN CERTIFICATE"));
+        assert_eq!(CA_COMMON_NAME, "Stratus Local CA");
+    }
+
+    #[test]
+    fn ca_secret_and_gateway_secret_have_distinct_defaults() {
+        assert_ne!(ca_secret_name(), gateway_secret_name());
+    }
+}

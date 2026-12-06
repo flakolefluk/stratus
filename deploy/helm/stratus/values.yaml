@@ -42,8 +42,10 @@ gateway:
     enabled: false
     secretName: stratus-gateway-tls
     port: 443
-    # Optional Secret with `<domain>.crt`/`<domain>.key` pairs for SNI.
-    certificatesSecret: ""
+    # Secret with `<domain>.crt`/`<domain>.key` pairs for SNI. The control
+    # plane issues and renews these from its local CA by default.
+    certificatesSecret: stratus-gateway-certificates
+    autoCertificates: true
   rateLimit:
     rps: 50
     burst: 100
