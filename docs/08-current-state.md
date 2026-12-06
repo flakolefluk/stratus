@@ -6,16 +6,17 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **102 loops** (46-102 in the third run). PITR, per-domain TLS,
-> scoped views, full dashboard CRUD, idle database/cache sleep, automated
-> certificates, app/environment/resource access, usage metering and quotas, and
-> zero-downtime rollouts landed. Git history is in place.
+> Snapshot after **103 loops** (46-103 in the third run). PITR, per-domain TLS,
+> scoped views, full dashboard CRUD, idle database/cache sleep, persistent
+> caches, automated certificates, app/environment/resource access, usage
+> metering and quotas, and zero-downtime rollouts landed. Git history is in
+> place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
-- Tests: **124** total (domain 37, control plane 30, operator 17, gateway 30,
+- Tests: **125** total (domain 37, control plane 30, operator 18, gateway 30,
   CLI 2, MCP 4, wake proxy 4). MCP exposes **89 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
@@ -160,12 +161,12 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 
 - Domain **37**
 - Control plane **30**
-- Operator **17**
+- Operator **18**
 - Gateway **30**
 - CLI **2**
 - MCP **4**
 - Wake proxy **4**
-- **Total 124**
+- **Total 125**
 
 ## Implemented
 
@@ -194,6 +195,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Zero-downtime environment rollouts: `RollingUpdate` (maxUnavailable 0, maxSurge 1, minReady 5s, 300s deadline), rollout status in the CR, deploy waits for the new ReplicaSet, and a dashboard rollout line
 - Database/cache/queue grants (`resource_grants`) that elevate over application roles, with dashboard/API/CLI/MCP management
 - Rolling 30-day usage quotas (`max_compute_seconds`, database/cache/queue meter caps) enforced on deploy/create and shown in the organization overview/dashboard
+- Persistent caches: per-cache PVC plus Valkey AOF (`appendonly yes`, `dir /data`, `Recreate`) so pause/sleep/resume keep data
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -319,6 +321,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - A staging image rollout served 220/220 **200** responses; rollback served 160/160; the CR and dashboard reported `complete` with one updated/available replica
 - A database grant let bob read a DB while the app list stayed 403; viewer could not PATCH, developer could; removing returned 403
 - A compute cap of 1 made staging deploy 409 (3,600 seconds used); a database cap of 0 blocked creation; the dashboard quota form set and cleared both
+- `persist-cache` kept `persist-key` across idle sleep: set returned OK, replicas went to 0, and the wake read returned `persist-value` in 5s
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
 - Autoscaling created `staging-hpa` (1–3 replicas, 65% CPU), then deleted it and restored 1 replica
@@ -416,14 +419,15 @@ queue updates, health checks, audit filtering/retention/actors, list pagination,
 organizations/overview/app moves, deployment logs/retry, environment status and
 pod listings, and resource detail endpoints.
 
-## Third run (loops 46-102)
+## Third run (loops 46-103)
 
 Point-in-time recovery (per-database WAL PVC, nightly base backups,
 restore-to-time with a 60s guard), idle database/cache sleep with
-wake-on-connect, automated per-domain certificates from a local CA, application
-access lists with viewer/developer/admin roles, environment and
-database/cache/queue grants, hourly usage metering with rolling 30-day quotas,
-zero-downtime rollouts, gateway response caching, TLS termination,
+wake-on-connect, persistent caches (PVC + AOF), automated per-domain
+certificates from a local CA, application access lists with
+viewer/developer/admin roles, environment and database/cache/queue grants,
+hourly usage metering with rolling 30-day quotas, zero-downtime rollouts,
+gateway response caching, TLS termination,
 per-domain SNI certificates, environment Basic-auth protection, database/cache
 pause/resume, queue autoscaling, audit CSV export, `.env` import/export, HPA
 autoscaling, users with dashboard login + organization roles plus

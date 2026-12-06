@@ -1504,6 +1504,22 @@ Verified live:
 - Setting `sleep_after_seconds: 0` deleted the proxy Deployment and direct
   Service and restored the original Service selector.
 
+## Persistent caches
+
+Managed caches now mount a per-cache PVC (`<name>-data`, at least 1 GiB) and
+run Valkey with `--appendonly yes --appendfsync everysec --dir /data`. The
+Deployment uses `Recreate`, so a single RWO volume is never attached to two
+pods. Pause, idle sleep, and resume all keep the volume and replay the AOF.
+
+Verified with `persist-cache` (256 MB, 15-second idle sleep):
+
+- the operator created a bound `persist-cache-data` PVC and a Valkey pod with
+  AOF enabled
+- `valkey-cli set persist-key persist-value` returned **OK**
+- after the idle sleep scaled the Deployment to **0**, the PVC stayed Bound
+- `valkey-cli get persist-key` woke the cache and returned **persist-value** in
+  **5s**
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

@@ -490,6 +490,14 @@ pub async fn reconcile_cache(cache: Arc<Cache>, ctx: Arc<Context>) -> Result<Act
     let namespace = cache.namespace().unwrap_or_else(|| "default".to_string());
     let params = PatchParams::apply("stratus-operator").force();
 
+    let pvcs: Api<PersistentVolumeClaim> = Api::namespaced(ctx.client.clone(), &namespace);
+    pvcs.patch(
+        &format!("{name}-data"),
+        &params,
+        &Patch::Apply(crate::resources::cache_pvc_for(&cache)),
+    )
+    .await?;
+
     let deployments: Api<Deployment> = Api::namespaced(ctx.client.clone(), &namespace);
     let auto_sleep = cache_auto_sleep(&cache);
     let current = deployments.get_opt(&name).await?;

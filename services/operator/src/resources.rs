@@ -1160,6 +1160,34 @@ pub fn database_service_for(database: &Database) -> Service {
     }
 }
 
+pub fn cache_pvc_for(cache: &Cache) -> PersistentVolumeClaim {
+    let name = cache.name_any();
+    let namespace = cache.namespace().unwrap_or_else(|| "default".to_string());
+    let gigabytes = (cache.spec.size_mb.div_ceil(1024)).max(1);
+
+    PersistentVolumeClaim {
+        metadata: ObjectMeta {
+            name: Some(format!("{name}-data")),
+            namespace: Some(namespace),
+            labels: Some(cache_labels(cache)),
+            owner_references: cache.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(PersistentVolumeClaimSpec {
+            access_modes: Some(vec!["ReadWriteOnce".to_string()]),
+            resources: Some(VolumeResourceRequirements {
+                requests: Some(BTreeMap::from([(
+                    "storage".to_string(),
+                    Quantity(format!("{gigabytes}Gi")),
+                )])),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
 pub fn cache_deployment_for(cache: &Cache) -> Deployment {
     let name = cache.name_any();
     let namespace = cache.namespace().unwrap_or_else(|| "default".to_string());
@@ -1173,6 +1201,12 @@ pub fn cache_deployment_for(cache: &Cache) -> Deployment {
             format!("{}mb", cache.spec.size_mb),
             "--maxmemory-policy".to_string(),
             cache.spec.eviction_policy.clone(),
+            "--appendonly".to_string(),
+            "yes".to_string(),
+            "--appendfsync".to_string(),
+            "everysec".to_string(),
+            "--dir".to_string(),
+            "/data".to_string(),
         ]),
         ports: Some(vec![ContainerPort {
             name: Some("redis".to_string()),
@@ -1189,12 +1223,17 @@ pub fn cache_deployment_for(cache: &Cache) -> Deployment {
             period_seconds: Some(10),
             ..Default::default()
         }),
+        volume_mounts: Some(vec![VolumeMount {
+            name: "data".to_string(),
+            mount_path: "/data".to_string(),
+            ..Default::default()
+        }]),
         ..Default::default()
     };
 
     Deployment {
         metadata: ObjectMeta {
-            name: Some(name),
+            name: Some(name.clone()),
             namespace: Some(namespace),
             labels: Some(labels.clone()),
             owner_references: cache.controller_owner_ref(&()).map(|owner| vec![owner]),
@@ -1202,6 +1241,10 @@ pub fn cache_deployment_for(cache: &Cache) -> Deployment {
         },
         spec: Some(DeploymentSpec {
             replicas: Some(if cache.spec.paused { 0 } else { 1 }),
+            strategy: Some(DeploymentStrategy {
+                type_: Some("Recreate".to_string()),
+                ..Default::default()
+            }),
             selector: LabelSelector {
                 match_labels: Some(labels.clone()),
                 ..Default::default()
@@ -1213,6 +1256,14 @@ pub fn cache_deployment_for(cache: &Cache) -> Deployment {
                 }),
                 spec: Some(PodSpec {
                     containers: vec![container],
+                    volumes: Some(vec![Volume {
+                        name: "data".to_string(),
+                        persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
+                            claim_name: format!("{name}-data"),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }]),
                     ..Default::default()
                 }),
             },
@@ -1909,7 +1960,13 @@ mod tests {
                 "--maxmemory".to_string(),
                 "512mb".to_string(),
                 "--maxmemory-policy".to_string(),
-                "allkeys-lru".to_string()
+                "allkeys-lru".to_string(),
+                "--appendonly".to_string(),
+                "yes".to_string(),
+                "--appendfsync".to_string(),
+                "everysec".to_string(),
+                "--dir".to_string(),
+                "/data".to_string()
             ]
         );
 
@@ -2078,6 +2135,48 @@ mod tests {
         assert_eq!(rolling.max_surge, Some(IntOrString::Int(1)));
         assert_eq!(spec.min_ready_seconds, Some(5));
         assert_eq!(spec.progress_deadline_seconds, Some(300));
+    }
+
+    #[test]
+    fn caches_persist_data_and_roll_with_recreate() {
+        let cache = Cache::new(
+            "siren-cache",
+            CacheSpec {
+                application: "siren".to_string(),
+                size_mb: 512,
+                eviction_policy: "allkeys-lru".to_string(),
+                paused: false,
+                sleep_after_seconds: None,
+            },
+        );
+        let pvc = cache_pvc_for(&cache);
+        let spec = pvc.spec.unwrap();
+        assert_eq!(
+            spec.resources.unwrap().requests.unwrap().get("storage"),
+            Some(&Quantity("1Gi".to_string()))
+        );
+
+        let deployment = cache_deployment_for(&cache);
+        let spec = deployment.spec.unwrap();
+        assert_eq!(spec.strategy.unwrap().type_.as_deref(), Some("Recreate"));
+        let pod = spec.template.spec.unwrap();
+        assert_eq!(pod.volumes.as_ref().unwrap()[0].name, "data");
+        assert!(
+            pod.containers[0]
+                .args
+                .as_ref()
+                .unwrap()
+                .windows(2)
+                .any(|pair| pair == ["--appendonly", "yes"])
+        );
+        assert!(
+            pod.containers[0]
+                .volume_mounts
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|mount| mount.mount_path == "/data")
+        );
     }
 }
 
