@@ -331,6 +331,36 @@ paths:
       responses:
         "200":
           description: Metrics
+  /environments/{environment}/maintenance:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: getMaintenance
+      summary: Show maintenance mode
+      responses:
+        "200":
+          description: Maintenance status
+    post:
+      operationId: enableMaintenance
+      summary: Serve a maintenance page from the gateway
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message:
+                  type: string
+      responses:
+        "200":
+          description: Maintenance enabled
+    delete:
+      operationId: disableMaintenance
+      summary: Disable maintenance mode
+      responses:
+        "204":
+          description: Disabled
   /environments/{environment}/canary:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"

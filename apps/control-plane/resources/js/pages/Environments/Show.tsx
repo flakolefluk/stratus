@@ -191,6 +191,48 @@ export default function EnvironmentShow({
             </section>
 
             <section className="mt-10">
+                <h2 className="text-xl font-semibold">Maintenance</h2>
+                {spec.maintenance ? (
+                    <div className="mt-2 rounded-lg border border-red-300 bg-red-50 p-4 text-sm">
+                        <p>
+                            Maintenance mode is on. The gateway serves a 503 page
+                            {spec.maintenanceMessage ? `: “${spec.maintenanceMessage}”` : '.'}
+                        </p>
+                        <form
+                            method="post"
+                            action={`/environments/${environment.slug}/maintenance/disable`}
+                            className="mt-3"
+                        >
+                            <input type="hidden" name="_token" value={csrf_token} />
+                            <button type="submit" className="rounded-lg border px-3 py-1 text-sm font-medium">
+                                Disable maintenance
+                            </button>
+                        </form>
+                    </div>
+                ) : (
+                    <form
+                        method="post"
+                        action={`/environments/${environment.slug}/maintenance/enable`}
+                        className="mt-3 flex items-end gap-3"
+                    >
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <label className="flex-1 text-sm">
+                            <span className="block text-neutral-500">Message (optional)</span>
+                            <input
+                                type="text"
+                                name="message"
+                                placeholder="Back at 18:00 UTC"
+                                className="mt-1 w-full rounded border px-3 py-2"
+                            />
+                        </label>
+                        <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                            Enable maintenance
+                        </button>
+                    </form>
+                )}
+            </section>
+
+            <section className="mt-10">
                 <h2 className="text-xl font-semibold">Commands</h2>
                 <p className="mt-1 text-sm text-neutral-500">
                     Run a one-off shell command in this environment's image with its

@@ -16,6 +16,7 @@ pub mod environment_members;
 pub mod environments;
 pub mod health;
 pub mod invitations;
+pub mod maintenance;
 pub mod memberships;
 pub mod metrics;
 pub mod organizations;

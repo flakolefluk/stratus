@@ -548,6 +548,16 @@ enum Command {
     EnvCanaryPromote { environment: String },
     /// Discard the canary Deployment.
     EnvCanaryAbort { environment: String },
+    /// Show maintenance mode for an environment.
+    EnvMaintenance { environment: String },
+    /// Serve a maintenance page from the gateway.
+    EnvMaintenanceOn {
+        environment: String,
+        #[arg(long)]
+        message: Option<String>,
+    },
+    /// Disable maintenance mode.
+    EnvMaintenanceOff { environment: String },
     /// Set environment variables (merged): KEY=VALUE ...
     EnvSet {
         environment: String,
@@ -2696,6 +2706,45 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     .collect::<Vec<_>>();
 
                 print_table(&["NAME", "PHASE", "READY", "RESTARTS", "NODE"], &rows);
+            }
+        }
+        Command::EnvMaintenance { environment } => {
+            let status: serde_json::Value =
+                client.get(&format!("/environments/{environment}/maintenance")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&status)?);
+            } else {
+                println!(
+                    "maintenance enabled={} message={}",
+                    status["enabled"],
+                    status["message"].as_str().unwrap_or("-")
+                );
+            }
+        }
+        Command::EnvMaintenanceOn { environment, message } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/environments/{environment}/maintenance"),
+                    &serde_json::json!({ "message": message }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("maintenance enabled for {environment}");
+            }
+        }
+        Command::EnvMaintenanceOff { environment } => {
+            client
+                .delete(&format!("/environments/{environment}/maintenance"))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "disabled": environment }));
+            } else {
+                println!("maintenance disabled for {environment}");
             }
         }
         Command::EnvCanary { environment } => {

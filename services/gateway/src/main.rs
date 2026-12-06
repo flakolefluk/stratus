@@ -371,6 +371,10 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
         return (StatusCode::NOT_FOUND, format!("no route for host: {host}")).into_response();
     };
 
+    if let Some(message) = target.maintenance_message.clone() {
+        return maintenance_response(&message);
+    }
+
     let canary_selected = target.canary_upstream.is_some() && wants_canary(&parts.headers);
     if canary_selected {
         if let Some(upstream) = target.canary_upstream.clone() {
@@ -943,6 +947,31 @@ async fn deployment_ready(client: &kube::Client, target: &RouteTarget) -> Result
     }
 }
 
+fn escape_html(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+fn maintenance_response(message: &str) -> Response {
+    let body = format!(
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>Under maintenance</title></head>\
+         <body style=\"font-family: system-ui, sans-serif; text-align: center; padding: 4rem\">\
+         <h1>Under maintenance</h1><p>{}</p></body></html>",
+        escape_html(message)
+    );
+
+    Response::builder()
+        .status(StatusCode::SERVICE_UNAVAILABLE)
+        .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+        .header(header::CACHE_CONTROL, "no-store")
+        .header("retry-after", "3600")
+        .body(Body::from(body))
+        .unwrap_or_else(|_| StatusCode::SERVICE_UNAVAILABLE.into_response())
+}
+
 fn wants_canary(headers: &HeaderMap) -> bool {
     if headers
         .get("x-stratus-canary")
@@ -996,6 +1025,11 @@ mod tests {
         assert!(!basic_auth_ok(&headers, "user", "wrong"));
         assert!(!basic_auth_ok(&headers, "other", "pass"));
         assert!(!basic_auth_ok(&HeaderMap::new(), "user", "pass"));
+    }
+
+    #[test]
+    fn maintenance_escapes_html() {
+        assert_eq!(escape_html("<b>&\"x"), "&lt;b&gt;&amp;&quot;x");
     }
 
     #[test]

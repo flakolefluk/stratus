@@ -1956,6 +1956,19 @@ Verified on staging: the stream delivered the startup line and stayed open
 until curl's timeout; a line written to the pod's stdout appeared in the
 stream within seconds.
 
+## Maintenance mode
+
+`maintenance`/`maintenanceMessage` on the Environment CR make the gateway
+answer every request for that environment's hosts with a **503** HTML page
+(escaped message, `retry-after: 3600`, `cache-control: no-store`) before auth,
+wake, or proxying. The environment page toggles it with an optional message;
+API (`GET/POST/DELETE /environments/{slug}/maintenance`), CLI, and MCP mirror
+the control.
+
+Verified on staging: enabling returned **503** with the custom message through
+the gateway while the control-plane API stayed **200**; disabling restored
+**200**. CLI and MCP reported the same state.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

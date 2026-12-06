@@ -2,7 +2,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     applications, auth, backups, buckets, caches, canary, commands, dashboard, databases, deploy, deployments, domains,
-    environment_members, environments, invitations, memberships, previews, queues, resource_grants, tokens, usage,
+    environment_members, environments, invitations, maintenance, memberships, previews, queues, resource_grants, tokens, usage,
     users,
 };
 use crate::http::middleware::require_dashboard_session;
@@ -150,6 +150,8 @@ pub fn routes(route: &mut Router) {
         route.post("/environments/{environment}/protect", environments::protect_web);
         route.post("/environments/{environment}/unprotect", environments::unprotect_web);
         route.post("/environments/{environment}/deploy", deploy::store_web);
+        route.post("/environments/{environment}/maintenance/enable", maintenance::enable_web);
+        route.post("/environments/{environment}/maintenance/disable", maintenance::disable_web);
         route.post("/environments/{environment}/canary/start", canary::start_web);
         route.post("/environments/{environment}/canary/promote", canary::promote_web);
         route.post("/environments/{environment}/canary/abort", canary::abort_web);

@@ -2,7 +2,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     applications, audit_logs, backups, buckets, build_plans, caches, canary, commands, databases, deploy, deployments,
-    domains, environment_members, environments, health, invitations, memberships, metrics, organizations, previews,
+    domains, environment_members, environments, health, invitations, maintenance, memberships, metrics, organizations, previews,
     queues, resource_grants, tokens, usage, users,
 };
 
@@ -115,6 +115,9 @@ pub fn routes(route: &mut Router) {
     route.get("/environments/{environment}/events", environments::events_json);
     route.get("/environments/{environment}/pods", environments::pods);
     route.get("/environments/{environment}/metrics", environments::metrics);
+    route.get("/environments/{environment}/maintenance", maintenance::show);
+    route.post("/environments/{environment}/maintenance", maintenance::enable);
+    route.delete("/environments/{environment}/maintenance", maintenance::disable);
     route.get("/environments/{environment}/canary", canary::show);
     route.post("/environments/{environment}/canary", canary::start);
     route.post("/environments/{environment}/canary/promote", canary::promote);

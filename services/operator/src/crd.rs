@@ -110,6 +110,12 @@ pub struct EnvironmentSpec {
     /// Canary replica count. Defaults to 1.
     #[serde(default)]
     pub canary_replicas: Option<u32>,
+    /// Serve a maintenance page from the gateway instead of the app.
+    #[serde(default)]
+    pub maintenance: bool,
+    /// Optional maintenance page message.
+    #[serde(default)]
+    pub maintenance_message: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]

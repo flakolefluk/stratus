@@ -168,6 +168,11 @@ spec:
                 canaryReplicas:
                   type: integer
                   minimum: 1
+                maintenance:
+                  type: boolean
+                  default: false
+                maintenanceMessage:
+                  type: string
             status:
               type: object
               properties:

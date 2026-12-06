@@ -16,6 +16,7 @@ pub struct EnvironmentRoutes {
     pub namespace: String,
     pub hosts: Vec<String>,
     pub canary: Option<String>,
+    pub maintenance: Option<String>,
     pub scale_to_zero: bool,
     pub sleep_seconds: u64,
     pub basic_auth_secret: Option<String>,
@@ -46,6 +47,7 @@ pub fn routes_from_environments(items: &[EnvironmentRoutes]) -> Routes {
                 RouteTarget {
                     upstream: upstream.clone(),
                     canary_upstream: canary_upstream.clone(),
+                    maintenance_message: item.maintenance.clone(),
                     environment: item.name.clone(),
                     namespace: item.namespace.clone(),
                     scale_to_zero: item.scale_to_zero,
@@ -76,6 +78,7 @@ pub fn routes_from_reverbs(items: &[ReverbRoutes]) -> Routes {
                 RouteTarget {
                     upstream: upstream.clone(),
                     canary_upstream: None,
+                    maintenance_message: None,
                     environment: item.name.clone(),
                     namespace: item.namespace.clone(),
                     scale_to_zero: false,
@@ -118,6 +121,19 @@ pub async fn watch_routes(client: Client, routes: Arc<RwLock<Routes>>, static_ro
                         let name = object.metadata.name?;
                         let namespace = object.metadata.namespace.unwrap_or_else(|| "default".to_string());
 
+                        let maintenance = object
+                            .data
+                            .pointer("/spec/maintenance")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false)
+                            .then(|| {
+                                object
+                                    .data
+                                    .pointer("/spec/maintenanceMessage")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("We'll be back shortly.")
+                                    .to_string()
+                            });
                         let canary = object
                             .data
                             .pointer("/spec/canaryImage")
@@ -145,6 +161,7 @@ pub async fn watch_routes(client: Client, routes: Arc<RwLock<Routes>>, static_ro
                             namespace,
                             hosts,
                             canary,
+                            maintenance,
                             scale_to_zero,
                             sleep_seconds,
                             basic_auth_secret,
@@ -223,6 +240,7 @@ mod tests {
             namespace: "default".to_string(),
             hosts: vec!["siren.local".to_string(), "127.0.0.1".to_string()],
             canary: None,
+            maintenance: None,
             scale_to_zero: true,
             sleep_seconds: 20,
             basic_auth_secret: None,
@@ -244,6 +262,7 @@ mod tests {
             namespace: "default".to_string(),
             hosts: vec!["siren.local".to_string()],
             canary: Some("siren:next".to_string()),
+            maintenance: None,
             scale_to_zero: false,
             sleep_seconds: 300,
             basic_auth_secret: None,

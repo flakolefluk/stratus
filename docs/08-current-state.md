@@ -18,15 +18,15 @@
 > environment instance sizing, a deployment concurrency guard with
 > abandoned-deployment recovery, email invitations, one-off environment
 > commands, an S3 bucket object browser, backup uploads to buckets, canary
-> deployments, bucket downloads, and live log streaming landed. Git history is
-> in place.
+> deployments, bucket downloads, live log streaming, and gateway maintenance
+> mode landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **127** total (domain 37, control plane 31, operator 19, gateway 30,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **111 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **114 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -181,11 +181,11 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Domain **37**
 - Control plane **33**
 - Operator **22**
-- Gateway **32**
+- Gateway **33**
 - CLI **2**
 - MCP **4**
 - Wake proxy **4**
-- **Total 134**
+- **Total 135**
 
 ## Implemented
 
@@ -260,6 +260,9 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Live log streaming: `GET /environments/{slug}/logs/stream` follows a running
   pod through the Kubernetes API (`log_stream` + compat) as a plain-text
   response; the logs page has a Stream live/Stop button that appends chunks
+- Maintenance mode: `maintenance`/`maintenanceMessage` on the Environment CR;
+  the gateway answers every request for that host with a 503 HTML page and
+  `retry-after`, bypassing the app; dashboard/API/CLI/MCP control it
 - Canary deployments: `canaryImage`/`canaryReplicas` on the Environment CR,
   operator-managed `<env>-canary` Deployment/Service, gateway routing for
   `x-stratus-canary: 1` (or the `stratus-canary=1` cookie) with an
@@ -313,7 +316,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 111 tools + resources + prompts (organizations, applications, environments, previews,
+- 114 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -433,6 +436,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   dashboard session, CLI (`bucket-object-get`), and MCP; then cleaned up
 - The log stream stayed open past the startup line; a line written to the pod's
   stdout appeared in the stream within seconds
+- Enabling maintenance on staging returned 503 with the custom message from the
+  gateway while the API stayed 200; disabling restored 200; CLI/MCP matched
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
