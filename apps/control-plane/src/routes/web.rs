@@ -15,6 +15,7 @@ pub fn routes(route: &mut Router) {
         route.get("/", dashboard::index);
         route.get("/organizations", dashboard::organizations);
         route.get("/organizations/{organization}", dashboard::organization_detail);
+        route.post("/organizations/{organization}/quotas", dashboard::update_quotas);
         route.post("/organizations/{organization}/members", memberships::store_web);
         route.post(
             "/organizations/{organization}/members/{membership}",

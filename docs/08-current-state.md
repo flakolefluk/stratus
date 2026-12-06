@@ -6,8 +6,8 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **85 loops** (46-85 in the third run). PITR landed; the
-> remaining work is the large scale-out arcs.
+> Snapshot after **87 loops** (46-87 in the third run). PITR and per-domain
+> TLS landed; the remaining work is the large scale-out arcs.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -184,7 +184,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Notification delivery log with retries, backup schedule status, environment metrics
 - Application delete removes managed resources and notification deliveries; database delete removes backup/restore Jobs
 - Scheduled audit retention (`maintenance:prune-audit` at 03:00)
-- Gateway security headers, request IDs, per-host/IP rate limiting, response caching, and TLS termination
+- Gateway security headers, request IDs, per-host/IP rate limiting, response caching, TLS termination, and per-domain SNI certificates
 - Scheduled preview cleanup (03:30), preview branch refresh, organization force delete
 - Token rotation, domain DNS verification
 - Scheduler CronJob toggle
@@ -276,6 +276,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Preview page, resource pages, and org member management all verified through the dashboard
 - Resource lists paginated through API/CLI/MCP; the environment page listed 20 variables
 - PITR restored a 2-row database to a 1-row state at the requested timestamp on both the shared and per-database WAL PVC designs; a recent target returns 422
+- SNI served a per-domain certificate for `app.example.test` while the wildcard host kept working
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
 - Autoscaling created `staging-hpa` (1–3 replicas, 65% CPU), then deleted it and restored 1 replica
@@ -388,8 +389,8 @@ control plane, and operator are current.
 4. **Per-resource policies.** Users, dashboard login, organization roles,
    token binding, and org/app/env/member enforcement ship; finer-grained
    resource policies are still coarse.
-5. **Per-domain TLS certificates.** The gateway terminates TLS with one
-   wildcard cert; SNI/cert-manager integration for custom domains is not done.
+5. **Automated certificate issuance.** The gateway serves per-domain certs from
+   a Secret via SNI; cert-manager/ACME provisioning is still manual.
 
 ## Key files
 

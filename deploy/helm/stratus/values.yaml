@@ -42,6 +42,8 @@ gateway:
     enabled: false
     secretName: stratus-gateway-tls
     port: 443
+    # Optional Secret with `<domain>.crt`/`<domain>.key` pairs for SNI.
+    certificatesSecret: ""
   rateLimit:
     rps: 50
     burst: 100

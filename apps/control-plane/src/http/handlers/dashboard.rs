@@ -1,4 +1,5 @@
 use laravel::inertia::{self, Page, props};
+use laravel::model::update;
 use laravel::prelude::*;
 
 use crate::models::{Application, AuditLog, Deployment, Membership, Organization, Preview, User};
@@ -300,6 +301,77 @@ pub async fn queue_detail(Params(queue): Params<String>) -> Response {
         Ok(None) => (StatusCode::NOT_FOUND, "queue not found").into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct UpdateQuotas {
+    max_applications: Option<String>,
+    max_environments: Option<String>,
+    max_databases: Option<String>,
+    max_caches: Option<String>,
+    max_queues: Option<String>,
+    max_previews: Option<String>,
+}
+
+/// Update an organization's quotas from the dashboard (blank = unlimited).
+pub async fn update_quotas(organization: Organization, Valid(form): Valid<UpdateQuotas>) -> laravel::Result<Response> {
+    let parse = |value: &Option<String>| -> Result<Option<i32>, String> {
+        match value.as_deref().map(str::trim) {
+            None | Some("") => Ok(None),
+            Some(raw) => raw
+                .parse::<i32>()
+                .map(Some)
+                .map_err(|_| format!("`{raw}` is not a number")),
+        }
+    };
+
+    let quotas = [
+        parse(&form.max_applications),
+        parse(&form.max_environments),
+        parse(&form.max_databases),
+        parse(&form.max_caches),
+        parse(&form.max_queues),
+        parse(&form.max_previews),
+    ];
+    let [
+        max_applications,
+        max_environments,
+        max_databases,
+        max_caches,
+        max_queues,
+        max_previews,
+    ] = quotas;
+
+    for quota in [
+        max_applications.clone(),
+        max_environments.clone(),
+        max_databases.clone(),
+        max_caches.clone(),
+        max_queues.clone(),
+        max_previews.clone(),
+    ] {
+        match quota {
+            Ok(Some(value)) if value < 0 => {
+                return Ok((StatusCode::UNPROCESSABLE_ENTITY, "quotas cannot be negative").into_response());
+            }
+            Err(error) => return Ok((StatusCode::UNPROCESSABLE_ENTITY, error).into_response()),
+            _ => {}
+        }
+    }
+
+    let mut organization = organization;
+    update!(organization {
+        max_applications: max_applications.unwrap_or(None),
+        max_environments: max_environments.unwrap_or(None),
+        max_databases: max_databases.unwrap_or(None),
+        max_caches: max_caches.unwrap_or(None),
+        max_queues: max_queues.unwrap_or(None),
+        max_previews: max_previews.unwrap_or(None),
+    })
+    .await?;
+
+    Ok(Redirect::to(&format!("/organizations/{}", organization.slug)).into_response())
 }
 
 /// One organization with its members, quotas, and applications.

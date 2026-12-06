@@ -78,6 +78,45 @@ export default function OrganizationShow({
             </dl>
 
             <section className="mt-10">
+                <h2 className="text-xl font-semibold">Quotas</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    Leave a field blank for unlimited.
+                </p>
+                <form
+                    method="post"
+                    action={`/organizations/${organization.slug}/quotas`}
+                    className="mt-3 grid grid-cols-3 items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    {[
+                        ['max_applications', 'Applications', organization.max_applications],
+                        ['max_environments', 'Environments', organization.max_environments],
+                        ['max_databases', 'Databases', organization.max_databases],
+                        ['max_caches', 'Caches', organization.max_caches],
+                        ['max_queues', 'Queues', organization.max_queues],
+                        ['max_previews', 'Previews', organization.max_previews],
+                    ].map(([name, label, value]) => (
+                        <label key={String(name)} className="text-sm">
+                            <span className="block text-neutral-500">{label}</span>
+                            <input
+                                type="number"
+                                name={String(name)}
+                                min={0}
+                                defaultValue={value === null ? '' : String(value)}
+                                className="mt-1 w-full rounded border px-3 py-2"
+                            />
+                        </label>
+                    ))}
+                    <button
+                        type="submit"
+                        className="w-fit rounded-lg border px-3 py-2 text-sm font-medium"
+                    >
+                        Save quotas
+                    </button>
+                </form>
+            </section>
+
+            <section className="mt-10">
                 <h2 className="text-xl font-semibold">Members</h2>
                 <form
                     method="post"

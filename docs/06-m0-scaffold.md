@@ -121,4 +121,4 @@ worker, pgvector search, dynamic gateway routes, and Reverb broadcasts pass. Rem
 2. Full Siren BuildKit build once more disk is available.
 3. Idle-based DB/cache scale-to-zero and pre-warming (manual pause/resume and PITR ship).
 4. Per-resource policies (org roles, dashboard login, and token binding ship).
-5. Per-domain TLS certificates (one wildcard cert today).
+5. Automated certificate issuance (cert-manager/ACME); per-domain SNI certs are served from a Secret.

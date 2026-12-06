@@ -259,7 +259,8 @@ async fn main() -> anyhow::Result<()> {
             .map_err(|_| anyhow::anyhow!("GATEWAY_TLS_ADDR is set but GATEWAY_TLS_CERT is not"))?;
         let key = std::env::var("GATEWAY_TLS_KEY")
             .map_err(|_| anyhow::anyhow!("GATEWAY_TLS_ADDR is set but GATEWAY_TLS_KEY is not"))?;
-        let config = tls::load_config(&cert, &key)?;
+        let cert_dir = std::env::var("GATEWAY_TLS_CERT_DIR").ok();
+        let config = tls::load_config(&cert, &key, cert_dir.as_deref())?;
 
         let tls_app = app.clone().layer(axum::middleware::from_fn(mark_https));
 

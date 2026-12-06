@@ -1298,6 +1298,22 @@ Verified live: `pause-db` and `pause-cache` scaled to **0** replicas on pause an
 back to **1** ready replica on resume, through the API, CLI, and MCP; both were
 deleted afterwards with no leftover Deployments, Pods, or PVCs.
 
+## Per-domain TLS (SNI)
+
+`GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`
+pairs (a Secret mounted at `/certs`). The gateway builds a rustls
+`ResolvesServerCert` that matches the SNI name exactly, then a `*.<rest>`
+wildcard, and falls back to the default certificate. The chart exposes it via
+`gateway.tls.certificatesSecret`.
+
+Verified in kind with a self-signed certificate for `app.example.test`: the TLS
+handshake for that name served `CN=app.example.test` while
+`staging.siren.local` kept the wildcard certificate and both returned **200**.
+The custom host was routed to staging (Siren itself answered **400** because it
+does not trust that Host header — tenant apps must allow their custom domains).
+Certificate issuance is still manual; cert-manager/ACME integration is not
+implemented.
+
 ## TLS termination
 
 Set `GATEWAY_TLS_ADDR` (for example `0.0.0.0:8443`), `GATEWAY_TLS_CERT`, and
