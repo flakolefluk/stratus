@@ -63,6 +63,12 @@ export default function AuditIndex({
                 <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
                     Filter
                 </button>
+                <a
+                    className="rounded-lg border px-3 py-2 text-sm font-medium"
+                    href={`/api/audit-logs/export?limit=5000${action ? `&action=${encodeURIComponent(action)}` : ''}${actor ? `&actor=${encodeURIComponent(actor)}` : ''}${days ? `&days=${days}` : ''}`}
+                >
+                    Download CSV
+                </a>
             </form>
 
             {events.length === 0 ? (

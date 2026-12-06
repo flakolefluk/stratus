@@ -1801,6 +1801,13 @@ Verified: `resources/list` returned 11 resources including staging events/logs;
 reading events returned 40 rows and reading logs returned the Siren startup
 line.
 
+## Audit CSV from the dashboard
+
+The audit page has a Download CSV link that carries the current action, actor,
+and days filters to `/api/audit-logs/export`. Verified: the built asset contains
+the link, and `export?days=1&actor=bob@example.test` returned `text/csv` with the
+matching header/rows.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`
