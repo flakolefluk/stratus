@@ -49,6 +49,7 @@ pub struct DeployJob<'a, B, T, S> {
     pub application: &'a str,
     pub environment: &'a str,
     pub notifications_url: Option<&'a str>,
+    pub notifications_email: Option<&'a str>,
     pub previous_image: Option<&'a str>,
     pub plan: &'a BuildPlan,
     pub context: &'a Path,
@@ -188,6 +189,24 @@ where
             }),
         )
         .await;
+
+        if let Some(email) = self.notifications_email
+            && matches!(
+                event,
+                "deployment.succeeded" | "deployment.failed" | "deployment.cancelled" | "deployment.rolled_back"
+            )
+            && let Err(error) = laravel::mail::to(email)
+                .send(crate::mail::DeploymentMail {
+                    application: self.application.to_string(),
+                    environment: self.environment.to_string(),
+                    status: status.to_string(),
+                    image: image.map(ToString::to_string),
+                    reason: reason.map(ToString::to_string),
+                })
+                .await
+        {
+            tracing::warn!(%error, "deployment email failed");
+        }
     }
 
     async fn is_cancelled(&self) -> Result<bool, DeployError> {
@@ -322,6 +341,7 @@ mod tests {
             application: "siren",
             environment: "production",
             notifications_url: None,
+            notifications_email: None,
             previous_image: Some("siren:previous"),
             plan,
             context,
@@ -378,6 +398,7 @@ mod tests {
             application: "siren",
             environment: "production",
             notifications_url: None,
+            notifications_email: None,
             previous_image: None,
             plan: &plan,
             context: &context,

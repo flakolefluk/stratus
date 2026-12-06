@@ -16,6 +16,8 @@ pub struct Application {
     pub framework: Option<String>,
     pub runtime: String,
     pub notifications_url: Option<String>,
+    /// Optional deployment notification email.
+    pub notifications_email: Option<String>,
     /// Newline-separated build commands; falls back to the runtime spec.
     pub build_commands: Option<String>,
     pub created_at: Timestamp,

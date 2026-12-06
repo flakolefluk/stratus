@@ -2114,6 +2114,17 @@ Verified on `restart-lab`: restart replaced the pod (new name), readiness
 returned true, and database stats showed a fresh uptime; the database was
 deleted.
 
+## Deployment notification email
+
+`notifications_email` on an application sends a rendered `DeploymentMail`
+through Laravel mail on succeeded/failed/cancelled/rolled-back, after the
+webhook. The default `log` mailer writes it; Resend delivers with
+`MAIL_MAILER=resend` and `RESEND_API_KEY`. The application settings form and
+CLI/MCP set the address.
+
+Verified: a staging deploy logged `siren: deployment succeeded` to
+`ops@example.test` with the image and environment.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

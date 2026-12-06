@@ -410,6 +410,9 @@ enum Command {
         /// Webhook URL for deployment events.
         #[arg(long)]
         notifications_url: Option<String>,
+        /// Email for deployment events.
+        #[arg(long)]
+        notifications_email: Option<String>,
         /// Move the application to this organization slug.
         #[arg(long)]
         organization: Option<String>,
@@ -1428,6 +1431,7 @@ struct UpdateApplication {
     repository: Option<String>,
     branch: Option<String>,
     notifications_url: Option<String>,
+    notifications_email: Option<String>,
     organization: Option<String>,
     root_directory: Option<String>,
     framework: Option<String>,
@@ -2173,6 +2177,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             repository,
             branch,
             notifications_url,
+            notifications_email,
             organization,
             root_directory,
             framework,
@@ -2185,6 +2190,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         repository,
                         branch,
                         notifications_url,
+                        notifications_email,
                         organization,
                         root_directory,
                         framework,

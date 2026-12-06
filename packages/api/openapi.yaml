@@ -147,6 +147,9 @@ paths:
                 notifications_url:
                   type: [string, "null"]
                   description: Webhook URL for deployment events; null clears it
+                notifications_email:
+                  type: [string, "null"]
+                  description: Email for deployment events; null clears it
                 organization:
                   type: string
                   description: Move the application to this organization slug
@@ -2816,6 +2819,8 @@ components:
           type: string
           enum: [laravel-rust]
         notifications_url:
+          type: [string, "null"]
+        notifications_email:
           type: [string, "null"]
         build_commands:
           type: [string, "null"]

@@ -270,6 +270,8 @@ pub struct UpdateApplication {
     branch: Option<String>,
     #[validate(max_length(2048))]
     notifications_url: Sometimes<Option<String>>,
+    #[validate(max_length(255))]
+    notifications_email: Sometimes<Option<String>>,
     #[validate(max_length(120))]
     organization: Sometimes<Option<String>>,
     #[validate(max_length(255))]
@@ -447,6 +449,8 @@ pub struct ApplicationSettings {
     #[validate(max_length(2048))]
     notifications_url: Option<String>,
     #[validate(max_length(255))]
+    notifications_email: Option<String>,
+    #[validate(max_length(255))]
     root_directory: Option<String>,
     #[validate(max_length(64))]
     framework: Option<String>,
@@ -463,6 +467,7 @@ pub async fn settings_web(application: Application, Valid(form): Valid<Applicati
             repository: form.repository,
             branch: form.branch,
             notifications_url: Sometimes::Present(form.notifications_url.filter(|url| !url.trim().is_empty())),
+            notifications_email: Sometimes::Present(form.notifications_email.filter(|email| !email.trim().is_empty())),
             organization: Sometimes::Missing,
             root_directory: Sometimes::Present(form.root_directory.filter(|value| !value.trim().is_empty())),
             framework: Sometimes::Present(form.framework.filter(|value| !value.trim().is_empty())),
@@ -532,6 +537,20 @@ pub async fn update(mut application: Application, Valid(form): Valid<UpdateAppli
         }
     }
 
+    if let Sometimes::Present(email) = form.notifications_email {
+        let email = email
+            .map(|email| email.trim().to_string())
+            .filter(|email| !email.is_empty());
+
+        if let Err(error) = update!(application {
+            notifications_email: email
+        })
+        .await
+        {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    }
+
     for (field, key) in [
         (&form.root_directory, "root_directory"),
         (&form.framework, "framework"),
@@ -591,6 +610,7 @@ pub async fn store(Valid(form): Valid<StoreApplication>) -> laravel::Result<Json
         framework: None,
         runtime: "laravel-rust".to_string(),
         notifications_url: None,
+        notifications_email: None,
         build_commands: None,
     })
     .await?;
@@ -614,6 +634,7 @@ pub async fn store_web(Valid(form): Valid<StoreApplication>) -> laravel::Result<
         framework: None,
         runtime: "laravel-rust".to_string(),
         notifications_url: None,
+        notifications_email: None,
         build_commands: None,
     })
     .await?;

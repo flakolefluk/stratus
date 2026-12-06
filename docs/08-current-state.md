@@ -24,7 +24,7 @@
 > bucket listings, gateway Prometheus metrics, weighted canary traffic, and
 > cache stats/flush, database live stats, per-application build config, and
 > deployment approvals, database/cache restarts, invitation resend, and
-> invitation emails landed. Git history is in place.
+> invitation and deployment emails landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -305,6 +305,9 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Invitation email: a rendered `InvitationMail` (subject, HTML, text) is sent
   through Laravel mail on create/resend; the default `log` mailer writes it,
   and `MAIL_MAILER=resend` + `RESEND_API_KEY` delivers it in production
+- Deployment email: optional `notifications_email` on the application; the
+  deploy job sends `DeploymentMail` on succeeded/failed/cancelled/rolled-back
+  after the webhook, through the same mailer
 - Safe environment clone: resets `paused`, `deployLocked`, `maintenance`
   (+message), and canary fields instead of inheriting them; optional
   `copy_secrets` copies `<source>-secrets` to the clone (dashboard/API/CLI/MCP)
@@ -517,6 +520,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   new link valid; the invitation was revoked
 - The log mailer recorded the invitation email with the correct recipient,
   subject, and one-time link
+- A staging deploy with `notifications_email` set logged the deployment email
+  to that address with the success subject and image
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email

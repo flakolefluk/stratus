@@ -7,6 +7,7 @@ type Application = {
     branch: string;
     repository?: string | null;
     notifications_url?: string | null;
+    notifications_email?: string | null;
     root_directory?: string | null;
     framework?: string | null;
     build_commands?: string | null;
@@ -199,6 +200,16 @@ export default function ApplicationShow({
                         name="notifications_url"
                         defaultValue={application.notifications_url ?? ''}
                         placeholder="https://hooks.example.com/deployments"
+                        className="mt-1 w-full rounded border px-3 py-2"
+                    />
+                </label>
+                <label className="col-span-2 text-sm">
+                    <span className="block text-neutral-500">Deployment notification email</span>
+                    <input
+                        type="email"
+                        name="notifications_email"
+                        defaultValue={application.notifications_email ?? ''}
+                        placeholder="ops@example.com"
                         className="mt-1 w-full rounded border px-3 py-2"
                     />
                 </label>

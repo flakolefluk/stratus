@@ -1,0 +1,15 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Deployment {{ status }}</h1>
+    <p>
+        <strong>{{ application }}</strong> / {{ environment }}
+        {% if image %}({{ image }}){% endif %}
+    </p>
+    {% if reason %}
+        {% call mail.panel() %}
+            {{ reason }}
+        {% endcall %}
+    {% endif %}
+{% endblock %}
