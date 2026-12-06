@@ -413,6 +413,18 @@ export default function EnvironmentShow({
                             className="mt-1 w-full rounded border px-3 py-2 font-mono"
                         />
                     </label>
+                    <label className="col-span-3 text-sm">
+                        <span className="block text-neutral-500">
+                            Post-deploy command (one-shot after the new image is live)
+                        </span>
+                        <input
+                            type="text"
+                            name="post_deploy_command"
+                            defaultValue={spec.postDeployCommand ?? ''}
+                            placeholder="./siren cache:clear"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
                     <label className="text-sm">
                         <span className="block text-neutral-500">Awake from (UTC HH:MM)</span>
                         <input

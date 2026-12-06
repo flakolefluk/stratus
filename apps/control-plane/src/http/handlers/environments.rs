@@ -39,6 +39,8 @@ pub struct StoreEnvironment {
     scheduler_command: Option<Vec<String>>,
     /// One-shot command run before the new image takes traffic.
     deploy_command: Option<String>,
+    /// One-shot command run after the new image is live.
+    post_deploy_command: Option<String>,
     #[validate(max_length(5))]
     awake_start_utc: Option<String>,
     #[validate(max_length(5))]
@@ -75,6 +77,8 @@ pub struct UpdateEnvironment {
     scheduler_command: Option<Vec<String>>,
     /// One-shot command run before the new image takes traffic; null clears.
     deploy_command: Sometimes<Option<String>>,
+    /// One-shot command run after the new image is live; null clears.
+    post_deploy_command: Sometimes<Option<String>>,
     awake_start_utc: Sometimes<Option<String>>,
     awake_end_utc: Sometimes<Option<String>>,
     #[validate(min_value(0))]
@@ -627,14 +631,15 @@ async fn update_environment(
     if let Some(scheduler_command) = &form.scheduler_command {
         spec["schedulerCommand"] = serde_json::json!(scheduler_command);
     }
-    if let Sometimes::Present(deploy_command) = &form.deploy_command {
-        match deploy_command
-            .as_deref()
-            .map(str::trim)
-            .filter(|command| !command.is_empty())
-        {
-            Some(command) => spec["deployCommand"] = serde_json::json!(command),
-            None => spec["deployCommand"] = serde_json::Value::Null,
+    for (field, key) in [
+        (&form.deploy_command, "deployCommand"),
+        (&form.post_deploy_command, "postDeployCommand"),
+    ] {
+        if let Sometimes::Present(command) = field {
+            match command.as_deref().map(str::trim).filter(|command| !command.is_empty()) {
+                Some(command) => spec[key] = serde_json::json!(command),
+                None => spec[key] = serde_json::Value::Null,
+            }
         }
     }
     for (field, key) in [
@@ -1393,6 +1398,7 @@ async fn create_environment(application: Application, form: StoreEnvironment) ->
             scheduler: form.scheduler,
             scheduler_command: form.scheduler_command.as_deref(),
             deploy_command: form.deploy_command.as_deref(),
+            post_deploy_command: form.post_deploy_command.as_deref(),
             awake_start_utc: form.awake_start_utc.as_deref(),
             awake_end_utc: form.awake_end_utc.as_deref(),
             health_path: form.health_path.as_deref(),

@@ -472,6 +472,9 @@ enum Command {
         /// One-shot command run before the new image takes traffic.
         #[arg(long)]
         deploy_command: Option<String>,
+        /// One-shot command run after the new image is live.
+        #[arg(long)]
+        post_deploy_command: Option<String>,
         /// Keep awake only from this UTC time (HH:MM).
         #[arg(long)]
         awake_start_utc: Option<String>,
@@ -870,6 +873,9 @@ enum Command {
         /// One-shot command run before the new image takes traffic.
         #[arg(long)]
         deploy_command: Option<String>,
+        /// One-shot command run after the new image is live.
+        #[arg(long)]
+        post_deploy_command: Option<String>,
         /// Keep awake only from this UTC time (HH:MM).
         #[arg(long)]
         awake_start_utc: Option<String>,
@@ -1221,6 +1227,7 @@ struct CreateEnvironment {
     scheduler: Option<bool>,
     scheduler_command: Option<Vec<String>>,
     deploy_command: Option<String>,
+    post_deploy_command: Option<String>,
     awake_start_utc: Option<String>,
     awake_end_utc: Option<String>,
     health_path: Option<String>,
@@ -1254,6 +1261,7 @@ struct UpdateEnvironment {
     scheduler: Option<bool>,
     scheduler_command: Option<Vec<String>>,
     deploy_command: Option<String>,
+    post_deploy_command: Option<String>,
     awake_start_utc: Option<String>,
     awake_end_utc: Option<String>,
     health_path: Option<String>,
@@ -1714,6 +1722,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                                 scheduler: None,
                                 scheduler_command: None,
                                 deploy_command: None,
+                                post_deploy_command: None,
                                 awake_start_utc: None,
                                 awake_end_utc: None,
                                 health_path: None,
@@ -2599,6 +2608,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             scheduler,
             scheduler_command,
             deploy_command,
+            post_deploy_command,
             awake_start_utc,
             awake_end_utc,
             health_path,
@@ -2625,6 +2635,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         scheduler_command: scheduler_command
                             .map(|command| command.split_whitespace().map(ToString::to_string).collect()),
                         deploy_command,
+                        post_deploy_command,
                         awake_start_utc,
                         awake_end_utc,
                         health_path,
@@ -2709,8 +2720,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             }
         }
         Command::EnvMaintenance { environment } => {
-            let status: serde_json::Value =
-                client.get(&format!("/environments/{environment}/maintenance")).await?;
+            let status: serde_json::Value = client.get(&format!("/environments/{environment}/maintenance")).await?;
 
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&status)?);
@@ -2973,6 +2983,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             scheduler,
             scheduler_command,
             deploy_command,
+            post_deploy_command,
             awake_start_utc,
             awake_end_utc,
             health_path,
@@ -3004,6 +3015,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         scheduler_command: scheduler_command
                             .map(|command| command.split_whitespace().map(ToString::to_string).collect()),
                         deploy_command,
+                        post_deploy_command,
                         awake_start_utc,
                         awake_end_utc,
                         health_path,

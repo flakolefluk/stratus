@@ -578,6 +578,7 @@ fn tools() -> Value {
                     "scheduler": { "type": "boolean" },
                     "scheduler_command": { "type": "array", "items": { "type": "string" } },
                     "deploy_command": { "type": "string" },
+                    "post_deploy_command": { "type": "string" },
                     "awake_start_utc": { "type": "string" },
                     "awake_end_utc": { "type": "string" },
                     "health_path": { "type": "string" },
@@ -2365,9 +2366,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         }
         "get_maintenance" => {
             let environment = required_string(&arguments, "environment")?;
-            let status: Value = api
-                .get(&format!("/environments/{environment}/maintenance"))
-                .await?;
+            let status: Value = api.get(&format!("/environments/{environment}/maintenance")).await?;
             pretty(status)
         }
         "enable_maintenance" => {
@@ -2383,9 +2382,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         }
         "disable_maintenance" => {
             let environment = required_string(&arguments, "environment")?;
-            let result = api
-                .delete(&format!("/environments/{environment}/maintenance"))
-                .await?;
+            let result = api.delete(&format!("/environments/{environment}/maintenance")).await?;
             pretty(result)
         }
         "get_canary" => {
@@ -2503,6 +2500,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "scheduler",
                 "scheduler_command",
                 "deploy_command",
+                "post_deploy_command",
                 "awake_start_utc",
                 "awake_end_utc",
                 "health_path",

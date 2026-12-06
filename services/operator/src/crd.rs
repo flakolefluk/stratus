@@ -60,6 +60,9 @@ pub struct EnvironmentSpec {
     /// Command run as a one-shot Job before the new image takes traffic.
     #[serde(default)]
     pub deploy_command: Option<String>,
+    /// Command run as a one-shot Job after the new image is live.
+    #[serde(default)]
+    pub post_deploy_command: Option<String>,
     /// Keep the environment awake only within this UTC window (`HH:MM`).
     #[serde(default)]
     pub awake_start_utc: Option<String>,

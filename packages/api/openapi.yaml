@@ -2641,6 +2641,9 @@ components:
         deploy_command:
           type: string
           description: One-shot command run before the new image takes traffic
+        post_deploy_command:
+          type: string
+          description: One-shot command run after the new image is live
         awake_start_utc:
           type: string
           description: Keep the environment awake only from this UTC HH:MM
@@ -2701,6 +2704,9 @@ components:
         deploy_command:
           type: string
           description: One-shot command run before the new image takes traffic
+        post_deploy_command:
+          type: string
+          description: One-shot command run after the new image is live
         awake_start_utc:
           type: string
           description: Keep the environment awake only from this UTC HH:MM

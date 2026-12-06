@@ -349,6 +349,188 @@ impl DeployTarget for OperatorDeployTarget {
     }
 
     async fn post_deploy(&self) -> Result<(), String> {
-        Ok(())
+        let Some(environment) = self
+            .environments()
+            .get_opt(&self.environment)
+            .await
+            .map_err(|error| error.to_string())?
+        else {
+            return Ok(());
+        };
+
+        let command = environment
+            .data
+            .pointer("/spec/postDeployCommand")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|command| !command.is_empty());
+        let Some(command) = command else {
+            return Ok(());
+        };
+
+        let image = environment
+            .data
+            .pointer("/spec/image")
+            .and_then(serde_json::Value::as_str)
+            .map(ToString::to_string)
+            .unwrap_or_else(|| {
+                format!(
+                    "stratus/{}:{}",
+                    environment
+                        .data
+                        .pointer("/spec/application")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or(&self.environment),
+                    environment
+                        .data
+                        .pointer("/spec/branch")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("main")
+                )
+            });
+
+        let env = environment
+            .data
+            .pointer("/spec/env")
+            .and_then(serde_json::Value::as_object)
+            .map(|env| {
+                env.iter()
+                    .filter_map(|(key, value)| {
+                        value.as_str().map(|value| EnvVar {
+                            name: key.clone(),
+                            value: Some(value.to_string()),
+                            ..Default::default()
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+
+        let mut env_from = vec![EnvFromSource {
+            secret_ref: Some(SecretEnvSource {
+                name: format!("{}-secrets", self.environment),
+                optional: Some(true),
+            }),
+            ..Default::default()
+        }];
+        for resource in environment
+            .data
+            .pointer("/spec/resources")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+        {
+            env_from.push(EnvFromSource {
+                secret_ref: Some(SecretEnvSource {
+                    name: format!("{resource}-env"),
+                    optional: Some(true),
+                }),
+                ..Default::default()
+            });
+        }
+
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let name = format!("{}-post-{stamp}", self.environment);
+        let job = Job {
+            metadata: ObjectMeta {
+                name: Some(name.clone()),
+                namespace: Some(self.namespace.clone()),
+                labels: Some(BTreeMap::from([(
+                    "stratus.dev/post-deploy".to_string(),
+                    self.environment.clone(),
+                )])),
+                annotations: Some(BTreeMap::from([(
+                    "stratus.dev/command".to_string(),
+                    command.to_string(),
+                )])),
+                ..Default::default()
+            },
+            spec: Some(JobSpec {
+                backoff_limit: Some(0),
+                ttl_seconds_after_finished: Some(3600),
+                template: PodTemplateSpec {
+                    metadata: Some(ObjectMeta {
+                        labels: Some(BTreeMap::from([(
+                            "stratus.dev/post-deploy".to_string(),
+                            self.environment.clone(),
+                        )])),
+                        ..Default::default()
+                    }),
+                    spec: Some(PodSpec {
+                        restart_policy: Some("Never".to_string()),
+                        containers: vec![Container {
+                            name: "post-deploy".to_string(),
+                            image: Some(image),
+                            command: Some(vec!["sh".to_string(), "-c".to_string(), command.to_string()]),
+                            env: Some(env),
+                            env_from: Some(env_from),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let jobs: Api<Job> = Api::namespaced(self.client.clone(), &self.namespace);
+        jobs.patch(
+            &name,
+            &PatchParams::apply("stratus-control-plane").force(),
+            &Patch::Apply(job),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+
+        for _ in 0..300 {
+            let Some(job) = jobs.get_opt(&name).await.map_err(|error| error.to_string())? else {
+                break;
+            };
+            let status = job.status.unwrap_or_default();
+            if status.succeeded.unwrap_or(0) > 0 {
+                return Ok(());
+            }
+            if status.failed.unwrap_or(0) > 0 {
+                let pods: Api<Pod> = Api::namespaced(self.client.clone(), &self.namespace);
+                let logs = match pods
+                    .list(&kube::api::ListParams::default().labels(&format!("job-name={name}")))
+                    .await
+                {
+                    Ok(list) => match list.items.first().and_then(|pod| pod.metadata.name.clone()) {
+                        Some(pod) => pods
+                            .logs(
+                                &pod,
+                                &LogParams {
+                                    container: Some("post-deploy".to_string()),
+                                    ..Default::default()
+                                },
+                            )
+                            .await
+                            .unwrap_or_default(),
+                        None => String::new(),
+                    },
+                    Err(_) => String::new(),
+                };
+                let tail = logs
+                    .chars()
+                    .rev()
+                    .take(500)
+                    .collect::<String>()
+                    .chars()
+                    .rev()
+                    .collect::<String>();
+                return Err(format!("post-deploy command failed: {tail}"));
+            }
+
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        }
+
+        Err("post-deploy command did not finish within 5 minutes".to_string())
     }
 }

@@ -1969,6 +1969,19 @@ Verified on staging: enabling returned **503** with the custom message through
 the gateway while the control-plane API stayed **200**; disabling restored
 **200**. CLI and MCP reported the same state.
 
+## Post-deploy commands
+
+`postDeployCommand` on the Environment CR runs as a one-shot Job with the new
+image, non-secret variables, environment secrets, and linked-resource secrets
+after health checks pass. Success finishes the deployment; failure records
+`post_deploy_failed` but keeps the new image live (the app is already serving).
+The environment page, API/CLI/MCP accept the field (empty clears it).
+
+Verified on staging: a deploy with `echo post-deploy-ok` created a completed
+`staging-post-*` Job whose logs showed the line and finished `succeeded`; a
+deploy with `exit 7` recorded `post_deploy_failed` while staging stayed **200**.
+The field and Jobs were cleaned up.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`
