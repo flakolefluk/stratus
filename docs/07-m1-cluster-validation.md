@@ -1565,6 +1565,22 @@ and `status.failed=1` plus a temporary Database CR: the endpoint returned
 afterward.
 
 ## Queue pause and resume
+## Scheduler run-now
+
+`POST /api/environments/{environment}/scheduler/run` runs the environment's
+`schedulerCommand` (default `./app schedule:run`) as a one-off Job through the
+command runner, so it gets the environment image, non-secret variables, and
+secret/linked-resource env. It records `scheduler.ran`, returns the Job name,
+and appears in the environment commands list; the dashboard environment page
+has a "Run scheduler now" button, plus CLI `scheduler-run` and MCP
+`run_scheduler`.
+
+Verified: with staging's `schedulerCommand` temporarily set to
+`["echo","scheduler-run-ok"]`, the API queued
+`staging-command-1796596641520407000`, its log printed `scheduler-run-ok`,
+and the Job was deleted afterward. CLI and MCP queued equivalent Jobs; all
+test Jobs were removed.
+
 
 `POST /api/queues/{queue}/pause` sets `spec.paused=true` and
 `desiredWorkers=0`; the operator renders the worker Deployment at 0

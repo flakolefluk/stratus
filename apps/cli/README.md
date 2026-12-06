@@ -145,6 +145,7 @@ stratus auth --name reader --scope read --expires-in-days 30
 stratus rollback <environment>
 stratus rollback <environment> --release 42
 stratus restart <environment>
+stratus scheduler-run <environment>
 stratus domains <environment>
 stratus domain-add <environment> <hostname>
 stratus domain-remove <hostname>

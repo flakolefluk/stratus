@@ -472,6 +472,13 @@ export default function EnvironmentShow({
                         Save
                     </button>
                 </form>
+
+                <form method="post" action={`/environments/${environment.slug}/scheduler/run`} className="mt-4">
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <button type="submit" className="text-sm underline">
+                        Run scheduler now
+                    </button>
+                </form>
             </section>
 
             <section className="mt-10">

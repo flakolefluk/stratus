@@ -119,6 +119,10 @@ pub fn routes(route: &mut Router) {
         route.post("/environments/{environment}/delete", environments::destroy_web);
         route.post("/environments/{environment}/update", environments::update_web);
         route.post(
+            "/environments/{environment}/scheduler/run",
+            environments::run_scheduler_web,
+        );
+        route.post(
             "/environments/{environment}/resources",
             environments::update_resources_web,
         );

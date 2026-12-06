@@ -77,6 +77,7 @@ pub fn routes(route: &mut Router) {
     route.patch("/environments/{environment}", environments::update);
     route.post("/environments/{environment}/clone", environments::clone);
     route.post("/environments/{environment}/restart", environments::restart);
+    route.post("/environments/{environment}/scheduler/run", environments::run_scheduler);
     route.post("/environments/{environment}/pause", environments::pause);
     route.post("/environments/{environment}/lock", environments::lock);
     route.post("/environments/{environment}/unlock", environments::unlock);

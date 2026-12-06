@@ -178,6 +178,8 @@ enum Command {
     DeployReject { deployment: i64 },
     /// Restart an environment's pods.
     Restart { environment: String },
+    /// Run the environment's scheduler command once as a Job.
+    SchedulerRun { environment: String },
     /// Download non-secret environment variables as a `.env` file.
     EnvExport {
         environment: String,
@@ -2051,6 +2053,24 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("restarting {environment}");
+            }
+        }
+        Command::SchedulerRun { environment } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/environments/{environment}/scheduler/run"),
+                    &serde_json::json!({}),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "{} scheduler job {}",
+                    environment,
+                    result["job"].as_str().unwrap_or_default()
+                );
             }
         }
         Command::Domains { environment } => {

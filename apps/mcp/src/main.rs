@@ -1534,6 +1534,15 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "run_scheduler",
+            "description": "Run an environment's scheduler command once as a Job.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
             "name": "lock_environment",
             "description": "Refuse deploys, rollbacks, retries, and canary promotes.",
             "inputSchema": {
@@ -2659,6 +2668,13 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let status: Value = api.get(&format!("/environments/{environment}/status")).await?;
             pretty(status)
         }
+        "run_scheduler" => {
+            let environment = required_string(&arguments, "environment")?;
+            let result: Value = api
+                .post(&format!("/environments/{environment}/scheduler/run"), &json!({}))
+                .await?;
+            pretty(result)
+        }
         "lock_environment" => {
             let environment = required_string(&arguments, "environment")?;
             let result: Value = api
@@ -3304,6 +3320,7 @@ mod tests {
             "set_env_secret",
             "unset_env_secret",
             "get_environment_status",
+            "run_scheduler",
             "lock_environment",
             "unlock_environment",
             "pause_environment",

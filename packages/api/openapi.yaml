@@ -627,6 +627,21 @@ paths:
           description: Release not found for this environment
         "409":
           description: Release is not a succeeded deployment with an image
+  /environments/{environment}/scheduler/run:
+    parameters:
+      - name: environment
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: runScheduler
+      summary: Run the environment's scheduler command once as a Job
+      responses:
+        "200":
+          description: Queued Job name
+        "404":
+          description: Environment not found
   /environments/{environment}/restart:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"

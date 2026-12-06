@@ -1271,6 +1271,66 @@ pub async fn restart(environment: Environment) -> Response {
     }
 }
 
+/// Run the environment's schedule:run command as a one-off Job.
+pub async fn run_scheduler(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    let spec = match target.spec(&environment.slug).await {
+        Ok(spec) => spec,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+    let commands = match CommandTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    let command = spec
+        .get("schedulerCommand")
+        .and_then(serde_json::Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .filter(|command| !command.is_empty())
+        .unwrap_or_else(|| "./app schedule:run".to_string());
+
+    match commands.run(&environment.slug, &spec, &command).await {
+        Ok(job) => {
+            audit::record(
+                "scheduler.ran",
+                "environment",
+                &environment.slug,
+                json!({ "command": command, "job": job }),
+            )
+            .await;
+
+            Json(json!({ "status": "queued", "job": job, "command": command })).into_response()
+        }
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Run the scheduler from the dashboard, then return to the environment.
+pub async fn run_scheduler_web(environment: Environment) -> Response {
+    let slug = environment.slug.clone();
+    let response = run_scheduler(environment).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/environments/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
 /// Delete from the dashboard, then return to the application.
 pub async fn destroy_web(environment: Environment) -> Response {
     let application_id = environment.application_id;
