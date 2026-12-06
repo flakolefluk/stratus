@@ -1569,6 +1569,20 @@ afterward.
 ## Queue backlog history
 ## Cache key browser
 ## Configurable usage alerts
+## Deployment-history retention
+
+`POST /api/deployments/prune` (CLI `deployments-prune`, MCP
+`prune_deployments`) deletes terminal deployments (`succeeded`, `failed`,
+`cancelled`, `rolled_back`) older than `older_than_days` (default
+`STRATUS_DEPLOYMENT_RETENTION_DAYS` 30), except the newest succeeded
+deployment per environment. `deployments:prune` runs daily at 03:15 and
+`--dry-run` reports without deleting; `0` disables it.
+
+Verified with three 60-day-old staging rows: the dry run reported
+`2 matched, 0 deleted, 1 kept`; the real run deleted the failed row, kept the
+succeeded and active rows, and the CLI dry run then reported `1 matched,
+1 kept`. The probe rows were removed.
+
 
 `organizations.usage_alert_threshold` (0-100, default 80) selects the quota
 percentage that triggers the webhook and `UsageAlertMail`; the payload now

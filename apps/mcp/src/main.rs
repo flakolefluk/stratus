@@ -779,6 +779,17 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "prune_deployments",
+            "description": "Delete terminal deployment history older than the retention window.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "older_than_days": { "type": "integer" },
+                    "dry_run": { "type": "boolean", "default": false }
+                }
+            }
+        },
+        {
             "name": "list_buckets",
             "description": "List object storage buckets attached to an application.",
             "inputSchema": {
@@ -3078,6 +3089,16 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "prune_deployments" => {
+            let mut body = json!({
+                "dry_run": arguments.get("dry_run").and_then(Value::as_bool).unwrap_or(false),
+            });
+            if let Some(days) = arguments.get("older_than_days") {
+                body["older_than_days"] = days.clone();
+            }
+            let result: Value = api.post("/deployments/prune", &body).await?;
+            pretty(result)
+        }
         "list_buckets" => {
             let application = required_string(&arguments, "application")?;
             let buckets: Value = api.get(&format!("/applications/{application}/buckets")).await?;
@@ -3441,6 +3462,7 @@ mod tests {
             "update_preview",
             "update_database",
             "cleanup_backups",
+            "prune_deployments",
             "send_usage_digest",
             "send_usage_alerts",
             "send_backup_alerts",

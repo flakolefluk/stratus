@@ -455,3 +455,35 @@ pub async fn queue_history_sampled() -> laravel::Result<()> {
 
     Ok(())
 }
+
+/// Delete terminal deployment history older than the retention window.
+#[command("deployments:prune")]
+pub async fn prune_deployments(
+    /// Days to keep; defaults to STRATUS_DEPLOYMENT_RETENTION_DAYS or 30.
+    #[arg(long)]
+    older_than_days: Option<u32>,
+    #[arg(long)] dry_run: bool,
+    console: &mut Console,
+) -> laravel::Result<()> {
+    let days = older_than_days.unwrap_or_else(crate::services::deployment_retention::retention_days);
+    let result = crate::services::deployment_retention::prune(days, dry_run)
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+
+    console.info(format!(
+        "{} matched, {} deleted, {} latest kept{}",
+        result["matched"],
+        result["deleted"],
+        result["kept_latest"],
+        if dry_run { " (dry run)" } else { "" }
+    ));
+
+    Ok(())
+}
+
+pub async fn prune_deployments_scheduled() -> laravel::Result<()> {
+    let days = crate::services::deployment_retention::retention_days();
+    let _ = crate::services::deployment_retention::prune(days, false).await;
+
+    Ok(())
+}

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **176 loops** (46-176 in the third run). PITR, per-domain TLS,
+> Snapshot after **177 loops** (46-177 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -31,13 +31,13 @@
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
-- Tests: **144** total (domain 37, control plane 41, operator 22, gateway 34,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **139 tools**.
+- Tests: **145** total (domain 37, control plane 42, operator 22, gateway 34,
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **140 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
 - Disk: **~3.5 GB free** (stale loop target dirs pruned; node_modules installed).
-- Scheduled maintenance runs at 03:00 (audit), 03:30 (previews), 03:45
+- Scheduled maintenance runs at 03:00 (audit), 03:15 (deployment history), 03:30 (previews), 03:45
   (certificate renewal), 04:00 (backup verification), 04:15 (backup alerts), every minute (queue
   autoscale), every five minutes (abandoned deployments and queue depth sampling), hourly at :05 (usage
   collection), 09:00 (usage digest), and 01:00 (per-database `pg_basebackup`).
@@ -191,13 +191,13 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 ## Test counts
 
 - Domain **37**
-- Control plane **41**
+- Control plane **42**
 - Operator **22**
 - Gateway **34**
 - CLI **2**
 - MCP **4**
 - Wake proxy **4**
-- **Total 144**
+- **Total 145**
 
 ## Implemented
 
@@ -234,6 +234,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Queue backlog history: `queue_depth_samples` records every queue's Valkey depth every five minutes (7-day retention), with a 24h sparkline on the queue page; API/CLI/MCP history and an on-demand sampler
 - Cache key browser: `GET /caches/{cache}/keys?pattern=*&limit=50` scans keys with type/TTL and `DELETE` removes one; dashboard table/search/delete, CLI, MCP
 - Configurable usage alerts: `organizations.usage_alert_threshold` (0-100, default 80) drives the webhook/email alert pass, `POST /usage/alerts` triggers it on demand with audit; dashboard/API/CLI/MCP
+- Deployment-history retention: `deployments:prune` (daily 03:15) deletes terminal deployments older than `STRATUS_DEPLOYMENT_RETENTION_DAYS` (30) while keeping each environment's newest success; `POST /deployments/prune`, CLI, MCP
 - Scheduler run-now: `POST /environments/{environment}/scheduler/run` runs `spec.schedulerCommand` (default `./app schedule:run`) as a one-shot Job through the command runner; API/dashboard/CLI/MCP, visible in the environment commands list
 - One-shot deploy commands (`spec.deployCommand`): Job with the new image/env/secrets before rollout, audit log, failure stops before traffic; dashboard/API/CLI/MCP
 - cert-manager bridge: apply `Certificate` CRs and mirror the issued Secret into the gateway when `STRATUS_CERT_MANAGER_ISSUER` is set
@@ -390,7 +391,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 139 tools + resources + prompts (organizations, applications, environments, previews,
+- 140 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 

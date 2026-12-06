@@ -159,6 +159,13 @@ enum Command {
     },
     /// List succeeded releases for an environment.
     Releases { environment: String },
+    /// Delete terminal deployment history older than the retention window.
+    DeploymentsPrune {
+        #[arg(long)]
+        older_than_days: Option<u32>,
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Clone an environment.
     EnvClone {
         environment: String,
@@ -1990,6 +1997,28 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     .collect::<Vec<_>>();
 
                 print_table(&["ID", "IMAGE", "DIGEST", "COMMIT", "CREATED"], &rows);
+            }
+        }
+        Command::DeploymentsPrune {
+            older_than_days,
+            dry_run,
+        } => {
+            let mut body = serde_json::json!({ "dry_run": dry_run });
+            if let Some(days) = older_than_days {
+                body["older_than_days"] = serde_json::json!(days);
+            }
+            let result: serde_json::Value = client.post("/deployments/prune", &body).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "{} matched, {} deleted, {} latest kept{}",
+                    result["matched"],
+                    result["deleted"],
+                    result["kept_latest"],
+                    if dry_run { " (dry run)" } else { "" }
+                );
             }
         }
         Command::EnvClone {

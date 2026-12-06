@@ -1724,6 +1724,23 @@ paths:
       responses:
         "204":
           description: Deleted
+  /deployments/prune:
+    post:
+      operationId: pruneDeployments
+      summary: Delete terminal deployment history older than the retention window
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                older_than_days:
+                  type: integer
+                dry_run:
+                  type: boolean
+      responses:
+        "200":
+          description: Prune summary
   /deployments/{deployment}:
     parameters:
       - name: deployment

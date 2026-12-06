@@ -59,7 +59,7 @@ docs/                   Teardown, plan, ADRs, Siren contract
 - Control plane: compiles, clippy-clean, 38 tests (slug, build plans, base/command overrides, BuildKit args/digest + fake buildctl, deploy job, webhook signatures, env variable validation, password comparison, token scopes/expiry, branch URLs).
 - Operator: compiles, clippy-clean, 22 tests; reconciles `Environment`, `Reverb`, `Preview`, `Database`, `Cache`, `Queue`, and scheduler CronJobs.
 - CLI: **2 passing tests**; real API calls for scoped auth/tokens, status, apps + notifications, envs, env clone, env vars/secrets, env status, previews + pruning/updates, logs, databases/caches/queues with updates, backup cleanup/cross-database restore, releases, deployments + retry, rollback, restart, cancel, domains, filtered audit, metrics, ship, delete, and deploy.
-- MCP: **4 passing tests**; 139 tools plus resources and prompts.
+- MCP: **4 passing tests**; 140 tools plus resources and prompts.
 - CRDs: `App`, `Environment`, `Release`, `Domain`, `Database`, `Cache`, `Queue`, `Preview`, `Reverb`.
 - Helm chart: `helm lint` + `helm template` pass.
 - M1 cluster validation on kind: Siren deploys, serves, broadcasts, and uses managed Postgres/Valkey/queues; previews, TLS, backups, roles, audit, autoscaling, canaries, and the dashboard are verified live.
@@ -73,7 +73,7 @@ docs/                   Teardown, plan, ADRs, Siren contract
 - **Storage** — attach S3-compatible buckets; browse objects with pagination, upload text or binary files, download, and delete.
 - **Traffic** — dynamic host routing from CRs, per-domain TLS (local CA or cert-manager), Basic auth, rate limits, response caching, WebSocket/Reverb fan-out, and Prometheus metrics.
 - **Access** — users and dashboard sessions; organization, application, environment, and resource roles/grants; scoped API tokens; email invitations with one-time links, resend, and mail delivery (log locally, Resend in production).
-- **Operations** — usage metering, 30-day quotas, CSV export, configurable-threshold webhook/email alerts, backup-failure alerts, and a daily usage digest (also triggerable from CLI/MCP); deployment webhook and email notifications; audit log with action/actor/subject/date filters and CSV; Kubernetes events; notification deliveries; backup drills; certificate renewal; preview cleanup; deployment recovery.
+- **Operations** — usage metering, 30-day quotas, CSV export, configurable-threshold webhook/email alerts, backup-failure alerts, and a daily usage digest (also triggerable from CLI/MCP); deployment webhook and email notifications; audit log with action/actor/subject/date filters and CSV; Kubernetes events; notification deliveries; backup drills; certificate renewal; preview and deployment-history cleanup; deployment recovery.
 - **Interfaces** — Inertia/React dashboard, JSON:API, Rust CLI, MCP server (129 tools, resources, prompts), and an OpenAPI contract.
 
 ```sh

@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use crate::http::handlers::pagination::PageQuery;
 use crate::models::{Deployment, Environment};
 use crate::services::audit;
+use crate::services::deployment_retention;
 
 pub async fn index_json(
     environment: Environment,
@@ -136,4 +137,24 @@ pub async fn cancel(deployment: Deployment) -> Response {
     .await;
 
     Json(deployment).into_response()
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct PruneDeployments {
+    older_than_days: Option<u32>,
+    dry_run: Option<bool>,
+}
+
+/// Delete terminal deployment history older than the retention window.
+pub async fn prune(Valid(form): Valid<PruneDeployments>) -> Response {
+    let days = form
+        .older_than_days
+        .unwrap_or_else(deployment_retention::retention_days);
+    let dry_run = form.dry_run.unwrap_or(false);
+
+    match deployment_retention::prune(days, dry_run).await {
+        Ok(result) => Json(result).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
 }
