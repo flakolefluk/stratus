@@ -57,6 +57,8 @@ pub fn environment_for_preview(preview: &Preview, base: Option<&Environment>) ->
         scheduler: false,
         scheduler_command: Vec::new(),
         deploy_command: None,
+        awake_start_utc: None,
+        awake_end_utc: None,
         scale_to_zero: true,
         basic_auth_secret: base.and_then(|base| base.spec.basic_auth_secret.clone()),
         min_replicas: None,
@@ -99,6 +101,41 @@ pub fn environment_for_preview(preview: &Preview, base: Option<&Environment>) ->
         ("stratus.dev/preview".to_string(), preview.name_any()),
     ]));
     environment
+}
+
+pub fn deployment_for_with_replicas(environment: &Environment, replicas: Option<i32>) -> Deployment {
+    let mut deployment = deployment_for(environment);
+    if let Some(spec) = deployment.spec.as_mut() {
+        spec.replicas = replicas;
+    }
+    deployment
+}
+
+fn parse_utc_minutes(value: &str) -> Option<u16> {
+    let (hours, minutes) = value.trim().split_once(':')?;
+    let hours = hours.parse::<u16>().ok()?;
+    let minutes = minutes.parse::<u16>().ok()?;
+    (hours < 24 && minutes < 60).then_some(hours * 60 + minutes)
+}
+
+/// Parse the awake window into UTC minute offsets.
+pub fn awake_window(environment: &Environment) -> Option<(u16, u16)> {
+    let start = environment
+        .spec
+        .awake_start_utc
+        .as_deref()
+        .and_then(parse_utc_minutes)?;
+    let end = environment.spec.awake_end_utc.as_deref().and_then(parse_utc_minutes)?;
+    Some((start, end))
+}
+
+/// Whether `minutes` (UTC) is inside a window, handling windows that cross midnight.
+pub fn within_awake_window(minutes: u16, start: u16, end: u16) -> bool {
+    if start <= end {
+        minutes >= start && minutes < end
+    } else {
+        minutes >= start || minutes < end
+    }
 }
 
 pub fn deployment_for(environment: &Environment) -> Deployment {
@@ -1688,6 +1725,8 @@ mod tests {
                 scheduler: false,
                 scheduler_command: Vec::new(),
                 deploy_command: None,
+                awake_start_utc: None,
+                awake_end_utc: None,
                 scale_to_zero: true,
                 basic_auth_secret: None,
                 min_replicas: None,
@@ -2286,6 +2325,15 @@ mod tests {
                 .iter()
                 .any(|mount| mount.mount_path == "/data")
         );
+    }
+
+    #[test]
+    fn awake_windows_handle_wrap_around() {
+        assert!(within_awake_window(9 * 60, 8 * 60, 18 * 60));
+        assert!(!within_awake_window(19 * 60, 8 * 60, 18 * 60));
+        assert!(within_awake_window(23 * 60, 22 * 60, 6 * 60));
+        assert!(within_awake_window(5 * 60, 22 * 60, 6 * 60));
+        assert!(!within_awake_window(12 * 60, 22 * 60, 6 * 60));
     }
 }
 

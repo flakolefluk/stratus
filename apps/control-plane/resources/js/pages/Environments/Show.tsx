@@ -168,6 +168,24 @@ export default function EnvironmentShow({
                             className="mt-1 w-full rounded border px-3 py-2 font-mono"
                         />
                     </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Awake from (UTC HH:MM)</span>
+                        <input
+                            type="text"
+                            name="awake_start_utc"
+                            placeholder="08:00"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Awake until (UTC HH:MM)</span>
+                        <input
+                            type="text"
+                            name="awake_end_utc"
+                            placeholder="18:00"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
                     <button
                         type="submit"
                         className="w-fit rounded-lg border px-3 py-2 text-sm font-medium"

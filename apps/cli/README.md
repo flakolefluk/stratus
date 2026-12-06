@@ -79,6 +79,7 @@ stratus database-create <app> --name <db> --pool-size 10
 stratus logs <environment> [--grep text] [--since-seconds N] [--type app] [--tail 200]
 stratus usage-export [--days 7] [--output file.csv]
 stratus events <environment> [--limit 100]
+stratus env-update <environment> --awake-start-utc 08:00 --awake-end-utc 18:00
 stratus database-restore-time <database> --to <rfc3339> [--target <db>]
 stratus database-pause <database>
 stratus database-resume <database>

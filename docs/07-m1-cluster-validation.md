@@ -1691,6 +1691,20 @@ Verified after a staging restart: the API returned 20 events including
 `Killing`, `SuccessfulDelete`, `ScalingReplicaSet`, `Scheduled`, and `Pulled`;
 the dashboard page rendered 39 rows, and CLI/MCP returned the same stream.
 
+## Environment awake windows
+
+`Environment.spec.awakeStartUtc`/`awakeEndUtc` (`HH:MM`, UTC) define hours when
+the web Deployment should run. The operator compares the current UTC minute
+against the window (windows that cross midnight wrap) and sets replicas to 0
+outside it, or the normal desired replicas inside it. Environments with a
+window requeue every 60 seconds so the transition happens without a change.
+Scale-to-zero wake still applies inside the window.
+
+Verified on staging: setting a window one hour ahead scaled the Deployment to
+**0**; setting `00:00-23:59` returned it to **1**; clearing both fields returned
+to the normal replica count. CLI `--awake-start-utc/--awake-end-utc` and MCP
+fields update it.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

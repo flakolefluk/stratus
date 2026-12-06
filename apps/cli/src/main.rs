@@ -448,6 +448,12 @@ enum Command {
         /// One-shot command run before the new image takes traffic.
         #[arg(long)]
         deploy_command: Option<String>,
+        /// Keep awake only from this UTC time (HH:MM).
+        #[arg(long)]
+        awake_start_utc: Option<String>,
+        /// Keep awake only until this UTC time (HH:MM).
+        #[arg(long)]
+        awake_end_utc: Option<String>,
         /// HTTP readiness path (default /up).
         #[arg(long)]
         health_path: Option<String>,
@@ -741,6 +747,12 @@ enum Command {
         /// One-shot command run before the new image takes traffic.
         #[arg(long)]
         deploy_command: Option<String>,
+        /// Keep awake only from this UTC time (HH:MM).
+        #[arg(long)]
+        awake_start_utc: Option<String>,
+        /// Keep awake only until this UTC time (HH:MM).
+        #[arg(long)]
+        awake_end_utc: Option<String>,
         /// HTTP readiness path (default /up).
         #[arg(long)]
         health_path: Option<String>,
@@ -1073,6 +1085,8 @@ struct CreateEnvironment {
     scheduler: Option<bool>,
     scheduler_command: Option<Vec<String>>,
     deploy_command: Option<String>,
+    awake_start_utc: Option<String>,
+    awake_end_utc: Option<String>,
     health_path: Option<String>,
     health_initial_delay_seconds: Option<u32>,
     health_period_seconds: Option<u32>,
@@ -1096,6 +1110,8 @@ struct UpdateEnvironment {
     scheduler: Option<bool>,
     scheduler_command: Option<Vec<String>>,
     deploy_command: Option<String>,
+    awake_start_utc: Option<String>,
+    awake_end_utc: Option<String>,
     health_path: Option<String>,
     health_initial_delay_seconds: Option<u32>,
     health_period_seconds: Option<u32>,
@@ -1486,6 +1502,8 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                                 scheduler: None,
                                 scheduler_command: None,
                                 deploy_command: None,
+                                awake_start_utc: None,
+                                awake_end_utc: None,
                                 health_path: None,
                                 health_initial_delay_seconds: None,
                                 health_period_seconds: None,
@@ -2355,6 +2373,8 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             scheduler,
             scheduler_command,
             deploy_command,
+            awake_start_utc,
+            awake_end_utc,
             health_path,
             health_initial_delay_seconds,
             health_period_seconds,
@@ -2375,6 +2395,8 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         scheduler_command: scheduler_command
                             .map(|command| command.split_whitespace().map(ToString::to_string).collect()),
                         deploy_command,
+                        awake_start_utc,
+                        awake_end_utc,
                         health_path,
                         health_initial_delay_seconds,
                         health_period_seconds,
@@ -2571,6 +2593,8 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             scheduler,
             scheduler_command,
             deploy_command,
+            awake_start_utc,
+            awake_end_utc,
             health_path,
             health_initial_delay_seconds,
             health_period_seconds,
@@ -2596,6 +2620,8 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         scheduler_command: scheduler_command
                             .map(|command| command.split_whitespace().map(ToString::to_string).collect()),
                         deploy_command,
+                        awake_start_utc,
+                        awake_end_utc,
                         health_path,
                         health_initial_delay_seconds,
                         health_period_seconds,

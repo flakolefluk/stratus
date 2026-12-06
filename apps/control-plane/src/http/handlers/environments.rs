@@ -38,6 +38,10 @@ pub struct StoreEnvironment {
     scheduler_command: Option<Vec<String>>,
     /// One-shot command run before the new image takes traffic.
     deploy_command: Option<String>,
+    #[validate(max_length(5))]
+    awake_start_utc: Option<String>,
+    #[validate(max_length(5))]
+    awake_end_utc: Option<String>,
     #[validate(max_length(255))]
     health_path: Option<String>,
     #[validate(min_value(0))]
@@ -62,6 +66,8 @@ pub struct UpdateEnvironment {
     scheduler_command: Option<Vec<String>>,
     /// One-shot command run before the new image takes traffic; null clears.
     deploy_command: Sometimes<Option<String>>,
+    awake_start_utc: Sometimes<Option<String>>,
+    awake_end_utc: Sometimes<Option<String>>,
     #[validate(min_value(0))]
     replicas: Option<u32>,
     scale_to_zero: Option<bool>,
@@ -513,6 +519,17 @@ async fn update_environment(
         {
             Some(command) => spec["deployCommand"] = serde_json::json!(command),
             None => spec["deployCommand"] = serde_json::Value::Null,
+        }
+    }
+    for (field, key) in [
+        (&form.awake_start_utc, "awakeStartUtc"),
+        (&form.awake_end_utc, "awakeEndUtc"),
+    ] {
+        if let Sometimes::Present(value) = field {
+            match value.as_deref().map(str::trim).filter(|value| !value.is_empty()) {
+                Some(value) => spec[key] = serde_json::json!(value),
+                None => spec[key] = serde_json::Value::Null,
+            }
         }
     }
     if let Some(replicas) = form.replicas {
@@ -1204,6 +1221,8 @@ async fn create_environment(application: Application, form: StoreEnvironment) ->
             scheduler: form.scheduler,
             scheduler_command: form.scheduler_command.as_deref(),
             deploy_command: form.deploy_command.as_deref(),
+            awake_start_utc: form.awake_start_utc.as_deref(),
+            awake_end_utc: form.awake_end_utc.as_deref(),
             health_path: form.health_path.as_deref(),
             health_initial_delay_seconds: form.health_initial_delay_seconds,
             health_period_seconds: form.health_period_seconds,

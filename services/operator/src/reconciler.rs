@@ -17,13 +17,14 @@ use crate::crd::{
     QueueStatus, Reverb, ReverbStatus,
 };
 use crate::resources::{
-    autoscaler_for, backup_pvc, cache_auto_sleep, cache_deployment_for_with_replicas, cache_direct_service_for,
-    cache_env_secret_for, cache_service_for, cache_wake_deployment_for, database_auto_sleep,
+    autoscaler_for, awake_window, backup_pvc, cache_auto_sleep, cache_deployment_for_with_replicas,
+    cache_direct_service_for, cache_env_secret_for, cache_service_for, cache_wake_deployment_for, database_auto_sleep,
     database_backup_cronjob_for, database_basebackup_cronjob_for, database_deployment_for_with_replicas,
     database_direct_service_for, database_env_secret_for, database_extensions_job, database_hba_configmap,
     database_pvc_for, database_secret_for, database_service_for, database_wake_deployment_for, database_wal_pvc_for,
-    deployment_for, environment_for_preview, queue_deployment_for, reverb_deployment_for, reverb_service_for,
-    scheduler_cronjob_for, service_for, wake_proxy_role, wake_proxy_role_binding, wake_proxy_service_account,
+    deployment_for_with_replicas, environment_for_preview, queue_deployment_for, reverb_deployment_for,
+    reverb_service_for, scheduler_cronjob_for, service_for, wake_proxy_role, wake_proxy_role_binding,
+    wake_proxy_service_account, within_awake_window,
 };
 
 /// Apply the shared wake-proxy identity into a namespace.
@@ -102,8 +103,27 @@ pub async fn reconcile_environment(environment: Arc<Environment>, ctx: Arc<Conte
     let params = PatchParams::apply("stratus-operator").force();
 
     let deployments: Api<Deployment> = Api::namespaced(ctx.client.clone(), &namespace);
+    let now_minutes = ((std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+        % 86_400)
+        / 60) as u16;
+    let awake_window = awake_window(&environment);
+    let scheduled_asleep = awake_window.is_some_and(|(start, end)| !within_awake_window(now_minutes, start, end));
+    let replicas = if scheduled_asleep {
+        Some(0)
+    } else if environment.spec.max_replicas.is_none() {
+        Some(environment.spec.replicas as i32)
+    } else {
+        None
+    };
     deployments
-        .patch(&name, &params, &Patch::Apply(deployment_for(&environment)))
+        .patch(
+            &name,
+            &params,
+            &Patch::Apply(deployment_for_with_replicas(&environment, replicas)),
+        )
         .await?;
 
     let services: Api<Service> = Api::namespaced(ctx.client.clone(), &namespace);
@@ -195,12 +215,15 @@ pub async fn reconcile_environment(environment: Arc<Environment>, ctx: Arc<Conte
         .await?;
 
     info!(environment = %name, replicas = environment.spec.replicas, %rollout_state, "environment reconciled");
-    let requeue = match rollout_state.as_str() {
+    let mut requeue = match rollout_state.as_str() {
         "complete" => 300,
         "failed" => 60,
         "pending" => 15,
         _ => 5,
     };
+    if awake_window.is_some() {
+        requeue = requeue.min(60);
+    }
     Ok(Action::requeue(Duration::from_secs(requeue)))
 }
 

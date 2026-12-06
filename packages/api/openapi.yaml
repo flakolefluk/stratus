@@ -2290,6 +2290,12 @@ components:
         deploy_command:
           type: string
           description: One-shot command run before the new image takes traffic
+        awake_start_utc:
+          type: string
+          description: Keep the environment awake only from this UTC HH:MM
+        awake_end_utc:
+          type: string
+          description: Keep the environment awake only until this UTC HH:MM
         health_path:
           type: string
         health_initial_delay_seconds:
@@ -2332,6 +2338,12 @@ components:
         deploy_command:
           type: string
           description: One-shot command run before the new image takes traffic
+        awake_start_utc:
+          type: string
+          description: Keep the environment awake only from this UTC HH:MM
+        awake_end_utc:
+          type: string
+          description: Keep the environment awake only until this UTC HH:MM
         health_path:
           type: string
         health_initial_delay_seconds:

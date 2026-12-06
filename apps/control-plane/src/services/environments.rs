@@ -28,6 +28,8 @@ pub struct EnvironmentInput<'a> {
     pub scheduler: Option<bool>,
     pub scheduler_command: Option<&'a [String]>,
     pub deploy_command: Option<&'a str>,
+    pub awake_start_utc: Option<&'a str>,
+    pub awake_end_utc: Option<&'a str>,
     pub health_path: Option<&'a str>,
     pub health_initial_delay_seconds: Option<u32>,
     pub health_period_seconds: Option<u32>,
@@ -79,6 +81,12 @@ impl EnvironmentTarget {
         }
         if let Some(deploy_command) = input.deploy_command {
             spec["deployCommand"] = json!(deploy_command);
+        }
+        if let Some(start) = input.awake_start_utc {
+            spec["awakeStartUtc"] = json!(start);
+        }
+        if let Some(end) = input.awake_end_utc {
+            spec["awakeEndUtc"] = json!(end);
         }
         if let Some(health_path) = input.health_path {
             spec["healthPath"] = json!(health_path);

@@ -121,6 +121,12 @@ spec:
                     type: string
                 deployCommand:
                   type: string
+                awakeStartUtc:
+                  type: string
+                  pattern: "^[0-2][0-9]:[0-5][0-9]$"
+                awakeEndUtc:
+                  type: string
+                  pattern: "^[0-2][0-9]:[0-5][0-9]$"
                 scaleToZero:
                   type: boolean
                   default: false
