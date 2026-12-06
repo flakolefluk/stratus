@@ -1542,6 +1542,25 @@ Verified with a fresh `drill-db` containing a `drill_check` table:
   Jobs or Pods behind
 - CLI and MCP returned the same table count
 
+## Deploy commands
+
+`Environment.spec.deployCommand` runs a one-shot Job with the new image before
+the image takes traffic. The Job receives the environment's `env` values plus
+the `-secrets` and linked-resource `-env` Secrets, uses the same image as the
+release, and is deleted with background propagation when it finishes. A failure
+marks the deployment `deploy_failed` and leaves the old pods serving; the audit
+log records `deployment.commands` with the command and a log tail.
+
+Verified against staging:
+
+- `deploy_command: echo deploy-command-ok` ran in a Job, the deployment
+  succeeded, the Job/Pod were removed, and audit metadata contained
+  `{"command":"echo deploy-command-ok","output":"deploy-command-ok"}`
+- `deploy_command: exit 1` produced `deploy_failed` with
+  `failure_reason=deploy command failed` and no leftover Job
+- empty string and JSON null clear the field; CLI `--deploy-command` and the MCP
+  `update_environment` field update it
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

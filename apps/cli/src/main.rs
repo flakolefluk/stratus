@@ -423,6 +423,9 @@ enum Command {
         /// Scheduler command, split on whitespace.
         #[arg(long)]
         scheduler_command: Option<String>,
+        /// One-shot command run before the new image takes traffic.
+        #[arg(long)]
+        deploy_command: Option<String>,
         /// HTTP readiness path (default /up).
         #[arg(long)]
         health_path: Option<String>,
@@ -685,6 +688,9 @@ enum Command {
         /// Scheduler command, split on whitespace.
         #[arg(long)]
         scheduler_command: Option<String>,
+        /// One-shot command run before the new image takes traffic.
+        #[arg(long)]
+        deploy_command: Option<String>,
         /// HTTP readiness path (default /up).
         #[arg(long)]
         health_path: Option<String>,
@@ -1016,6 +1022,7 @@ struct CreateEnvironment {
     resources: Option<Vec<String>>,
     scheduler: Option<bool>,
     scheduler_command: Option<Vec<String>>,
+    deploy_command: Option<String>,
     health_path: Option<String>,
     health_initial_delay_seconds: Option<u32>,
     health_period_seconds: Option<u32>,
@@ -1038,6 +1045,7 @@ struct UpdateEnvironment {
     resources: Option<Vec<String>>,
     scheduler: Option<bool>,
     scheduler_command: Option<Vec<String>>,
+    deploy_command: Option<String>,
     health_path: Option<String>,
     health_initial_delay_seconds: Option<u32>,
     health_period_seconds: Option<u32>,
@@ -1426,6 +1434,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                                 resources: None,
                                 scheduler: None,
                                 scheduler_command: None,
+                                deploy_command: None,
                                 health_path: None,
                                 health_initial_delay_seconds: None,
                                 health_period_seconds: None,
@@ -2250,6 +2259,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             resources,
             scheduler,
             scheduler_command,
+            deploy_command,
             health_path,
             health_initial_delay_seconds,
             health_period_seconds,
@@ -2269,6 +2279,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         scheduler: scheduler.then_some(true),
                         scheduler_command: scheduler_command
                             .map(|command| command.split_whitespace().map(ToString::to_string).collect()),
+                        deploy_command,
                         health_path,
                         health_initial_delay_seconds,
                         health_period_seconds,
@@ -2464,6 +2475,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             resources,
             scheduler,
             scheduler_command,
+            deploy_command,
             health_path,
             health_initial_delay_seconds,
             health_period_seconds,
@@ -2488,6 +2500,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         scheduler,
                         scheduler_command: scheduler_command
                             .map(|command| command.split_whitespace().map(ToString::to_string).collect()),
+                        deploy_command,
                         health_path,
                         health_initial_delay_seconds,
                         health_period_seconds,

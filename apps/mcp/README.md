@@ -43,6 +43,7 @@ Tools:
 - `list_environment_members` / `set_environment_member` / `remove_environment_member`
 - `list_resource_grants` / `set_resource_grant` / `remove_resource_grant`
 - `verify_backup` (restore into a scratch database and count tables)
+- `update_environment` `deploy_command` (one-shot command before traffic switches)
 - `refresh_preview_database`; `delete_organization` with `force`
 - `verify_domain`
 - `pause_database` / `resume_database` / `pause_cache` / `resume_cache`

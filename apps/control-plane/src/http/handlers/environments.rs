@@ -5,6 +5,7 @@ use serde_json::json;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::validation::Sometimes;
 
 use crate::http::handlers::pagination::PageQuery;
 use crate::models::{Application, Deployment, Domain, Environment, EnvironmentMember, User};
@@ -34,6 +35,8 @@ pub struct StoreEnvironment {
     resources: Option<Vec<String>>,
     scheduler: Option<bool>,
     scheduler_command: Option<Vec<String>>,
+    /// One-shot command run before the new image takes traffic.
+    deploy_command: Option<String>,
     #[validate(max_length(255))]
     health_path: Option<String>,
     #[validate(min_value(0))]
@@ -56,6 +59,8 @@ pub struct UpdateEnvironment {
     resources: Option<Vec<String>>,
     scheduler: Option<bool>,
     scheduler_command: Option<Vec<String>>,
+    /// One-shot command run before the new image takes traffic; null clears.
+    deploy_command: Sometimes<Option<String>>,
     #[validate(min_value(0))]
     replicas: Option<u32>,
     scale_to_zero: Option<bool>,
@@ -407,6 +412,16 @@ async fn update_environment(
     }
     if let Some(scheduler_command) = &form.scheduler_command {
         spec["schedulerCommand"] = serde_json::json!(scheduler_command);
+    }
+    if let Sometimes::Present(deploy_command) = &form.deploy_command {
+        match deploy_command
+            .as_deref()
+            .map(str::trim)
+            .filter(|command| !command.is_empty())
+        {
+            Some(command) => spec["deployCommand"] = serde_json::json!(command),
+            None => spec["deployCommand"] = serde_json::Value::Null,
+        }
     }
     if let Some(replicas) = form.replicas {
         spec["replicas"] = serde_json::json!(replicas);
@@ -1096,6 +1111,7 @@ async fn create_environment(application: Application, form: StoreEnvironment) ->
             resources: form.resources.as_deref(),
             scheduler: form.scheduler,
             scheduler_command: form.scheduler_command.as_deref(),
+            deploy_command: form.deploy_command.as_deref(),
             health_path: form.health_path.as_deref(),
             health_initial_delay_seconds: form.health_initial_delay_seconds,
             health_period_seconds: form.health_period_seconds,

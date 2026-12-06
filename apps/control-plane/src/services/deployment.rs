@@ -3,10 +3,14 @@
 //! `DatabaseDeploymentStore` persists status transitions; `OperatorDeployTarget`
 //! updates the `Environment` CR and waits for the operator's Deployment.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use k8s_openapi::api::apps::v1::Deployment as K8sDeployment;
-use kube::api::{Api, ApiResource, DynamicObject, Patch, PatchParams};
+use k8s_openapi::api::batch::v1::{Job, JobSpec};
+use k8s_openapi::api::core::v1::{Container, EnvFromSource, EnvVar, Pod, PodSpec, PodTemplateSpec, SecretEnvSource};
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
+use kube::api::{Api, ApiResource, DeleteParams, DynamicObject, LogParams, Patch, PatchParams};
 use laravel::model::update;
 use serde_json::json;
 
@@ -102,7 +106,175 @@ impl OperatorDeployTarget {
     }
 }
 
+impl OperatorDeployTarget {
+    async fn command_logs(&self, job: &str) -> Result<String, String> {
+        let pods: Api<Pod> = Api::namespaced(self.client.clone(), &self.namespace);
+        let list = pods
+            .list(&kube::api::ListParams::default().labels(&format!("job-name={job}")))
+            .await
+            .map_err(|error| error.to_string())?;
+        let Some(pod) = list.items.first() else {
+            return Ok(String::new());
+        };
+        let Some(name) = pod.metadata.name.clone() else {
+            return Ok(String::new());
+        };
+
+        pods.logs(
+            &name,
+            &LogParams {
+                container: Some("deploy".to_string()),
+                ..Default::default()
+            },
+        )
+        .await
+        .map_err(|error| error.to_string())
+    }
+}
+
 impl DeployTarget for OperatorDeployTarget {
+    async fn run_commands(&self, _plan: &BuildPlan, build: &BuildOutput) -> Result<(), String> {
+        let Some(environment) = self
+            .environments()
+            .get_opt(&self.environment)
+            .await
+            .map_err(|error| error.to_string())?
+        else {
+            return Ok(());
+        };
+
+        let command = environment
+            .data
+            .pointer("/spec/deployCommand")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|command| !command.is_empty());
+        let Some(command) = command else {
+            return Ok(());
+        };
+
+        let env = environment
+            .data
+            .pointer("/spec/env")
+            .and_then(serde_json::Value::as_object)
+            .map(|env| {
+                env.iter()
+                    .filter_map(|(key, value)| {
+                        value.as_str().map(|value| EnvVar {
+                            name: key.clone(),
+                            value: Some(value.to_string()),
+                            ..Default::default()
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+
+        let mut env_from = vec![EnvFromSource {
+            secret_ref: Some(SecretEnvSource {
+                name: format!("{}-secrets", self.environment),
+                optional: Some(true),
+            }),
+            ..Default::default()
+        }];
+        for resource in environment
+            .data
+            .pointer("/spec/resources")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+        {
+            env_from.push(EnvFromSource {
+                secret_ref: Some(SecretEnvSource {
+                    name: format!("{resource}-env"),
+                    optional: Some(true),
+                }),
+                ..Default::default()
+            });
+        }
+
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let name = format!("{}-deploy-{stamp}", self.environment);
+        let job = Job {
+            metadata: ObjectMeta {
+                name: Some(name.clone()),
+                namespace: Some(self.namespace.clone()),
+                labels: Some(BTreeMap::from([(
+                    "stratus.dev/deploy-command".to_string(),
+                    self.environment.clone(),
+                )])),
+                ..Default::default()
+            },
+            spec: Some(JobSpec {
+                backoff_limit: Some(0),
+                template: PodTemplateSpec {
+                    spec: Some(PodSpec {
+                        restart_policy: Some("Never".to_string()),
+                        containers: vec![Container {
+                            name: "deploy".to_string(),
+                            image: Some(build.image.clone()),
+                            command: Some(vec!["sh".to_string(), "-c".to_string(), command.to_string()]),
+                            env: Some(env),
+                            env_from: Some(env_from),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let jobs: Api<Job> = Api::namespaced(self.client.clone(), &self.namespace);
+        jobs.patch(
+            &name,
+            &PatchParams::apply("stratus-control-plane").force(),
+            &Patch::Apply(job),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+
+        let mut finished = false;
+        for _ in 0..150 {
+            if let Ok(Some(job)) = jobs.get_opt(&name).await {
+                let status = job.status.unwrap_or_default();
+                if status.succeeded.unwrap_or(0) > 0 {
+                    finished = true;
+                    break;
+                }
+                if status.failed.unwrap_or(0) > 0 {
+                    let logs = self.command_logs(&name).await.unwrap_or_default();
+                    let _ = jobs.delete(&name, &DeleteParams::background()).await;
+                    return Err(format!("deploy command failed: {logs}"));
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+
+        let logs = self.command_logs(&name).await.unwrap_or_default();
+        let _ = jobs.delete(&name, &DeleteParams::background()).await;
+
+        if !finished {
+            return Err("deploy command timed out".to_string());
+        }
+
+        crate::services::audit::record(
+            "deployment.commands",
+            "environment",
+            &self.environment,
+            json!({ "command": command, "output": logs.chars().take(1000).collect::<String>() }),
+        )
+        .await;
+
+        Ok(())
+    }
+
     async fn roll_out(&self, _plan: &BuildPlan, build: &BuildOutput) -> Result<(), String> {
         self.environments()
             .patch(

@@ -27,6 +27,7 @@ pub struct EnvironmentInput<'a> {
     pub resources: Option<&'a [String]>,
     pub scheduler: Option<bool>,
     pub scheduler_command: Option<&'a [String]>,
+    pub deploy_command: Option<&'a str>,
     pub health_path: Option<&'a str>,
     pub health_initial_delay_seconds: Option<u32>,
     pub health_period_seconds: Option<u32>,
@@ -75,6 +76,9 @@ impl EnvironmentTarget {
         }
         if let Some(scheduler_command) = input.scheduler_command {
             spec["schedulerCommand"] = json!(scheduler_command);
+        }
+        if let Some(deploy_command) = input.deploy_command {
+            spec["deployCommand"] = json!(deploy_command);
         }
         if let Some(health_path) = input.health_path {
             spec["healthPath"] = json!(health_path);

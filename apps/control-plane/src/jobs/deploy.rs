@@ -29,6 +29,7 @@ pub enum DeployError {
 
 /// Applies the release to the data plane and waits for it to be healthy.
 pub trait DeployTarget {
+    async fn run_commands(&self, plan: &BuildPlan, build: &BuildOutput) -> Result<(), String>;
     async fn roll_out(&self, plan: &BuildPlan, build: &BuildOutput) -> Result<(), String>;
     async fn wait_ready(&self) -> Result<(), String>;
     async fn post_deploy(&self) -> Result<(), String>;
@@ -93,6 +94,15 @@ where
             self.notify("deployment.cancelled", "cancelled", None, Some("cancelled"))
                 .await;
             return Err(DeployError::Cancelled);
+        }
+
+        if let Err(error) = self.target.run_commands(self.plan, &build).await {
+            run.apply(DeployEvent::DeployCommandsFailed)?;
+            persist(self.store, self.deployment_id, &run).await?;
+            let _ = self.store.set_failure(self.deployment_id, &error).await;
+            self.notify("deployment.failed", "deploy_commands_failed", None, Some(&error))
+                .await;
+            return Err(DeployError::Rollout(error));
         }
 
         if let Err(error) = self.target.roll_out(self.plan, &build).await {
@@ -209,12 +219,21 @@ mod tests {
     #[derive(Default)]
     struct FakeTarget {
         calls: Mutex<Vec<&'static str>>,
+        fail_commands: bool,
         fail_rollout: bool,
         fail_ready: bool,
         fail_post: bool,
     }
 
     impl DeployTarget for FakeTarget {
+        async fn run_commands(&self, _plan: &BuildPlan, _build: &BuildOutput) -> Result<(), String> {
+            self.calls.lock().unwrap().push("run_commands");
+            if self.fail_commands {
+                return Err("command failed".to_string());
+            }
+            Ok(())
+        }
+
         async fn roll_out(&self, _plan: &BuildPlan, _build: &BuildOutput) -> Result<(), String> {
             self.calls.lock().unwrap().push("roll_out");
             if self.fail_rollout {
@@ -418,5 +437,31 @@ mod tests {
         assert!(statuses.contains(&DeploymentState::Live));
         assert_eq!(statuses.last(), Some(&DeploymentState::PostDeployFailed));
         assert!(DeploymentState::PostDeployFailed.serves_traffic());
+    }
+
+    #[tokio::test]
+    async fn deploy_command_failure_stops_before_rollout() {
+        let plan = plan();
+        let backend = FakeBuildBackend::default();
+        let target = FakeTarget {
+            fail_commands: true,
+            ..Default::default()
+        };
+        let store = FakeStore::default();
+        let context = PathBuf::from("/workspace");
+
+        let result = job(&plan, &backend, &target, &store, &context).run().await;
+
+        assert!(result.is_err());
+        assert_eq!(
+            *store.statuses.lock().unwrap(),
+            [
+                DeploymentState::Queued,
+                DeploymentState::Building,
+                DeploymentState::Deploying,
+                DeploymentState::DeployFailed,
+            ]
+        );
+        assert_eq!(*target.calls.lock().unwrap(), ["run_commands"]);
     }
 }

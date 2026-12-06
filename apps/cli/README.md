@@ -73,6 +73,7 @@ stratus usage [--days 7] [--organization <slug>]
 stratus env-members <environment> / env-member-add / env-member-remove
 stratus resource-grants <kind> <name> / resource-grant-add / resource-grant-remove
 stratus database-backup-verify <database> <backup>
+stratus env-update <environment> --deploy-command '...'
 stratus database-restore-time <database> --to <rfc3339> [--target <db>]
 stratus database-pause <database>
 stratus database-resume <database>

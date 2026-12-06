@@ -2169,6 +2169,9 @@ components:
           type: array
           items:
             type: string
+        deploy_command:
+          type: string
+          description: One-shot command run before the new image takes traffic
         health_path:
           type: string
         health_initial_delay_seconds:
@@ -2208,6 +2211,9 @@ components:
           type: array
           items:
             type: string
+        deploy_command:
+          type: string
+          description: One-shot command run before the new image takes traffic
         health_path:
           type: string
         health_initial_delay_seconds:

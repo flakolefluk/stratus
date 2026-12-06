@@ -145,6 +145,17 @@ export default function EnvironmentShow({
                             <option value="false">disabled</option>
                         </select>
                     </label>
+                    <label className="col-span-3 text-sm">
+                        <span className="block text-neutral-500">
+                            Deploy command (one-shot before traffic switches)
+                        </span>
+                        <input
+                            type="text"
+                            name="deploy_command"
+                            placeholder="./siren migrate --force"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
                     <button
                         type="submit"
                         className="w-fit rounded-lg border px-3 py-2 text-sm font-medium"

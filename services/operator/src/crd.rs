@@ -57,6 +57,9 @@ pub struct EnvironmentSpec {
     pub scheduler: bool,
     #[serde(default)]
     pub scheduler_command: Vec<String>,
+    /// Command run as a one-shot Job before the new image takes traffic.
+    #[serde(default)]
+    pub deploy_command: Option<String>,
     #[serde(default)]
     pub scale_to_zero: bool,
     /// Secret name holding Basic-auth credentials for the environment's hosts.
