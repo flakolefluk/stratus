@@ -22,7 +22,8 @@
 > mode, post-deploy commands, environment pause/resume, database users, and a
 > deploy lock, safe environment clones, binary bucket uploads, and paginated
 > bucket listings, gateway Prometheus metrics, weighted canary traffic, and
-> cache stats/flush and database live stats landed. Git history is in place.
+> cache stats/flush, database live stats, and per-application build config
+> landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -260,6 +261,9 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Database stats: `GET /databases/{name}/stats` (size, connections, active,
   tables, cache-hit ratio, uptime, replicas, and replica lag) through `psql` in
   the pod; dashboard/CLI/MCP
+- Application build config: `root_directory`, `framework`, and newline-separated
+  `build_commands` on the application; deploy plans use them over the platform
+  default, and the build-plan endpoint shows the rendered Dockerfile
 - Gateway metrics: `/metrics` on `GATEWAY_METRICS_ADDR` (:9090 in the chart)
   with request/status, cache-hit, canary, maintenance, paused, rate-limit,
   upstream-error, WebSocket, wake counters, and a route gauge
@@ -489,6 +493,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - `stats-lab` reported a 7.8 MB size, 1 connection, 1 table, ~93% cache hit,
   and 0 replicas through the API, dashboard, CLI, and MCP; it was deleted
 - `lag-lab` with one read replica reported `replicas=1` and 0 bytes of lag
+- Set two build commands on Siren; the build plan's Dockerfile contained them;
+  clearing the field restored the default plan
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email

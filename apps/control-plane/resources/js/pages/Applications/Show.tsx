@@ -7,6 +7,9 @@ type Application = {
     branch: string;
     repository?: string | null;
     notifications_url?: string | null;
+    root_directory?: string | null;
+    framework?: string | null;
+    build_commands?: string | null;
 };
 
 type Environment = {
@@ -159,6 +162,34 @@ export default function ApplicationShow({
                     <input
                         name="branch"
                         defaultValue={application.branch}
+                        className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                    />
+                </label>
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Root directory</span>
+                    <input
+                        name="root_directory"
+                        defaultValue={application.root_directory ?? ''}
+                        placeholder="apps/siren"
+                        className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                    />
+                </label>
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Framework</span>
+                    <input
+                        name="framework"
+                        defaultValue={application.framework ?? ''}
+                        placeholder="laravel-rust"
+                        className="mt-1 w-full rounded border px-3 py-2"
+                    />
+                </label>
+                <label className="col-span-2 text-sm">
+                    <span className="block text-neutral-500">Build commands (one per line)</span>
+                    <textarea
+                        name="build_commands"
+                        defaultValue={application.build_commands ?? ''}
+                        rows={3}
+                        placeholder="cargo build --release"
                         className="mt-1 w-full rounded border px-3 py-2 font-mono"
                     />
                 </label>

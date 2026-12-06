@@ -16,6 +16,8 @@ pub struct Application {
     pub framework: Option<String>,
     pub runtime: String,
     pub notifications_url: Option<String>,
+    /// Newline-separated build commands; falls back to the runtime spec.
+    pub build_commands: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -23,4 +25,17 @@ pub struct Application {
     pub organization: BelongsTo<Organization>,
     #[has_many]
     pub environments: HasMany<Environment>,
+}
+
+impl Application {
+    /// Build commands as a list, when the application configures them.
+    pub fn build_command_list(&self) -> Option<Vec<String>> {
+        self.build_commands.as_deref().map(|text| {
+            text.lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .map(ToString::to_string)
+                .collect()
+        })
+    }
 }

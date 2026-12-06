@@ -321,13 +321,15 @@ async fn deploy(environment: Environment, form: DeployRequest) -> Result<serde_j
 
     let registry = std::env::var("STRATUS_REGISTRY").unwrap_or_else(|_| "stratus-registry:5000".to_string());
     let base_image = std::env::var("STRATUS_BUILD_BASE_IMAGE").ok();
-    let commands = std::env::var("STRATUS_BUILD_COMMANDS").ok().map(|commands| {
-        commands
-            .split(',')
-            .map(str::trim)
-            .filter(|command| !command.is_empty())
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
+    let commands = application.build_command_list().or_else(|| {
+        std::env::var("STRATUS_BUILD_COMMANDS").ok().map(|commands| {
+            commands
+                .split(',')
+                .map(str::trim)
+                .filter(|command| !command.is_empty())
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+        })
     });
     let plan = plan_for_with(
         &application.slug,

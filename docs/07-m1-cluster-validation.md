@@ -2072,6 +2072,18 @@ Verified on `stats-lab`: reported a 7.8 MB size, 1 connection, 1 table, ~93%
 cache hit, 0 replicas through API/dashboard/CLI/MCP; the database was deleted.
 `lag-lab` with a read replica reported `replicas=1` and 0 bytes of lag.
 
+## Application build configuration
+
+Applications store `root_directory`, `framework`, and newline-separated
+`build_commands`. Deploy plans prefer the application commands over
+`STRATUS_BUILD_COMMANDS`, and `GET /applications/{slug}/build-plan` renders the
+resulting Dockerfile so the contract is debuggable. The application settings
+form, CLI, and MCP update them.
+
+Verified: two build commands on Siren appeared in the rendered plan
+(`echo build-one && echo build-two`); clearing the field restored the default
+plan with no custom commands.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

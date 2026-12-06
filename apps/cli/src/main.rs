@@ -403,6 +403,15 @@ enum Command {
         /// Move the application to this organization slug.
         #[arg(long)]
         organization: Option<String>,
+        /// Repository root directory.
+        #[arg(long)]
+        root_directory: Option<String>,
+        /// Framework label.
+        #[arg(long)]
+        framework: Option<String>,
+        /// Build commands, newline-separated.
+        #[arg(long)]
+        build_commands: Option<String>,
     },
     /// Show usage and deployment summary for an application.
     AppOverview { application: String },
@@ -1401,6 +1410,9 @@ struct UpdateApplication {
     branch: Option<String>,
     notifications_url: Option<String>,
     organization: Option<String>,
+    root_directory: Option<String>,
+    framework: Option<String>,
+    build_commands: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2122,6 +2134,9 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             branch,
             notifications_url,
             organization,
+            root_directory,
+            framework,
+            build_commands,
         } => {
             let application: Application = client
                 .patch(
@@ -2131,6 +2146,9 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         branch,
                         notifications_url,
                         organization,
+                        root_directory,
+                        framework,
+                        build_commands,
                     },
                 )
                 .await?;

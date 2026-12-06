@@ -150,6 +150,13 @@ paths:
                 organization:
                   type: string
                   description: Move the application to this organization slug
+                root_directory:
+                  type: [string, "null"]
+                framework:
+                  type: [string, "null"]
+                build_commands:
+                  type: [string, "null"]
+                  description: Newline-separated build commands
       responses:
         "200":
           description: Updated
@@ -2733,6 +2740,8 @@ components:
           type: string
           enum: [laravel-rust]
         notifications_url:
+          type: [string, "null"]
+        build_commands:
           type: [string, "null"]
         created_at:
           type: string

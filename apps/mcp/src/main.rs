@@ -1054,7 +1054,10 @@ fn tools() -> Value {
                     "repository": { "type": "string" },
                     "branch": { "type": "string" },
                     "notifications_url": { "type": "string" },
-                    "organization": { "type": "string" }
+                    "organization": { "type": "string" },
+                    "root_directory": { "type": "string" },
+                    "framework": { "type": "string" },
+                    "build_commands": { "type": "string", "description": "Newline-separated commands" }
                 },
                 "required": ["application"]
             }
@@ -2139,7 +2142,15 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         "update_application" => {
             let application = required_string(&arguments, "application")?;
             let mut body = json!({});
-            for field in ["repository", "branch", "notifications_url", "organization"] {
+            for field in [
+                "repository",
+                "branch",
+                "notifications_url",
+                "organization",
+                "root_directory",
+                "framework",
+                "build_commands",
+            ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();
                 }

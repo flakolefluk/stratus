@@ -272,6 +272,12 @@ pub struct UpdateApplication {
     notifications_url: Sometimes<Option<String>>,
     #[validate(max_length(120))]
     organization: Sometimes<Option<String>>,
+    #[validate(max_length(255))]
+    root_directory: Sometimes<Option<String>>,
+    #[validate(max_length(64))]
+    framework: Sometimes<Option<String>>,
+    #[validate(max_length(4096))]
+    build_commands: Sometimes<Option<String>>,
 }
 
 #[laravel::input]
@@ -440,6 +446,12 @@ pub struct ApplicationSettings {
     branch: Option<String>,
     #[validate(max_length(2048))]
     notifications_url: Option<String>,
+    #[validate(max_length(255))]
+    root_directory: Option<String>,
+    #[validate(max_length(64))]
+    framework: Option<String>,
+    #[validate(max_length(4096))]
+    build_commands: Option<String>,
 }
 
 /// Save repository, branch, and notification URL from the dashboard.
@@ -452,6 +464,9 @@ pub async fn settings_web(application: Application, Valid(form): Valid<Applicati
             branch: form.branch,
             notifications_url: Sometimes::Present(form.notifications_url.filter(|url| !url.trim().is_empty())),
             organization: Sometimes::Missing,
+            root_directory: Sometimes::Present(form.root_directory.filter(|value| !value.trim().is_empty())),
+            framework: Sometimes::Present(form.framework.filter(|value| !value.trim().is_empty())),
+            build_commands: Sometimes::Present(form.build_commands.filter(|value| !value.trim().is_empty())),
         }),
     )
     .await;
@@ -517,6 +532,30 @@ pub async fn update(mut application: Application, Valid(form): Valid<UpdateAppli
         }
     }
 
+    for (field, key) in [
+        (&form.root_directory, "root_directory"),
+        (&form.framework, "framework"),
+        (&form.build_commands, "build_commands"),
+    ] {
+        if let Sometimes::Present(value) = field {
+            let value = value
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(ToString::to_string);
+
+            let result = match key {
+                "root_directory" => update!(application { root_directory: value }).await,
+                "framework" => update!(application { framework: value }).await,
+                _ => update!(application { build_commands: value }).await,
+            };
+
+            if let Err(error) = result {
+                return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+            }
+        }
+    }
+
     if let Sometimes::Present(Some(slug)) = form.organization {
         let organization = match Organization::query().filter(Organization::slug.eq(slug)).first().await {
             Ok(Some(organization)) => organization,
@@ -552,6 +591,7 @@ pub async fn store(Valid(form): Valid<StoreApplication>) -> laravel::Result<Json
         framework: None,
         runtime: "laravel-rust".to_string(),
         notifications_url: None,
+        build_commands: None,
     })
     .await?;
 
@@ -574,6 +614,7 @@ pub async fn store_web(Valid(form): Valid<StoreApplication>) -> laravel::Result<
         framework: None,
         runtime: "laravel-rust".to_string(),
         notifications_url: None,
+        build_commands: None,
     })
     .await?;
 
