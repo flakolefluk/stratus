@@ -2065,11 +2065,12 @@ The cache and its volume were deleted.
 
 `GET /databases/{name}/stats` runs one `psql` query in the database pod for the
 database name and size, connection/active counts, public table count, cache-hit
-ratio, uptime, and replication count. The database page shows the values; CLI
-and MCP mirror the API.
+ratio, uptime, replication count, and replica lag bytes. The database page
+shows the values; CLI and MCP mirror the API.
 
 Verified on `stats-lab`: reported a 7.8 MB size, 1 connection, 1 table, ~93%
 cache hit, 0 replicas through API/dashboard/CLI/MCP; the database was deleted.
+`lag-lab` with a read replica reported `replicas=1` and 0 bytes of lag.
 
 ## Per-domain TLS (SNI)
 

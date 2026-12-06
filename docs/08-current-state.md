@@ -258,8 +258,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   commands, hits/misses, uptime) and `POST /caches/{name}/flush`, executed with
   `valkey-cli` in the cache pod; dashboard/CLI/MCP
 - Database stats: `GET /databases/{name}/stats` (size, connections, active,
-  tables, cache-hit ratio, uptime, replicas) through `psql` in the pod;
-  dashboard/CLI/MCP
+  tables, cache-hit ratio, uptime, replicas, and replica lag) through `psql` in
+  the pod; dashboard/CLI/MCP
 - Gateway metrics: `/metrics` on `GATEWAY_METRICS_ADDR` (:9090 in the chart)
   with request/status, cache-hit, canary, maintenance, paused, rate-limit,
   upstream-error, WebSocket, wake counters, and a route gauge
@@ -488,6 +488,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   stats/dashboard/CLI/MCP matched; the cache was deleted
 - `stats-lab` reported a 7.8 MB size, 1 connection, 1 table, ~93% cache hit,
   and 0 replicas through the API, dashboard, CLI, and MCP; it was deleted
+- `lag-lab` with one read replica reported `replicas=1` and 0 bytes of lag
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email

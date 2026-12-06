@@ -12,7 +12,8 @@ pub const STATS_SQL: &str = "select current_database(), \
      (select count(*) from information_schema.tables where table_schema = 'public'), \
      coalesce((select round(100.0 * blks_hit / nullif(blks_hit + blks_read, 0), 2) from pg_stat_database where datname = current_database()), 0), \
      extract(epoch from (now() - pg_postmaster_start_time()))::bigint, \
-     (select count(*) from pg_stat_replication)";
+     (select count(*) from pg_stat_replication), \
+     (select coalesce(max(pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn)), 0)::bigint from pg_stat_replication)";
 
 pub fn parse_stats(line: &str) -> serde_json::Value {
     let parts = line.trim().split('|').collect::<Vec<_>>();
@@ -27,6 +28,7 @@ pub fn parse_stats(line: &str) -> serde_json::Value {
         "cache_hit_percent": value(5).parse::<f64>().unwrap_or(0.0),
         "uptime_seconds": value(6).parse::<i64>().unwrap_or(0),
         "replicas": value(7).parse::<u64>().unwrap_or(0),
+        "replica_lag_bytes": value(8).parse::<i64>().unwrap_or(0),
     })
 }
 
@@ -117,7 +119,7 @@ mod tests {
 
     #[test]
     fn parses_pipe_separated_stats() {
-        let stats = parse_stats("stratus|1048576|3|1|7|98.5|3600|1");
+        let stats = parse_stats("stratus|1048576|3|1|7|98.5|3600|1|512");
 
         assert_eq!(stats["database"], "stratus");
         assert_eq!(stats["size_bytes"], 1_048_576);
@@ -127,5 +129,6 @@ mod tests {
         assert_eq!(stats["cache_hit_percent"], 98.5);
         assert_eq!(stats["uptime_seconds"], 3600);
         assert_eq!(stats["replicas"], 1);
+        assert_eq!(stats["replica_lag_bytes"], 512);
     }
 }

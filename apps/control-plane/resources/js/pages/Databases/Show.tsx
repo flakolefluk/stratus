@@ -24,6 +24,7 @@ export default function DatabaseShow({
         cache_hit_percent: number;
         uptime_seconds: number;
         replicas: number;
+        replica_lag_bytes: number;
     } | null;
     users: {
         name: string;
@@ -104,7 +105,12 @@ export default function DatabaseShow({
                         <dt className="text-neutral-500">Uptime</dt>
                         <dd>{stats.uptime_seconds}s</dd>
                         <dt className="text-neutral-500">Replicas</dt>
-                        <dd>{stats.replicas}</dd>
+                        <dd>
+                            {stats.replicas}
+                            {stats.replicas > 0
+                                ? ` (${stats.replica_lag_bytes} bytes lag)`
+                                : ''}
+                        </dd>
                     </dl>
                 ) : (
                     <p className="mt-2 text-sm text-neutral-500">
