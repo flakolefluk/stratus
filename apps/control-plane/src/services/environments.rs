@@ -157,6 +157,17 @@ impl EnvironmentTarget {
         Ok(environment.data.get("spec").cloned().unwrap_or_else(|| json!({})))
     }
 
+    pub async fn cr_status(&self, name: &str) -> Result<serde_json::Value, String> {
+        let environment = self
+            .environments()
+            .get_opt(name)
+            .await
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| format!("environment {name} not found"))?;
+
+        Ok(environment.data.get("status").cloned().unwrap_or_else(|| json!({})))
+    }
+
     pub async fn apply_spec(&self, name: &str, spec: serde_json::Value) -> Result<(), String> {
         let body = json!({
             "apiVersion": "stratus.dev/v1alpha1",

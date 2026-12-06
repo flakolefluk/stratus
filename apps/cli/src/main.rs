@@ -534,6 +534,20 @@ enum Command {
         #[arg(long)]
         name: String,
     },
+    /// Show the canary image and readiness for an environment.
+    EnvCanary { environment: String },
+    /// Start a canary Deployment with a candidate image.
+    EnvCanaryStart {
+        environment: String,
+        #[arg(long)]
+        image: String,
+        #[arg(long, default_value_t = 1)]
+        replicas: u32,
+    },
+    /// Promote the canary image to the environment.
+    EnvCanaryPromote { environment: String },
+    /// Discard the canary Deployment.
+    EnvCanaryAbort { environment: String },
     /// Set environment variables (merged): KEY=VALUE ...
     EnvSet {
         environment: String,
@@ -2674,6 +2688,61 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     .collect::<Vec<_>>();
 
                 print_table(&["NAME", "PHASE", "READY", "RESTARTS", "NODE"], &rows);
+            }
+        }
+        Command::EnvCanary { environment } => {
+            let status: serde_json::Value = client.get(&format!("/environments/{environment}/canary")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&status)?);
+            } else {
+                println!(
+                    "canary active={} image={} ready={}",
+                    status["canary"]["active"],
+                    status["canary"]["image"].as_str().unwrap_or("-"),
+                    status["ready"]
+                );
+            }
+        }
+        Command::EnvCanaryStart {
+            environment,
+            image,
+            replicas,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/environments/{environment}/canary"),
+                    &serde_json::json!({ "image": image, "replicas": replicas }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("canary started for {environment}: {image}");
+            }
+        }
+        Command::EnvCanaryPromote { environment } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/environments/{environment}/canary/promote"),
+                    &serde_json::json!({}),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("promoted canary to {environment}");
+            }
+        }
+        Command::EnvCanaryAbort { environment } => {
+            client.delete(&format!("/environments/{environment}/canary")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "aborted": environment }));
+            } else {
+                println!("aborted canary for {environment}");
             }
         }
         Command::EnvRun { environment, command } => {

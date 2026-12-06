@@ -1926,6 +1926,23 @@ Verified against RustFS: a 724-byte `backup-lab` dump uploaded twice in a row
 was refused with a clear message. The database, bucket, Jobs, container, and
 images were removed.
 
+## Canary deployments
+
+`canaryImage`/`canaryReplicas` on the Environment CR make the operator run a
+separate `<env>-canary` Deployment and Service with the same env/secrets and
+readiness probe. The gateway watches the CR and sends requests carrying
+`x-stratus-canary: 1` (or the `stratus-canary=1` cookie) to the canary Service,
+adding `x-stratus-canary: true` to the response; other traffic and the cache
+stay on the primary. `GET/POST /environments/{slug}/canary` show/start it,
+`/canary/promote` sets the primary image and clears the canary, and `DELETE`
+aborts. The environment page has start/promote/abort controls; CLI and MCP
+mirror them.
+
+Verified: started a `staging-canary` (1/1, `canaryReadyReplicas: 1`); the
+gateway returned **200** with `x-stratus-canary: true` for the header and the
+cookie, and no header for normal requests. Promote set `spec.image` and removed
+the canary Deployment/Service; a second start + abort also cleaned up.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

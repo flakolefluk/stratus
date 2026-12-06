@@ -18,14 +18,14 @@ use crate::crd::{
 };
 use crate::resources::{
     autoscaler_for, awake_window, backup_pvc, cache_auto_sleep, cache_deployment_for_with_replicas,
-    cache_direct_service_for, cache_env_secret_for, cache_service_for, cache_wake_deployment_for, database_auto_sleep,
-    database_backup_cronjob_for, database_basebackup_cronjob_for, database_deployment_for_with_replicas,
-    database_direct_service_for, database_env_secret_for, database_extensions_job, database_hba_configmap,
-    database_pvc_for, database_replica_deployment_for, database_replica_pvc_for, database_replica_service_for,
-    database_secret_for, database_service_for, database_wake_deployment_for, database_wal_pvc_for,
-    deployment_for_with_replicas, environment_for_preview, queue_deployment_for, reverb_deployment_for,
-    reverb_service_for, scheduler_cronjob_for, service_for, wake_proxy_role, wake_proxy_role_binding,
-    wake_proxy_service_account, within_awake_window,
+    cache_direct_service_for, cache_env_secret_for, cache_service_for, cache_wake_deployment_for,
+    canary_deployment_for, canary_service_for, database_auto_sleep, database_backup_cronjob_for,
+    database_basebackup_cronjob_for, database_deployment_for_with_replicas, database_direct_service_for,
+    database_env_secret_for, database_extensions_job, database_hba_configmap, database_pvc_for,
+    database_replica_deployment_for, database_replica_pvc_for, database_replica_service_for, database_secret_for,
+    database_service_for, database_wake_deployment_for, database_wal_pvc_for, deployment_for_with_replicas,
+    environment_for_preview, queue_deployment_for, reverb_deployment_for, reverb_service_for, scheduler_cronjob_for,
+    service_for, wake_proxy_role, wake_proxy_role_binding, wake_proxy_service_account, within_awake_window,
 };
 
 /// Apply the shared wake-proxy identity into a namespace.
@@ -132,6 +132,37 @@ pub async fn reconcile_environment(environment: Arc<Environment>, ctx: Arc<Conte
         .patch(&name, &params, &Patch::Apply(service_for(&environment)))
         .await?;
 
+    let canary_name = format!("{name}-canary");
+    let canary_ready_replicas = if environment.spec.canary_image.is_some() {
+        services
+            .patch(&canary_name, &params, &Patch::Apply(canary_service_for(&environment)))
+            .await?;
+        deployments
+            .patch(
+                &canary_name,
+                &params,
+                &Patch::Apply(canary_deployment_for(&environment)),
+            )
+            .await?;
+
+        deployments
+            .get_opt(&canary_name)
+            .await?
+            .and_then(|deployment| deployment.status)
+            .and_then(|status| status.ready_replicas)
+            .unwrap_or(0)
+            .max(0) as u32
+    } else {
+        if deployments.get_opt(&canary_name).await?.is_some() {
+            deployments.delete(&canary_name, &Default::default()).await?;
+        }
+        if services.get_opt(&canary_name).await?.is_some() {
+            services.delete(&canary_name, &Default::default()).await?;
+        }
+
+        0
+    };
+
     let cronjobs: Api<CronJob> = Api::namespaced(ctx.client.clone(), &namespace);
     let scheduler_name = format!("{name}-scheduler");
     if environment.spec.scheduler {
@@ -204,6 +235,7 @@ pub async fn reconcile_environment(environment: Arc<Environment>, ctx: Arc<Conte
         unavailable_replicas: unavailable_replicas.max(0) as u32,
         observed_generation,
         rollout: Some(rollout),
+        canary_ready_replicas,
         url: Some(format!("https://{name}")),
     };
     let environments: Api<Environment> = Api::namespaced(ctx.client.clone(), &namespace);

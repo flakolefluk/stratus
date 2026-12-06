@@ -44,6 +44,7 @@ export default function EnvironmentShow({
     resources,
     spec,
     commands,
+    canary_ready,
     csrf_token,
 }: {
     environment: Environment;
@@ -62,6 +63,7 @@ export default function EnvironmentShow({
     resources: string[];
     spec: Record<string, any>;
     commands: Command[];
+    canary_ready: number;
     csrf_token: string;
 }) {
     return (
@@ -125,6 +127,68 @@ export default function EnvironmentShow({
                     Deploy
                 </button>
             </form>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Canary</h2>
+                {spec.canaryImage ? (
+                    <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
+                        <p>
+                            Candidate <span className="font-mono">{spec.canaryImage}</span> ·{' '}
+                            {canary_ready}/{spec.canaryReplicas ?? 1} ready
+                        </p>
+                        <p className="mt-1 text-neutral-600">
+                            Reach it with <code className="font-mono">x-stratus-canary: 1</code> or
+                            the <code className="font-mono">stratus-canary=1</code> cookie.
+                        </p>
+                        <div className="mt-3 flex gap-4">
+                            <form method="post" action={`/environments/${environment.slug}/canary/promote`}>
+                                <input type="hidden" name="_token" value={csrf_token} />
+                                <button type="submit" className="rounded-lg border px-3 py-1 text-sm font-medium">
+                                    Promote
+                                </button>
+                            </form>
+                            <form method="post" action={`/environments/${environment.slug}/canary/abort`}>
+                                <input type="hidden" name="_token" value={csrf_token} />
+                                <button type="submit" className="text-sm underline text-red-700">
+                                    Abort
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                ) : (
+                    <form
+                        method="post"
+                        action={`/environments/${environment.slug}/canary/start`}
+                        className="mt-3 flex items-end gap-3"
+                    >
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <label className="text-sm">
+                            <span className="block text-neutral-500">Candidate image</span>
+                            <input
+                                type="text"
+                                name="image"
+                                required
+                                placeholder="registry/siren:next"
+                                className="mt-1 rounded border px-3 py-2 font-mono"
+                            />
+                        </label>
+                        <label className="text-sm">
+                            <span className="block text-neutral-500">Replicas</span>
+                            <input
+                                type="number"
+                                name="replicas"
+                                min={1}
+                                max={5}
+                                defaultValue={1}
+                                className="mt-1 w-24 rounded border px-3 py-2"
+                            />
+                        </label>
+                        <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                            Start canary
+                        </button>
+                    </form>
+                )}
+            </section>
 
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Commands</h2>

@@ -73,6 +73,8 @@ pub fn environment_for_preview(preview: &Preview, base: Option<&Environment>) ->
         cpu_limit: None,
         memory_request: None,
         memory_limit: None,
+        canary_image: None,
+        canary_replicas: None,
     });
 
     spec.application = preview.spec.application.clone();
@@ -293,6 +295,74 @@ pub fn deployment_for(environment: &Environment) -> Deployment {
                     ..Default::default()
                 }),
             },
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+/// The canary Deployment: the same environment shape with a candidate image,
+/// labeled so it is isolated from the primary Service.
+pub fn canary_deployment_for(environment: &Environment) -> Deployment {
+    let name = format!("{}-canary", environment.name_any());
+    let mut deployment =
+        deployment_for_with_replicas(environment, Some(environment.spec.canary_replicas.unwrap_or(1) as i32));
+
+    let labels = BTreeMap::from([
+        ("app.kubernetes.io/name".to_string(), name.clone()),
+        ("app.kubernetes.io/managed-by".to_string(), "stratus".to_string()),
+        (
+            "stratus.dev/application".to_string(),
+            environment.spec.application.clone(),
+        ),
+        ("stratus.dev/environment".to_string(), environment.name_any()),
+        ("stratus.dev/component".to_string(), "canary".to_string()),
+    ]);
+
+    deployment.metadata.name = Some(name);
+    deployment.metadata.labels = Some(labels.clone());
+
+    if let Some(spec) = deployment.spec.as_mut() {
+        spec.selector.match_labels = Some(labels.clone());
+        if let Some(template) = spec.template.metadata.as_mut() {
+            template.labels = Some(labels);
+        }
+        if let Some(pod) = spec.template.spec.as_mut()
+            && let Some(container) = pod.containers.first_mut()
+        {
+            container.image = environment.spec.canary_image.clone();
+        }
+    }
+
+    deployment
+}
+
+pub fn canary_service_for(environment: &Environment) -> Service {
+    let name = format!("{}-canary", environment.name_any());
+    let namespace = environment.namespace().unwrap_or_else(|| "default".to_string());
+    let selector = BTreeMap::from([
+        ("stratus.dev/environment".to_string(), environment.name_any()),
+        ("stratus.dev/component".to_string(), "canary".to_string()),
+    ]);
+
+    Service {
+        metadata: ObjectMeta {
+            name: Some(name),
+            namespace: Some(namespace),
+            labels: Some(selector.clone()),
+            owner_references: environment.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(ServiceSpec {
+            selector: Some(selector),
+            ports: Some(vec![ServicePort {
+                name: Some("http".to_string()),
+                port: SERVICE_PORT,
+                target_port: Some(IntOrString::Int(APP_PORT)),
+                protocol: Some("TCP".to_string()),
+                ..Default::default()
+            }]),
+            type_: Some("ClusterIP".to_string()),
             ..Default::default()
         }),
         ..Default::default()
@@ -1984,6 +2054,8 @@ mod tests {
                 cpu_limit: None,
                 memory_request: None,
                 memory_limit: None,
+                canary_image: None,
+                canary_replicas: None,
             },
         );
         environment.metadata.uid = Some("test-uid".to_string());
@@ -2237,6 +2309,31 @@ mod tests {
             &["./siren".to_string(), "schedule:run".to_string()]
         );
         assert!(cronjob.metadata.owner_references.is_some());
+    }
+
+    #[test]
+    fn canary_has_its_own_image_labels_and_service() {
+        let mut environment = environment();
+        environment.spec.canary_image = Some("registry/siren:canary".to_string());
+        environment.spec.canary_replicas = Some(2);
+
+        let deployment = canary_deployment_for(&environment);
+        assert_eq!(deployment.metadata.name.as_deref(), Some("production-canary"));
+        let pod = deployment.spec.unwrap().template.spec.unwrap();
+        assert_eq!(pod.containers[0].image.as_deref(), Some("registry/siren:canary"));
+        assert_eq!(pod.containers[0].ports.as_ref().unwrap()[0].container_port, 8080);
+
+        let service = canary_service_for(&environment);
+        assert_eq!(service.metadata.name.as_deref(), Some("production-canary"));
+        let selector = service.spec.unwrap().selector.unwrap();
+        assert_eq!(
+            selector.get("stratus.dev/component").map(String::as_str),
+            Some("canary")
+        );
+        assert_eq!(
+            selector.get("stratus.dev/environment").map(String::as_str),
+            Some("production")
+        );
     }
 
     #[test]

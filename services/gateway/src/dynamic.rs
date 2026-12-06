@@ -15,6 +15,7 @@ pub struct EnvironmentRoutes {
     pub name: String,
     pub namespace: String,
     pub hosts: Vec<String>,
+    pub canary: Option<String>,
     pub scale_to_zero: bool,
     pub sleep_seconds: u64,
     pub basic_auth_secret: Option<String>,
@@ -34,12 +35,17 @@ pub fn routes_from_environments(items: &[EnvironmentRoutes]) -> Routes {
 
     for item in items {
         let upstream = format!("http://{}.{}.svc.cluster.local:80", item.name, item.namespace);
+        let canary_upstream = item
+            .canary
+            .as_ref()
+            .map(|_| format!("http://{}-canary.{}.svc.cluster.local:80", item.name, item.namespace));
 
         for host in &item.hosts {
             routes.insert(
                 host,
                 RouteTarget {
                     upstream: upstream.clone(),
+                    canary_upstream: canary_upstream.clone(),
                     environment: item.name.clone(),
                     namespace: item.namespace.clone(),
                     scale_to_zero: item.scale_to_zero,
@@ -69,6 +75,7 @@ pub fn routes_from_reverbs(items: &[ReverbRoutes]) -> Routes {
                 host,
                 RouteTarget {
                     upstream: upstream.clone(),
+                    canary_upstream: None,
                     environment: item.name.clone(),
                     namespace: item.namespace.clone(),
                     scale_to_zero: false,
@@ -111,6 +118,11 @@ pub async fn watch_routes(client: Client, routes: Arc<RwLock<Routes>>, static_ro
                         let name = object.metadata.name?;
                         let namespace = object.metadata.namespace.unwrap_or_else(|| "default".to_string());
 
+                        let canary = object
+                            .data
+                            .pointer("/spec/canaryImage")
+                            .and_then(Value::as_str)
+                            .map(ToString::to_string);
                         let scale_to_zero = object
                             .data
                             .pointer("/spec/scaleToZero")
@@ -132,6 +144,7 @@ pub async fn watch_routes(client: Client, routes: Arc<RwLock<Routes>>, static_ro
                             name,
                             namespace,
                             hosts,
+                            canary,
                             scale_to_zero,
                             sleep_seconds,
                             basic_auth_secret,
@@ -209,6 +222,7 @@ mod tests {
             name: "production".to_string(),
             namespace: "default".to_string(),
             hosts: vec!["siren.local".to_string(), "127.0.0.1".to_string()],
+            canary: None,
             scale_to_zero: true,
             sleep_seconds: 20,
             basic_auth_secret: None,
@@ -221,6 +235,25 @@ mod tests {
         assert_eq!(target.sleep_seconds, 20);
         assert_eq!(target.environment, "production");
         assert!(!target.fan_out);
+    }
+
+    #[test]
+    fn environment_canary_routes_to_the_canary_service() {
+        let routes = routes_from_environments(&[EnvironmentRoutes {
+            name: "production".to_string(),
+            namespace: "default".to_string(),
+            hosts: vec!["siren.local".to_string()],
+            canary: Some("siren:next".to_string()),
+            scale_to_zero: false,
+            sleep_seconds: 300,
+            basic_auth_secret: None,
+        }]);
+
+        let target = routes.resolve("siren.local").expect("route");
+        assert_eq!(
+            target.canary_upstream.as_deref(),
+            Some("http://production-canary.default.svc.cluster.local:80")
+        );
     }
 
     #[test]

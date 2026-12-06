@@ -104,6 +104,12 @@ pub struct EnvironmentSpec {
     /// Container memory limit, e.g. `512Mi`.
     #[serde(default)]
     pub memory_limit: Option<String>,
+    /// Candidate image served only to canary requests (`x-stratus-canary`).
+    #[serde(default)]
+    pub canary_image: Option<String>,
+    /// Canary replica count. Defaults to 1.
+    #[serde(default)]
+    pub canary_replicas: Option<u32>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]
@@ -120,6 +126,8 @@ pub struct EnvironmentStatus {
     pub observed_generation: Option<i64>,
     /// `pending`, `progressing`, `complete`, or `failed`.
     pub rollout: Option<String>,
+    #[serde(default)]
+    pub canary_ready_replicas: u32,
     pub url: Option<String>,
 }
 

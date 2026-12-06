@@ -203,6 +203,15 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
         .and_then(serde_json::Value::as_array)
         .cloned()
         .unwrap_or_default();
+    let canary_ready = match &target {
+        Some(target) => target
+            .cr_status(&environment.slug)
+            .await
+            .ok()
+            .and_then(|status| status.get("canaryReadyReplicas").and_then(serde_json::Value::as_u64))
+            .unwrap_or(0),
+        None => 0,
+    };
     let commands = match &target {
         Some(_) => match CommandTarget::connect(namespace()).await {
             Ok(commands) => commands.list(&environment.slug).await.unwrap_or_default(),
@@ -231,7 +240,7 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
 
     Ok(inertia::render(
         "Environments/Show",
-        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands },
+        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready },
     ))
 }
 

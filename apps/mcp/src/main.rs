@@ -1393,6 +1393,46 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "get_canary",
+            "description": "Show the canary image and readiness for an environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "start_canary",
+            "description": "Start a canary Deployment with a candidate image.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "image": { "type": "string" },
+                    "replicas": { "type": "integer", "default": 1 }
+                },
+                "required": ["environment", "image"]
+            }
+        },
+        {
+            "name": "promote_canary",
+            "description": "Promote the canary image to the environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "abort_canary",
+            "description": "Discard the canary Deployment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
             "name": "run_command",
             "description": "Run a one-off shell command in an environment's image.",
             "inputSchema": {
@@ -2281,6 +2321,35 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let status: Value = api.get(&format!("/environments/{environment}/status")).await?;
             pretty(status)
         }
+        "get_canary" => {
+            let environment = required_string(&arguments, "environment")?;
+            let status: Value = api.get(&format!("/environments/{environment}/canary")).await?;
+            pretty(status)
+        }
+        "start_canary" => {
+            let environment = required_string(&arguments, "environment")?;
+            let image = required_string(&arguments, "image")?;
+            let replicas = arguments.get("replicas").and_then(Value::as_u64).unwrap_or(1);
+            let result: Value = api
+                .post(
+                    &format!("/environments/{environment}/canary"),
+                    &json!({ "image": image, "replicas": replicas }),
+                )
+                .await?;
+            pretty(result)
+        }
+        "promote_canary" => {
+            let environment = required_string(&arguments, "environment")?;
+            let result: Value = api
+                .post(&format!("/environments/{environment}/canary/promote"), &json!({}))
+                .await?;
+            pretty(result)
+        }
+        "abort_canary" => {
+            let environment = required_string(&arguments, "environment")?;
+            let result = api.delete(&format!("/environments/{environment}/canary")).await?;
+            pretty(result)
+        }
         "run_command" => {
             let environment = required_string(&arguments, "environment")?;
             let command = required_string(&arguments, "command")?;
@@ -2753,6 +2822,10 @@ mod tests {
             "set_env_secret",
             "unset_env_secret",
             "get_environment_status",
+            "get_canary",
+            "start_canary",
+            "promote_canary",
+            "abort_canary",
             "run_command",
             "list_commands",
             "command_logs",

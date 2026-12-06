@@ -331,6 +331,52 @@ paths:
       responses:
         "200":
           description: Metrics
+  /environments/{environment}/canary:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: getCanary
+      summary: Show the canary image and readiness
+      responses:
+        "200":
+          description: Canary status
+    post:
+      operationId: startCanary
+      summary: Start a canary Deployment with a candidate image
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                replicas:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+      responses:
+        "200":
+          description: Canary started
+    delete:
+      operationId: abortCanary
+      summary: Discard the canary Deployment
+      responses:
+        "204":
+          description: Aborted
+  /environments/{environment}/canary/promote:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    post:
+      operationId: promoteCanary
+      summary: Promote the canary image to the environment
+      responses:
+        "200":
+          description: Promoted
+        "409":
+          description: No canary is running
   /environments/{environment}/commands:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"

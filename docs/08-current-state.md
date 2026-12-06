@@ -17,15 +17,15 @@
 > audit CSV download, an authenticated health probe, database read replicas,
 > environment instance sizing, a deployment concurrency guard with
 > abandoned-deployment recovery, email invitations, one-off environment
-> commands, an S3 bucket object browser, and backup uploads to buckets landed.
-> Git history is in place.
+> commands, an S3 bucket object browser, backup uploads to buckets, and canary
+> deployments landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **127** total (domain 37, control plane 31, operator 19, gateway 30,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **106 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **110 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -179,12 +179,12 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 
 - Domain **37**
 - Control plane **33**
-- Operator **21**
-- Gateway **30**
+- Operator **22**
+- Gateway **32**
 - CLI **2**
 - MCP **4**
 - Wake proxy **4**
-- **Total 131**
+- **Total 134**
 
 ## Implemented
 
@@ -256,6 +256,11 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Backup uploads: `POST /databases/{db}/backups/{backup}/upload` reads the dump
   through the existing reader pod and PUTs `backups/<db>/<backup>.sql` to an
   attached bucket; refuses unfinished/failed backups; dashboard form, CLI, MCP
+- Canary deployments: `canaryImage`/`canaryReplicas` on the Environment CR,
+  operator-managed `<env>-canary` Deployment/Service, gateway routing for
+  `x-stratus-canary: 1` (or the `stratus-canary=1` cookie) with an
+  `x-stratus-canary: true` response header, plus start/show/promote/abort in
+  the dashboard, API, CLI, and MCP
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -304,7 +309,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 106 tools + resources + prompts (organizations, applications, environments, previews,
+- 110 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -417,6 +422,9 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - A `backup-lab` dump (724 B) uploaded twice to `bucket-lab` without the reader
   pod race (**200** both); the object appeared under `backups/backup-lab/`; a
   failed backup was refused with a clear message; all resources were removed
+- `staging-canary` reached 1/1 ready and `canaryReadyReplicas: 1`; the gateway
+  routed header/cookie requests to it and added `x-stratus-canary: true`;
+  promote set the main image and removed the canary
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email

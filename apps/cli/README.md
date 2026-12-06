@@ -67,6 +67,9 @@ stratus database-backup-upload siren-db siren-db-backup-123 --bucket siren-bucke
 stratus bucket-objects siren-bucket --prefix images/
 stratus bucket-put siren-bucket --key notes.txt --content hello
 stratus invite <org> --email carol@example.test --role member
+stratus env-canary-start staging --image registry/siren:next --replicas 1
+stratus env-canary staging
+stratus env-canary-promote staging
 stratus env-run staging --command '/app/siren --help'
 stratus env-commands staging
 stratus env-command-logs staging --name staging-command-123

@@ -367,9 +367,17 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
         routes.resolve(&host).cloned()
     };
 
-    let Some(target) = target else {
+    let Some(mut target) = target else {
         return (StatusCode::NOT_FOUND, format!("no route for host: {host}")).into_response();
     };
+
+    let canary_selected = target.canary_upstream.is_some() && wants_canary(&parts.headers);
+    if canary_selected {
+        if let Some(upstream) = target.canary_upstream.clone() {
+            target.upstream = upstream;
+        }
+        target.scale_to_zero = false;
+    }
 
     if let Some(secret) = &target.basic_auth_secret {
         let credentials = state.secrets.credentials(&target.namespace, secret).await;
@@ -401,7 +409,11 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
 
     let websocket = is_websocket_upgrade(&parts.headers);
     let cacheable = state.cache.enabled() && !websocket && cacheable_request(parts.method.as_str(), &parts.headers);
-    let cache_key = format!("{} {host_key}{path_and_query}", parts.method);
+    let cache_key = format!(
+        "{} {host_key}{path_and_query}{}",
+        parts.method,
+        if canary_selected { " canary" } else { "" }
+    );
 
     if cacheable && let Some(hit) = state.cache.get(&cache_key, Instant::now()) {
         let mut builder = Response::builder().status(hit.status);
@@ -512,6 +524,10 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
             continue;
         }
         builder = builder.header(name, value);
+    }
+
+    if canary_selected {
+        builder = builder.header("x-stratus-canary", "true");
     }
 
     match upstream_response.bytes().await {
@@ -927,6 +943,25 @@ async fn deployment_ready(client: &kube::Client, target: &RouteTarget) -> Result
     }
 }
 
+fn wants_canary(headers: &HeaderMap) -> bool {
+    if headers
+        .get("x-stratus-canary")
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+    {
+        return true;
+    }
+
+    headers
+        .get(header::COOKIE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|cookies| {
+            cookies
+                .split(';')
+                .any(|cookie| cookie.trim().eq_ignore_ascii_case("stratus-canary=1"))
+        })
+}
+
 fn is_hop_by_hop(name: &str) -> bool {
     matches!(
         name.to_ascii_lowercase().as_str(),
@@ -961,6 +996,22 @@ mod tests {
         assert!(!basic_auth_ok(&headers, "user", "wrong"));
         assert!(!basic_auth_ok(&headers, "other", "pass"));
         assert!(!basic_auth_ok(&HeaderMap::new(), "user", "pass"));
+    }
+
+    #[test]
+    fn detects_canary_requests() {
+        let mut headers = HeaderMap::new();
+        assert!(!wants_canary(&headers));
+
+        headers.insert("x-stratus-canary", HeaderValue::from_static("1"));
+        assert!(wants_canary(&headers));
+
+        headers.insert("x-stratus-canary", HeaderValue::from_static("false"));
+        headers.insert(header::COOKIE, HeaderValue::from_static("a=b; stratus-canary=1"));
+        assert!(wants_canary(&headers));
+
+        headers.insert(header::COOKIE, HeaderValue::from_static("a=b"));
+        assert!(!wants_canary(&headers));
     }
 
     #[test]

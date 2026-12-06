@@ -4,6 +4,8 @@ use std::collections::HashMap;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RouteTarget {
     pub upstream: String,
+    /// Optional candidate Service served to `x-stratus-canary` requests.
+    pub canary_upstream: Option<String>,
     pub environment: String,
     pub namespace: String,
     pub scale_to_zero: bool,
@@ -174,6 +176,7 @@ mod tests {
             "siren.local",
             RouteTarget {
                 upstream: "http://production.default.svc.cluster.local:80".to_string(),
+                canary_upstream: None,
                 environment: "production".to_string(),
                 namespace: "default".to_string(),
                 scale_to_zero: true,

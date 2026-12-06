@@ -163,6 +163,11 @@ spec:
                   type: string
                 memoryLimit:
                   type: string
+                canaryImage:
+                  type: string
+                canaryReplicas:
+                  type: integer
+                  minimum: 1
             status:
               type: object
               properties:
@@ -173,6 +178,8 @@ spec:
                 availableReplicas:
                   type: integer
                 unavailableReplicas:
+                  type: integer
+                canaryReadyReplicas:
                   type: integer
                 observedGeneration:
                   type: integer
