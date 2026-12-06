@@ -77,6 +77,12 @@ export default function EnvironmentShow({
             >
                 Deployments
             </a>
+            <a
+                className="mt-2 ml-4 inline-block text-sm underline"
+                href={`/environments/${environment.slug}/logs`}
+            >
+                Logs
+            </a>
 
             <form
                 method="post"

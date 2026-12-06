@@ -519,7 +519,9 @@ fn tools() -> Value {
                 "properties": {
                     "environment": { "type": "string" },
                     "tail": { "type": "integer", "default": 200 },
-                    "container": { "type": "string", "default": "app" }
+                    "container": { "type": "string", "default": "app" },
+                    "grep": { "type": "string" },
+                    "since_seconds": { "type": "integer" }
                 },
                 "required": ["environment"]
             }
@@ -2015,10 +2017,14 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let environment = required_string(&arguments, "environment")?;
             let tail = arguments.get("tail").and_then(Value::as_i64).unwrap_or(200);
             let container = arguments.get("container").and_then(Value::as_str).unwrap_or("app");
-            api.get_text(&format!(
-                "/environments/{environment}/logs?tail={tail}&container={container}"
-            ))
-            .await?
+            let mut path = format!("/environments/{environment}/logs?tail={tail}&container={container}");
+            if let Some(grep) = arguments.get("grep").and_then(Value::as_str) {
+                path.push_str(&format!("&grep={}", urlencode(grep)));
+            }
+            if let Some(seconds) = arguments.get("since_seconds").and_then(Value::as_i64) {
+                path.push_str(&format!("&since_seconds={seconds}"));
+            }
+            api.get_text(&path).await?
         }
         "update_environment" => {
             let environment = required_string(&arguments, "environment")?;
@@ -2452,4 +2458,15 @@ mod tests {
         let text = prompt["messages"][0]["content"]["text"].as_str().unwrap();
         assert!(text.contains("environment=staging"));
     }
+}
+
+fn urlencode(value: &str) -> String {
+    value
+        .bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (byte as char).to_string(),
+            b' ' => "+".to_string(),
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
 }

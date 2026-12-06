@@ -1651,6 +1651,21 @@ Verified with `pool-db` (`pool_size=10`):
 - the Database status became `ready=true`; deleting it removed the Deployment,
   Service, and Pods
 
+## Log search and time windows
+
+`GET /api/environments/{environment}/logs` accepts `tail` (1-5000), `container`,
+`since_seconds` (1-604800), and a case-insensitive `grep` substring. Filtering
+happens after the Kubernetes `tail_lines` / `since_seconds` fetch. The dashboard
+environment now links to `/environments/{slug}/logs`, which renders the same
+filters and the log output. CLI `logs --grep --since-seconds`; MCP `logs` accepts
+the same fields.
+
+Verified on staging (single startup line): the plain tail returned it,
+`grep=Server` matched, `grep=zzz-no-match` returned an empty body, and
+`since_seconds=604800` returned the line while `3600` did not (the pod is older
+than an hour). CLI and MCP returned the matching line, and the dashboard page
+ran with `props.logs` and `props.grep`.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

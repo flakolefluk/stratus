@@ -54,6 +54,17 @@ impl PodLogs {
     }
 
     pub async fn tail(&self, environment: &str, container: &str, tail_lines: i64) -> Result<String, String> {
+        self.tail_filtered(environment, container, tail_lines, None, None).await
+    }
+
+    pub async fn tail_filtered(
+        &self,
+        environment: &str,
+        container: &str,
+        tail_lines: i64,
+        since_seconds: Option<i64>,
+        grep: Option<&str>,
+    ) -> Result<String, String> {
         let pods: Api<Pod> = Api::namespaced(self.client.clone(), &self.namespace);
         let selector = format!("app.kubernetes.io/name={environment}");
         let list = pods
@@ -74,15 +85,28 @@ impl PodLogs {
             .as_deref()
             .ok_or_else(|| "pod has no name".to_string())?;
 
-        pods.logs(
-            name,
-            &LogParams {
-                container: Some(container.to_string()),
-                tail_lines: Some(tail_lines.clamp(1, 5000)),
-                ..Default::default()
-            },
-        )
-        .await
-        .map_err(|error| error.to_string())
+        let logs = pods
+            .logs(
+                name,
+                &LogParams {
+                    container: Some(container.to_string()),
+                    tail_lines: Some(tail_lines.clamp(1, 5000)),
+                    since_seconds: since_seconds.map(|seconds| seconds.clamp(1, 604_800)),
+                    ..Default::default()
+                },
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+
+        Ok(match grep.map(str::trim).filter(|pattern| !pattern.is_empty()) {
+            Some(pattern) => {
+                let needle = pattern.to_ascii_lowercase();
+                logs.lines()
+                    .filter(|line| line.to_ascii_lowercase().contains(&needle))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            }
+            None => logs,
+        })
     }
 }

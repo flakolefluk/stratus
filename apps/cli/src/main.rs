@@ -196,6 +196,12 @@ enum Command {
         r#type: String,
         #[arg(long, default_value_t = 200)]
         tail: i64,
+        /// Only lines containing this text (case-insensitive).
+        #[arg(long)]
+        grep: Option<String>,
+        /// Only logs from the last N seconds.
+        #[arg(long)]
+        since_seconds: Option<i64>,
         #[arg(long)]
         follow: bool,
     },
@@ -1767,9 +1773,17 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             environment,
             r#type,
             tail,
+            grep,
+            since_seconds,
             follow,
         } => {
-            let path = format!("/environments/{environment}/logs?tail={tail}&container={type}");
+            let mut path = format!("/environments/{environment}/logs?tail={tail}&container={type}");
+            if let Some(grep) = grep {
+                path.push_str(&format!("&grep={}", urlencode(&grep)));
+            }
+            if let Some(seconds) = since_seconds {
+                path.push_str(&format!("&since_seconds={seconds}"));
+            }
 
             if !follow {
                 print!("{}", client.get_text(&path).await?);
@@ -3572,4 +3586,15 @@ mod tests {
         let client = Client::new("http://127.0.0.1:8000/", None);
         assert_eq!(client.api("/applications"), "http://127.0.0.1:8000/api/applications");
     }
+}
+
+fn urlencode(value: &str) -> String {
+    value
+        .bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (byte as char).to_string(),
+            b' ' => "+".to_string(),
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
 }

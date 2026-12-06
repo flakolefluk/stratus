@@ -6,12 +6,12 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **110 loops** (46-110 in the third run). PITR, per-domain TLS,
+> Snapshot after **111 loops** (46-111 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering and quotas, zero-downtime rollouts with automatic rollback,
-> scheduled backup drills, deploy commands, external S3 buckets, and PgBouncer
-> pooling landed. Git history is in place.
+> scheduled backup drills, deploy commands, external S3 buckets, PgBouncer
+> pooling, and searchable logs landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -206,6 +206,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Automatic rollback: readiness checks require the expected image; a failed rollout restores the previous succeeded image, waits for readiness, and records the rollback in the failure reason
 - External S3 buckets (`buckets` table + `<name>-env` Secret) with env injection; API/dashboard/CLI/MCP
 - PgBouncer pooling per database (`poolSize`): sidecar on 6432, `DATABASE_POOL_URL`, transaction mode/scram; pooled databases stay awake
+- Log tailing with `grep` and `since_seconds` in the API, CLI, MCP, and a dashboard logs page
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -338,6 +339,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - `siren:missing` stayed unhealthy, then rolled back to `siren:linux` after 180s; staging kept serving 200 and ended `rollout=complete`
 - `siren-uploads` produced the seven AWS env keys and was injected into a linked environment (`AWS_BUCKET` visible in the pod); CLI/MCP managed it; delete removed the Secret
 - `pool-db` ran postgres+pgbouncer 2/2, exposed 6432, and `select 1` through the pooler returned 1; status became ready and delete cleaned everything
+- Staging logs: `grep=Server` matched the startup line, a no-match grep returned empty, `since_seconds` windows filtered correctly, and CLI/MCP/dashboard all matched
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
@@ -440,13 +442,13 @@ queue updates, health checks, audit filtering/retention/actors, list pagination,
 organizations/overview/app moves, deployment logs/retry, environment status and
 pod listings, and resource detail endpoints.
 
-## Third run (loops 46-110)
+## Third run (loops 46-111)
 
 Point-in-time recovery (per-database WAL PVC, nightly base backups,
 restore-to-time with a 60s guard), backup verification drills with a daily
 scheduled run, one-shot deploy commands, automatic rollout rollback,
-cert-manager issuance, external S3 buckets, PgBouncer pooling, idle
-database/cache sleep with wake-on-connect, persistent caches
+cert-manager issuance, external S3 buckets, PgBouncer pooling, log search,
+idle database/cache sleep with wake-on-connect, persistent caches
 (PVC + AOF), automated per-domain certificates from a local CA, application
 access lists with viewer/developer/admin roles, environment and
 database/cache/queue grants, hourly usage metering with rolling 30-day quotas,

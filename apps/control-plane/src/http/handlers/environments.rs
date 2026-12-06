@@ -196,6 +196,11 @@ pub struct LogQuery {
     #[default = 200]
     tail: i64,
     container: Option<String>,
+    /// Restrict to this many seconds of history.
+    since_seconds: Option<i64>,
+    /// Case-insensitive substring filter.
+    #[validate(max_length(255))]
+    grep: Option<String>,
 }
 
 pub async fn logs(environment: Environment, Query(query): Query<LogQuery>) -> Response {
@@ -210,11 +215,50 @@ pub async fn logs(environment: Environment, Query(query): Query<LogQuery>) -> Re
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
 
-    match target.tail(&environment.slug, container, query.tail).await {
+    match target
+        .tail_filtered(
+            &environment.slug,
+            container,
+            query.tail,
+            query.since_seconds,
+            query.grep.as_deref(),
+        )
+        .await
+    {
         Ok(logs) => (StatusCode::OK, logs).into_response(),
         Err(error) if error.starts_with("no pods") => (StatusCode::NOT_FOUND, error).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
+}
+
+/// Environment logs page with the same filters as the API.
+pub async fn logs_page(environment: Environment, Query(query): Query<LogQuery>) -> laravel::Result<Page> {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return Err(laravel::abort_with(
+            response.status(),
+            "you do not have access to this environment",
+        ));
+    }
+
+    let container = query.container.clone().unwrap_or_else(|| "app".to_string());
+    let logs = match PodLogs::connect(namespace()).await {
+        Ok(target) => target
+            .tail_filtered(
+                &environment.slug,
+                &container,
+                query.tail,
+                query.since_seconds,
+                query.grep.as_deref(),
+            )
+            .await
+            .unwrap_or_else(|error| format!("No logs: {error}")),
+        Err(error) => format!("No logs: {error}"),
+    };
+
+    Ok(inertia::render(
+        "Environments/Logs",
+        props! { environment => environment, logs => logs, container => container, tail => query.tail, grep => query.grep, since_seconds => query.since_seconds },
+    ))
 }
 
 pub async fn metrics(environment: Environment) -> Response {

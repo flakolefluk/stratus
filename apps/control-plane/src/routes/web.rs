@@ -112,6 +112,7 @@ pub fn routes(route: &mut Router) {
             "/environments/{environment}/variables/import",
             environments::import_variables_web,
         );
+        route.get("/environments/{environment}/logs", environments::logs_page);
         route.get("/environments/{environment}/metrics", dashboard::environment_metrics);
         route.get(
             "/environments/{environment}/deployments",

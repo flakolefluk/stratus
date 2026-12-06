@@ -357,6 +357,15 @@ paths:
           schema:
             type: string
             default: app
+        - name: since_seconds
+          in: query
+          schema:
+            type: integer
+        - name: grep
+          in: query
+          schema:
+            type: string
+            maxLength: 255
       responses:
         "200":
           description: Plain-text logs
