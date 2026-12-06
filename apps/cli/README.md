@@ -79,6 +79,7 @@ stratus env-unlock production
 stratus org-update local --notification-email ops@example.com --max-compute-seconds 3600
 stratus app-update siren --notifications-email ops@example.com
 stratus app-update siren --root-directory apps/siren --build-commands $'echo one\necho two'
+stratus usage-digest
 stratus database-restart siren-db
 stratus cache-restart siren-cache
 stratus database-stats siren-db

@@ -2,6 +2,13 @@
 
 Rust MCP server over stdio, backed by the control-plane API.
 
+**130 tools.** Beyond the list below: deployment approvals, canaries (header
+and weighted), maintenance/pause/deploy-lock, one-off commands, database
+users/stats/restart, cache stats/flush/restart, bucket object
+list/put/get/delete, invitations (resend), usage digest, read replicas,
+post-deploy commands, instance sizing, and JSON resources for usage,
+organizations, buckets, events, and logs.
+
 Tools:
 
 - `status`
@@ -73,3 +80,16 @@ Run:
 ```sh
 cargo run --manifest-path apps/mcp/Cargo.toml
 ```
+
+- `approve_deployment` / `reject_deployment`
+- `start_canary` / `get_canary` / `promote_canary` / `abort_canary`
+- `enable_maintenance` / `get_maintenance` / `disable_maintenance`
+- `pause_environment` / `resume_environment` / `lock_environment` / `unlock_environment`
+- `run_command` / `list_commands` / `command_logs` / `delete_command`
+- `get_database_stats` / `restart_database` / `list_database_users` /
+  `create_database_user` / `delete_database_user`
+- `get_cache_stats` / `flush_cache` / `restart_cache`
+- `list_bucket_objects` / `put_bucket_object` / `get_bucket_object` /
+  `delete_bucket_object`
+- `invite_member` / `list_invitations` / `resend_invitation` / `revoke_invitation`
+- `send_usage_digest`
