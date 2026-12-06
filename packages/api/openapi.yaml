@@ -2081,6 +2081,36 @@ paths:
           description: Deployment queued
         "409":
           description: No stored image
+  /deployments/{deployment}/approve:
+    parameters:
+      - name: deployment
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: approveDeployment
+      summary: Release a deployment that is awaiting approval
+      responses:
+        "200":
+          description: Deployment queued
+        "409":
+          description: Deployment is not awaiting approval
+  /deployments/{deployment}/reject:
+    parameters:
+      - name: deployment
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: rejectDeployment
+      summary: Reject a deployment that is awaiting approval
+      responses:
+        "200":
+          description: Deployment cancelled
+        "409":
+          description: Deployment is not awaiting approval
   /deployments/{deployment}/cancel:
     parameters:
       - name: deployment
@@ -2829,6 +2859,9 @@ components:
         deploy_command:
           type: string
           description: One-shot command run before the new image takes traffic
+        require_approval:
+          type: boolean
+          description: Hold deployments until an approver releases them
         post_deploy_command:
           type: string
           description: One-shot command run after the new image is live
@@ -2892,6 +2925,9 @@ components:
         deploy_command:
           type: string
           description: One-shot command run before the new image takes traffic
+        require_approval:
+          type: boolean
+          description: Hold deployments until an approver releases them
         post_deploy_command:
           type: string
           description: One-shot command run after the new image is live

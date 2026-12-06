@@ -2084,6 +2084,19 @@ Verified: two build commands on Siren appeared in the rendered plan
 (`echo build-one && echo build-two`); clearing the field restored the default
 plan with no custom commands.
 
+## Deployment approvals
+
+`requireApproval` on the Environment CR holds a deploy as a `queued` row with
+`approved_at` null and the requested image stored, without starting the job.
+The deployments page lists Approve/Reject for pending rows; approval releases
+the same deployment through the normal job (status `queued` → build → live),
+and rejection marks it `cancelled` with "rejected by approver". API/CLI/MCP
+mirror both actions.
+
+Verified on staging: a deploy returned `awaiting_approval` and remained queued
+with no rollout; approve ran it to `succeeded`; reject cancelled a second one
+while staging stayed **200**.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

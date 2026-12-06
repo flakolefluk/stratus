@@ -209,18 +209,19 @@ async fn persist<S: DeploymentStore>(store: &S, deployment_id: i64, run: &Deploy
 }
 
 /// Create a queued deployment for an environment.
-pub async fn enqueue(environment_id: i64) -> laravel::Result<Deployment> {
+pub async fn enqueue(environment_id: i64, image: Option<String>) -> laravel::Result<Deployment> {
     create!(Deployment {
         environment_id,
         commit_sha: "HEAD".to_string(),
         status: DeploymentState::Queued.as_str().to_string(),
         triggered_by: "manual".to_string(),
-        image: None,
+        image,
         digest: None,
         failure_reason: None,
         logs: None,
         started_at: None,
         finished_at: None,
+        approved_at: None,
     })
     .await
 }

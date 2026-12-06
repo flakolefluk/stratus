@@ -70,6 +70,9 @@ stratus bucket-objects siren-bucket --prefix images/ --limit 100
 stratus bucket-put siren-bucket --key notes.txt --content hello
 stratus invite <org> --email carol@example.test --role member
 stratus env-clone staging --name StagingCopy --slug staging-copy --copy-secrets
+stratus env-update production --require-approval
+stratus deploy-approve 42
+stratus deploy-reject 43
 stratus env-lock production
 stratus env-unlock production
 stratus app-update siren --root-directory apps/siren --build-commands $'echo one\necho two'

@@ -579,6 +579,7 @@ fn tools() -> Value {
                     "scheduler_command": { "type": "array", "items": { "type": "string" } },
                     "deploy_command": { "type": "string" },
                     "post_deploy_command": { "type": "string" },
+                    "require_approval": { "type": "boolean" },
                     "awake_start_utc": { "type": "string" },
                     "awake_end_utc": { "type": "string" },
                     "health_path": { "type": "string" },
@@ -1536,6 +1537,24 @@ fn tools() -> Value {
                 "type": "object",
                 "properties": { "environment": { "type": "string" } },
                 "required": ["environment"]
+            }
+        },
+        {
+            "name": "approve_deployment",
+            "description": "Release a deployment that is awaiting approval.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "deployment": { "type": "integer" } },
+                "required": ["deployment"]
+            }
+        },
+        {
+            "name": "reject_deployment",
+            "description": "Reject a deployment that is awaiting approval.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "deployment": { "type": "integer" } },
+                "required": ["deployment"]
             }
         },
         {
@@ -2528,6 +2547,20 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result = api.delete(&format!("/environments/{environment}/maintenance")).await?;
             pretty(result)
         }
+        "approve_deployment" => {
+            let deployment = required_i64(&arguments, "deployment")?;
+            let result: Value = api
+                .post(&format!("/deployments/{deployment}/approve"), &json!({}))
+                .await?;
+            pretty(result)
+        }
+        "reject_deployment" => {
+            let deployment = required_i64(&arguments, "deployment")?;
+            let result: Value = api
+                .post(&format!("/deployments/{deployment}/reject"), &json!({}))
+                .await?;
+            pretty(result)
+        }
         "get_canary" => {
             let environment = required_string(&arguments, "environment")?;
             let status: Value = api.get(&format!("/environments/{environment}/canary")).await?;
@@ -2645,6 +2678,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "scheduler_command",
                 "deploy_command",
                 "post_deploy_command",
+                "require_approval",
                 "awake_start_utc",
                 "awake_end_utc",
                 "health_path",
@@ -3096,6 +3130,8 @@ mod tests {
             "get_maintenance",
             "enable_maintenance",
             "disable_maintenance",
+            "approve_deployment",
+            "reject_deployment",
             "get_canary",
             "start_canary",
             "promote_canary",

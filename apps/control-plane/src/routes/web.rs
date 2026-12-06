@@ -176,6 +176,8 @@ pub fn routes(route: &mut Router) {
 
         route.get("/deployments/{deployment}", deployments::show);
         route.post("/deployments/{deployment}/retry", dashboard::retry_deployment);
+        route.post("/deployments/{deployment}/approve", deploy::approve_web);
+        route.post("/deployments/{deployment}/reject", deploy::reject_web);
         route.get("/deployments/{deployment}/logs", deployments::logs_page);
         route.get("/deployments/{deployment}/logs/download", deployments::logs_download);
         route.post("/deployments/{deployment}/cancel", deployments::cancel_web);

@@ -409,6 +409,14 @@ export default function EnvironmentShow({
                         />
                     </label>
                     <label className="text-sm">
+                        <span className="block text-neutral-500">Require deploy approval</span>
+                        <select name="require_approval" className="mt-1 w-full rounded border px-3 py-2">
+                            <option value="">unchanged</option>
+                            <option value="true">enabled</option>
+                            <option value="false">disabled</option>
+                        </select>
+                    </label>
+                    <label className="text-sm">
                         <span className="block text-neutral-500">Scheduler</span>
                         <select name="scheduler" className="mt-1 w-full rounded border px-3 py-2">
                             <option value="">unchanged</option>

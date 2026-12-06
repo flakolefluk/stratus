@@ -86,6 +86,8 @@ pub struct UpdateEnvironment {
     scale_to_zero: Option<bool>,
     #[validate(min_value(1))]
     sleep_timeout_seconds: Option<u32>,
+    /// Hold deploys until approved.
+    require_approval: Option<bool>,
     #[validate(min_value(0))]
     min_replicas: Option<u32>,
     #[validate(min_value(1))]
@@ -660,6 +662,9 @@ async fn update_environment(
     }
     if let Some(scale_to_zero) = form.scale_to_zero {
         spec["scaleToZero"] = serde_json::json!(scale_to_zero);
+    }
+    if let Some(require_approval) = form.require_approval {
+        spec["requireApproval"] = serde_json::json!(require_approval);
     }
     if let Some(sleep_timeout_seconds) = form.sleep_timeout_seconds {
         spec["sleepTimeoutSeconds"] = serde_json::json!(sleep_timeout_seconds);

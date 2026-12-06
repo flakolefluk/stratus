@@ -17,6 +17,8 @@ pub struct Deployment {
     pub logs: Option<String>,
     pub started_at: Option<Timestamp>,
     pub finished_at: Option<Timestamp>,
+    /// Set when a required approval releases the deployment.
+    pub approved_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

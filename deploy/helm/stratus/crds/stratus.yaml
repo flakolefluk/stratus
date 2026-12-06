@@ -180,6 +180,9 @@ spec:
                 deployLocked:
                   type: boolean
                   default: false
+                requireApproval:
+                  type: boolean
+                  default: false
                 maintenance:
                   type: boolean
                   default: false

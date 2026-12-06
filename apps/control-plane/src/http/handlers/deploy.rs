@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use laravel::model::update;
 use laravel::prelude::*;
 use serde_json::json;
 
@@ -295,7 +296,19 @@ async fn deploy(environment: Environment, form: DeployRequest) -> Result<serde_j
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
 
-    let deployment = match enqueue(environment.id).await {
+    let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
+    let spec = crate::services::environments::EnvironmentTarget::connect(namespace)
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response())?
+        .spec(&environment.slug)
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?;
+    let requires_approval = spec
+        .get("requireApproval")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+
+    let deployment = match enqueue(environment.id, form.image.clone()).await {
         Ok(deployment) => deployment,
         Err(error) if laravel::db::is_unique_violation(&error) => {
             return Err((
@@ -309,8 +322,32 @@ async fn deploy(environment: Environment, form: DeployRequest) -> Result<serde_j
         }
     };
     let deployment_id = deployment.id;
-    let image = form.image.clone();
 
+    if requires_approval {
+        audit::record(
+            "deployment.awaiting_approval",
+            "environment",
+            &environment.slug,
+            json!({ "deployment_id": deployment_id, "image": form.image }),
+        )
+        .await;
+
+        return Ok(json!({
+            "deployment_id": deployment_id,
+            "status": "awaiting_approval",
+            "environment": environment.slug,
+        }));
+    }
+
+    start_deployment(application, environment, deployment_id, form.image).await
+}
+
+async fn start_deployment(
+    application: Application,
+    environment: Environment,
+    deployment_id: i64,
+    image: Option<String>,
+) -> Result<serde_json::Value, Response> {
     audit::record(
         "deployment.queued",
         "environment",
@@ -341,7 +378,7 @@ async fn deploy(environment: Environment, form: DeployRequest) -> Result<serde_j
     );
     let context = PathBuf::from(std::env::var("STRATUS_SOURCE_ROOT").unwrap_or_else(|_| "/workspace".to_string()));
 
-    let backend = match form.image {
+    let backend = match image {
         Some(image) => BuildBackendKind::Prebuilt(PrebuiltBuildBackend::new(image)),
         None => BuildBackendKind::BuildKit(BuildKitBackend::new(
             std::env::var("STRATUS_BUILDKIT_ADDR").unwrap_or_else(|_| "tcp://127.0.0.1:1234".to_string()),
@@ -391,4 +428,121 @@ async fn deploy(environment: Environment, form: DeployRequest) -> Result<serde_j
         "status": "queued",
         "environment": environment.slug,
     }))
+}
+
+pub async fn approve(Params(deployment): Params<String>) -> Response {
+    let Some(mut deployment) = (match Deployment::query()
+        .filter(Deployment::id.eq(deployment.parse::<i64>().unwrap_or(0)))
+        .first()
+        .await
+    {
+        Ok(deployment) => deployment,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }) else {
+        return (StatusCode::NOT_FOUND, "deployment not found").into_response();
+    };
+
+    let environment = match Environment::find_or_fail(deployment.environment_id).await {
+        Ok(environment) => environment,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
+    if deployment.status != "queued" || deployment.approved_at.is_some() {
+        return (StatusCode::CONFLICT, "deployment is not awaiting approval".to_string()).into_response();
+    }
+
+    let application = match Application::find_or_fail(environment.application_id).await {
+        Ok(application) => application,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+    let image = deployment.image.clone();
+
+    if let Err(error) = update!(deployment {
+        approved_at: Some(laravel::now()),
+    })
+    .await
+    {
+        return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+    }
+
+    audit::record(
+        "deployment.approved",
+        "environment",
+        &environment.slug,
+        json!({ "deployment_id": deployment.id }),
+    )
+    .await;
+
+    match start_deployment(application, environment, deployment.id, image).await {
+        Ok(body) => Json(body).into_response(),
+        Err(response) => response,
+    }
+}
+
+pub async fn reject(Params(deployment): Params<String>) -> Response {
+    let Some(mut deployment) = (match Deployment::query()
+        .filter(Deployment::id.eq(deployment.parse::<i64>().unwrap_or(0)))
+        .first()
+        .await
+    {
+        Ok(deployment) => deployment,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }) else {
+        return (StatusCode::NOT_FOUND, "deployment not found").into_response();
+    };
+
+    let environment = match Environment::find_or_fail(deployment.environment_id).await {
+        Ok(environment) => environment,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
+    if deployment.status != "queued" || deployment.approved_at.is_some() {
+        return (StatusCode::CONFLICT, "deployment is not awaiting approval".to_string()).into_response();
+    }
+
+    if let Err(error) = update!(deployment {
+        status: DeploymentState::Cancelled.as_str().to_string(),
+        failure_reason: Some("rejected by approver".to_string()),
+        finished_at: Some(laravel::now()),
+    })
+    .await
+    {
+        return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+    }
+
+    audit::record(
+        "deployment.rejected",
+        "environment",
+        &environment.slug,
+        json!({ "deployment_id": deployment.id }),
+    )
+    .await;
+
+    Json(json!({ "deployment_id": deployment.id, "status": "cancelled" })).into_response()
+}
+
+pub async fn approve_web(Params(deployment): Params<String>) -> Response {
+    let response = approve(Params(deployment)).await;
+
+    if response.status().is_success() {
+        Redirect::to("/").into_response()
+    } else {
+        response
+    }
+}
+
+pub async fn reject_web(Params(deployment): Params<String>) -> Response {
+    let response = reject(Params(deployment)).await;
+
+    if response.status().is_success() {
+        Redirect::to("/").into_response()
+    } else {
+        response
+    }
 }

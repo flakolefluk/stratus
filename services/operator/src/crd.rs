@@ -122,6 +122,9 @@ pub struct EnvironmentSpec {
     /// Refuse deploys, rollbacks, retries, and canary promotes.
     #[serde(default)]
     pub deploy_locked: bool,
+    /// Hold deployments until an approver releases them.
+    #[serde(default)]
+    pub require_approval: bool,
     /// Serve a maintenance page from the gateway instead of the app.
     #[serde(default)]
     pub maintenance: bool,

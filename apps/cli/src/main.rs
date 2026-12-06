@@ -166,6 +166,10 @@ enum Command {
         #[arg(long)]
         copy_secrets: bool,
     },
+    /// Approve a deployment that is awaiting approval.
+    DeployApprove { deployment: i64 },
+    /// Reject a deployment that is awaiting approval.
+    DeployReject { deployment: i64 },
     /// Restart an environment's pods.
     Restart { environment: String },
     /// Download non-secret environment variables as a `.env` file.
@@ -933,6 +937,9 @@ enum Command {
         /// One-shot command run after the new image is live.
         #[arg(long)]
         post_deploy_command: Option<String>,
+        /// Hold deploys until approved.
+        #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+        require_approval: Option<bool>,
         /// Keep awake only from this UTC time (HH:MM).
         #[arg(long)]
         awake_start_utc: Option<String>,
@@ -1336,6 +1343,8 @@ struct UpdateEnvironment {
     scheduler_command: Option<Vec<String>>,
     deploy_command: Option<String>,
     post_deploy_command: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    require_approval: Option<bool>,
     awake_start_utc: Option<String>,
     awake_end_utc: Option<String>,
     health_path: Option<String>,
@@ -2803,6 +2812,28 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 print_table(&["NAME", "PHASE", "READY", "RESTARTS", "NODE"], &rows);
             }
         }
+        Command::DeployApprove { deployment } => {
+            let result: serde_json::Value = client
+                .post(&format!("/deployments/{deployment}/approve"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("approved deployment {deployment}");
+            }
+        }
+        Command::DeployReject { deployment } => {
+            let result: serde_json::Value = client
+                .post(&format!("/deployments/{deployment}/reject"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("rejected deployment {deployment}");
+            }
+        }
         Command::EnvLock { environment } => {
             let result: serde_json::Value = client
                 .post(&format!("/environments/{environment}/lock"), &serde_json::json!({}))
@@ -3113,6 +3144,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             scheduler_command,
             deploy_command,
             post_deploy_command,
+            require_approval,
             awake_start_utc,
             awake_end_utc,
             health_path,
@@ -3145,6 +3177,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                             .map(|command| command.split_whitespace().map(ToString::to_string).collect()),
                         deploy_command,
                         post_deploy_command,
+                        require_approval,
                         awake_start_utc,
                         awake_end_utc,
                         health_path,
