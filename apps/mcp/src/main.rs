@@ -1525,7 +1525,8 @@ fn tools() -> Value {
                 "properties": {
                     "environment": { "type": "string" },
                     "image": { "type": "string" },
-                    "replicas": { "type": "integer", "default": 1 }
+                    "replicas": { "type": "integer", "default": 1 },
+                    "weight": { "type": "integer", "default": 0, "description": "Percentage of ordinary traffic" }
                 },
                 "required": ["environment", "image"]
             }
@@ -2498,10 +2499,11 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let environment = required_string(&arguments, "environment")?;
             let image = required_string(&arguments, "image")?;
             let replicas = arguments.get("replicas").and_then(Value::as_u64).unwrap_or(1);
+            let weight = arguments.get("weight").and_then(Value::as_u64).unwrap_or(0);
             let result: Value = api
                 .post(
                     &format!("/environments/{environment}/canary"),
-                    &json!({ "image": image, "replicas": replicas }),
+                    &json!({ "image": image, "replicas": replicas, "weight": weight }),
                 )
                 .await?;
             pretty(result)

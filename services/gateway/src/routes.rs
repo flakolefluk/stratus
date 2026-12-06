@@ -6,6 +6,8 @@ pub struct RouteTarget {
     pub upstream: String,
     /// Optional candidate Service served to `x-stratus-canary` requests.
     pub canary_upstream: Option<String>,
+    /// Percentage of ordinary requests sent to the canary.
+    pub canary_weight: u8,
     /// When set, answer every request with a 503 maintenance page.
     pub maintenance_message: Option<String>,
     /// Answer every request with a 503 paused page.
@@ -181,6 +183,7 @@ mod tests {
             RouteTarget {
                 upstream: "http://production.default.svc.cluster.local:80".to_string(),
                 canary_upstream: None,
+                canary_weight: 0,
                 maintenance_message: None,
                 paused: false,
                 environment: "production".to_string(),

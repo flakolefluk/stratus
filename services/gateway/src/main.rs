@@ -414,7 +414,8 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
         return paused_response();
     }
 
-    let canary_selected = target.canary_upstream.is_some() && wants_canary(&parts.headers);
+    let weighted = target.canary_weight > 0 && random_percent() < target.canary_weight;
+    let canary_selected = target.canary_upstream.is_some() && (wants_canary(&parts.headers) || weighted);
     if canary_selected {
         state.metrics.inc(&state.metrics.canary_requests);
         if let Some(upstream) = target.canary_upstream.clone() {
@@ -1027,6 +1028,15 @@ fn paused_response() -> Response {
         .header("retry-after", "300")
         .body(Body::from(body))
         .unwrap_or_else(|_| StatusCode::SERVICE_UNAVAILABLE.into_response())
+}
+
+fn random_percent() -> u8 {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .subsec_nanos();
+
+    (nanos % 100) as u8
 }
 
 fn wants_canary(headers: &HeaderMap) -> bool {

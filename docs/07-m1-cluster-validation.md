@@ -1940,15 +1940,16 @@ images were removed.
 separate `<env>-canary` Deployment and Service with the same env/secrets and
 readiness probe. The gateway watches the CR and sends requests carrying
 `x-stratus-canary: 1` (or the `stratus-canary=1` cookie) to the canary Service,
-adding `x-stratus-canary: true` to the response; other traffic and the cache
-stay on the primary. `GET/POST /environments/{slug}/canary` show/start it,
+plus a configurable `canaryWeight` percentage of ordinary traffic, adding
+`x-stratus-canary: true` to canary responses; the cache key separates the two. `GET/POST /environments/{slug}/canary` show/start it,
 `/canary/promote` sets the primary image and clears the canary, and `DELETE`
 aborts. The environment page has start/promote/abort controls; CLI and MCP
 mirror them.
 
 Verified: started a `staging-canary` (1/1, `canaryReadyReplicas: 1`); the
 gateway returned **200** with `x-stratus-canary: true` for the header and the
-cookie, and no header for normal requests. Promote set `spec.image` and removed
+cookie, and no header for normal requests. With weight **100** ordinary
+requests also carried the marker; weight **0** only forced requests did. Promote set `spec.image` and removed
 the canary Deployment/Service; a second start + abort also cleaned up.
 
 ## Live log streaming

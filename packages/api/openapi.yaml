@@ -423,6 +423,11 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 5
+                weight:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                  description: Percentage of ordinary traffic sent to the canary
       responses:
         "200":
           description: Canary started

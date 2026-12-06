@@ -113,6 +113,9 @@ pub struct EnvironmentSpec {
     /// Canary replica count. Defaults to 1.
     #[serde(default)]
     pub canary_replicas: Option<u32>,
+    /// Percentage of non-header traffic sent to the canary (0-100).
+    #[serde(default)]
+    pub canary_weight: Option<u32>,
     /// Scale the workload to zero and answer with a paused page until resumed.
     #[serde(default)]
     pub paused: bool,

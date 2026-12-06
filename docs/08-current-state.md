@@ -21,8 +21,8 @@
 > deployments, bucket downloads, live log streaming, and gateway maintenance
 > mode, post-deploy commands, environment pause/resume, database users, and a
 > deploy lock, safe environment clones, binary bucket uploads, and paginated
-> bucket listings, and gateway Prometheus metrics landed. Git history is in
-> place.
+> bucket listings, gateway Prometheus metrics, and weighted canary traffic
+> landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -285,11 +285,11 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Safe environment clone: resets `paused`, `deployLocked`, `maintenance`
   (+message), and canary fields instead of inheriting them; optional
   `copy_secrets` copies `<source>-secrets` to the clone (dashboard/API/CLI/MCP)
-- Canary deployments: `canaryImage`/`canaryReplicas` on the Environment CR,
-  operator-managed `<env>-canary` Deployment/Service, gateway routing for
-  `x-stratus-canary: 1` (or the `stratus-canary=1` cookie) with an
-  `x-stratus-canary: true` response header, plus start/show/promote/abort in
-  the dashboard, API, CLI, and MCP
+- Canary deployments: `canaryImage`/`canaryReplicas`/`canaryWeight` on the
+  Environment CR, operator-managed `<env>-canary` Deployment/Service, gateway
+  routing for `x-stratus-canary: 1` (or the `stratus-canary=1` cookie) plus a
+  weighted percentage split, an `x-stratus-canary: true` response header, and
+  start/show/promote/abort in the dashboard, API, CLI, and MCP
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -476,6 +476,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   continuation tokens; pagination cleaned up with the bucket
 - `/metrics` reported request/status counters and the route gauge; a 503
   maintenance request incremented the maintenance counter
+- A 100% canary weight routed ordinary requests to the canary with the marker
+  header; weight 0 sent only forced header requests; abort removed it
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email

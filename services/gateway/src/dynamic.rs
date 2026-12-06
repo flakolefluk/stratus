@@ -16,6 +16,7 @@ pub struct EnvironmentRoutes {
     pub namespace: String,
     pub hosts: Vec<String>,
     pub canary: Option<String>,
+    pub canary_weight: u8,
     pub maintenance: Option<String>,
     pub paused: bool,
     pub scale_to_zero: bool,
@@ -48,6 +49,7 @@ pub fn routes_from_environments(items: &[EnvironmentRoutes]) -> Routes {
                 RouteTarget {
                     upstream: upstream.clone(),
                     canary_upstream: canary_upstream.clone(),
+                    canary_weight: item.canary_weight,
                     maintenance_message: item.maintenance.clone(),
                     paused: item.paused,
                     environment: item.name.clone(),
@@ -80,6 +82,7 @@ pub fn routes_from_reverbs(items: &[ReverbRoutes]) -> Routes {
                 RouteTarget {
                     upstream: upstream.clone(),
                     canary_upstream: None,
+                    canary_weight: 0,
                     maintenance_message: None,
                     paused: false,
                     environment: item.name.clone(),
@@ -142,6 +145,12 @@ pub async fn watch_routes(client: Client, routes: Arc<RwLock<Routes>>, static_ro
                                     .unwrap_or("We'll be back shortly.")
                                     .to_string()
                             });
+                        let canary_weight = object
+                            .data
+                            .pointer("/spec/canaryWeight")
+                            .and_then(Value::as_u64)
+                            .unwrap_or(0)
+                            .min(100) as u8;
                         let canary = object
                             .data
                             .pointer("/spec/canaryImage")
@@ -169,6 +178,7 @@ pub async fn watch_routes(client: Client, routes: Arc<RwLock<Routes>>, static_ro
                             namespace,
                             hosts,
                             canary,
+                            canary_weight,
                             maintenance,
                             paused,
                             scale_to_zero,
@@ -249,6 +259,7 @@ mod tests {
             namespace: "default".to_string(),
             hosts: vec!["siren.local".to_string(), "127.0.0.1".to_string()],
             canary: None,
+            canary_weight: 0,
             maintenance: None,
             paused: false,
             scale_to_zero: true,
@@ -272,6 +283,7 @@ mod tests {
             namespace: "default".to_string(),
             hosts: vec!["siren.local".to_string()],
             canary: Some("siren:next".to_string()),
+            canary_weight: 0,
             maintenance: None,
             paused: false,
             scale_to_zero: false,

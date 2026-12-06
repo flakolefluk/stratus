@@ -136,7 +136,8 @@ export default function EnvironmentShow({
                     <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
                         <p>
                             Candidate <span className="font-mono">{spec.canaryImage}</span> ·{' '}
-                            {canary_ready}/{spec.canaryReplicas ?? 1} ready
+                            {canary_ready}/{spec.canaryReplicas ?? 1} ready ·{' '}
+                            {spec.canaryWeight ?? 0}% weighted
                         </p>
                         <p className="mt-1 text-neutral-600">
                             Reach it with <code className="font-mono">x-stratus-canary: 1</code> or
@@ -182,6 +183,17 @@ export default function EnvironmentShow({
                                 min={1}
                                 max={5}
                                 defaultValue={1}
+                                className="mt-1 w-24 rounded border px-3 py-2"
+                            />
+                        </label>
+                        <label className="text-sm">
+                            <span className="block text-neutral-500">Weight %</span>
+                            <input
+                                type="number"
+                                name="weight"
+                                min={0}
+                                max={100}
+                                defaultValue={0}
                                 className="mt-1 w-24 rounded border px-3 py-2"
                             />
                         </label>

@@ -13,6 +13,9 @@ pub struct StartCanary {
     image: String,
     #[validate(min_value(1), max_value(5))]
     replicas: Option<u32>,
+    /// Percentage of ordinary traffic sent to the canary (0-100).
+    #[validate(max_value(100))]
+    weight: Option<u32>,
 }
 
 fn namespace() -> String {
@@ -29,6 +32,7 @@ fn status(spec: &Value) -> Value {
     json!({
         "image": spec.get("canaryImage").and_then(Value::as_str),
         "replicas": spec.get("canaryReplicas").and_then(Value::as_u64).unwrap_or(1),
+        "weight": spec.get("canaryWeight").and_then(Value::as_u64).unwrap_or(0),
         "active": spec.get("canaryImage").and_then(Value::as_str).is_some(),
     })
 }
@@ -70,6 +74,7 @@ pub async fn start(environment: Environment, Valid(form): Valid<StartCanary>) ->
     let spec = json!({
         "canaryImage": form.image.trim(),
         "canaryReplicas": form.replicas.unwrap_or(1),
+        "canaryWeight": form.weight.unwrap_or(0),
     });
 
     if let Err(error) = target.update(&environment.slug, spec.clone()).await {
@@ -80,7 +85,7 @@ pub async fn start(environment: Environment, Valid(form): Valid<StartCanary>) ->
         "canary.started",
         "environment",
         &environment.slug,
-        json!({ "image": form.image, "replicas": form.replicas.unwrap_or(1) }),
+        json!({ "image": form.image, "replicas": form.replicas.unwrap_or(1), "weight": form.weight.unwrap_or(0) }),
     )
     .await;
 
@@ -115,7 +120,7 @@ pub async fn promote(environment: Environment) -> Response {
     if let Err(error) = target
         .update(
             &environment.slug,
-            json!({ "image": image, "canaryImage": null, "canaryReplicas": null }),
+            json!({ "image": image, "canaryImage": null, "canaryReplicas": null, "canaryWeight": null }),
         )
         .await
     {
@@ -146,7 +151,7 @@ pub async fn abort(environment: Environment) -> Response {
     if let Err(error) = target
         .update(
             &environment.slug,
-            json!({ "canaryImage": null, "canaryReplicas": null }),
+            json!({ "canaryImage": null, "canaryReplicas": null, "canaryWeight": null }),
         )
         .await
     {

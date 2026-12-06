@@ -549,6 +549,9 @@ enum Command {
         image: String,
         #[arg(long, default_value_t = 1)]
         replicas: u32,
+        /// Percentage of ordinary traffic to send to the canary.
+        #[arg(long, default_value_t = 0)]
+        weight: u32,
     },
     /// Promote the canary image to the environment.
     EnvCanaryPromote { environment: String },
@@ -2876,11 +2879,12 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             environment,
             image,
             replicas,
+            weight,
         } => {
             let result: serde_json::Value = client
                 .post(
                     &format!("/environments/{environment}/canary"),
-                    &serde_json::json!({ "image": image, "replicas": replicas }),
+                    &serde_json::json!({ "image": image, "replicas": replicas, "weight": weight }),
                 )
                 .await?;
 
