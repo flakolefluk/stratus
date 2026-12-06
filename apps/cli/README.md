@@ -68,6 +68,8 @@ stratus bucket-object-get siren-bucket --key notes.txt
 stratus bucket-objects siren-bucket --prefix images/
 stratus bucket-put siren-bucket --key notes.txt --content hello
 stratus invite <org> --email carol@example.test --role member
+stratus database-user-create siren-db --name reader --privileges read-only
+stratus database-users siren-db
 stratus env-pause staging
 stratus env-resume staging
 stratus env-update staging --post-deploy-command './siren cache:clear'

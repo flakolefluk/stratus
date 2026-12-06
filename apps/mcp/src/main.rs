@@ -678,6 +678,40 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_database_users",
+            "description": "List extra database users and their connection URLs.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "database": { "type": "string" } },
+                "required": ["database"]
+            }
+        },
+        {
+            "name": "create_database_user",
+            "description": "Create a read-only or read-write database user.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "database": { "type": "string" },
+                    "name": { "type": "string" },
+                    "privileges": { "type": "string", "enum": ["read-only", "read-write"] }
+                },
+                "required": ["database", "name"]
+            }
+        },
+        {
+            "name": "delete_database_user",
+            "description": "Drop a database user and its credentials.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "database": { "type": "string" },
+                    "name": { "type": "string" }
+                },
+                "required": ["database", "name"]
+            }
+        },
+        {
             "name": "upload_backup",
             "description": "Copy a finished backup dump to an attached S3 bucket.",
             "inputSchema": {
@@ -2624,6 +2658,32 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let updated: Value = api.patch(&format!("/databases/{database}"), &body).await?;
             pretty(updated)
         }
+        "list_database_users" => {
+            let database = required_string(&arguments, "database")?;
+            let users: Value = api.get(&format!("/databases/{database}/users")).await?;
+            pretty(users)
+        }
+        "create_database_user" => {
+            let database = required_string(&arguments, "database")?;
+            let name = required_string(&arguments, "name")?;
+            let privileges = arguments
+                .get("privileges")
+                .and_then(Value::as_str)
+                .unwrap_or("read-only");
+            let user: Value = api
+                .post(
+                    &format!("/databases/{database}/users"),
+                    &json!({ "name": name, "privileges": privileges }),
+                )
+                .await?;
+            pretty(user)
+        }
+        "delete_database_user" => {
+            let database = required_string(&arguments, "database")?;
+            let name = required_string(&arguments, "name")?;
+            let result = api.delete(&format!("/databases/{database}/users/{name}")).await?;
+            pretty(result)
+        }
         "upload_backup" => {
             let database = required_string(&arguments, "database")?;
             let backup = required_string(&arguments, "backup")?;
@@ -2971,6 +3031,9 @@ mod tests {
             "get_queue_depth",
             "list_notification_deliveries",
             "get_backup_schedule",
+            "list_database_users",
+            "create_database_user",
+            "delete_database_user",
             "upload_backup",
             "verify_backup",
             "get_environment_metrics",

@@ -340,9 +340,17 @@ pub async fn database_detail(Params(database): Params<String>) -> Response {
     match resource {
         Ok(Some(resource)) => {
             let (grants, can_manage_grants) = resource_grants("Database", "databases", &database).await;
+            let can_manage_users = access::require_resource("Database", "databases", &database, access::Access::Write)
+                .await
+                .is_ok();
+            let users = if can_manage_users {
+                crate::http::handlers::database_users::summary(&database).await
+            } else {
+                serde_json::json!([])
+            };
             inertia::render(
                 "Databases/Show",
-                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants },
+                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants, users => users, can_manage_users => can_manage_users },
             )
             .into_response()
         }

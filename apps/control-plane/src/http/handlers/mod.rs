@@ -8,6 +8,7 @@ pub mod caches;
 pub mod canary;
 pub mod commands;
 pub mod dashboard;
+pub mod database_users;
 pub mod databases;
 pub mod deploy;
 pub mod deployments;

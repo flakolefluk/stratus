@@ -649,6 +649,22 @@ enum Command {
         #[arg(long)]
         read_replicas: Option<u32>,
     },
+    /// List extra database users.
+    DatabaseUsers { database: String },
+    /// Create a read-only or read-write database user.
+    DatabaseUserCreate {
+        database: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long, default_value = "read-only")]
+        privileges: String,
+    },
+    /// Drop a database user.
+    DatabaseUserDelete {
+        database: String,
+        #[arg(long)]
+        user: String,
+    },
     /// Apply the database's backup retention now.
     DatabaseBackupCleanup { database: String },
     /// Show the database's automatic backup schedule.
@@ -3219,6 +3235,57 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     text(&updated.spec, "storageGb"),
                     text(&updated.spec, "retention"),
                 );
+            }
+        }
+        Command::DatabaseUsers { database } => {
+            let users: Vec<serde_json::Value> = client.get(&format!("/databases/{database}/users")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&users)?);
+            } else {
+                let rows = users
+                    .iter()
+                    .map(|user| {
+                        vec![
+                            user["name"].as_str().unwrap_or("-").to_string(),
+                            user["privileges"].as_str().unwrap_or("-").to_string(),
+                            user["url"].as_str().unwrap_or("-").to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                print_table(&["NAME", "PRIVILEGES", "URL"], &rows);
+            }
+        }
+        Command::DatabaseUserCreate {
+            database,
+            name,
+            privileges,
+        } => {
+            let user: serde_json::Value = client
+                .post(
+                    &format!("/databases/{database}/users"),
+                    &serde_json::json!({ "name": name, "privileges": privileges }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&user)?);
+            } else {
+                println!(
+                    "created {} ({}) for {database}: {}",
+                    user["name"].as_str().unwrap_or("-"),
+                    user["privileges"].as_str().unwrap_or("-"),
+                    user["url"].as_str().unwrap_or("-")
+                );
+            }
+        }
+        Command::DatabaseUserDelete { database, user } => {
+            client.delete(&format!("/databases/{database}/users/{user}")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "deleted": user }));
+            } else {
+                println!("dropped {user} from {database}");
             }
         }
         Command::DatabaseBackupCleanup { database } => {

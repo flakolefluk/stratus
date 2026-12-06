@@ -1994,6 +1994,21 @@ Verified on staging: pause dropped replicas to 0 and the gateway served the
 paused page; a deploy attempt returned **409**; MCP resume brought one pod
 ready and the gateway returned **200**.
 
+## Database users
+
+`GET/POST /databases/{db}/users` lists/creates extra logins; each role is
+created with `psql` inside the database pod (local socket, owner password never
+leaves the pod) and its credentials live in a `<db>-user-<name>` Secret with a
+`postgres://` URL. Read-only gets `SELECT` on public tables plus default
+privileges; read-write adds insert/update/delete and sequences. Dropping a user
+runs `DROP OWNED BY` then `DROP ROLE` and deletes the Secret. The database page,
+CLI, and MCP expose the same.
+
+Verified on `users-lab`: `reader` could select the owner's row but an insert
+failed, while `writer` inserted successfully; list on API/CLI/MCP and the
+dashboard matched. Invalid names returned **422**. Dropping users removed their
+grants and Secrets, and the database was deleted.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

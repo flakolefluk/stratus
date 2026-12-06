@@ -1196,6 +1196,58 @@ paths:
           description: Restore Job started
         "422":
           description: Invalid to_time
+  /databases/{database}/users:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: listDatabaseUsers
+      summary: List extra database users and their connection URLs
+      responses:
+        "200":
+          description: Users
+    post:
+      operationId: createDatabaseUser
+      summary: Create a read-only or read-write database user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                privileges:
+                  type: string
+                  enum: [read-only, read-write]
+      responses:
+        "200":
+          description: Created; includes the connection URL
+        "422":
+          description: Invalid name or privileges
+  /databases/{database}/users/{user}:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: user
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: deleteDatabaseUser
+      summary: Drop a database user and its credentials
+      responses:
+        "204":
+          description: Dropped
   /databases/{database}/pause:
     parameters:
       - name: database

@@ -10,9 +10,18 @@ export default function DatabaseShow({
     resource,
     grants,
     can_manage_grants,
+    users,
+    can_manage_users,
     csrf_token,
 }: {
     resource: Resource;
+    users: {
+        name: string;
+        privileges: string;
+        url: string;
+        created_at: string | null;
+    }[];
+    can_manage_users: boolean;
     grants: {
         id: number;
         user_id: number;
@@ -190,6 +199,85 @@ export default function DatabaseShow({
                 canManage={can_manage_grants}
                 csrfToken={csrf_token}
             />
+
+            {can_manage_users ? (
+                <section className="mt-10">
+                    <h2 className="text-xl font-semibold">Database users</h2>
+                    <p className="mt-1 text-sm text-neutral-500">
+                        Extra logins with their own credentials. The URL contains the password, so
+                        treat it as a secret.
+                    </p>
+                    <form
+                        method="post"
+                        action={`/databases/${resource.name}/users`}
+                        className="mt-3 flex items-end gap-3"
+                    >
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <label className="text-sm">
+                            <span className="block text-neutral-500">Name</span>
+                            <input
+                                type="text"
+                                name="name"
+                                required
+                                placeholder="reader"
+                                className="mt-1 rounded border px-3 py-2 font-mono"
+                            />
+                        </label>
+                        <label className="text-sm">
+                            <span className="block text-neutral-500">Privileges</span>
+                            <select name="privileges" defaultValue="read-only" className="mt-1 rounded border px-3 py-2">
+                                <option value="read-only">read-only</option>
+                                <option value="read-write">read-write</option>
+                            </select>
+                        </label>
+                        <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                            Create user
+                        </button>
+                    </form>
+
+                    {users.length === 0 ? (
+                        <p className="mt-3 text-sm text-neutral-500">No extra users.</p>
+                    ) : (
+                        <table className="mt-4 w-full text-left text-sm">
+                            <thead>
+                                <tr>
+                                    <th className="border-b py-2">Name</th>
+                                    <th className="border-b py-2">Privileges</th>
+                                    <th className="border-b py-2">URL</th>
+                                    <th className="border-b py-2"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {users.map((user) => (
+                                    <tr key={user.name}>
+                                        <td className="border-b py-2 font-mono text-xs">{user.name}</td>
+                                        <td className="border-b py-2">{user.privileges}</td>
+                                        <td className="border-b py-2 font-mono text-xs break-all">
+                                            {user.url}
+                                        </td>
+                                        <td className="border-b py-2 text-right">
+                                            <form
+                                                method="post"
+                                                action={`/databases/${resource.name}/users/${user.name}/delete`}
+                                                onSubmit={(event) => {
+                                                    if (!window.confirm(`Drop user ${user.name}?`)) {
+                                                        event.preventDefault();
+                                                    }
+                                                }}
+                                            >
+                                                <input type="hidden" name="_token" value={csrf_token} />
+                                                <button type="submit" className="text-xs text-red-700 underline">
+                                                    Drop
+                                                </button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    )}
+                </section>
+            ) : null}
         </main>
     );
 }
