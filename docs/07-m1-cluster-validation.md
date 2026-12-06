@@ -1608,6 +1608,31 @@ Verified on staging by deploying the nonexistent `siren:missing` image:
   `complete`, and a single 1/1 pod remained
 - staging stayed **200** with the old pod throughout
 
+## External object storage buckets
+
+Applications can attach external S3-compatible buckets. Creating a bucket
+writes a `<name>-env` Secret with `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
+`AWS_DEFAULT_REGION`, `AWS_ENDPOINT_URL`, `AWS_BUCKET`,
+`AWS_USE_PATH_STYLE_ENDPOINT`, and `FILESYSTEM_DISK=s3`; the bucket metadata
+(name, endpoint, bucket, region, path style) lives in the `buckets` table. The
+credential values never appear in API responses. Linking the bucket name through
+`Environment.spec.resources` makes the operator inject that Secret into web
+pods, queue workers, and deploy-command Jobs.
+
+API: `GET/POST /api/applications/{application}/buckets`,
+`GET/DELETE /api/buckets/{bucket}`. Dashboard resources page lists and attaches
+buckets; CLI `buckets`/`bucket-create`/`bucket-delete`; MCP matching tools.
+
+Verified with `siren-uploads` (`https://s3.example.test`, path style):
+
+- the `siren-uploads-env` Secret contained all seven keys with the supplied
+  values
+- a `bucket-env` environment linked to it showed `siren-uploads-env` in its
+  Deployment `envFrom`, and `printenv AWS_BUCKET` in the pod returned
+  `siren-uploads`
+- CLI and MCP listed/created/deleted buckets; deleting the bucket removed the
+  Secret and environment cleanup left no CRs
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

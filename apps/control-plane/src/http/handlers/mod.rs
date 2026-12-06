@@ -2,6 +2,7 @@ pub mod applications;
 pub mod audit_logs;
 pub mod auth;
 pub mod backups;
+pub mod buckets;
 pub mod build_plans;
 pub mod caches;
 pub mod dashboard;

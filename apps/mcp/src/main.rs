@@ -660,6 +660,42 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_buckets",
+            "description": "List object storage buckets attached to an application.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "application": { "type": "string" } },
+                "required": ["application"]
+            }
+        },
+        {
+            "name": "create_bucket",
+            "description": "Attach an external S3-compatible bucket.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "application": { "type": "string" },
+                    "name": { "type": "string" },
+                    "endpoint": { "type": "string" },
+                    "bucket_name": { "type": "string" },
+                    "region": { "type": "string", "default": "us-east-1" },
+                    "access_key_id": { "type": "string" },
+                    "secret_access_key": { "type": "string" },
+                    "path_style": { "type": "boolean" }
+                },
+                "required": ["application", "name", "endpoint", "bucket_name", "access_key_id", "secret_access_key"]
+            }
+        },
+        {
+            "name": "delete_bucket",
+            "description": "Detach an object storage bucket.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "bucket": { "type": "string" } },
+                "required": ["bucket"]
+            }
+        },
+        {
             "name": "list_caches",
             "description": "List managed caches for an application.",
             "inputSchema": {
@@ -2101,6 +2137,33 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "list_buckets" => {
+            let application = required_string(&arguments, "application")?;
+            let buckets: Value = api.get(&format!("/applications/{application}/buckets")).await?;
+            pretty(buckets)
+        }
+        "create_bucket" => {
+            let application = required_string(&arguments, "application")?;
+            let mut body = json!({
+                "name": required_string(&arguments, "name")?,
+                "endpoint": required_string(&arguments, "endpoint")?,
+                "bucket_name": required_string(&arguments, "bucket_name")?,
+                "access_key_id": required_string(&arguments, "access_key_id")?,
+                "secret_access_key": required_string(&arguments, "secret_access_key")?,
+            });
+            for field in ["region", "path_style"] {
+                if let Some(value) = arguments.get(field) {
+                    body[field] = value.clone();
+                }
+            }
+            let bucket: Value = api.post(&format!("/applications/{application}/buckets"), &body).await?;
+            pretty(bucket)
+        }
+        "delete_bucket" => {
+            let bucket = required_string(&arguments, "bucket")?;
+            let result = api.delete(&format!("/buckets/{bucket}")).await?;
+            pretty(result)
+        }
         "list_caches" => {
             let application = required_string(&arguments, "application")?;
             let caches: Value = api
@@ -2267,6 +2330,9 @@ mod tests {
             "pause_database",
             "resume_database",
             "list_caches",
+            "list_buckets",
+            "create_bucket",
+            "delete_bucket",
             "create_cache",
             "delete_cache",
             "pause_cache",

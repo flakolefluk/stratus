@@ -2,7 +2,9 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::update;
 use laravel::prelude::*;
 
-use crate::models::{Application, AuditLog, Deployment, Membership, Organization, Preview, ResourceGrant, User};
+use crate::models::{
+    Application, AuditLog, Bucket, Deployment, Membership, Organization, Preview, ResourceGrant, User,
+};
 use crate::services::backups::BackupTarget;
 use crate::services::environments::EnvironmentTarget;
 use crate::services::logs::PodLogs;
@@ -71,10 +73,16 @@ pub async fn application_resources(application: Application) -> Page {
         .list("Queue", "queues", &application.slug)
         .await
         .unwrap_or_default();
+    let buckets = Bucket::query()
+        .filter(Bucket::application_id.eq(application.id))
+        .order_by(Bucket::name.asc())
+        .get()
+        .await
+        .unwrap_or_default();
 
     inertia::render(
         "Applications/Resources",
-        props! { application => application, databases => databases, caches => caches, queues => queues },
+        props! { application => application, databases => databases, caches => caches, queues => queues, buckets => buckets },
     )
 }
 

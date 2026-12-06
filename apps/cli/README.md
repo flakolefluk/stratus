@@ -74,6 +74,7 @@ stratus env-members <environment> / env-member-add / env-member-remove
 stratus resource-grants <kind> <name> / resource-grant-add / resource-grant-remove
 stratus database-backup-verify <database> <backup>
 stratus env-update <environment> --deploy-command '...'
+stratus buckets <application> / bucket-create / bucket-delete
 stratus database-restore-time <database> --to <rfc3339> [--target <db>]
 stratus database-pause <database>
 stratus database-resume <database>

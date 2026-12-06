@@ -562,6 +562,28 @@ enum Command {
         #[arg(long, default_value = "backup.sql")]
         output: String,
     },
+    /// List object storage buckets for an application.
+    Buckets { application: String },
+    /// Attach an external S3-compatible bucket.
+    BucketCreate {
+        application: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        endpoint: String,
+        #[arg(long)]
+        bucket_name: String,
+        #[arg(long, default_value = "us-east-1")]
+        region: String,
+        #[arg(long)]
+        access_key_id: String,
+        #[arg(long)]
+        secret_access_key: String,
+        #[arg(long)]
+        path_style: bool,
+    },
+    /// Detach an object storage bucket.
+    BucketDelete { bucket: String },
     /// List managed caches for an application.
     Caches {
         application: String,
@@ -2807,6 +2829,62 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
                 println!("restore {} started", response["restore"].as_str().unwrap_or("?"));
+            }
+        }
+        Command::Buckets { application } => {
+            let buckets: serde_json::Value = client.get(&format!("/applications/{application}/buckets")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&buckets)?);
+            } else {
+                for bucket in buckets.as_array().cloned().unwrap_or_default() {
+                    println!(
+                        "{} {} {}",
+                        bucket["name"].as_str().unwrap_or("?"),
+                        bucket["endpoint"].as_str().unwrap_or(""),
+                        bucket["bucket_name"].as_str().unwrap_or(""),
+                    );
+                }
+            }
+        }
+        Command::BucketCreate {
+            application,
+            name,
+            endpoint,
+            bucket_name,
+            region,
+            access_key_id,
+            secret_access_key,
+            path_style,
+        } => {
+            let bucket: serde_json::Value = client
+                .post(
+                    &format!("/applications/{application}/buckets"),
+                    &serde_json::json!({
+                        "name": name,
+                        "endpoint": endpoint,
+                        "bucket_name": bucket_name,
+                        "region": region,
+                        "access_key_id": access_key_id,
+                        "secret_access_key": secret_access_key,
+                        "path_style": path_style,
+                    }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&bucket)?);
+            } else {
+                println!("bucket {name} attached");
+            }
+        }
+        Command::BucketDelete { bucket } => {
+            client.delete(&format!("/buckets/{bucket}")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "deleted": bucket }));
+            } else {
+                println!("deleted bucket {bucket}");
             }
         }
         Command::Caches {

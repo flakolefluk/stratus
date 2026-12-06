@@ -720,6 +720,73 @@ paths:
       responses:
         "200":
           description: Prune report
+  /applications/{application}/buckets:
+    parameters:
+      - $ref: "#/components/parameters/ApplicationSlug"
+    get:
+      operationId: listBuckets
+      summary: List object storage buckets for an application
+      responses:
+        "200":
+          description: Buckets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Bucket"
+    post:
+      operationId: createBucket
+      summary: Attach an external S3-compatible bucket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, endpoint, bucket_name, access_key_id, secret_access_key]
+              properties:
+                name:
+                  type: string
+                endpoint:
+                  type: string
+                bucket_name:
+                  type: string
+                region:
+                  type: string
+                  default: us-east-1
+                path_style:
+                  type: boolean
+                access_key_id:
+                  type: string
+                secret_access_key:
+                  type: string
+      responses:
+        "200":
+          description: Bucket
+  /buckets/{bucket}:
+    parameters:
+      - name: bucket
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getBucket
+      summary: Show an attached bucket
+      responses:
+        "200":
+          description: Bucket
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bucket"
+    delete:
+      operationId: deleteBucket
+      summary: Detach a bucket
+      responses:
+        "204":
+          description: Detached
   /applications/{application}/databases:
     parameters:
       - $ref: "#/components/parameters/ApplicationSlug"
@@ -2306,6 +2373,24 @@ components:
           type: number
         unit:
           type: string
+    Bucket:
+      type: object
+      required: [id, application_id, name, endpoint, region, bucket_name, path_style]
+      properties:
+        id:
+          type: integer
+        application_id:
+          type: integer
+        name:
+          type: string
+        endpoint:
+          type: string
+        region:
+          type: string
+        bucket_name:
+          type: string
+        path_style:
+          type: boolean
     ResourceGrant:
       type: object
       required: [id, kind, name, user_id, role]

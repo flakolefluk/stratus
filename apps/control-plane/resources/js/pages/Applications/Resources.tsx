@@ -113,17 +113,28 @@ type Application = {
     slug: string;
 };
 
+type Bucket = {
+    id: number;
+    name: string;
+    endpoint: string;
+    region: string;
+    bucket_name: string;
+    path_style: boolean;
+};
+
 export default function ApplicationResources({
     application,
     databases,
     caches,
     queues,
+    buckets,
     csrf_token,
 }: {
     application: Application;
     databases: Resource[];
     caches: Resource[];
     queues: Resource[];
+    buckets: Bucket[];
     csrf_token: string;
 }) {
     return (
@@ -254,6 +265,73 @@ export default function ApplicationResources({
             </form>
 
             <ResourceTable title="Queues" rows={queues} csrf_token={csrf_token} />
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Object storage buckets</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    External S3-compatible buckets. Create one, then link it to an
+                    environment with <span className="font-mono">env-update --resource &lt;name&gt;</span>.
+                </p>
+                <ul className="mt-3 divide-y rounded border text-sm">
+                    {buckets.map((bucket) => (
+                        <li key={bucket.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                            <span>
+                                <span className="font-mono">{bucket.name}</span>
+                                <span className="ml-2 text-neutral-500">
+                                    {bucket.endpoint} · {bucket.bucket_name} · {bucket.region}
+                                </span>
+                            </span>
+                            <form method="post" action={`/buckets/${bucket.name}/delete`}>
+                                <input type="hidden" name="_token" value={csrf_token} />
+                                <button type="submit" className="text-red-700 underline">
+                                    Remove
+                                </button>
+                            </form>
+                        </li>
+                    ))}
+                </ul>
+                {buckets.length === 0 && (
+                    <p className="mt-2 text-sm text-neutral-500">No buckets attached.</p>
+                )}
+                <form
+                    method="post"
+                    action={`/applications/${application.slug}/buckets`}
+                    className="mt-4 grid grid-cols-2 items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Name</span>
+                        <input name="name" placeholder="siren-uploads" required className="mt-1 w-full rounded border px-3 py-2" />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">S3 bucket</span>
+                        <input name="bucket_name" placeholder="siren-uploads" required className="mt-1 w-full rounded border px-3 py-2" />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Endpoint</span>
+                        <input name="endpoint" placeholder="https://s3.example.com" required className="mt-1 w-full rounded border px-3 py-2" />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Region</span>
+                        <input name="region" defaultValue="us-east-1" className="mt-1 w-full rounded border px-3 py-2" />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Access key ID</span>
+                        <input name="access_key_id" required className="mt-1 w-full rounded border px-3 py-2" />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Secret access key</span>
+                        <input type="password" name="secret_access_key" required className="mt-1 w-full rounded border px-3 py-2" />
+                    </label>
+                    <label className="flex items-center gap-2 text-sm">
+                        <input type="checkbox" name="path_style" value="true" />
+                        Path-style endpoint
+                    </label>
+                    <button type="submit" className="w-fit rounded-lg border px-3 py-2 text-sm font-medium">
+                        Attach bucket
+                    </button>
+                </form>
+            </section>
         </main>
     );
 }
