@@ -1791,6 +1791,16 @@ Verified: `resources/list` returned `stratus://usage` and the bucket resource
 (5 resources total), reading `stratus://usage` returned the 7-day report, and
 `prompts/list` included `inspect_usage` alongside the existing prompts.
 
+## MCP environment events/log resources
+
+MCP also advertises `stratus://environments/{slug}/events` and
+`.../logs` for each environment listed by `/applications/{slug}/environments`,
+and `resources/read` proxies the events API and log tail.
+
+Verified: `resources/list` returned 11 resources including staging events/logs;
+reading events returned 40 rows and reading logs returned the Siren startup
+line.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

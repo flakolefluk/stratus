@@ -1375,6 +1375,29 @@ async fn list_resources(api: &Api) -> Result<Value, String> {
                     "description": format!("Object storage buckets for {slug}"),
                     "mimeType": "application/json",
                 }));
+
+                if let Ok(Value::Array(environments)) =
+                    api.get::<Value>(&format!("/applications/{slug}/environments")).await
+                {
+                    for environment in environments {
+                        if let Some(environment_slug) =
+                            environment.get("slug").and_then(Value::as_str)
+                        {
+                            resources.push(json!({
+                                "uri": format!("stratus://environments/{environment_slug}/events"),
+                                "name": format!("{environment_slug}-events"),
+                                "description": format!("Recent Kubernetes events for {environment_slug}"),
+                                "mimeType": "application/json",
+                            }));
+                            resources.push(json!({
+                                "uri": format!("stratus://environments/{environment_slug}/logs"),
+                                "name": format!("{environment_slug}-logs"),
+                                "description": format!("Recent logs for {environment_slug}"),
+                                "mimeType": "text/plain",
+                            }));
+                        }
+                    }
+                }
             }
         }
     }
@@ -1390,6 +1413,22 @@ async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
     if uri == "stratus://usage" {
         let usage: Value = api.get("/usage?days=7").await?;
         return Ok(pretty(usage));
+    }
+
+    if let Some(path) = uri.strip_prefix("stratus://environments/") {
+        let (environment, kind) = path
+            .split_once('/')
+            .ok_or_else(|| format!("unknown resource: {uri}"))?;
+        return match kind {
+            "events" => Ok(pretty(
+                api.get(&format!("/environments/{environment}/events?limit=100"))
+                    .await?,
+            )),
+            "logs" => Ok(api
+                .get_text(&format!("/environments/{environment}/logs?tail=200"))
+                .await?),
+            other => Err(format!("unknown resource kind: {other}")),
+        };
     }
 
     let path = uri
