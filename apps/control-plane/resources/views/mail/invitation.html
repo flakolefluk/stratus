@@ -1,0 +1,12 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Join {{ organization }}</h1>
+    <p>
+        You were invited as <strong>{{ role }}</strong> using {{ email }}.
+        The link expires in 7 days.
+    </p>
+
+    {{ mail.button("Accept invitation", url) }}
+{% endblock %}

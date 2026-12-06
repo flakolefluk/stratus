@@ -54,7 +54,11 @@ pub async fn enable(environment: Environment, Valid(form): Valid<EnableMaintenan
         Ok(target) => target,
         Err(response) => return response,
     };
-    let message = form.message.as_deref().map(str::trim).filter(|message| !message.is_empty());
+    let message = form
+        .message
+        .as_deref()
+        .map(str::trim)
+        .filter(|message| !message.is_empty());
 
     if let Err(error) = target
         .update(

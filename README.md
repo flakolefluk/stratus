@@ -72,7 +72,7 @@ docs/                   Teardown, plan, ADRs, Siren contract
 - **Data** — Postgres with point-in-time recovery, backups/verify/retention, S3 uploads, read replicas, PgBouncer pooling, extra users, extensions, live stats, pod restarts, and idle sleep/wake; persistent Valkey caches with live stats and flush; queue workers with depth and autoscaling.
 - **Storage** — attach S3-compatible buckets; browse objects with pagination, upload text or binary files, download, and delete.
 - **Traffic** — dynamic host routing from CRs, per-domain TLS (local CA or cert-manager), Basic auth, rate limits, response caching, WebSocket/Reverb fan-out, and Prometheus metrics.
-- **Access** — users and dashboard sessions; organization, application, environment, and resource roles/grants; scoped API tokens; email invitations with one-time links and resend.
+- **Access** — users and dashboard sessions; organization, application, environment, and resource roles/grants; scoped API tokens; email invitations with one-time links, resend, and mail delivery (log locally, Resend in production).
 - **Operations** — usage metering, 30-day quotas, CSV export, and 80% webhooks; audit log with filters/CSV; Kubernetes events; notification deliveries; backup drills; certificate renewal; preview cleanup; deployment recovery.
 - **Interfaces** — Inertia/React dashboard, JSON:API, Rust CLI, MCP server (129 tools, resources, prompts), and an OpenAPI contract.
 

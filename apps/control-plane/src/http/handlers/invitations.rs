@@ -180,6 +180,19 @@ async fn create_invitation(
     )
     .await;
 
+    let url = invite_url(&token);
+    if let Err(error) = laravel::mail::to(&email)
+        .send(crate::mail::InvitationMail {
+            email: email.clone(),
+            organization: organization.name.clone(),
+            role: role.as_str().to_string(),
+            url: url.clone(),
+        })
+        .await
+    {
+        tracing::warn!(%error, email, "invitation email failed");
+    }
+
     Ok((invitation, token))
 }
 
@@ -381,6 +394,18 @@ async fn regenerate(
         json!({ "email": invitation.email }),
     )
     .await;
+
+    if let Err(error) = laravel::mail::to(&invitation.email)
+        .send(crate::mail::InvitationMail {
+            email: invitation.email.clone(),
+            organization: organization.name.clone(),
+            role: invitation.role.clone(),
+            url: invite_url(&token),
+        })
+        .await
+    {
+        tracing::warn!(%error, email = %invitation.email, "invitation email failed");
+    }
 
     Ok((invitation, token))
 }

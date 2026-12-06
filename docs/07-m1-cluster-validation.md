@@ -1877,6 +1877,9 @@ Admins create an email invitation and receive a one-time
 `/invitations/{token}` link (7-day expiry; only the SHA-256 hash is stored).
 The public accept page collects a name and password, creates the user and
 organization membership, marks the invitation accepted, and signs the user in.
+Invitation emails are rendered from `resources/views/mail/invitation.html` and
+sent through the configured mailer (the local `log` mailer by default; Resend
+with `MAIL_MAILER=resend` and `RESEND_API_KEY`).
 The organization page lists pending invitations with resend and revoke
 buttons; resend regenerates the token/expiry so the old link stops working.
 CLI and MCP expose invite/list/resend/revoke.
@@ -1885,7 +1888,8 @@ Verified: invited `carol@example.test`, opened the link (**200**), accepted with
 a password (**302**, session dashboard **200**), and saw her membership through
 the API. A second invite was revoked (**204**); CLI invite/list and MCP
 `list_invitations` returned the pending rows. Resending an invitation made the
-old link show the Invalid page and the new link the Accept page. The test user
+old link show the Invalid page and the new link the Accept page. The log
+mailer recorded the email with the recipient, subject, and link. The test user
 and invitations were removed.
 
 ## One-off environment commands
