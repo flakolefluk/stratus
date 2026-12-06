@@ -2215,21 +2215,17 @@ Environment secrets are not copied.
 
 ## Remaining M1 gaps
 
-- **Gateway**: dynamic routes from `Environment` CRs and HTTP/WebSocket
-  proxying work. TLS termination and static caching are not implemented.
-- **BuildKit deploy trigger**: works end-to-end with a smoke context. A full
-  Siren build still needs more disk than the current machine has free.
-- **Reverb scale/upgrade path**: 3 replicas work with gateway event fan-out and
-  sticky WebSocket routing for presence consistency. Shared presence state and
-  Redis-backed scaling are not implemented.
-- **Scale-to-zero**: works for the web Deployment. DB/cache sleep and
-  pre-warming are not implemented.
-- **Preview environments**: creation/deletion from GitHub and GitLab webhooks
-  works; per-preview database branches are not implemented.
-- **Auth/RBAC**: bearer API tokens and password-gated dashboard sessions work;
-  user accounts, roles, and per-resource policies are not implemented.
-- **Restore**: backups restore into the same database; point-in-time recovery
-  and cross-database restores are not implemented.
+- **Shared Reverb presence**: three replicas work with gateway fan-out and
+  sticky WebSocket routing; shared presence state needs Redis-backed scaling in
+  the upstream Reverb crate.
+- **Full Siren BuildKit build**: smoke builds work end-to-end; a complete Rust
+  build needs more disk than the local machine has free.
+- **Publicly trusted ACME**: the cert-manager bridge ships and the local CA
+  issuer is verified; a real domain/DNS is needed for public trust.
+- **Multi-node/HA**: validation is on a single-node kind cluster; control-plane
+  replicas, shared cache, and node failure are not exercised.
+- **Canary automation**: start/promote/abort and weighted routing are manual;
+  automated analysis and rollback are not implemented.
 
 ## Resource state
 

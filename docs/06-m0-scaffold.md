@@ -97,15 +97,15 @@ make check-heavy   # control plane + operator
 | Operator | Reconciles Environment, Reverb, Database, Cache, Queue, Preview | App/build path, backups |
 | Gateway | Host routing, CR routes, wake, HTTP + WebSocket proxy, response cache, TLS termination | — |
 | Deploy orchestrator | `DeployJob` is wired to a DB store + operator target for prebuilt images | BuildKit path trigger |
-| Auth/RBAC | Not wired | Sessions, policies, tokens |
-| Resources | CRDs only | CNPG/Valkey lifecycle, backups |
-| Observability | None | Metrics/logs/usage |
-| CLI/MCP | CLI and MCP call the control-plane API, including resources | `ship`, richer MCP schemas |
+| Auth/RBAC | Done: sessions, roles, grants, tokens | Multi-tenant SSO |
+| Resources | Done: operator lifecycle, backups, PITR | More engines |
+| Observability | Done: metrics, logs, events, usage | Tracing |
+| CLI/MCP | Done: full API surface | More prompts |
 
 ## Verify
 
 ```sh
-make test         # 33 domain tests
+make test         # 37 domain tests
 make check-light  # CLI, MCP, gateway (gateway tests included)
 make check-heavy  # control plane + operator
 make yaml         # parse deploy/ + packages/ YAML
@@ -113,7 +113,7 @@ make helm-lint    # if helm is installed
 sh -n deploy/install/k3s.sh
 ```
 
-## Next (M1)
+## Next (post-M1)
 
 Done: Siren is deployed on kind and serving; migrations, seed, incident fan-out,
 worker, pgvector search, dynamic gateway routes, Reverb broadcasts, and automated
@@ -122,3 +122,5 @@ per-domain certificates pass. Remaining:
 1. Shared Reverb presence state / Redis scaling (sticky routing works).
 2. Full Siren BuildKit build once more disk is available.
 3. A publicly trusted ACME issuer (the cert-manager bridge ships; dev uses a local CA ClusterIssuer).
+4. Multi-node/HA validation (single-node kind today).
+5. Automatic canary analysis/rollback (manual promote/abort today).
