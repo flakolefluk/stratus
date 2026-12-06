@@ -1,0 +1,24 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>30-day usage for {{ organization }}</h1>
+
+    {% call mail.table() %}
+        <table>
+            <thead>
+                <tr><th>Kind</th><th>Used</th><th>Limit</th><th>Percent</th></tr>
+            </thead>
+            <tbody>
+                {% for row in totals %}
+                    <tr>
+                        <td>{{ row.kind }}</td>
+                        <td>{{ row.used }}</td>
+                        <td>{{ row.limit }}</td>
+                        <td>{{ row.percent }}%</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endcall %}
+{% endblock %}

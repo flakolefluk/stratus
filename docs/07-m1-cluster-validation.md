@@ -2136,6 +2136,15 @@ alert pass and the `usage:alerts` command share one 24-hour dedupe stamp.
 Verified: a 1-second compute limit produced one alert email listing compute at
 720000% and set `usage_alerted_at`; the limit and email were cleared after.
 
+## Usage digest email
+
+`usage:digest` (scheduled daily at 09:00) sends a rendered `UsageDigestMail`
+with the 30-day used/limit/percent table to every organization that sets
+`notification_email`.
+
+Verified: the log mailer recorded `Local: usage digest` with compute,
+database, cache, and queue rows to the configured address.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

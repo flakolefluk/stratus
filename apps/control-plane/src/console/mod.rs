@@ -8,7 +8,7 @@ pub mod schedule;
 
 use maintenance::{
     autoscale_queues_scheduled, collect_usage_scheduled, prune_audit_scheduled, prune_previews_scheduled,
-    recover_deployments_scheduled, renew_certificates_scheduled, verify_backups_scheduled,
+    recover_deployments_scheduled, renew_certificates_scheduled, usage_digest_scheduled, verify_backups_scheduled,
 };
 
 #[laravel::schedule::tasks]
@@ -20,4 +20,5 @@ fn schedule(schedule: &mut laravel::schedule::Schedule) {
     schedule.call(collect_usage_scheduled).hourly_at(5);
     schedule.call(verify_backups_scheduled).daily_at("04:00");
     schedule.call(recover_deployments_scheduled).every_five_minutes();
+    schedule.call(usage_digest_scheduled).daily_at("09:00");
 }

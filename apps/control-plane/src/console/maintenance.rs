@@ -4,7 +4,7 @@ use laravel::console::{Console, command};
 use laravel::model::update;
 use laravel::prelude::*;
 
-use crate::models::{AuditLog, Deployment};
+use crate::models::{AuditLog, Deployment, Organization};
 use crate::services::{autoscale, backups::BackupTarget, certificates, previews, resources::ResourceTarget, usage};
 
 fn retention_days() -> u32 {
@@ -395,6 +395,52 @@ pub async fn usage_alerts(console: &mut Console) -> laravel::Result<()> {
         .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
 
     console.info(format!("{sent} usage alert(s) sent"));
+
+    Ok(())
+}
+
+async fn digest() -> laravel::Result<usize> {
+    let organizations = Organization::query().get().await?;
+    let mut sent = 0;
+
+    for organization in organizations {
+        let Some(email) = organization.notification_email.clone() else {
+            continue;
+        };
+
+        let rows = crate::services::quotas::usage_summary(organization.id)
+            .await
+            .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+        if rows.is_empty() {
+            continue;
+        }
+
+        match laravel::mail::to(&email)
+            .send(crate::mail::UsageDigestMail {
+                organization: organization.name.clone(),
+                totals: rows,
+            })
+            .await
+        {
+            Ok(_) => sent += 1,
+            Err(error) => tracing::warn!(%error, organization = %organization.slug, "usage digest failed"),
+        }
+    }
+
+    Ok(sent)
+}
+
+/// Email a 30-day usage digest to organizations with a notification email.
+#[command("usage:digest")]
+pub async fn usage_digest(console: &mut Console) -> laravel::Result<()> {
+    let sent = digest().await?;
+    console.info(format!("{sent} usage digest(s) sent"));
+
+    Ok(())
+}
+
+pub async fn usage_digest_scheduled() -> laravel::Result<()> {
+    digest().await?;
 
     Ok(())
 }

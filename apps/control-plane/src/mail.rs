@@ -43,3 +43,11 @@ pub struct ApprovalMail {
     pub deployment_id: i64,
     pub url: String,
 }
+
+/// Periodic usage digest.
+#[derive(Mailable)]
+#[mail(subject = "{organization}: usage digest", view = "mail.usage-digest")]
+pub struct UsageDigestMail {
+    pub organization: String,
+    pub totals: Vec<serde_json::Value>,
+}

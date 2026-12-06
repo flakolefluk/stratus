@@ -73,7 +73,7 @@ docs/                   Teardown, plan, ADRs, Siren contract
 - **Storage** — attach S3-compatible buckets; browse objects with pagination, upload text or binary files, download, and delete.
 - **Traffic** — dynamic host routing from CRs, per-domain TLS (local CA or cert-manager), Basic auth, rate limits, response caching, WebSocket/Reverb fan-out, and Prometheus metrics.
 - **Access** — users and dashboard sessions; organization, application, environment, and resource roles/grants; scoped API tokens; email invitations with one-time links, resend, and mail delivery (log locally, Resend in production).
-- **Operations** — usage metering, 30-day quotas, CSV export, and 80% webhook/email alerts; deployment webhook and email notifications; audit log with filters/CSV; Kubernetes events; notification deliveries; backup drills; certificate renewal; preview cleanup; deployment recovery.
+- **Operations** — usage metering, 30-day quotas, CSV export, and 80% webhook/email alerts and a daily usage digest; deployment webhook and email notifications; audit log with filters/CSV; Kubernetes events; notification deliveries; backup drills; certificate renewal; preview cleanup; deployment recovery.
 - **Interfaces** — Inertia/React dashboard, JSON:API, Rust CLI, MCP server (129 tools, resources, prompts), and an OpenAPI contract.
 
 ```sh

@@ -24,8 +24,8 @@
 > bucket listings, gateway Prometheus metrics, weighted canary traffic, and
 > cache stats/flush, database live stats, per-application build config, and
 > deployment approvals, database/cache restarts, invitation resend, and
-> invitation, deployment, usage-alert, and approver emails landed. Git history
-> is in place.
+> invitation, deployment, usage-alert, approver, and digest emails landed. Git
+> history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -40,7 +40,7 @@
 - Scheduled maintenance runs at 03:00 (audit), 03:30 (previews), 03:45
   (certificate renewal), 04:00 (backup verification), every minute (queue
   autoscale), every five minutes (abandoned deployments), hourly at :05 (usage
-  collection), and 01:00 (per-database `pg_basebackup`).
+  collection), 09:00 (usage digest), and 01:00 (per-database `pg_basebackup`).
 - cert-manager v1.17.1 is installed in the `cert-manager` namespace with a
   `stratus-ca` ClusterIssuer; the control plane runs with
   `STRATUS_CERT_MANAGER_ISSUER=stratus-ca`.
@@ -313,6 +313,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Usage alert email: optional `notification_email` on the organization; the
   hourly alert pass (and `usage:alerts`) sends `UsageAlertMail` with the
   over-80% rows, alongside the webhook
+- Usage digest: `usage:digest` (daily at 09:00) emails a 30-day usage table to
+  organizations with `notification_email`
 - Safe environment clone: resets `paused`, `deployLocked`, `maintenance`
   (+message), and canary fields instead of inheriting them; optional
   `copy_secrets` copies `<source>-secrets` to the clone (dashboard/API/CLI/MCP)
@@ -531,6 +533,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   email listing compute at 720000% and stamped `usage_alerted_at`
 - With approval required, the deploy logged an approver email (subject, link,
   deployment id); approving it ran to `succeeded`
+- `usage:digest` logged the digest email with the 30-day compute/database/cache/
+  queue table to the organization address
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
