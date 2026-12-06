@@ -1092,6 +1092,19 @@ Verified: 50 events plus a header row were returned with
 `content-type: text/csv`; `action=token.rotated` returned only rotated-token
 events; the CLI wrote a 21-line file.
 
+## Variable editing, app moves, scaling controls
+
+The environment page adds/removes single variables and edits replicas,
+scale-to-zero, sleep timeout, and the scheduler. The application page moves an
+app to another organization where the user is an admin (source) and member
+(target).
+
+Verified: adding `UI_ADDED=hello` returned **302**, appeared in the list, and
+removing it returned **302**. Moving `move-app` to a temp organization returned
+**302** and its `organization_id` changed. Setting replicas 2 / sleep 120 /
+scheduler true updated the CR, scaled the Deployment to 2, and created
+`staging-scheduler`; reverting removed both.
+
 ## Extensions, resource deletes, and cancel
 
 The database page edits extensions (comma-separated); resource detail pages

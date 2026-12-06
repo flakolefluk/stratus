@@ -38,6 +38,46 @@ pub async fn index_json(Query(page): Query<PageQuery>) -> laravel::Result<Json<V
     Ok(Json(applications))
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct MoveApplication {
+    #[validate(required, max_length(120))]
+    organization: String,
+}
+
+/// Move an application to another organization from the dashboard.
+pub async fn move_web(mut application: Application, Valid(form): Valid<MoveApplication>) -> Response {
+    if let Err(response) =
+        crate::services::access::authorize(application.organization_id, crate::services::access::Role::Admin).await
+    {
+        return response;
+    }
+
+    let organization = match Organization::query()
+        .filter(Organization::slug.eq(form.organization))
+        .first()
+        .await
+    {
+        Ok(Some(organization)) => organization,
+        Ok(None) => return (StatusCode::NOT_FOUND, "organization not found").into_response(),
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    if let Err(response) = crate::services::access::require_membership(organization.id).await {
+        return response;
+    }
+
+    if let Err(error) = update!(application {
+        organization_id: organization.id
+    })
+    .await
+    {
+        return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+    }
+
+    Redirect::to(&format!("/applications/{}", application.slug)).into_response()
+}
+
 pub async fn show(application: Application) -> laravel::Result<Page> {
     if let Err(response) = crate::services::access::require_membership(application.organization_id).await {
         return Err(laravel::abort_with(
@@ -57,9 +97,18 @@ pub async fn show(application: Application) -> laravel::Result<Page> {
         .get()
         .await?;
 
+    let organizations = Organization::query().order_by(Organization::name.asc()).get().await?;
+    let organizations = match crate::services::access::member_organization_ids().await? {
+        Some(allowed) => organizations
+            .into_iter()
+            .filter(|organization| allowed.contains(&organization.id))
+            .collect(),
+        None => organizations,
+    };
+
     Ok(inertia::render(
         "Applications/Show",
-        props! { application => application, environments => environments, previews => previews },
+        props! { application => application, environments => environments, previews => previews, organizations => organizations },
     ))
 }
 

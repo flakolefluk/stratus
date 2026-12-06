@@ -28,11 +28,13 @@ export default function ApplicationShow({
     application,
     environments,
     previews,
+    organizations,
     csrf_token,
 }: {
     application: Application;
     environments: Environment[];
     previews: Preview[];
+    organizations: { id: number; name: string; slug: string }[];
     csrf_token: string;
 }) {
     return (
@@ -60,6 +62,27 @@ export default function ApplicationShow({
                 <dt className="text-neutral-500">Repository</dt>
                 <dd>{application.repository ?? 'Not connected'}</dd>
             </dl>
+
+            <form
+                method="post"
+                action={`/applications/${application.slug}/move`}
+                className="mt-6 flex items-end gap-3"
+            >
+                <input type="hidden" name="_token" value={csrf_token} />
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Move to organization</span>
+                    <select name="organization" className="mt-1 rounded border px-3 py-2">
+                        {organizations.map((organization) => (
+                            <option key={organization.id} value={organization.slug}>
+                                {organization.name}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                    Move
+                </button>
+            </form>
 
             <form
                 method="post"

@@ -246,6 +246,18 @@ pub async fn store_web(application: Application, Valid(form): Valid<StoreEnviron
     }
 }
 
+/// Update from the dashboard, then return to the environment page.
+pub async fn update_web(environment: Environment, Valid(form): Valid<UpdateEnvironment>) -> Response {
+    let slug = environment.slug.clone();
+    let response = update(environment, Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/environments/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
 pub async fn update(environment: Environment, Valid(form): Valid<UpdateEnvironment>) -> Response {
     match update_environment(environment, form).await {
         Ok(environment) => Json(environment).into_response(),
@@ -589,6 +601,54 @@ pub async fn import_variables(environment: Environment, Valid(form): Valid<Impor
         Ok(variables) => variables_response(&environment, variables),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct AddVariable {
+    #[validate(required, max_length(255))]
+    key: String,
+    #[validate(max_length(4096))]
+    value: String,
+}
+
+/// Add or replace one variable from the dashboard.
+pub async fn add_variable_web(environment: Environment, Valid(form): Valid<AddVariable>) -> Response {
+    if let Some(reason) = crate::services::environments::invalid_variable_key(&form.key) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, reason).into_response();
+    }
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    if let Err(error) = target
+        .set_variables(&environment.slug, &BTreeMap::from([(form.key, form.value)]))
+        .await
+    {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    Redirect::to(&format!("/environments/{}", environment.slug)).into_response()
+}
+
+/// Remove one variable from the dashboard.
+pub async fn destroy_variable_web(environment: Environment, Params(KeyParams { key }): Params<KeyParams>) -> Response {
+    if let Some(reason) = crate::services::environments::invalid_variable_key(&key) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, reason).into_response();
+    }
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    if let Err(error) = target.remove_variable(&environment.slug, &key).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    Redirect::to(&format!("/environments/{}", environment.slug)).into_response()
 }
 
 pub async fn destroy_variable(environment: Environment, Params(params): Params<KeyParams>) -> Response {

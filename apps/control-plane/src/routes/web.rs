@@ -51,6 +51,7 @@ pub fn routes(route: &mut Router) {
 
         route.get("/applications/{application}", applications::show);
         route.post("/applications/{application}/delete", applications::destroy_web);
+        route.post("/applications/{application}/move", applications::move_web);
         route.get(
             "/applications/{application}/resources",
             dashboard::application_resources,
@@ -68,7 +69,16 @@ pub fn routes(route: &mut Router) {
 
         route.get("/environments/{environment}", environments::show);
         route.post("/environments/{environment}/delete", environments::destroy_web);
+        route.post("/environments/{environment}/update", environments::update_web);
         route.post("/environments/{environment}/clone", environments::clone_web);
+        route.post(
+            "/environments/{environment}/variables/add",
+            environments::add_variable_web,
+        );
+        route.post(
+            "/environments/{environment}/variables/{key}/delete",
+            environments::destroy_variable_web,
+        );
         route.get(
             "/environments/{environment}/variables/export",
             environments::export_variables,

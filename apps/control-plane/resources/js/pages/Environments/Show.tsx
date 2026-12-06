@@ -70,6 +70,59 @@ export default function EnvironmentShow({
             </form>
 
             <section className="mt-10">
+                <h2 className="text-xl font-semibold">Scaling and scheduler</h2>
+                <form
+                    method="post"
+                    action={`/environments/${environment.slug}/update`}
+                    className="mt-3 grid grid-cols-3 items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Replicas</span>
+                        <input
+                            type="number"
+                            name="replicas"
+                            min={0}
+                            defaultValue={1}
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Scale to zero</span>
+                        <select name="scale_to_zero" className="mt-1 w-full rounded border px-3 py-2">
+                            <option value="">unchanged</option>
+                            <option value="true">enabled</option>
+                            <option value="false">disabled</option>
+                        </select>
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Sleep after (seconds)</span>
+                        <input
+                            type="number"
+                            name="sleep_timeout_seconds"
+                            min={1}
+                            placeholder="300"
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Scheduler</span>
+                        <select name="scheduler" className="mt-1 w-full rounded border px-3 py-2">
+                            <option value="">unchanged</option>
+                            <option value="true">enabled</option>
+                            <option value="false">disabled</option>
+                        </select>
+                    </label>
+                    <button
+                        type="submit"
+                        className="w-fit rounded-lg border px-3 py-2 text-sm font-medium"
+                    >
+                        Save
+                    </button>
+                </form>
+            </section>
+
+            <section className="mt-10">
                 <h2 className="text-xl font-semibold">Releases</h2>
                 {releases.length === 0 ? (
                     <p className="mt-2 text-sm text-neutral-500">No releases yet.</p>
@@ -124,6 +177,17 @@ export default function EnvironmentShow({
                                     <td className="border-b py-2 font-mono text-xs text-neutral-500">
                                         {value}
                                     </td>
+                                    <td className="border-b py-2 text-right">
+                                        <form
+                                            method="post"
+                                            action={`/environments/${environment.slug}/variables/${key}/delete`}
+                                        >
+                                            <input type="hidden" name="_token" value={csrf_token} />
+                                            <button type="submit" className="text-xs underline">
+                                                Remove
+                                            </button>
+                                        </form>
+                                    </td>
                                 </tr>
                             ))}
                         </tbody>
@@ -135,6 +199,34 @@ export default function EnvironmentShow({
                 >
                     Download .env
                 </a>
+                <form
+                    method="post"
+                    action={`/environments/${environment.slug}/variables/add`}
+                    className="mt-4 flex items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Key</span>
+                        <input
+                            type="text"
+                            name="key"
+                            required
+                            className="mt-1 rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Value</span>
+                        <input
+                            type="text"
+                            name="value"
+                            className="mt-1 rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        Add variable
+                    </button>
+                </form>
+
                 <form
                     method="post"
                     action={`/environments/${environment.slug}/variables/import`}
