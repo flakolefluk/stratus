@@ -157,6 +157,7 @@ pub fn routes(route: &mut Router) {
     route.patch("/databases/{database}", databases::update);
     route.delete("/databases/{database}", databases::destroy);
     route.post("/databases/{database}/pause", databases::pause);
+    route.post("/databases/{database}/restart", databases::restart);
     route.post("/databases/{database}/resume", databases::resume);
     route.post("/databases/{database}/restore-to-time", databases::restore_to_time);
     route.get("/databases/{database}/backups", backups::index);
@@ -177,6 +178,7 @@ pub fn routes(route: &mut Router) {
     route.patch("/caches/{cache}", caches::update);
     route.delete("/caches/{cache}", caches::destroy);
     route.post("/caches/{cache}/pause", caches::pause);
+    route.post("/caches/{cache}/restart", caches::restart);
     route.post("/caches/{cache}/resume", caches::resume);
 
     route.get("/applications/{application}/queues", queues::index_json);

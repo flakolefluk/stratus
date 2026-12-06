@@ -61,12 +61,14 @@ pub fn routes(route: &mut Router) {
         route.post("/databases/{database}/delete", databases::destroy_web);
         route.get("/databases/{database}/backups", dashboard::database_backups);
         route.post("/databases/{database}/pause", dashboard::pause_database);
+        route.post("/databases/{database}/restart", databases::restart_web);
         route.post("/databases/{database}/resume", dashboard::resume_database);
         route.get("/caches/{cache}", dashboard::cache_detail);
         route.post("/caches/{cache}/update", caches::update_web);
         route.post("/caches/{cache}/delete", caches::destroy_web);
         route.post("/caches/{cache}/flush", caches::flush_web);
         route.post("/caches/{cache}/pause", dashboard::pause_cache);
+        route.post("/caches/{cache}/restart", caches::restart_web);
         route.post("/caches/{cache}/resume", dashboard::resume_cache);
         route.get("/queues/{queue}", dashboard::queue_detail);
         route.post("/queues/{queue}/update", queues::update_web);

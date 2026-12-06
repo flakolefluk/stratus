@@ -2097,6 +2097,17 @@ Verified on staging: a deploy returned `awaiting_approval` and remained queued
 with no rollout; approve ran it to `succeeded`; reject cancelled a second one
 while staging stayed **200**.
 
+## Database and cache restart
+
+`POST /databases/{name}/restart` and `/caches/{name}/restart` delete the
+workload's pods; the operator's Deployment recreates them. Both endpoints audit
+the action and return the deleted pod names. Detail pages, CLI, and MCP expose
+the buttons.
+
+Verified on `restart-lab`: restart replaced the pod (new name), readiness
+returned true, and database stats showed a fresh uptime; the database was
+deleted.
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

@@ -47,16 +47,28 @@ export default function CacheShow({
                 {spec.paused ? ' · paused' : ''}
             </p>
 
-            <form
-                method="post"
-                action={`/caches/${resource.name}/${spec.paused ? 'resume' : 'pause'}`}
-                className="mt-4"
-            >
-                <input type="hidden" name="_token" value={csrf_token} />
-                <button type="submit" className="text-sm underline">
-                    {spec.paused ? 'Resume' : 'Pause'}
-                </button>
-            </form>
+            <div className="mt-4 flex gap-4 text-sm">
+                <form method="post" action={`/caches/${resource.name}/${spec.paused ? 'resume' : 'pause'}`}>
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <button type="submit" className="underline">
+                        {spec.paused ? 'Resume' : 'Pause'}
+                    </button>
+                </form>
+                <form
+                    method="post"
+                    action={`/caches/${resource.name}/restart`}
+                    onSubmit={(event) => {
+                        if (!window.confirm(`Restart ${resource.name}?`)) {
+                            event.preventDefault();
+                        }
+                    }}
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <button type="submit" className="underline">
+                        Restart
+                    </button>
+                </form>
+            </div>
 
             <dl className="mt-8 grid grid-cols-2 gap-4 text-sm">
                 <dt className="text-neutral-500">Size</dt>

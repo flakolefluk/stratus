@@ -76,6 +76,8 @@ stratus deploy-reject 43
 stratus env-lock production
 stratus env-unlock production
 stratus app-update siren --root-directory apps/siren --build-commands $'echo one\necho two'
+stratus database-restart siren-db
+stratus cache-restart siren-cache
 stratus database-stats siren-db
 stratus cache-stats siren-cache
 stratus cache-flush siren-cache

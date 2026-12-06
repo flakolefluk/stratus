@@ -643,6 +643,15 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "restart_database",
+            "description": "Restart a managed database's pods.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "database": { "type": "string" } },
+                "required": ["database"]
+            }
+        },
+        {
             "name": "pause_database",
             "description": "Stop a managed database, keeping its data.",
             "inputSchema": {
@@ -880,6 +889,15 @@ fn tools() -> Value {
         {
             "name": "delete_cache",
             "description": "Delete a managed cache.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "cache": { "type": "string" } },
+                "required": ["cache"]
+            }
+        },
+        {
+            "name": "restart_cache",
+            "description": "Restart a cache's pods.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "cache": { "type": "string" } },
@@ -2741,6 +2759,11 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result = api.delete(&format!("/databases/{database}")).await?;
             pretty(result)
         }
+        "restart_database" => {
+            let database = required_string(&arguments, "database")?;
+            let result: Value = api.post(&format!("/databases/{database}/restart"), &json!({})).await?;
+            pretty(result)
+        }
         "pause_database" => {
             let database = required_string(&arguments, "database")?;
             let result: Value = api.post(&format!("/databases/{database}/pause"), &json!({})).await?;
@@ -2936,6 +2959,11 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result = api.delete(&format!("/caches/{cache}")).await?;
             pretty(result)
         }
+        "restart_cache" => {
+            let cache = required_string(&arguments, "cache")?;
+            let result: Value = api.post(&format!("/caches/{cache}/restart"), &json!({})).await?;
+            pretty(result)
+        }
         "pause_cache" => {
             let cache = required_string(&arguments, "cache")?;
             let result: Value = api.post(&format!("/caches/{cache}/pause"), &json!({})).await?;
@@ -3083,6 +3111,7 @@ mod tests {
             "list_databases",
             "create_database",
             "delete_database",
+            "restart_database",
             "pause_database",
             "resume_database",
             "list_caches",
@@ -3095,6 +3124,7 @@ mod tests {
             "get_bucket_object",
             "create_cache",
             "delete_cache",
+            "restart_cache",
             "pause_cache",
             "resume_cache",
             "create_backup",

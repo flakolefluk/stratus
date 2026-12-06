@@ -1334,6 +1334,19 @@ paths:
       responses:
         "204":
           description: Dropped
+  /databases/{database}/restart:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: restartDatabase
+      summary: Restart a managed database's pods
+      responses:
+        "200":
+          description: Pods deleted; the Deployment recreates them
   /databases/{database}/pause:
     parameters:
       - name: database
@@ -1717,6 +1730,19 @@ paths:
       responses:
         "200":
           description: Created
+  /caches/{cache}/restart:
+    parameters:
+      - name: cache
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: restartCache
+      summary: Restart a cache's pods
+      responses:
+        "200":
+          description: Pods deleted; the Deployment recreates them
   /caches/{cache}/pause:
     parameters:
       - name: cache

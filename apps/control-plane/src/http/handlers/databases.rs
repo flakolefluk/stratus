@@ -484,3 +484,40 @@ pub async fn stats(Params(database): Params<String>) -> Response {
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
+
+pub async fn restart(Params(database): Params<String>) -> Response {
+    if let Err(response) = crate::services::access::require_resource(
+        "Database",
+        "databases",
+        &database,
+        crate::services::access::Access::Write,
+    )
+    .await
+    {
+        return response;
+    }
+
+    let restart = match crate::services::restart::PodRestart::connect(namespace()).await {
+        Ok(restart) => restart,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match restart.restart(&format!("stratus.dev/database={database}")).await {
+        Ok(pods) => {
+            crate::services::audit::record("database.restarted", "database", &database, json!({ "pods": pods })).await;
+
+            Json(json!({ "database": database, "restarted": pods })).into_response()
+        }
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn restart_web(Params(database): Params<String>) -> Response {
+    let response = restart(Params(database.clone())).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/databases/{database}")).into_response()
+    } else {
+        response
+    }
+}

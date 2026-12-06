@@ -643,6 +643,8 @@ enum Command {
     },
     /// Delete a managed database.
     DatabaseDelete { database: String },
+    /// Restart a managed database's pods.
+    DatabaseRestart { database: String },
     /// Stop a managed database, keeping its data.
     DatabasePause { database: String },
     /// Start a paused database.
@@ -690,6 +692,8 @@ enum Command {
     },
     /// Show a database's size, connections, tables, and cache-hit statistics.
     DatabaseStats { database: String },
+    /// Restart a cache's pods.
+    CacheRestart { cache: String },
     /// Show a cache's live memory, key, and hit statistics.
     CacheStats { cache: String },
     /// Delete all keys in a cache.
@@ -3289,6 +3293,17 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("deleted database {database}");
             }
         }
+        Command::DatabaseRestart { database } => {
+            let result: serde_json::Value = client
+                .post(&format!("/databases/{database}/restart"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("restarted {database}");
+            }
+        }
         Command::DatabasePause { database } => {
             let resource: Resource = client
                 .post(&format!("/databases/{database}/pause"), &serde_json::json!({}))
@@ -3371,6 +3386,17 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     stats["cache_hit_percent"],
                     stats["replicas"]
                 );
+            }
+        }
+        Command::CacheRestart { cache } => {
+            let result: serde_json::Value = client
+                .post(&format!("/caches/{cache}/restart"), &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("restarted {cache}");
             }
         }
         Command::CacheStats { cache } => {

@@ -67,6 +67,20 @@ export default function DatabaseShow({
                         {spec.paused ? 'Resume' : 'Pause'}
                     </button>
                 </form>
+                <form
+                    method="post"
+                    action={`/databases/${resource.name}/restart`}
+                    onSubmit={(event) => {
+                        if (!window.confirm(`Restart ${resource.name}?`)) {
+                            event.preventDefault();
+                        }
+                    }}
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <button type="submit" className="underline">
+                        Restart
+                    </button>
+                </form>
             </div>
 
             <dl className="mt-8 grid grid-cols-2 gap-4 text-sm">

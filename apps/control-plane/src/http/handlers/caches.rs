@@ -320,3 +320,33 @@ pub async fn flush_web(Params(cache): Params<String>) -> Response {
         response
     }
 }
+
+pub async fn restart(Params(cache): Params<String>) -> Response {
+    if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::Write).await {
+        return response;
+    }
+
+    let restart = match crate::services::restart::PodRestart::connect(namespace()).await {
+        Ok(restart) => restart,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match restart.restart(&format!("stratus.dev/cache={cache}")).await {
+        Ok(pods) => {
+            crate::services::audit::record("cache.restarted", "cache", &cache, json!({ "pods": pods })).await;
+
+            Json(json!({ "cache": cache, "restarted": pods })).into_response()
+        }
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn restart_web(Params(cache): Params<String>) -> Response {
+    let response = restart(Params(cache.clone())).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/caches/{cache}")).into_response()
+    } else {
+        response
+    }
+}
