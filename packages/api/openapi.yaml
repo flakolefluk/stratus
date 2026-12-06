@@ -1943,6 +1943,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UsageReport"
+  /usage/digest:
+    post:
+      operationId: sendUsageDigest
+      summary: Email the 30-day usage digest to organizations with a notification email
+      responses:
+        "200":
+          description: Number sent
   /usage/export:
     get:
       operationId: exportUsage

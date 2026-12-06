@@ -514,3 +514,35 @@ pub async fn organization_for(slug: &str) -> Result<Option<Organization>, String
         .await
         .map_err(|error| error.to_string())
 }
+
+/// Email a 30-day usage digest to organizations with a notification email.
+pub async fn send_digests() -> Result<usize, String> {
+    let organizations = Organization::query().get().await.map_err(|error| error.to_string())?;
+    let mut sent = 0;
+
+    for organization in organizations {
+        let Some(email) = organization.notification_email.clone() else {
+            continue;
+        };
+
+        let rows = crate::services::quotas::usage_summary(organization.id).await?;
+        if rows.is_empty() {
+            continue;
+        }
+
+        match laravel::mail::to(&email)
+            .send(crate::mail::UsageDigestMail {
+                organization: organization.name.clone(),
+                totals: rows,
+            })
+            .await
+        {
+            Ok(_) => sent += 1,
+            Err(error) => {
+                tracing::warn!(%error, organization = %organization.slug, "usage digest failed");
+            }
+        }
+    }
+
+    Ok(sent)
+}

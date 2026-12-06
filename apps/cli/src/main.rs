@@ -702,6 +702,8 @@ enum Command {
         #[arg(long)]
         user: String,
     },
+    /// Email the 30-day usage digest to organizations with a notification email.
+    UsageDigest,
     /// Show a database's size, connections, tables, and cache-hit statistics.
     DatabaseStats { database: String },
     /// Restart a cache's pods.
@@ -3409,6 +3411,15 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     text(&updated.spec, "storageGb"),
                     text(&updated.spec, "retention"),
                 );
+            }
+        }
+        Command::UsageDigest => {
+            let result: serde_json::Value = client.post("/usage/digest", &serde_json::json!({})).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{} usage digest(s) sent", result["sent"]);
             }
         }
         Command::DatabaseStats { database } => {

@@ -20,6 +20,7 @@ pub fn routes(route: &mut Router) {
     route.get("/audit-logs", audit_logs::index);
     route.get("/audit-logs/export", audit_logs::export);
     route.post("/audit-logs/prune", audit_logs::prune);
+    route.post("/usage/digest", usage::digest);
 
     route.get("/organizations", organizations::index_json);
     route.post("/organizations", organizations::store);

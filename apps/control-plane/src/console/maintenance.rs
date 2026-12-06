@@ -400,34 +400,9 @@ pub async fn usage_alerts(console: &mut Console) -> laravel::Result<()> {
 }
 
 async fn digest() -> laravel::Result<usize> {
-    let organizations = Organization::query().get().await?;
-    let mut sent = 0;
-
-    for organization in organizations {
-        let Some(email) = organization.notification_email.clone() else {
-            continue;
-        };
-
-        let rows = crate::services::quotas::usage_summary(organization.id)
-            .await
-            .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
-        if rows.is_empty() {
-            continue;
-        }
-
-        match laravel::mail::to(&email)
-            .send(crate::mail::UsageDigestMail {
-                organization: organization.name.clone(),
-                totals: rows,
-            })
-            .await
-        {
-            Ok(_) => sent += 1,
-            Err(error) => tracing::warn!(%error, organization = %organization.slug, "usage digest failed"),
-        }
-    }
-
-    Ok(sent)
+    usage::send_digests()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))
 }
 
 /// Email a 30-day usage digest to organizations with a notification email.

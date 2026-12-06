@@ -32,7 +32,7 @@
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **141** total (domain 37, control plane 38, operator 22, gateway 34,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **129 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **130 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -319,7 +319,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   hourly alert pass (and `usage:alerts`) sends `UsageAlertMail` with the
   over-80% rows, alongside the webhook
 - Usage digest: `usage:digest` (daily at 09:00) emails a 30-day usage table to
-  organizations with `notification_email`
+  organizations with `notification_email`; `POST /usage/digest`, CLI, and MCP
+  can trigger it on demand
 - Audit filters: the dashboard now exposes `subject_type`/`subject_id` (the API
   already did), and the CSV link carries them
 - Safe environment clone: resets `paused`, `deployLocked`, `maintenance`
@@ -378,7 +379,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 129 tools + resources + prompts (organizations, applications, environments, previews,
+- 130 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -542,6 +543,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   deployment id); approving it ran to `succeeded`
 - `usage:digest` logged the digest email with the 30-day compute/database/cache/
   queue table to the organization address
+- The CLI `usage-digest` triggered the same email through `/usage/digest`
 - Filtering audit by `environment/staging` returned only those events in the
   API, dashboard, and CSV
 - `echo deploy-command-ok` ran before rollout and was audited; `exit 1` made the deployment `deploy_failed` with no leftover Job; empty/null clears the field

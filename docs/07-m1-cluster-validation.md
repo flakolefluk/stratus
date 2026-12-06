@@ -2140,10 +2140,12 @@ Verified: a 1-second compute limit produced one alert email listing compute at
 
 `usage:digest` (scheduled daily at 09:00) sends a rendered `UsageDigestMail`
 with the 30-day used/limit/percent table to every organization that sets
-`notification_email`.
+`notification_email`; `POST /usage/digest`, the CLI, and MCP trigger it on
+demand.
 
 Verified: the log mailer recorded `Local: usage digest` with compute,
-database, cache, and queue rows to the configured address.
+database, cache, and queue rows to the configured address; the CLI trigger
+returned `1 usage digest(s) sent`.
 
 ## Audit subject filters
 

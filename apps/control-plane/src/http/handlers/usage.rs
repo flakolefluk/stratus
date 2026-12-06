@@ -124,3 +124,20 @@ pub async fn page(Query(query): Query<UsageQuery>) -> laravel::Result<Page> {
         props! { report => report, current => current, days => query.days },
     ))
 }
+
+pub async fn digest() -> Response {
+    match crate::services::usage::send_digests().await {
+        Ok(sent) => {
+            crate::services::audit::record(
+                "usage.digest_sent",
+                "usage",
+                "digest",
+                serde_json::json!({ "sent": sent }),
+            )
+            .await;
+
+            Json(serde_json::json!({ "sent": sent })).into_response()
+        }
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}

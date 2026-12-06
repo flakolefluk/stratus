@@ -936,6 +936,11 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "send_usage_digest",
+            "description": "Email the 30-day usage digest to organizations with a notification email.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
             "name": "get_database_stats",
             "description": "Show a database's size, connections, tables, cache hit ratio, and replicas.",
             "inputSchema": {
@@ -3002,6 +3007,10 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result: Value = api.post(&format!("/caches/{cache}/resume"), &json!({})).await?;
             pretty(result)
         }
+        "send_usage_digest" => {
+            let result: Value = api.post("/usage/digest", &json!({})).await?;
+            pretty(result)
+        }
         "get_database_stats" => {
             let database = required_string(&arguments, "database")?;
             let stats: Value = api.get(&format!("/databases/{database}/stats")).await?;
@@ -3205,6 +3214,7 @@ mod tests {
             "update_preview",
             "update_database",
             "cleanup_backups",
+            "send_usage_digest",
             "get_database_stats",
             "get_cache_stats",
             "flush_cache",
