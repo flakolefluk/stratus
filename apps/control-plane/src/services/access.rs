@@ -11,7 +11,8 @@ use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    Application, ApplicationMember, Deployment, Environment, EnvironmentMember, Membership, Preview, User,
+    Application, ApplicationMember, Deployment, Environment, EnvironmentMember, Membership, Preview, ResourceGrant,
+    User,
 };
 use crate::services::resources::ResourceTarget;
 
@@ -341,13 +342,23 @@ pub async fn require_environment_members(environment: &Environment) -> Result<()
     Err((StatusCode::FORBIDDEN, "requires application or environment admin").into_response())
 }
 
-/// Resolve the application behind a managed CR (database, cache, queue) and
-/// check access to it. Unknown CRs are left for the handler to 404.
-pub async fn require_resource(kind: &str, plural: &str, name: &str, access: Access) -> Result<(), Response> {
-    if current_user().is_none() {
-        return Ok(());
-    }
+/// Explicit role granted on one managed CR.
+pub async fn resource_grant_role(kind: &str, name: &str) -> laravel::Result<Option<ApplicationRole>> {
+    let Some(user) = current_user() else {
+        return Ok(None);
+    };
 
+    let grant = ResourceGrant::query()
+        .filter(ResourceGrant::kind.eq(kind.to_string()))
+        .filter(ResourceGrant::name.eq(name.to_string()))
+        .filter(ResourceGrant::user_id.eq(user.id))
+        .first()
+        .await?;
+
+    Ok(grant.and_then(|grant| ApplicationRole::parse(&grant.role)))
+}
+
+async fn resource_application(kind: &str, plural: &str, name: &str) -> Result<Option<Application>, Response> {
     let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
     let target = ResourceTarget::connect(namespace)
         .await
@@ -358,23 +369,86 @@ pub async fn require_resource(kind: &str, plural: &str, name: &str, access: Acce
         .await
         .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?
     else {
-        return Ok(());
+        return Ok(None);
     };
     let Some(slug) = resource
         .pointer("/spec/application")
         .and_then(serde_json::Value::as_str)
     else {
-        return Ok(());
+        return Ok(None);
     };
 
-    let application = Application::query()
+    Application::query()
         .filter(Application::slug.eq(slug.to_string()))
         .first()
         .await
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?
-        .ok_or_else(|| (StatusCode::NOT_FOUND, "application not found").into_response())?;
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())
+}
 
-    require_application(&application, access).await
+/// Resolve the application behind a managed CR (database, cache, queue) and
+/// check access to it. A grant on the CR can elevate a user over the
+/// application role. Unknown CRs are left for the handler to 404.
+pub async fn require_resource(kind: &str, plural: &str, name: &str, access: Access) -> Result<(), Response> {
+    if current_user().is_none() {
+        return Ok(());
+    }
+
+    let Some(application) = resource_application(kind, plural, name).await? else {
+        return Ok(());
+    };
+    let application_role = application_role(&application)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
+
+    if application_role.is_some_and(|role| role.rank() >= access.rank()) {
+        return Ok(());
+    }
+
+    if let Some(role) = resource_grant_role(kind, name)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?
+        && role.rank() >= access.rank()
+    {
+        return Ok(());
+    }
+
+    match application_role {
+        Some(role) => Err((
+            StatusCode::FORBIDDEN,
+            format!("requires the {access:?} access level; you have {role}"),
+        )
+            .into_response()),
+        None => Err((StatusCode::FORBIDDEN, "you do not have access to this resource").into_response()),
+    }
+}
+
+/// Only application admins or resource admins may change resource grants.
+pub async fn require_resource_grants(kind: &str, plural: &str, name: &str) -> Result<(), Response> {
+    if current_user().is_none() {
+        return Ok(());
+    }
+
+    let Some(application) = resource_application(kind, plural, name).await? else {
+        return Err((StatusCode::NOT_FOUND, "resource not found").into_response());
+    };
+
+    if application_role(&application)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?
+        == Some(ApplicationRole::Admin)
+    {
+        return Ok(());
+    }
+
+    if resource_grant_role(kind, name)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?
+        == Some(ApplicationRole::Admin)
+    {
+        return Ok(());
+    }
+
+    Err((StatusCode::FORBIDDEN, "requires application or resource admin").into_response())
 }
 
 /// Load the application behind a preview and check access to it.

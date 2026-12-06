@@ -10,6 +10,7 @@ pub mod membership;
 pub mod notification_delivery;
 pub mod organization;
 pub mod preview;
+pub mod resource_grant;
 pub mod usage_record;
 pub mod user;
 
@@ -25,5 +26,6 @@ pub use membership::Membership;
 pub use notification_delivery::NotificationDelivery;
 pub use organization::Organization;
 pub use preview::Preview;
+pub use resource_grant::ResourceGrant;
 pub use usage_record::UsageRecord;
 pub use user::User;

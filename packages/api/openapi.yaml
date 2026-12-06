@@ -1246,6 +1246,69 @@ paths:
       responses:
         "204":
           description: Deleted
+  /resources/{kind}/{name}/grants:
+    parameters:
+      - name: kind
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [database, cache, queue]
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: listResourceGrants
+      summary: List explicit grants on a managed resource
+      responses:
+        "200":
+          description: Grants
+    post:
+      operationId: setResourceGrant
+      summary: Grant or update access to one managed resource
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user]
+              properties:
+                user:
+                  type: string
+                role:
+                  type: string
+                  enum: [viewer, developer, admin]
+                  default: developer
+      responses:
+        "200":
+          description: Grant
+  /resources/{kind}/{name}/grants/{grant}:
+    parameters:
+      - name: kind
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [database, cache, queue]
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: grant
+        in: path
+        required: true
+        schema:
+          type: integer
+    delete:
+      operationId: removeResourceGrant
+      summary: Remove a managed-resource grant
+      responses:
+        "204":
+          description: Removed
   /usage:
     get:
       operationId: getUsage
@@ -2185,6 +2248,22 @@ components:
           type: number
         unit:
           type: string
+    ResourceGrant:
+      type: object
+      required: [id, kind, name, user_id, role]
+      properties:
+        id:
+          type: integer
+        kind:
+          type: string
+          enum: [Database, Cache, Queue]
+        name:
+          type: string
+        user_id:
+          type: integer
+        role:
+          type: string
+          enum: [viewer, developer, admin]
     EnvironmentMember:
       type: object
       required: [id, user_id, role]

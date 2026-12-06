@@ -208,6 +208,18 @@ enum Command {
         #[arg(long)]
         organization: Option<String>,
     },
+    /// List explicit grants on a database, cache, or queue.
+    ResourceGrants { kind: String, name: String },
+    /// Grant a user access to one managed resource.
+    ResourceGrantAdd {
+        kind: String,
+        name: String,
+        user: String,
+        #[arg(long, default_value = "developer")]
+        role: String,
+    },
+    /// Remove a managed-resource grant.
+    ResourceGrantRemove { kind: String, name: String, grant: i64 },
     /// Show recent audit events.
     Audit {
         #[arg(long, default_value_t = 50)]
@@ -1870,6 +1882,42 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     );
                 }
                 println!("{} usage bucket(s)", report["records"]);
+            }
+        }
+        Command::ResourceGrants { kind, name } => {
+            let grants: serde_json::Value = client.get(&format!("/resources/{kind}/{name}/grants")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&grants)?);
+            } else {
+                for grant in grants.as_array().cloned().unwrap_or_default() {
+                    println!("grant {} user={} role={}", grant["id"], grant["user_id"], grant["role"]);
+                }
+            }
+        }
+        Command::ResourceGrantAdd { kind, name, user, role } => {
+            let grant: serde_json::Value = client
+                .post(
+                    &format!("/resources/{kind}/{name}/grants"),
+                    &serde_json::json!({ "user": user, "role": role }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&grant)?);
+            } else {
+                println!("{kind} {name} grant for {user} set to {role}");
+            }
+        }
+        Command::ResourceGrantRemove { kind, name, grant } => {
+            client
+                .delete(&format!("/resources/{kind}/{name}/grants/{grant}"))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "removed": grant }));
+            } else {
+                println!("removed {kind} {name} grant {grant}");
             }
         }
         Command::Audit {

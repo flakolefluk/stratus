@@ -1141,6 +1141,29 @@ Verified with bob (denied at the application level by a viewer-only app list):
 - removing the grant returned PATCH to **403**
 - CLI, MCP, and the dashboard (members + `can_manage_members`) matched
 
+## Database, cache, and queue grants
+
+`resource_grants` adds an explicit grant for one managed CR. Application roles
+stay the baseline; a grant elevates a user who is blocked at the application
+level, and resource admins can manage their own grant list. The same table
+covers `Database`, `Cache`, and `Queue`.
+
+API: `GET/POST /api/resources/{kind}/{name}/grants` and
+`DELETE /api/resources/{kind}/{name}/grants/{grant}`, where kind is `database`,
+`cache`, or `queue`. Dashboard resource pages show grants and add/remove forms.
+CLI `resource-grants`/`resource-grant-add`/`resource-grant-remove`; MCP
+`list_resource_grants`/`set_resource_grant`/`remove_resource_grant`.
+
+Verified with bob (denied at the application level by a viewer-only app list)
+and a database `grant-db`:
+
+- `GET /api/databases/grant-db` **403** before the grant
+- after a `viewer` grant, GET **200** while PATCH stayed **403**
+- after a `developer` grant, PATCH **200**
+- the application database list stayed **403** (the grant is resource-scoped)
+- removing the grant returned GET to **403**
+- CLI, MCP, and the dashboard (`can_manage_grants` + grant rows) matched
+
 ## Environment variable import/export
 
 `GET /api/environments/{environment}/variables/export` returns a `text/plain`

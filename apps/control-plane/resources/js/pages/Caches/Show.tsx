@@ -1,3 +1,5 @@
+import ResourceGrants from "../../components/ResourceGrants";
+
 type Resource = {
     name: string;
     spec: Record<string, any>;
@@ -6,9 +8,18 @@ type Resource = {
 
 export default function CacheShow({
     resource,
+    grants,
+    can_manage_grants,
     csrf_token,
 }: {
     resource: Resource;
+    grants: {
+        id: number;
+        user_id: number;
+        role: string;
+        user: { name: string; email: string } | null;
+    }[];
+    can_manage_grants: boolean;
     csrf_token: string;
 }) {
     const { spec, status } = resource;
@@ -107,6 +118,13 @@ export default function CacheShow({
                     </button>
                 </form>
             </section>
+            <ResourceGrants
+                kind="cache"
+                name={resource.name}
+                grants={grants}
+                canManage={can_manage_grants}
+                csrfToken={csrf_token}
+            />
         </main>
     );
 }

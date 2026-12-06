@@ -1050,6 +1050,45 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_resource_grants",
+            "description": "List explicit grants on a database, cache, or queue.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "kind": { "type": "string", "enum": ["database", "cache", "queue"] },
+                    "name": { "type": "string" }
+                },
+                "required": ["kind", "name"]
+            }
+        },
+        {
+            "name": "set_resource_grant",
+            "description": "Grant or update a user's access to one managed resource.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "kind": { "type": "string", "enum": ["database", "cache", "queue"] },
+                    "name": { "type": "string" },
+                    "user": { "type": "string" },
+                    "role": { "type": "string", "enum": ["viewer", "developer", "admin"] }
+                },
+                "required": ["kind", "name", "user"]
+            }
+        },
+        {
+            "name": "remove_resource_grant",
+            "description": "Remove a managed-resource grant.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "kind": { "type": "string", "enum": ["database", "cache", "queue"] },
+                    "name": { "type": "string" },
+                    "grant": { "type": "integer" }
+                },
+                "required": ["kind", "name", "grant"]
+            }
+        },
+        {
             "name": "get_usage",
             "description": "Show hourly usage totals over the last N days.",
             "inputSchema": {
@@ -1752,6 +1791,39 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let cloned: Value = api.post(&format!("/environments/{environment}/clone"), &body).await?;
             pretty(cloned)
         }
+        "list_resource_grants" => {
+            let kind = required_string(&arguments, "kind")?;
+            let name = required_string(&arguments, "name")?;
+            let grants: Value = api.get(&format!("/resources/{kind}/{name}/grants")).await?;
+            pretty(grants)
+        }
+        "set_resource_grant" => {
+            let kind = required_string(&arguments, "kind")?;
+            let name = required_string(&arguments, "name")?;
+            let user = required_string(&arguments, "user")?;
+            let role = arguments
+                .get("role")
+                .and_then(Value::as_str)
+                .unwrap_or("developer")
+                .to_string();
+            let grant: Value = api
+                .post(
+                    &format!("/resources/{kind}/{name}/grants"),
+                    &json!({ "user": user, "role": role }),
+                )
+                .await?;
+            pretty(grant)
+        }
+        "remove_resource_grant" => {
+            let kind = required_string(&arguments, "kind")?;
+            let name = required_string(&arguments, "name")?;
+            let grant = arguments
+                .get("grant")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| "missing required field: grant".to_string())?;
+            let result = api.delete(&format!("/resources/{kind}/{name}/grants/{grant}")).await?;
+            pretty(result)
+        }
         "get_usage" => {
             let days = arguments.get("days").and_then(Value::as_u64).unwrap_or(7);
             let mut path = format!("/usage?days={days}");
@@ -2221,6 +2293,9 @@ mod tests {
             "get_backup_schedule",
             "get_environment_metrics",
             "get_usage",
+            "list_resource_grants",
+            "set_resource_grant",
+            "remove_resource_grant",
             "list_environment_members",
             "set_environment_member",
             "remove_environment_member",

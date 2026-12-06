@@ -2,11 +2,11 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::update;
 use laravel::prelude::*;
 
-use crate::models::{Application, AuditLog, Deployment, Membership, Organization, Preview, User};
+use crate::models::{Application, AuditLog, Deployment, Membership, Organization, Preview, ResourceGrant, User};
 use crate::services::backups::BackupTarget;
 use crate::services::environments::EnvironmentTarget;
 use crate::services::logs::PodLogs;
-use crate::services::{autoscale, resources::ResourceTarget as Resources};
+use crate::services::{access, autoscale, resources::ResourceTarget as Resources};
 
 /// Restore a backup over its database, then return to the backups page.
 pub async fn restore_backup(Params((database, backup)): Params<(String, String)>) -> Response {
@@ -283,15 +283,55 @@ pub async fn environment_deployments(environment: crate::models::Environment) ->
     ))
 }
 
+async fn resource_grants(kind: &str, plural: &str, name: &str) -> (Vec<serde_json::Value>, bool) {
+    let can_manage = access::require_resource_grants(kind, plural, name).await.is_ok();
+    if !can_manage {
+        return (Vec::new(), false);
+    }
+
+    let grants = ResourceGrant::query()
+        .filter(ResourceGrant::kind.eq(kind.to_string()))
+        .filter(ResourceGrant::name.eq(name.to_string()))
+        .get()
+        .await
+        .unwrap_or_default();
+    let users = User::query().get().await.unwrap_or_default();
+    let rows = grants
+        .into_iter()
+        .map(|grant| {
+            let user = users.iter().find(|user| user.id == grant.user_id);
+            serde_json::json!({
+                "id": grant.id,
+                "user_id": grant.user_id,
+                "role": grant.role,
+                "user": user,
+            })
+        })
+        .collect();
+
+    (rows, true)
+}
+
 /// One managed database with its spec and status.
 pub async fn database_detail(Params(database): Params<String>) -> Response {
+    if let Err(response) = access::require_resource("Database", "databases", &database, access::Access::View).await {
+        return response;
+    }
+
     let resource = match Resources::connect(namespace()).await {
         Ok(target) => target.get("Database", "databases", &database).await,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
 
     match resource {
-        Ok(Some(resource)) => inertia::render("Databases/Show", props! { resource => resource }).into_response(),
+        Ok(Some(resource)) => {
+            let (grants, can_manage_grants) = resource_grants("Database", "databases", &database).await;
+            inertia::render(
+                "Databases/Show",
+                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants },
+            )
+            .into_response()
+        }
         Ok(None) => (StatusCode::NOT_FOUND, "database not found").into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
@@ -299,13 +339,24 @@ pub async fn database_detail(Params(database): Params<String>) -> Response {
 
 /// One managed cache with its spec and status.
 pub async fn cache_detail(Params(cache): Params<String>) -> Response {
+    if let Err(response) = access::require_resource("Cache", "caches", &cache, access::Access::View).await {
+        return response;
+    }
+
     let resource = match Resources::connect(namespace()).await {
         Ok(target) => target.get("Cache", "caches", &cache).await,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
 
     match resource {
-        Ok(Some(resource)) => inertia::render("Caches/Show", props! { resource => resource }).into_response(),
+        Ok(Some(resource)) => {
+            let (grants, can_manage_grants) = resource_grants("Cache", "caches", &cache).await;
+            inertia::render(
+                "Caches/Show",
+                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants },
+            )
+            .into_response()
+        }
         Ok(None) => (StatusCode::NOT_FOUND, "cache not found").into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
@@ -313,13 +364,24 @@ pub async fn cache_detail(Params(cache): Params<String>) -> Response {
 
 /// One queue worker with its spec and status.
 pub async fn queue_detail(Params(queue): Params<String>) -> Response {
+    if let Err(response) = access::require_resource("Queue", "queues", &queue, access::Access::View).await {
+        return response;
+    }
+
     let resource = match Resources::connect(namespace()).await {
         Ok(target) => target.get("Queue", "queues", &queue).await,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
 
     match resource {
-        Ok(Some(resource)) => inertia::render("Queues/Show", props! { resource => resource }).into_response(),
+        Ok(Some(resource)) => {
+            let (grants, can_manage_grants) = resource_grants("Queue", "queues", &queue).await;
+            inertia::render(
+                "Queues/Show",
+                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants },
+            )
+            .into_response()
+        }
         Ok(None) => (StatusCode::NOT_FOUND, "queue not found").into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
