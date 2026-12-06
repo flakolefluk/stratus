@@ -2162,7 +2162,8 @@ the dashboard page, and the CSV export.
 deployments for each environment and reads them through the control-plane API.
 
 Verified: the resource list returned 16 resources including staging
-deployments, and reading it returned 20 rows.
+deployments, and reading it returned 20 rows. Adding application
+database/cache/queue resources brought the list to 19.
 
 ## Per-domain TLS (SNI)
 

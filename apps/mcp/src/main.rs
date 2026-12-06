@@ -1766,6 +1766,24 @@ async fn list_resources(api: &Api) -> Result<Value, String> {
                     "description": format!("Object storage buckets for {slug}"),
                     "mimeType": "application/json",
                 }));
+                resources.push(json!({
+                    "uri": format!("stratus://applications/{slug}/databases"),
+                    "name": format!("{slug}-databases"),
+                    "description": format!("Managed databases for {slug}"),
+                    "mimeType": "application/json",
+                }));
+                resources.push(json!({
+                    "uri": format!("stratus://applications/{slug}/caches"),
+                    "name": format!("{slug}-caches"),
+                    "description": format!("Managed caches for {slug}"),
+                    "mimeType": "application/json",
+                }));
+                resources.push(json!({
+                    "uri": format!("stratus://applications/{slug}/queues"),
+                    "name": format!("{slug}-queues"),
+                    "description": format!("Queue workers for {slug}"),
+                    "mimeType": "application/json",
+                }));
 
                 if let Ok(Value::Array(environments)) =
                     api.get::<Value>(&format!("/applications/{slug}/environments")).await
@@ -1845,6 +1863,9 @@ async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
         "environments" => api.get(&format!("/applications/{application}/environments")).await?,
         "previews" => api.get(&format!("/applications/{application}/previews")).await?,
         "buckets" => api.get(&format!("/applications/{application}/buckets")).await?,
+        "databases" => api.get(&format!("/applications/{application}/databases")).await?,
+        "caches" => api.get(&format!("/applications/{application}/caches")).await?,
+        "queues" => api.get(&format!("/applications/{application}/queues")).await?,
         other => return Err(format!("unknown resource kind: {other}")),
     };
 
