@@ -62,7 +62,10 @@ stratus env-metrics <environment>
 stratus preview-refresh <preview>
 stratus org-delete <org> --confirm --force
 stratus users / user-create [--password] / user-password / user-delete
-stratus members <org> / member-add / member-role / member-remove
+stratus members <org>
+stratus invite <org> --email carol@example.test --role member
+stratus invitations <org>
+stratus invitation-revoke <org> --invitation 3 / member-add / member-role / member-remove
 stratus tokens
 stratus token-rotate <id>
 stratus domain-verify <hostname>

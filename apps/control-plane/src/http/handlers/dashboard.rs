@@ -512,7 +512,10 @@ pub async fn update_quotas(organization: Organization, Valid(form): Valid<Update
 }
 
 /// One organization with its members, quotas, and applications.
-pub async fn organization_detail(organization: Organization) -> laravel::Result<Page> {
+pub async fn organization_detail(
+    organization: Organization,
+    Query(query): Query<crate::http::handlers::invitations::InviteQuery>,
+) -> laravel::Result<Page> {
     if let Err(response) = crate::services::access::require_membership(organization.id).await {
         return Err(laravel::abort_with(
             response.status(),
@@ -545,9 +548,34 @@ pub async fn organization_detail(organization: Organization) -> laravel::Result<
         .await
         .unwrap_or_default();
 
+    let invitations = crate::models::Invitation::query()
+        .filter(crate::models::Invitation::organization_id.eq(organization.id))
+        .order_by(crate::models::Invitation::id.desc())
+        .get()
+        .await?
+        .into_iter()
+        .filter(|invitation| invitation.accepted_at.is_none())
+        .map(|invitation| {
+            serde_json::json!({
+                "id": invitation.id,
+                "email": invitation.email,
+                "role": invitation.role,
+                "expires_at": invitation.expires_at,
+            })
+        })
+        .collect::<Vec<_>>();
+    let can_invite = matches!(
+        crate::services::access::role_in(organization.id).await,
+        Ok(Some(role)) if role.at_least(crate::services::access::Role::Admin)
+    );
+    let invitation_url = query
+        .invite
+        .as_deref()
+        .map(crate::http::handlers::invitations::invite_url);
+
     Ok(inertia::render(
         "Organizations/Show",
-        props! { organization => organization, applications => applications, members => members, usage => usage },
+        props! { organization => organization, applications => applications, members => members, usage => usage, invitations => invitations, can_invite => can_invite, invitation_url => invitation_url },
     ))
 }
 

@@ -31,6 +31,13 @@ type Application = {
     slug: string;
 };
 
+type Invitation = {
+    id: number;
+    email: string;
+    role: string;
+    expires_at: string;
+};
+
 type Usage = {
     kind: string;
     unit: string;
@@ -49,12 +56,18 @@ export default function OrganizationShow({
     applications,
     members,
     usage,
+    invitations,
+    can_invite,
+    invitation_url,
     csrf_token,
 }: {
     organization: Organization;
     applications: Application[];
     usage: Usage[];
     members: Member[];
+    invitations: Invitation[];
+    can_invite: boolean;
+    invitation_url: string | null;
     csrf_token: string;
 }) {
     return (
@@ -65,6 +78,18 @@ export default function OrganizationShow({
 
             <h1 className="mt-4 text-3xl font-semibold">{organization.name}</h1>
             <p className="mt-1 text-sm text-neutral-500">{organization.slug}</p>
+
+            {invitation_url ? (
+                <div className="mt-4 rounded-lg border border-green-300 bg-green-50 p-4 text-sm">
+                    <p className="font-medium">Invitation created. Share this one-time link:</p>
+                    <a className="mt-1 block break-all font-mono text-xs underline" href={invitation_url}>
+                        {invitation_url}
+                    </a>
+                    <p className="mt-1 text-neutral-600">
+                        The link expires in 7 days. It is not shown again.
+                    </p>
+                </div>
+            ) : null}
 
             <dl className="mt-6 grid grid-cols-3 gap-4 text-sm">
                 <div>
@@ -265,6 +290,76 @@ export default function OrganizationShow({
                     </tbody>
                 </table>
             </section>
+
+            {can_invite ? (
+                <section className="mt-10">
+                    <h2 className="text-xl font-semibold">Invitations</h2>
+                    <form
+                        method="post"
+                        action={`/organizations/${organization.slug}/invitations`}
+                        className="mt-3 flex items-end gap-3"
+                    >
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <label className="text-sm">
+                            <span className="block text-neutral-500">Email</span>
+                            <input
+                                type="email"
+                                name="email"
+                                required
+                                className="mt-1 rounded border px-3 py-2"
+                            />
+                        </label>
+                        <label className="text-sm">
+                            <span className="block text-neutral-500">Role</span>
+                            <select name="role" defaultValue="member" className="mt-1 rounded border px-3 py-2">
+                                <option value="member">member</option>
+                                <option value="admin">admin</option>
+                                <option value="owner">owner</option>
+                            </select>
+                        </label>
+                        <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                            Invite
+                        </button>
+                    </form>
+
+                    {invitations.length === 0 ? (
+                        <p className="mt-3 text-sm text-neutral-500">No pending invitations.</p>
+                    ) : (
+                        <table className="mt-4 w-full text-left text-sm">
+                            <thead>
+                                <tr>
+                                    <th className="border-b py-2">Email</th>
+                                    <th className="border-b py-2">Role</th>
+                                    <th className="border-b py-2">Expires</th>
+                                    <th className="border-b py-2"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {invitations.map((invitation) => (
+                                    <tr key={invitation.id}>
+                                        <td className="border-b py-2">{invitation.email}</td>
+                                        <td className="border-b py-2">{invitation.role}</td>
+                                        <td className="border-b py-2 font-mono text-xs">
+                                            {invitation.expires_at}
+                                        </td>
+                                        <td className="border-b py-2 text-right">
+                                            <form
+                                                method="post"
+                                                action={`/organizations/${organization.slug}/invitations/${invitation.id}/revoke`}
+                                            >
+                                                <input type="hidden" name="_token" value={csrf_token} />
+                                                <button type="submit" className="text-xs underline">
+                                                    Revoke
+                                                </button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    )}
+                </section>
+            ) : null}
 
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Applications</h2>

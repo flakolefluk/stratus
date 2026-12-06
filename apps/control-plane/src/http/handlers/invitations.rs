@@ -1,0 +1,313 @@
+use laravel::inertia::{self, Page, props};
+use laravel::model::{create, update};
+use laravel::prelude::*;
+use serde_json::json;
+
+use crate::http::handlers::auth;
+use crate::models::{Invitation, Membership, Organization, User};
+use crate::services::access::{self, Role};
+use crate::services::audit;
+use crate::services::tokens;
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct CreateInvitation {
+    #[validate(required, max_length(255))]
+    email: String,
+    #[validate(max_length(16))]
+    role: Option<String>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct AcceptInvitation {
+    #[validate(max_length(255))]
+    name: Option<String>,
+    #[validate(required, min_length(8), max_length(72))]
+    password: String,
+}
+
+#[laravel::query]
+pub struct InviteQuery {
+    #[validate(max_length(128))]
+    pub invite: Option<String>,
+}
+
+pub fn invite_url(token: &str) -> String {
+    let base = std::env::var("APP_URL").unwrap_or_else(|_| "http://127.0.0.1:8000".to_string());
+    format!("{}/invitations/{token}", base.trim_end_matches('/'))
+}
+
+async fn find_valid(token: &str) -> laravel::Result<Option<Invitation>> {
+    let invitation = Invitation::query()
+        .filter(Invitation::token_hash.eq(tokens::hash(token)))
+        .filter(Invitation::expires_at.gt(laravel::now()))
+        .first()
+        .await?;
+
+    Ok(invitation.filter(|invitation| invitation.accepted_at.is_none()))
+}
+
+pub async fn index_json(organization: Organization) -> laravel::Result<Response> {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return Ok(response);
+    }
+
+    let invitations = Invitation::query()
+        .filter(Invitation::organization_id.eq(organization.id))
+        .order_by(Invitation::id.desc())
+        .get()
+        .await?;
+
+    let rows = invitations
+        .into_iter()
+        .filter(|invitation| invitation.accepted_at.is_none())
+        .map(|invitation| {
+            json!({
+                "id": invitation.id,
+                "email": invitation.email,
+                "role": invitation.role,
+                "expires_at": invitation.expires_at,
+                "accepted_at": invitation.accepted_at,
+            })
+        })
+        .collect::<Vec<_>>();
+
+    Ok(Json(rows).into_response())
+}
+
+pub async fn store(organization: Organization, Valid(form): Valid<CreateInvitation>) -> laravel::Result<Response> {
+    match create_invitation(&organization, form).await {
+        Ok((invitation, token)) => Ok(Json(json!({
+            "id": invitation.id,
+            "email": invitation.email,
+            "role": invitation.role,
+            "expires_at": invitation.expires_at,
+            "url": invite_url(&token),
+        }))
+        .into_response()),
+        Err((status, message)) => Ok((status, message).into_response()),
+    }
+}
+
+pub async fn store_web(organization: Organization, Valid(form): Valid<CreateInvitation>) -> laravel::Result<Response> {
+    let slug = organization.slug.clone();
+
+    match create_invitation(&organization, form).await {
+        Ok((_, token)) => Ok(Redirect::to(&format!("/organizations/{slug}?invite={token}")).into_response()),
+        Err((status, message)) => Ok((status, message).into_response()),
+    }
+}
+
+async fn create_invitation(
+    organization: &Organization,
+    form: CreateInvitation,
+) -> Result<(Invitation, String), (StatusCode, String)> {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return Err((
+            response.status(),
+            "you need the admin role in this organization".to_string(),
+        ));
+    }
+
+    let email = form.email.trim().to_ascii_lowercase();
+
+    if !email.contains('@') || email.len() > 255 {
+        return Err((StatusCode::UNPROCESSABLE_ENTITY, "email is invalid".to_string()));
+    }
+
+    let role = match form.role.as_deref() {
+        Some(value) => Role::parse(value).ok_or((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "role must be owner, admin, or member".to_string(),
+        ))?,
+        None => Role::Member,
+    };
+
+    if User::query()
+        .filter(User::email.eq(email.clone()))
+        .first()
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+        .is_some()
+    {
+        return Err((
+            StatusCode::CONFLICT,
+            "a user with that email already exists; add them as a member instead".to_string(),
+        ));
+    }
+
+    let (token, hash) = tokens::generate();
+    let expires_at = laravel::now().plus(7.days());
+
+    let existing = Invitation::query()
+        .filter(Invitation::organization_id.eq(organization.id))
+        .filter(Invitation::email.eq(email.clone()))
+        .first()
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+
+    let invitation = match existing {
+        Some(mut invitation) => {
+            update!(invitation {
+                role: role.as_str().to_string(),
+                token_hash: hash,
+                expires_at: expires_at,
+                accepted_at: None,
+            })
+            .await
+            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+
+            invitation
+        }
+        None => create!(Invitation {
+            organization_id: organization.id,
+            email: email.clone(),
+            role: role.as_str().to_string(),
+            token_hash: hash,
+            expires_at: expires_at,
+            accepted_at: None,
+        })
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?,
+    };
+
+    audit::record(
+        "invitation.created",
+        "organization",
+        &organization.slug,
+        json!({ "email": email, "role": role.as_str() }),
+    )
+    .await;
+
+    Ok((invitation, token))
+}
+
+pub async fn destroy(
+    organization: Organization,
+    Params((_, invitation)): Params<(String, String)>,
+) -> laravel::Result<Response> {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return Ok(response);
+    }
+
+    let Some(invitation) = Invitation::query()
+        .filter(Invitation::id.eq(invitation.parse::<i64>().unwrap_or(0)))
+        .filter(Invitation::organization_id.eq(organization.id))
+        .first()
+        .await?
+    else {
+        return Ok((StatusCode::NOT_FOUND, "invitation not found").into_response());
+    };
+
+    let email = invitation.email.clone();
+    invitation.delete().await?;
+
+    audit::record(
+        "invitation.revoked",
+        "organization",
+        &organization.slug,
+        json!({ "email": email }),
+    )
+    .await;
+
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+pub async fn destroy_web(
+    organization: Organization,
+    Params((_, invitation)): Params<(String, String)>,
+) -> laravel::Result<Response> {
+    let slug = organization.slug.clone();
+    let response = destroy(organization, Params((slug.clone(), invitation))).await?;
+
+    if response.status().is_success() {
+        Ok(Redirect::to(&format!("/organizations/{slug}")).into_response())
+    } else {
+        Ok(response)
+    }
+}
+
+pub async fn show_page(Params(token): Params<String>) -> laravel::Result<Page> {
+    let Some(invitation) = find_valid(&token).await? else {
+        return Ok(inertia::render("Invitations/Invalid", props! {}));
+    };
+
+    let organization = Organization::find_or_fail(invitation.organization_id).await?;
+
+    Ok(inertia::render(
+        "Invitations/Accept",
+        props! { token => token, email => invitation.email, organization => organization },
+    ))
+}
+
+pub async fn accept(
+    session: Session,
+    Params(token): Params<String>,
+    Valid(form): Valid<AcceptInvitation>,
+) -> laravel::Result<Response> {
+    let Some(invitation) = find_valid(&token).await? else {
+        return Ok((
+            StatusCode::GONE,
+            "This invitation is invalid, expired, or already accepted.",
+        )
+            .into_response());
+    };
+
+    let email = invitation.email.clone();
+
+    if User::query()
+        .filter(User::email.eq(email.clone()))
+        .first()
+        .await?
+        .is_some()
+    {
+        return Ok((
+            StatusCode::CONFLICT,
+            "A user with that email already exists. Sign in instead.",
+        )
+            .into_response());
+    }
+
+    let name = form
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| email.split('@').next().unwrap_or("member").to_string());
+    let password_hash: String = laravel::hash::make(&form.password).await?.into();
+
+    let user = create!(User {
+        name: name,
+        email: email.clone(),
+        password_hash: Some(password_hash),
+    })
+    .await?;
+
+    create!(Membership {
+        organization_id: invitation.organization_id,
+        user_id: user.id,
+        role: invitation.role.clone(),
+    })
+    .await?;
+
+    let mut invitation = invitation;
+    update!(invitation {
+        accepted_at: Some(laravel::now()),
+    })
+    .await?;
+
+    audit::record(
+        "invitation.accepted",
+        "organization",
+        &invitation.organization_id.to_string(),
+        json!({ "email": email, "role": invitation.role }),
+    )
+    .await;
+
+    session.regenerate()?;
+    session.put(auth::SESSION_USER_KEY, user.id);
+
+    Ok(Redirect::to("/").into_response())
+}

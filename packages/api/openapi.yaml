@@ -1741,6 +1741,60 @@ paths:
           description: Requires the admin role
         "409":
           description: Already a member
+  /organizations/{organization}/invitations:
+    parameters:
+      - name: organization
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: listInvitations
+      summary: List pending organization invitations
+      responses:
+        "200":
+          description: Invitations
+    post:
+      operationId: createInvitation
+      summary: Invite an email to the organization (admin or owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                role:
+                  type: string
+                  enum: [owner, admin, member]
+      responses:
+        "200":
+          description: Invitation created; includes the one-time URL
+        "409":
+          description: Already a user or pending invitation
+  /organizations/{organization}/invitations/{invitation}:
+    parameters:
+      - name: organization
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: invitation
+        in: path
+        required: true
+        schema:
+          type: integer
+    delete:
+      operationId: revokeInvitation
+      summary: Revoke a pending invitation
+      responses:
+        "204":
+          description: Revoked
+        "404":
+          description: Invitation not found
   /organizations/{organization}/members/{membership}:
     parameters:
       - name: organization

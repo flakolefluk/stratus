@@ -303,6 +303,40 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "invite_member",
+            "description": "Invite an email to an organization and return a one-time link.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "email": { "type": "string" },
+                    "role": { "type": "string", "description": "owner, admin, or member" }
+                },
+                "required": ["organization", "email"]
+            }
+        },
+        {
+            "name": "list_invitations",
+            "description": "List pending invitations for an organization.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "organization": { "type": "string" } },
+                "required": ["organization"]
+            }
+        },
+        {
+            "name": "revoke_invitation",
+            "description": "Revoke a pending invitation.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "invitation": { "type": "integer" }
+                },
+                "required": ["organization", "invitation"]
+            }
+        },
+        {
             "name": "list_organizations",
             "description": "List organizations.",
             "inputSchema": {
@@ -1575,6 +1609,31 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "invite_member" => {
+            let organization = required_string(&arguments, "organization")?;
+            let email = required_string(&arguments, "email")?;
+            let role = arguments.get("role").and_then(Value::as_str).unwrap_or("member");
+            let invitation: Value = api
+                .post(
+                    &format!("/organizations/{organization}/invitations"),
+                    &json!({ "email": email, "role": role }),
+                )
+                .await?;
+            pretty(invitation)
+        }
+        "list_invitations" => {
+            let organization = required_string(&arguments, "organization")?;
+            let invitations: Value = api.get(&format!("/organizations/{organization}/invitations")).await?;
+            pretty(invitations)
+        }
+        "revoke_invitation" => {
+            let organization = required_string(&arguments, "organization")?;
+            let invitation = required_i64(&arguments, "invitation")?;
+            let result = api
+                .delete(&format!("/organizations/{organization}/invitations/{invitation}"))
+                .await?;
+            pretty(result)
+        }
         "list_organizations" => {
             let organizations: Value = api.get(&format!("/organizations{}", page_suffix(&arguments))).await?;
             pretty(organizations)
@@ -2534,6 +2593,9 @@ mod tests {
             "list_members",
             "add_member",
             "remove_member",
+            "invite_member",
+            "list_invitations",
+            "revoke_invitation",
             "list_organizations",
             "create_organization",
             "update_organization",

@@ -85,6 +85,22 @@ enum Command {
         #[arg(long)]
         membership: i64,
     },
+    /// Invite someone to an organization; prints the one-time link.
+    Invite {
+        organization: String,
+        #[arg(long)]
+        email: String,
+        #[arg(long, default_value = "member")]
+        role: String,
+    },
+    /// List pending organization invitations.
+    Invitations { organization: String },
+    /// Revoke a pending invitation.
+    InvitationRevoke {
+        organization: String,
+        #[arg(long)]
+        invitation: i64,
+    },
     /// List API tokens.
     Tokens,
     /// Rotate a token, returning the new plaintext once.
@@ -1398,6 +1414,65 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     })
                     .collect::<Vec<_>>();
                 print_table(&["ID", "EMAIL", "ROLE"], &rows);
+            }
+        }
+        Command::Invite {
+            organization,
+            email,
+            role,
+        } => {
+            let invitation: serde_json::Value = client
+                .post(
+                    &format!("/organizations/{organization}/invitations"),
+                    &serde_json::json!({ "email": email, "role": role }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&invitation)?);
+            } else {
+                println!(
+                    "invited {} as {}: {}",
+                    invitation["email"].as_str().unwrap_or("-"),
+                    invitation["role"].as_str().unwrap_or("-"),
+                    invitation["url"].as_str().unwrap_or("-")
+                );
+            }
+        }
+        Command::Invitations { organization } => {
+            let invitations: Vec<serde_json::Value> = client
+                .get(&format!("/organizations/{organization}/invitations"))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&invitations)?);
+            } else {
+                let rows = invitations
+                    .iter()
+                    .map(|invitation| {
+                        vec![
+                            invitation["id"].to_string(),
+                            invitation["email"].as_str().unwrap_or("-").to_string(),
+                            invitation["role"].as_str().unwrap_or("-").to_string(),
+                            invitation["expires_at"].as_str().unwrap_or("-").to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                print_table(&["ID", "EMAIL", "ROLE", "EXPIRES"], &rows);
+            }
+        }
+        Command::InvitationRevoke {
+            organization,
+            invitation,
+        } => {
+            client
+                .delete(&format!("/organizations/{organization}/invitations/{invitation}"))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "revoked": invitation }));
+            } else {
+                println!("revoked invitation {invitation}");
             }
         }
         Command::MemberAdd {

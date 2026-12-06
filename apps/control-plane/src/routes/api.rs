@@ -2,8 +2,8 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     applications, audit_logs, backups, buckets, build_plans, caches, databases, deploy, deployments, domains,
-    environment_members, environments, health, memberships, metrics, organizations, previews, queues, resource_grants, tokens,
-    usage, users,
+    environment_members, environments, health, invitations, memberships, metrics, organizations, previews, queues,
+    resource_grants, tokens, usage, users,
 };
 
 pub fn routes(route: &mut Router) {
@@ -34,6 +34,12 @@ pub fn routes(route: &mut Router) {
     route.patch("/users/{user}", users::update);
     route.delete("/users/{user}", users::destroy);
     route.get("/organizations/{organization}/members", memberships::index_json);
+    route.get("/organizations/{organization}/invitations", invitations::index_json);
+    route.post("/organizations/{organization}/invitations", invitations::store);
+    route.delete(
+        "/organizations/{organization}/invitations/{invitation}",
+        invitations::destroy,
+    );
     route.post("/organizations/{organization}/members", memberships::store);
     route.patch(
         "/organizations/{organization}/members/{membership}",

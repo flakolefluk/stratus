@@ -2,13 +2,16 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     applications, auth, backups, buckets, caches, dashboard, databases, deploy, deployments, domains,
-    environment_members, environments, memberships, previews, queues, resource_grants, tokens, usage, users,
+    environment_members, environments, invitations, memberships, previews, queues, resource_grants, tokens, usage,
+    users,
 };
 use crate::http::middleware::require_dashboard_session;
 
 pub fn routes(route: &mut Router) {
     route.get("/login", auth::show_login);
     route.post("/login", auth::login);
+    route.get("/invitations/{token}", invitations::show_page);
+    route.post("/invitations/{token}", invitations::accept);
     route.post("/logout", auth::logout);
 
     route.middleware(require_dashboard_session).group(|route| {
@@ -17,6 +20,11 @@ pub fn routes(route: &mut Router) {
         route.get("/organizations/{organization}", dashboard::organization_detail);
         route.post("/organizations/{organization}/quotas", dashboard::update_quotas);
         route.post("/organizations/{organization}/members", memberships::store_web);
+        route.post("/organizations/{organization}/invitations", invitations::store_web);
+        route.post(
+            "/organizations/{organization}/invitations/{invitation}/revoke",
+            invitations::destroy_web,
+        );
         route.post(
             "/organizations/{organization}/members/{membership}",
             memberships::update_web,
