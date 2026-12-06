@@ -36,7 +36,7 @@
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
-- Disk: **~4.7 GB free** (stale loop target dirs pruned; node_modules installed).
+- Disk: **~3.5 GB free** (stale loop target dirs pruned; node_modules installed).
 - Scheduled maintenance runs at 03:00 (audit), 03:30 (previews), 03:45
   (certificate renewal), 04:00 (backup verification), every minute (queue
   autoscale), every five minutes (abandoned deployments), hourly at :05 (usage
@@ -53,7 +53,7 @@
   **200**, all tests **141/141** (domain 37, control plane 38, operator 22,
   gateway 34, CLI 2, MCP 4, wake proxy 4), gateway `/metrics` **200** with
   request counters and 6 routes, all pods Running, zero Jobs, zero managed
-  test resources, tree clean, disk **4.7 GB**.
+  test resources, tree clean, disk **3.5 GB**.
 - Docker gotcha: a stale `layerdb` entry blocked the rust base image pull. It
   was cleared from the VM mount namespace:
   `docker run --rm --privileged --pid=host --entrypoint nsenter kindest/node:v1.32.2 -t 1 -m sh -c 'mv /var/lib/docker/image/overlay2/layerdb/sha256/<hash> …bak'`.
