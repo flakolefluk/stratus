@@ -1,13 +1,13 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-05**. Local kind validation environment.
+> Snapshot: **2026-12-06**. Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
 ## Compaction checkpoint
 
 > Snapshot after **94 loops** (46-94 in the third run). PITR, per-domain TLS,
-> scoped views, and full dashboard CRUD landed.
+> scoped views, and full dashboard CRUD landed. Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
@@ -17,7 +17,7 @@
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
-- Disk: **~2.1 GB free** (node_modules installed for UI builds).
+- Disk: **~2.3 GB free** (node_modules installed for UI builds).
 - Scheduled maintenance runs at 03:00 (audit), 03:30 (previews), every
   minute (queue autoscale), and 01:00 (per-database `pg_basebackup`).
 - Docker gotcha: a stale `layerdb` entry blocked the rust base image pull. It
@@ -29,6 +29,22 @@
   `docker cp` into `stratus-control-plane`, `ctr -n k8s.io images import`,
   `kubectl rollout restart deploy/stratus-gateway`, then restart the 18084
   port-forward.
+- **Point-in-time recovery** is live: every Database pod archives WAL to its own
+  `<name>-wal` PVC (2 Gi, RWO) with `archive_timeout=30`, a `<name>-pg-hba`
+  ConfigMap allows cluster replication, and a 01:00 CronJob takes
+  `pg_basebackup` (keeps 2 bases, prunes WAL after 7 days).
+  `POST /api/databases/{db}/restore-to-time` (CLI `database-restore-time`, MCP
+  `restore_database_to_time`) needs a target at least **60 seconds old**; too
+  recent → **422**. Targets with no archived WAL after them still fail
+  (`recovery ended before configured recovery target was reached`).
+- **Per-domain TLS**: `GATEWAY_TLS_CERT_DIR=/certs` with `<domain>.crt`/`.key`
+  pairs; exact SNI, then wildcard, then the default cert. Chart key:
+  `gateway.tls.certificatesSecret`. Issuance is manual (no cert-manager).
+- **Dashboard auth**: users log in with email + password (bcrypt); sessions
+  carry the user, so org roles and membership-scoped views apply.
+  `STRATUS_DASHBOARD_PASSWORD` remains a legacy full-access fallback.
+- **Disk trap:** stale `CARGO_TARGET_DIR` dirs (`.../opencode/loop*`) can reach
+  1-2 GB each; delete them after copying a binary.
 
 ## What Stratus is
 
@@ -37,7 +53,7 @@ operator, gateway, CLI, and MCP server on Kubernetes. v0.1 supports Laravel
 Rust apps only; **Siren** is the acceptance tenant.
 
 Repository: `/Users/ignaciofalk/dev/personal/laravel-oc`
-No git repository is initialized.
+Git is initialized (`git log` for history; the tree is clean).
 
 ## Running services
 
@@ -359,17 +375,19 @@ queue updates, health checks, audit filtering/retention/actors, list pagination,
 organizations/overview/app moves, deployment logs/retry, environment status and
 pod listings, and resource detail endpoints.
 
-## Third run (loops 46-76)
+## Third run (loops 46-94)
 
-Point-in-time recovery (WAL archiving, nightly base backups, restore-to-time),
-gateway response caching, TLS termination, environment Basic-auth protection,
-database/cache pause/resume, queue autoscaling, audit CSV export, `.env`
-import/export, HPA autoscaling, users with dashboard login + organization roles,
-and a full dashboard: application/environment/preview pages, resource detail
-and edit pages, organizations with members, audit log, deployment logs and
-lists, backups with download + restore, preview create/delete, environment
-clone, `.env` UI, metrics, protection, deploy, restart, rollback, retry, and
-deletes.
+Point-in-time recovery (per-database WAL PVC, nightly base backups,
+restore-to-time with a 60s guard), gateway response caching, TLS termination,
+per-domain SNI certificates, environment Basic-auth protection, database/cache
+pause/resume, queue autoscaling, audit CSV export, `.env` import/export, HPA
+autoscaling, users with dashboard login + organization roles plus
+membership-scoped views, and a full dashboard: application/environment/preview
+pages (variables, scaling/scheduler, app moves), resource detail/edit/delete
+pages (database extensions, cache, queue), organizations with members and
+quotas, audit log, deployment logs and lists (view/download/cancel), backups
+(download/restore/delete), preview create/delete, environment clone, `.env` UI,
+metrics, protection, deploy, restart, rollback, retry, and deletes.
 
 ## Second run (loops 31-45)
 
