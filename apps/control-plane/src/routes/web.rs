@@ -50,6 +50,7 @@ pub fn routes(route: &mut Router) {
         route.post("/queues/autoscale", dashboard::autoscale_queues_page);
         route.get("/databases/{database}/backups/{backup}/download", backups::download);
         route.post("/databases/{database}/backups/{backup}/delete", backups::destroy_web);
+        route.post("/databases/{database}/backups/{backup}/verify", backups::verify_web);
         route.post(
             "/databases/{database}/backups/{backup}/restore",
             dashboard::restore_backup,

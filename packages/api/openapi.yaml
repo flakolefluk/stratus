@@ -998,6 +998,26 @@ paths:
       responses:
         "200":
           description: Restore started
+  /databases/{database}/backups/{backup}/verify:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: backup
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: verifyBackup
+      summary: Restore a backup into a scratch database and verify it
+      responses:
+        "200":
+          description: Verification result with a table count
+        "503":
+          description: Verification failed
   /applications/{application}/caches:
     parameters:
       - $ref: "#/components/parameters/ApplicationSlug"

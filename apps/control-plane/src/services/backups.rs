@@ -11,7 +11,7 @@ use k8s_openapi::api::core::v1::{
 };
 use k8s_openapi::apimachinery::pkg::api::resource::Quantity;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
-use kube::api::{Api, AttachParams, ListParams, Patch, PatchParams};
+use kube::api::{Api, AttachParams, DeleteParams, ListParams, LogParams, Patch, PatchParams};
 use serde_json::{Value, json};
 use tokio::io::AsyncReadExt;
 
@@ -551,6 +551,165 @@ echo "restored into $TARGET_DB"
         .await;
 
         Ok(name)
+    }
+
+    /// Restore a dump into a scratch database, count its tables, and drop it.
+    pub async fn verify(&self, database: &str, backup: &str) -> Result<Value, String> {
+        let pvcs: Api<PersistentVolumeClaim> = Api::namespaced(self.client.clone(), &self.namespace);
+        pvcs.patch(
+            "stratus-backups",
+            &PatchParams::apply("stratus-control-plane").force(),
+            &Patch::Apply(self.storage()),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let name = format!("{backup}-verify-{stamp}");
+        let drill = format!("drill_{stamp}");
+        let script = format!(
+            "set -e\ntrap 'dropdb -h {database} -U stratus {drill} || true' EXIT\n\
+             createdb -h {database} -U stratus {drill}\n\
+             psql -v ON_ERROR_STOP=1 -h {database} -U stratus -d {drill} -f /backups/{backup}.sql\n\
+             echo STRATUS_DRILL_TABLES=$(psql -h {database} -U stratus -d {drill} -tAc \"select count(*) from information_schema.tables where table_schema='public'\")"
+        );
+
+        let job = Job {
+            metadata: ObjectMeta {
+                name: Some(name.clone()),
+                namespace: Some(self.namespace.clone()),
+                labels: Some(BTreeMap::from([
+                    ("stratus.dev/verify".to_string(), database.to_string()),
+                    ("stratus.dev/database".to_string(), database.to_string()),
+                ])),
+                ..Default::default()
+            },
+            spec: Some(JobSpec {
+                backoff_limit: Some(0),
+                template: PodTemplateSpec {
+                    metadata: Some(ObjectMeta {
+                        labels: Some(BTreeMap::from([(
+                            "stratus.dev/verify".to_string(),
+                            database.to_string(),
+                        )])),
+                        ..Default::default()
+                    }),
+                    spec: Some(PodSpec {
+                        restart_policy: Some("Never".to_string()),
+                        containers: vec![Container {
+                            name: "psql-verify".to_string(),
+                            image: Some("pgvector/pgvector:pg17".to_string()),
+                            command: Some(vec!["sh".to_string(), "-c".to_string(), script]),
+                            env: Some(vec![EnvVar {
+                                name: "PGPASSWORD".to_string(),
+                                value_from: Some(EnvVarSource {
+                                    secret_key_ref: Some(SecretKeySelector {
+                                        key: "password".to_string(),
+                                        name: format!("{database}-credentials"),
+                                        ..Default::default()
+                                    }),
+                                    ..Default::default()
+                                }),
+                                ..Default::default()
+                            }]),
+                            volume_mounts: Some(vec![VolumeMount {
+                                name: "backups".to_string(),
+                                mount_path: "/backups".to_string(),
+                                ..Default::default()
+                            }]),
+                            ..Default::default()
+                        }],
+                        volumes: Some(vec![Volume {
+                            name: "backups".to_string(),
+                            persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
+                                claim_name: "stratus-backups".to_string(),
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        }]),
+                        ..Default::default()
+                    }),
+                },
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        let jobs: Api<Job> = Api::namespaced(self.client.clone(), &self.namespace);
+        jobs.patch(
+            &name,
+            &PatchParams::apply("stratus-control-plane").force(),
+            &Patch::Apply(job),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+
+        let mut finished = false;
+        for _ in 0..90 {
+            if let Ok(Some(job)) = jobs.get_opt(&name).await {
+                let status = job.status.unwrap_or_default();
+                if status.succeeded.unwrap_or(0) > 0 {
+                    finished = true;
+                    break;
+                }
+                if status.failed.unwrap_or(0) > 0 {
+                    let logs = self.job_logs(&name).await.unwrap_or_default();
+                    let _ = jobs.delete(&name, &DeleteParams::background()).await;
+                    return Err(format!("backup verification failed: {logs}"));
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        }
+
+        if !finished {
+            let _ = jobs.delete(&name, &DeleteParams::background()).await;
+            return Err("backup verification timed out".to_string());
+        }
+
+        let logs = self.job_logs(&name).await.unwrap_or_default();
+        let tables = logs
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("STRATUS_DRILL_TABLES="))
+            .and_then(|value| value.parse::<i64>().ok())
+            .unwrap_or(0);
+        let _ = jobs.delete(&name, &DeleteParams::background()).await;
+
+        audit::record(
+            "backup.verified",
+            "database",
+            database,
+            json!({ "backup": backup, "tables": tables }),
+        )
+        .await;
+
+        Ok(json!({ "backup": backup, "verified": true, "tables": tables }))
+    }
+
+    async fn job_logs(&self, job: &str) -> Result<String, String> {
+        let pods: Api<Pod> = Api::namespaced(self.client.clone(), &self.namespace);
+        let list = pods
+            .list(&ListParams::default().labels(&format!("job-name={job}")))
+            .await
+            .map_err(|error| error.to_string())?;
+        let Some(pod) = list.items.first() else {
+            return Ok(String::new());
+        };
+        let Some(name) = pod.metadata.name.clone() else {
+            return Ok(String::new());
+        };
+
+        pods.logs(
+            &name,
+            &LogParams {
+                container: Some("psql-verify".to_string()),
+                ..Default::default()
+            },
+        )
+        .await
+        .map_err(|error| error.to_string())
     }
 
     pub async fn restore(&self, database: &str, backup: &str, target: Option<&str>) -> Result<String, String> {

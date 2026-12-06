@@ -1520,6 +1520,28 @@ Verified with `persist-cache` (256 MB, 15-second idle sleep):
 - `valkey-cli get persist-key` woke the cache and returned **persist-value** in
   **5s**
 
+## Backup verification drills
+
+`POST /api/databases/{database}/backups/{backup}/verify` starts a Job that:
+
+1. `createdb drill_<stamp>` on the same Postgres server,
+2. restores the dump with `psql -v ON_ERROR_STOP=1`,
+3. counts `information_schema` tables,
+4. drops the scratch database via an `EXIT` trap.
+
+The API waits for the Job, reads its log marker, deletes the Job with
+background propagation, records `backup.verified`, and returns
+`{verified, tables}`. The dashboard backups page has a Verify button; CLI
+`database-backup-verify`; MCP `verify_backup`.
+
+Verified with a fresh `drill-db` containing a `drill_check` table:
+
+- a successful backup (3 rows) verified in **4s** with `{"verified":true,"tables":1}`
+- no `drill_*` database remained and the Job/Pod were cleaned up
+- verifying a missing backup returned **503** with the psql error and left no
+  Jobs or Pods behind
+- CLI and MCP returned the same table count
+
 ## Per-domain TLS (SNI)
 
 `GATEWAY_TLS_CERT_DIR` points at a directory of `<domain>.crt` / `<domain>.key`

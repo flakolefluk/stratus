@@ -629,6 +629,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "verify_backup",
+            "description": "Restore a backup into a scratch database and verify it.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "database": { "type": "string" },
+                    "backup": { "type": "string" }
+                },
+                "required": ["database", "backup"]
+            }
+        },
+        {
             "name": "get_backup_schedule",
             "description": "Show the database's automatic backup schedule.",
             "inputSchema": {
@@ -2067,6 +2079,14 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let updated: Value = api.patch(&format!("/databases/{database}"), &body).await?;
             pretty(updated)
         }
+        "verify_backup" => {
+            let database = required_string(&arguments, "database")?;
+            let backup = required_string(&arguments, "backup")?;
+            let result: Value = api
+                .post(&format!("/databases/{database}/backups/{backup}/verify"), &json!({}))
+                .await?;
+            pretty(result)
+        }
         "get_backup_schedule" => {
             let database = required_string(&arguments, "database")?;
             let schedule: Value = api.get(&format!("/databases/{database}/backups/schedule")).await?;
@@ -2303,6 +2323,7 @@ mod tests {
             "get_queue_depth",
             "list_notification_deliveries",
             "get_backup_schedule",
+            "verify_backup",
             "get_environment_metrics",
             "get_usage",
             "list_resource_grants",

@@ -527,6 +527,8 @@ enum Command {
     DatabaseBackup { database: String },
     /// List backups for a managed database.
     DatabaseBackups { database: String },
+    /// Restore a backup into a scratch database and verify it.
+    DatabaseBackupVerify { database: String, backup: String },
     /// Restore a backup into a managed database.
     DatabaseRestore {
         database: String,
@@ -2705,6 +2707,23 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     .collect::<Vec<_>>();
 
                 print_table(&["NAME", "STATUS", "STARTED"], &rows);
+            }
+        }
+        Command::DatabaseBackupVerify { database, backup } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/databases/{database}/backups/{backup}/verify"),
+                    &serde_json::json!({}),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "backup {backup} verified: {} table(s)",
+                    result["tables"].as_i64().unwrap_or(0)
+                );
             }
         }
         Command::DatabaseRestoreTime { database, to, target } => {

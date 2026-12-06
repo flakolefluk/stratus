@@ -61,6 +61,18 @@ export default function DatabaseBackups({
                                             </a>
                                             <form
                                                 method="post"
+                                                action={`/databases/${database}/backups/${backup.name}/verify`}
+                                            >
+                                                <input type="hidden" name="_token" value={csrf_token} />
+                                                <button
+                                                    type="submit"
+                                                    className="text-xs underline"
+                                                >
+                                                    Verify
+                                                </button>
+                                            </form>
+                                            <form
+                                                method="post"
                                                 action={`/databases/${database}/backups/${backup.name}/restore`}
                                                 onSubmit={(event) => {
                                                     if (

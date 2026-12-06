@@ -63,6 +63,30 @@ pub async fn schedule(Params(database): Params<String>) -> Response {
     }
 }
 
+/// Restore a dump into a scratch database and verify it.
+pub async fn verify(Params((database, backup)): Params<(String, String)>) -> Response {
+    let target = match BackupTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.verify(&database, &backup).await {
+        Ok(result) => Json(result).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Verify from the dashboard, then return to the backups page.
+pub async fn verify_web(Params((database, backup)): Params<(String, String)>) -> Response {
+    let response = verify(Params((database.clone(), backup))).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/databases/{database}/backups")).into_response()
+    } else {
+        response
+    }
+}
+
 pub async fn download(Params((database, backup)): Params<(String, String)>) -> Response {
     let target = match BackupTarget::connect(namespace()).await {
         Ok(target) => target,

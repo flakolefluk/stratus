@@ -6,18 +6,18 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **103 loops** (46-103 in the third run). PITR, per-domain TLS,
+> Snapshot after **104 loops** (46-104 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates, app/environment/resource access, usage
-> metering and quotas, and zero-downtime rollouts landed. Git history is in
-> place.
+> metering and quotas, zero-downtime rollouts, and backup drills landed. Git
+> history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **125** total (domain 37, control plane 30, operator 18, gateway 30,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **89 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **90 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -196,6 +196,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Database/cache/queue grants (`resource_grants`) that elevate over application roles, with dashboard/API/CLI/MCP management
 - Rolling 30-day usage quotas (`max_compute_seconds`, database/cache/queue meter caps) enforced on deploy/create and shown in the organization overview/dashboard
 - Persistent caches: per-cache PVC plus Valkey AOF (`appendonly yes`, `dir /data`, `Recreate`) so pause/sleep/resume keep data
+- Backup verification drills: scratch-database restore Job, table count, cleanup, audit; API/dashboard/CLI/MCP
 - CPU-based horizontal autoscaling per environment (operator-managed HPA)
 - Resource list pagination (`limit`/`offset`) for databases, caches, queues
 - Environment status (Deployment and linked-resource readiness), queue updates
@@ -244,7 +245,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 89 tools + resources + prompts (organizations, applications, environments, previews,
+- 90 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -322,6 +323,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - A database grant let bob read a DB while the app list stayed 403; viewer could not PATCH, developer could; removing returned 403
 - A compute cap of 1 made staging deploy 409 (3,600 seconds used); a database cap of 0 blocked creation; the dashboard quota form set and cleared both
 - `persist-cache` kept `persist-key` across idle sleep: set returned OK, replicas went to 0, and the wake read returned `persist-value` in 5s
+- `drill-db` backup verified in 4s with 1 table; the scratch DB was dropped and no Jobs/Pods remained; a missing backup returned 503
 - Resource pages updated DB storage/retention/schedule, cache size/policy, and queue workers; org member add/role/remove worked
 - Member token got 403 on member add/org delete/app delete; owner token succeeded; audit actor became the bound user's email
 - Autoscaling created `staging-hpa` (1–3 replicas, 65% CPU), then deleted it and restored 1 replica
@@ -419,13 +421,13 @@ queue updates, health checks, audit filtering/retention/actors, list pagination,
 organizations/overview/app moves, deployment logs/retry, environment status and
 pod listings, and resource detail endpoints.
 
-## Third run (loops 46-103)
+## Third run (loops 46-104)
 
 Point-in-time recovery (per-database WAL PVC, nightly base backups,
-restore-to-time with a 60s guard), idle database/cache sleep with
-wake-on-connect, persistent caches (PVC + AOF), automated per-domain
-certificates from a local CA, application access lists with
-viewer/developer/admin roles, environment and database/cache/queue grants,
+restore-to-time with a 60s guard), backup verification drills, idle
+database/cache sleep with wake-on-connect, persistent caches (PVC + AOF),
+automated per-domain certificates from a local CA, application access lists
+with viewer/developer/admin roles, environment and database/cache/queue grants,
 hourly usage metering with rolling 30-day quotas, zero-downtime rollouts,
 gateway response caching, TLS termination,
 per-domain SNI certificates, environment Basic-auth protection, database/cache

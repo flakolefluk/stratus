@@ -126,6 +126,7 @@ pub fn routes(route: &mut Router) {
     route.post("/databases/{database}/backups/cleanup", backups::cleanup);
     route.delete("/databases/{database}/backups/{backup}", backups::destroy);
     route.post("/databases/{database}/backups/{backup}/restore", backups::restore);
+    route.post("/databases/{database}/backups/{backup}/verify", backups::verify);
     route.get("/databases/{database}/backups/schedule", backups::schedule);
     route.get("/databases/{database}/backups/{backup}/download", backups::download);
 
