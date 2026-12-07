@@ -750,6 +750,12 @@ enum Command {
     BackupsAlert,
     /// Show a database's size, connections, tables, and cache-hit statistics.
     DatabaseStats { database: String },
+    /// List the slowest statements by total execution time.
+    DatabaseSlowQueries {
+        database: String,
+        #[arg(long, default_value_t = 20)]
+        limit: u32,
+    },
     /// List tables with row counts and sizes.
     DatabaseTables { database: String },
     /// List active database queries with state and duration.
@@ -3794,6 +3800,35 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 );
             }
         }
+        Command::DatabaseSlowQueries { database, limit } => {
+            let result: serde_json::Value = client
+                .get(&format!("/databases/{database}/slow-queries?limit={limit}"))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else if !result["available"].as_bool().unwrap_or(false) {
+                println!(
+                    "slow queries unavailable: {}",
+                    result["error"].as_str().unwrap_or("pg_stat_statements is not loaded")
+                );
+            } else {
+                for row in result["queries"].as_array().cloned().unwrap_or_default() {
+                    println!(
+                        "{:>8.1} ms  {:>6} calls  {:>8.2} ms mean  {}",
+                        row["total_ms"].as_f64().unwrap_or(0.0),
+                        row["calls"].as_i64().unwrap_or(0),
+                        row["mean_ms"].as_f64().unwrap_or(0.0),
+                        row["query"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .split_whitespace()
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    );
+                }
+            }
+        }
         Command::DatabaseTables { database } => {
             let tables: Vec<serde_json::Value> = client.get(&format!("/databases/{database}/tables")).await?;
 
@@ -4816,7 +4851,10 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
-                println!("retried failed job {job} on {}", result["queue"].as_str().unwrap_or("default"));
+                println!(
+                    "retried failed job {job} on {}",
+                    result["queue"].as_str().unwrap_or("default")
+                );
             }
         }
         Command::FailedJobForget {

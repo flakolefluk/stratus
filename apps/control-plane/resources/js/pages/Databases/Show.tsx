@@ -16,6 +16,7 @@ export default function DatabaseShow({
     tables,
     extensions,
     activity,
+    slow_queries,
     csrf_token,
 }: {
     resource: Resource;
@@ -34,6 +35,17 @@ export default function DatabaseShow({
         query: string;
         seconds: number;
     }[];
+    slow_queries: {
+        available: boolean;
+        queries: {
+            queryid?: number;
+            calls?: number;
+            total_ms?: number;
+            mean_ms?: number;
+            rows?: number;
+            query: string;
+        }[];
+    } | null;
     stats: {
         size_bytes: number;
         connections: number;
@@ -156,6 +168,41 @@ export default function DatabaseShow({
                     <p className="mt-2 text-sm text-neutral-500">
                         Unavailable (the database may be asleep).
                     </p>
+                )}
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Slow queries</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    Top statements by total execution time (`pg_stat_statements`).
+                </p>
+                {!slow_queries || slow_queries.queries.length === 0 ? (
+                    <p className="mt-2 text-sm text-neutral-500">
+                        No statements recorded yet (the database may be asleep).
+                    </p>
+                ) : (
+                    <table className="mt-3 w-full text-left text-sm">
+                        <thead className="text-neutral-500">
+                            <tr>
+                                <th className="border-b py-2">Statement</th>
+                                <th className="border-b py-2">Calls</th>
+                                <th className="border-b py-2">Total ms</th>
+                                <th className="border-b py-2">Mean ms</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {slow_queries.queries.map((item, index) => (
+                                <tr key={item.queryid ?? index}>
+                                    <td className="border-b py-2 font-mono text-xs">
+                                        {item.query?.slice(0, 180)}
+                                    </td>
+                                    <td className="border-b py-2">{item.calls ?? 0}</td>
+                                    <td className="border-b py-2">{item.total_ms ?? 0}</td>
+                                    <td className="border-b py-2">{item.mean_ms ?? 0}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
                 )}
             </section>
 

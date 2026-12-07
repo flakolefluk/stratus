@@ -1559,6 +1559,28 @@ paths:
           description: Tables, largest first
         "404":
           description: Database not found
+  /databases/{database}/slow-queries:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: listSlowQueries
+      summary: Top statements by total execution time from pg_stat_statements
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+      responses:
+        "200":
+          description: Queries with calls, total/mean milliseconds, rows, and statement text
+        "503":
+          description: pg_stat_statements is not loaded or the database is asleep
   /databases/{database}/stats:
     parameters:
       - name: database

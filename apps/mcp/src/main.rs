@@ -1144,6 +1144,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "database_slow_queries",
+            "description": "Top statements by total execution time from pg_stat_statements.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "database": { "type": "string" },
+                    "limit": { "type": "integer" }
+                },
+                "required": ["database"]
+            }
+        },
+        {
             "name": "database_activity",
             "description": "List active database queries with state, wait event, and duration.",
             "inputSchema": {
@@ -2764,7 +2776,11 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         }
         "list_failed_jobs" => {
             let environment = required_string(&arguments, "environment")?;
-            let limit = arguments.get("limit").and_then(Value::as_i64).unwrap_or(50).clamp(1, 200);
+            let limit = arguments
+                .get("limit")
+                .and_then(Value::as_i64)
+                .unwrap_or(50)
+                .clamp(1, 200);
             let result: Value = api
                 .get(&format!("/environments/{environment}/failed-jobs?limit={limit}"))
                 .await?;
@@ -3653,6 +3669,18 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let rows: Value = api.get(&format!("/databases/{database}/extensions")).await?;
             pretty(rows)
         }
+        "database_slow_queries" => {
+            let database = required_string(&arguments, "database")?;
+            let limit = arguments
+                .get("limit")
+                .and_then(Value::as_i64)
+                .unwrap_or(20)
+                .clamp(1, 100);
+            let result: Value = api
+                .get(&format!("/databases/{database}/slow-queries?limit={limit}"))
+                .await?;
+            pretty(result)
+        }
         "database_activity" => {
             let database = required_string(&arguments, "database")?;
             let rows: Value = api.get(&format!("/databases/{database}/activity")).await?;
@@ -3886,6 +3914,7 @@ mod tests {
             "database_activity",
             "list_database_extensions",
             "list_database_tables",
+            "database_slow_queries",
             "flush_cache",
             "update_cache",
             "prune_audit_logs",

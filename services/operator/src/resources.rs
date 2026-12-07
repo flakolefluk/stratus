@@ -1156,6 +1156,8 @@ pub fn database_deployment_for(database: &Database) -> Deployment {
             "-c".to_string(),
             "wal_level=replica".to_string(),
             "-c".to_string(),
+            "shared_preload_libraries=pg_stat_statements".to_string(),
+            "-c".to_string(),
             "archive_mode=on".to_string(),
             "-c".to_string(),
             format!("archive_command={archive_command}"),
@@ -2384,6 +2386,13 @@ mod tests {
 
         assert_eq!(container.image.as_deref(), Some("pgvector/pgvector:pg17"));
         assert_eq!(container.ports.as_ref().unwrap()[0].container_port, 5432);
+        assert!(
+            container
+                .args
+                .as_ref()
+                .unwrap()
+                .contains(&"shared_preload_libraries=pg_stat_statements".to_string())
+        );
         assert!(container.env.as_ref().unwrap().iter().any(|env| {
             env.name == "POSTGRES_PASSWORD"
                 && env

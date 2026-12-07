@@ -95,6 +95,7 @@ stratus backups-alert
 stratus database-restart siren-db
 stratus cache-restart siren-cache
 stratus database-stats siren-db
+stratus database-slow-queries siren-db --limit 10
 stratus database-tables siren-db
 stratus database-activity siren-db
 stratus database-extensions siren-db

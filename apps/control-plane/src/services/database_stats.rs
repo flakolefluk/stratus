@@ -159,11 +159,39 @@ impl DatabaseStats {
         self.query(database, &sql).await
     }
 
+    /// Top statements by total execution time from `pg_stat_statements`.
+    pub async fn slow_queries(&self, database: &str, limit: u32) -> Result<serde_json::Value, String> {
+        let limit = limit.clamp(1, 100);
+        self.query(database, "create extension if not exists pg_stat_statements")
+            .await?;
+        let sql = format!(
+            "select coalesce(json_agg(t), '[]'::json)::text from (\
+               select queryid, calls, \
+                      round(total_exec_time::numeric, 1) as total_ms, \
+                      round(mean_exec_time::numeric, 2) as mean_ms, \
+                      rows, left(query, 500) as query \
+               from pg_stat_statements \
+               where query not ilike '%pg_stat_statements%' \
+               order by total_exec_time desc limit {limit}\
+             ) t"
+        );
+        let stdout = self.query(database, &sql).await?;
+
+        Ok(serde_json::json!({
+            "available": true,
+            "queries": parse_slow_queries(&stdout),
+        }))
+    }
+
     pub async fn extensions(&self, database: &str) -> Result<Vec<serde_json::Value>, String> {
         let stdout = self.query(database, EXTENSIONS_SQL).await?;
 
         Ok(parse_extensions(&stdout))
     }
+}
+
+pub fn parse_slow_queries(output: &str) -> Vec<serde_json::Value> {
+    serde_json::from_str(output.trim()).unwrap_or_default()
 }
 
 pub fn parse_extensions(output: &str) -> Vec<serde_json::Value> {
@@ -269,5 +297,21 @@ mod tests {
         assert_eq!(tables[0]["table"], "users");
         assert_eq!(tables[0]["rows"], 12);
         assert_eq!(tables[1]["size"], "16 kB");
+    }
+}
+
+#[cfg(test)]
+mod slow_query_tests {
+    use super::parse_slow_queries;
+
+    #[test]
+    fn parses_json_rows_and_falls_back_to_empty() {
+        let rows = parse_slow_queries(
+            r#"[{"queryid":1,"calls":3,"total_ms":12.5,"mean_ms":4.17,"rows":9,"query":"select 1"}]"#,
+        );
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["query"], "select 1");
+        assert!(parse_slow_queries("").is_empty());
+        assert!(parse_slow_queries("not json").is_empty());
     }
 }

@@ -1586,6 +1586,28 @@ afterward.
 ## Self-service password change
 ## Cache memory and key history
 ## Per-environment HTTPS redirects
+## Database slow queries
+
+Primary database Deployments now start with
+`-c shared_preload_libraries=pg_stat_statements` (Recreate strategy, so an
+existing database rolls once when it picks up the new args). `GET
+/api/databases/{db}/slow-queries?limit=` creates the extension if needed and
+returns the top statements by `total_exec_time`: query id, calls, total/mean
+milliseconds, rows, and the normalized statement text. The database page shows
+the top ten; CLI `database-slow-queries` and MCP `database_slow_queries` expose
+the same data. A database that is asleep or not preloaded returns 503 with the
+psql error.
+
+Verified with `slow-probe` (1 GiB): after the rollout,
+`show shared_preload_libraries` returned `pg_stat_statements`. Two
+`select count(*) from generate_series(1, 300000)` calls and one
+`select pg_sleep(0.2)` produced API rows ordered by total time
+(`pg_sleep` 211.3 ms, generate_series 31.5 ms across 2 calls); CLI printed the
+same ranking and MCP returned `available: true` with the `pg_sleep` statement
+first. The dashboard page rendered `"slow_queries":{"available":true,...}` with
+the same rows. The database and its PVC/Service/Secret were deleted, leaving
+no resources.
+
 ## Failed queue jobs
 
 `GET /api/environments/{env}/failed-jobs` reads the environment's
