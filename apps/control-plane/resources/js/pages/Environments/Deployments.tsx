@@ -30,6 +30,13 @@ export default function EnvironmentDeployments({
         p50_seconds: number | null;
         p95_seconds: number | null;
         max_seconds: number | null;
+        buckets: {
+            under_5s: number;
+            under_30s: number;
+            under_2m: number;
+            under_10m: number;
+            over_10m: number;
+        };
     };
     csrf_token: string;
 }) {
@@ -46,6 +53,13 @@ export default function EnvironmentDeployments({
                     {duration(duration_summary.average_seconds)} · p50 {duration(duration_summary.p50_seconds)} · p95{' '}
                     {duration(duration_summary.p95_seconds)} · max{' '}
                     {duration(duration_summary.max_seconds)}
+                </p>
+            ) : null}
+            {duration_summary.count > 0 ? (
+                <p className="mt-1 text-xs text-neutral-500">
+                    &lt;5s {duration_summary.buckets.under_5s} · &lt;30s {duration_summary.buckets.under_30s} · &lt;2m{' '}
+                    {duration_summary.buckets.under_2m} · &lt;10m {duration_summary.buckets.under_10m} · 10m+{' '}
+                    {duration_summary.buckets.over_10m}
                 </p>
             ) : null}
             {duration_summary.count > 0 ? (

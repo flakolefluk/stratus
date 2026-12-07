@@ -42,12 +42,33 @@ pub fn duration_summary(durations: &[i64]) -> serde_json::Value {
         sorted[count / 2]
     };
 
+    let buckets = [
+        ("under_5s", sorted.iter().filter(|value| **value < 5).count()),
+        (
+            "under_30s",
+            sorted.iter().filter(|value| (5..30).contains(*value)).count(),
+        ),
+        (
+            "under_2m",
+            sorted.iter().filter(|value| (30..120).contains(*value)).count(),
+        ),
+        (
+            "under_10m",
+            sorted.iter().filter(|value| (120..600).contains(*value)).count(),
+        ),
+        ("over_10m", sorted.iter().filter(|value| **value >= 600).count()),
+    ];
+
     json!({
         "count": count,
         "average_seconds": total / count as i64,
         "p50_seconds": p50,
         "p95_seconds": sorted[p95_index],
         "max_seconds": sorted[count - 1],
+        "buckets": buckets
+            .into_iter()
+            .map(|(name, count)| (name.to_string(), serde_json::json!(count)))
+            .collect::<serde_json::Map<String, serde_json::Value>>(),
     })
 }
 
@@ -601,6 +622,10 @@ mod tests {
         assert_eq!(summary["p50_seconds"], 30);
         assert_eq!(summary["p95_seconds"], 100);
         assert_eq!(summary["max_seconds"], 100);
+        assert_eq!(summary["buckets"]["under_5s"], 0);
+        assert_eq!(summary["buckets"]["under_30s"], 2);
+        assert_eq!(summary["buckets"]["under_2m"], 3);
+        assert_eq!(summary["buckets"]["over_10m"], 0);
 
         let summary = duration_summary(&[5, 7]);
         assert_eq!(summary["average_seconds"], 6);

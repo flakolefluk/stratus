@@ -3000,6 +3000,14 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     result["p95_seconds"].as_i64().unwrap_or(0),
                     result["max_seconds"].as_i64().unwrap_or(0)
                 );
+                println!(
+                    "  buckets: <5s {} · <30s {} · <2m {} · <10m {} · 10m+ {}",
+                    result["buckets"]["under_5s"].as_i64().unwrap_or(0),
+                    result["buckets"]["under_30s"].as_i64().unwrap_or(0),
+                    result["buckets"]["under_2m"].as_i64().unwrap_or(0),
+                    result["buckets"]["under_10m"].as_i64().unwrap_or(0),
+                    result["buckets"]["over_10m"].as_i64().unwrap_or(0)
+                );
             }
         }
         Command::DeploymentsDurationsExport { environment, days } => {

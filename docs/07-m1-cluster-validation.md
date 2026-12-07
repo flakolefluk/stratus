@@ -1872,9 +1872,12 @@ sub-second prebuilt-image transitions.
 
 `GET /api/environments/{env}/deployments/durations?days=` summarizes starts in
 the window (1-90 days, default 7) as `count`, `average_seconds`,
-`p50_seconds`, `p95_seconds`, and `max_seconds`; the deployments page shows the summary line,
+`p50_seconds`, `p95_seconds`, `max_seconds`, and histogram `buckets` (`under_5s`,
+`under_30s`, `under_2m`, `under_10m`, `over_10m`); the deployments page shows the
+summary line and bucket counts,
 CLI `deployments-durations`, MCP `deployment_durations`. Verified on staging:
-33 deployments averaged 6s with p50 0s, p95 4s, and max 183s; temporarily shifting two
+33 deployments averaged 6s with p50 0s, p95 4s, max 183s, and buckets
+32/0/0/1/0; temporarily shifting two
 starts to 120s/60s before their last update raised the average to 11s and p95 to
 120s in the API, CLI, MCP, and dashboard props, and the original timestamps were
 restored.

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **273 loops** (46-273 in the third run; 200-273 this session).
+> Snapshot after **274 loops** (46-274 in the third run; 200-274 this session).
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -80,10 +80,10 @@
   with summaries, gateway gzip, metric sample retention, and a `/` search
   shortcut, deployment duration CSV export, route alert state visibility, and
   admin clearing of dedupe windows, a schedules-page retention form, p50 duration
-  metrics, preview-skipping imports, and clear-all for alert windows. Final
-  verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
-  **200**, all tests **183/183**, zero Jobs and managed test resources, tree
-  clean.
+  metrics, preview-skipping imports, clear-all for alert windows, and duration
+  histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
+  `/api/health` **200**, all tests **183/183**, zero Jobs and managed test
+  resources, tree clean.
 - **Loop 269 complete; no in-flight work.** Tests **183**, MCP **198 tools**,
   tree clean. Resume by reading this file, then `kubectl get pods`, host
   processes, port-forwards (55432, 56379, 18084, 18443), and disk before loop
@@ -829,9 +829,9 @@ control plane, and operator are current.
 2. **Presigned URL content-type binding** — sign uploads for a specific type.
 3. **Search result highlighting** — mark matched text in results.
 4. **Schedule retention preview** — dry-run counts before pruning from the UI.
-5. **Duration histogram** — bucket deployment times in the summary.
-6. **Import preview report download** — save the dry-run plan as JSON.
-7. **Alert state clear-all audit view** — list recent clears on the routes page.
+5. **Import preview report download** — save the dry-run plan as JSON.
+6. **Alert state clear-all audit view** — list recent clears on the routes page.
+7. **Duration CSV histogram columns** — add bucket labels to the export.
 8. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files
