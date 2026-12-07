@@ -1794,6 +1794,26 @@ missing `q` returned 422. The dashboard page props carried the same search
 result, and CLI plus MCP printed the matching line. The original 27-byte log
 was restored afterward.
 
+## Route traffic and last request
+
+The gateway now keeps per-host counters behind its Prometheus endpoint:
+`stratus_gateway_host_requests_total{host=...}` and
+`stratus_gateway_host_last_request_seconds{host=...}`. The control plane reads
+that endpoint through the Kubernetes service proxy
+(`/api/v1/namespaces/<ns>/services/stratus-gateway:9090/proxy/metrics`), so the
+route table and `GET /api/routes` include `requests` and `last_request_at`.
+The dashboard adds a Traffic column (`N req · 5m ago`), and CLI `routes` prints
+a REQUESTS column. The chart now declares the gateway metrics port and grants
+`services/proxy`; live clusters installed earlier need the metrics container
+port and service port patched once.
+
+Verified on kind: after importing the rebuilt gateway image and patching the
+live Deployment/Service metrics port, three requests to
+`staging.siren.local` showed `3` requests with a recent timestamp, `pr-7` and
+`127.0.0.1` showed `1`, and an unused host showed `0`/`never`. The API, dashboard
+props, and CLI all reported the same counts, and the Prometheus text exposed both
+labeled metrics.
+
 ## Route table pagination
 
 `GET /api/routes` accepts `page` (default 1) and `per_page` (default 50, max

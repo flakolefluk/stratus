@@ -314,8 +314,20 @@ async fn metrics_text(State(state): State<AppState>) -> String {
 }
 
 async fn record_metrics(State(state): State<AppState>, request: Request, next: Next) -> Response {
+    let host = request
+        .headers()
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok())
+        .map(|host| host.split(':').next().unwrap_or(host).to_ascii_lowercase());
     let response = next.run(request).await;
     state.metrics.record_status(response.status().as_u16());
+    if let Some(host) = host {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_secs())
+            .unwrap_or_default();
+        state.metrics.record_host(&host, now);
+    }
     response
 }
 

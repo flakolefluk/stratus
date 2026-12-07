@@ -108,7 +108,7 @@ paths:
             default: 50
       responses:
         "200":
-          description: One page of routes with application, environment, state, ready replicas, TLS state, domain status, plus total/page/per_page/pages
+          description: One page of routes with application, environment, state, ready replicas, TLS state, domain status, request count, last request time, plus total/page/per_page/pages
   /organizations:
     get:
       operationId: listOrganizations

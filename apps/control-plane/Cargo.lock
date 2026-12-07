@@ -4031,6 +4031,7 @@ dependencies = [
  "base64 0.22.1",
  "hex",
  "hmac",
+ "http",
  "jiff 1.1.0",
  "k8s-openapi",
  "kube",

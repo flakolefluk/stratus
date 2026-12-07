@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **242 loops** (46-242 in the third run; 200-242 this session). PITR, per-domain TLS,
+> Snapshot after **243 loops** (46-243 in the third run; 200-243 this session). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -32,7 +32,7 @@
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
-- Tests: **174** total (domain 37, control plane 68, operator 23, gateway 36,
+- Tests: **175** total (domain 37, control plane 68, operator 23, gateway 37,
   CLI 2, MCP 4, wake proxy 4). MCP exposes **178 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
@@ -71,12 +71,12 @@
   route-table filters, scheduled task run-now, failed-job purge, slow-query
   reset, bucket copy/move UI, notification CSV export, route certificate removal,
   route table pagination, deployment log search, environment variable and
-  secret-name diffing, and preview metadata in the export manifest. Final
-  verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
-  **200**, all tests **174/174**, zero Jobs and managed test resources, tree
-  clean.
-- **Loop 242 complete; no in-flight work.** Latest commit is `d0a1c76`. Tests
-  **174**, MCP **178 tools**, tree clean. Resume by reading this file, then
+  secret-name diffing, preview metadata in the export manifest, and per-host
+  gateway traffic. Final verification: prod/staging/HTTPS **200**, API
+  **401/200**, `/api/health` **200**, all tests **175/175**, zero Jobs and
+  managed test resources, tree clean.
+- **Loop 243 complete; no in-flight work.** Tests **175**, MCP **178
+  tools**, tree clean. Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk before loop 242. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -311,6 +311,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Notification CSV export: `GET /applications/{app}/notifications/export` applies the delivery filters and returns a CSV attachment; dashboard Export CSV link
 - Route TLS removal: `DELETE /routes/{host}/certificate` (write) drops the host certificate and rolls the gateway without deleting the route/domain; dashboard Remove TLS button, CLI `routes-remove-tls`, MCP `remove_route_certificate`
 - Route pagination: `GET /routes?page=&per_page=` returns `total/page/per_page/pages` (invalid values fall back to 1/50); dashboard Previous/Next keeps filters, CLI `--page/--per-page`, MCP `list_routes` fields
+- Route traffic: gateway exposes `stratus_gateway_host_requests_total`/`_last_request_seconds`; the control plane reads them via the service proxy and adds `requests`/`last_request_at` to routes (dashboard Traffic column, CLI REQUESTS). Live clusters need the gateway metrics container/service port patched once.
 - Deployment log search: `GET /deployments/{id}/logs/search?q=&limit=` returns numbered matches, match/total line counts, and a truncation flag; deployment log page search form, CLI `deployment-logs --grep`, MCP `search_deployment_logs`
 - Variable diff: `GET /environments/{env}/variables/diff?with=` returns only-left/only-right/changed entries, same_count, and differences; dashboard Compare page, CLI `env-vars-diff`, MCP `diff_env_vars`
 - Application import: `POST /applications/import` validates the export manifest, applies quotas, creates the app from its config, recreates Database/Cache/Queue CRs under the prefix, rewrites env resource links and URL hosts, and recreates environments paused with prefixed slugs/hosts and redacted env keys removed, and imports free custom domains as pending rows added to the environment hosts (conflicts are reported), and recreates buckets when the manifest carries credentials (an export with `include_secrets=true`); app deletion now removes bucket rows and credential Secrets. `POST /applications/import/preview` dry-runs the plan and reports every app/env/resource/bucket collision without writing. CLI `app-import` (`--dry-run`), MCP `import_application` (`dry_run`); the dashboard `/applications/import` page previews the plan and conflicts before confirming
@@ -809,11 +810,11 @@ control plane, and operator are current.
 ### Next loop candidates (post-237)
 
 1. **Database parameter editor** — safe allowlist of Postgres settings with restart handling.
-2. **Route wake/health probe** — show last gateway request or wake time per route.
-3. **Queue worker autoscaling hints** — surface backlog vs worker count.
-4. **Deployment log context** — include N lines around each search match.
-5. **Preview env settings import** — apply exported preview metadata on import.
-6. **Backup schedule editor** — change the CronJob schedule from the dashboard/API.
+2. **Queue worker autoscaling hints** — surface backlog vs worker count.
+3. **Deployment log context** — include N lines around each search match.
+4. **Preview env settings import** — apply exported preview metadata on import.
+5. **Route traffic sparkline** — chart gateway host requests over time.
+6. **Gateway wake latency metric** — record scale-to-zero wake duration per host.
 7. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files

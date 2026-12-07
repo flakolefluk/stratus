@@ -7,7 +7,18 @@ type Route = {
     ready_replicas: number;
     tls: { state: string; issuer?: string | null; days_remaining?: number | null };
     domain_status?: string | null;
+    requests: number;
+    last_request_at?: string | null;
 };
+
+function ago(timestamp?: string | null) {
+    if (!timestamp) return 'never';
+    const seconds = Math.max(0, (Date.now() - new Date(timestamp).getTime()) / 1000);
+    if (seconds < 60) return `${Math.floor(seconds)}s ago`;
+    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+    if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
+    return `${Math.floor(seconds / 86400)}d ago`;
+}
 
 export default function RoutesIndex({
     routes,
@@ -101,6 +112,7 @@ export default function RoutesIndex({
                             <th className="border-b py-2">Ready</th>
                             <th className="border-b py-2">State</th>
                             <th className="border-b py-2">TLS</th>
+                            <th className="border-b py-2">Traffic</th>
                             <th className="border-b py-2">Domain</th>
                             <th className="border-b py-2"></th>
                         </tr>
@@ -139,6 +151,9 @@ export default function RoutesIndex({
                                             {route.tls?.state} · {route.tls?.days_remaining} days
                                         </span>
                                     )}
+                                </td>
+                                <td className="border-b py-2 text-xs">
+                                    {route.requests} req · {ago(route.last_request_at)}
                                 </td>
                                 <td className="border-b py-2 text-xs">
                                     {route.domain_status ?? 'built-in'}

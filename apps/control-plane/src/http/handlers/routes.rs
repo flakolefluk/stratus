@@ -1,6 +1,11 @@
+use std::collections::HashMap;
+
+use kube::Client;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use serde_json::{Value, json};
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 
 use crate::models::{Application, Domain};
 use crate::services::access;
@@ -32,6 +37,58 @@ async fn visible_applications() -> Result<Vec<Application>, String> {
         })
 }
 
+/// Per-host request counts and last-request timestamps from the gateway's
+/// Prometheus endpoint, read through the Kubernetes service proxy.
+async fn gateway_traffic() -> HashMap<String, (u64, Option<String>)> {
+    let service = std::env::var("STRATUS_GATEWAY_SERVICE").unwrap_or_else(|_| "stratus-gateway".to_string());
+    let port = std::env::var("STRATUS_GATEWAY_METRICS_PORT").unwrap_or_else(|_| "9090".to_string());
+    let path = format!(
+        "/api/v1/namespaces/{}/services/{service}:{port}/proxy/metrics",
+        namespace()
+    );
+    let Ok(client) = Client::try_default().await else {
+        return HashMap::new();
+    };
+    let Ok(request) = http::Request::builder().uri(path).body(Vec::new()) else {
+        return HashMap::new();
+    };
+    let Ok(text) = client.request_text(request).await else {
+        return HashMap::new();
+    };
+
+    let mut traffic: HashMap<String, (u64, Option<String>)> = HashMap::new();
+    for line in text.lines() {
+        let Some((metric, value)) = line.rsplit_once(' ') else {
+            continue;
+        };
+        let Some(host) = metric_label(metric, "host") else {
+            continue;
+        };
+        let Ok(value) = value.parse::<u64>() else {
+            continue;
+        };
+        let entry = traffic.entry(host.to_string()).or_default();
+        if metric.starts_with("stratus_gateway_host_requests_total") {
+            entry.0 = value;
+        } else if metric.starts_with("stratus_gateway_host_last_request_seconds") {
+            entry.1 = OffsetDateTime::from_unix_timestamp(value as i64)
+                .ok()
+                .and_then(|time| time.format(&Rfc3339).ok());
+        }
+    }
+
+    traffic
+}
+
+fn metric_label<'a>(metric: &'a str, label: &str) -> Option<&'a str> {
+    let prefix = format!("{label}=\"");
+    let start = metric.find(&prefix)? + prefix.len();
+    let rest = &metric[start..];
+    let end = rest.find('"')?;
+
+    Some(&rest[..end])
+}
+
 /// Every gateway host mapped to its application and environment.
 async fn rows() -> Result<Vec<Value>, String> {
     let applications = visible_applications().await?;
@@ -51,6 +108,7 @@ async fn rows() -> Result<Vec<Value>, String> {
             )
     });
 
+    let traffic = gateway_traffic().await;
     let mut rows = Vec::new();
     for environment in environments {
         let application = environment
@@ -102,6 +160,8 @@ async fn rows() -> Result<Vec<Value>, String> {
                 "ready_replicas": ready,
                 "tls": tls,
                 "domain_status": domain_status,
+                "requests": traffic.get(host).map(|(requests, _)| *requests).unwrap_or(0),
+                "last_request_at": traffic.get(host).and_then(|(_, at)| at.clone()),
             }));
         }
     }

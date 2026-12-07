@@ -1,6 +1,14 @@
 //! Prometheus counters for the edge gateway.
 
+use std::collections::HashMap;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+#[derive(Default)]
+pub struct HostMetrics {
+    pub requests: AtomicU64,
+    pub last_seen: AtomicU64,
+}
 
 #[derive(Default)]
 pub struct Metrics {
@@ -17,6 +25,7 @@ pub struct Metrics {
     pub upstream_errors: AtomicU64,
     pub websockets: AtomicU64,
     pub wakes: AtomicU64,
+    hosts: Mutex<HashMap<String, HostMetrics>>,
 }
 
 impl Metrics {
@@ -38,6 +47,14 @@ impl Metrics {
 
     pub fn inc(&self, counter: &AtomicU64) {
         counter.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Count a request against its routed host and remember when it happened.
+    pub fn record_host(&self, host: &str, now_unix: u64) {
+        let mut hosts = self.hosts.lock().expect("host metrics poisoned");
+        let stats = hosts.entry(host.to_string()).or_default();
+        stats.requests.fetch_add(1, Ordering::Relaxed);
+        stats.last_seen.store(now_unix, Ordering::Relaxed);
     }
 
     pub fn render(&self, routes: usize) -> String {
@@ -120,6 +137,38 @@ impl Metrics {
              stratus_gateway_routes {routes}\n"
         ));
 
+        let mut hosts: Vec<(String, u64, u64)> = self
+            .hosts
+            .lock()
+            .expect("host metrics poisoned")
+            .iter()
+            .map(|(host, stats)| {
+                (
+                    host.clone(),
+                    stats.requests.load(Ordering::Relaxed),
+                    stats.last_seen.load(Ordering::Relaxed),
+                )
+            })
+            .collect();
+        hosts.sort_by(|left, right| left.0.cmp(&right.0));
+
+        if !hosts.is_empty() {
+            text.push_str("# HELP stratus_gateway_host_requests_total Requests by routed host.\n");
+            text.push_str("# TYPE stratus_gateway_host_requests_total counter\n");
+            for (host, requests, _) in &hosts {
+                text.push_str(&format!(
+                    "stratus_gateway_host_requests_total{{host=\"{host}\"}} {requests}\n"
+                ));
+            }
+            text.push_str("# HELP stratus_gateway_host_last_request_seconds Unix time of the last request by host.\n");
+            text.push_str("# TYPE stratus_gateway_host_last_request_seconds gauge\n");
+            for (host, _, last_seen) in &hosts {
+                text.push_str(&format!(
+                    "stratus_gateway_host_last_request_seconds{{host=\"{host}\"}} {last_seen}\n"
+                ));
+            }
+        }
+
         text
     }
 }
@@ -142,5 +191,19 @@ mod tests {
         assert!(text.contains("stratus_gateway_responses_5xx_total 1"));
         assert!(text.contains("stratus_gateway_cache_hits_total 1"));
         assert!(text.contains("stratus_gateway_routes 3"));
+    }
+
+    #[test]
+    fn renders_per_host_traffic() {
+        let metrics = Metrics::new();
+        metrics.record_host("staging.siren.local", 1_765_000_000);
+        metrics.record_host("staging.siren.local", 1_765_000_060);
+        metrics.record_host("siren.local", 1_765_000_030);
+
+        let text = metrics.render(2);
+
+        assert!(text.contains("stratus_gateway_host_requests_total{host=\"staging.siren.local\"} 2"));
+        assert!(text.contains("stratus_gateway_host_requests_total{host=\"siren.local\"} 1"));
+        assert!(text.contains("stratus_gateway_host_last_request_seconds{host=\"staging.siren.local\"} 1765000060"));
     }
 }
