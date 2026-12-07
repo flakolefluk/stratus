@@ -2069,21 +2069,35 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     .unwrap_or_default()
                     .iter()
                     .map(|alert| {
-                        let sent = alert["action"].as_str() == Some("route.alert_sent");
+                        let action = alert["action"].as_str().unwrap_or("");
+                        let event = match action {
+                            "route.alert_sent" => "sent",
+                            "route.alert_failed" => "failed",
+                            "route.alert_state_cleared" => "cleared",
+                            _ => "cleared-all",
+                        };
+                        let detail = match action {
+                            "route.alert_sent" => format!(
+                                "{} {} / {}",
+                                alert["metadata"]["kind"].as_str().unwrap_or("-"),
+                                alert["metadata"]["value"].as_i64().unwrap_or(0),
+                                alert["metadata"]["threshold"].as_i64().unwrap_or(0)
+                            ),
+                            "route.alert_failed" => alert["metadata"]["error"].as_str().unwrap_or("-").to_string(),
+                            _ => format!(
+                                "{} window(s){}",
+                                alert["metadata"]["deleted"].as_i64().unwrap_or(0),
+                                alert["metadata"]["kind"]
+                                    .as_str()
+                                    .map(|kind| format!(" · {kind}"))
+                                    .unwrap_or_default()
+                            ),
+                        };
                         vec![
                             alert["created_at"].as_str().unwrap_or("-").to_string(),
                             alert["subject_id"].as_str().unwrap_or("-").to_string(),
-                            if sent { "sent".to_string() } else { "failed".to_string() },
-                            if sent {
-                                format!(
-                                    "{} {} / {}",
-                                    alert["metadata"]["kind"].as_str().unwrap_or("-"),
-                                    alert["metadata"]["value"].as_i64().unwrap_or(0),
-                                    alert["metadata"]["threshold"].as_i64().unwrap_or(0)
-                                )
-                            } else {
-                                alert["metadata"]["error"].as_str().unwrap_or("-").to_string()
-                            },
+                            event.to_string(),
+                            detail,
                         ]
                     })
                     .collect::<Vec<_>>();

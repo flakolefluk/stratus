@@ -3752,3 +3752,23 @@ Verified with a server-side React render and the live page:
 - `/search?q=siren` returned **200**, the Inertia props contained
   `"query":"siren"` and 2 results, and the rebuilt bundle
   (`app-CYp5Y63y.js`) contains the highlight classes.
+
+## Alert clear history (loop 278)
+
+The route alert history endpoint (`GET /api/routes/alerts/history`) and the
+routes page now include dedupe-window clears alongside sends and failures.
+`route.alert_state_cleared` carries the host, kind, and deleted count;
+`route.alert_states_cleared` carries the deleted count. The page labels them
+`cleared` and `cleared all`, and the CLI prints both with their detail.
+
+Verified live:
+
+- `DELETE /api/routes/alerts/states/lab.example.test?confirm=true&kind=errors_5xx`
+  returned **200** with `deleted: 0` and recorded `route.alert_state_cleared`.
+- `DELETE /api/routes/alerts/states?confirm=true` returned **200** with
+  `deleted: 0`; no live dedupe windows existed before the check.
+- `GET /api/routes/alerts/history?limit=5` returned both clear actions; CLI
+  `routes-alerts-history` rendered `cleared` / `cleared-all` with
+  `0 window(s)` and the kind.
+- The live `/routes` page returned **200** and its Inertia props began with
+  `route.alert_states_cleared`, `route.alert_state_cleared`.

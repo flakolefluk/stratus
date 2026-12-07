@@ -152,6 +152,5 @@ Product work (see `docs/08-current-state.md` → **Next loop candidates**):
 
 - Schedule retention preview.
 - Import preview report download.
-- Alert clear-all audit view.
 - Duration CSV histogram columns.
 - Multi-node/HA validation (blocked on a multi-node cluster).

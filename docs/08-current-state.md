@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **277 loops** (46-277 in the third run; 275-277 in this fresh
+> Snapshot after **278 loops** (46-278 in the third run; 275-278 in this fresh
 > session). Compaction completed in the previous pass (597k → 35k tokens);
 > this pass continues in a fresh session. See
 > `docs/09-session-performance.md` for the performance findings and rules.
@@ -30,11 +30,12 @@ per-application build config, deployment approvals, database/cache restarts,
 invitation resend, invitation, deployment, usage-alert, approver, and digest
 emails, organization audit webhook subscriptions with per-action filters,
 HMAC-signed payloads, retries, and first-delivery cursors, presigned uploads
-bound to a specific Content-Type, and search results with highlighted matches.
+bound to a specific Content-Type, search results with highlighted matches, and
+route alert clears in the delivery history.
 
-### Pass checkpoint (loop 277)
+### Pass checkpoint (loop 278)
 
-- **No in-flight work.** Latest code commit `bdbbf40` (search highlighting); the
+- **No in-flight work.** Latest code commit `PENDING` (alert clear history); the
   handoff commit follows it. Tree clean.
 - **Tests 188/188** (domain 37, control plane 81, operator 23, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **204 tools**, **disk 14 GB free**,
@@ -54,6 +55,10 @@ bound to a specific Content-Type, and search results with highlighted matches.
   match in names, slugs, resource owners, buckets, and hostnames with a React
   `<mark>` component that never injects HTML; verified with a server-side
   render (including an escaped `<script>` probe) and the live `/search` page.
+- **Loop 278 shipped:** the route alert history now includes dedupe-window
+  clears (`route.alert_state_cleared` / `route.alert_states_cleared`) with the
+  deleted count and kind, shown on the routes page as `cleared` / `cleared all`
+  and in CLI `routes-alerts-history`; MCP `list_route_alerts` returns them too.
 
 **Resume checklist**
 
@@ -65,15 +70,15 @@ bound to a specific Content-Type, and search results with highlighted matches.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-277)**.
+5. Pick one candidate from **Next loop candidates (post-278)**.
 
-### New session bootstrap (loop 278+)
+### New session bootstrap (loop 279+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-277)**.
+> results, and continue the loop from **Next loop candidates (post-278)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -136,9 +141,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **188/188**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 277 complete; no in-flight work.** Latest code commit is `bdbbf40`.
-  Tests **188**, MCP **204 tools**, disk **16 GB** free, tree clean. Start loop
-  278 in a **fresh session** using the bootstrap above, then read this file,
+- **Loop 278 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **188**, MCP **204 tools**, disk **15 GB** free, tree clean. Start loop
+  279 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -401,7 +406,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Route traffic: gateway exposes `stratus_gateway_host_requests_total`/`_last_request_seconds`; the control plane reads them via the service proxy and adds `requests`/`last_request_at`/`wake_ms`/`errors_5xx` to routes (dashboard Traffic column with wake time, 5xx count, and 24h sparkline; CLI REQUESTS/5XX/WAKE). The `route_traffic` task samples every five minutes into `route_traffic_samples` (7-day retention); `POST /routes/sample` samples on demand, CLI `routes-sample`, MCP `sample_route_traffic`; `GET /routes/traffic/export?hours=&host=` returns a CSV attachment (visible hosts only), dashboard link, CLI `routes-traffic-export`, MCP `export_route_traffic`; `GET /routes/wakes?hours=` lists non-null wake samples, route page Recent wakes, CLI `routes-wakes`, MCP `list_route_wakes`. Live clusters need the gateway metrics container/service port patched once.
 - Deployment log search: `GET /deployments/{id}/logs/search?q=&limit=&context=` returns numbered matches, match/total line counts, a truncation flag, and merged context groups; deployment log page search form with context, CLI `deployment-logs --grep --context`, MCP `search_deployment_logs`
 - Database parameters: `GET /databases/{db}/parameters` lists ten allowlisted settings; `PUT /databases/{db}/parameters/{name}` validates and applies `ALTER SYSTEM` + reload, audits `database.parameter_set`; `GET /databases/{db}/parameters/history` lists recent changes; database page per-row forms plus recent changes, CLI `database-parameters`/`database-parameter-set`/`database-parameter-history`, MCP `database_parameters`/`set_database_parameter`/`database_parameter_history`
-- Route alerts: applications can set `traffic_alert_5xx`/`wake_alert_ms` (settings form, CLI `app-update`), falling back to `STRATUS_ROUTE_5XX_ALERT`/`STRATUS_ROUTE_WAKE_ALERT_MS` (0=off); the `route_alerts` schedule which posts `route.errors`/`route.wake_slow` to the owning application's notification URL/email; `route_alert_states` dedupes per host+kind for 1h unless escalated; `POST /routes/alerts` runs now (CLI `routes-alerts`, MCP `send_route_alerts`); `GET /routes/alerts/history` lists recent sent/failed entries (route page Recent route alerts, CLI `routes-alerts-history`, MCP `list_route_alerts`); `POST /applications/{app}/route-alerts/test` sends a sample alert (settings button, CLI `app-route-alert-test`, MCP `test_route_alert`)
+- Route alerts: applications can set `traffic_alert_5xx`/`wake_alert_ms` (settings form, CLI `app-update`), falling back to `STRATUS_ROUTE_5XX_ALERT`/`STRATUS_ROUTE_WAKE_ALERT_MS` (0=off); the `route_alerts` schedule which posts `route.errors`/`route.wake_slow` to the owning application's notification URL/email; `route_alert_states` dedupes per host+kind for 1h unless escalated; `POST /routes/alerts` runs now (CLI `routes-alerts`, MCP `send_route_alerts`); `GET /routes/alerts/history` lists recent sent, failed, and cleared entries with the deleted count (route page Recent route alerts & clears, CLI `routes-alerts-history`, MCP `list_route_alerts`); `POST /applications/{app}/route-alerts/test` sends a sample alert (settings button, CLI `app-route-alert-test`, MCP `test_route_alert`)
 - Presigned downloads: `GET /buckets/{bucket}/objects/presign?key=&expires=` returns a SigV4 URL (AWS vector-tested, default 900s/max 7d); object-row Link redirects, CLI `bucket-presign`, MCP `presign_bucket_object`; `GET /buckets/{bucket}/objects/presign-upload` signs a PUT, optionally bound to a normalized `content_type` so the signature covers `content-type;host` and only that type uploads (dashboard Presigned upload form, CLI `bucket-presign-upload --content-type`, MCP `presign_bucket_upload` `content_type`)
 - Global search: `GET /search?q=` (dashboard `/search`, home search box) finds applications, environments, Database/Cache/Queue names, buckets, and domains filtered by access (max 20 per group), highlights every match in the dashboard results, and `/` opens it; CLI `search`, MCP `search_resources`
 - Queue scale hint: `GET /queues/{queue}/scale-hint` returns depth, 24h average/peak, min/max/current/suggested workers, drain_per_minute/eta_minutes from the last hour, and `scale_up`/`scale_down`/`steady`/`paused`; queue page line, CLI `queue-scale-hint`, MCP `queue_scale_hint`
@@ -743,6 +748,11 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   log mailer recorded `Backup alert: Local` with the failed database row
 - Filtering audit by `environment/staging` returned only those events in the
   API, dashboard, and CSV
+- Clearing a fake host and clearing all alert windows returned **200**
+  (`deleted: 0`; no live states were removed), appeared in
+  `GET /routes/alerts/history` as `route.alert_state_cleared` and
+  `route.alert_states_cleared`, rendered as `cleared` / `cleared all` in the
+  CLI table, and the live `/routes` page props carried those actions.
 - Global search for `siren` returned 2 results and `/search` rendered **200**
   with the highlight bundle; a server-side render of `<Highlight>` marked
   `Sir` inside `Siren` and escaped a `<script>` probe without emitting
@@ -914,13 +924,12 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-277)
+### Next loop candidates (post-278)
 
 1. **Schedule retention preview** — dry-run counts before pruning from the UI.
 2. **Import preview report download** — save the dry-run plan as JSON.
-3. **Alert state clear-all audit view** — list recent clears on the routes page.
-4. **Duration CSV histogram columns** — add bucket labels to the export.
-5. **Multi-node/HA validation** — blocked on a multi-node cluster.
+3. **Duration CSV histogram columns** — add bucket labels to the export.
+4. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 Session/harness improvements are tracked separately in
 `docs/09-session-performance.md` (**Future improvements**): upgrade opencode,

@@ -80,6 +80,7 @@ export default function RoutesIndex({
             status?: number;
             error?: string;
             channel?: string;
+            deleted?: number;
         } | null;
         created_at: string;
     }[];
@@ -276,7 +277,7 @@ export default function RoutesIndex({
 
             {alerts.length > 0 ? (
                 <section className="mt-8">
-                    <h2 className="text-xl font-semibold">Recent route alerts</h2>
+                    <h2 className="text-xl font-semibold">Recent route alerts &amp; clears</h2>
                     <table className="mt-2 w-full text-left text-sm">
                         <thead className="text-neutral-500">
                             <tr>
@@ -292,14 +293,28 @@ export default function RoutesIndex({
                                     <td className="border-b py-2 text-xs">{alert.created_at}</td>
                                     <td className="border-b py-2 font-mono text-xs">{alert.subject_id}</td>
                                     <td className="border-b py-2 text-xs">
-                                        {alert.action === 'route.alert_sent' ? 'sent' : 'failed'}
+                                        {alert.action === 'route.alert_sent'
+                                            ? 'sent'
+                                            : alert.action === 'route.alert_failed'
+                                              ? 'failed'
+                                              : alert.action === 'route.alert_state_cleared'
+                                                ? 'cleared'
+                                                : 'cleared all'}
                                     </td>
                                     <td className="border-b py-2 text-xs">
-                                        {alert.action === 'route.alert_sent'
-                                            ? `${alert.metadata?.kind ?? '-'} ${alert.metadata?.value ?? '-'} / ${alert.metadata?.threshold ?? '-'}`
-                                            : `${alert.metadata?.channel ?? '-'}${
-                                                  alert.metadata?.status ? ` ${alert.metadata.status}` : ''
-                                              }${alert.metadata?.error ? ` ${alert.metadata.error}` : ''}`}
+                                        {alert.action === 'route.alert_sent' ? (
+                                            `${alert.metadata?.kind ?? '-'} ${alert.metadata?.value ?? '-'} / ${alert.metadata?.threshold ?? '-'}`
+                                        ) : alert.action === 'route.alert_failed' ? (
+                                            `${alert.metadata?.channel ?? '-'}${
+                                                alert.metadata?.status ? ` ${alert.metadata.status}` : ''
+                                            }${alert.metadata?.error ? ` ${alert.metadata.error}` : ''}`
+                                        ) : (
+                                            <>
+                                                {alert.metadata?.deleted ?? '-'} window
+                                                {alert.metadata?.deleted === 1 ? '' : 's'}
+                                                {alert.metadata?.kind ? ` · ${alert.metadata.kind}` : ''}
+                                            </>
+                                        )}
                                     </td>
                                 </tr>
                             ))}

@@ -542,9 +542,16 @@ pub async fn clear_alert_state_web(Params(host): Params<String>, Valid(form): Va
 }
 
 /// Recent route alert deliveries and failures from the audit trail.
+/// Audit actions shown in the route alert history, newest first.
+pub const ALERT_HISTORY_ACTIONS: &[&str] = &[
+    "route.alert_sent",
+    "route.alert_failed",
+    "route.alert_state_cleared",
+    "route.alert_states_cleared",
+];
+
 pub async fn alerts_history(Query(query): Query<AlertHistoryQuery>) -> Response {
-    let alerts =
-        crate::services::audit::recent_actions(&["route.alert_sent", "route.alert_failed"], query.limit as u64).await;
+    let alerts = crate::services::audit::recent_actions(ALERT_HISTORY_ACTIONS, query.limit as u64).await;
 
     Json(json!({ "alerts": alerts })).into_response()
 }
@@ -577,7 +584,7 @@ pub async fn page(Query(query): Query<RouteQuery>) -> Response {
                 .filter_map(|route| route["host"].as_str().map(str::to_string))
                 .collect::<Vec<_>>();
             let traffic_history = crate::services::route_traffic::history(&hosts, 24).await;
-            let alerts = crate::services::audit::recent_actions(&["route.alert_sent", "route.alert_failed"], 10).await;
+            let alerts = crate::services::audit::recent_actions(ALERT_HISTORY_ACTIONS, 10).await;
             let can_clear_alerts = crate::services::access::require_platform_admin().await.is_ok();
             let alert_states = crate::models::RouteAlertState::query()
                 .order_by(crate::models::RouteAlertState::alerted_at.desc())
