@@ -14,6 +14,7 @@ pub fn routes(route: &mut Router) {
     route.post("/applications/import/preview", applications::import_preview);
     route.get("/metrics", metrics::index);
     route.get("/routes", routes::index_json);
+    route.post("/routes/sample", routes::sample);
     route.post("/routes/{host}/issue", routes::issue_certificate);
     route.delete("/routes/{host}/certificate", routes::remove_certificate);
     route.get("/scheduled-runs", scheduled_runs::index_json);

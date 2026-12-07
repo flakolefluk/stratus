@@ -82,6 +82,10 @@ pub async fn queue_history() -> laravel::Result<()> {
     track("queue_history", super::maintenance::queue_history_sampled()).await
 }
 
+pub async fn route_traffic() -> laravel::Result<()> {
+    track("route_traffic", super::maintenance::route_traffic_sampled()).await
+}
+
 pub async fn queue_alerts() -> laravel::Result<()> {
     track("queue_alerts", super::maintenance::queue_alerts_scheduled()).await
 }

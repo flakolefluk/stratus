@@ -47,6 +47,8 @@ enum Command {
     RoutesIssue { host: String },
     /// Remove a routed host's certificate without deleting its domain.
     RoutesRemoveTls { host: String },
+    /// Record a traffic sample for every routed host now.
+    RoutesSample,
     /// Show the last run of each scheduled maintenance task.
     Schedules,
     /// Run one scheduled maintenance task now.
@@ -1886,6 +1888,14 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     "removed certificate for {host}: tls {}",
                     result["state"].as_str().unwrap_or("missing")
                 );
+            }
+        }
+        Command::RoutesSample => {
+            let result: serde_json::Value = client.post("/routes/sample", &serde_json::json!({})).await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{} route sample(s) recorded", result["sampled"].as_i64().unwrap_or(0));
             }
         }
         Command::Schedules => {

@@ -456,6 +456,12 @@ pub async fn queue_history_sampled() -> laravel::Result<()> {
     Ok(())
 }
 
+pub async fn route_traffic_sampled() -> laravel::Result<()> {
+    let _ = crate::services::route_traffic::sample().await;
+
+    Ok(())
+}
+
 /// Upload usage and audit CSVs to the export bucket now.
 #[command("exports:run")]
 pub async fn run_exports(

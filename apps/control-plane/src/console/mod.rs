@@ -19,6 +19,7 @@ fn schedule(schedule: &mut laravel::schedule::Schedule) {
     schedule.call(tracking::backup_alerts).daily_at("04:15");
     schedule.call(tracking::recover_deployments).every_five_minutes();
     schedule.call(tracking::queue_history).every_five_minutes();
+    schedule.call(tracking::route_traffic).every_five_minutes();
     schedule.call(tracking::queue_alerts).every_five_minutes();
     schedule.call(tracking::environment_health).every_five_minutes();
     schedule.call(tracking::cache_stats).every_five_minutes();

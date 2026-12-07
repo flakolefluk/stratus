@@ -12,6 +12,27 @@ type Route = {
     wake_ms?: number | null;
 };
 
+function TrafficSparkline({ samples }: { samples: { requests: number }[] }) {
+    if (samples.length < 2) return null;
+
+    const values = samples.map((sample) => sample.requests);
+    const max = Math.max(...values);
+    const min = Math.min(...values);
+    const span = Math.max(max - min, 1);
+    const points = values
+        .map(
+            (value, index) =>
+                `${(index / (values.length - 1)) * 100},${24 - ((value - min) / span) * 20 - 2}`,
+        )
+        .join(' ');
+
+    return (
+        <svg viewBox="0 0 100 24" preserveAspectRatio="none" className="mt-1 h-5 w-24 text-neutral-400">
+            <polyline fill="none" stroke="currentColor" strokeWidth="1.5" points={points} />
+        </svg>
+    );
+}
+
 function ago(timestamp?: string | null) {
     if (!timestamp) return 'never';
     const seconds = Math.max(0, (Date.now() - new Date(timestamp).getTime()) / 1000);
@@ -30,6 +51,7 @@ export default function RoutesIndex({
     application,
     state,
     tls,
+    traffic_history,
     csrf_token,
 }: {
     routes: Route[];
@@ -40,6 +62,7 @@ export default function RoutesIndex({
     application?: string | null;
     state?: string | null;
     tls?: string | null;
+    traffic_history: Record<string, { requests: number; sampled_at: string }[]>;
     csrf_token: string;
 }) {
     const pageLink = (target: number) => {
@@ -160,6 +183,7 @@ export default function RoutesIndex({
                                             woke in {(route.wake_ms / 1000).toFixed(1)}s
                                         </span>
                                     ) : null}
+                                    <TrafficSparkline samples={traffic_history[route.host] ?? []} />
                                 </td>
                                 <td className="border-b py-2 text-xs">
                                     {route.domain_status ?? 'built-in'}

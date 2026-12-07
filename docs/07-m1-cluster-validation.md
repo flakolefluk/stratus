@@ -1878,6 +1878,15 @@ For the wake metric, production was scaled to zero (`readyReplicas: 0`,
 reported `requests: 1`, `wake_ms: 12104`. CLI printed `12.1s` in the WAKE column
 and the dashboard props carried the same value.
 
+Traffic history is stored in `route_traffic_samples` (host, cumulative
+requests, wake_ms, sampled_at; `STRATUS_ROUTE_HISTORY_DAYS`, default 7). The
+`route_traffic` scheduled task samples every five minutes, and
+`POST /api/routes/sample` samples on demand (CLI `routes-sample`, MCP
+`sample_route_traffic`). The dashboard route table draws a small sparkline from
+the last 24h per host. Verified by sampling twice around two staging requests:
+the samples reported 3 hosts, staging history grew `[6, 8, 8, 8]`, and the page
+props carried the same series.
+
 ## Route table pagination
 
 `GET /api/routes` accepts `page` (default 1) and `per_page` (default 50, max

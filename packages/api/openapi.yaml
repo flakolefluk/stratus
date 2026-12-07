@@ -26,6 +26,13 @@ paths:
           description: Certificate summary (issuer, expiry, days remaining, state)
         "404":
           description: No environment serves this host
+  /routes/sample:
+    post:
+      operationId: sampleRouteTraffic
+      summary: Record a gateway traffic sample for every routed host now
+      responses:
+        "200":
+          description: Number of hosts sampled
   /routes/{host}/certificate:
     parameters:
       - name: host

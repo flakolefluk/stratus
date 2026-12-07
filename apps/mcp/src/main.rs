@@ -1535,6 +1535,11 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "sample_route_traffic",
+            "description": "Record a gateway traffic sample for every routed host now.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
             "name": "issue_route_certificate",
             "description": "Issue or renew the TLS certificate for a routed host.",
             "inputSchema": {
@@ -2996,6 +3001,10 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             pretty(result)
         }
         "get_metrics" => api.get_text("/metrics").await?,
+        "sample_route_traffic" => {
+            let result: Value = api.post("/routes/sample", &json!({})).await?;
+            pretty(result)
+        }
         "issue_route_certificate" => {
             let host = required_string(&arguments, "host")?;
             let result: Value = api
@@ -4384,6 +4393,7 @@ mod tests {
             "list_scheduled_runs",
             "run_scheduled_task",
             "issue_route_certificate",
+            "sample_route_traffic",
             "remove_route_certificate",
             "list_audit_logs",
             "cancel_deployment",
