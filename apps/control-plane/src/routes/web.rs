@@ -98,6 +98,7 @@ pub fn routes(route: &mut Router) {
         route.get("/buckets/{bucket}/objects/preview", buckets::preview_object_web);
         route.get("/databases/{database}", dashboard::database_detail);
         route.post("/databases/{database}/users", database_users::store_web);
+        route.post("/databases/{database}/users/{user}/rotate", database_users::rotate_web);
         route.post("/databases/{database}/users/{user}/delete", database_users::destroy_web);
         route.post("/databases/{database}/update", databases::update_web);
         route.post("/databases/{database}/maintenance", databases::maintenance_web);

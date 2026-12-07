@@ -745,6 +745,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "rotate_database_user",
+            "description": "Rotate a database user's password and return the new URL.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "database": { "type": "string" },
+                    "user": { "type": "string" }
+                },
+                "required": ["database", "user"]
+            }
+        },
+        {
             "name": "delete_database_user",
             "description": "Drop a database user and its credentials.",
             "inputSchema": {
@@ -4133,6 +4145,21 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(user)
         }
+        "rotate_database_user" => {
+            let database = required_string(&arguments, "database")?;
+            let user = required_string(&arguments, "user")?;
+            let result: Value = api
+                .post(
+                    &format!(
+                        "/databases/{}/users/{}/rotate",
+                        url_encode(&database),
+                        url_encode(&user)
+                    ),
+                    &json!({}),
+                )
+                .await?;
+            pretty(result)
+        }
         "delete_database_user" => {
             let database = required_string(&arguments, "database")?;
             let name = required_string(&arguments, "name")?;
@@ -5026,6 +5053,7 @@ mod tests {
             "get_backup_schedule",
             "list_database_users",
             "create_database_user",
+            "rotate_database_user",
             "delete_database_user",
             "upload_backup",
             "verify_backup",

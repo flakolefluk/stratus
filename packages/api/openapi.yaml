@@ -2265,6 +2265,26 @@ paths:
           description: Created; includes the connection URL
         "422":
           description: Invalid name or privileges
+  /databases/{database}/users/{user}/rotate:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: user
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: rotateDatabaseUser
+      summary: Rotate a database user's password and update its Secret
+      responses:
+        "200":
+          description: New URL and privileges
+        "503":
+          description: The database has no running pod or the role is missing
   /databases/{database}/users/{user}:
     parameters:
       - name: database

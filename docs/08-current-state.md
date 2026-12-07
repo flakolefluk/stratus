@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **283 loops** (46-283 in the third run; 275-283 in this fresh
+> Snapshot after **284 loops** (46-284 in the third run; 275-284 in this fresh
 > session). Compaction completed in the previous pass (597k → 35k tokens);
 > this pass continues in a fresh session. See
 > `docs/09-session-performance.md` for the performance findings and rules.
@@ -33,15 +33,15 @@ HMAC-signed payloads, retries, and first-delivery cursors, presigned uploads
 bound to a specific Content-Type, search results with highlighted matches,
 route alert clears in the delivery history, a dry-run retention preview
 before pruning, a downloadable import preview report, histogram labels in the
-deployment-duration CSV, self-service password reset by email, and audit
-webhook delivery history.
+deployment-duration CSV, self-service password reset by email, audit webhook
+delivery history, and database user credential rotation.
 
-### Pass checkpoint (loop 283)
+### Pass checkpoint (loop 284)
 
-- **No in-flight work.** Latest code commit `ac7cde8` (audit delivery history);
+- **No in-flight work.** Latest code commit `PENDING` (database user rotation);
   the handoff commit follows it. Tree clean.
-- **Tests 191/191** (domain 37, control plane 84, operator 23, gateway 37,
-  CLI 2, MCP 4, wake proxy 4), MCP **206 tools**, **disk 15 GB free**,
+- **Tests 193/193** (domain 37, control plane 86, operator 23, gateway 37,
+  CLI 2, MCP 4, wake proxy 4), MCP **207 tools**, **disk 15 GB free**,
   **8 pods at steady state**, **0 Jobs**, **0 managed test resources**.
 - **Live:** prod/staging/PR 7/HTTPS **200**, API **401/200**, `/api/health`
   **200**.
@@ -75,6 +75,12 @@ webhook delivery history.
 - **Loop 281 shipped:** the deployment-duration CSV has a `duration_bucket`
   column (`under_5s`, `under_30s`, `under_2m`, `under_10m`, `over_10m`) from
   the same boundary function as the summary histogram, with boundary tests.
+- **Loop 284 shipped:** `POST /databases/{db}/users/{user}/rotate` (dashboard,
+  CLI `database-user-rotate --user`, MCP `rotate_database_user`) generates a
+  new password, runs `ALTER ROLE … PASSWORD`, rewrites the user Secret, and
+  audits `database_user.rotated`; the old role password stops working over
+  scram. Also fixed underscore role names producing invalid Secret names by
+  transliterating `_` to `-`.
 - **Loop 283 shipped:** each audit webhook now has
   `GET .../deliveries` returning recent delivered/failed batches (status,
   event count, error, time), shown on the organization page as Recent
@@ -97,15 +103,15 @@ webhook delivery history.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-283)**.
+5. Pick one candidate from **Next loop candidates (post-284)**.
 
-### New session bootstrap (loop 284+)
+### New session bootstrap (loop 285+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-283)**.
+> results, and continue the loop from **Next loop candidates (post-284)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -115,8 +121,8 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   response caching, TLS termination, Basic-auth enforcement, gzip compression,
   and per-host request/5xx/wake metrics. The `stratus-wake-proxy:local` image is
   imported into the kind node.
-- Tests: **191** total (domain 37, control plane 84, operator 23, gateway 37,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **206 tools**.
+- Tests: **193** total (domain 37, control plane 86, operator 23, gateway 37,
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **207 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -168,9 +174,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 283 complete; no in-flight work.** Latest code commit is `ac7cde8`.
-  Tests **191**, MCP **206 tools**, disk **15 GB** free, tree clean. Start loop
-  284 in a **fresh session** using the bootstrap above, then read this file,
+- **Loop 284 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **193**, MCP **207 tools**, disk **15 GB** free, tree clean. Start loop
+  285 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -607,7 +613,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 206 tools + resources + prompts (organizations, applications, environments, previews,
+- 207 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit, audit
   webhook subscriptions, and retention preview)
@@ -777,6 +783,12 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   log mailer recorded `Backup alert: Local` with the failed database row
 - Filtering audit by `environment/staging` returned only those events in the
   API, dashboard, and CSV
+- A `rotate-lab` database user `lab_user` was created (underscore secret name
+  `rotate-lab-user-lab-user` now valid); rotation changed the `pg_authid`
+  SCRAM hash and Secret, the old password failed over scram from a fresh pod
+  while the new one returned `1`, CLI and MCP returned matching URLs, and the
+  dashboard page rendered **200** with the Rotate action; the database and
+  user were deleted with no pods, Secrets, PVCs, or Jobs left.
 - An audit webhook dispatched one `member.added` batch (delivered, HTTP 200,
   1 event); after pointing it at a closed port and removing the membership, a
   dispatch returned **502** and the deliveries list showed the failed attempt
@@ -979,15 +991,13 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-283)
+### Next loop candidates (post-284)
 
-1. **Database user credential rotation** — regenerate a role password, update
-   its Secret, and audit the rotation.
-2. **Email one-time codes for dashboard login** — second factor for users with
+1. **Email one-time codes for dashboard login** — second factor for users with
    passwords, verified through the log mailer.
-3. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
+2. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
    for the Rust base image, so keep it here until the image is available.
-4. **Multi-node/HA validation** — blocked on a multi-node cluster.
+3. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 Session/harness improvements are tracked separately in
 `docs/09-session-performance.md` (**Future improvements**): upgrade opencode,

@@ -72,6 +72,11 @@ pub fn role_sql(name: &str, password: &str, privileges: Privileges) -> String {
     sql
 }
 
+/// Change a role's password without touching its grants.
+pub fn rotation_sql(name: &str, password: &str) -> String {
+    format!("ALTER ROLE {} WITH LOGIN PASSWORD '{password}';", quote_ident(name))
+}
+
 fn quote_ident(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
@@ -101,7 +106,8 @@ impl DatabaseUsers {
     }
 
     fn secret_name(database: &str, name: &str) -> String {
-        format!("{database}-user-{name}")
+        // Role names may contain underscores, but Secret names must be RFC 1123.
+        format!("{database}-user-{}", name.replace('_', "-"))
     }
 
     async fn pod(&self, database: &str) -> Result<(Api<Pod>, String), String> {
@@ -276,6 +282,59 @@ impl DatabaseUsers {
         }))
     }
 
+    pub async fn rotate(&self, database: &str, name: &str) -> Result<Value, String> {
+        if !valid_name(name) {
+            return Err("invalid database user name".to_string());
+        }
+
+        let secrets: Api<Secret> = Api::namespaced(self.client.clone(), &self.namespace);
+        let secret_name = Self::secret_name(database, name);
+        let secret = secrets
+            .get(&secret_name)
+            .await
+            .map_err(|_| format!("database user {name} was not found"))?;
+        let privileges = secret
+            .metadata
+            .annotations
+            .as_ref()
+            .and_then(|annotations| annotations.get("stratus.dev/privileges"))
+            .and_then(|value| Privileges::parse(value))
+            .unwrap_or(Privileges::ReadOnly);
+
+        let password = random_password();
+        self.exec(database, &rotation_sql(name, &password)).await?;
+
+        let namespace = self.namespace.clone();
+        let url = format!("postgres://{name}:{password}@{database}.{namespace}.svc.cluster.local:5432/stratus");
+        secrets
+            .patch(
+                &secret_name,
+                &PatchParams::default(),
+                &Patch::Merge(json!({
+                    "stringData": {
+                        "password": password,
+                        "url": url,
+                    }
+                })),
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+
+        audit::record(
+            "database_user.rotated",
+            "database",
+            database,
+            json!({ "user": name, "privileges": privileges.as_str() }),
+        )
+        .await;
+
+        Ok(json!({
+            "name": name,
+            "privileges": privileges.as_str(),
+            "url": url,
+        }))
+    }
+
     pub async fn delete(&self, database: &str, name: &str) -> Result<(), String> {
         let quoted = quote_ident(name);
         self.exec(
@@ -308,6 +367,24 @@ mod tests {
         let write = role_sql("writer", "secret", Privileges::ReadWrite);
         assert!(write.contains("INSERT, UPDATE, DELETE"));
         assert!(write.contains("ALL SEQUENCES"));
+    }
+
+    #[test]
+    fn makes_valid_secret_names_from_role_names() {
+        assert_eq!(
+            DatabaseUsers::secret_name("rotate-lab", "lab_user"),
+            "rotate-lab-user-lab-user"
+        );
+        assert_eq!(DatabaseUsers::secret_name("db", "reader"), "db-user-reader");
+    }
+
+    #[test]
+    fn rotates_role_passwords_in_place() {
+        let sql = rotation_sql("reader", "NewPass123");
+
+        assert!(sql.starts_with("ALTER ROLE \"reader\""));
+        assert!(sql.contains("PASSWORD 'NewPass123'"));
+        assert!(!sql.contains("CREATE ROLE"));
     }
 
     #[test]

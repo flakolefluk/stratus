@@ -930,6 +930,12 @@ enum Command {
         #[arg(long, default_value = "read-only")]
         privileges: String,
     },
+    /// Rotate a database user's password and return the new URL.
+    DatabaseUserRotate {
+        database: String,
+        #[arg(long)]
+        user: String,
+    },
     /// Drop a database user.
     DatabaseUserDelete {
         database: String,
@@ -5371,6 +5377,19 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     user["privileges"].as_str().unwrap_or("-"),
                     user["url"].as_str().unwrap_or("-")
                 );
+            }
+        }
+        Command::DatabaseUserRotate { database, user } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/databases/{database}/users/{user}/rotate"),
+                    &serde_json::json!({}),
+                )
+                .await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{}", result["url"].as_str().unwrap_or(""));
             }
         }
         Command::DatabaseUserDelete { database, user } => {

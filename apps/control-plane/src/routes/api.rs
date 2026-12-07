@@ -269,6 +269,7 @@ pub fn routes(route: &mut Router) {
     route.get("/databases/{database}/extensions", databases::extensions);
     route.get("/databases/{database}/users", database_users::index);
     route.post("/databases/{database}/users", database_users::store);
+    route.post("/databases/{database}/users/{user}/rotate", database_users::rotate);
     route.delete("/databases/{database}/users/{user}", database_users::destroy);
     route.patch("/databases/{database}", databases::update);
     route.delete("/databases/{database}", databases::destroy);

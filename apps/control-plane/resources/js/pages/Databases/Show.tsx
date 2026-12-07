@@ -689,6 +689,25 @@ export default function DatabaseShow({
                                             {user.url}
                                         </td>
                                         <td className="border-b py-2 text-right">
+                                            <span className="inline-flex gap-3">
+                                            <form
+                                                method="post"
+                                                action={`/databases/${resource.name}/users/${user.name}/rotate`}
+                                                onSubmit={(event) => {
+                                                    if (
+                                                        !window.confirm(
+                                                            `Rotate the password for ${user.name}? The old URL stops working.`,
+                                                        )
+                                                    ) {
+                                                        event.preventDefault();
+                                                    }
+                                                }}
+                                            >
+                                                <input type="hidden" name="_token" value={csrf_token} />
+                                                <button type="submit" className="text-xs underline">
+                                                    Rotate
+                                                </button>
+                                            </form>
                                             <form
                                                 method="post"
                                                 action={`/databases/${resource.name}/users/${user.name}/delete`}
@@ -703,6 +722,7 @@ export default function DatabaseShow({
                                                     Drop
                                                 </button>
                                             </form>
+                                            </span>
                                         </td>
                                     </tr>
                                 ))}

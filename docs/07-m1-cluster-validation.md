@@ -3879,3 +3879,25 @@ Verified live with a `member.*` webhook:
   list showed delivered then failed, newest first.
 - CLI, MCP, and the organization page props matched; the subscription, user,
   and receiver were removed afterward.
+
+## Database user rotation (loop 284)
+
+`POST /api/databases/{db}/users/{user}/rotate` reads the user's Secret for its
+privileges, generates a new password, runs
+`ALTER ROLE "<name>" WITH LOGIN PASSWORD '…'`, merge-patches the Secret's
+`password` and `url`, and audits `database_user.rotated`. The dashboard user
+row has a Rotate button, CLI uses `database-user-rotate --user`, and MCP adds
+`rotate_database_user` (**207 tools**). Underscore role names now map to
+hyphenated Secret suffixes (`lab_user` → `…-user-lab-user`), fixing the
+RFC 1123 rejection.
+
+Verified live with a `rotate-lab` database:
+
+- Creating `lab_user` (read-write) succeeded and stored a Secret.
+- Rotation changed the SCRAM hash in `pg_authid` and the Secret password.
+- From a fresh pod over `scram-sha-256`, the old password failed with
+  `password authentication failed`, while the new password returned `1`.
+- CLI and MCP rotations returned URLs matching the Secret; the dashboard
+  database page returned **200** and the bundle contains the Rotate action.
+- Dropping the user and deleting the database removed the pods, Secrets, PVC,
+  and any Jobs.

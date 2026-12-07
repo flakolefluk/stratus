@@ -65,6 +65,22 @@ pub async fn store(Params(database): Params<String>, Valid(form): Valid<CreateDa
     }
 }
 
+pub async fn rotate(Params((database, user)): Params<(String, String)>) -> Response {
+    if let Err(response) = access::require_resource("Database", "databases", &database, Access::Write).await {
+        return response;
+    }
+
+    let users = match DatabaseUsers::connect(namespace()).await {
+        Ok(users) => users,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match users.rotate(&database, &user).await {
+        Ok(user) => Json(user).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
 pub async fn destroy(Params((database, user)): Params<(String, String)>) -> Response {
     if let Err(response) = access::require_resource("Database", "databases", &database, Access::Write).await {
         return response;
@@ -85,7 +101,17 @@ pub async fn store_web(Params(database): Params<String>, Valid(form): Valid<Crea
     let response = store(Params(database.clone()), Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/databases/{database}")).into_response()
+        Redirect::to(format!("/databases/{database}")).into_response()
+    } else {
+        response
+    }
+}
+
+pub async fn rotate_web(Params((database, user)): Params<(String, String)>) -> Response {
+    let response = rotate(Params((database.clone(), user))).await;
+
+    if response.status().is_success() {
+        Redirect::to(format!("/databases/{database}")).into_response()
     } else {
         response
     }
@@ -95,7 +121,7 @@ pub async fn destroy_web(Params((database, user)): Params<(String, String)>) -> 
     let response = destroy(Params((database.clone(), user))).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/databases/{database}")).into_response()
+        Redirect::to(format!("/databases/{database}")).into_response()
     } else {
         response
     }
