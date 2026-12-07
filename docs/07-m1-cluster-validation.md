@@ -3797,3 +3797,22 @@ preview, 1 route sample):
   the retention object.
 - All four throwaway rows were deleted afterward and the preview returned
   zeros.
+
+## Import plan download (loop 280)
+
+The import preview page now has a **Download plan (JSON)** button. It POSTs the
+same manifest, organization, slug, name, and prefix to
+`/applications/import/preview/download`, which runs the existing dry-run plan
+and returns it as an `import-plan.json` attachment. No application,
+environment, resource, bucket, or credential is written.
+
+Verified live with Siren's export manifest and a new `siren-import-lab` slug:
+
+- The download returned **200** with `content-type: application/json` and
+  `content-disposition: attachment; filename="import-plan.json"`.
+- The body contained the full plan: slug `siren-import-lab`, `creatable: true`,
+  no conflicts, and environments `lab-production` / `lab-staging`.
+- Invalid JSON returned **422** (`manifest must be valid JSON`).
+- `GET /api/applications` still listed only `siren`.
+- The normal preview POST still returned **200** with the same plan, and the
+  built dashboard bundle contains the download action.

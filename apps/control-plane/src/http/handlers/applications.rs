@@ -1140,34 +1140,45 @@ pub async fn import_page() -> Response {
     .into_response()
 }
 
-pub async fn import_preview_web(Valid(form): Valid<WebImport>) -> Response {
-    let manifest = match serde_json::from_str::<serde_json::Value>(&form.manifest) {
-        Ok(manifest) => manifest,
-        Err(_) => return (StatusCode::UNPROCESSABLE_ENTITY, "manifest must be valid JSON").into_response(),
-    };
-    let organizations = match import_organizations().await {
-        Ok(organizations) => organizations,
-        Err(response) => return response,
-    };
+/// Run the dry-run preview handler and return its JSON plan or its error response.
+async fn preview_plan(form: PreviewImport) -> Result<serde_json::Value, Response> {
+    let response = import_preview(Valid(form)).await;
+    if !response.status().is_success() {
+        return Err(response);
+    }
+    let body = axum::body::to_bytes(response.into_http().into_body(), 8 * 1024 * 1024)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
+    serde_json::from_slice(&body)
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())
+}
 
-    let response = import_preview(Valid(PreviewImport {
+fn preview_form(form: &WebImport) -> Result<PreviewImport, Response> {
+    let manifest = serde_json::from_str::<serde_json::Value>(&form.manifest)
+        .map_err(|_| (StatusCode::UNPROCESSABLE_ENTITY, "manifest must be valid JSON").into_response())?;
+
+    Ok(PreviewImport {
         organization_id: form.organization_id,
         manifest,
         slug: form.slug.clone(),
         name: form.name.clone(),
         prefix: form.prefix.clone(),
-    }))
-    .await;
-    if !response.status().is_success() {
-        return response;
-    }
-    let body = match axum::body::to_bytes(response.into_http().into_body(), 8 * 1024 * 1024).await {
-        Ok(body) => body,
-        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    })
+}
+
+pub async fn import_preview_web(Valid(form): Valid<WebImport>) -> Response {
+    let organizations = match import_organizations().await {
+        Ok(organizations) => organizations,
+        Err(response) => return response,
     };
-    let plan: serde_json::Value = match serde_json::from_slice(&body) {
+    let plan = match preview_plan(match preview_form(&form) {
+        Ok(preview) => preview,
+        Err(response) => return response,
+    })
+    .await
+    {
         Ok(plan) => plan,
-        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+        Err(response) => return response,
     };
 
     inertia::render(
@@ -1175,6 +1186,29 @@ pub async fn import_preview_web(Valid(form): Valid<WebImport>) -> Response {
         props! { organizations => organizations, organization_id => form.organization_id, plan => plan, manifest => form.manifest, slug => form.slug, name => form.name, prefix => form.prefix },
     )
     .into_response()
+}
+
+/// Download the dry-run plan as a JSON attachment.
+pub async fn import_preview_download(Valid(form): Valid<WebImport>) -> Response {
+    let plan = match preview_plan(match preview_form(&form) {
+        Ok(preview) => preview,
+        Err(response) => return response,
+    })
+    .await
+    {
+        Ok(plan) => plan,
+        Err(response) => return response,
+    };
+
+    let mut response = Json(plan).into_response();
+    let headers = response.headers_mut();
+    headers.insert(
+        "content-disposition",
+        "attachment; filename=\"import-plan.json\""
+            .parse()
+            .expect("valid header"),
+    );
+    response
 }
 
 pub async fn import_execute_web(Valid(form): Valid<WebImport>) -> Response {

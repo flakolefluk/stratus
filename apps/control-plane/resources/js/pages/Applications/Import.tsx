@@ -136,7 +136,19 @@ export default function ApplicationImport({
                         </table>
                     ) : null}
 
-                    <form method="post" action="/applications/import/execute" className="mt-6">
+                    <div className="mt-6 flex flex-wrap gap-3">
+                    <form method="post" action="/applications/import/preview/download">
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <input type="hidden" name="manifest" value={manifest} />
+                        <input type="hidden" name="organization_id" value={organization_id} />
+                        <input type="hidden" name="slug" value={slug ?? ''} />
+                        <input type="hidden" name="name" value={name ?? ''} />
+                        <input type="hidden" name="prefix" value={prefix ?? ''} />
+                        <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                            Download plan (JSON)
+                        </button>
+                    </form>
+                    <form method="post" action="/applications/import/execute">
                         <input type="hidden" name="_token" value={csrf_token} />
                         <input type="hidden" name="manifest" value={manifest} />
                         <input type="hidden" name="organization_id" value={organization_id} />
@@ -152,6 +164,7 @@ export default function ApplicationImport({
                             Confirm import
                         </button>
                     </form>
+                    </div>
                 </section>
             ) : null}
         </main>

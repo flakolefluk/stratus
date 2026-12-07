@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **279 loops** (46-279 in the third run; 275-279 in this fresh
+> Snapshot after **280 loops** (46-280 in the third run; 275-280 in this fresh
 > session). Compaction completed in the previous pass (597k → 35k tokens);
 > this pass continues in a fresh session. See
 > `docs/09-session-performance.md` for the performance findings and rules.
@@ -31,13 +31,13 @@ invitation resend, invitation, deployment, usage-alert, approver, and digest
 emails, organization audit webhook subscriptions with per-action filters,
 HMAC-signed payloads, retries, and first-delivery cursors, presigned uploads
 bound to a specific Content-Type, search results with highlighted matches,
-route alert clears in the delivery history, and a dry-run retention preview
-before pruning.
+route alert clears in the delivery history, a dry-run retention preview
+before pruning, and a downloadable import preview report.
 
-### Pass checkpoint (loop 279)
+### Pass checkpoint (loop 280)
 
-- **No in-flight work.** Latest code commit `20dbcd2` (retention preview); the
-  handoff commit follows it. Tree clean.
+- **No in-flight work.** Latest code commit `PENDING` (import plan download);
+  the handoff commit follows it. Tree clean.
 - **Tests 188/188** (domain 37, control plane 81, operator 23, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **205 tools**, **disk 15 GB free**,
   **8 pods at steady state**, **0 Jobs**, **0 managed test resources**.
@@ -66,6 +66,10 @@ before pruning.
   deployment, preview, and metric-sample retention together and reports what
   each would delete; deployment counts split would-delete from kept latest
   successes. Nothing is deleted by the preview.
+- **Loop 280 shipped:** the import preview page has a **Download plan (JSON)**
+  button that POSTs the same manifest + options to
+  `/applications/import/preview/download` and returns the dry-run plan as an
+  `import-plan.json` attachment, without creating anything.
 
 **Resume checklist**
 
@@ -77,15 +81,15 @@ before pruning.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-279)**.
+5. Pick one candidate from **Next loop candidates (post-280)**.
 
-### New session bootstrap (loop 280+)
+### New session bootstrap (loop 281+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-279)**.
+> results, and continue the loop from **Next loop candidates (post-280)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -148,9 +152,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **188/188**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 279 complete; no in-flight work.** Latest code commit is `20dbcd2`.
+- **Loop 280 complete; no in-flight work.** Latest code commit is `PENDING`.
   Tests **188**, MCP **205 tools**, disk **15 GB** free, tree clean. Start loop
-  280 in a **fresh session** using the bootstrap above, then read this file,
+  281 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -418,7 +422,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Global search: `GET /search?q=` (dashboard `/search`, home search box) finds applications, environments, Database/Cache/Queue names, buckets, and domains filtered by access (max 20 per group), highlights every match in the dashboard results, and `/` opens it; CLI `search`, MCP `search_resources`
 - Queue scale hint: `GET /queues/{queue}/scale-hint` returns depth, 24h average/peak, min/max/current/suggested workers, drain_per_minute/eta_minutes from the last hour, and `scale_up`/`scale_down`/`steady`/`paused`; queue page line, CLI `queue-scale-hint`, MCP `queue_scale_hint`
 - Variable diff: `GET /environments/{env}/variables/diff?with=` returns only-left/only-right/changed entries, same_count, and differences; dashboard Compare page, CLI `env-vars-diff`, MCP `diff_env_vars`
-- Application import: `POST /applications/import` validates the export manifest, applies quotas, creates the app from its config, recreates Database/Cache/Queue CRs under the prefix, rewrites env resource links and URL hosts, and recreates environments paused with prefixed slugs/hosts and redacted env keys removed, and imports free custom domains as pending rows added to the environment hosts (conflicts are reported), and recreates buckets when the manifest carries credentials (an export with `include_secrets=true`); app deletion now removes bucket rows and credential Secrets. `POST /applications/import/preview` dry-runs the plan and reports every app/env/resource/bucket collision without writing; environments named in the manifest's `previews` array are skipped and reported as `skipped_previews`. CLI `app-import` (`--dry-run`), MCP `import_application` (`dry_run`); the dashboard `/applications/import` page previews the plan and conflicts before confirming
+- Application import: `POST /applications/import` validates the export manifest, applies quotas, creates the app from its config, recreates Database/Cache/Queue CRs under the prefix, rewrites env resource links and URL hosts, and recreates environments paused with prefixed slugs/hosts and redacted env keys removed, and imports free custom domains as pending rows added to the environment hosts (conflicts are reported), and recreates buckets when the manifest carries credentials (an export with `include_secrets=true`); app deletion now removes bucket rows and credential Secrets. `POST /applications/import/preview` dry-runs the plan and reports every app/env/resource/bucket collision without writing; environments named in the manifest's `previews` array are skipped and reported as `skipped_previews`. CLI `app-import` (`--dry-run`), MCP `import_application` (`dry_run`); the dashboard `/applications/import` page previews the plan and conflicts before confirming and can download the plan as `import-plan.json`
 - Bucket update/rotation: `PATCH /buckets/{bucket}` updates endpoint/region/bucket name/path style and rotates credentials as a pair, rewriting the `<name>-env` Secret; bucket page form, CLI `bucket-update`, MCP `update_bucket`. Import now also creates credential-less buckets (counted as `pending_bucket_credentials`) so keys can be added later with the same update path
 - Domain DNS verification: the environment Domains list has a Verify DNS button posting to `/domains/{hostname}/verify`, which sets `verified`/`pending` from a resolver check and returns to the environment
 - Per-organization usage exports: organizations have an optional `export_bucket` (settings form/API); the 05:00 task uploads each org's usage report to `exports/organizations/<slug>/usage/<date>.csv` and audits `exports.organization_uploaded`, alongside the platform bucket usage/audit export; the organization page lists the latest five uploads from the audit log
@@ -756,6 +760,11 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   log mailer recorded `Backup alert: Local` with the failed database row
 - Filtering audit by `environment/staging` returned only those events in the
   API, dashboard, and CSV
+- The import preview page's **Download plan (JSON)** action returned **200** with
+  `content-type: application/json` and
+  `content-disposition: attachment; filename="import-plan.json"`; the plan had
+  a new slug and no conflicts, an invalid manifest returned **422**, and the
+  application list stayed `['siren']` (nothing was created).
 - Retention preview for 30 days reported 2 audit events, 0 deployments to
   delete (1 kept latest success), 1 preview, and 1 metric sample from
   throwaway backdated rows; every row still existed after the preview, the
@@ -937,11 +946,10 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-279)
+### Next loop candidates (post-280)
 
-1. **Import preview report download** — save the dry-run plan as JSON.
-2. **Duration CSV histogram columns** — add bucket labels to the export.
-3. **Multi-node/HA validation** — blocked on a multi-node cluster.
+1. **Duration CSV histogram columns** — add bucket labels to the export.
+2. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 Session/harness improvements are tracked separately in
 `docs/09-session-performance.md` (**Future improvements**): upgrade opencode,

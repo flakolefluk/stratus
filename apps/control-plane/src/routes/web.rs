@@ -149,6 +149,10 @@ pub fn routes(route: &mut Router) {
         );
         route.get("/applications/import", applications::import_page);
         route.post("/applications/import/preview", applications::import_preview_web);
+        route.post(
+            "/applications/import/preview/download",
+            applications::import_preview_download,
+        );
         route.post("/applications/import/execute", applications::import_execute_web);
         route.get(
             "/applications/{application}/notifications/export",
