@@ -432,6 +432,69 @@ pub struct AlertHistoryQuery {
     limit: u32,
 }
 
+#[laravel::query]
+pub struct ClearAlertStateQuery {
+    kind: Option<String>,
+    confirm: Option<bool>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct ClearAlertStateForm {
+    #[validate(max_length(64))]
+    kind: Option<String>,
+}
+
+async fn clear_states(host: &str, kind: Option<&str>) -> Result<u64, Response> {
+    let mut query =
+        crate::models::RouteAlertState::query().filter(crate::models::RouteAlertState::host.eq(host.to_string()));
+    if let Some(kind) = kind.map(str::trim).filter(|kind| !kind.is_empty()) {
+        query = query.filter(crate::models::RouteAlertState::kind.eq(kind.to_string()));
+    }
+
+    let deleted = query
+        .delete()
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
+
+    crate::services::audit::record(
+        "route.alert_state_cleared",
+        "host",
+        host,
+        json!({ "kind": kind, "deleted": deleted }),
+    )
+    .await;
+
+    Ok(deleted)
+}
+
+/// Clear alert dedupe windows for a host (all kinds, or one kind).
+pub async fn clear_alert_state(Params(host): Params<String>, Query(query): Query<ClearAlertStateQuery>) -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+    if !query.confirm.unwrap_or(false) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "confirm is required").into_response();
+    }
+
+    match clear_states(&host, query.kind.as_deref()).await {
+        Ok(deleted) => Json(json!({ "host": host, "deleted": deleted })).into_response(),
+        Err(response) => response,
+    }
+}
+
+/// Clear from the dashboard, then return to the route table.
+pub async fn clear_alert_state_web(Params(host): Params<String>, Valid(form): Valid<ClearAlertStateForm>) -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
+    match clear_states(&host, form.kind.as_deref()).await {
+        Ok(_) => Redirect::to("/routes").into_response(),
+        Err(response) => response,
+    }
+}
+
 /// Recent route alert deliveries and failures from the audit trail.
 pub async fn alerts_history(Query(query): Query<AlertHistoryQuery>) -> Response {
     let alerts =
@@ -469,6 +532,7 @@ pub async fn page(Query(query): Query<RouteQuery>) -> Response {
                 .collect::<Vec<_>>();
             let traffic_history = crate::services::route_traffic::history(&hosts, 24).await;
             let alerts = crate::services::audit::recent_actions(&["route.alert_sent", "route.alert_failed"], 10).await;
+            let can_clear_alerts = crate::services::access::require_platform_admin().await.is_ok();
             let alert_states = crate::models::RouteAlertState::query()
                 .order_by(crate::models::RouteAlertState::alerted_at.desc())
                 .limit(20)
@@ -513,7 +577,8 @@ pub async fn page(Query(query): Query<RouteQuery>) -> Response {
                     traffic_history => traffic_history,
                     wakes => wakes,
                     alerts => alerts,
-                    alert_states => alert_states
+                    alert_states => alert_states,
+                    can_clear_alerts => can_clear_alerts
                 },
             )
             .into_response()

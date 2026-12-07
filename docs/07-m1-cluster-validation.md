@@ -1970,6 +1970,14 @@ loops: the API, CLI, MCP, and dashboard props all showed
 (`staging.siren.local/errors_5xx/1` and `127.0.0.1/wake_slow/12104`) appeared in
 the states API, CLI, MCP, and dashboard props, and were deleted afterward.
 
+`DELETE /api/routes/alerts/states/{host}?kind=&confirm=true` (platform admin)
+clears one kind or every kind for the host and audits
+`route.alert_state_cleared`; the route table shows a Clear button for admins,
+CLI `routes-alert-state-clear`, MCP `clear_route_alert_state`. Verified with
+seeded rows: missing confirm returned 422; the API cleared one kind, CLI and MCP
+cleared theirs, and the dashboard form returned 302; only the expected leftover
+kind remained before final cleanup.
+
 `POST /api/applications/{app}/route-alerts/test` sends `route.alert_test`
 (host `test.siren.local`) to the application's webhook and/or email and requires
 Manage; without a channel it returns 422. The settings page has a Send test

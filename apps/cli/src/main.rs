@@ -60,6 +60,15 @@ enum Command {
     },
     /// Show current route alert dedupe windows.
     RoutesAlertsStates,
+    /// Clear a host's route alert dedupe window.
+    RoutesAlertStateClear {
+        host: String,
+        #[arg(long)]
+        kind: Option<String>,
+        /// Required safety flag.
+        #[arg(long)]
+        confirm: bool,
+    },
     /// List recent scale-to-zero wakes.
     RoutesWakes {
         #[arg(long, default_value_t = 24)]
@@ -2055,6 +2064,21 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     })
                     .collect::<Vec<_>>();
                 print_table(&["HOST", "SIGNAL", "LAST", "ALERTED"], &rows);
+            }
+        }
+        Command::RoutesAlertStateClear { host, kind, confirm } => {
+            let mut path = format!("/routes/alerts/states/{}?confirm={confirm}", url_encode(&host));
+            if let Some(kind) = kind.filter(|kind| !kind.is_empty()) {
+                path.push_str(&format!("&kind={}", url_encode(&kind)));
+            }
+            let result: serde_json::Value = client.delete_json(&path).await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "cleared {} alert window(s) for {host}",
+                    result["deleted"].as_i64().unwrap_or(0)
+                );
             }
         }
         Command::RoutesSample => {

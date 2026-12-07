@@ -1,4 +1,4 @@
-#![recursion_limit = "512"]
+#![recursion_limit = "1024"]
 
 //! Stratus MCP server over stdio.
 //!
@@ -1617,6 +1617,19 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "clear_route_alert_state",
+            "description": "Clear a host's route alert dedupe window (requires confirm).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "host": { "type": "string" },
+                    "kind": { "type": "string" },
+                    "confirm": { "type": "boolean" }
+                },
+                "required": ["host", "confirm"]
+            }
+        },
+        {
             "name": "list_route_alert_states",
             "description": "Show current route alert dedupe windows.",
             "inputSchema": { "type": "object", "properties": {} }
@@ -3190,6 +3203,20 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             }
             api.get_text(&path).await?
         }
+        "clear_route_alert_state" => {
+            let host = required_string(&arguments, "host")?;
+            let confirm = arguments.get("confirm").and_then(Value::as_bool).unwrap_or(false);
+            let mut path = format!("/routes/alerts/states/{}?confirm={confirm}", url_encode(&host));
+            if let Some(kind) = arguments
+                .get("kind")
+                .and_then(Value::as_str)
+                .filter(|kind| !kind.is_empty())
+            {
+                path.push_str(&format!("&kind={}", url_encode(kind)));
+            }
+            let result: Value = api.delete(&path).await?;
+            pretty(result)
+        }
         "list_route_alert_states" => {
             let result: Value = api.get("/routes/alerts/states").await?;
             pretty(result)
@@ -4640,6 +4667,7 @@ mod tests {
             "send_route_alerts",
             "list_route_alerts",
             "list_route_alert_states",
+            "clear_route_alert_state",
             "export_route_traffic",
             "list_route_wakes",
             "remove_route_certificate",

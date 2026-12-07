@@ -56,6 +56,7 @@ export default function RoutesIndex({
     wakes,
     alerts,
     alert_states,
+    can_clear_alerts,
     csrf_token,
 }: {
     routes: Route[];
@@ -88,6 +89,7 @@ export default function RoutesIndex({
         last_value: number;
         alerted_at?: string | null;
     }[];
+    can_clear_alerts: boolean;
     csrf_token: string;
 }) {
     const pageLink = (target: number) => {
@@ -316,6 +318,7 @@ export default function RoutesIndex({
                                 <th className="border-b py-2">Signal</th>
                                 <th className="border-b py-2">Last value</th>
                                 <th className="border-b py-2">Alerted</th>
+                                {can_clear_alerts ? <th className="border-b py-2"></th> : null}
                             </tr>
                         </thead>
                         <tbody>
@@ -325,6 +328,20 @@ export default function RoutesIndex({
                                     <td className="border-b py-2 text-xs">{state.kind}</td>
                                     <td className="border-b py-2 text-xs">{state.last_value}</td>
                                     <td className="border-b py-2 text-xs">{ago(state.alerted_at)}</td>
+                                    {can_clear_alerts ? (
+                                        <td className="border-b py-2 text-right">
+                                            <form
+                                                method="post"
+                                                action={`/routes/alerts/states/${encodeURIComponent(state.host)}/clear`}
+                                            >
+                                                <input type="hidden" name="_token" value={csrf_token} />
+                                                <input type="hidden" name="kind" value={state.kind} />
+                                                <button type="submit" className="text-xs underline">
+                                                    Clear
+                                                </button>
+                                            </form>
+                                        </td>
+                                    ) : null}
                                 </tr>
                             ))}
                         </tbody>
