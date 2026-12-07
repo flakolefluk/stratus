@@ -1709,6 +1709,14 @@ executed in 16 ms and a `succeeded` row appeared. The API, CLI, MCP, and
 `/schedules` page each reported 15 tasks with `autoscale_queues: succeeded`
 and the rest `never`, matching the table.
 
+`POST /api/scheduled-runs/{task}/run` (with confirm) runs any whitelisted task
+through the same tracker; the page has a Run now form per task, CLI
+`schedules-run`, and MCP `run_scheduled_task`. It requires a platform
+administrator. Verified: no confirm returned 422 and an unknown task 404;
+`queue_history`, `cache_stats` (CLI), and `prune_audit` (MCP) each returned
+succeeded and added rows to `scheduled_task_runs`; Bob (member) received 403
+for the web run.
+
 ## Global gateway route table
 
 `GET /api/routes` lists every host from visible organizations' Environment CRs

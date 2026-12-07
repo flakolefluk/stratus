@@ -2,7 +2,9 @@ use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
+use crate::console::tracking;
 use crate::models::ScheduledTaskRun;
+use crate::services::access;
 
 /// Expected scheduled tasks and their human labels.
 pub const TASKS: &[(&str, &str)] = &[
@@ -77,6 +79,57 @@ async fn latest() -> Result<Vec<Value>, String> {
     });
 
     Ok(rows)
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct RunTask {
+    /// Must be true; runs the maintenance task immediately.
+    confirm: bool,
+}
+
+/// Run one whitelisted maintenance task now.
+pub async fn run(Params(task): Params<String>, Valid(form): Valid<RunTask>) -> Response {
+    if let Err(response) = access::require_platform_admin().await {
+        return response;
+    }
+    if !form.confirm {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "confirm must be true").into_response();
+    }
+
+    let result = match task.as_str() {
+        "autoscale_queues" => tracking::autoscale_queues().await,
+        "backup_alerts" => tracking::backup_alerts().await,
+        "cache_stats" => tracking::cache_stats().await,
+        "collect_usage" => tracking::collect_usage().await,
+        "environment_health" => tracking::environment_health().await,
+        "exports" => tracking::export_csvs().await,
+        "prune_audit" => tracking::prune_audit().await,
+        "prune_deployments" => tracking::prune_deployments().await,
+        "prune_previews" => tracking::prune_previews().await,
+        "queue_alerts" => tracking::queue_alerts().await,
+        "queue_history" => tracking::queue_history().await,
+        "recover_deployments" => tracking::recover_deployments().await,
+        "renew_certificates" => tracking::renew_certificates().await,
+        "usage_digest" => tracking::usage_digest().await,
+        "verify_backups" => tracking::verify_backups().await,
+        _ => return (StatusCode::NOT_FOUND, "unknown task").into_response(),
+    };
+
+    match result {
+        Ok(()) => Json(json!({ "task": task, "status": "succeeded" })).into_response(),
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }
+}
+
+pub async fn run_web(Params(task): Params<String>, Valid(form): Valid<RunTask>) -> Response {
+    let response = run(Params(task), Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to("/schedules").into_response()
+    } else {
+        response
+    }
 }
 
 pub async fn index_json() -> Response {

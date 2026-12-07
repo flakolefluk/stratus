@@ -43,6 +43,13 @@ enum Command {
     RoutesIssue { host: String },
     /// Show the last run of each scheduled maintenance task.
     Schedules,
+    /// Run one scheduled maintenance task now.
+    SchedulesRun {
+        task: String,
+        /// Required safety flag.
+        #[arg(long)]
+        confirm: bool,
+    },
     /// Authenticate this machine with a control plane.
     Auth {
         #[arg(long, default_value = "cli")]
@@ -1821,6 +1828,23 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         run["started_at"].as_str().unwrap_or("-")
                     );
                 }
+            }
+        }
+        Command::SchedulesRun { task, confirm } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/scheduled-runs/{}/run", url_encode(&task)),
+                    &serde_json::json!({ "confirm": confirm }),
+                )
+                .await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "{}: {}",
+                    result["task"].as_str().unwrap_or(&task),
+                    result["status"].as_str().unwrap_or("?")
+                );
             }
         }
         Command::Routes {

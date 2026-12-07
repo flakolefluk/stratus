@@ -1484,6 +1484,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "run_scheduled_task",
+            "description": "Run one scheduled maintenance task now (requires confirm).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "task": { "type": "string" },
+                    "confirm": { "type": "boolean" }
+                },
+                "required": ["task", "confirm"]
+            }
+        },
+        {
             "name": "list_scheduled_runs",
             "description": "Show the last run of each scheduled maintenance task.",
             "inputSchema": { "type": "object", "properties": {} }
@@ -2873,6 +2885,16 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "run_scheduled_task" => {
+            let task = required_string(&arguments, "task")?;
+            let result: Value = api
+                .post(
+                    &format!("/scheduled-runs/{}/run", url_encode(&task)),
+                    &json!({ "confirm": arguments.get("confirm").and_then(Value::as_bool).unwrap_or(false) }),
+                )
+                .await?;
+            pretty(result)
+        }
         "list_scheduled_runs" => {
             let result: Value = api.get("/scheduled-runs").await?;
             pretty(result)
@@ -4165,6 +4187,7 @@ mod tests {
             "get_metrics",
             "list_routes",
             "list_scheduled_runs",
+            "run_scheduled_task",
             "issue_route_certificate",
             "list_audit_logs",
             "cancel_deployment",

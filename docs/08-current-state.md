@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **231 loops** (46-231 in the third run). PITR, per-domain TLS,
+> Snapshot after **232 loops** (46-232 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -33,7 +33,7 @@
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **154** total (domain 37, control plane 49, operator 22, gateway 36,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **172 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **173 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -68,12 +68,12 @@
   scheduled task history, and authorization coverage fixes (deployments,
   buckets, app creation, admin-only user/token management, DB restore, and
   organization/audit authorization), a dashboard import preview/confirm flow,
-  and route-table filters. Final verification: prod/staging/HTTPS **200**, API
-  **401/200**, `/api/health` **200**, all tests **168/168**, zero Jobs and
-  managed test resources, tree clean.
-- **Loop 231 complete; no in-flight work.** Resume by reading this file, then
+  route-table filters, and scheduled task run-now. Final verification:
+  prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**, all tests
+  **168/168**, zero Jobs and managed test resources, tree clean.
+- **Loop 232 complete; no in-flight work.** Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
-  18443), and disk before loop 232. The control plane currently runs inside a
+  18443), and disk before loop 233. The control plane currently runs inside a
   detached `screen` session (`screen -S stratus-cp -X quit` stops it); plain
   `nohup … &` was reaped between some tool calls even with `disown`, so restart
   it under `screen -dmS stratus-cp …` if it is not running.
@@ -302,7 +302,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Bucket credential health: the resources page flags buckets whose `<name>-env` Secret is missing or incomplete, and the bucket page shows a warning until keys are set
 - Bulk failed-job retry: `POST /environments/{env}/failed-jobs/retry-all` retries the oldest N (default 50) with confirm and returns retried/failed/errors; environment page form, CLI `failed-jobs-retry-all`, MCP `retry_all_failed_jobs`
 - Gateway route table: `GET /routes` (API) and `/routes` (dashboard) list every host with application, environment, paused/scale-to-zero state, ready replicas, TLS state/issuer/days, and custom-domain status, a per-host Issue/Renew TLS action (`POST /routes/{host}/issue`, write-checked against the serving application), and application/state/TLS filters; CLI `routes`/`routes-issue`, MCP `list_routes`/`issue_route_certificate`
-- Scheduled task history: every scheduled callback records status/timestamps/error in `scheduled_task_runs` (7-day retention); `/schedules` and `GET /scheduled-runs` show the latest run for all 15 tasks; CLI `schedules`, MCP `list_scheduled_runs`
+- Scheduled task history: every scheduled callback records status/timestamps/error in `scheduled_task_runs` (7-day retention); `/schedules` and `GET /scheduled-runs` show the latest run for all 15 tasks, and `POST /scheduled-runs/{task}/run` (platform admin + confirm) runs a whitelisted task now; page Run-now form, CLI `schedules`/`schedules-run`, MCP `list_scheduled_runs`/`run_scheduled_task`
 - Authorization fixes: deployment page/JSON/logs/download/compare/releases/cancel and dashboard environment metrics/deployments require environment view/write; `GET /api/buckets/{name}` requires app view; application creation requires organization membership; user/API-token management requires a platform admin (dashboard users need Owner/Admin in an org; API tokens keep operator access); database PITR restore and extensions require database write; organization update/quota changes require org Admin, `/audit` requires a platform admin, and the organizations API is membership-filtered
 - Fixed queue creation omitting `alertDepth` (null was rejected by the CRD) and purge reporting the Valkey key count instead of pending jobs
 - Queue backlog alerts: `spec.alertDepth` triggers a per-queue webhook/email when Valkey depth reaches it, deduped for 24h via `queue_alert_states`; `POST /queues/alerts`, CLI, MCP, dashboard field, every-five-minute check
@@ -463,7 +463,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 172 tools + resources + prompts (organizations, applications, environments, previews,
+- 173 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 

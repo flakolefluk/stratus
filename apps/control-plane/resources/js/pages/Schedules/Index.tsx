@@ -7,7 +7,7 @@ type Run = {
     error: string | null;
 };
 
-export default function SchedulesIndex({ runs }: { runs: Run[] }) {
+export default function SchedulesIndex({ runs, csrf_token }: { runs: Run[]; csrf_token: string }) {
     return (
         <main className="mx-auto max-w-5xl p-8">
             <a className="text-sm underline" href="/">
@@ -26,6 +26,7 @@ export default function SchedulesIndex({ runs }: { runs: Run[] }) {
                         <th className="border-b py-2">Started</th>
                         <th className="border-b py-2">Finished</th>
                         <th className="border-b py-2">Error</th>
+                        <th className="border-b py-2"></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -49,6 +50,23 @@ export default function SchedulesIndex({ runs }: { runs: Run[] }) {
                             <td className="border-b py-2 font-mono text-xs">{run.started_at ?? '-'}</td>
                             <td className="border-b py-2 font-mono text-xs">{run.finished_at ?? '-'}</td>
                             <td className="border-b py-2 text-xs text-red-700">{run.error ?? ''}</td>
+                            <td className="border-b py-2 text-right">
+                                <form
+                                    method="post"
+                                    action={`/schedules/${run.task}/run`}
+                                    onSubmit={(event) => {
+                                        if (!window.confirm(`Run ${run.task} now?`)) {
+                                            event.preventDefault();
+                                        }
+                                    }}
+                                >
+                                    <input type="hidden" name="_token" value={csrf_token} />
+                                    <input type="hidden" name="confirm" value="true" />
+                                    <button type="submit" className="text-xs underline">
+                                        Run now
+                                    </button>
+                                </form>
+                            </td>
                         </tr>
                     ))}
                 </tbody>

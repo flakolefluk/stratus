@@ -26,6 +26,32 @@ paths:
           description: Certificate summary (issuer, expiry, days remaining, state)
         "404":
           description: No environment serves this host
+  /scheduled-runs/{task}/run:
+    parameters:
+      - name: task
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: runScheduledTask
+      summary: Run one scheduled maintenance task now
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm:
+                  type: boolean
+      responses:
+        "200":
+          description: Task ran and recorded
+        "404":
+          description: Unknown task
+        "422":
+          description: confirm was not true
   /scheduled-runs:
     get:
       operationId: listScheduledRuns

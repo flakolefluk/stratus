@@ -19,6 +19,7 @@ pub fn routes(route: &mut Router) {
         route.get("/routes", routes::page);
         route.post("/routes/{host}/issue", routes::issue_certificate_web);
         route.get("/schedules", scheduled_runs::page);
+        route.post("/schedules/{task}/run", scheduled_runs::run_web);
         route.get("/organizations", dashboard::organizations);
         route.get("/organizations/{organization}", dashboard::organization_detail);
         route.post("/organizations/{organization}/quotas", dashboard::update_quotas);
