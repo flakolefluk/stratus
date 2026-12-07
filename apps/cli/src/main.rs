@@ -30,6 +30,8 @@ struct Cli {
 enum Command {
     /// Show control-plane health.
     Status,
+    /// List gateway routes (host -> application/environment).
+    Routes,
     /// Authenticate this machine with a control plane.
     Auth {
         #[arg(long, default_value = "cli")]
@@ -1780,6 +1782,22 @@ async fn main() -> ExitCode {
 
 async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
     match cli.command {
+        Command::Routes => {
+            let result: serde_json::Value = client.get("/routes").await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{:<40} {:<20} {}", "HOST", "APPLICATION", "ENVIRONMENT");
+                for route in result["routes"].as_array().cloned().unwrap_or_default() {
+                    println!(
+                        "{:<40} {:<20} {}",
+                        route["host"].as_str().unwrap_or("-"),
+                        route["application"].as_str().unwrap_or("-"),
+                        route["environment"].as_str().unwrap_or("-")
+                    );
+                }
+            }
+        }
         Command::Status => {
             let status = client.health().await?;
             if cli.json {

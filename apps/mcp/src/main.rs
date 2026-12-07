@@ -1475,6 +1475,11 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_routes",
+            "description": "List gateway hosts mapped to applications and environments.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
             "name": "get_metrics",
             "description": "Read Prometheus metrics.",
             "inputSchema": { "type": "object", "properties": {} }
@@ -2840,6 +2845,10 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             pretty(result)
         }
         "get_metrics" => api.get_text("/metrics").await?,
+        "list_routes" => {
+            let result: Value = api.get("/routes").await?;
+            pretty(result)
+        }
         "list_queues" => {
             let application = required_string(&arguments, "application")?;
             let queues: Value = api
@@ -4107,6 +4116,7 @@ mod tests {
             "export_application",
             "import_application",
             "get_metrics",
+            "list_routes",
             "list_audit_logs",
             "cancel_deployment",
             "list_queues",

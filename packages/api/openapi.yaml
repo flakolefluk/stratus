@@ -11,6 +11,13 @@ servers:
 security:
   - bearerAuth: []
 paths:
+  /routes:
+    get:
+      operationId: listRoutes
+      summary: List gateway hosts mapped to applications and environments
+      responses:
+        "200":
+          description: Routes across visible organizations
   /organizations:
     get:
       operationId: listOrganizations

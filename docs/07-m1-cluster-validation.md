@@ -1641,6 +1641,19 @@ credential-less manifest bucket imported as `pend-app`/prefix `p-` created
 `LATER_KEY`/`LATER_SECRET` created the Secret, and deleting the app removed
 both the row and the Secret.
 
+## Global gateway route table
+
+`GET /api/routes` lists every host from visible organizations' Environment CRs
+with application, environment, paused/scale-to-zero state, and ready replicas.
+`/routes` renders the same table in the dashboard with environment links,
+linked from the dashboard header; CLI `routes` prints host/application/
+environment and MCP `list_routes` returns the JSON.
+
+Verified with the current cluster: 4 routes (`127.0.0.1`, `pr-7.siren.local`,
+`siren.local`, `staging.siren.local`); staging reported 1 ready replica and the
+others 0, matching the CRs. The API, CLI, MCP, and page all returned the same
+four hosts.
+
 ## Bulk failed-job retry
 
 `POST /api/environments/{env}/failed-jobs/retry-all` requires `confirm: true`

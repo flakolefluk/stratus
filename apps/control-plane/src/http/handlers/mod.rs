@@ -26,6 +26,7 @@ pub mod pagination;
 pub mod previews;
 pub mod queues;
 pub mod resource_grants;
+pub mod routes;
 pub mod tokens;
 pub mod usage;
 pub mod users;

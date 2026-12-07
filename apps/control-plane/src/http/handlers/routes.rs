@@ -1,0 +1,118 @@
+use laravel::inertia::{self, props};
+use laravel::prelude::*;
+use serde_json::{Value, json};
+
+use crate::models::Application;
+use crate::services::access;
+use crate::services::resources::ResourceTarget;
+
+fn namespace() -> String {
+    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+}
+
+async fn visible_applications() -> Result<Vec<Application>, String> {
+    let allowed = access::member_organization_ids()
+        .await
+        .map_err(|error| error.to_string())?;
+    Application::query()
+        .order_by(Application::slug.asc())
+        .get()
+        .await
+        .map_err(|error| error.to_string())
+        .map(|applications| {
+            applications
+                .into_iter()
+                .filter(|application| {
+                    allowed
+                        .as_ref()
+                        .is_none_or(|allowed| allowed.contains(&application.organization_id))
+                })
+                .collect()
+        })
+}
+
+/// Every gateway host mapped to its application and environment.
+async fn rows() -> Result<Vec<Value>, String> {
+    let applications = visible_applications().await?;
+    let target = ResourceTarget::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+    let mut environments = target.list_all("Environment", "environments").await?;
+    environments.sort_by(|left, right| {
+        left.pointer("/spec/application")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .cmp(
+                right
+                    .pointer("/spec/application")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default(),
+            )
+    });
+
+    let mut rows = Vec::new();
+    for environment in environments {
+        let application = environment
+            .pointer("/spec/application")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if !applications.iter().any(|visible| visible.slug == application) {
+            continue;
+        }
+
+        let host_list = environment
+            .pointer("/spec/hosts")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let ready = environment
+            .pointer("/status/readyReplicas")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let paused = environment
+            .pointer("/spec/paused")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let scale_to_zero = environment
+            .pointer("/spec/scaleToZero")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+
+        for host in host_list {
+            let Some(host) = host.as_str() else {
+                continue;
+            };
+            rows.push(json!({
+                "host": host,
+                "application": application,
+                "environment": environment.get("name").and_then(Value::as_str).unwrap_or_default(),
+                "paused": paused,
+                "scale_to_zero": scale_to_zero,
+                "ready_replicas": ready,
+            }));
+        }
+    }
+
+    rows.sort_by(|left, right| {
+        left.get("host")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .cmp(right.get("host").and_then(Value::as_str).unwrap_or_default())
+    });
+
+    Ok(rows)
+}
+
+pub async fn index_json() -> Response {
+    match rows().await {
+        Ok(rows) => Json(json!({ "routes": rows })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn page() -> Response {
+    match rows().await {
+        Ok(rows) => inertia::render("Routes/Index", props! { routes => rows }).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
