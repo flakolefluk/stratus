@@ -820,6 +820,334 @@ pub async fn update(mut application: Application, Valid(form): Valid<UpdateAppli
     Json(application).into_response()
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct ImportApplication {
+    organization_id: i64,
+    manifest: serde_json::Value,
+    #[validate(max_length(63))]
+    slug: Option<String>,
+    #[validate(max_length(255))]
+    name: Option<String>,
+    /// Prefix for imported environment slugs; defaults to `<slug>-`.
+    #[validate(max_length(32))]
+    prefix: Option<String>,
+    /// Must be true; creates an application and paused environments.
+    confirm: bool,
+}
+
+fn valid_import_slug(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 63
+        && !value.starts_with('-')
+        && !value.ends_with('-')
+        && value
+            .chars()
+            .all(|character| character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-')
+}
+
+fn import_host(slug: &str) -> String {
+    let base = std::env::var("STRATUS_BASE_DOMAIN").unwrap_or_else(|_| "apps.local".to_string());
+    format!("{slug}.{}", base.trim_start_matches('.'))
+}
+
+async fn rollback_import(target: &EnvironmentTarget, application: &Application, environments: &[Environment]) {
+    for environment in environments {
+        let _ = target.delete(&environment.slug).await;
+        let _ = environment.clone().delete().await;
+    }
+    let _ = application.clone().delete().await;
+}
+
+/// Import an application manifest: app config plus paused environments.
+/// Managed resources and domains are reported as skipped.
+pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
+    if !form.confirm {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "confirm must be true").into_response();
+    }
+    if form.manifest.get("version").and_then(serde_json::Value::as_u64) != Some(1) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "unsupported manifest version").into_response();
+    }
+    let Some(manifest_application) = form.manifest.get("application") else {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "manifest has no application").into_response();
+    };
+    let slug = form
+        .slug
+        .as_deref()
+        .map(str::trim)
+        .filter(|slug| !slug.is_empty())
+        .map(ToString::to_string)
+        .or_else(|| {
+            manifest_application
+                .get("slug")
+                .and_then(serde_json::Value::as_str)
+                .map(ToString::to_string)
+        })
+        .unwrap_or_default();
+    if !valid_import_slug(&slug) {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "slug must be lowercase letters, digits, or hyphens",
+        )
+            .into_response();
+    }
+    let name = form
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(ToString::to_string)
+        .or_else(|| {
+            manifest_application
+                .get("name")
+                .and_then(serde_json::Value::as_str)
+                .map(ToString::to_string)
+        })
+        .unwrap_or_else(|| slug.clone());
+    let prefix = form
+        .prefix
+        .as_deref()
+        .map(str::trim)
+        .filter(|prefix| !prefix.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| format!("{slug}-"));
+    if !valid_import_slug(prefix.trim_end_matches('-'))
+        || !prefix
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "prefix must be lowercase letters, digits, or hyphens",
+        )
+            .into_response();
+    }
+
+    if let Err(response) = access::require_membership(form.organization_id).await {
+        return response;
+    }
+    let organization = match Organization::query()
+        .filter(Organization::id.eq(form.organization_id))
+        .first()
+        .await
+    {
+        Ok(Some(organization)) => organization,
+        Ok(None) => return (StatusCode::NOT_FOUND, "organization not found").into_response(),
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+    if let Err(error) = quotas::enforce_applications(organization.id).await {
+        return (StatusCode::CONFLICT, error).into_response();
+    }
+
+    match Application::query()
+        .filter(Application::slug.eq(slug.clone()))
+        .first()
+        .await
+    {
+        Ok(Some(_)) => return (StatusCode::CONFLICT, format!("application {slug} already exists")).into_response(),
+        Ok(None) => {}
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }
+
+    let manifest_environments = form
+        .manifest
+        .get("environments")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut planned = Vec::new();
+    for environment in &manifest_environments {
+        let Some(old_slug) = environment.get("slug").and_then(serde_json::Value::as_str) else {
+            return (StatusCode::UNPROCESSABLE_ENTITY, "environment is missing slug").into_response();
+        };
+        let new_slug = format!("{prefix}{old_slug}");
+        if !valid_import_slug(&new_slug) {
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!("invalid environment slug {new_slug}"),
+            )
+                .into_response();
+        }
+        match Environment::query()
+            .filter(Environment::slug.eq(new_slug.clone()))
+            .first()
+            .await
+        {
+            Ok(Some(_)) => {
+                return (StatusCode::CONFLICT, format!("environment {new_slug} already exists")).into_response();
+            }
+            Ok(None) => {}
+            Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+        }
+        planned.push((environment.clone(), new_slug));
+    }
+
+    let build_commands = manifest_application
+        .get("build_commands")
+        .and_then(serde_json::Value::as_array)
+        .map(|commands| {
+            commands
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .filter(|commands| !commands.is_empty());
+    let application = match create!(Application {
+        organization_id: organization.id,
+        name: name,
+        slug: slug.clone(),
+        region: manifest_application
+            .get("region")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("local")
+            .to_string(),
+        repository: manifest_application
+            .get("repository")
+            .and_then(serde_json::Value::as_str)
+            .map(ToString::to_string),
+        branch: manifest_application
+            .get("branch")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("main")
+            .to_string(),
+        root_directory: manifest_application
+            .get("root_directory")
+            .and_then(serde_json::Value::as_str)
+            .map(ToString::to_string),
+        framework: manifest_application
+            .get("framework")
+            .and_then(serde_json::Value::as_str)
+            .map(ToString::to_string),
+        runtime: manifest_application
+            .get("runtime")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("laravel-rust")
+            .to_string(),
+        notifications_url: None,
+        notifications_email: manifest_application
+            .get("notifications_email")
+            .and_then(serde_json::Value::as_str)
+            .map(ToString::to_string),
+        build_commands: build_commands,
+    })
+    .await
+    {
+        Ok(application) => application,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => {
+            let _ = application.delete().await;
+            return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response();
+        }
+    };
+    let mut created = Vec::new();
+    let mut skipped_env_keys: Vec<String> = Vec::new();
+    let mut cleared_links = 0;
+
+    for (environment, new_slug) in planned {
+        if let Err(error) = quotas::enforce_environments(&application).await {
+            rollback_import(&target, &application, &created).await;
+            return (StatusCode::CONFLICT, error).into_response();
+        }
+
+        let old_name = environment
+            .get("name")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or(&new_slug)
+            .to_string();
+        let branch = environment
+            .get("spec")
+            .and_then(|spec| spec.get("branch"))
+            .and_then(serde_json::Value::as_str)
+            .or_else(|| environment.get("branch").and_then(serde_json::Value::as_str))
+            .unwrap_or("main")
+            .to_string();
+        let host = import_host(&new_slug);
+        let spec = environment.get("spec").cloned().unwrap_or(serde_json::Value::Null);
+        let (mut spec, redacted, cleared) = crate::services::application_import::env_spec(spec, &host);
+        spec["application"] = serde_json::json!(slug);
+        spec["branch"] = serde_json::json!(branch);
+        skipped_env_keys.extend(redacted);
+        cleared_links += cleared;
+
+        let image = spec
+            .get("image")
+            .and_then(serde_json::Value::as_str)
+            .map(ToString::to_string);
+        let record = match create!(Environment {
+            application_id: application.id,
+            name: format!("{old_name} (imported)"),
+            slug: new_slug.clone(),
+            branch: branch.clone(),
+            status: "active".to_string(),
+            settings: Some(serde_json::json!({ "host": host, "image": image }).to_string()),
+        })
+        .await
+        {
+            Ok(environment) => environment,
+            Err(error) => {
+                rollback_import(&target, &application, &created).await;
+                return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+            }
+        };
+
+        if let Err(error) = target.apply_spec(&new_slug, spec).await {
+            let _ = record.delete().await;
+            rollback_import(&target, &application, &created).await;
+            return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+        }
+        created.push(record);
+    }
+
+    let skipped_resources = ["databases", "caches", "queues"]
+        .iter()
+        .map(|kind| {
+            form.manifest
+                .get("resources")
+                .and_then(|resources| resources.get(*kind))
+                .and_then(serde_json::Value::as_array)
+                .map_or(0, Vec::len)
+        })
+        .sum::<usize>();
+    let skipped_domains = manifest_environments
+        .iter()
+        .map(|environment| {
+            environment
+                .get("domains")
+                .and_then(serde_json::Value::as_array)
+                .map_or(0, Vec::len)
+        })
+        .sum::<usize>();
+
+    crate::services::audit::record(
+        "application.imported",
+        "application",
+        &slug,
+        serde_json::json!({
+            "environments": created.iter().map(|environment| environment.slug.clone()).collect::<Vec<_>>(),
+            "skipped_resources": skipped_resources,
+            "skipped_domains": skipped_domains,
+        }),
+    )
+    .await;
+
+    Json(serde_json::json!({
+        "application": application,
+        "environments": created.iter().map(|environment| environment.slug.clone()).collect::<Vec<_>>(),
+        "skipped": {
+            "resources": skipped_resources,
+            "domains": skipped_domains,
+            "resource_links": cleared_links,
+            "redacted_env_keys": skipped_env_keys,
+        },
+    }))
+    .into_response()
+}
+
 pub async fn store(Valid(form): Valid<StoreApplication>) -> laravel::Result<Json<Application>> {
     if let Err(error) = quotas::enforce_applications(form.organization_id).await {
         return Err(laravel::abort_with(StatusCode::CONFLICT, error));

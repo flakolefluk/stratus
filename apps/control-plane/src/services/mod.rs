@@ -1,5 +1,6 @@
 pub mod access;
 pub mod application_export;
+pub mod application_import;
 pub mod applications;
 pub mod audit;
 pub mod autoscale;

@@ -286,6 +286,36 @@ paths:
               schema:
                 type: integer
               description: Total deliveries matching the filters
+  /applications/import:
+    post:
+      operationId: importApplication
+      summary: Import an application manifest as an app with paused environments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [organization_id, manifest, confirm]
+              properties:
+                organization_id:
+                  type: integer
+                manifest:
+                  type: object
+                slug:
+                  type: string
+                name:
+                  type: string
+                prefix:
+                  type: string
+                confirm:
+                  type: boolean
+      responses:
+        "200":
+          description: Created application and environment slugs plus skipped resources/domains
+        "409":
+          description: Application or environment name already exists, or quotas are exceeded
+        "422":
+          description: confirm was not true, the manifest version is unsupported, or a name is invalid
   /applications/{application}/export:
     parameters:
       - $ref: "#/components/parameters/ApplicationSlug"

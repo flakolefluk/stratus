@@ -486,6 +486,23 @@ enum Command {
         #[arg(long)]
         days: Option<u32>,
     },
+    /// Import an application manifest: app config plus paused environments.
+    AppImport {
+        #[arg(long)]
+        organization_id: i64,
+        #[arg(long)]
+        file: String,
+        #[arg(long)]
+        slug: Option<String>,
+        #[arg(long)]
+        name: Option<String>,
+        /// Prefix for imported environment slugs (default `<slug>-`).
+        #[arg(long)]
+        prefix: Option<String>,
+        /// Required safety flag.
+        #[arg(long)]
+        confirm: bool,
+    },
     /// Export an application manifest as JSON.
     AppExport {
         application: String,
@@ -2636,6 +2653,41 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     .collect::<Vec<_>>();
 
                 print_table(&["EVENT", "STATUS", "ATTEMPTS", "CODE", "CREATED"], &rows);
+            }
+        }
+        Command::AppImport {
+            organization_id,
+            file,
+            slug,
+            name,
+            prefix,
+            confirm,
+        } => {
+            let manifest: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file)?)?;
+            let result: serde_json::Value = client
+                .post(
+                    "/applications/import",
+                    &serde_json::json!({
+                        "organization_id": organization_id,
+                        "manifest": manifest,
+                        "slug": slug,
+                        "name": name,
+                        "prefix": prefix,
+                        "confirm": confirm,
+                    }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "imported {} with {} paused environment(s); skipped {} resource(s) and {} domain(s)",
+                    result["application"]["slug"].as_str().unwrap_or("?"),
+                    result["environments"].as_array().map(Vec::len).unwrap_or(0),
+                    result["skipped"]["resources"].as_u64().unwrap_or(0),
+                    result["skipped"]["domains"].as_u64().unwrap_or(0),
+                );
             }
         }
         Command::AppExport {

@@ -1417,6 +1417,22 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "import_application",
+            "description": "Import an application manifest as an app with paused environments (requires confirm).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization_id": { "type": "integer" },
+                    "manifest": { "type": "object" },
+                    "slug": { "type": "string" },
+                    "name": { "type": "string" },
+                    "prefix": { "type": "string" },
+                    "confirm": { "type": "boolean" }
+                },
+                "required": ["organization_id", "manifest", "confirm"]
+            }
+        },
+        {
             "name": "export_application",
             "description": "Export an application manifest as JSON (credentials redacted by default).",
             "inputSchema": {
@@ -2743,6 +2759,27 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let overview: Value = api.get(&format!("/applications/{application}/overview")).await?;
             pretty(overview)
         }
+        "import_application" => {
+            let organization_id = required_i64(&arguments, "organization_id")?;
+            let manifest = arguments
+                .get("manifest")
+                .cloned()
+                .ok_or_else(|| "missing required field: manifest".to_string())?;
+            let result: Value = api
+                .post(
+                    "/applications/import",
+                    &json!({
+                        "organization_id": organization_id,
+                        "manifest": manifest,
+                        "slug": arguments.get("slug").cloned().unwrap_or(Value::Null),
+                        "name": arguments.get("name").cloned().unwrap_or(Value::Null),
+                        "prefix": arguments.get("prefix").cloned().unwrap_or(Value::Null),
+                        "confirm": arguments.get("confirm").and_then(Value::as_bool).unwrap_or(false),
+                    }),
+                )
+                .await?;
+            pretty(result)
+        }
         "export_application" => {
             let application = required_string(&arguments, "application")?;
             let suffix = if arguments
@@ -3999,6 +4036,7 @@ mod tests {
             "update_application",
             "delete_application",
             "export_application",
+            "import_application",
             "get_metrics",
             "list_audit_logs",
             "cancel_deployment",

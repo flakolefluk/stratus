@@ -1586,6 +1586,33 @@ afterward.
 ## Self-service password change
 ## Cache memory and key history
 ## Per-environment HTTPS redirects
+## Application import
+
+`POST /api/applications/import` takes `organization_id`, a version-1 export
+`manifest`, `confirm`, and optional `slug`, `name`, and `prefix`. It checks
+organization membership and app quotas, refuses an existing app or any
+colliding environment slug (listing the conflict), creates the app from the
+manifest config, and creates each environment under `<prefix><old-slug>`
+(default prefix `<slug>-`). Imported environments are `paused` with
+`replicas: 0`, get a fresh host `<new-slug>.<base-domain>`, have
+`resources: []`, and lose any `[redacted]` env values (reported). Canary/HPA/
+scaling fields are removed. Managed resources, buckets, and domains are not
+recreated; the response reports counts under `skipped`. Any created app/envs
+are rolled back if an environment fails. CLI `app-import` and MCP
+`import_application` wrap the endpoint.
+
+Verified by exporting Siren (3 environments) and importing with slug
+`siren-imp`, prefix `imp-`: the response listed 3 environments; CRs
+`imp-production`, `imp-staging`, and `imp-siren-pr-7` were paused with
+`replicas: 0`, hosts `imp-*.siren.local`, `resources: []`, no `APP_KEY`, and a
+preserved `DATABASE_URL`; no imported pods were created. Re-importing returned
+409. MCP imported `siren-mcp` with prefix `mcpimp-` (3 environments). A
+minimal manifest with one fake database, one domain, and a redacted key
+reported `skipped {resources:1, domains:1, resource_links:1,
+redacted_env_keys:["APP_KEY"]}` and the imported spec kept only `PLAIN=ok`.
+Deleting all three imported apps removed their environment CRs and database
+rows with no pods or deployments left.
+
 ## Database query termination
 
 Activity rows now include the PostgreSQL backend PID. `POST
