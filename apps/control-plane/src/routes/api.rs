@@ -1,10 +1,10 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    applications, audit_logs, backups, buckets, build_plans, caches, canary, commands, database_users, databases,
-    deploy, deployments, domains, environment_members, environments, failed_jobs, health, invitations, maintenance,
-    memberships, metrics, organizations, previews, queues, resource_grants, routes, scheduled_runs, search, tokens,
-    usage, users,
+    applications, audit_logs, audit_subscriptions, backups, buckets, build_plans, caches, canary, commands,
+    database_users, databases, deploy, deployments, domains, environment_members, environments, failed_jobs, health,
+    invitations, maintenance, memberships, metrics, organizations, previews, queues, resource_grants, routes,
+    scheduled_runs, search, tokens, usage, users,
 };
 
 pub fn routes(route: &mut Router) {
@@ -55,6 +55,30 @@ pub fn routes(route: &mut Router) {
     route.delete("/users/{user}", users::destroy);
     route.get("/organizations/{organization}/members", memberships::index_json);
     route.get("/organizations/{organization}/invitations", invitations::index_json);
+    route.get(
+        "/organizations/{organization}/audit-subscriptions",
+        audit_subscriptions::index,
+    );
+    route.post(
+        "/organizations/{organization}/audit-subscriptions",
+        audit_subscriptions::store,
+    );
+    route.patch(
+        "/organizations/{organization}/audit-subscriptions/{subscription}",
+        audit_subscriptions::update,
+    );
+    route.delete(
+        "/organizations/{organization}/audit-subscriptions/{subscription}",
+        audit_subscriptions::destroy,
+    );
+    route.post(
+        "/organizations/{organization}/audit-subscriptions/{subscription}/test",
+        audit_subscriptions::test,
+    );
+    route.post(
+        "/organizations/{organization}/audit-subscriptions/{subscription}/dispatch",
+        audit_subscriptions::dispatch,
+    );
     route.post("/organizations/{organization}/invitations", invitations::store);
     route.delete(
         "/organizations/{organization}/invitations/{invitation}",

@@ -1167,6 +1167,81 @@ fn tools() -> Value {
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
+            "name": "list_audit_subscriptions",
+            "description": "List an organization's audit webhook subscriptions.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "organization": { "type": "string" } },
+                "required": ["organization"]
+            }
+        },
+        {
+            "name": "create_audit_subscription",
+            "description": "Create an audit webhook with per-action filters (for example deployment.*, token.rotated).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "url": { "type": "string" },
+                    "actions": { "type": "string", "default": "*" },
+                    "secret": { "type": "string" }
+                },
+                "required": ["organization", "url"]
+            }
+        },
+        {
+            "name": "update_audit_subscription",
+            "description": "Update an audit webhook's URL, action filters, signing secret, or active state.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "subscription": { "type": "integer" },
+                    "url": { "type": "string" },
+                    "actions": { "type": "string" },
+                    "secret": { "type": "string" },
+                    "active": { "type": "boolean" }
+                },
+                "required": ["organization", "subscription"]
+            }
+        },
+        {
+            "name": "delete_audit_subscription",
+            "description": "Delete an audit webhook subscription.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "subscription": { "type": "integer" }
+                },
+                "required": ["organization", "subscription"]
+            }
+        },
+        {
+            "name": "test_audit_subscription",
+            "description": "Send a sample audit event to a subscription.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "subscription": { "type": "integer" }
+                },
+                "required": ["organization", "subscription"]
+            }
+        },
+        {
+            "name": "dispatch_audit_subscription",
+            "description": "Deliver pending audit events for a subscription now.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "subscription": { "type": "integer" }
+                },
+                "required": ["organization", "subscription"]
+            }
+        },
+        {
             "name": "send_usage_digest",
             "description": "Email the 30-day usage digest to organizations with a notification email.",
             "inputSchema": { "type": "object", "properties": {} }
@@ -4361,6 +4436,106 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result: Value = api.post("/usage/alerts", &json!({})).await?;
             pretty(result)
         }
+        "list_audit_subscriptions" => {
+            let organization = required_string(&arguments, "organization")?;
+            let result: Value = api
+                .get(&format!(
+                    "/organizations/{}/audit-subscriptions",
+                    url_encode(&organization)
+                ))
+                .await?;
+            pretty(result)
+        }
+        "create_audit_subscription" => {
+            let organization = required_string(&arguments, "organization")?;
+            let mut body = json!({
+                "url": required_string(&arguments, "url")?,
+                "actions": arguments.get("actions").and_then(Value::as_str).unwrap_or("*"),
+            });
+            if let Some(secret) = arguments
+                .get("secret")
+                .and_then(Value::as_str)
+                .filter(|secret| !secret.is_empty())
+            {
+                body["secret"] = json!(secret);
+            }
+            let result: Value = api
+                .post(
+                    &format!("/organizations/{}/audit-subscriptions", url_encode(&organization)),
+                    &body,
+                )
+                .await?;
+            pretty(result)
+        }
+        "update_audit_subscription" => {
+            let organization = required_string(&arguments, "organization")?;
+            let subscription = required_i64(&arguments, "subscription")?;
+            let mut body = serde_json::Map::new();
+            for field in ["url", "actions", "secret"] {
+                if let Some(value) = arguments.get(field).and_then(Value::as_str) {
+                    body.insert(field.to_string(), json!(value));
+                }
+            }
+            if let Some(active) = arguments.get("active").and_then(Value::as_bool) {
+                body.insert("active".to_string(), json!(active));
+            }
+            if body.is_empty() {
+                return Err("pass url, actions, secret, or active".to_string());
+            }
+            let result: Value = api
+                .patch(
+                    &format!(
+                        "/organizations/{}/audit-subscriptions/{}",
+                        url_encode(&organization),
+                        subscription
+                    ),
+                    &Value::Object(body),
+                )
+                .await?;
+            pretty(result)
+        }
+        "delete_audit_subscription" => {
+            let organization = required_string(&arguments, "organization")?;
+            let subscription = required_i64(&arguments, "subscription")?;
+            let result: Value = api
+                .delete(&format!(
+                    "/organizations/{}/audit-subscriptions/{}",
+                    url_encode(&organization),
+                    subscription
+                ))
+                .await?;
+            pretty(result)
+        }
+        "test_audit_subscription" => {
+            let organization = required_string(&arguments, "organization")?;
+            let subscription = required_i64(&arguments, "subscription")?;
+            let result: Value = api
+                .post(
+                    &format!(
+                        "/organizations/{}/audit-subscriptions/{}/test",
+                        url_encode(&organization),
+                        subscription
+                    ),
+                    &json!({}),
+                )
+                .await?;
+            pretty(result)
+        }
+        "dispatch_audit_subscription" => {
+            let organization = required_string(&arguments, "organization")?;
+            let subscription = required_i64(&arguments, "subscription")?;
+            let result: Value = api
+                .post(
+                    &format!(
+                        "/organizations/{}/audit-subscriptions/{}/dispatch",
+                        url_encode(&organization),
+                        subscription
+                    ),
+                    &json!({}),
+                )
+                .await?;
+            pretty(result)
+        }
         "send_usage_digest" => {
             let result: Value = api.post("/usage/digest", &json!({})).await?;
             pretty(result)
@@ -4676,6 +4851,12 @@ mod tests {
             "search_resources",
             "list_scheduled_runs",
             "run_scheduled_task",
+            "list_audit_subscriptions",
+            "create_audit_subscription",
+            "update_audit_subscription",
+            "delete_audit_subscription",
+            "test_audit_subscription",
+            "dispatch_audit_subscription",
             "issue_route_certificate",
             "sample_route_traffic",
             "send_route_alerts",

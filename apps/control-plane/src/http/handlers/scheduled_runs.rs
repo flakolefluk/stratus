@@ -8,6 +8,7 @@ use crate::services::access;
 
 /// Expected scheduled tasks and their human labels.
 pub const TASKS: &[(&str, &str)] = &[
+    ("audit_subscriptions", "Audit webhook subscriptions"),
     ("autoscale_queues", "Queue autoscaling"),
     ("backup_alerts", "Backup failure alerts"),
     ("cache_stats", "Cache stats sampling"),
@@ -98,6 +99,7 @@ pub async fn run(Params(task): Params<String>, Valid(form): Valid<RunTask>) -> R
     }
 
     let result = match task.as_str() {
+        "audit_subscriptions" => tracking::audit_subscriptions().await,
         "autoscale_queues" => tracking::autoscale_queues().await,
         "backup_alerts" => tracking::backup_alerts().await,
         "cache_stats" => tracking::cache_stats().await,

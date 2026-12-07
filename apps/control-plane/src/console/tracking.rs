@@ -90,6 +90,14 @@ pub async fn route_alerts() -> laravel::Result<()> {
     track("route_alerts", super::maintenance::route_alerts_scheduled()).await
 }
 
+pub async fn audit_subscriptions() -> laravel::Result<()> {
+    track(
+        "audit_subscriptions",
+        super::maintenance::audit_subscriptions_scheduled(),
+    )
+    .await
+}
+
 pub async fn queue_alerts() -> laravel::Result<()> {
     track("queue_alerts", super::maintenance::queue_alerts_scheduled()).await
 }

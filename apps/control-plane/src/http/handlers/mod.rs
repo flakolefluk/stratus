@@ -1,5 +1,6 @@
 pub mod applications;
 pub mod audit_logs;
+pub mod audit_subscriptions;
 pub mod auth;
 pub mod backups;
 pub mod buckets;
@@ -27,8 +28,8 @@ pub mod previews;
 pub mod queues;
 pub mod resource_grants;
 pub mod routes;
-pub mod search;
 pub mod scheduled_runs;
+pub mod search;
 pub mod tokens;
 pub mod usage;
 pub mod users;

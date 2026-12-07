@@ -1,0 +1,300 @@
+//! Organization audit log webhook subscriptions.
+
+use laravel::model::{create, update};
+use laravel::prelude::*;
+use serde_json::{Value, json};
+
+use crate::models::{AuditSubscription, Organization};
+use crate::services::access::{self, Role};
+use crate::services::audit_subscriptions;
+
+fn present(subscription: &AuditSubscription) -> Value {
+    json!({
+        "id": subscription.id,
+        "organization_id": subscription.organization_id,
+        "url": subscription.url,
+        "actions": subscription.actions,
+        "active": subscription.active,
+        "has_secret": subscription
+            .secret
+            .as_deref()
+            .is_some_and(|secret| !secret.is_empty()),
+        "last_audit_id": subscription.last_audit_id,
+        "last_delivered_at": subscription.last_delivered_at,
+        "created_at": subscription.created_at,
+    })
+}
+
+async fn find(organization: &Organization, id: i64) -> Option<AuditSubscription> {
+    AuditSubscription::query()
+        .filter(AuditSubscription::id.eq(id))
+        .filter(AuditSubscription::organization_id.eq(organization.id))
+        .first()
+        .await
+        .ok()
+        .flatten()
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct StoreAuditSubscription {
+    #[validate(required, url, max_length(2048))]
+    url: String,
+    #[validate(max_length(1024))]
+    actions: Option<String>,
+    #[validate(max_length(255))]
+    secret: Option<String>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct UpdateAuditSubscription {
+    #[validate(url, max_length(2048))]
+    url: Option<String>,
+    #[validate(max_length(1024))]
+    actions: Option<String>,
+    #[validate(max_length(255))]
+    secret: Option<String>,
+    active: Option<bool>,
+}
+
+#[laravel::query]
+pub struct SubscriptionQuery {
+    #[default = 100]
+    #[validate(min_value(1), max_value(500))]
+    limit: u32,
+}
+
+/// List an organization's audit subscriptions (secret never returned).
+pub async fn index(organization: Organization, Query(query): Query<SubscriptionQuery>) -> Response {
+    if let Err(response) = access::require_membership(organization.id).await {
+        return response;
+    }
+
+    match AuditSubscription::query()
+        .filter(AuditSubscription::organization_id.eq(organization.id))
+        .order_by(AuditSubscription::id.asc())
+        .limit(query.limit as u64)
+        .get()
+        .await
+    {
+        Ok(subscriptions) => Json(subscriptions.iter().map(present).collect::<Vec<_>>()).into_response(),
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }
+}
+
+pub async fn store(organization: Organization, Valid(form): Valid<StoreAuditSubscription>) -> Response {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return response;
+    }
+
+    let actions = match audit_subscriptions::normalize_actions(form.actions.as_deref()) {
+        Ok(actions) => actions,
+        Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
+    };
+    let secret = form
+        .secret
+        .map(|secret| secret.trim().to_string())
+        .filter(|secret| !secret.is_empty());
+    let last_audit_id = match audit_subscriptions::latest_audit_id().await {
+        Ok(id) => id,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+    };
+
+    let subscription = match create!(AuditSubscription {
+        organization_id: organization.id,
+        url: form.url.trim().to_string(),
+        actions,
+        secret,
+        active: true,
+        last_audit_id,
+        last_delivered_at: None,
+    })
+    .await
+    {
+        Ok(subscription) => subscription,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    audit_subscriptions::record_change("audit.subscription_created", &subscription, &organization).await;
+
+    Json(present(&subscription)).into_response()
+}
+
+pub async fn update(
+    organization: Organization,
+    Params((_, subscription)): Params<(String, String)>,
+    Valid(form): Valid<UpdateAuditSubscription>,
+) -> Response {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return response;
+    }
+
+    let id: i64 = match subscription.parse() {
+        Ok(id) => id,
+        Err(_) => return (StatusCode::NOT_FOUND, "subscription not found").into_response(),
+    };
+    let Some(mut subscription) = find(&organization, id).await else {
+        return (StatusCode::NOT_FOUND, "subscription not found").into_response();
+    };
+
+    if let Some(url) = form.url {
+        let url = url.trim().to_string();
+        if let Err(error) = update!(subscription { url: url }).await {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    }
+
+    if let Some(actions) = form.actions {
+        let actions = match audit_subscriptions::normalize_actions(Some(&actions)) {
+            Ok(actions) => actions,
+            Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
+        };
+        if let Err(error) = update!(subscription { actions: actions }).await {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    }
+
+    if let Some(secret) = form.secret {
+        let secret = secret.trim().to_string();
+        let secret = (!secret.is_empty()).then_some(secret);
+        if let Err(error) = update!(subscription { secret: secret }).await {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    }
+
+    if let Some(active) = form.active
+        && let Err(error) = update!(subscription { active: active }).await
+    {
+        return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+    }
+
+    audit_subscriptions::record_change("audit.subscription_updated", &subscription, &organization).await;
+
+    Json(present(&subscription)).into_response()
+}
+
+pub async fn destroy(organization: Organization, Params((_, subscription)): Params<(String, String)>) -> Response {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return response;
+    }
+
+    let id: i64 = match subscription.parse() {
+        Ok(id) => id,
+        Err(_) => return (StatusCode::NOT_FOUND, "subscription not found").into_response(),
+    };
+    let Some(subscription) = find(&organization, id).await else {
+        return (StatusCode::NOT_FOUND, "subscription not found").into_response();
+    };
+
+    match AuditSubscription::query()
+        .filter(AuditSubscription::id.eq(id))
+        .filter(AuditSubscription::organization_id.eq(organization.id))
+        .delete()
+        .await
+    {
+        Ok(0) => (StatusCode::NOT_FOUND, "subscription not found").into_response(),
+        Ok(_) => {
+            audit_subscriptions::record_change("audit.subscription_deleted", &subscription, &organization).await;
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }
+}
+
+pub async fn test(organization: Organization, Params((_, subscription)): Params<(String, String)>) -> Response {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return response;
+    }
+
+    let id: i64 = match subscription.parse() {
+        Ok(id) => id,
+        Err(_) => return (StatusCode::NOT_FOUND, "subscription not found").into_response(),
+    };
+    let Some(subscription) = find(&organization, id).await else {
+        return (StatusCode::NOT_FOUND, "subscription not found").into_response();
+    };
+
+    match audit_subscriptions::test(&subscription, &organization).await {
+        Ok(status) if (200..300).contains(&status) => {
+            Json(json!({ "id": subscription.id, "status": status, "delivered": true })).into_response()
+        }
+        Ok(status) => (StatusCode::BAD_GATEWAY, format!("webhook returned HTTP {status}")).into_response(),
+        Err(error) => (StatusCode::BAD_GATEWAY, error).into_response(),
+    }
+}
+
+pub async fn dispatch(organization: Organization, Params((_, subscription)): Params<(String, String)>) -> Response {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return response;
+    }
+
+    let id: i64 = match subscription.parse() {
+        Ok(id) => id,
+        Err(_) => return (StatusCode::NOT_FOUND, "subscription not found").into_response(),
+    };
+    let Some(subscription) = find(&organization, id).await else {
+        return (StatusCode::NOT_FOUND, "subscription not found").into_response();
+    };
+
+    match audit_subscriptions::dispatch_now(subscription).await {
+        Ok(delivered) => Json(json!({ "id": id, "delivered": delivered })).into_response(),
+        Err(error) => (StatusCode::BAD_GATEWAY, error).into_response(),
+    }
+}
+
+pub async fn store_web(
+    organization: Organization,
+    Valid(form): Valid<StoreAuditSubscription>,
+) -> laravel::Result<Response> {
+    let slug = organization.slug.clone();
+    let response = store(organization, Valid(form)).await;
+
+    if response.status().is_success() {
+        Ok(Redirect::to(format!("/organizations/{slug}")).into_response())
+    } else {
+        Ok(response)
+    }
+}
+
+pub async fn destroy_web(
+    organization: Organization,
+    Params(params): Params<(String, String)>,
+) -> laravel::Result<Response> {
+    let slug = organization.slug.clone();
+    let response = destroy(organization, Params(params)).await;
+
+    if response.status().is_success() {
+        Ok(Redirect::to(format!("/organizations/{slug}")).into_response())
+    } else {
+        Ok(response)
+    }
+}
+
+pub async fn test_web(
+    organization: Organization,
+    Params(params): Params<(String, String)>,
+) -> laravel::Result<Response> {
+    let slug = organization.slug.clone();
+    let response = test(organization, Params(params)).await;
+
+    if response.status().is_success() {
+        Ok(Redirect::to(format!("/organizations/{slug}")).into_response())
+    } else {
+        Ok(response)
+    }
+}
+
+pub async fn dispatch_web(
+    organization: Organization,
+    Params(params): Params<(String, String)>,
+) -> laravel::Result<Response> {
+    let slug = organization.slug.clone();
+    let response = dispatch(organization, Params(params)).await;
+
+    if response.status().is_success() {
+        Ok(Redirect::to(format!("/organizations/{slug}")).into_response())
+    } else {
+        Ok(response)
+    }
+}

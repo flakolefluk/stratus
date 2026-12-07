@@ -72,7 +72,10 @@ make check-heavy   # control plane + operator
   `cache-delete`, `queues`, `queue-create`, `queue-delete`, `deploy`,
   `deployment`, `deployment-cancel`, `rollback`, `restart`, `domains`,
   `domain-add`, `domain-remove`, `app-update`, `app-delete`, `metrics`,
-  `audit`, `releases`, `env-clone`, `auth`, `ship` (real API calls).
+  `audit`, `audit-subscriptions`, `audit-subscription-create`,
+  `audit-subscription-update`, `audit-subscription-delete`,
+  `audit-subscription-test`, `audit-subscription-dispatch`, `releases`,
+  `env-clone`, `auth`, `ship` (real API calls).
 - `apps/mcp` — stdio MCP server: status, applications, environments, previews,
   deployments, logs, create/delete preview, deploy.
 

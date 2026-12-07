@@ -3541,6 +3541,131 @@ paths:
       responses:
         "204":
           description: Deleted
+  /organizations/{organization}/audit-subscriptions:
+    parameters:
+      - name: organization
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: listAuditSubscriptions
+      summary: List the organization's audit webhook subscriptions
+      responses:
+        "200":
+          description: Subscriptions (secrets are never returned)
+    post:
+      operationId: createAuditSubscription
+      summary: Create an audit webhook with per-action filters (admin or owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url:
+                  type: string
+                  format: uri
+                actions:
+                  type: string
+                  default: "*"
+                  description: Comma-separated actions or prefixes, such as `deployment.*,token.rotated`.
+                secret:
+                  type: string
+                  description: HMAC-SHA256 key for the `X-Stratus-Signature` header.
+      responses:
+        "200":
+          description: Created
+        "403":
+          description: Requires the admin role
+        "422":
+          description: Invalid URL or action filter
+  /organizations/{organization}/audit-subscriptions/{subscription}:
+    parameters:
+      - name: organization
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: subscription
+        in: path
+        required: true
+        schema:
+          type: integer
+    patch:
+      operationId: updateAuditSubscription
+      summary: Update a subscription's URL, filters, secret, or active state
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                url:
+                  type: string
+                  format: uri
+                actions:
+                  type: string
+                secret:
+                  type: string
+                active:
+                  type: boolean
+      responses:
+        "200":
+          description: Updated
+        "404":
+          description: Subscription not found
+    delete:
+      operationId: deleteAuditSubscription
+      summary: Delete an audit webhook subscription (admin or owner)
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Subscription not found
+  /organizations/{organization}/audit-subscriptions/{subscription}/test:
+    parameters:
+      - name: organization
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: subscription
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: testAuditSubscription
+      summary: Send a sample event without moving the delivery cursor
+      responses:
+        "200":
+          description: Delivered
+        "502":
+          description: The webhook did not accept the event
+  /organizations/{organization}/audit-subscriptions/{subscription}/dispatch:
+    parameters:
+      - name: organization
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: subscription
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: dispatchAuditSubscription
+      summary: Deliver pending matching events for a subscription now
+      responses:
+        "200":
+          description: Delivery summary (`delivered` count)
+        "502":
+          description: The webhook did not accept the events
   /organizations/{organization}/members:
     parameters:
       - name: organization

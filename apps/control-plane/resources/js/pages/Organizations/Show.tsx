@@ -41,6 +41,15 @@ type Invitation = {
     expires_at: string;
 };
 
+type Subscription = {
+    id: number;
+    url: string;
+    actions: string;
+    active: boolean;
+    has_secret: boolean;
+    last_delivered_at: string | null;
+};
+
 type Usage = {
     kind: string;
     unit: string;
@@ -63,6 +72,8 @@ export default function OrganizationShow({
     can_invite,
     invitation_url,
     exports,
+    subscriptions,
+    can_manage_subscriptions,
     csrf_token,
 }: {
     organization: Organization;
@@ -80,6 +91,8 @@ export default function OrganizationShow({
         records?: number | null;
         days?: number | null;
     }[];
+    subscriptions: Subscription[];
+    can_manage_subscriptions: boolean;
     csrf_token: string;
 }) {
     return (
@@ -224,6 +237,130 @@ export default function OrganizationShow({
                         Save quotas
                     </button>
                 </form>
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Audit webhooks</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    Post matching audit events for this organization to a webhook. Filter with
+                    comma-separated actions such as <span className="font-mono">deployment.*</span> or{' '}
+                    <span className="font-mono">token.rotated</span>. A secret signs each request with{' '}
+                    <span className="font-mono">X-Stratus-Signature: sha256=...</span>.
+                </p>
+
+                {subscriptions.length > 0 ? (
+                    <table className="mt-3 w-full text-left text-sm">
+                        <thead className="text-neutral-500">
+                            <tr>
+                                <th className="py-2">Webhook</th>
+                                <th>Actions</th>
+                                <th>State</th>
+                                <th>Last delivery</th>
+                                <th className="text-right">Controls</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                            {subscriptions.map((subscription) => (
+                                <tr key={subscription.id}>
+                                    <td className="max-w-[220px] truncate py-2 font-mono text-xs">
+                                        {subscription.url}
+                                        {subscription.has_secret ? (
+                                            <span className="ml-1 rounded bg-neutral-100 px-1 text-[10px] uppercase">
+                                                signed
+                                            </span>
+                                        ) : null}
+                                    </td>
+                                    <td className="font-mono text-xs">{subscription.actions}</td>
+                                    <td>{subscription.active ? 'active' : 'paused'}</td>
+                                    <td className="font-mono text-xs">
+                                        {subscription.last_delivered_at ?? 'never'}
+                                    </td>
+                                    <td className="py-2 text-right">
+                                        {can_manage_subscriptions ? (
+                                            <span className="inline-flex gap-3">
+                                                <form
+                                                    method="post"
+                                                    action={`/organizations/${organization.slug}/audit-subscriptions/${subscription.id}/test`}
+                                                >
+                                                    <input type="hidden" name="_token" value={csrf_token} />
+                                                    <button type="submit" className="underline">
+                                                        Test
+                                                    </button>
+                                                </form>
+                                                <form
+                                                    method="post"
+                                                    action={`/organizations/${organization.slug}/audit-subscriptions/${subscription.id}/dispatch`}
+                                                >
+                                                    <input type="hidden" name="_token" value={csrf_token} />
+                                                    <button type="submit" className="underline">
+                                                        Send now
+                                                    </button>
+                                                </form>
+                                                <form
+                                                    method="post"
+                                                    action={`/organizations/${organization.slug}/audit-subscriptions/${subscription.id}/delete`}
+                                                >
+                                                    <input type="hidden" name="_token" value={csrf_token} />
+                                                    <button type="submit" className="underline">
+                                                        Delete
+                                                    </button>
+                                                </form>
+                                            </span>
+                                        ) : (
+                                            '-'
+                                        )}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                ) : (
+                    <p className="mt-3 text-sm text-neutral-500">No audit webhooks yet.</p>
+                )}
+
+                {can_manage_subscriptions ? (
+                    <form
+                        method="post"
+                        action={`/organizations/${organization.slug}/audit-subscriptions`}
+                        className="mt-4 grid grid-cols-3 items-end gap-3"
+                    >
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <label className="col-span-3 text-sm">
+                            <span className="block text-neutral-500">Webhook URL</span>
+                            <input
+                                type="url"
+                                name="url"
+                                required
+                                placeholder="https://hooks.example.com/audit"
+                                className="mt-1 w-full rounded border px-3 py-2"
+                            />
+                        </label>
+                        <label className="col-span-2 text-sm">
+                            <span className="block text-neutral-500">Action filters</span>
+                            <input
+                                type="text"
+                                name="actions"
+                                defaultValue="*"
+                                className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                            />
+                        </label>
+                        <label className="text-sm">
+                            <span className="block text-neutral-500">Signing secret (optional)</span>
+                            <input
+                                type="password"
+                                name="secret"
+                                autoComplete="off"
+                                className="mt-1 w-full rounded border px-3 py-2"
+                            />
+                        </label>
+                        <button
+                            type="submit"
+                            className="w-fit rounded-lg border px-3 py-2 text-sm font-medium"
+                        >
+                            Add webhook
+                        </button>
+                    </form>
+                ) : null}
             </section>
 
             {exports.length > 0 ? (

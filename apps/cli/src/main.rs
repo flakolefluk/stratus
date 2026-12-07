@@ -173,6 +173,43 @@ enum Command {
         #[arg(long)]
         invitation: i64,
     },
+    /// List an organization's audit webhook subscriptions.
+    AuditSubscriptions { organization: String },
+    /// Create an audit webhook subscription.
+    AuditSubscriptionCreate {
+        organization: String,
+        #[arg(long)]
+        url: String,
+        /// Comma-separated action filters such as deployment.* or token.rotated.
+        #[arg(long, default_value = "*")]
+        actions: String,
+        /// Optional HMAC-SHA256 signing secret.
+        #[arg(long)]
+        secret: Option<String>,
+    },
+    /// Update an audit webhook subscription.
+    AuditSubscriptionUpdate {
+        organization: String,
+        subscription: i64,
+        #[arg(long)]
+        url: Option<String>,
+        #[arg(long)]
+        actions: Option<String>,
+        #[arg(long)]
+        secret: Option<String>,
+        /// Pause deliveries.
+        #[arg(long)]
+        inactive: bool,
+        /// Resume deliveries.
+        #[arg(long)]
+        active: bool,
+    },
+    /// Delete an audit webhook subscription.
+    AuditSubscriptionDelete { organization: String, subscription: i64 },
+    /// Send a sample event to an audit webhook.
+    AuditSubscriptionTest { organization: String, subscription: i64 },
+    /// Deliver pending audit events to a subscription now.
+    AuditSubscriptionDispatch { organization: String, subscription: i64 },
     /// List API tokens.
     Tokens,
     /// Rotate a token, returning the new plaintext once.
@@ -2408,6 +2445,171 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::json!({ "revoked": invitation }));
             } else {
                 println!("revoked invitation {invitation}");
+            }
+        }
+        Command::AuditSubscriptions { organization } => {
+            let subscriptions: Vec<serde_json::Value> = client
+                .get(&format!("/organizations/{organization}/audit-subscriptions"))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&subscriptions)?);
+            } else {
+                let rows = subscriptions
+                    .iter()
+                    .map(|subscription| {
+                        vec![
+                            subscription["id"].to_string(),
+                            subscription["url"].as_str().unwrap_or("-").to_string(),
+                            subscription["actions"].as_str().unwrap_or("*").to_string(),
+                            if subscription["active"].as_bool().unwrap_or(false) {
+                                "active".to_string()
+                            } else {
+                                "paused".to_string()
+                            },
+                            if subscription["has_secret"].as_bool().unwrap_or(false) {
+                                "signed".to_string()
+                            } else {
+                                "-".to_string()
+                            },
+                            subscription["last_delivered_at"]
+                                .as_str()
+                                .unwrap_or("never")
+                                .to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                print_table(&["ID", "URL", "ACTIONS", "STATE", "SECRET", "LAST DELIVERY"], &rows);
+            }
+        }
+        Command::AuditSubscriptionCreate {
+            organization,
+            url,
+            actions,
+            secret,
+        } => {
+            let mut body = serde_json::json!({ "url": url, "actions": actions });
+            if let Some(secret) = secret {
+                body["secret"] = serde_json::Value::String(secret);
+            }
+            let subscription: serde_json::Value = client
+                .post(&format!("/organizations/{organization}/audit-subscriptions"), &body)
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&subscription)?);
+            } else {
+                println!(
+                    "created audit webhook {} ({}), actions {}",
+                    subscription["id"],
+                    subscription["url"].as_str().unwrap_or("-"),
+                    subscription["actions"].as_str().unwrap_or("*")
+                );
+            }
+        }
+        Command::AuditSubscriptionUpdate {
+            organization,
+            subscription,
+            url,
+            actions,
+            secret,
+            inactive,
+            active,
+        } => {
+            let mut body = serde_json::Map::new();
+            if let Some(url) = url {
+                body.insert("url".to_string(), serde_json::Value::String(url));
+            }
+            if let Some(actions) = actions {
+                body.insert("actions".to_string(), serde_json::Value::String(actions));
+            }
+            if let Some(secret) = secret {
+                body.insert("secret".to_string(), serde_json::Value::String(secret));
+            }
+            if inactive {
+                body.insert("active".to_string(), serde_json::Value::Bool(false));
+            } else if active {
+                body.insert("active".to_string(), serde_json::Value::Bool(true));
+            }
+            if body.is_empty() {
+                anyhow::bail!("pass --url, --actions, --secret, --active, or --inactive");
+            }
+
+            let updated: serde_json::Value = client
+                .patch(
+                    &format!("/organizations/{organization}/audit-subscriptions/{subscription}"),
+                    &serde_json::Value::Object(body),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&updated)?);
+            } else {
+                println!(
+                    "audit webhook {subscription} is now {} with actions {}",
+                    if updated["active"].as_bool().unwrap_or(false) {
+                        "active"
+                    } else {
+                        "paused"
+                    },
+                    updated["actions"].as_str().unwrap_or("*")
+                );
+            }
+        }
+        Command::AuditSubscriptionDelete {
+            organization,
+            subscription,
+        } => {
+            client
+                .delete(&format!(
+                    "/organizations/{organization}/audit-subscriptions/{subscription}"
+                ))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "deleted": subscription }));
+            } else {
+                println!("deleted audit webhook {subscription} from {organization}");
+            }
+        }
+        Command::AuditSubscriptionTest {
+            organization,
+            subscription,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/organizations/{organization}/audit-subscriptions/{subscription}/test"),
+                    &serde_json::json!({}),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "sent test event to audit webhook {subscription} (HTTP {})",
+                    result["status"].as_u64().unwrap_or(0)
+                );
+            }
+        }
+        Command::AuditSubscriptionDispatch {
+            organization,
+            subscription,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/organizations/{organization}/audit-subscriptions/{subscription}/dispatch"),
+                    &serde_json::json!({}),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "delivered {} audit event(s) for subscription {subscription}",
+                    result["delivered"].as_u64().unwrap_or(0)
+                );
             }
         }
         Command::MemberAdd {

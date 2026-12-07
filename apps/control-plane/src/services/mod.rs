@@ -3,6 +3,7 @@ pub mod application_export;
 pub mod application_import;
 pub mod applications;
 pub mod audit;
+pub mod audit_subscriptions;
 pub mod autoscale;
 pub mod backups;
 pub mod build;

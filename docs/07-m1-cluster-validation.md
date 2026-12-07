@@ -3673,3 +3673,37 @@ Environment secrets are not copied.
 - Staging and preview #7 serving; production scale-to-zero
 - API auth enabled; dev token at `/tmp/stratus-token`
 - Smoke Deployment still running as an operator test
+
+## Audit webhook subscriptions (loop 275)
+
+`audit_subscriptions` rows belong to an organization and carry a URL, an
+action filter (`*`, exact actions, or `prefix.*`), an optional HMAC-SHA256
+secret, an active flag, and a `last_audit_id` cursor seeded with the newest
+event at creation. The five-minute `audit_subscriptions` task resolves each
+audit subject to its organization — organization slug, application, environment
+or preview, Database/Cache/Queue CR through `spec.application`, bucket,
+deployment through its environment, and gateway host — then posts matching
+batches (up to 500) as `audit.events`. Requests carry
+`X-Stratus-Event: audit.events`, `X-Stratus-Subscription`, and, when a secret is
+set, `X-Stratus-Signature: sha256=...`. A failed delivery returns 502 and does
+not move the cursor, so the batch is retried on the next run.
+
+Verified live with a local receiver:
+
+- A `member.*` subscription received `member.added` and `member.removed` for
+  the Local organization; the HMAC header matched a recomputed
+  `sha256=...` over the raw body.
+- A `deployment.*` subscription received 0 for the same events while its
+  cursor advanced, proving the action filter.
+- Pointing the webhook at a closed port returned **502**; the cursor stayed at
+  the last delivered id; restoring the URL delivered the pending event.
+- Pausing the subscription held its events until `--active`; invalid patterns
+  such as `NOPE.*` returned **422**.
+- `test` delivered a synthetic `audit.subscription_test` without moving the
+  cursor; `dispatch` delivered pending events on demand.
+- The dashboard organization page rendered the section and its create/test/
+  send/delete forms (session + CSRF) returned **302**; API, CLI (all six
+  commands), and MCP (`list/create/update/delete/test/dispatch_audit_subscription`,
+  **204 tools**) matched.
+- `POST /api/scheduled-runs/audit_subscriptions/run` recorded a succeeded run,
+  and the task appears on `/schedules`.

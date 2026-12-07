@@ -1,9 +1,9 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    applications, auth, backups, buckets, caches, canary, commands, dashboard, database_users, databases, deploy,
-    deployments, domains, environment_members, environments, failed_jobs, invitations, maintenance, memberships,
-    previews, queues, resource_grants, routes, scheduled_runs, search, tokens, usage, users,
+    applications, audit_subscriptions, auth, backups, buckets, caches, canary, commands, dashboard, database_users,
+    databases, deploy, deployments, domains, environment_members, environments, failed_jobs, invitations, maintenance,
+    memberships, previews, queues, resource_grants, routes, scheduled_runs, search, tokens, usage, users,
 };
 use crate::http::middleware::require_dashboard_session;
 
@@ -29,6 +29,22 @@ pub fn routes(route: &mut Router) {
         route.get("/organizations", dashboard::organizations);
         route.get("/organizations/{organization}", dashboard::organization_detail);
         route.post("/organizations/{organization}/quotas", dashboard::update_quotas);
+        route.post(
+            "/organizations/{organization}/audit-subscriptions",
+            audit_subscriptions::store_web,
+        );
+        route.post(
+            "/organizations/{organization}/audit-subscriptions/{subscription}/delete",
+            audit_subscriptions::destroy_web,
+        );
+        route.post(
+            "/organizations/{organization}/audit-subscriptions/{subscription}/test",
+            audit_subscriptions::test_web,
+        );
+        route.post(
+            "/organizations/{organization}/audit-subscriptions/{subscription}/dispatch",
+            audit_subscriptions::dispatch_web,
+        );
         route.post("/organizations/{organization}/members", memberships::store_web);
         route.post("/organizations/{organization}/invitations", invitations::store_web);
         route.post(

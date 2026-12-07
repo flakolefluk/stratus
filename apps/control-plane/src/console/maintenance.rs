@@ -468,6 +468,12 @@ pub async fn route_alerts_scheduled() -> laravel::Result<()> {
     Ok(())
 }
 
+pub async fn audit_subscriptions_scheduled() -> laravel::Result<()> {
+    let _ = crate::services::audit_subscriptions::dispatch_all().await;
+
+    Ok(())
+}
+
 /// Upload usage and audit CSVs to the export bucket now.
 #[command("exports:run")]
 pub async fn run_exports(

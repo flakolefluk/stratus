@@ -6,7 +6,8 @@ use k8s_openapi::api::core::v1::Secret;
 use kube::api::Api;
 
 use crate::models::{
-    Application, AuditLog, Bucket, Deployment, Membership, Organization, Preview, ResourceGrant, User,
+    Application, AuditLog, AuditSubscription, Bucket, Deployment, Membership, Organization, Preview, ResourceGrant,
+    User,
 };
 use crate::services::backups::BackupTarget;
 use crate::services::environments::EnvironmentTarget;
@@ -773,6 +774,27 @@ pub async fn organization_detail(
         crate::services::access::role_in(organization.id).await,
         Ok(Some(role)) if role.at_least(crate::services::access::Role::Admin)
     );
+    let can_manage_subscriptions = access::current_user().is_none() || can_invite;
+    let subscriptions = AuditSubscription::query()
+        .filter(AuditSubscription::organization_id.eq(organization.id))
+        .order_by(AuditSubscription::id.asc())
+        .get()
+        .await?
+        .into_iter()
+        .map(|subscription| {
+            serde_json::json!({
+                "id": subscription.id,
+                "url": subscription.url,
+                "actions": subscription.actions,
+                "active": subscription.active,
+                "has_secret": subscription
+                    .secret
+                    .as_deref()
+                    .is_some_and(|secret| !secret.is_empty()),
+                "last_delivered_at": subscription.last_delivered_at,
+            })
+        })
+        .collect::<Vec<_>>();
     let invitation_url = query
         .invite
         .as_deref()
@@ -804,7 +826,7 @@ pub async fn organization_detail(
 
     Ok(inertia::render(
         "Organizations/Show",
-        props! { organization => organization, applications => applications, members => members, usage => usage, invitations => invitations, can_invite => can_invite, invitation_url => invitation_url, exports => exports },
+        props! { organization => organization, applications => applications, members => members, usage => usage, invitations => invitations, can_invite => can_invite, invitation_url => invitation_url, exports => exports, subscriptions => subscriptions, can_manage_subscriptions => can_manage_subscriptions },
     ))
 }
 

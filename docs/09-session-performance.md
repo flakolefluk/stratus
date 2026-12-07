@@ -150,7 +150,6 @@ Harness and workflow:
 
 Product work (see `docs/08-current-state.md` → **Next loop candidates**):
 
-- Audit webhook subscriptions with per-action filters.
 - Presigned upload content-type binding.
 - Search result highlighting.
 - Schedule retention preview.
