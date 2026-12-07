@@ -181,6 +181,7 @@ pub fn routes(route: &mut Router) {
     route.get("/buckets/{bucket}/objects/preview", buckets::preview_object);
     route.put("/buckets/{bucket}/objects/raw", buckets::put_object_raw);
     route.delete("/buckets/{bucket}/objects", buckets::delete_object);
+    route.patch("/buckets/{bucket}", buckets::update);
     route.delete("/buckets/{bucket}", buckets::destroy);
     route.get("/applications/{application}/databases", databases::index_json);
     route.post("/applications/{application}/databases", databases::store);

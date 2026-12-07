@@ -977,6 +977,22 @@ enum Command {
         #[arg(long)]
         output: Option<String>,
     },
+    /// Update a bucket's endpoint, region, name, path-style flag, or credentials.
+    BucketUpdate {
+        bucket: String,
+        #[arg(long)]
+        endpoint: Option<String>,
+        #[arg(long)]
+        region: Option<String>,
+        #[arg(long)]
+        bucket_name: Option<String>,
+        #[arg(long)]
+        path_style: Option<bool>,
+        #[arg(long)]
+        access_key_id: Option<String>,
+        #[arg(long)]
+        secret_access_key: Option<String>,
+    },
     /// Delete every object under a prefix.
     BucketDeletePrefix {
         bucket: String,
@@ -4668,6 +4684,41 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     println!("wrote {} bytes to {path}", bytes.len());
                 }
                 None => print!("{}", String::from_utf8_lossy(&bytes)),
+            }
+        }
+        Command::BucketUpdate {
+            bucket,
+            endpoint,
+            region,
+            bucket_name,
+            path_style,
+            access_key_id,
+            secret_access_key,
+        } => {
+            let result: serde_json::Value = client
+                .patch(
+                    &format!("/buckets/{bucket}"),
+                    &serde_json::json!({
+                        "endpoint": endpoint,
+                        "region": region,
+                        "bucket_name": bucket_name,
+                        "path_style": path_style,
+                        "access_key_id": access_key_id,
+                        "secret_access_key": secret_access_key,
+                    }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "updated {} endpoint={} bucket={} region={}",
+                    result["name"].as_str().unwrap_or(&bucket),
+                    result["endpoint"].as_str().unwrap_or("-"),
+                    result["bucket_name"].as_str().unwrap_or("-"),
+                    result["region"].as_str().unwrap_or("-")
+                );
             }
         }
         Command::BucketDeletePrefix {

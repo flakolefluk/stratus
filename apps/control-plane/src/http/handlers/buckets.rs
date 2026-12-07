@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use k8s_openapi::ByteString;
 use k8s_openapi::api::core::v1::Secret;
 use kube::api::{Api, Patch, PatchParams};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 
 use crate::models::{Application, Bucket};
@@ -136,6 +136,168 @@ pub async fn store(application: Application, Valid(form): Valid<CreateBucket>) -
     .await;
 
     Json(bucket).into_response()
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct UpdateBucket {
+    #[validate(max_length(512))]
+    endpoint: Option<String>,
+    #[validate(max_length(64))]
+    region: Option<String>,
+    #[validate(max_length(255))]
+    bucket_name: Option<String>,
+    path_style: Option<bool>,
+    #[validate(max_length(255))]
+    access_key_id: Option<String>,
+    #[validate(max_length(255))]
+    secret_access_key: Option<String>,
+}
+
+/// Update bucket settings and/or rotate its credentials.
+pub async fn update(mut bucket: Bucket, Valid(form): Valid<UpdateBucket>) -> Response {
+    let application = match owner(&bucket).await {
+        Ok(application) => application,
+        Err(response) => return response,
+    };
+    if let Err(response) = access::require_application(&application, Access::Write).await {
+        return response;
+    }
+
+    let credentials = (
+        form.access_key_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty()),
+        form.secret_access_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty()),
+    );
+    if credentials.0.is_some() != credentials.1.is_some() {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "access_key_id and secret_access_key must be provided together",
+        )
+            .into_response();
+    }
+    let endpoint = form
+        .endpoint
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| value.trim_end_matches('/').to_string());
+    let bucket_name = form
+        .bucket_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToString::to_string);
+
+    if endpoint.is_none()
+        && form.region.is_none()
+        && bucket_name.is_none()
+        && form.path_style.is_none()
+        && credentials.0.is_none()
+    {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "no fields to update").into_response();
+    }
+
+    if let Some(endpoint) = endpoint.clone()
+        && let Err(error) = update!(bucket { endpoint: endpoint }).await
+    {
+        return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+    }
+    if let Some(region) = form.region.clone()
+        && let Err(error) = update!(bucket { region: region }).await
+    {
+        return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+    }
+    if let Some(bucket_name) = bucket_name.clone()
+        && let Err(error) = update!(bucket {
+            bucket_name: bucket_name
+        })
+        .await
+    {
+        return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+    }
+    if let Some(path_style) = form.path_style
+        && let Err(error) = update!(bucket { path_style: path_style }).await
+    {
+        return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+    }
+
+    let client = match kube::Client::try_default().await {
+        Ok(client) => client,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    let secrets: Api<Secret> = Api::namespaced(client, &namespace());
+    let secret_name = format!("{}-env", bucket.name);
+    let mut data = secrets
+        .get_opt(&secret_name)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|secret| secret.data)
+        .unwrap_or_default();
+
+    let mut insert = |key: &str, value: String| {
+        data.insert(key.to_string(), ByteString(value.into_bytes()));
+    };
+    if let (Some(access_key_id), Some(secret_access_key)) = credentials {
+        insert("AWS_ACCESS_KEY_ID", access_key_id.to_string());
+        insert("AWS_SECRET_ACCESS_KEY", secret_access_key.to_string());
+    }
+    insert("AWS_ENDPOINT_URL", bucket.endpoint.clone());
+    insert("AWS_DEFAULT_REGION", bucket.region.clone());
+    insert("AWS_BUCKET", bucket.bucket_name.clone());
+    insert("AWS_USE_PATH_STYLE_ENDPOINT", bucket.path_style.to_string());
+    insert("FILESYSTEM_DISK", "s3".to_string());
+
+    if let Err(error) = secrets
+        .patch(
+            &secret_name,
+            &PatchParams::apply("stratus-control-plane").force(),
+            &Patch::Apply(Secret {
+                metadata: k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta {
+                    name: Some(secret_name.clone()),
+                    namespace: Some(namespace()),
+                    ..Default::default()
+                },
+                data: Some(data),
+                type_: Some("Opaque".to_string()),
+                ..Default::default()
+            }),
+        )
+        .await
+    {
+        return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response();
+    }
+
+    crate::services::audit::record(
+        "bucket.updated",
+        "bucket",
+        &bucket.name,
+        serde_json::json!({
+            "endpoint": bucket.endpoint,
+            "bucket_name": bucket.bucket_name,
+            "credentials_rotated": credentials.0.is_some(),
+        }),
+    )
+    .await;
+
+    Json(bucket).into_response()
+}
+
+pub async fn update_web(bucket: Bucket, Valid(form): Valid<UpdateBucket>) -> Response {
+    let name = bucket.name.clone();
+    let response = update(bucket, Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/buckets/{name}")).into_response()
+    } else {
+        response
+    }
 }
 
 pub async fn destroy(bucket: Bucket) -> Response {

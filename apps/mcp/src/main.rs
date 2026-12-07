@@ -917,6 +917,23 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "update_bucket",
+            "description": "Update a bucket's endpoint/region/name, path-style flag, or rotate credentials.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "bucket": { "type": "string" },
+                    "endpoint": { "type": "string" },
+                    "region": { "type": "string" },
+                    "bucket_name": { "type": "string" },
+                    "path_style": { "type": "boolean" },
+                    "access_key_id": { "type": "string" },
+                    "secret_access_key": { "type": "string" }
+                },
+                "required": ["bucket"]
+            }
+        },
+        {
             "name": "delete_bucket_prefix",
             "description": "Delete every object under a prefix (requires confirm).",
             "inputSchema": {
@@ -3628,6 +3645,24 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             api.get_text(&format!("/buckets/{bucket}/objects/download?key={}", url_encode(&key)))
                 .await?
         }
+        "update_bucket" => {
+            let bucket = required_string(&arguments, "bucket")?;
+            let mut body = json!({});
+            for field in [
+                "endpoint",
+                "region",
+                "bucket_name",
+                "path_style",
+                "access_key_id",
+                "secret_access_key",
+            ] {
+                if let Some(value) = arguments.get(field) {
+                    body[field] = value.clone();
+                }
+            }
+            let updated: Value = api.patch(&format!("/buckets/{bucket}"), &body).await?;
+            pretty(updated)
+        }
         "delete_bucket_prefix" => {
             let bucket = required_string(&arguments, "bucket")?;
             let result: Value = api
@@ -4022,6 +4057,7 @@ mod tests {
             "preview_bucket_object",
             "copy_bucket_object",
             "delete_bucket_prefix",
+            "update_bucket",
             "create_cache",
             "delete_cache",
             "restart_cache",

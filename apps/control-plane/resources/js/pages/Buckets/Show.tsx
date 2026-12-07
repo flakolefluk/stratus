@@ -239,6 +239,75 @@ export default function BucketShow({
                     </button>
                 </form>
 
+                <h2 className="mt-8 text-xl font-semibold">Settings and credentials</h2>
+                <form
+                    method="post"
+                    action={`/buckets/${bucket.name}/update`}
+                    className="mt-3 grid grid-cols-2 items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Endpoint</span>
+                        <input
+                            type="text"
+                            name="endpoint"
+                            defaultValue={bucket.endpoint}
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Bucket name</span>
+                        <input
+                            type="text"
+                            name="bucket_name"
+                            defaultValue={bucket.bucket_name}
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Region</span>
+                        <input
+                            type="text"
+                            name="region"
+                            defaultValue={bucket.region}
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <label className="flex items-center gap-2 pb-2 text-sm">
+                        <input
+                            type="checkbox"
+                            name="path_style"
+                            value="true"
+                            defaultChecked={bucket.path_style}
+                        />
+                        Path-style endpoint
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">New access key (optional)</span>
+                        <input
+                            type="password"
+                            name="access_key_id"
+                            autoComplete="off"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">New secret key (optional)</span>
+                        <input
+                            type="password"
+                            name="secret_access_key"
+                            autoComplete="off"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <button
+                        type="submit"
+                        className="col-span-2 w-fit rounded-lg border px-3 py-2 text-sm font-medium"
+                    >
+                        Save bucket
+                    </button>
+                </form>
+
                 <h2 className="mt-8 text-xl font-semibold">Delete prefix</h2>
                 <form
                     method="post"

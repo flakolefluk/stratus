@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **215 loops** (46-215 in the third run). PITR, per-domain TLS,
+> Snapshot after **216 loops** (46-216 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -33,7 +33,7 @@
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **154** total (domain 37, control plane 49, operator 22, gateway 36,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **167 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **168 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -61,12 +61,13 @@
   delete, backup cloning, the deployment comparison page, domain certificate
   status, notification delivery filters, application export, scheduled S3
   exports, database query termination, and application import (with managed
-  resources), domain/bucket import, and import dry-run. Final verification:
-  prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**, all tests
-  **168/168**, zero Jobs and managed test resources, tree clean.
-- **Loop 215 complete; no in-flight work.** Resume by reading this file, then
+  resources), domain/bucket import, import dry-run, and bucket credential
+  rotation. Final verification: prod/staging/HTTPS **200**, API **401/200**,
+  `/api/health` **200**, all tests **168/168**, zero Jobs and managed test
+  resources, tree clean.
+- **Loop 216 complete; no in-flight work.** Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
-  18443), and disk before loop 216. The control plane currently runs inside a
+  18443), and disk before loop 217. The control plane currently runs inside a
   detached `screen` session (`screen -S stratus-cp -X quit` stops it); plain
   `nohup … &` was reaped between some tool calls even with `disown`, so restart
   it under `screen -dmS stratus-cp …` if it is not running.
@@ -289,6 +290,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Scheduled S3 exports: daily at 05:00 (`exports_uploaded_scheduled`) uploads `exports/usage/<date>.csv` and `exports/audit/<date>.csv` to the Bucket CR named by `STRATUS_EXPORT_BUCKET`; `exports:run --days 30 --bucket <name>` does it on demand and audits `exports.uploaded`
 - Database query termination: activity rows include the backend PID; `POST /databases/{db}/activity/{pid}/terminate` requires confirm and only terminates a backend in that database, auditing `database.query_terminated`; dashboard active-queries table, CLI `database-terminate`, MCP `terminate_database_query`
 - Application import: `POST /applications/import` validates the export manifest, applies quotas, creates the app from its config, recreates Database/Cache/Queue CRs under the prefix, rewrites env resource links and URL hosts, and recreates environments paused with prefixed slugs/hosts and redacted env keys removed, and imports free custom domains as pending rows added to the environment hosts (conflicts are reported), and recreates buckets when the manifest carries credentials (an export with `include_secrets=true`); app deletion now removes bucket rows and credential Secrets. `POST /applications/import/preview` dry-runs the plan and reports every app/env/resource/bucket collision without writing. CLI `app-import` (`--dry-run`), MCP `import_application` (`dry_run`)
+- Bucket update/rotation: `PATCH /buckets/{bucket}` updates endpoint/region/bucket name/path style and rotates credentials as a pair, rewriting the `<name>-env` Secret; bucket page form, CLI `bucket-update`, MCP `update_bucket`
 - Fixed queue creation omitting `alertDepth` (null was rejected by the CRD) and purge reporting the Valkey key count instead of pending jobs
 - Queue backlog alerts: `spec.alertDepth` triggers a per-queue webhook/email when Valkey depth reaches it, deduped for 24h via `queue_alert_states`; `POST /queues/alerts`, CLI, MCP, dashboard field, every-five-minute check
 - Usage forecasts: every usage total now carries `daily_average` and a linear `monthly_forecast`; the dashboard totals table and CSV expose both
@@ -448,7 +450,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 167 tools + resources + prompts (organizations, applications, environments, previews,
+- 168 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -776,7 +778,7 @@ control plane, and operator are current.
 ### Next loop candidates (post-199)
 
 1. **Scheduled export configuration** — choose the export bucket per organization instead of `STRATUS_EXPORT_BUCKET`.
-2. **Bucket credentials re-entry** — rotate imported bucket keys without deleting the bucket.
+2. **Import credential prompt** — create credential-less buckets from a manifest and prompt for keys later.
 
 ## Key files
 

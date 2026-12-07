@@ -1636,6 +1636,22 @@ created the `dstb2-src-bucket` row and a `dstb2-src-bucket-env` Secret whose
 the bucket rows and every `*-env` Secret (the first run exposed that bucket
 rows and secrets were left behind; the cascade was fixed and re-verified).
 
+## Bucket settings and credential rotation
+
+`PATCH /api/buckets/{bucket}` updates `endpoint`, `region`, `bucket_name`,
+`path_style`, and/or rotates credentials. Credentials must be supplied as a
+pair (422 otherwise), an empty body is 422, and the `<name>-env` Secret is
+rewritten with the merged AWS values. The bucket page has a Settings and
+credentials form; CLI `bucket-update` and MCP `update_bucket` do the same.
+
+Verified with `rot-bucket`: metadata-only update to `http://b.example`,
+`data-b`, `eu-west-1`, path-style false changed the row and the Secret while
+preserving `KEY_A`; rotating to `KEY_B`/`SECRET_B` changed both Secret keys;
+supplying only an access key returned 422 and `{}` returned 422. CLI changed
+the region to `us-west-2` and MCP changed the bucket name to `data-c`, with the
+Secret reflecting both and `KEY_B` retained. Deleting the bucket removed the
+`rot-bucket-env` Secret.
+
 ## Import dry-run
 
 `POST /api/applications/import/preview` takes the same organization, manifest,
