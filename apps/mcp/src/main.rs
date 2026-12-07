@@ -1609,6 +1609,19 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "retry_all_failed_jobs",
+            "description": "Retry the oldest failed jobs in an environment (requires confirm).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "limit": { "type": "integer" },
+                    "confirm": { "type": "boolean" }
+                },
+                "required": ["environment", "confirm"]
+            }
+        },
+        {
             "name": "forget_failed_job",
             "description": "Delete a failed job without retrying it (requires confirm).",
             "inputSchema": {
@@ -2929,6 +2942,19 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "retry_all_failed_jobs" => {
+            let environment = required_string(&arguments, "environment")?;
+            let result: Value = api
+                .post(
+                    &format!("/environments/{environment}/failed-jobs/retry-all"),
+                    &json!({
+                        "limit": arguments.get("limit").and_then(Value::as_i64).unwrap_or(50),
+                        "confirm": arguments.get("confirm").and_then(Value::as_bool).unwrap_or(false),
+                    }),
+                )
+                .await?;
+            pretty(result)
+        }
         "forget_failed_job" => {
             let environment = required_string(&arguments, "environment")?;
             let job = required_i64(&arguments, "job")?;
@@ -4126,6 +4152,7 @@ mod tests {
             "list_failed_jobs",
             "retry_failed_job",
             "forget_failed_job",
+            "retry_all_failed_jobs",
             "prune_previews",
             "retry_deployment",
             "update_preview",

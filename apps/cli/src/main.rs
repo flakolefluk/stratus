@@ -1126,6 +1126,15 @@ enum Command {
     },
     /// Push a failed job's payload back onto its queue.
     FailedJobRetry { environment: String, job: i64 },
+    /// Retry the oldest failed jobs in an environment.
+    FailedJobsRetryAll {
+        environment: String,
+        #[arg(long, default_value_t = 50)]
+        limit: u32,
+        /// Required safety flag.
+        #[arg(long)]
+        confirm: bool,
+    },
     /// Delete a failed job without retrying it.
     FailedJobForget {
         environment: String,
@@ -5143,6 +5152,27 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!(
                     "retried failed job {job} on {}",
                     result["queue"].as_str().unwrap_or("default")
+                );
+            }
+        }
+        Command::FailedJobsRetryAll {
+            environment,
+            limit,
+            confirm,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/environments/{environment}/failed-jobs/retry-all"),
+                    &serde_json::json!({ "limit": limit, "confirm": confirm }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "retried {} failed job(s), {} failed",
+                    result["retried"], result["failed"]
                 );
             }
         }

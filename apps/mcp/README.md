@@ -2,7 +2,7 @@
 
 Rust MCP server over stdio, backed by the control-plane API.
 
-**168 tools.** Beyond the list below: deployment approvals, canaries (header
+**169 tools.** Beyond the list below: deployment approvals, canaries (header
 and weighted), maintenance/pause/deploy-lock, one-off commands, database users/stats/slow-queries/tables/activity/terminate/extensions/maintenance/restart/backup-clone, cache stats/history/flush/restart/key browsing/value preview/pattern delete, bucket object list/put/get/delete/preview/copy/prefix-delete, invitations (resend), usage digest/alerts, backup alerts, notification delivery filters, failed-job list/retry/forget, read replicas with promotion,
 post-deploy commands, queue pause/resume/purge, worker bounds, backlog history, and depth alerts, scheduler run-now, deployment-history and notification retry/test, instance sizing, and JSON resources for usage,
 organizations, buckets, events, and logs.
@@ -119,6 +119,6 @@ cargo run --manifest-path apps/mcp/Cargo.toml
 - `delete_bucket_prefix`
 - `update_bucket`
 - `promote_database_replica`
-- `list_failed_jobs`, `retry_failed_job`, `forget_failed_job`
+- `list_failed_jobs`, `retry_failed_job`, `retry_all_failed_jobs`, `forget_failed_job`
 - `list_database_tables`
 - Resources: `stratus://environments/{slug}/deployments|releases` and application databases/caches/queues/members and organization members/invitations alongside events, logs, usage, organizations, and buckets

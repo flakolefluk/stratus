@@ -102,6 +102,10 @@ pub fn routes(route: &mut Router) {
     route.get("/environments/{environment}/status", environments::status);
     route.get("/environments/{environment}/failed-jobs", failed_jobs::index_json);
     route.post(
+        "/environments/{environment}/failed-jobs/retry-all",
+        failed_jobs::retry_all,
+    );
+    route.post(
         "/environments/{environment}/failed-jobs/{job}/retry",
         failed_jobs::retry,
     );

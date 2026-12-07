@@ -343,6 +343,38 @@ export default function EnvironmentShow({
                     {failed_jobs.total} failed in the queue · newest{' '}
                     {failed_jobs.jobs.length} shown
                 </p>
+                {failed_jobs.total > 0 ? (
+                    <form
+                        method="post"
+                        action={`/environments/${environment.slug}/failed-jobs/retry-all`}
+                        className="mt-3 flex items-end gap-3"
+                        onSubmit={(event) => {
+                            if (!window.confirm('Retry the oldest failed jobs?')) {
+                                event.preventDefault();
+                            }
+                        }}
+                    >
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <label className="text-sm">
+                            <span className="block text-neutral-500">Limit</span>
+                            <input
+                                type="number"
+                                name="limit"
+                                min={1}
+                                max={200}
+                                defaultValue={50}
+                                className="mt-1 w-24 rounded border px-3 py-2"
+                            />
+                        </label>
+                        <label className="flex items-center gap-2 text-sm">
+                            <input type="checkbox" name="confirm" value="true" required />
+                            Confirm
+                        </label>
+                        <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                            Retry all
+                        </button>
+                    </form>
+                ) : null}
                 {!failed_jobs.available ? (
                     <p className="mt-3 text-sm text-neutral-500">
                         {failed_jobs.error ?? 'No failed_jobs table in the environment database.'}

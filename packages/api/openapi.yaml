@@ -854,6 +854,34 @@ paths:
       responses:
         "200":
           description: Jobs plus a total count; available=false when the table is missing
+  /environments/{environment}/failed-jobs/retry-all:
+    parameters:
+      - name: environment
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: retryAllFailedJobs
+      summary: Retry the oldest failed jobs in an environment
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm:
+                  type: boolean
+                limit:
+                  type: integer
+                  default: 50
+                  maximum: 200
+      responses:
+        "200":
+          description: Retried and failed counts plus per-job errors
+        "422":
+          description: confirm was not true
   /environments/{environment}/failed-jobs/{job}/retry:
     parameters:
       - name: environment

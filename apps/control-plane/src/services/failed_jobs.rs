@@ -212,6 +212,35 @@ impl FailedJobs {
         Ok(json!({ "retried": id, "queue": queue }))
     }
 
+    /// Retry the oldest `limit` failed jobs, collecting per-job errors.
+    pub async fn retry_all(&self, database_url: &str, redis_url: &str, limit: u32) -> Result<Value, String> {
+        let limit = limit.clamp(1, 200);
+        let ids = self
+            .sql(
+                database_url,
+                &format!("select id from failed_jobs order by failed_at asc limit {limit}"),
+            )
+            .await?
+            .lines()
+            .filter_map(|line| line.trim().parse::<i64>().ok())
+            .collect::<Vec<_>>();
+        let mut retried = 0;
+        let mut errors = Vec::new();
+
+        for id in ids {
+            match self.retry(database_url, redis_url, id).await {
+                Ok(_) => retried += 1,
+                Err(error) => errors.push(json!({ "id": id, "error": error })),
+            }
+        }
+
+        Ok(json!({
+            "retried": retried,
+            "failed": errors.len(),
+            "errors": errors,
+        }))
+    }
+
     /// Delete a failed job without retrying it.
     pub async fn forget(&self, database_url: &str, id: i64) -> Result<Value, String> {
         let deleted = self

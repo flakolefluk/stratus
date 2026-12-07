@@ -199,6 +199,10 @@ pub fn routes(route: &mut Router) {
         );
         route.post("/environments/{environment}/restart", dashboard::restart_environment);
         route.post(
+            "/environments/{environment}/failed-jobs/retry-all",
+            failed_jobs::retry_all_web,
+        );
+        route.post(
             "/environments/{environment}/failed-jobs/{job}/retry",
             failed_jobs::retry_web,
         );

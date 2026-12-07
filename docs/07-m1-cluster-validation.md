@@ -1641,6 +1641,20 @@ credential-less manifest bucket imported as `pend-app`/prefix `p-` created
 `LATER_KEY`/`LATER_SECRET` created the Secret, and deleting the app removed
 both the row and the Secret.
 
+## Bulk failed-job retry
+
+`POST /api/environments/{env}/failed-jobs/retry-all` requires `confirm: true`
+and an optional `limit` (default 50, max 200). It retries the oldest matching
+rows one by one, pushing each payload and forgetting the row, and returns
+`retried`, `failed`, and per-job `errors`; the environment page has a Retry all
+form, CLI `failed-jobs-retry-all`, and MCP `retry_all_failed_jobs`.
+
+Verified with three Siren failed rows: no confirm returned 422; the API with
+`limit: 2` retried 2 with 0 errors, CLI retried the remaining 1, and MCP on an
+empty table returned `retried: 0`. The `failed_jobs` table reached 0 rows and
+`queues:{default}` held the 3 payloads, which were removed with `lrem`
+(length 0).
+
 ## Bucket credential health
 
 The application resources page now marks buckets whose `<name>-env` Secret is
