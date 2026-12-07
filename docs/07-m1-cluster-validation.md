@@ -3968,3 +3968,20 @@ Verified live with `upsize-lab` (256 MB):
 - `POST /api/scheduled-runs/cache_auto_upsize/run` recorded a succeeded run and
   raised the spec to 576.
 - Deleting the cache and the six synthetic samples removed its pods and PVC.
+
+## Signed notification retries (loop 288)
+
+`notification_deliveries` now stores the HMAC secret used for the original
+attempt (skipped from serialization). `notifications::retry` re-sends the
+stored payload with that secret, so a retry stays verifiable even after the
+application's current secret is cleared or rotated. New deliveries created by a
+retry keep the secret too.
+
+Verified live:
+
+- With `retrysecret` set, `notification.test` delivered a valid signature.
+- Clearing the application secret and retrying delivery 22 through
+  `POST /api/notification-deliveries/22/retry` delivered again with a valid
+  `retrysecret` signature (new delivery 23).
+- Both rows stored a secret internally; API delivery rows exposed no secret
+  field. The URL/secret were cleared and the two test rows deleted.

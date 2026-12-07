@@ -13,6 +13,9 @@ pub struct NotificationDelivery {
     pub error: Option<String>,
     /// Serialized request body, kept so the delivery can be retried.
     pub payload: Option<String>,
+    /// HMAC secret used for the original attempt, kept for retries.
+    #[serde(skip)]
+    pub secret: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **287 loops** (46-287 in the third run; 275-287 in this fresh
+> Snapshot after **288 loops** (46-288 in the third run; 275-288 in this fresh
 > session). Compaction completed in the previous pass (597k → 35k tokens);
 > this pass continues in a fresh session. See
 > `docs/09-session-performance.md` for the performance findings and rules.
@@ -35,11 +35,12 @@ route alert clears in the delivery history, a dry-run retention preview
 before pruning, a downloadable import preview report, histogram labels in the
 deployment-duration CSV, self-service password reset by email, audit webhook
 delivery history, database user credential rotation, and optional email two-step
-verification, HMAC-signed notification webhooks, and cache memory auto-upsize.
+verification, HMAC-signed notification webhooks with signature-preserving
+retries, and cache memory auto-upsize.
 
-### Pass checkpoint (loop 287)
+### Pass checkpoint (loop 288)
 
-- **No in-flight work.** Latest code commit `ddf8691` (cache auto-upsize); the
+- **No in-flight work.** Latest code commit `PENDING` (signed retries); the
   handoff commit follows it. Tree clean.
 - **Tests 198/198** (domain 37, control plane 91, operator 23, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **208 tools**, **disk 13 GB free**,
@@ -76,7 +77,8 @@ verification, HMAC-signed notification webhooks, and cache memory auto-upsize.
 - **Loop 281 shipped:** the deployment-duration CSV has a `duration_bucket`
   column (`under_5s`, `under_30s`, `under_2m`, `under_10m`, `over_10m`) from
   the same boundary function as the summary histogram, with boundary tests.
-- **Loop 285 shipped:** optional email two-step verification, HMAC-signed notification webhooks, and cache memory auto-upsize. Users toggle it on
+- **Loop 285 shipped:** optional email two-step verification, HMAC-signed notification webhooks with signature-preserving
+retries, and cache memory auto-upsize. Users toggle it on
   `/profile`; sign-in then stores a pending session, emails a six-digit
   `LoginCodeMail` code (10 minutes, app-key-hashed, five attempts), and shows
   `/two-factor` with verify/resend/cancel. Disabling clears outstanding codes;
@@ -109,15 +111,15 @@ verification, HMAC-signed notification webhooks, and cache memory auto-upsize.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-287)**.
+5. Pick one candidate from **Next loop candidates (post-288)**.
 
-### New session bootstrap (loop 288+)
+### New session bootstrap (loop 289+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-287)**.
+> results, and continue the loop from **Next loop candidates (post-288)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -180,9 +182,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 287 complete; no in-flight work.** Latest code commit is `ddf8691`.
+- **Loop 288 complete; no in-flight work.** Latest code commit is `PENDING`.
   Tests **198**, MCP **208 tools**, disk **13 GB** free, tree clean. Start loop
-  288 in a **fresh session** using the bootstrap above, then read this file,
+  289 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -234,7 +236,8 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   instead.
 - **Dashboard auth**: users log in with email + password (bcrypt); sessions
   carry the user, so org roles and membership-scoped views apply; users may
-  enable email two-step verification, HMAC-signed notification webhooks, and cache memory auto-upsize.
+  enable email two-step verification, HMAC-signed notification webhooks with signature-preserving
+retries, and cache memory auto-upsize.
   `STRATUS_DASHBOARD_PASSWORD` remains a legacy full-access fallback.
 - **Disk trap:** stale `CARGO_TARGET_DIR` dirs (`.../opencode/loop*`) can reach
   1-2 GB each; delete them after copying a binary.
@@ -801,6 +804,10 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   dispatch returned **502** and the deliveries list showed the failed attempt
   with its connection error, then the retried delivery succeeded; API, CLI,
   MCP (206 tools), and the organization page props all matched.
+- A signed `notification.test` delivery stored its secret; after clearing the
+  application secret, `POST /notification-deliveries/{id}/retry` still sent a
+  valid `retrysecret` signature, both delivery rows kept the secret internally,
+  and API rows never exposed it; rows/settings were cleaned up.
 - A 256 MB `upsize-lab` cache with three samples at 99% returned a dry-run
   decision of 384 MB without changing the spec; the real call set
   `spec.sizeMb=384` and audited `cache.upsized`; CLI/MCP dry runs agreed, and
@@ -995,7 +1002,8 @@ metrics, protection, deploy, restart, rollback, retry, and deletes.
 Quotas, backup downloads, queue depth, notification delivery logs, backup
 schedule status, environment metrics, cascade cleanup, scheduled audit/preview
 maintenance, gateway headers/request IDs/rate limits, preview branch refresh,
-organization force delete, token rotation, and domain verification, HMAC-signed notification webhooks, and cache memory auto-upsize.
+organization force delete, token rotation, and domain verification, HMAC-signed notification webhooks with signature-preserving
+retries, and cache memory auto-upsize.
 
 The run stopped at 45 per request; the project is clean and the binaries,
 control plane, and operator are current.
@@ -1015,15 +1023,13 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-287)
+### Next loop candidates (post-288)
 
-1. **Notification retry signing** — persist the webhook secret with each delivery
-   so stored-payload retries keep the signature.
-2. **Scheduled replica scaling** — per-environment time windows that set
+1. **Scheduled replica scaling** — per-environment time windows that set
    replicas independently of CPU autoscaling.
-3. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
+2. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
    for the Rust base image, so keep it here until the image is available.
-4. **Multi-node/HA validation** — blocked on a multi-node cluster.
+3. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 Session/harness improvements are tracked separately in
 `docs/09-session-performance.md` (**Future improvements**): upgrade opencode,

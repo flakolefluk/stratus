@@ -92,7 +92,7 @@ pub async fn retry(delivery: &NotificationDelivery) -> Result<i64, String> {
     let payload: serde_json::Value =
         serde_json::from_str(payload).map_err(|error| format!("stored payload is invalid: {error}"))?;
 
-    deliver(Some(&delivery.url), None, payload)
+    deliver(Some(&delivery.url), delivery.secret.as_deref(), payload)
         .await
         .ok_or_else(|| "the notification URL is empty".to_string())
 }
@@ -164,6 +164,7 @@ async fn deliver(url: Option<&str>, secret: Option<&str>, payload: serde_json::V
         response_code,
         error,
         payload: Some(stored),
+        secret: secret.filter(|secret| !secret.is_empty()).map(str::to_string),
     })
     .await
     {
