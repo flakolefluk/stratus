@@ -72,16 +72,14 @@
   reset, and bucket copy/move UI. Final verification: prod/staging/HTTPS
   **200**, API **401/200**, `/api/health` **200**, all tests **168/168**, zero
   Jobs and managed test resources, tree clean.
-- **Loop 234 complete; no in-flight work; compaction prepared at 66.9%.** Latest
-  commit is `626a1ea`. Tests **168**, MCP **174 tools**, disk **5.9 GB**, tree clean.
-  Resume by reading this file, then `kubectl get pods`, host processes,
-  port-forwards (55432, 56379, 18084, 18443), and disk before loop 236. Start
-  the control plane in the detached screen session (`screen -dmS stratus-cp …`);
-  stop it with `screen -S stratus-cp -X quit`. Binaries in `/tmp` and
-  `/tmp/stratus-token` are current. The control plane currently runs inside a
-  detached `screen` session (`screen -S stratus-cp -X quit` stops it); plain
-  `nohup … &` was reaped between some tool calls even with `disown`, so restart
-  it under `screen -dmS stratus-cp …` if it is not running.
+- **Loop 235 complete; no in-flight work; compaction prepared at 67.9%.** Latest
+  commit is `3434239`. Tests **168**, MCP **174 tools**, disk **5.9 GB**, tree
+  clean. Resume by reading this file, then `kubectl get pods`, host processes,
+  port-forwards (55432, 56379, 18084, 18443), and disk before loop 236. The
+  control plane currently runs inside a detached `screen` session
+  (`screen -S stratus-cp -X quit` stops it); plain `nohup … &` was reaped
+  between some tool calls even with `disown`, so restart it under
+  `screen -dmS stratus-cp …` if it is not running.
   `/tmp/stratus-{control-plane,operator,cli,mcp}` and `/tmp/stratus-token`
   are current. Production may be scaled to zero
   (8 running pods); an HTTP request wakes it.
@@ -796,10 +794,16 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-199)
+### Next loop candidates (post-235)
 
-1. **Import summary page** — render the dry-run plan as a dashboard page before confirming.
-2. **Route table filters** — filter hosts by application, state, or TLS status.
+1. **Route TLS cleanup** — delete a certificate for a built-in host without removing the domain.
+2. **Route table pagination** — page large clusters instead of rendering every host.
+3. **Application export including previews** — add preview branch metadata to the manifest.
+4. **Database parameter editor** — safe allowlist of Postgres settings with restart handling.
+5. **Deployment log search** — filter stored build logs by text.
+6. **Notification delivery CSV export** — export the filtered delivery log.
+7. **Environment variable diff** — compare two environments side by side.
+8. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files
 
