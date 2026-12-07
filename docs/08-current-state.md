@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **211 loops** (46-211 in the third run). PITR, per-domain TLS,
+> Snapshot after **212 loops** (46-212 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -60,13 +60,13 @@
   promotion, failed-job visibility/retry, slow-query rankings, cache pattern
   delete, backup cloning, the deployment comparison page, domain certificate
   status, notification delivery filters, application export, scheduled S3
-  exports, database query termination, and application import. Final
-  verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
-  **200**, all tests **167/167**, zero Jobs and managed test resources, tree
-  clean.
-- **Loop 211 complete; no in-flight work.** Resume by reading this file, then
+  exports, database query termination, and application import (with managed
+  resources). Final verification: prod/staging/HTTPS **200**, API **401/200**,
+  `/api/health` **200**, all tests **168/168**, zero Jobs and managed test
+  resources, tree clean.
+- **Loop 212 complete; no in-flight work.** Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
-  18443), and disk before loop 212. The control plane currently runs inside a
+  18443), and disk before loop 213. The control plane currently runs inside a
   detached `screen` session (`screen -S stratus-cp -X quit` stops it); plain
   `nohup … &` was reaped between some tool calls even with `disown`, so restart
   it under `screen -dmS stratus-cp …` if it is not running.
@@ -288,7 +288,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Application export: `GET /applications/{app}/export` returns a versioned JSON manifest of the application config, environment specs/domains, and Database/Cache/Queue/Bucket metadata; credential-like env keys and URL userinfo are redacted unless `include_secrets=true`. Dashboard link/attachment, CLI `app-export`, MCP `export_application`
 - Scheduled S3 exports: daily at 05:00 (`exports_uploaded_scheduled`) uploads `exports/usage/<date>.csv` and `exports/audit/<date>.csv` to the Bucket CR named by `STRATUS_EXPORT_BUCKET`; `exports:run --days 30 --bucket <name>` does it on demand and audits `exports.uploaded`
 - Database query termination: activity rows include the backend PID; `POST /databases/{db}/activity/{pid}/terminate` requires confirm and only terminates a backend in that database, auditing `database.query_terminated`; dashboard active-queries table, CLI `database-terminate`, MCP `terminate_database_query`
-- Application import: `POST /applications/import` validates the export manifest, applies app quotas, creates the app from its config, and recreates environments paused with prefixed slugs/hosts, redacted env keys removed, and resource links cleared; resources/domains are reported as skipped. CLI `app-import`, MCP `import_application`
+- Application import: `POST /applications/import` validates the export manifest, applies quotas, creates the app from its config, recreates Database/Cache/Queue CRs under the prefix, rewrites env resource links and URL hosts, and recreates environments paused with prefixed slugs/hosts and redacted env keys removed; buckets/domains are reported as skipped. CLI `app-import`, MCP `import_application`
 - Fixed queue creation omitting `alertDepth` (null was rejected by the CRD) and purge reporting the Valkey key count instead of pending jobs
 - Queue backlog alerts: `spec.alertDepth` triggers a per-queue webhook/email when Valkey depth reaches it, deduped for 24h via `queue_alert_states`; `POST /queues/alerts`, CLI, MCP, dashboard field, every-five-minute check
 - Usage forecasts: every usage total now carries `daily_average` and a linear `monthly_forecast`; the dashboard totals table and CSV expose both
@@ -775,9 +775,8 @@ control plane, and operator are current.
 
 ### Next loop candidates (post-199)
 
-1. **Application import with managed resources** — recreate Database/Cache/Queue/Bucket metadata and rewrite env URLs (current import skips them).
+1. **Bucket and domain import** — recreate S3 bucket metadata (credentials must be re-entered) and custom domains with availability checks.
 2. **Scheduled export configuration** — choose the export bucket per organization instead of `STRATUS_EXPORT_BUCKET`.
-3. **Domain import** — recreate custom domains with availability checks.
 
 ## Key files
 

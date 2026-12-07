@@ -289,7 +289,7 @@ paths:
   /applications/import:
     post:
       operationId: importApplication
-      summary: Import an application manifest as an app with paused environments
+      summary: Import an application manifest as an app with resources and paused environments
       requestBody:
         content:
           application/json:
@@ -311,9 +311,9 @@ paths:
                   type: boolean
       responses:
         "200":
-          description: Created application and environment slugs plus skipped resources/domains
+          description: Created application, environment slugs, imported resource counts, and skipped domains/redacted keys
         "409":
-          description: Application or environment name already exists, or quotas are exceeded
+          description: Application, environment, or resource name already exists, or quotas are exceeded
         "422":
           description: confirm was not true, the manifest version is unsupported, or a name is invalid
   /applications/{application}/export:

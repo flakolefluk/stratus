@@ -1591,27 +1591,29 @@ afterward.
 `POST /api/applications/import` takes `organization_id`, a version-1 export
 `manifest`, `confirm`, and optional `slug`, `name`, and `prefix`. It checks
 organization membership and app quotas, refuses an existing app or any
-colliding environment slug (listing the conflict), creates the app from the
-manifest config, and creates each environment under `<prefix><old-slug>`
-(default prefix `<slug>-`). Imported environments are `paused` with
-`replicas: 0`, get a fresh host `<new-slug>.<base-domain>`, have
-`resources: []`, and lose any `[redacted]` env values (reported). Canary/HPA/
-scaling fields are removed. Managed resources, buckets, and domains are not
-recreated; the response reports counts under `skipped`. Any created app/envs
-are rolled back if an environment fails. CLI `app-import` and MCP
+colliding environment/resource name, creates the app from the manifest config,
+recreates Database/Cache/Queue CRs as `<prefix><old-name>` with
+`application` set to the new app (Queue `environment` is remapped), and creates
+each environment under `<prefix><old-slug>` (default prefix `<slug>-`).
+Imported environments are `paused` with `replicas: 0`, get a fresh host
+`<new-slug>.<base-domain>`, have resource links and URL hosts rewritten to the
+new resource names, and lose any `[redacted]` env values (reported).
+Canary/HPA/scaling fields are removed. Buckets and custom domains are not
+recreated and are reported under `skipped`. A failure rolls back created
+resources, environments, and the app. CLI `app-import` and MCP
 `import_application` wrap the endpoint.
 
-Verified by exporting Siren (3 environments) and importing with slug
-`siren-imp`, prefix `imp-`: the response listed 3 environments; CRs
-`imp-production`, `imp-staging`, and `imp-siren-pr-7` were paused with
-`replicas: 0`, hosts `imp-*.siren.local`, `resources: []`, no `APP_KEY`, and a
-preserved `DATABASE_URL`; no imported pods were created. Re-importing returned
-409. MCP imported `siren-mcp` with prefix `mcpimp-` (3 environments). A
-minimal manifest with one fake database, one domain, and a redacted key
-reported `skipped {resources:1, domains:1, resource_links:1,
-redacted_env_keys:["APP_KEY"]}` and the imported spec kept only `PLAIN=ok`.
-Deleting all three imported apps removed their environment CRs and database
-rows with no pods or deployments left.
+Verified with a source app (`imp-src`) holding a database (`src-db`), a cache
+(`src-cache`), and an environment whose `DATABASE_URL`/`REDIS_URL` and
+`resources` referenced them. Importing as `imp-dst` with prefix `dst-`
+reported 1 environment and 2 resources; CRs `dst-src-db` and `dst-src-cache`
+were created with `application: imp-dst`; the imported environment
+`dst-imp-src-prod` was paused with resources `["dst-src-db",
+"dst-src-cache"]`, `DATABASE_URL` host `dst-src-db`, and `REDIS_URL`
+`redis://dst-src-cache:6379`. Deleting both apps removed the resources,
+environment CRs, pods, and PVCs. Earlier, an Siren import (3 environments, no
+managed resources) verified paused envs/new hosts/redacted keys and 409 on
+re-import; re-importing a colliding resource also returns 409.
 
 ## Database query termination
 

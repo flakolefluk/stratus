@@ -2681,11 +2681,15 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
+                let resources = result["resources"]
+                    .as_object()
+                    .map(|resources| resources.values().filter_map(serde_json::Value::as_u64).sum::<u64>())
+                    .unwrap_or(0);
                 println!(
-                    "imported {} with {} paused environment(s); skipped {} resource(s) and {} domain(s)",
+                    "imported {} with {} paused environment(s), {} resource(s); skipped {} domain(s)",
                     result["application"]["slug"].as_str().unwrap_or("?"),
                     result["environments"].as_array().map(Vec::len).unwrap_or(0),
-                    result["skipped"]["resources"].as_u64().unwrap_or(0),
+                    resources,
                     result["skipped"]["domains"].as_u64().unwrap_or(0),
                 );
             }

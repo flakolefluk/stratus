@@ -8,9 +8,8 @@ use serde_json::{Value, json};
 
 /// Rewrite an exported environment spec for import.
 ///
-/// Returns the spec, redacted environment keys removed, and the number of
-/// resource links cleared.
-pub fn env_spec(mut spec: Value, host: &str) -> (Value, Vec<String>, usize) {
+/// Returns the spec and the redacted environment keys removed.
+pub fn env_spec(mut spec: Value, host: &str) -> (Value, Vec<String>) {
     if !spec.is_object() {
         spec = json!({});
     }
@@ -35,10 +34,37 @@ pub fn env_spec(mut spec: Value, host: &str) -> (Value, Vec<String>, usize) {
         }
     }
 
-    let cleared = spec.get("resources").and_then(Value::as_array).map_or(0, Vec::len);
-    spec["resources"] = json!([]);
+    (spec, redacted)
+}
 
-    (spec, redacted, cleared)
+/// Rewrite resource links and URL hosts in an environment spec after resources
+/// are imported under a prefix.
+pub fn rewrite_env_links(spec: &mut Value, renames: &std::collections::BTreeMap<String, String>) {
+    if let Some(resources) = spec.get_mut("resources").and_then(Value::as_array_mut) {
+        for resource in resources {
+            if let Some(name) = resource.as_str()
+                && let Some(renamed) = renames.get(name)
+            {
+                *resource = json!(renamed);
+            }
+        }
+    }
+
+    if let Some(env) = spec.get_mut("env").and_then(Value::as_object_mut) {
+        for value in env.values_mut() {
+            let Some(text) = value.as_str() else {
+                continue;
+            };
+            let mut updated = text.to_string();
+            for (old, new) in renames {
+                updated = updated.replace(&format!("//{old}:"), &format!("//{new}:"));
+                updated = updated.replace(&format!("@{old}:"), &format!("@{new}:"));
+            }
+            if updated != text {
+                *value = json!(updated);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -48,7 +74,7 @@ mod tests {
 
     #[test]
     fn pauses_clears_resources_and_drops_redacted_values() {
-        let (spec, redacted, cleared) = env_spec(
+        let (spec, redacted) = env_spec(
             json!({
                 "application": "old",
                 "hosts": ["old.example.test"],
@@ -65,9 +91,8 @@ mod tests {
         assert_eq!(spec["hosts"], json!(["copy-production.example.test"]));
         assert_eq!(spec["paused"], json!(true));
         assert_eq!(spec["replicas"], json!(0));
-        assert_eq!(spec["resources"], json!([]));
+        assert_eq!(spec["resources"], json!(["old-db", "old-cache"]));
         assert_eq!(redacted, vec!["APP_KEY".to_string()]);
-        assert_eq!(cleared, 2);
         assert!(spec["env"].get("APP_KEY").is_none());
         assert_eq!(spec["env"]["APP_NAME"], json!("Siren"));
         assert_eq!(
@@ -77,10 +102,35 @@ mod tests {
     }
 
     #[test]
+    fn rewrites_resource_links_and_url_hosts() {
+        let mut spec = json!({
+            "resources": ["old-db", "external-cache"],
+            "env": {
+                "DATABASE_URL": "postgres://u:p@old-db:5432/app",
+                "REDIS_URL": "redis://old-cache:6379",
+                "PLAIN": "keep"
+            }
+        });
+        let renames = std::collections::BTreeMap::from([
+            ("old-db".to_string(), "copy-old-db".to_string()),
+            ("old-cache".to_string(), "copy-old-cache".to_string()),
+        ]);
+
+        super::rewrite_env_links(&mut spec, &renames);
+
+        assert_eq!(spec["resources"], json!(["copy-old-db", "external-cache"]));
+        assert_eq!(
+            spec["env"]["DATABASE_URL"],
+            json!("postgres://u:p@copy-old-db:5432/app")
+        );
+        assert_eq!(spec["env"]["REDIS_URL"], json!("redis://copy-old-cache:6379"));
+        assert_eq!(spec["env"]["PLAIN"], json!("keep"));
+    }
+
+    #[test]
     fn handles_a_missing_spec() {
-        let (spec, redacted, cleared) = env_spec(serde_json::Value::Null, "host.test");
+        let (spec, redacted) = env_spec(serde_json::Value::Null, "host.test");
         assert_eq!(spec["hosts"], json!(["host.test"]));
         assert!(redacted.is_empty());
-        assert_eq!(cleared, 0);
     }
 }

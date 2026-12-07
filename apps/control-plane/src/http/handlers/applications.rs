@@ -851,7 +851,16 @@ fn import_host(slug: &str) -> String {
     format!("{slug}.{}", base.trim_start_matches('.'))
 }
 
-async fn rollback_import(target: &EnvironmentTarget, application: &Application, environments: &[Environment]) {
+async fn rollback_import(
+    target: &EnvironmentTarget,
+    resources: &ResourceTarget,
+    application: &Application,
+    environments: &[Environment],
+    created_resources: &[(String, String, String)],
+) {
+    for (kind, plural, name) in created_resources.iter().rev() {
+        let _ = resources.delete(kind, plural, name).await;
+    }
     for environment in environments {
         let _ = target.delete(&environment.slug).await;
         let _ = environment.clone().delete().await;
@@ -982,6 +991,73 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
         planned.push((environment.clone(), new_slug));
     }
 
+    let env_renames = planned
+        .iter()
+        .filter_map(|(environment, new_slug)| {
+            environment
+                .get("slug")
+                .and_then(serde_json::Value::as_str)
+                .map(|old_slug| (old_slug.to_string(), new_slug.clone()))
+        })
+        .collect::<std::collections::BTreeMap<_, _>>();
+
+    let resources_target = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    let mut resource_plan = Vec::new();
+    for (kind, plural, key, usage) in [
+        ("Database", "databases", "databases", Some(quotas::UsageKind::Database)),
+        ("Cache", "caches", "caches", Some(quotas::UsageKind::Cache)),
+        ("Queue", "queues", "queues", Some(quotas::UsageKind::Queue)),
+    ] {
+        let Some(objects) = form
+            .manifest
+            .get("resources")
+            .and_then(|resources| resources.get(key))
+            .and_then(serde_json::Value::as_array)
+        else {
+            continue;
+        };
+
+        for object in objects {
+            let Some(old_name) = object.get("name").and_then(serde_json::Value::as_str) else {
+                return (StatusCode::UNPROCESSABLE_ENTITY, format!("{kind} is missing a name")).into_response();
+            };
+            let new_name = format!("{prefix}{old_name}");
+            if !valid_import_slug(&new_name) {
+                return (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    format!("invalid {kind} name {new_name}"),
+                )
+                    .into_response();
+            }
+            match resources_target.get(kind, plural, &new_name).await {
+                Ok(Some(_)) => {
+                    return (StatusCode::CONFLICT, format!("{kind} {new_name} already exists")).into_response();
+                }
+                Ok(None) => {}
+                Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+            }
+
+            let Some(mut spec) = object.get("spec").cloned().filter(|spec| spec.is_object()) else {
+                return (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    format!("{kind} {old_name} has no spec"),
+                )
+                    .into_response();
+            };
+            spec["application"] = serde_json::json!(slug);
+            if kind == "Queue"
+                && let Some(old_env) = spec.get("environment").and_then(serde_json::Value::as_str)
+                && let Some(new_env) = env_renames.get(old_env)
+            {
+                spec["environment"] = serde_json::json!(new_env);
+            }
+            resource_plan.push((kind, plural, old_name.to_string(), new_name, spec, usage));
+        }
+    }
+
     let build_commands = manifest_application
         .get("build_commands")
         .and_then(serde_json::Value::as_array)
@@ -1045,12 +1121,35 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
         }
     };
     let mut created = Vec::new();
+    let mut created_resources: Vec<(String, String, String)> = Vec::new();
+    let mut resource_renames = std::collections::BTreeMap::new();
+    let mut imported_resources: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     let mut skipped_env_keys: Vec<String> = Vec::new();
-    let mut cleared_links = 0;
+
+    for (kind, plural, old_name, new_name, spec, usage) in resource_plan {
+        if let Some(usage) = usage
+            && let Err(error) = quotas::enforce_usage(&application, usage).await
+        {
+            rollback_import(&target, &resources_target, &application, &created, &created_resources).await;
+            return (StatusCode::CONFLICT, error).into_response();
+        }
+        if let Err(error) = quotas::enforce_resources(&application, kind).await {
+            rollback_import(&target, &resources_target, &application, &created, &created_resources).await;
+            return (StatusCode::CONFLICT, error).into_response();
+        }
+        if let Err(error) = resources_target.apply(kind, plural, &new_name, spec).await {
+            rollback_import(&target, &resources_target, &application, &created, &created_resources).await;
+            return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+        }
+
+        resource_renames.insert(old_name, new_name.clone());
+        *imported_resources.entry(kind).or_default() += 1;
+        created_resources.push((kind.to_string(), plural.to_string(), new_name));
+    }
 
     for (environment, new_slug) in planned {
         if let Err(error) = quotas::enforce_environments(&application).await {
-            rollback_import(&target, &application, &created).await;
+            rollback_import(&target, &resources_target, &application, &created, &created_resources).await;
             return (StatusCode::CONFLICT, error).into_response();
         }
 
@@ -1068,11 +1167,11 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
             .to_string();
         let host = import_host(&new_slug);
         let spec = environment.get("spec").cloned().unwrap_or(serde_json::Value::Null);
-        let (mut spec, redacted, cleared) = crate::services::application_import::env_spec(spec, &host);
+        let (mut spec, redacted) = crate::services::application_import::env_spec(spec, &host);
+        crate::services::application_import::rewrite_env_links(&mut spec, &resource_renames);
         spec["application"] = serde_json::json!(slug);
         spec["branch"] = serde_json::json!(branch);
         skipped_env_keys.extend(redacted);
-        cleared_links += cleared;
 
         let image = spec
             .get("image")
@@ -1090,29 +1189,19 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
         {
             Ok(environment) => environment,
             Err(error) => {
-                rollback_import(&target, &application, &created).await;
+                rollback_import(&target, &resources_target, &application, &created, &created_resources).await;
                 return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
             }
         };
 
         if let Err(error) = target.apply_spec(&new_slug, spec).await {
             let _ = record.delete().await;
-            rollback_import(&target, &application, &created).await;
+            rollback_import(&target, &resources_target, &application, &created, &created_resources).await;
             return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
         }
         created.push(record);
     }
 
-    let skipped_resources = ["databases", "caches", "queues"]
-        .iter()
-        .map(|kind| {
-            form.manifest
-                .get("resources")
-                .and_then(|resources| resources.get(*kind))
-                .and_then(serde_json::Value::as_array)
-                .map_or(0, Vec::len)
-        })
-        .sum::<usize>();
     let skipped_domains = manifest_environments
         .iter()
         .map(|environment| {
@@ -1129,7 +1218,7 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
         &slug,
         serde_json::json!({
             "environments": created.iter().map(|environment| environment.slug.clone()).collect::<Vec<_>>(),
-            "skipped_resources": skipped_resources,
+            "imported_resources": imported_resources,
             "skipped_domains": skipped_domains,
         }),
     )
@@ -1138,10 +1227,9 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
     Json(serde_json::json!({
         "application": application,
         "environments": created.iter().map(|environment| environment.slug.clone()).collect::<Vec<_>>(),
+        "resources": imported_resources,
         "skipped": {
-            "resources": skipped_resources,
             "domains": skipped_domains,
-            "resource_links": cleared_links,
             "redacted_env_keys": skipped_env_keys,
         },
     }))
