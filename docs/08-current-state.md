@@ -72,9 +72,13 @@
   reset. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **168/168**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 234 complete; no in-flight work; compaction prepared at ~68%.** Resume
-  by reading this file, then `kubectl get pods`, host processes,
-  port-forwards (55432, 56379, 18084, 18443), and disk before loop 235. The control plane currently runs inside a
+- **Loop 234 complete; no in-flight work; compaction prepared at 66.9%.** Latest
+  commit is `626a1ea`. Tests **168**, MCP **174 tools**, disk **5.9 GB**, tree clean.
+  Resume by reading this file, then `kubectl get pods`, host processes,
+  port-forwards (55432, 56379, 18084, 18443), and disk before loop 235. Start
+  the control plane in the detached screen session (`screen -dmS stratus-cp …`);
+  stop it with `screen -S stratus-cp -X quit`. Binaries in `/tmp` and
+  `/tmp/stratus-token` are current. The control plane currently runs inside a
   detached `screen` session (`screen -S stratus-cp -X quit` stops it); plain
   `nohup … &` was reaped between some tool calls even with `disown`, so restart
   it under `screen -dmS stratus-cp …` if it is not running.
