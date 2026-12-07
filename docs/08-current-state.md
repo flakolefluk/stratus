@@ -73,10 +73,10 @@
   route table pagination, and deployment log search. Final verification:
   prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**, all tests
   **171/171**, zero Jobs and managed test resources, tree clean.
-- **Loop 238 complete; no in-flight work.** Latest commit is `2da5fd5`. Tests
-  **168**, MCP **177 tools**, tree clean. Resume by reading this file, then `kubectl get pods`, host
-  processes, port-forwards (55432, 56379, 18084, 18443), and disk before loop
-  238. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
+- **Loop 239 complete; no in-flight work.** Latest commit is `8992250`. Tests
+  **171**, MCP **177 tools**, tree clean. Resume by reading this file, then
+  `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
+  18443), and disk before loop 240. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
   `screen -dmS stratus-cp …`, and never `cp` over `/tmp/stratus-control-plane`
   while it runs (the old process dies and the copy can be corrupt). Verify the
