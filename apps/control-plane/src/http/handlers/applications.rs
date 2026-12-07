@@ -911,6 +911,128 @@ async fn rollback_import(
 
 #[laravel::input]
 #[validate(anyone)]
+pub struct WebImport {
+    organization_id: i64,
+    #[validate(required, max_length(10_000_000))]
+    manifest: String,
+    #[validate(max_length(63))]
+    slug: Option<String>,
+    #[validate(max_length(255))]
+    name: Option<String>,
+    #[validate(max_length(32))]
+    prefix: Option<String>,
+}
+
+async fn import_organizations() -> Result<Vec<Organization>, Response> {
+    let allowed = access::member_organization_ids()
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
+    Organization::query()
+        .order_by(Organization::name.asc())
+        .get()
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())
+        .map(|organizations| {
+            organizations
+                .into_iter()
+                .filter(|organization| {
+                    allowed
+                        .as_ref()
+                        .is_none_or(|allowed| allowed.contains(&organization.id))
+                })
+                .collect()
+        })
+}
+
+pub async fn import_page() -> Response {
+    let organizations = match import_organizations().await {
+        Ok(organizations) => organizations,
+        Err(response) => return response,
+    };
+
+    let organization_id = organizations.first().map(|organization| organization.id).unwrap_or(0);
+    inertia::render(
+        "Applications/Import",
+        props! { organizations => organizations, organization_id => organization_id, plan => None::<serde_json::Value>, manifest => "", slug => None::<String>, name => None::<String>, prefix => None::<String> },
+    )
+    .into_response()
+}
+
+pub async fn import_preview_web(Valid(form): Valid<WebImport>) -> Response {
+    let manifest = match serde_json::from_str::<serde_json::Value>(&form.manifest) {
+        Ok(manifest) => manifest,
+        Err(_) => return (StatusCode::UNPROCESSABLE_ENTITY, "manifest must be valid JSON").into_response(),
+    };
+    let organizations = match import_organizations().await {
+        Ok(organizations) => organizations,
+        Err(response) => return response,
+    };
+
+    let response = import_preview(Valid(PreviewImport {
+        organization_id: form.organization_id,
+        manifest,
+        slug: form.slug.clone(),
+        name: form.name.clone(),
+        prefix: form.prefix.clone(),
+    }))
+    .await;
+    if !response.status().is_success() {
+        return response;
+    }
+    let body = match axum::body::to_bytes(response.into_http().into_body(), 8 * 1024 * 1024).await {
+        Ok(body) => body,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+    let plan: serde_json::Value = match serde_json::from_slice(&body) {
+        Ok(plan) => plan,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    inertia::render(
+        "Applications/Import",
+        props! { organizations => organizations, organization_id => form.organization_id, plan => plan, manifest => form.manifest, slug => form.slug, name => form.name, prefix => form.prefix },
+    )
+    .into_response()
+}
+
+pub async fn import_execute_web(Valid(form): Valid<WebImport>) -> Response {
+    let manifest = match serde_json::from_str::<serde_json::Value>(&form.manifest) {
+        Ok(manifest) => manifest,
+        Err(_) => return (StatusCode::UNPROCESSABLE_ENTITY, "manifest must be valid JSON").into_response(),
+    };
+    let slug = form
+        .slug
+        .as_deref()
+        .map(str::trim)
+        .filter(|slug| !slug.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| {
+            manifest
+                .pointer("/application/slug")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .to_string()
+        });
+
+    let response = import(Valid(ImportApplication {
+        organization_id: form.organization_id,
+        manifest,
+        slug: form.slug,
+        name: form.name,
+        prefix: form.prefix,
+        confirm: true,
+    }))
+    .await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/applications/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
+#[laravel::input]
+#[validate(anyone)]
 pub struct PreviewImport {
     organization_id: i64,
     manifest: serde_json::Value,

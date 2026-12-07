@@ -116,6 +116,9 @@ pub fn routes(route: &mut Router) {
             "/notification-deliveries/{delivery}/retry",
             applications::retry_notification_web,
         );
+        route.get("/applications/import", applications::import_page);
+        route.post("/applications/import/preview", applications::import_preview_web);
+        route.post("/applications/import/execute", applications::import_execute_web);
         route.get(
             "/applications/{application}/notifications",
             applications::notifications_page,

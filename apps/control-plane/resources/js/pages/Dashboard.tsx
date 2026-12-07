@@ -26,6 +26,9 @@ export default function Dashboard({ applications }: { applications: Application[
                 <a className="mt-2 ml-4 inline-block text-sm underline" href="/usage">
                     Usage
                 </a>
+                <a className="mt-2 ml-4 inline-block text-sm underline" href="/applications/import">
+                    Import application
+                </a>
                 <a className="mt-2 ml-4 inline-block text-sm underline" href="/routes">
                     Routes
                 </a>

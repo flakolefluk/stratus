@@ -1641,6 +1641,25 @@ credential-less manifest bucket imported as `pend-app`/prefix `p-` created
 `LATER_KEY`/`LATER_SECRET` created the Secret, and deleting the app removed
 both the row and the Secret.
 
+## Dashboard application import
+
+`/applications/import` is a dashboard page for the import flow: paste a
+manifest, choose an organization, optionally override slug/name/prefix, and
+Preview. The preview POST calls the same planning code as the JSON endpoint
+and renders planned application, environments, resources, buckets, conflicts,
+and `creatable`; the Confirm form (disabled on conflicts) posts to
+`/applications/import/execute`, which runs the normal import and redirects to
+the new application. Confirmation carries the manifest and selected
+organization through hidden fields.
+
+Verified as the dashboard admin: the page returned 200; previewing a small
+`web-imp` manifest with prefix `web-` returned `creatable: true` and the
+`web-production` environment; Confirm returned 302 to `/applications/web-imp`,
+and the `web-production` Environment CR existed with the new app. Previewing a
+manifest with slug `siren` returned `creatable: false` and
+`application siren exists`. Deleting the imported app removed its environment
+CR with no pods left.
+
 ## Authorization coverage fixes
 
 An audit of deployment handlers found missing ownership checks. Now:
