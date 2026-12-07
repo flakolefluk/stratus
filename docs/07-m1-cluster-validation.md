@@ -1575,6 +1575,22 @@ afterward.
 ## Bucket object preview
 ## Cache value preview
 ## Database activity
+## Per-environment security headers
+
+`Environment.spec.securityHeaders` (default true) controls gateway response
+headers: `x-content-type-options: nosniff`, `x-frame-options: SAMEORIGIN`,
+`referrer-policy: strict-origin-when-cross-origin`, a `permissions-policy`, and
+HSTS. The gateway applies them per resolved target on proxied responses,
+maintenance/paused pages, and cache hits; security headers are stripped from
+cached entries so a toggle applies immediately. The dashboard, API,
+CLI (`env-update --security-headers`), and MCP update the field.
+
+Verified: with staging `securityHeaders=false` a fresh request had no
+`referrer-policy`; setting it true returned the header plus
+`permissions-policy` and `strict-transport-security`. Disabling again removed
+them within one 5s route refresh. The gateway image was rebuilt/imported; stale
+node tars and exited containers were pruned to make room.
+
 
 `GET /api/databases/{database}/activity` requires write access and returns up
 to 50 non-idle `pg_stat_activity` rows for the database: client address, state,

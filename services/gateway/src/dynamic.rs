@@ -22,6 +22,7 @@ pub struct EnvironmentRoutes {
     pub scale_to_zero: bool,
     pub sleep_seconds: u64,
     pub basic_auth_secret: Option<String>,
+    pub security_headers: bool,
 }
 
 /// One Reverb server's hosts and Service port.
@@ -59,6 +60,7 @@ pub fn routes_from_environments(items: &[EnvironmentRoutes]) -> Routes {
                     fan_out: false,
                     sticky_ws: false,
                     basic_auth_secret: item.basic_auth_secret.clone(),
+                    security_headers: Some(item.security_headers),
                 },
             );
         }
@@ -92,6 +94,7 @@ pub fn routes_from_reverbs(items: &[ReverbRoutes]) -> Routes {
                     fan_out: true,
                     sticky_ws: true,
                     basic_auth_secret: None,
+                    security_headers: Some(true),
                 },
             );
         }
@@ -172,6 +175,11 @@ pub async fn watch_routes(client: Client, routes: Arc<RwLock<Routes>>, static_ro
                             .pointer("/spec/basicAuthSecret")
                             .and_then(Value::as_str)
                             .map(ToString::to_string);
+                        let security_headers = object
+                            .data
+                            .pointer("/spec/securityHeaders")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(true);
 
                         Some(EnvironmentRoutes {
                             name,
@@ -184,6 +192,7 @@ pub async fn watch_routes(client: Client, routes: Arc<RwLock<Routes>>, static_ro
                             scale_to_zero,
                             sleep_seconds,
                             basic_auth_secret,
+                            security_headers,
                         })
                     })
                     .collect();
@@ -265,6 +274,7 @@ mod tests {
             scale_to_zero: true,
             sleep_seconds: 20,
             basic_auth_secret: None,
+            security_headers: true,
         }]);
 
         assert_eq!(routes.len(), 2);
@@ -289,6 +299,7 @@ mod tests {
             scale_to_zero: false,
             sleep_seconds: 300,
             basic_auth_secret: None,
+            security_headers: true,
         }]);
 
         let target = routes.resolve("siren.local").expect("route");

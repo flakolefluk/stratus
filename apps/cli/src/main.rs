@@ -1014,6 +1014,9 @@ enum Command {
         /// Hold deploys until approved.
         #[arg(long, num_args = 0..=1, default_missing_value = "true")]
         require_approval: Option<bool>,
+        /// Send gateway security headers.
+        #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+        security_headers: Option<bool>,
         /// Keep awake only from this UTC time (HH:MM).
         #[arg(long)]
         awake_start_utc: Option<String>,
@@ -1421,6 +1424,8 @@ struct UpdateEnvironment {
     post_deploy_command: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     require_approval: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    security_headers: Option<bool>,
     awake_start_utc: Option<String>,
     awake_end_utc: Option<String>,
     health_path: Option<String>,
@@ -3290,6 +3295,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             deploy_command,
             post_deploy_command,
             require_approval,
+            security_headers,
             awake_start_utc,
             awake_end_utc,
             health_path,
@@ -3323,6 +3329,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         deploy_command,
                         post_deploy_command,
                         require_approval,
+                        security_headers,
                         awake_start_utc,
                         awake_end_utc,
                         health_path,

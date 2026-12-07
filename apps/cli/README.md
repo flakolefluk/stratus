@@ -102,7 +102,7 @@ stratus database-user-create siren-db --name reader --privileges read-only
 stratus database-users siren-db
 stratus env-pause staging
 stratus env-resume staging
-stratus env-update staging --post-deploy-command './siren cache:clear'
+stratus env-update staging --post-deploy-command './siren cache:clear' --security-headers true
 stratus env-canary-start staging --image registry/siren:next --replicas 1
 stratus env-canary staging
 stratus env-canary-promote staging

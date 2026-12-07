@@ -131,6 +131,9 @@ pub struct EnvironmentSpec {
     /// Optional maintenance page message.
     #[serde(default)]
     pub maintenance_message: Option<String>,
+    /// Send HSTS/nosniff/frame/referrer headers from the gateway.
+    #[serde(default = "default_true")]
+    pub security_headers: bool,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]
@@ -371,6 +374,10 @@ fn default_port() -> u16 {
 
 fn default_runtime() -> String {
     "laravel-rust".to_string()
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_replicas() -> u32 {

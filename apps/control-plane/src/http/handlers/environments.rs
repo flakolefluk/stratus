@@ -88,6 +88,8 @@ pub struct UpdateEnvironment {
     sleep_timeout_seconds: Option<u32>,
     /// Hold deploys until approved.
     require_approval: Option<bool>,
+    /// Send HSTS/nosniff/frame/referrer headers from the gateway.
+    security_headers: Option<bool>,
     #[validate(min_value(0))]
     min_replicas: Option<u32>,
     #[validate(min_value(1))]
@@ -665,6 +667,9 @@ async fn update_environment(
     }
     if let Some(require_approval) = form.require_approval {
         spec["requireApproval"] = serde_json::json!(require_approval);
+    }
+    if let Some(security_headers) = form.security_headers {
+        spec["securityHeaders"] = serde_json::json!(security_headers);
     }
     if let Some(sleep_timeout_seconds) = form.sleep_timeout_seconds {
         spec["sleepTimeoutSeconds"] = serde_json::json!(sleep_timeout_seconds);

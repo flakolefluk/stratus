@@ -338,15 +338,6 @@ async fn security_headers(request: Request, next: Next) -> Response {
     );
     let headers = response.headers_mut();
 
-    for (name, value) in [
-        ("x-content-type-options", "nosniff"),
-        ("x-frame-options", "SAMEORIGIN"),
-        ("referrer-policy", "strict-origin-when-cross-origin"),
-        ("permissions-policy", "geolocation=(), microphone=(), camera=()"),
-    ] {
-        headers.entry(name).or_insert(HeaderValue::from_static(value));
-    }
-
     if let Ok(value) = HeaderValue::from_str(&request_id) {
         headers.entry("x-stratus-request-id").or_insert(value);
     }
@@ -406,12 +397,12 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
 
     if let Some(message) = target.maintenance_message.clone() {
         state.metrics.inc(&state.metrics.maintenance_responses);
-        return maintenance_response(&message);
+        return maintenance_response(&message, target.sends_security_headers());
     }
 
     if target.paused {
         state.metrics.inc(&state.metrics.paused_responses);
-        return paused_response();
+        return paused_response(target.sends_security_headers());
     }
 
     let weighted = target.canary_weight > 0 && random_percent() < target.canary_weight;
@@ -466,10 +457,14 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
         for (name, value) in hit.headers {
             builder = builder.header(name, value);
         }
-        return builder
+        let mut response = builder
             .header("x-cache", "hit")
             .body(Body::from(hit.body))
             .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
+        if target.sends_security_headers() {
+            insert_security_headers(response.headers_mut());
+        }
+        return response;
     }
 
     let connection = websocket.then(|| ConnectionGuard::new(state.wake.clone(), host_key));
@@ -594,6 +589,7 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
                 let pairs = response_headers
                     .iter()
                     .filter(|(name, _)| !is_hop_by_hop(name.as_str()))
+                    .filter(|(name, _)| !SECURITY_HEADERS.iter().any(|(security, _)| name == security))
                     .filter_map(|(name, value)| value.to_str().ok().map(|value| (name.to_string(), value.to_string())))
                     .collect();
                 state
@@ -605,9 +601,13 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
                 builder = builder.header("x-cache", "miss");
             }
 
-            builder
+            let mut response = builder
                 .body(Body::from(body))
-                .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+                .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
+            if target.sends_security_headers() {
+                insert_security_headers(response.headers_mut());
+            }
+            response
         }
         Err(error) => (StatusCode::BAD_GATEWAY, error.to_string()).into_response(),
     }
@@ -999,7 +999,23 @@ fn escape_html(value: &str) -> String {
         .replace('"', "&quot;")
 }
 
-fn maintenance_response(message: &str) -> Response {
+const SECURITY_HEADERS: [(&str, &str); 5] = [
+    ("x-content-type-options", "nosniff"),
+    ("x-frame-options", "SAMEORIGIN"),
+    ("referrer-policy", "strict-origin-when-cross-origin"),
+    ("permissions-policy", "camera=(), microphone=(), geolocation=()"),
+    ("strict-transport-security", "max-age=31536000; includeSubDomains"),
+];
+
+fn insert_security_headers(headers: &mut HeaderMap) {
+    for (name, value) in SECURITY_HEADERS {
+        if !headers.contains_key(name) {
+            headers.insert(name, HeaderValue::from_static(value));
+        }
+    }
+}
+
+fn maintenance_response(message: &str, security_headers: bool) -> Response {
     let body = format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><title>Under maintenance</title></head>\
          <body style=\"font-family: system-ui, sans-serif; text-align: center; padding: 4rem\">\
@@ -1007,27 +1023,37 @@ fn maintenance_response(message: &str) -> Response {
         escape_html(message)
     );
 
-    Response::builder()
+    let mut response = Response::builder()
         .status(StatusCode::SERVICE_UNAVAILABLE)
         .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
         .header(header::CACHE_CONTROL, "no-store")
         .header("retry-after", "3600")
         .body(Body::from(body))
-        .unwrap_or_else(|_| StatusCode::SERVICE_UNAVAILABLE.into_response())
+        .unwrap_or_else(|_| StatusCode::SERVICE_UNAVAILABLE.into_response());
+
+    if security_headers {
+        insert_security_headers(response.headers_mut());
+    }
+    response
 }
 
-fn paused_response() -> Response {
+fn paused_response(security_headers: bool) -> Response {
     let body = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Paused</title></head>\
                 <body style=\"font-family: system-ui, sans-serif; text-align: center; padding: 4rem\">\
                 <h1>Environment paused</h1><p>Resume it from the dashboard or CLI.</p></body></html>";
 
-    Response::builder()
+    let mut response = Response::builder()
         .status(StatusCode::SERVICE_UNAVAILABLE)
         .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
         .header(header::CACHE_CONTROL, "no-store")
         .header("retry-after", "300")
         .body(Body::from(body))
-        .unwrap_or_else(|_| StatusCode::SERVICE_UNAVAILABLE.into_response())
+        .unwrap_or_else(|_| StatusCode::SERVICE_UNAVAILABLE.into_response());
+
+    if security_headers {
+        insert_security_headers(response.headers_mut());
+    }
+    response
 }
 
 fn random_percent() -> u8 {
@@ -1194,6 +1220,21 @@ mod tests {
             endpoint_urls(&endpoints),
             vec!["http://10.0.0.1:8080".to_string(), "http://10.0.0.2:8080".to_string()]
         );
+    }
+
+    #[test]
+    fn security_headers_fill_missing_without_overwriting() {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-frame-options", HeaderValue::from_static("DENY"));
+        insert_security_headers(&mut headers);
+
+        assert_eq!(headers.get("x-frame-options").unwrap(), "DENY");
+        assert_eq!(headers.get("x-content-type-options").unwrap(), "nosniff");
+        assert_eq!(
+            headers.get("referrer-policy").unwrap(),
+            "strict-origin-when-cross-origin"
+        );
+        assert!(headers.contains_key("strict-transport-security"));
     }
 
     #[test]

@@ -23,6 +23,8 @@ pub struct RouteTarget {
     pub sticky_ws: bool,
     /// Secret name holding `username`/`password` for HTTP Basic auth.
     pub basic_auth_secret: Option<String>,
+    /// Send HSTS/nosniff/frame/referrer headers; defaults to on.
+    pub security_headers: Option<bool>,
 }
 
 impl RouteTarget {
@@ -35,6 +37,10 @@ impl RouteTarget {
 
     pub fn is_managed(&self) -> bool {
         !self.environment.is_empty() && !self.namespace.is_empty()
+    }
+
+    pub fn sends_security_headers(&self) -> bool {
+        self.security_headers.unwrap_or(true)
     }
 }
 
@@ -193,6 +199,7 @@ mod tests {
                 fan_out: false,
                 sticky_ws: false,
                 basic_auth_secret: None,
+                security_headers: None,
             },
         );
 

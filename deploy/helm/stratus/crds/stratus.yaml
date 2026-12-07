@@ -188,6 +188,9 @@ spec:
                   default: false
                 maintenanceMessage:
                   type: string
+                securityHeaders:
+                  type: boolean
+                  default: true
             status:
               type: object
               properties:
