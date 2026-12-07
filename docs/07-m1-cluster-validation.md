@@ -1858,6 +1858,17 @@ three matches into one group spanning lines 3-7 with `matched` set on 4, 5, and
 7. The dashboard props reported `context: 1` and the merged group, CLI printed
 the same window, and MCP returned the group.
 
+## Global search
+
+`GET /api/search?q=` and the dashboard `/search` page search applications
+(name/slug), environments (name/slug), Database/Cache/Queue names, buckets, and
+domains, filtered to what the caller can see and capped at 20 per group. The
+dashboard home has a search box; CLI `search`; MCP `search_resources`.
+
+Verified: `q=siren` returned the Siren application and the `siren-pr-7`
+environment (total 2) from the API, CLI, MCP, and dashboard props; `q=staging`
+returned only the staging environment; an empty query returns no results.
+
 ## Route traffic and last request
 
 The gateway now keeps per-host counters behind its Prometheus endpoint:

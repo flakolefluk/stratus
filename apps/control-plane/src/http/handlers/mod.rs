@@ -27,6 +27,7 @@ pub mod previews;
 pub mod queues;
 pub mod resource_grants;
 pub mod routes;
+pub mod search;
 pub mod scheduled_runs;
 pub mod tokens;
 pub mod usage;

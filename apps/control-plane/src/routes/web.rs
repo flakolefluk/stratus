@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     applications, auth, backups, buckets, caches, canary, commands, dashboard, database_users, databases, deploy,
     deployments, domains, environment_members, environments, failed_jobs, invitations, maintenance, memberships,
-    previews, queues, resource_grants, routes, scheduled_runs, tokens, usage, users,
+    previews, queues, resource_grants, routes, scheduled_runs, search, tokens, usage, users,
 };
 use crate::http::middleware::require_dashboard_session;
 
@@ -17,6 +17,7 @@ pub fn routes(route: &mut Router) {
     route.middleware(require_dashboard_session).group(|route| {
         route.get("/", dashboard::index);
         route.get("/routes", routes::page);
+        route.get("/search", search::page);
         route.get("/routes/traffic/export", routes::traffic_export);
         route.post("/routes/{host}/issue", routes::issue_certificate_web);
         route.post("/routes/{host}/certificate/remove", routes::remove_certificate_web);

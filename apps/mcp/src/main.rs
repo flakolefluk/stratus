@@ -1596,6 +1596,15 @@ fn tools() -> Value {
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
+            "name": "search_resources",
+            "description": "Search applications, environments, resources, buckets, and domains.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "q": { "type": "string" } },
+                "required": ["q"]
+            }
+        },
+        {
             "name": "list_routes",
             "description": "List gateway hosts mapped to applications and environments.",
             "inputSchema": {
@@ -3071,6 +3080,11 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result: Value = api.get("/scheduled-runs").await?;
             pretty(result)
         }
+        "search_resources" => {
+            let query = required_string(&arguments, "q")?;
+            let result: Value = api.get(&format!("/search?q={}", url_encode(query.trim()))).await?;
+            pretty(result)
+        }
         "list_routes" => {
             let mut parts = Vec::new();
             for field in ["application", "state", "tls"] {
@@ -4428,6 +4442,7 @@ mod tests {
             "import_application",
             "get_metrics",
             "list_routes",
+            "search_resources",
             "list_scheduled_runs",
             "run_scheduled_task",
             "issue_route_certificate",

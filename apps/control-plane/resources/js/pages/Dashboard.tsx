@@ -17,6 +17,17 @@ export default function Dashboard({ applications }: { applications: Application[
                 <p className="mt-2 text-neutral-600">
                     Laravel Rust environments on your own Kubernetes cluster.
                 </p>
+                <form method="get" action="/search" className="mt-4 flex items-center gap-2">
+                    <input
+                        type="text"
+                        name="q"
+                        placeholder="Search applications, environments, resources…"
+                        className="w-80 rounded border px-3 py-2 text-sm"
+                    />
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        Search
+                    </button>
+                </form>
                 <a className="mt-2 inline-block text-sm underline" href="/organizations">
                     Organizations and quotas
                 </a>

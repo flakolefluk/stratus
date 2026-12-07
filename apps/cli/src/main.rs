@@ -30,6 +30,8 @@ struct Cli {
 enum Command {
     /// Show control-plane health.
     Status,
+    /// Search applications, environments, resources, buckets, and domains.
+    Search { query: String },
     /// List gateway routes (host -> application/environment).
     Routes {
         #[arg(long)]
@@ -1875,6 +1877,36 @@ async fn main() -> ExitCode {
 
 async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
     match cli.command {
+        Command::Search { query } => {
+            let result: serde_json::Value = client.get(&format!("/search?q={}", url_encode(&query))).await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{} result(s) for {query}", result["total"].as_i64().unwrap_or(0));
+                for (field, title) in [
+                    ("applications", "applications"),
+                    ("environments", "environments"),
+                    ("resources", "resources"),
+                    ("buckets", "buckets"),
+                    ("domains", "domains"),
+                ] {
+                    let entries = result[field].as_array().cloned().unwrap_or_default();
+                    if entries.is_empty() {
+                        continue;
+                    }
+                    println!("{title}:");
+                    for entry in entries {
+                        let label = entry["slug"]
+                            .as_str()
+                            .or_else(|| entry["name"].as_str())
+                            .or_else(|| entry["hostname"].as_str())
+                            .unwrap_or("-");
+                        let kind = entry["kind"].as_str().unwrap_or("");
+                        println!("  {label} {kind}");
+                    }
+                }
+            }
+        }
         Command::RoutesIssue { host } => {
             let result: serde_json::Value = client
                 .post(&format!("/routes/{}/issue", url_encode(&host)), &serde_json::json!({}))
