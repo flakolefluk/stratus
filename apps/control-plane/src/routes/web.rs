@@ -3,13 +3,18 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     applications, audit_subscriptions, auth, backups, buckets, caches, canary, commands, dashboard, database_users,
     databases, deploy, deployments, domains, environment_members, environments, failed_jobs, invitations, maintenance,
-    memberships, previews, queues, resource_grants, routes, scheduled_runs, search, tokens, usage, users,
+    memberships, password_resets, previews, queues, resource_grants, routes, scheduled_runs, search, tokens, usage,
+    users,
 };
 use crate::http::middleware::require_dashboard_session;
 
 pub fn routes(route: &mut Router) {
     route.get("/login", auth::show_login);
     route.post("/login", auth::login);
+    route.get("/forgot-password", password_resets::show_forgot_password);
+    route.post("/forgot-password", password_resets::send_reset_link);
+    route.get("/reset-password/{token}", password_resets::show_reset_password);
+    route.post("/reset-password", password_resets::reset_password);
     route.get("/invitations/{token}", invitations::show_page);
     route.post("/invitations/{token}", invitations::accept);
     route.post("/logout", auth::logout);

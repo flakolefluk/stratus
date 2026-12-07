@@ -24,6 +24,7 @@ pub mod memberships;
 pub mod metrics;
 pub mod organizations;
 pub mod pagination;
+pub mod password_resets;
 pub mod previews;
 pub mod queues;
 pub mod resource_grants;

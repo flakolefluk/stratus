@@ -27,12 +27,19 @@ pub fn is_authenticated(session: &Session) -> bool {
     current_user_id(session).is_some() || session.get::<bool>(SESSION_KEY).unwrap_or(false)
 }
 
-pub async fn show_login(session: Session) -> Response {
+#[laravel::query]
+pub struct LoginQuery {
+    /// Set after a successful password reset.
+    #[validate(max_length(10))]
+    reset: Option<String>,
+}
+
+pub async fn show_login(session: Session, Query(query): Query<LoginQuery>) -> Response {
     if password().is_none() || is_authenticated(&session) {
         return Redirect::to("/").into_response();
     }
 
-    view("auth.login", ()).into_response()
+    view("auth.login", data! { reset => query.reset.is_some() }).into_response()
 }
 
 #[laravel::input]

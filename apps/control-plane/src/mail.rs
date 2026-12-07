@@ -12,6 +12,15 @@ pub struct InvitationMail {
     pub url: String,
 }
 
+/// Self-service password reset link.
+#[derive(Mailable)]
+#[mail(subject = "Reset your Stratus password", view = "mail.password-reset")]
+pub struct PasswordResetMail {
+    pub name: String,
+    pub url: String,
+    pub expires_minutes: i64,
+}
+
 /// Deployment outcome email.
 #[derive(Mailable)]
 #[mail(subject = "{application}: deployment {status}", view = "mail.deployment")]

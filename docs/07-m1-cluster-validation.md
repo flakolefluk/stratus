@@ -3833,3 +3833,29 @@ Verified live:
 - A synthetic 90-second deployment exported as `under_2m`; the CSV also
   contained `under_5s` and `under_10m` rows. The synthetic row was deleted
   afterward.
+
+## Password reset (loop 282)
+
+Dashboard users can reset their password by email. `/forgot-password` always
+answers with the same copy, and only mints a token when the email belongs to a
+user with a password. Tokens are 48 random alphanumerics; only their SHA-256
+hash is stored, they expire after 60 minutes, resends within 60 seconds are
+skipped, and issuing a new token deletes older ones. The email is
+`PasswordResetMail` through the configured mailer (log locally). A successful
+reset updates the bcrypt hash, deletes every reset token for the email, audits
+`user.password_reset`, and sends the user to `/login?reset=1`, where the login
+page shows a success banner and links to the reset flow.
+
+Verified live with `reset-lab@example.test`:
+
+- Creating the user and requesting a reset returned **200** with the neutral
+  "if that email has an account" copy.
+- The log mailer emitted
+  `http://127.0.0.1:8000/reset-password/dDnf…?email=reset-lab%40example.test`.
+- The reset page rendered the form; submitting `newpassword456` returned
+  **302 → /login?reset=1**.
+- Logging in with the new password returned **302 → /**; the old password
+  returned **302 → /login**; reusing the token redirected back to the reset
+  page, and an invalid token rendered the expired page.
+- `GET /api/audit-logs?action=user.password_reset` showed the reset for user
+  17; the user and all reset rows were deleted afterward.
