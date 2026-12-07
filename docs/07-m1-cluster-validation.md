@@ -1777,6 +1777,16 @@ The API, dashboard props, CLI, and MCP all reported the same result; missing
 expected: staging had `CLONE_MARKER` and production had none, which the API,
 dashboard props, and CLI all reported without exposing values.
 
+## Queue backlog CSV export
+
+`GET /api/queues/{queue}/history/export?hours=` returns
+`<queue>-history.csv` (`sampled_at,depth`) for the last 1-720 hours (default
+24); the queue page links to it, CLI `queue-history-export`, MCP
+`export_queue_history`. Verified with a paused `hist-probe` queue and three
+seeded samples: the API returned the attachment header plus 12/8/3 rows, CLI and
+MCP returned the same CSV, the dashboard route returned 200 with 4 lines, and
+the queue, samples, and worker Deployment were removed.
+
 ## Queue scale hints
 
 `GET /api/queues/{queue}/scale-hint` returns a read-only recommendation from the

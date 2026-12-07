@@ -1210,6 +1210,12 @@ enum Command {
     },
     /// Suggest a worker count from the current backlog and 24h history.
     QueueScaleHint { queue: String },
+    /// Download a queue's sampled backlog as CSV.
+    QueueHistoryExport {
+        queue: String,
+        #[arg(long, default_value_t = 24)]
+        hours: u32,
+    },
     /// Record a backlog sample for every queue now.
     QueueSample,
     /// Send queue backlog alerts now.
@@ -5654,6 +5660,14 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     println!("  draining ~{drain}/min, ETA {eta}");
                 }
             }
+        }
+        Command::QueueHistoryExport { queue, hours } => {
+            print!(
+                "{}",
+                client
+                    .get_text(&format!("/queues/{queue}/history/export?hours={hours}"))
+                    .await?
+            );
         }
         Command::QueueHistory { queue, hours } => {
             #[derive(serde::Deserialize)]

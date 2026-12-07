@@ -2921,6 +2921,27 @@ paths:
           description: depth, 24h average/peak, jobs_per_worker, min/max/current/suggested workers, and action
         "404":
           description: Queue not found
+  /queues/{queue}/history/export:
+    parameters:
+      - name: queue
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: exportQueueHistory
+      summary: Download a queue's sampled backlog history as CSV
+      parameters:
+        - name: hours
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 720
+            default: 24
+      responses:
+        "200":
+          description: CSV attachment with sampled_at and depth
   /queues/{queue}/history:
     parameters:
       - name: queue

@@ -1712,6 +1712,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "export_queue_history",
+            "description": "Download a queue's sampled backlog history as CSV.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "queue": { "type": "string" },
+                    "hours": { "type": "integer", "minimum": 1, "maximum": 720 }
+                },
+                "required": ["queue"]
+            }
+        },
+        {
             "name": "queue_scale_hint",
             "description": "Suggest a worker count from a queue's backlog and 24h history.",
             "inputSchema": {
@@ -3217,6 +3229,12 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let depth: Value = api.get(&format!("/queues/{queue}/depth")).await?;
             pretty(depth)
         }
+        "export_queue_history" => {
+            let queue = required_string(&arguments, "queue")?;
+            let hours = arguments.get("hours").and_then(Value::as_u64).unwrap_or(24);
+            api.get_text(&format!("/queues/{queue}/history/export?hours={hours}"))
+                .await?
+        }
         "queue_scale_hint" => {
             let queue = required_string(&arguments, "queue")?;
             let hint: Value = api.get(&format!("/queues/{queue}/scale-hint")).await?;
@@ -4647,6 +4665,7 @@ mod tests {
             "get_queue_depth",
             "get_queue_history",
             "queue_scale_hint",
+            "export_queue_history",
             "send_queue_alerts",
             "purge_queue",
             "sample_queue_depths",

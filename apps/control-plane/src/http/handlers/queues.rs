@@ -370,6 +370,39 @@ pub async fn history(Params(queue): Params<String>, Query(query): Query<HistoryQ
     }
 }
 
+/// Download a queue's sampled backlog as CSV.
+pub async fn export_history(Params(queue): Params<String>, Query(query): Query<HistoryQuery>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_resource("Queue", "queues", &queue, crate::services::access::Access::View)
+            .await
+    {
+        return response;
+    }
+
+    let hours = query.hours.unwrap_or(24).clamp(1, 24 * 30);
+    let samples = match crate::services::queue_history::history(&queue, hours).await {
+        Ok(samples) => samples,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    let mut csv = String::from("sampled_at,depth\n");
+    for sample in samples {
+        csv.push_str(&format!("{},{}\n", sample.sampled_at, sample.depth));
+    }
+
+    let mut response = csv.into_response();
+    let headers = response.headers_mut();
+    headers.insert("content-type", "text/csv; charset=utf-8".parse().expect("valid header"));
+    headers.insert(
+        "content-disposition",
+        format!("attachment; filename=\"{queue}-history.csv\"")
+            .parse()
+            .expect("valid header"),
+    );
+
+    response
+}
+
 /// Send queue backlog alerts now.
 pub async fn alerts() -> Response {
     match crate::services::queue_alerts::send_alerts().await {

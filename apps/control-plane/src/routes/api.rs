@@ -276,6 +276,7 @@ pub fn routes(route: &mut Router) {
     route.post("/queues/alerts", queues::alerts);
     route.post("/queues/history/sample", queues::sample);
     route.get("/queues/{queue}/history", queues::history);
+    route.get("/queues/{queue}/history/export", queues::export_history);
     route.get("/queues/{queue}/scale-hint", queues::scale_hint);
     route.post("/queues/{queue}/purge", queues::purge);
     route.post("/queues/{queue}/pause", queues::pause);

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **260 loops** (46-260 in the third run; 200-260 this session). PITR, per-domain TLS,
+> Snapshot after **261 loops** (46-261 in the third run; 200-261 this session). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -33,7 +33,7 @@
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **182** total (domain 37, control plane 75, operator 23, gateway 37,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **191 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **192 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -75,12 +75,12 @@
   traffic with history sparklines, CSV export, wake history, 5xx counts,
   threshold alerts with per-application limits, delivery history, and test
   sends, deployment log context, a PostgreSQL parameter editor with change
-  history, queue scale hints with drain forecasts, global search, and presigned
-  bucket downloads and uploads. Final verification: prod/staging/HTTPS **200**,
-  API **401/200**, `/api/health` **200**, all tests **182/182**, zero Jobs and
-  managed test resources, tree clean.
-- **Loop 260 complete; no in-flight work.** Latest commit is `f0e9ca8`. Tests
-  **182**, MCP **191 tools**, tree clean. Resume by reading this file, then
+  history, queue scale hints with drain forecasts and backlog CSV export, global search, and presigned
+  bucket downloads and uploads, and queue backlog CSV export. Final verification:
+  prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**, all tests
+  **182/182**, zero Jobs and managed test resources, tree clean.
+- **Loop 261 complete; no in-flight work.** Tests **182**, MCP **192
+  tools**, tree clean. Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk before loop 242. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -491,7 +491,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 191 tools + resources + prompts (organizations, applications, environments, previews,
+- 192 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -821,10 +821,10 @@ control plane, and operator are current.
 1. **Preview env settings import** — apply exported preview metadata on import.
 2. **Audit log subscriptions** — webhook with per-action filters (needs org subject resolution).
 3. **Metric snapshot retention** — prune route/queue samples from the dashboard.
-4. **Queue drain CSV export** — export depth samples for a queue.
-5. **Search keyboard shortcut** — focus search from any dashboard page.
-6. **Route alert state viewer** — show active dedupe windows per host.
-7. **Presigned URL content-type binding** — sign uploads for a specific type.
+4. **Search keyboard shortcut** — focus search from any dashboard page.
+5. **Route alert state viewer** — show active dedupe windows per host.
+6. **Presigned URL content-type binding** — sign uploads for a specific type.
+7. **Queue history range selector** — 1h/24h/7d on the queue page.
 8. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files

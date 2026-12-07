@@ -118,6 +118,12 @@ export default function QueueShow({
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Backlog (24h)</h2>
                 <Sparkline samples={history} />
+                <a
+                    className="mt-2 inline-block text-sm underline"
+                    href={`/queues/${resource.name}/history/export?hours=24`}
+                >
+                    Export backlog CSV
+                </a>
                 {hint ? (
                     <p className="mt-2 text-sm text-neutral-500">
                         Scale hint: {hint.depth} queued → {hint.suggested_workers} worker
