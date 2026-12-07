@@ -1322,6 +1322,21 @@ paths:
           description: Restore Job started
         "422":
           description: Invalid to_time
+  /databases/{database}/activity:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: listDatabaseActivity
+      summary: List active queries with state, wait event, and duration
+      responses:
+        "200":
+          description: Active sessions
+        "403":
+          description: Write access required
   /databases/{database}/tables:
     parameters:
       - name: database

@@ -366,9 +366,17 @@ pub async fn database_detail(Params(database): Params<String>) -> Response {
                 Ok(target) => target.tables(&database).await.unwrap_or_default(),
                 Err(_) => Vec::new(),
             };
+            let activity = if can_manage_users {
+                match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
+                    Ok(target) => target.activity(&database).await.unwrap_or_default(),
+                    Err(_) => Vec::new(),
+                }
+            } else {
+                Vec::new()
+            };
             inertia::render(
                 "Databases/Show",
-                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants, users => users, can_manage_users => can_manage_users, stats => stats, tables => tables },
+                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants, users => users, can_manage_users => can_manage_users, stats => stats, tables => tables, activity => activity },
             )
             .into_response()
         }

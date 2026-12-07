@@ -14,6 +14,7 @@ export default function DatabaseShow({
     can_manage_users,
     stats,
     tables,
+    activity,
     csrf_token,
 }: {
     resource: Resource;
@@ -23,6 +24,13 @@ export default function DatabaseShow({
         rows: number;
         size_bytes: number;
         size: string;
+    }[];
+    activity: {
+        client: string;
+        state: string;
+        wait_event: string;
+        query: string;
+        seconds: number;
     }[];
     stats: {
         size_bytes: number;
@@ -170,6 +178,42 @@ export default function DatabaseShow({
                     </table>
                 )}
             </section>
+
+            {can_manage_users ? (
+                <section className="mt-10">
+                    <h2 className="text-xl font-semibold">Active queries</h2>
+                    {activity.length === 0 ? (
+                        <p className="mt-2 text-sm text-neutral-500">
+                            No active queries (or the database is asleep).
+                        </p>
+                    ) : (
+                        <table className="mt-3 w-full text-left text-sm">
+                            <thead className="text-neutral-500">
+                                <tr>
+                                    <th className="py-2">Client</th>
+                                    <th>State</th>
+                                    <th>Wait</th>
+                                    <th>Seconds</th>
+                                    <th>Query</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {activity.map((row, index) => (
+                                    <tr key={`${row.client}-${index}`} className="border-b">
+                                        <td className="py-2 font-mono text-xs">{row.client}</td>
+                                        <td>{row.state}</td>
+                                        <td>{row.wait_event || '-'}</td>
+                                        <td>{row.seconds}</td>
+                                        <td className="max-w-md truncate font-mono text-xs" title={row.query}>
+                                            {row.query || '-'}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    )}
+                </section>
+            ) : null}
 
             <form
                 method="post"

@@ -1574,6 +1574,19 @@ afterward.
 ## Notification delivery retry
 ## Bucket object preview
 ## Cache value preview
+## Database activity
+
+`GET /api/databases/{database}/activity` requires write access and returns up
+to 50 non-idle `pg_stat_activity` rows for the database: client address, state,
+wait event, query duration, and a 200-character query. The database page adds an
+"Active queries" table for writers; CLI `database-activity`, MCP
+`database_activity`.
+
+Verified with a temporary `activity-probe` database running `select pg_sleep(20)`:
+the API returned one `active` row with `select pg_sleep(20)` at 2s, CLI showed
+the `Timeout` wait event at 3s, and MCP returned the active row. The database and
+PVC were removed.
+
 
 `GET /api/caches/{cache}/keys/value?key=...` runs `TYPE`, `TTL`, and a
 type-appropriate read (`GET`, `HGETALL`, `LRANGE 0 49`, `SRANDMEMBER 50`,

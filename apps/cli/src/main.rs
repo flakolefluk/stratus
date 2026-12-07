@@ -726,6 +726,8 @@ enum Command {
     DatabaseStats { database: String },
     /// List tables with row counts and sizes.
     DatabaseTables { database: String },
+    /// List active database queries with state and duration.
+    DatabaseActivity { database: String },
     /// Restart a cache's pods.
     CacheRestart { cache: String },
     /// Show a cache's live memory, key, and hit statistics.
@@ -3589,6 +3591,27 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     })
                     .collect::<Vec<_>>();
                 print_table(&["TABLE", "ROWS", "SIZE"], &rows);
+            }
+        }
+        Command::DatabaseActivity { database } => {
+            let rows: Vec<serde_json::Value> = client.get(&format!("/databases/{database}/activity")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&rows)?);
+            } else {
+                let rows = rows
+                    .iter()
+                    .map(|row| {
+                        vec![
+                            row["client"].as_str().unwrap_or("-").to_string(),
+                            row["state"].as_str().unwrap_or("-").to_string(),
+                            row["wait_event"].as_str().unwrap_or("-").to_string(),
+                            row["seconds"].to_string(),
+                            row["query"].as_str().unwrap_or("-").to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                print_table(&["CLIENT", "STATE", "WAIT", "SECONDS", "QUERY"], &rows);
             }
         }
         Command::CacheRestart { cache } => {

@@ -462,6 +462,29 @@ async fn create(application: &Application, form: CreateDatabase) -> Result<Value
     }))
 }
 
+pub async fn activity(Params(database): Params<String>) -> Response {
+    if let Err(response) = crate::services::access::require_resource(
+        "Database",
+        "databases",
+        &database,
+        crate::services::access::Access::Write,
+    )
+    .await
+    {
+        return response;
+    }
+
+    let target = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.activity(&database).await {
+        Ok(rows) => Json(rows).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
 pub async fn tables(Params(database): Params<String>) -> Response {
     if let Err(response) = crate::services::access::require_resource(
         "Database",

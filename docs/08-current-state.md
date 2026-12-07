@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **182 loops** (46-182 in the third run). PITR, per-domain TLS,
+> Snapshot after **183 loops** (46-183 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -31,8 +31,8 @@
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
-- Tests: **148** total (domain 37, control plane 45, operator 22, gateway 34,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **144 tools**.
+- Tests: **149** total (domain 37, control plane 46, operator 22, gateway 34,
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **145 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -193,13 +193,13 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 ## Test counts
 
 - Domain **37**
-- Control plane **45**
+- Control plane **46**
 - Operator **22**
 - Gateway **34**
 - CLI **2**
 - MCP **4**
 - Wake proxy **4**
-- **Total 148**
+- **Total 149**
 
 ## Implemented
 
@@ -241,6 +241,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Notification delivery retry: deliveries now store their payload; `POST /notification-deliveries/{id}/retry` re-sends it and records a new delivery row; the application page lists the 20 latest deliveries with Retry buttons; CLI, MCP
 - Bucket object preview: `GET /buckets/{bucket}/objects/preview` returns UTF-8 text up to 64 KiB (415 otherwise), with a dashboard "View" link, CLI, and MCP
 - Cache value preview: `GET /caches/{cache}/keys/value?key=` returns type, TTL, existence, and a 16 KiB value preview (string/hash/list/set/zset); dashboard View/Close panel, CLI, MCP
+- Database activity: `GET /databases/{database}/activity` lists non-idle `pg_stat_activity` rows (client, state, wait event, duration, query) for writers, with a dashboard "Active queries" table; CLI, MCP
 - Scheduler run-now: `POST /environments/{environment}/scheduler/run` runs `spec.schedulerCommand` (default `./app schedule:run`) as a one-shot Job through the command runner; API/dashboard/CLI/MCP, visible in the environment commands list
 - One-shot deploy commands (`spec.deployCommand`): Job with the new image/env/secrets before rollout, audit log, failure stops before traffic; dashboard/API/CLI/MCP
 - cert-manager bridge: apply `Certificate` CRs and mirror the issued Secret into the gateway when `STRATUS_CERT_MANAGER_ISSUER` is set
@@ -397,7 +398,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 144 tools + resources + prompts (organizations, applications, environments, previews,
+- 145 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 

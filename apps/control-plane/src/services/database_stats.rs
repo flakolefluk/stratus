@@ -15,6 +15,14 @@ pub const STATS_SQL: &str = "select current_database(), \
      (select count(*) from pg_stat_replication), \
      (select coalesce(max(pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn)), 0)::bigint from pg_stat_replication)";
 
+pub const ACTIVITY_SQL: &str = "select coalesce(client_addr::text, 'local') || chr(31) || \
+     state || chr(31) || coalesce(wait_event_type, '') || chr(31) || \
+     coalesce(left(query, 200), '') || chr(31) || \
+     extract(epoch from (now() - query_start))::bigint \
+     from pg_stat_activity \
+     where datname = current_database() and pid <> pg_backend_pid() and state <> 'idle' \
+     order by query_start nulls last limit 50";
+
 pub const TABLES_SQL: &str = "select schemaname, relname, n_live_tup, \
      pg_total_relation_size(relid), pg_size_pretty(pg_total_relation_size(relid)) \
      from pg_stat_user_tables order by pg_total_relation_size(relid) desc limit 50";
@@ -127,6 +135,32 @@ impl DatabaseStats {
 
         Ok(parse_tables(&stdout))
     }
+
+    pub async fn activity(&self, database: &str) -> Result<Vec<serde_json::Value>, String> {
+        let stdout = self.query(database, ACTIVITY_SQL).await?;
+
+        Ok(parse_activity(&stdout))
+    }
+}
+
+pub fn parse_activity(output: &str) -> Vec<serde_json::Value> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let parts = line.split('\u{1f}').collect::<Vec<_>>();
+            if parts.len() < 5 {
+                return None;
+            }
+
+            Some(serde_json::json!({
+                "client": parts[0],
+                "state": parts[1],
+                "wait_event": parts[2],
+                "query": parts[3],
+                "seconds": parts[4].parse::<i64>().unwrap_or(0),
+            }))
+        })
+        .collect()
 }
 
 pub fn parse_tables(output: &str) -> Vec<serde_json::Value> {
@@ -166,6 +200,17 @@ mod tests {
         assert_eq!(stats["uptime_seconds"], 3600);
         assert_eq!(stats["replicas"], 1);
         assert_eq!(stats["replica_lag_bytes"], 512);
+    }
+
+    #[test]
+    fn parses_activity_rows() {
+        let rows = parse_activity(
+            "10.0.0.1\u{1f}active\u{1f}IO\u{1f}select 1\u{1f}3\nlocal\u{1f}active\u{1f}\u{1f}select 2\u{1f}0",
+        );
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["client"], "10.0.0.1");
+        assert_eq!(rows[0]["query"], "select 1");
+        assert_eq!(rows[0]["seconds"], 3);
     }
 
     #[test]
