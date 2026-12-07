@@ -308,7 +308,13 @@ pub async fn audit(Query(query): Query<AuditPageQuery>) -> laravel::Result<Page>
 }
 
 /// Rollout and pod status for one environment.
-pub async fn environment_metrics(environment: crate::models::Environment) -> Page {
+pub async fn environment_metrics(environment: crate::models::Environment) -> laravel::Result<Page> {
+    if let Err(response) = access::require_environment(&environment, access::Access::View).await {
+        return Err(laravel::abort_with(
+            response.status(),
+            "you do not have access to this environment",
+        ));
+    }
     let status = match EnvironmentTarget::connect(namespace()).await {
         Ok(target) => target
             .deployment_status(&environment.slug)
@@ -321,14 +327,20 @@ pub async fn environment_metrics(environment: crate::models::Environment) -> Pag
         Err(_) => Vec::new(),
     };
 
-    inertia::render(
+    Ok(inertia::render(
         "Environments/Metrics",
         props! { environment => environment, status => status, pods => pods },
-    )
+    ))
 }
 
 /// Deployments for one environment, newest first.
 pub async fn environment_deployments(environment: crate::models::Environment) -> laravel::Result<Page> {
+    if let Err(response) = access::require_environment(&environment, access::Access::View).await {
+        return Err(laravel::abort_with(
+            response.status(),
+            "you do not have access to this environment",
+        ));
+    }
     let deployments = Deployment::query()
         .filter(Deployment::environment_id.eq(environment.id))
         .order_by(Deployment::id.desc())

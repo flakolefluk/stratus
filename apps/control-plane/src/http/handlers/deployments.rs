@@ -4,13 +4,27 @@ use laravel::prelude::*;
 
 use crate::http::handlers::pagination::PageQuery;
 use crate::models::{Deployment, Environment};
+use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::deployment_retention;
+
+async fn authorize(deployment: &Deployment, access: Access) -> Result<(), Response> {
+    let environment = Environment::find_or_fail(deployment.environment_id)
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
+    access::require_environment(&environment, access).await
+}
 
 pub async fn index_json(
     environment: Environment,
     Query(page): Query<PageQuery>,
 ) -> laravel::Result<Json<Vec<Deployment>>> {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return Err(laravel::abort_with(
+            response.status(),
+            "you do not have access to this environment",
+        ));
+    }
     let deployments = Deployment::query()
         .filter(Deployment::environment_id.eq(environment.id))
         .order_by(Deployment::id.desc())
@@ -22,8 +36,11 @@ pub async fn index_json(
     Ok(Json(deployments))
 }
 
-pub async fn show(deployment: Deployment) -> Page {
-    inertia::render("Deployments/Show", props! { deployment })
+pub async fn show(deployment: Deployment) -> Response {
+    if let Err(response) = authorize(&deployment, Access::View).await {
+        return response;
+    }
+    inertia::render("Deployments/Show", props! { deployment }).into_response()
 }
 
 #[laravel::query]
@@ -42,22 +59,37 @@ pub async fn compare(Query(query): Query<CompareQuery>) -> Response {
         Ok(deployment) => deployment,
         Err(_) => return (StatusCode::NOT_FOUND, "to deployment not found").into_response(),
     };
+    if let Err(response) = authorize(&from, Access::View).await {
+        return response;
+    }
+    if let Err(response) = authorize(&to, Access::View).await {
+        return response;
+    }
 
     Json(crate::services::deployment_compare::comparison(&from, &to)).into_response()
 }
 
-pub async fn show_json(deployment: Deployment) -> Json<Deployment> {
-    Json(deployment)
+pub async fn show_json(deployment: Deployment) -> Response {
+    if let Err(response) = authorize(&deployment, Access::View).await {
+        return response;
+    }
+    Json(deployment).into_response()
 }
 
-pub async fn logs_page(deployment: Deployment) -> Page {
+pub async fn logs_page(deployment: Deployment) -> Response {
+    if let Err(response) = authorize(&deployment, Access::View).await {
+        return response;
+    }
     let logs = deployment.logs.clone().filter(|logs| !logs.trim().is_empty());
 
-    inertia::render("Deployments/Logs", props! { deployment => deployment, logs => logs })
+    inertia::render("Deployments/Logs", props! { deployment => deployment, logs => logs }).into_response()
 }
 
 /// Download the stored build logs as a text file.
 pub async fn logs_download(deployment: Deployment) -> Response {
+    if let Err(response) = authorize(&deployment, Access::View).await {
+        return response;
+    }
     let Some(logs) = deployment.logs.clone().filter(|logs| !logs.trim().is_empty()) else {
         return (StatusCode::NOT_FOUND, "no build logs for this deployment").into_response();
     };
@@ -79,6 +111,9 @@ pub async fn logs_download(deployment: Deployment) -> Response {
 }
 
 pub async fn logs(deployment: Deployment) -> Response {
+    if let Err(response) = authorize(&deployment, Access::View).await {
+        return response;
+    }
     match deployment.logs.filter(|logs| !logs.trim().is_empty()) {
         Some(logs) => (StatusCode::OK, logs).into_response(),
         None => (StatusCode::NOT_FOUND, "no build logs for this deployment").into_response(),
@@ -86,6 +121,12 @@ pub async fn logs(deployment: Deployment) -> Response {
 }
 
 pub async fn releases(environment: Environment) -> laravel::Result<Json<Vec<serde_json::Value>>> {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return Err(laravel::abort_with(
+            response.status(),
+            "you do not have access to this environment",
+        ));
+    }
     let deployments = Deployment::query()
         .filter(Deployment::environment_id.eq(environment.id))
         .filter(Deployment::status.eq("succeeded"))
@@ -122,6 +163,10 @@ pub async fn cancel_web(deployment: Deployment) -> Response {
 }
 
 pub async fn cancel(deployment: Deployment) -> Response {
+    if let Err(response) = authorize(&deployment, Access::Write).await {
+        return response;
+    }
+
     let terminal = matches!(
         deployment.status.as_str(),
         "succeeded"

@@ -1638,6 +1638,12 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
 }
 
 pub async fn store(Valid(form): Valid<StoreApplication>) -> laravel::Result<Json<Application>> {
+    if let Err(response) = access::require_membership(form.organization_id).await {
+        return Err(laravel::abort_with(
+            response.status(),
+            "you are not a member of this organization",
+        ));
+    }
     if let Err(error) = quotas::enforce_applications(form.organization_id).await {
         return Err(laravel::abort_with(StatusCode::CONFLICT, error));
     }
@@ -1662,6 +1668,12 @@ pub async fn store(Valid(form): Valid<StoreApplication>) -> laravel::Result<Json
 }
 
 pub async fn store_web(Valid(form): Valid<StoreApplication>) -> laravel::Result<Redirect> {
+    if let Err(response) = access::require_membership(form.organization_id).await {
+        return Err(laravel::abort_with(
+            response.status(),
+            "you are not a member of this organization",
+        ));
+    }
     if let Err(error) = quotas::enforce_applications(form.organization_id).await {
         return Err(laravel::abort_with(StatusCode::CONFLICT, error));
     }

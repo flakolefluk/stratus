@@ -1641,6 +1641,24 @@ credential-less manifest bucket imported as `pend-app`/prefix `p-` created
 `LATER_KEY`/`LATER_SECRET` created the Secret, and deleting the app removed
 both the row and the Secret.
 
+## Authorization coverage fixes
+
+An audit of deployment handlers found missing ownership checks. Now:
+`GET /deployments/{id}` (page and JSON), build logs (page, download, raw),
+deployment comparison (both sides), releases, cancel, and environment metrics/
+deployments pages all require the matching environment grant (view; cancel
+requires write). `GET /api/buckets/{name}` requires application view, and
+application creation (API and dashboard) requires organization membership.
+
+Verified with a private application (`private-app`, one environment
+`private-prod`, one succeeded deployment with `TOP SECRET BUILD LOGS`) that had
+only Alice as an application member. Bob (organization member, not an app
+member) logged in and received 403 for the deployment page, logs, environment
+metrics, and environment deployments; his API call returned 401. The legacy
+dashboard session returned 200 for the deployment page, proving the check is
+not breaking authorized access. Deleting the app cascaded the environment and
+deployment (0 rows left).
+
 ## Scheduled task run history
 
 Scheduled maintenance callbacks now run through a tracker that records

@@ -79,8 +79,16 @@ pub async fn index_json(application: Application) -> Response {
     }
 }
 
-pub async fn show(bucket: Bucket) -> Json<Bucket> {
-    Json(bucket)
+pub async fn show(bucket: Bucket) -> Response {
+    let application = match owner(&bucket).await {
+        Ok(application) => application,
+        Err(response) => return response,
+    };
+    if let Err(response) = access::require_application(&application, Access::View).await {
+        return response;
+    }
+
+    Json(bucket).into_response()
 }
 
 pub async fn store(application: Application, Valid(form): Valid<CreateBucket>) -> Response {
