@@ -1636,6 +1636,23 @@ created the `dstb2-src-bucket` row and a `dstb2-src-bucket-env` Secret whose
 the bucket rows and every `*-env` Secret (the first run exposed that bucket
 rows and secrets were left behind; the cascade was fixed and re-verified).
 
+## Import dry-run
+
+`POST /api/applications/import/preview` takes the same organization, manifest,
+slug, name, and prefix as import (without `confirm`) and returns the planned
+application, environment (with hosts and domains), resource, and bucket names
+plus an `exists` flag for each, a `conflicts` list, and `creatable`. It writes
+nothing. CLI `app-import --dry-run` and MCP `import_application` with
+`dry_run: true` call it.
+
+Verified with the Siren export: previewing as `siren-prev`/prefix `pv-`
+returned `creatable: true`, environments `pv-siren-pr-7`, `pv-production`,
+`pv-staging`, and no conflicts. Previewing with slug `siren` and a manifest
+environment `aging` under prefix `st` returned `creatable: false` and conflicts
+`application siren exists`, `environment staging exists`. CLI printed the same
+creatable summary and MCP returned 3 environments; no `siren-prev` application
+was created.
+
 ## Database query termination
 
 Activity rows now include the PostgreSQL backend PID. `POST

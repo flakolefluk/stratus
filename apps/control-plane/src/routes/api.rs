@@ -10,6 +10,7 @@ pub fn routes(route: &mut Router) {
     route.get("/applications", applications::index_json);
     route.post("/applications", applications::store);
     route.post("/applications/import", applications::import);
+    route.post("/applications/import/preview", applications::import_preview);
     route.get("/metrics", metrics::index);
     route.get("/health", health::health);
     route.get("/usage", usage::index);

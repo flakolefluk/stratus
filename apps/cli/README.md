@@ -110,6 +110,7 @@ stratus failed-job-forget staging 42 --confirm
 stratus notifications siren --status failed --days 7
 stratus app-export siren --output siren.json
 stratus app-import --organization-id 1 --file siren.json --slug siren-copy --prefix copy- --confirm
+stratus app-import --organization-id 1 --file siren.json --slug siren-copy --prefix copy- --dry-run
 stratus cache-stats siren-cache
 stratus cache-keys siren-cache --pattern 'user:*'
 stratus cache-history siren-cache --hours 24

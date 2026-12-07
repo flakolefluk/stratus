@@ -1427,9 +1427,10 @@ fn tools() -> Value {
                     "slug": { "type": "string" },
                     "name": { "type": "string" },
                     "prefix": { "type": "string" },
-                    "confirm": { "type": "boolean" }
+                    "confirm": { "type": "boolean" },
+                    "dry_run": { "type": "boolean" }
                 },
-                "required": ["organization_id", "manifest", "confirm"]
+                "required": ["organization_id", "manifest"]
             }
         },
         {
@@ -2765,9 +2766,15 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .get("manifest")
                 .cloned()
                 .ok_or_else(|| "missing required field: manifest".to_string())?;
+            let dry_run = arguments.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
+            let path = if dry_run {
+                "/applications/import/preview"
+            } else {
+                "/applications/import"
+            };
             let result: Value = api
                 .post(
-                    "/applications/import",
+                    path,
                     &json!({
                         "organization_id": organization_id,
                         "manifest": manifest,

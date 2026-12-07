@@ -855,6 +855,28 @@ fn import_host(slug: &str) -> String {
     format!("{slug}.{}", base.trim_start_matches('.'))
 }
 
+fn import_slug(manifest_application: &serde_json::Value, requested: Option<&str>) -> String {
+    requested
+        .map(str::trim)
+        .filter(|slug| !slug.is_empty())
+        .map(ToString::to_string)
+        .or_else(|| {
+            manifest_application
+                .get("slug")
+                .and_then(serde_json::Value::as_str)
+                .map(ToString::to_string)
+        })
+        .unwrap_or_default()
+}
+
+fn import_prefix(slug: &str, requested: Option<&str>) -> String {
+    requested
+        .map(str::trim)
+        .filter(|prefix| !prefix.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| format!("{slug}-"))
+}
+
 async fn rollback_import(
     target: &EnvironmentTarget,
     resources: &ResourceTarget,
@@ -887,31 +909,28 @@ async fn rollback_import(
     let _ = application.clone().delete().await;
 }
 
-/// Import an application manifest: app config plus paused environments.
-/// Managed resources and domains are reported as skipped.
-pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
-    if !form.confirm {
-        return (StatusCode::UNPROCESSABLE_ENTITY, "confirm must be true").into_response();
-    }
+#[laravel::input]
+#[validate(anyone)]
+pub struct PreviewImport {
+    organization_id: i64,
+    manifest: serde_json::Value,
+    #[validate(max_length(63))]
+    slug: Option<String>,
+    #[validate(max_length(255))]
+    name: Option<String>,
+    #[validate(max_length(32))]
+    prefix: Option<String>,
+}
+
+/// Dry-run an import: report every planned name and collision without writing.
+pub async fn import_preview(Valid(form): Valid<PreviewImport>) -> Response {
     if form.manifest.get("version").and_then(serde_json::Value::as_u64) != Some(1) {
         return (StatusCode::UNPROCESSABLE_ENTITY, "unsupported manifest version").into_response();
     }
     let Some(manifest_application) = form.manifest.get("application") else {
         return (StatusCode::UNPROCESSABLE_ENTITY, "manifest has no application").into_response();
     };
-    let slug = form
-        .slug
-        .as_deref()
-        .map(str::trim)
-        .filter(|slug| !slug.is_empty())
-        .map(ToString::to_string)
-        .or_else(|| {
-            manifest_application
-                .get("slug")
-                .and_then(serde_json::Value::as_str)
-                .map(ToString::to_string)
-        })
-        .unwrap_or_default();
+    let slug = import_slug(manifest_application, form.slug.as_deref());
     if !valid_import_slug(&slug) {
         return (
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -932,13 +951,202 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
                 .map(ToString::to_string)
         })
         .unwrap_or_else(|| slug.clone());
-    let prefix = form
-        .prefix
+    let prefix = import_prefix(&slug, form.prefix.as_deref());
+    if !valid_import_slug(prefix.trim_end_matches('-'))
+        || !prefix
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "prefix must be lowercase letters, digits, or hyphens",
+        )
+            .into_response();
+    }
+
+    if let Err(response) = access::require_membership(form.organization_id).await {
+        return response;
+    }
+
+    let mut conflicts = Vec::new();
+    let application_exists = matches!(
+        Application::query()
+            .filter(Application::slug.eq(slug.clone()))
+            .first()
+            .await,
+        Ok(Some(_))
+    );
+    if application_exists {
+        conflicts.push(format!("application {slug} exists"));
+    }
+
+    let mut environments = Vec::new();
+    for environment in form
+        .manifest
+        .get("environments")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let Some(old_slug) = environment.get("slug").and_then(serde_json::Value::as_str) else {
+            conflicts.push("environment without a slug".to_string());
+            continue;
+        };
+        let new_slug = format!("{prefix}{old_slug}");
+        let exists = valid_import_slug(&new_slug)
+            && matches!(
+                Environment::query()
+                    .filter(Environment::slug.eq(new_slug.clone()))
+                    .first()
+                    .await,
+                Ok(Some(_))
+            );
+        if !valid_import_slug(&new_slug) {
+            conflicts.push(format!("invalid environment slug {new_slug}"));
+        } else if exists {
+            conflicts.push(format!("environment {new_slug} exists"));
+        }
+
+        let mut domains = Vec::new();
+        for domain in environment
+            .get("domains")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let Some(hostname) = domain.get("hostname").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            let hostname = hostname.trim().trim_end_matches('.').to_ascii_lowercase();
+            let domain_exists = matches!(
+                Domain::query()
+                    .filter(Domain::hostname.eq(hostname.clone()))
+                    .first()
+                    .await,
+                Ok(Some(_))
+            );
+            if domain_exists {
+                conflicts.push(format!("domain {hostname} exists"));
+            }
+            domains.push(serde_json::json!({ "hostname": hostname, "exists": domain_exists }));
+        }
+
+        environments.push(serde_json::json!({
+            "old_slug": old_slug,
+            "slug": new_slug,
+            "host": import_host(&format!("{prefix}{old_slug}")),
+            "exists": exists,
+            "domains": domains,
+        }));
+    }
+
+    let resources = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    let mut planned_resources = serde_json::Map::new();
+    for (kind, plural, key) in [
+        ("Database", "databases", "databases"),
+        ("Cache", "caches", "caches"),
+        ("Queue", "queues", "queues"),
+    ] {
+        let mut rows = Vec::new();
+        for object in form
+            .manifest
+            .get("resources")
+            .and_then(|resources| resources.get(key))
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let Some(old_name) = object.get("name").and_then(serde_json::Value::as_str) else {
+                conflicts.push(format!("{kind} without a name"));
+                continue;
+            };
+            let new_name = format!("{prefix}{old_name}");
+            let exists = matches!(resources.get(kind, plural, &new_name).await, Ok(Some(_)));
+            if exists {
+                conflicts.push(format!("{kind} {new_name} exists"));
+            }
+            rows.push(serde_json::json!({ "old": old_name, "name": new_name, "exists": exists }));
+        }
+        planned_resources.insert(key.to_string(), serde_json::json!(rows));
+    }
+
+    let mut buckets = Vec::new();
+    for object in form
+        .manifest
+        .get("resources")
+        .and_then(|resources| resources.get("buckets"))
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let Some(old_name) = object.get("name").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        let new_name = format!("{prefix}{old_name}");
+        let exists = matches!(
+            Bucket::query().filter(Bucket::name.eq(new_name.clone())).first().await,
+            Ok(Some(_))
+        );
+        if exists {
+            conflicts.push(format!("bucket {new_name} exists"));
+        }
+        let credentials = object.get("access_key_id").is_some() && object.get("secret_access_key").is_some();
+        buckets.push(serde_json::json!({
+            "old": old_name,
+            "name": new_name,
+            "exists": exists,
+            "credentials": credentials,
+        }));
+    }
+
+    Json(serde_json::json!({
+        "application": { "slug": slug, "name": name, "exists": application_exists },
+        "environments": environments,
+        "resources": planned_resources,
+        "buckets": buckets,
+        "conflicts": conflicts,
+        "creatable": conflicts.is_empty(),
+    }))
+    .into_response()
+}
+
+/// Import an application manifest: app config plus paused environments.
+/// Managed resources and domains are reported as skipped.
+pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
+    if !form.confirm {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "confirm must be true").into_response();
+    }
+    if form.manifest.get("version").and_then(serde_json::Value::as_u64) != Some(1) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "unsupported manifest version").into_response();
+    }
+    let Some(manifest_application) = form.manifest.get("application") else {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "manifest has no application").into_response();
+    };
+    let slug = import_slug(manifest_application, form.slug.as_deref());
+    if !valid_import_slug(&slug) {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "slug must be lowercase letters, digits, or hyphens",
+        )
+            .into_response();
+    }
+    let name = form
+        .name
         .as_deref()
         .map(str::trim)
-        .filter(|prefix| !prefix.is_empty())
+        .filter(|name| !name.is_empty())
         .map(ToString::to_string)
-        .unwrap_or_else(|| format!("{slug}-"));
+        .or_else(|| {
+            manifest_application
+                .get("name")
+                .and_then(serde_json::Value::as_str)
+                .map(ToString::to_string)
+        })
+        .unwrap_or_else(|| slug.clone());
+    let prefix = import_prefix(&slug, form.prefix.as_deref());
     if !valid_import_slug(prefix.trim_end_matches('-'))
         || !prefix
             .chars()

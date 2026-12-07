@@ -502,6 +502,9 @@ enum Command {
         /// Required safety flag.
         #[arg(long)]
         confirm: bool,
+        /// Report planned names and conflicts without creating anything.
+        #[arg(long)]
+        dry_run: bool,
     },
     /// Export an application manifest as JSON.
     AppExport {
@@ -2662,11 +2665,17 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             name,
             prefix,
             confirm,
+            dry_run,
         } => {
             let manifest: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file)?)?;
+            let path = if dry_run {
+                "/applications/import/preview"
+            } else {
+                "/applications/import"
+            };
             let result: serde_json::Value = client
                 .post(
-                    "/applications/import",
+                    path,
                     &serde_json::json!({
                         "organization_id": organization_id,
                         "manifest": manifest,
@@ -2680,6 +2689,22 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
 
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&result)?);
+            } else if dry_run {
+                println!(
+                    "creatable: {} · application {} exists={} · {} environment(s) · conflicts: {}",
+                    result["creatable"],
+                    result["application"]["slug"].as_str().unwrap_or("?"),
+                    result["application"]["exists"],
+                    result["environments"].as_array().map(Vec::len).unwrap_or(0),
+                    result["conflicts"]
+                        .as_array()
+                        .map(|conflicts| conflicts
+                            .iter()
+                            .filter_map(serde_json::Value::as_str)
+                            .collect::<Vec<_>>()
+                            .join(", "))
+                        .unwrap_or_default()
+                );
             } else {
                 let resources = result["resources"]
                     .as_object()

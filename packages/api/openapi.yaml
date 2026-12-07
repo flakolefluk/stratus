@@ -286,6 +286,30 @@ paths:
               schema:
                 type: integer
               description: Total deliveries matching the filters
+  /applications/import/preview:
+    post:
+      operationId: previewApplicationImport
+      summary: Dry-run an application import and report name conflicts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [organization_id, manifest]
+              properties:
+                organization_id:
+                  type: integer
+                manifest:
+                  type: object
+                slug:
+                  type: string
+                name:
+                  type: string
+                prefix:
+                  type: string
+      responses:
+        "200":
+          description: Planned application/environment/resource/bucket names, conflicts, and creatable
   /applications/import:
     post:
       operationId: importApplication
