@@ -80,8 +80,8 @@
   with summaries, gateway gzip, and metric sample retention. Final verification:
   prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**, all tests
   **183/183**, zero Jobs and managed test resources, tree clean.
-- **Loop 265 complete; no in-flight work.** Tests **183**, MCP **194
-  tools**, tree clean. Resume by reading this file, then
+- **Loop 265 complete; no in-flight work.** Latest commit is `1a35d75`. Tests
+  **183**, MCP **194 tools**, tree clean. Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk before loop 242. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
