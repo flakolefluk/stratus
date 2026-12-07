@@ -8,7 +8,7 @@
 
 ## Why
 
-Laravel Cloud nailed the Laravel deployment experience: push code, get a production environment with TLS, a database, a cache, queues, a scheduler you can run on demand, readiness/uptime history, per-environment security headers, IP allowlists and rate limits, and observability. But it is a managed SaaS, priced per usage, and runs only on Laravel's AWS.
+Laravel Cloud nailed the Laravel deployment experience: push code, get a production environment with TLS, a database, a cache, queues, a scheduler you can run on demand, readiness/uptime history, per-environment security headers, IP allowlists, rate limits and HTTPS redirects, and observability. But it is a managed SaaS, priced per usage, and runs only on Laravel's AWS.
 
 Coolify and Dokploy are excellent self-hosted panels, but they are generic Docker orchestrators. They don't understand environments, Laravel env semantics, Octane, Horizon, previews, or scale-to-zero.
 

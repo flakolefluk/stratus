@@ -25,6 +25,7 @@ pub struct EnvironmentRoutes {
     pub security_headers: bool,
     pub allowed_cidrs: Vec<String>,
     pub rate_limit: Option<(f64, f64)>,
+    pub force_https: bool,
 }
 
 /// One Reverb server's hosts and Service port.
@@ -65,6 +66,7 @@ pub fn routes_from_environments(items: &[EnvironmentRoutes]) -> Routes {
                     security_headers: Some(item.security_headers),
                     allowed_cidrs: item.allowed_cidrs.clone(),
                     rate_limit: item.rate_limit,
+                    force_https: item.force_https,
                 },
             );
         }
@@ -101,6 +103,7 @@ pub fn routes_from_reverbs(items: &[ReverbRoutes]) -> Routes {
                     security_headers: Some(true),
                     allowed_cidrs: Vec::new(),
                     rate_limit: None,
+                    force_https: false,
                 },
             );
         }
@@ -198,6 +201,11 @@ pub async fn watch_routes(client: Client, routes: Arc<RwLock<Routes>>, static_ro
                                     .collect()
                             })
                             .unwrap_or_default();
+                        let force_https = object
+                            .data
+                            .pointer("/spec/forceHttps")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false);
                         let rate_limit = object
                             .data
                             .pointer("/spec/rateLimitPerSecond")
@@ -227,6 +235,7 @@ pub async fn watch_routes(client: Client, routes: Arc<RwLock<Routes>>, static_ro
                             security_headers,
                             allowed_cidrs,
                             rate_limit,
+                            force_https,
                         })
                     })
                     .collect();
@@ -311,6 +320,7 @@ mod tests {
             security_headers: true,
             allowed_cidrs: Vec::new(),
             rate_limit: None,
+            force_https: false,
         }]);
 
         assert_eq!(routes.len(), 2);
@@ -338,6 +348,7 @@ mod tests {
             security_headers: true,
             allowed_cidrs: Vec::new(),
             rate_limit: None,
+            force_https: false,
         }]);
 
         let target = routes.resolve("siren.local").expect("route");

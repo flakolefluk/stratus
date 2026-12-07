@@ -430,6 +430,14 @@ export default function EnvironmentShow({
                         </select>
                     </label>
                     <label className="text-sm">
+                        <span className="block text-neutral-500">Force HTTPS</span>
+                        <select name="force_https" className="mt-1 w-full rounded border px-3 py-2">
+                            <option value="">unchanged</option>
+                            <option value="true">enabled</option>
+                            <option value="false">disabled</option>
+                        </select>
+                    </label>
+                    <label className="text-sm">
                         <span className="block text-neutral-500">Rate limit (req/s)</span>
                         <input
                             type="number"

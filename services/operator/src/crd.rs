@@ -143,6 +143,9 @@ pub struct EnvironmentSpec {
     /// Per-environment token bucket burst.
     #[serde(default)]
     pub rate_limit_burst: Option<u32>,
+    /// Redirect plain HTTP to HTTPS for this environment.
+    #[serde(default)]
+    pub force_https: bool,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]

@@ -96,6 +96,8 @@ pub struct UpdateEnvironment {
     rate_limit_per_second: Option<u32>,
     /// Token bucket burst for this environment.
     rate_limit_burst: Option<u32>,
+    /// Redirect plain HTTP requests to HTTPS.
+    force_https: Option<bool>,
     #[validate(min_value(0))]
     min_replicas: Option<u32>,
     #[validate(min_value(1))]
@@ -724,6 +726,9 @@ async fn update_environment(
         } else {
             serde_json::json!(rate)
         };
+    }
+    if let Some(force_https) = form.force_https {
+        spec["forceHttps"] = serde_json::json!(force_https);
     }
     if let Some(burst) = form.rate_limit_burst {
         spec["rateLimitBurst"] = if burst == 0 {

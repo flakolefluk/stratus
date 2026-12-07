@@ -1072,6 +1072,9 @@ enum Command {
         /// Per-environment token bucket burst.
         #[arg(long)]
         rate_limit_burst: Option<u32>,
+        /// Redirect plain HTTP to HTTPS.
+        #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+        force_https: Option<bool>,
         /// Keep awake only from this UTC time (HH:MM).
         #[arg(long)]
         awake_start_utc: Option<String>,
@@ -1487,6 +1490,8 @@ struct UpdateEnvironment {
     rate_limit_per_second: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     rate_limit_burst: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    force_https: Option<bool>,
     awake_start_utc: Option<String>,
     awake_end_utc: Option<String>,
     health_path: Option<String>,
@@ -3387,6 +3392,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             allowed_cidrs,
             rate_limit_per_second,
             rate_limit_burst,
+            force_https,
             awake_start_utc,
             awake_end_utc,
             health_path,
@@ -3423,6 +3429,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         security_headers,
                         rate_limit_per_second,
                         rate_limit_burst,
+                        force_https,
                         allowed_cidrs: allowed_cidrs.map(|cidrs| {
                             cidrs
                                 .split(',')

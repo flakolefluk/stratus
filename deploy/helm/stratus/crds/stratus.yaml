@@ -201,6 +201,9 @@ spec:
                 rateLimitBurst:
                   type: integer
                   minimum: 0
+                forceHttps:
+                  type: boolean
+                  default: false
             status:
               type: object
               properties:

@@ -29,6 +29,8 @@ pub struct RouteTarget {
     pub allowed_cidrs: Vec<String>,
     /// Per-environment token bucket (requests/second, burst).
     pub rate_limit: Option<(f64, f64)>,
+    /// Redirect plain HTTP to HTTPS for this environment.
+    pub force_https: bool,
 }
 
 impl RouteTarget {
@@ -260,6 +262,7 @@ mod tests {
                 security_headers: None,
                 allowed_cidrs: Vec::new(),
                 rate_limit: None,
+                force_https: false,
             },
         );
 

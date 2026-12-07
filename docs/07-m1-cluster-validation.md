@@ -1585,6 +1585,18 @@ afterward.
 ## Notification test delivery
 ## Self-service password change
 ## Cache memory and key history
+## Per-environment HTTPS redirects
+
+`Environment.spec.forceHttps` makes the gateway return `308 Permanent Redirect`
+with `Location: https://<host><path>` for plain HTTP requests, unless
+`X-Forwarded-Proto: https` is present. The global `GATEWAY_REDIRECT_HTTPS`
+setting still applies to every route. Dashboard select, API, CLI
+(`env-update --force-https`), MCP.
+
+Verified on staging: enabling it returned 308 with
+`location: https://staging.siren.local/siren?cb=1`; `X-Forwarded-Proto: https`
+returned 200, and disabling it returned 200 again.
+
 
 `cache_stat_samples` records each managed cache's `used_memory`, key count, and
 connected clients every five minutes (7-day retention).

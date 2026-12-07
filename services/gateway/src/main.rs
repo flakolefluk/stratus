@@ -384,7 +384,16 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
         .unwrap_or("/")
         .to_string();
 
-    if state.force_https
+    let target = {
+        let routes = state.routes.read().await;
+        routes.resolve(&host).cloned()
+    };
+
+    let Some(mut target) = target else {
+        return (StatusCode::NOT_FOUND, format!("no route for host: {host}")).into_response();
+    };
+
+    if (state.force_https || target.force_https)
         && !host.is_empty()
         && parts
             .headers
@@ -395,15 +404,6 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
         let location = format!("https://{host}{path_and_query}");
         return (StatusCode::PERMANENT_REDIRECT, [(header::LOCATION, location)]).into_response();
     }
-
-    let target = {
-        let routes = state.routes.read().await;
-        routes.resolve(&host).cloned()
-    };
-
-    let Some(mut target) = target else {
-        return (StatusCode::NOT_FOUND, format!("no route for host: {host}")).into_response();
-    };
 
     if !target.allowed_cidrs.is_empty() {
         let allowed = client_ip(&parts.headers)
