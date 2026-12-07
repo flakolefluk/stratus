@@ -1586,6 +1586,30 @@ afterward.
 ## Self-service password change
 ## Cache memory and key history
 ## Per-environment HTTPS redirects
+## Backup clone into a new database
+
+`POST /api/databases/{db}/backups/{backup}/clone` requires `confirm: true` and
+a lowercase DNS-style name. It reads the source Database CR, applies
+application and usage quotas, refuses an existing name or an unfinished
+backup, creates a new CR with the source engine/version/storage/extensions,
+then starts a restore Job. The restore Job now waits with
+`pg_isready -h <clone>` before dropping and recreating `public`, so it works
+against a database that is still provisioning. The dashboard backups row has a
+name field plus Clone; CLI `database-clone-backup` and MCP
+`clone_database_from_backup` expose the same call. While here, every backup
+handler now enforces database grants (view for index/schedule/download, write
+for store/cleanup/verify/restore/destroy); previously most of them skipped the
+resource check.
+
+Verified with `clone-src` (1 GiB) holding `items(1, alpha), (2, beta)`:
+validation returned 422 without confirm and 422 for `Clone_Dst`; CLI cloned
+into `clone-dst`; the new Deployment became ready and the restore Job
+completed. Selecting from `clone-dst` returned both rows. A duplicate clone
+attempt returned 409. MCP cloned the same backup into `clone-mcp`, whose
+restore Job succeeded and whose table had 2 rows. All three databases, the
+backup, and both restore/cleanup Jobs were deleted; no pods, PVCs, Services,
+Secrets, or Jobs remained.
+
 ## Cache pattern delete
 
 `POST /api/caches/{cache}/keys/delete-pattern` requires `confirm: true` and a

@@ -828,6 +828,18 @@ enum Command {
         #[arg(long)]
         confirm: bool,
     },
+    /// Create a new managed database from a finished backup.
+    DatabaseCloneBackup {
+        database: String,
+        backup: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        storage_gb: Option<u32>,
+        /// Required safety flag.
+        #[arg(long)]
+        confirm: bool,
+    },
     /// Delete a backup Job and its file.
     DatabaseBackupDelete { database: String, backup: String },
     /// Copy a finished backup to an attached S3 bucket.
@@ -4302,6 +4314,35 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
                 println!("restore {} started", response["restore"].as_str().unwrap_or("?"));
+            }
+        }
+        Command::DatabaseCloneBackup {
+            database,
+            backup,
+            name,
+            storage_gb,
+            confirm,
+        } => {
+            let response: serde_json::Value = client
+                .post(
+                    &format!("/databases/{database}/backups/{backup}/clone"),
+                    &serde_json::json!({
+                        "name": name,
+                        "storage_gb": storage_gb,
+                        "confirm": confirm,
+                    }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else {
+                println!(
+                    "clone {} started from {} ({})",
+                    response["clone"].as_str().unwrap_or("?"),
+                    backup,
+                    response["restore"].as_str().unwrap_or("?")
+                );
             }
         }
         Command::Buckets { application } => {

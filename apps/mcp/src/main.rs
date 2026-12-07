@@ -1242,6 +1242,21 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "clone_database_from_backup",
+            "description": "Create a new managed database from a finished backup.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "database": { "type": "string" },
+                    "backup": { "type": "string" },
+                    "name": { "type": "string" },
+                    "storage_gb": { "type": "integer" },
+                    "confirm": { "type": "boolean" }
+                },
+                "required": ["database", "backup", "name", "confirm"]
+            }
+        },
+        {
             "name": "delete_backup",
             "description": "Delete a backup Job.",
             "inputSchema": {
@@ -3757,6 +3772,21 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "clone_database_from_backup" => {
+            let database = required_string(&arguments, "database")?;
+            let backup = required_string(&arguments, "backup")?;
+            let result: Value = api
+                .post(
+                    &format!("/databases/{database}/backups/{backup}/clone"),
+                    &json!({
+                        "name": required_string(&arguments, "name")?,
+                        "storage_gb": arguments.get("storage_gb").and_then(Value::as_i64),
+                        "confirm": arguments.get("confirm").and_then(Value::as_bool).unwrap_or(false),
+                    }),
+                )
+                .await?;
+            pretty(result)
+        }
         "delete_backup" => {
             let database = required_string(&arguments, "database")?;
             let backup = required_string(&arguments, "backup")?;
@@ -3876,6 +3906,7 @@ mod tests {
             "create_backup",
             "list_backups",
             "delete_backup",
+            "clone_database_from_backup",
             "get_deployment",
             "rollback_environment",
             "update_application",

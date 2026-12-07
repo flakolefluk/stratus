@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **203 loops** (46-203 in the third run). PITR, per-domain TLS,
+> Snapshot after **204 loops** (46-204 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -33,7 +33,7 @@
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **154** total (domain 37, control plane 49, operator 22, gateway 36,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **163 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **164 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -57,13 +57,13 @@
   retry/log/test, bucket previews/copy/move/prefix-delete, per-environment
   security headers, IP allowlists, rate limits and HTTPS redirects,
   environment uptime history, self-service password change, read-replica
-  promotion, failed-job visibility/retry, slow-query rankings, and cache
-  pattern delete. Final verification: prod/staging/HTTPS **200**, API
-  **401/200**, `/api/health` **200**, all tests **159/159**, zero Jobs and
+  promotion, failed-job visibility/retry, slow-query rankings, cache pattern
+  delete, and backup cloning. Final verification: prod/staging/HTTPS **200**,
+  API **401/200**, `/api/health` **200**, all tests **160/160**, zero Jobs and
   managed test resources, tree clean.
-- **Loop 203 complete; no in-flight work.** Resume by reading this file, then
+- **Loop 204 complete; no in-flight work.** Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
-  18443), and disk before loop 204. `/tmp/stratus-{control-plane,operator,cli,mcp}`
+  18443), and disk before loop 205. `/tmp/stratus-{control-plane,operator,cli,mcp}`
   and `/tmp/stratus-token` are current. Production may be scaled to zero
   (8 running pods); an HTTP request wakes it.
 - Docker gotcha: a stale `layerdb` entry blocked the rust base image pull. It
@@ -274,6 +274,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Failed queue jobs: `GET /environments/{env}/failed-jobs` reads the tenant `failed_jobs` table through `psql` in the database pod (works with Laravel Rust's `job_id`/`error` and Laravel PHP's `uuid`/`exception`); `POST .../{job}/retry` pushes the payload onto `queues:{queue}` in the environment's Valkey and forgets the row; `POST .../{job}/forget` requires confirm. Dashboard environment page, CLI `failed-jobs`/`failed-job-retry`/`failed-job-forget`, MCP `list_failed_jobs`/`retry_failed_job`/`forget_failed_job`
 - Database slow queries: primary Deployments preload `pg_stat_statements`; `GET /databases/{db}/slow-queries` creates the extension if needed and returns the top statements by total execution time; dashboard database page, CLI `database-slow-queries`, MCP `database_slow_queries`
 - Cache pattern delete: `POST /caches/{cache}/keys/delete-pattern` requires confirm and a pattern other than `*`, scans and deletes up to 1,000 keys, and reports whether more remain; dashboard cache page, CLI `cache-delete-pattern`, MCP `delete_cache_pattern`
+- Backup clone: `POST /databases/{db}/backups/{backup}/clone` validates the name, applies quotas, creates a new Database CR with the source engine/version/storage/extensions, and starts a restore Job that waits for `pg_isready` before applying the dump; dashboard backups page, CLI `database-clone-backup`, MCP `clone_database_from_backup`. Backup handlers now enforce database view/write grants (index, store, cleanup, schedule, verify, download, restore, destroy)
 - Fixed queue creation omitting `alertDepth` (null was rejected by the CRD) and purge reporting the Valkey key count instead of pending jobs
 - Queue backlog alerts: `spec.alertDepth` triggers a per-queue webhook/email when Valkey depth reaches it, deduped for 24h via `queue_alert_states`; `POST /queues/alerts`, CLI, MCP, dashboard field, every-five-minute check
 - Usage forecasts: every usage total now carries `daily_average` and a linear `monthly_forecast`; the dashboard totals table and CSV expose both
@@ -433,7 +434,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 163 tools + resources + prompts (organizations, applications, environments, previews,
+- 164 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -760,13 +761,12 @@ control plane, and operator are current.
 
 ### Next loop candidates (post-199)
 
-1. **Restore a backup into a new database** — clone-from-backup workflow.
-2. **Application export/import** — portable manifest of app, envs, resources,
+1. **Application export/import** — portable manifest of app, envs, resources,
    and settings.
-3. **Deployment diff UI** — surface `/deployments/compare` on the dashboard.
-4. **Scheduled audit/usage export to S3** — periodic CSV delivery.
-5. **Domain certificate dashboard** — expiry, issuer, renewal status.
-6. **Notification delivery pagination/filters** — application, status, date.
+2. **Deployment diff UI** — surface `/deployments/compare` on the dashboard.
+3. **Scheduled audit/usage export to S3** — periodic CSV delivery.
+4. **Domain certificate dashboard** — expiry, issuer, renewal status.
+5. **Notification delivery pagination/filters** — application, status, date.
 
 ## Key files
 

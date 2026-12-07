@@ -102,6 +102,7 @@ stratus database-activity siren-db
 stratus database-extensions siren-db
 stratus database-maintenance siren-db --operation vacuum --table public.users
 stratus database-promote-replica siren-db --replica 0 --confirm
+stratus database-clone-backup siren-db siren-db-backup-1 --name siren-db-copy --confirm
 stratus failed-jobs staging --limit 20
 stratus failed-job-retry staging 42
 stratus failed-job-forget staging 42 --confirm

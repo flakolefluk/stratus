@@ -204,6 +204,7 @@ pub fn routes(route: &mut Router) {
     route.post("/databases/{database}/backups/cleanup", backups::cleanup);
     route.delete("/databases/{database}/backups/{backup}", backups::destroy);
     route.post("/databases/{database}/backups/{backup}/restore", backups::restore);
+    route.post("/databases/{database}/backups/{backup}/clone", backups::clone);
     route.post("/databases/{database}/backups/{backup}/verify", backups::verify);
     route.post("/databases/{database}/backups/{backup}/upload", backups::upload);
     route.get("/databases/{database}/backups/schedule", backups::schedule);

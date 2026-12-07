@@ -1856,6 +1856,41 @@ paths:
       responses:
         "204":
           description: Deleted
+  /databases/{database}/backups/{backup}/clone:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: backup
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: cloneDatabaseFromBackup
+      summary: Create a new managed database and restore a finished backup into it
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, confirm]
+              properties:
+                name:
+                  type: string
+                storage_gb:
+                  type: integer
+                confirm:
+                  type: boolean
+      responses:
+        "200":
+          description: Clone created and restore Job started
+        "409":
+          description: Database name exists or the backup is not finished
+        "422":
+          description: confirm was not true or the name is invalid
   /databases/{database}/backups/{backup}/restore:
     parameters:
       - name: database

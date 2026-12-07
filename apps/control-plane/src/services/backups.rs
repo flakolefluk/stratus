@@ -768,7 +768,10 @@ echo "restored into $TARGET_DB"
                                 "sh".to_string(),
                                 "-c".to_string(),
                                 format!(
-                                    "psql -h {connection} -U stratus -d stratus -c 'DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;' \
+                                    "until pg_isready -h {connection} -p 5432 -U stratus; do \
+                                       echo waiting for {connection}; sleep 2; \
+                                     done \
+                                     && psql -h {connection} -U stratus -d stratus -c 'DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;' \
                                      && psql -v ON_ERROR_STOP=1 -h {connection} -U stratus -d stratus -f /backups/{backup}.sql"
                                 ),
                             ]),
@@ -825,6 +828,24 @@ echo "restored into $TARGET_DB"
         .await;
 
         Ok(name)
+    }
+
+    /// Fail unless the backup Job finished successfully.
+    pub async fn ready(&self, backup: &str) -> Result<(), String> {
+        let jobs: Api<Job> = Api::namespaced(self.client.clone(), &self.namespace);
+        let Some(job) = jobs.get_opt(backup).await.map_err(|error| error.to_string())? else {
+            return Err(format!("backup {backup} not found"));
+        };
+        let status = job.status.unwrap_or_default();
+
+        if status.succeeded.unwrap_or(0) > 0 {
+            return Ok(());
+        }
+        if status.failed.unwrap_or(0) > 0 {
+            return Err(format!("backup {backup} failed; create a new backup"));
+        }
+
+        Err(format!("backup {backup} has not finished yet"))
     }
 
     /// Copy a finished dump to an attached S3 bucket as

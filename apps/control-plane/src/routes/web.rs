@@ -99,6 +99,7 @@ pub fn routes(route: &mut Router) {
             dashboard::restore_backup,
         );
 
+        route.post("/databases/{database}/backups/{backup}/clone", backups::clone_web);
         route.post(
             "/applications/{application}/notifications/test",
             applications::test_notification_web,

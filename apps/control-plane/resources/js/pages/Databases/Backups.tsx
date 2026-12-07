@@ -111,6 +111,33 @@ export default function DatabaseBackups({
                                                 </form>
                                                 <form
                                                     method="post"
+                                                    action={`/databases/${database}/backups/${backup.name}/clone`}
+                                                    className="flex items-center gap-1"
+                                                    onSubmit={(event) => {
+                                                        if (
+                                                            !window.confirm(
+                                                                `Clone ${backup.name} into a new database?`,
+                                                            )
+                                                        ) {
+                                                            event.preventDefault();
+                                                        }
+                                                    }}
+                                                >
+                                                    <input type="hidden" name="_token" value={csrf_token} />
+                                                    <input
+                                                        type="text"
+                                                        name="name"
+                                                        required
+                                                        placeholder="new-db"
+                                                        className="w-24 rounded border px-2 py-1 text-xs"
+                                                    />
+                                                    <input type="hidden" name="confirm" value="true" />
+                                                    <button type="submit" className="text-xs underline">
+                                                        Clone
+                                                    </button>
+                                                </form>
+                                                <form
+                                                    method="post"
                                                     action={`/databases/${database}/backups/${backup.name}/delete`}
                                                     onSubmit={(event) => {
                                                         if (
