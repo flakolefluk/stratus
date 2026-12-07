@@ -1603,12 +1603,15 @@ and the mock stopped.
 webhook attempt. `POST /api/notification-deliveries/{id}/retry` re-sends that
 payload to the stored URL through the same three-attempt loop and records a new
 delivery row; CLI `notification-retry`, MCP `retry_notification_delivery`.
-Deliveries without a payload return 422.
+Deliveries without a payload return 422. The application page lists the 20
+latest deliveries with status, code, attempts, and a Retry button backed by the
+same endpoint.
 
 Verified against a local HTTP listener: a seeded failed delivery retried as a
 new row with `delivered:200:1`, the listener received
 `{"application":"siren","event":"deployment.succeeded"}`, and CLI retry
-created another delivered row. The probe rows and listener were removed.
+created another delivered row. The application page rendered the delivery JSON
+under "Notification deliveries". The probe rows and listener were removed.
 
 
 `GET /api/databases/{database}/tables` executes `pg_stat_user_tables`, returning

@@ -91,6 +91,10 @@ pub fn routes(route: &mut Router) {
             dashboard::restore_backup,
         );
 
+        route.post(
+            "/notification-deliveries/{delivery}/retry",
+            applications::retry_notification_web,
+        );
         route.get("/applications/{application}", applications::show);
         route.post("/applications/{application}/delete", applications::destroy_web);
         route.post("/applications/{application}/settings", applications::settings_web);

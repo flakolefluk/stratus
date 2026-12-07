@@ -36,12 +36,25 @@ type ApplicationMember = {
     user: { name: string; email: string } | null;
 };
 
+type Delivery = {
+    id: number;
+    event: string;
+    url: string;
+    status: string;
+    attempts: number;
+    response_code: number | null;
+    error: string | null;
+    payload: string | null;
+    created_at: string;
+};
+
 export default function ApplicationShow({
     application,
     environments,
     previews,
     organizations,
     members,
+    deliveries,
     csrf_token,
 }: {
     application: Application;
@@ -49,6 +62,7 @@ export default function ApplicationShow({
     previews: Preview[];
     organizations: { id: number; name: string; slug: string }[];
     members: ApplicationMember[];
+    deliveries: Delivery[];
     csrf_token: string;
 }) {
     return (
@@ -258,6 +272,52 @@ export default function ApplicationShow({
                     Delete application
                 </button>
             </form>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Notification deliveries</h2>
+                {deliveries.length === 0 ? (
+                    <p className="mt-2 text-sm text-neutral-500">No delivery attempts yet.</p>
+                ) : (
+                    <table className="mt-3 w-full text-left text-sm">
+                        <thead className="text-neutral-500">
+                            <tr>
+                                <th className="py-2">Event</th>
+                                <th>Status</th>
+                                <th>Code</th>
+                                <th>Attempts</th>
+                                <th>Created</th>
+                                <th />
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {deliveries.map((delivery) => (
+                                <tr key={delivery.id} className="border-b">
+                                    <td className="py-2 font-mono text-xs">{delivery.event}</td>
+                                    <td>{delivery.status}</td>
+                                    <td>{delivery.response_code ?? '-'}</td>
+                                    <td>{delivery.attempts}</td>
+                                    <td className="font-mono text-xs">{delivery.created_at}</td>
+                                    <td className="text-right">
+                                        <form
+                                            method="post"
+                                            action={`/notification-deliveries/${delivery.id}/retry`}
+                                        >
+                                            <input type="hidden" name="_token" value={csrf_token} />
+                                            <button
+                                                type="submit"
+                                                disabled={!delivery.payload}
+                                                className="text-xs underline disabled:text-neutral-400"
+                                            >
+                                                Retry
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                )}
+            </section>
 
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Environments</h2>

@@ -134,10 +134,32 @@ pub async fn show(application: Application) -> laravel::Result<Page> {
         }));
     }
 
+    let deliveries = NotificationDelivery::query()
+        .filter(NotificationDelivery::application.eq(&application.slug))
+        .order_by(NotificationDelivery::id.desc())
+        .limit(20)
+        .get()
+        .await?;
+
     Ok(inertia::render(
         "Applications/Show",
-        props! { application => application, environments => environments, previews => previews, organizations => organizations, members => members },
+        props! { application => application, environments => environments, previews => previews, organizations => organizations, members => members, deliveries => deliveries },
     ))
+}
+
+/// Retry from the dashboard, then return to the application.
+pub async fn retry_notification_web(Params(delivery): Params<i64>) -> Response {
+    let application = NotificationDelivery::find_or_fail(delivery)
+        .await
+        .map(|delivery| delivery.application)
+        .unwrap_or_default();
+    let response = retry_notification(Params(delivery)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/applications/{application}")).into_response()
+    } else {
+        response
+    }
 }
 
 pub async fn notifications(application: Application, Query(page): Query<PageQuery>) -> Response {

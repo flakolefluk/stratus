@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **181 loops** (46-181 in the third run). PITR, per-domain TLS,
+> Snapshot after **182 loops** (46-182 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -238,7 +238,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Configurable usage alerts: `organizations.usage_alert_threshold` (0-100, default 80) drives the webhook/email alert pass, `POST /usage/alerts` triggers it on demand with audit; dashboard/API/CLI/MCP
 - Deployment-history retention: `deployments:prune` (daily 03:15) deletes terminal deployments older than `STRATUS_DEPLOYMENT_RETENTION_DAYS` (30) while keeping each environment's newest success; `POST /deployments/prune`, CLI, MCP
 - Database table browser: `GET /databases/{database}/tables` runs `pg_stat_user_tables` for row counts and total sizes (largest first, 50) and renders on the database page; CLI, MCP
-- Notification delivery retry: deliveries now store their payload; `POST /notification-deliveries/{id}/retry` re-sends it and records a new delivery row; CLI, MCP
+- Notification delivery retry: deliveries now store their payload; `POST /notification-deliveries/{id}/retry` re-sends it and records a new delivery row; the application page lists the 20 latest deliveries with Retry buttons; CLI, MCP
 - Bucket object preview: `GET /buckets/{bucket}/objects/preview` returns UTF-8 text up to 64 KiB (415 otherwise), with a dashboard "View" link, CLI, and MCP
 - Cache value preview: `GET /caches/{cache}/keys/value?key=` returns type, TTL, existence, and a 16 KiB value preview (string/hash/list/set/zset); dashboard View/Close panel, CLI, MCP
 - Scheduler run-now: `POST /environments/{environment}/scheduler/run` runs `spec.schedulerCommand` (default `./app schedule:run`) as a one-shot Job through the command runner; API/dashboard/CLI/MCP, visible in the environment commands list
