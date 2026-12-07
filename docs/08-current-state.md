@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **232 loops** (46-232 in the third run). PITR, per-domain TLS,
+> Snapshot after **234 loops** (46-234 in the third run; 200-234 this session). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
