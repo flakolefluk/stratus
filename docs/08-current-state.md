@@ -38,7 +38,7 @@ delivery history, and database user credential rotation.
 
 ### Pass checkpoint (loop 284)
 
-- **No in-flight work.** Latest code commit `PENDING` (database user rotation);
+- **No in-flight work.** Latest code commit `f4406ef` (database user rotation);
   the handoff commit follows it. Tree clean.
 - **Tests 193/193** (domain 37, control plane 86, operator 23, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **207 tools**, **disk 15 GB free**,
@@ -174,7 +174,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 284 complete; no in-flight work.** Latest code commit is `PENDING`.
+- **Loop 284 complete; no in-flight work.** Latest code commit is `f4406ef`.
   Tests **193**, MCP **207 tools**, disk **15 GB** free, tree clean. Start loop
   285 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
