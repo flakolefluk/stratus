@@ -48,16 +48,17 @@
   deployment, approval, usage-alert, and digest emails appear in
   `/tmp/stratus-control-plane.log`. Set `MAIL_MAILER=resend` and
   `RESEND_API_KEY` to deliver them; `APP_URL` is used in email links.
-- **Resumed after compaction at loop 170.** Loops 170-193 shipped backup
+- **Resumed after compaction at loop 170.** Loops 170-199 shipped backup
   failure alerts, queue pause/resume/bounds/history/alerts/purge,
-  scheduler run-now, cache key browsing/value preview, configurable usage
-  alerts and forecasts, deployment-history retention, database
-  tables/activity/extensions, notification retry/log/test, bucket
-  previews/copy/move, per-environment security headers, IP allowlists and
-  rate limits, and environment uptime history. Final verification:
-  prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**, all tests
-  **154/154**, zero Jobs and managed test resources, tree clean, disk
-  **~10 GB**.
+  scheduler run-now, cache key browsing/value preview/history, configurable
+  usage alerts and forecasts, deployment-history retention/comparison,
+  database tables/activity/extensions/maintenance, notification
+  retry/log/test, bucket previews/copy/move/prefix-delete, per-environment
+  security headers, IP allowlists, rate limits and HTTPS redirects,
+  environment uptime history, and self-service password change. Final
+  verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
+  **200**, all tests **154/154**, zero Jobs and managed test resources, tree
+  clean, disk **~10 GB**.
 - Docker gotcha: a stale `layerdb` entry blocked the rust base image pull. It
   was cleared from the VM mount namespace:
   `docker run --rm --privileged --pid=host --entrypoint nsenter kindest/node:v1.32.2 -t 1 -m sh -c 'mv /var/lib/docker/image/overlay2/layerdb/sha256/<hash> …bak'`.
