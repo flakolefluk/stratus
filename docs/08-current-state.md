@@ -74,7 +74,7 @@
   and preview metadata in the export manifest. Final verification:
   prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**, all tests
   **173/173**, zero Jobs and managed test resources, tree clean.
-- **Loop 241 complete; no in-flight work.** Latest commit is `9296f8a`. Tests
+- **Loop 241 complete; no in-flight work.** Latest commit is `9bd6324`. Tests
   **173**, MCP **178 tools**, tree clean. Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk before loop 242. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
