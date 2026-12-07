@@ -1191,6 +1191,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "reset_database_slow_queries",
+            "description": "Clear pg_stat_statements for a managed database (requires confirm).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "database": { "type": "string" },
+                    "confirm": { "type": "boolean" }
+                },
+                "required": ["database", "confirm"]
+            }
+        },
+        {
             "name": "database_slow_queries",
             "description": "Top statements by total execution time from pg_stat_statements.",
             "inputSchema": {
@@ -1644,6 +1656,19 @@ fn tools() -> Value {
                     "job": { "type": "integer" }
                 },
                 "required": ["environment", "job"]
+            }
+        },
+        {
+            "name": "purge_failed_jobs",
+            "description": "Delete the oldest failed jobs without retrying (requires confirm).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "limit": { "type": "integer" },
+                    "confirm": { "type": "boolean" }
+                },
+                "required": ["environment", "confirm"]
             }
         },
         {
@@ -3020,6 +3045,19 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "purge_failed_jobs" => {
+            let environment = required_string(&arguments, "environment")?;
+            let result: Value = api
+                .post(
+                    &format!("/environments/{environment}/failed-jobs/purge"),
+                    &json!({
+                        "limit": arguments.get("limit").and_then(Value::as_i64).unwrap_or(50),
+                        "confirm": arguments.get("confirm").and_then(Value::as_bool).unwrap_or(false),
+                    }),
+                )
+                .await?;
+            pretty(result)
+        }
         "retry_all_failed_jobs" => {
             let environment = required_string(&arguments, "environment")?;
             let result: Value = api
@@ -3948,6 +3986,16 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "reset_database_slow_queries" => {
+            let database = required_string(&arguments, "database")?;
+            let result: Value = api
+                .post(
+                    &format!("/databases/{database}/slow-queries/reset"),
+                    &json!({ "confirm": arguments.get("confirm").and_then(Value::as_bool).unwrap_or(false) }),
+                )
+                .await?;
+            pretty(result)
+        }
         "database_slow_queries" => {
             let database = required_string(&arguments, "database")?;
             let limit = arguments
@@ -4235,6 +4283,7 @@ mod tests {
             "retry_failed_job",
             "forget_failed_job",
             "retry_all_failed_jobs",
+            "purge_failed_jobs",
             "prune_previews",
             "retry_deployment",
             "update_preview",
@@ -4253,6 +4302,7 @@ mod tests {
             "list_database_extensions",
             "list_database_tables",
             "database_slow_queries",
+            "reset_database_slow_queries",
             "terminate_database_query",
             "flush_cache",
             "update_cache",

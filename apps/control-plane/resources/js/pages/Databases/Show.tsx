@@ -177,6 +177,22 @@ export default function DatabaseShow({
                 <p className="mt-1 text-sm text-neutral-500">
                     Top statements by total execution time (`pg_stat_statements`).
                 </p>
+                <form
+                    method="post"
+                    action={`/databases/${resource.name}/slow-queries/reset`}
+                    className="mt-3"
+                    onSubmit={(event) => {
+                        if (!window.confirm('Clear all collected statement statistics?')) {
+                            event.preventDefault();
+                        }
+                    }}
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <input type="hidden" name="confirm" value="true" />
+                    <button type="submit" className="text-xs underline">
+                        Reset slow-query stats
+                    </button>
+                </form>
                 {!slow_queries || slow_queries.queries.length === 0 ? (
                     <p className="mt-2 text-sm text-neutral-500">
                         No statements recorded yet (the database may be asleep).

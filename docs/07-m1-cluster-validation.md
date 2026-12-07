@@ -1758,6 +1758,18 @@ certificate-bearing hosts, `tls=missing` returned only `127.0.0.1`,
 `application=siren&tls=missing` returned `127.0.0.1`, and the page/CLI/MCP
 matched.
 
+## Failed-job purge
+
+`POST /api/environments/{env}/failed-jobs/purge` requires `confirm: true` and
+an optional `limit` (default 50, max 200); it deletes the oldest matching rows
+without retrying and audits `environment.failed_jobs_purged`. The environment
+page has a Purge form, CLI `failed-jobs-purge`, and MCP `purge_failed_jobs`.
+
+Verified with two Siren failed rows: no confirm returned 422; the API with
+`limit: 1` deleted 1; CLI purged the remaining 1; MCP on an empty table
+returned `{"deleted":0}`. The table reached 0 and `queues:{default}` stayed
+empty (nothing was requeued).
+
 ## Bulk failed-job retry
 
 `POST /api/environments/{env}/failed-jobs/retry-all` requires `confirm: true`
@@ -1864,6 +1876,19 @@ environment `aging` under prefix `st` returned `creatable: false` and conflicts
 `application siren exists`, `environment staging exists`. CLI printed the same
 creatable summary and MCP returned 3 environments; no `siren-prev` application
 was created.
+
+## Slow-query statistics reset
+
+`POST /api/databases/{db}/slow-queries/reset` requires database write and
+`confirm: true`, calls `pg_stat_statements_reset()`, and audits
+`database.slow_queries_reset`. The database page has a Reset slow-query stats
+button; CLI `database-slow-queries-reset` and MCP
+`reset_database_slow_queries` do the same.
+
+Verified with `slow-reset` (1 GiB): after `pg_sleep(0.1)` the slow-query list
+had 3 rows; no confirm returned 422; confirm returned `{"reset":true}` and the
+list became 0 rows. CLI and MCP resets succeeded, and the database/PVC/Service/
+Secret were deleted.
 
 ## Database query termination
 

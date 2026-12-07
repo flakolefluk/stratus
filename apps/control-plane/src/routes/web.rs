@@ -73,6 +73,10 @@ pub fn routes(route: &mut Router) {
         route.post("/databases/{database}/update", databases::update_web);
         route.post("/databases/{database}/maintenance", databases::maintenance_web);
         route.post(
+            "/databases/{database}/slow-queries/reset",
+            databases::reset_slow_queries_web,
+        );
+        route.post(
             "/databases/{database}/activity/{pid}/terminate",
             databases::terminate_web,
         );
@@ -209,6 +213,7 @@ pub fn routes(route: &mut Router) {
             "/environments/{environment}/failed-jobs/retry-all",
             failed_jobs::retry_all_web,
         );
+        route.post("/environments/{environment}/failed-jobs/purge", failed_jobs::purge_web);
         route.post(
             "/environments/{environment}/failed-jobs/{job}/retry",
             failed_jobs::retry_web,

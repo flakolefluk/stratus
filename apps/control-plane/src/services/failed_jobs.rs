@@ -212,6 +212,26 @@ impl FailedJobs {
         Ok(json!({ "retried": id, "queue": queue }))
     }
 
+    /// Delete the oldest `limit` failed jobs without retrying them.
+    pub async fn purge(&self, database_url: &str, limit: u32) -> Result<Value, String> {
+        let limit = limit.clamp(1, 200);
+        let output = self
+            .sql(
+                database_url,
+                &format!(
+                    "with deleted as (\
+                       delete from failed_jobs where id in (\
+                         select id from failed_jobs order by failed_at asc limit {limit}\
+                       ) returning id\
+                     ) select count(*) from deleted"
+                ),
+            )
+            .await?;
+        let deleted = output.trim().parse::<i64>().unwrap_or(0);
+
+        Ok(json!({ "deleted": deleted }))
+    }
+
     /// Retry the oldest `limit` failed jobs, collecting per-job errors.
     pub async fn retry_all(&self, database_url: &str, redis_url: &str, limit: u32) -> Result<Value, String> {
         let limit = limit.clamp(1, 200);

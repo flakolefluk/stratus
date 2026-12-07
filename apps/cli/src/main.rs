@@ -809,6 +809,13 @@ enum Command {
     BackupsAlert,
     /// Show a database's size, connections, tables, and cache-hit statistics.
     DatabaseStats { database: String },
+    /// Clear pg_stat_statements for a managed database.
+    DatabaseSlowQueriesReset {
+        database: String,
+        /// Required safety flag.
+        #[arg(long)]
+        confirm: bool,
+    },
     /// List the slowest statements by total execution time.
     DatabaseSlowQueries {
         database: String,
@@ -1146,6 +1153,15 @@ enum Command {
     },
     /// Push a failed job's payload back onto its queue.
     FailedJobRetry { environment: String, job: i64 },
+    /// Delete the oldest failed jobs without retrying them.
+    FailedJobsPurge {
+        environment: String,
+        #[arg(long, default_value_t = 50)]
+        limit: u32,
+        /// Required safety flag.
+        #[arg(long)]
+        confirm: bool,
+    },
     /// Retry the oldest failed jobs in an environment.
     FailedJobsRetryAll {
         environment: String,
@@ -4109,6 +4125,19 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("terminated backend {pid} on {database}");
             }
         }
+        Command::DatabaseSlowQueriesReset { database, confirm } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/databases/{database}/slow-queries/reset"),
+                    &serde_json::json!({ "confirm": confirm }),
+                )
+                .await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("reset slow-query stats for {database}");
+            }
+        }
         Command::DatabaseSlowQueries { database, limit } => {
             let result: serde_json::Value = client
                 .get(&format!("/databases/{database}/slow-queries?limit={limit}"))
@@ -5273,6 +5302,23 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     "retried {} failed job(s), {} failed",
                     result["retried"], result["failed"]
                 );
+            }
+        }
+        Command::FailedJobsPurge {
+            environment,
+            limit,
+            confirm,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/environments/{environment}/failed-jobs/purge"),
+                    &serde_json::json!({ "limit": limit, "confirm": confirm }),
+                )
+                .await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("purged {} failed job(s)", result["deleted"]);
             }
         }
         Command::FailedJobForget {

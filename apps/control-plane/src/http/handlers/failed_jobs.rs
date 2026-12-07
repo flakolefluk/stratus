@@ -174,6 +174,63 @@ pub async fn retry_all_web(environment: Environment, Valid(form): Valid<RetryAll
 
 #[laravel::input]
 #[validate(anyone)]
+pub struct PurgeFailed {
+    /// Must be true; deletes the oldest failed jobs without retrying.
+    confirm: bool,
+    #[validate(min_value(1), max_value(200))]
+    limit: Option<u32>,
+}
+
+pub async fn purge(environment: Environment, Valid(form): Valid<PurgeFailed>) -> Response {
+    if let Err(response) = access::require_environment(&environment, access::Access::Write).await {
+        return response;
+    }
+    if !form.confirm {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "confirm must be true").into_response();
+    }
+
+    let spec = match spec(&environment).await {
+        Ok(spec) => spec,
+        Err(response) => return response,
+    };
+    let database_url = match database_url(&spec) {
+        Ok(url) => url,
+        Err(response) => return response,
+    };
+    let jobs = match FailedJobs::connect(namespace()).await {
+        Ok(jobs) => jobs,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match jobs.purge(&database_url, form.limit.unwrap_or(50)).await {
+        Ok(result) => {
+            audit::record(
+                "environment.failed_jobs_purged",
+                "environment",
+                &environment.slug,
+                json!({ "deleted": result["deleted"] }),
+            )
+            .await;
+
+            Json(result).into_response()
+        }
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn purge_web(environment: Environment, Valid(form): Valid<PurgeFailed>) -> Response {
+    let slug = environment.slug.clone();
+    let response = purge(environment, Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/environments/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
+#[laravel::input]
+#[validate(anyone)]
 pub struct ForgetFailedJob {
     /// Must be true; forgetting a failed job loses its payload.
     confirm: bool,

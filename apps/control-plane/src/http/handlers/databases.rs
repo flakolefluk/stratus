@@ -659,6 +659,52 @@ pub async fn stats(Params(database): Params<String>) -> Response {
     }
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct ResetSlowQueries {
+    /// Must be true; clears all collected statement statistics.
+    confirm: bool,
+}
+
+pub async fn reset_slow_queries(Params(database): Params<String>, Valid(form): Valid<ResetSlowQueries>) -> Response {
+    if let Err(response) = crate::services::access::require_resource(
+        "Database",
+        "databases",
+        &database,
+        crate::services::access::Access::Write,
+    )
+    .await
+    {
+        return response;
+    }
+    if !form.confirm {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "confirm must be true").into_response();
+    }
+
+    let target = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.reset_slow_queries(&database).await {
+        Ok(()) => Json(json!({ "database": database, "reset": true })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn reset_slow_queries_web(
+    Params(database): Params<String>,
+    Valid(form): Valid<ResetSlowQueries>,
+) -> Response {
+    let response = reset_slow_queries(Params(database.clone()), Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/databases/{database}")).into_response()
+    } else {
+        response
+    }
+}
+
 #[laravel::query]
 pub struct SlowQueryQuery {
     #[default = 20]

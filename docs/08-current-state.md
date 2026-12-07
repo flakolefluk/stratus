@@ -33,7 +33,7 @@
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **154** total (domain 37, control plane 49, operator 22, gateway 36,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **173 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **174 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -68,12 +68,13 @@
   scheduled task history, and authorization coverage fixes (deployments,
   buckets, app creation, admin-only user/token management, DB restore, and
   organization/audit authorization), a dashboard import preview/confirm flow,
-  route-table filters, and scheduled task run-now. Final verification:
-  prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**, all tests
-  **168/168**, zero Jobs and managed test resources, tree clean.
-- **Loop 232 complete; no in-flight work.** Resume by reading this file, then
-  `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
-  18443), and disk before loop 233. The control plane currently runs inside a
+  route-table filters, scheduled task run-now, failed-job purge, and slow-query
+  reset. Final verification: prod/staging/HTTPS **200**, API **401/200**,
+  `/api/health` **200**, all tests **168/168**, zero Jobs and managed test
+  resources, tree clean.
+- **Loop 234 complete; no in-flight work; compaction prepared at ~68%.** Resume
+  by reading this file, then `kubectl get pods`, host processes,
+  port-forwards (55432, 56379, 18084, 18443), and disk before loop 235. The control plane currently runs inside a
   detached `screen` session (`screen -S stratus-cp -X quit` stops it); plain
   `nohup … &` was reaped between some tool calls even with `disown`, so restart
   it under `screen -dmS stratus-cp …` if it is not running.
@@ -295,6 +296,8 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Application export: `GET /applications/{app}/export` returns a versioned JSON manifest of the application config, environment specs/domains, and Database/Cache/Queue/Bucket metadata; credential-like env keys and URL userinfo are redacted unless `include_secrets=true`. Dashboard link/attachment, CLI `app-export`, MCP `export_application`
 - Scheduled S3 exports: daily at 05:00 (`exports_uploaded_scheduled`) uploads `exports/usage/<date>.csv` and `exports/audit/<date>.csv` to the Bucket CR named by `STRATUS_EXPORT_BUCKET`; `exports:run --days 30 --bucket <name>` does it on demand and audits `exports.uploaded`
 - Database query termination: activity rows include the backend PID; `POST /databases/{db}/activity/{pid}/terminate` requires confirm and only terminates a backend in that database, auditing `database.query_terminated`; dashboard active-queries table, CLI `database-terminate`, MCP `terminate_database_query`
+- Failed-job purge: `POST /environments/{env}/failed-jobs/purge` deletes the oldest N (default 50) with confirm without retrying and audits `environment.failed_jobs_purged`; environment page form, CLI `failed-jobs-purge`, MCP `purge_failed_jobs`
+- Slow-query reset: `POST /databases/{db}/slow-queries/reset` (write + confirm) calls `pg_stat_statements_reset()` and audits it; database page button, CLI `database-slow-queries-reset`, MCP `reset_database_slow_queries`
 - Application import: `POST /applications/import` validates the export manifest, applies quotas, creates the app from its config, recreates Database/Cache/Queue CRs under the prefix, rewrites env resource links and URL hosts, and recreates environments paused with prefixed slugs/hosts and redacted env keys removed, and imports free custom domains as pending rows added to the environment hosts (conflicts are reported), and recreates buckets when the manifest carries credentials (an export with `include_secrets=true`); app deletion now removes bucket rows and credential Secrets. `POST /applications/import/preview` dry-runs the plan and reports every app/env/resource/bucket collision without writing. CLI `app-import` (`--dry-run`), MCP `import_application` (`dry_run`); the dashboard `/applications/import` page previews the plan and conflicts before confirming
 - Bucket update/rotation: `PATCH /buckets/{bucket}` updates endpoint/region/bucket name/path style and rotates credentials as a pair, rewriting the `<name>-env` Secret; bucket page form, CLI `bucket-update`, MCP `update_bucket`. Import now also creates credential-less buckets (counted as `pending_bucket_credentials`) so keys can be added later with the same update path
 - Domain DNS verification: the environment Domains list has a Verify DNS button posting to `/domains/{hostname}/verify`, which sets `verified`/`pending` from a resolver check and returns to the environment
@@ -463,7 +466,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 173 tools + resources + prompts (organizations, applications, environments, previews,
+- 174 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 

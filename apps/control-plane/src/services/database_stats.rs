@@ -144,6 +144,21 @@ impl DatabaseStats {
         Ok(parse_activity(&stdout))
     }
 
+    /// Clear `pg_stat_statements` for this database.
+    pub async fn reset_slow_queries(&self, database: &str) -> Result<(), String> {
+        self.query(database, "select pg_stat_statements_reset()").await?;
+
+        crate::services::audit::record(
+            "database.slow_queries_reset",
+            "database",
+            database,
+            serde_json::json!({}),
+        )
+        .await;
+
+        Ok(())
+    }
+
     /// Terminate one backend belonging to this database.
     pub async fn terminate(&self, database: &str, pid: i64) -> Result<serde_json::Value, String> {
         let exists = self

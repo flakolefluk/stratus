@@ -1814,6 +1814,30 @@ paths:
           description: Backend not found in this database
         "422":
           description: confirm was not true
+  /databases/{database}/slow-queries/reset:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: resetSlowQueries
+      summary: Clear pg_stat_statements for a managed database
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm:
+                  type: boolean
+      responses:
+        "200":
+          description: Statistics cleared
+        "422":
+          description: confirm was not true
   /databases/{database}/slow-queries:
     parameters:
       - name: database
