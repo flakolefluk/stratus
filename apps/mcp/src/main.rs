@@ -1084,6 +1084,20 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "delete_cache_pattern",
+            "description": "Delete up to a limit of keys matching a glob pattern (requires confirm).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "cache": { "type": "string" },
+                    "pattern": { "type": "string" },
+                    "limit": { "type": "integer" },
+                    "confirm": { "type": "boolean" }
+                },
+                "required": ["cache", "pattern", "confirm"]
+            }
+        },
+        {
             "name": "pause_cache",
             "description": "Stop a managed cache, keeping its volume.",
             "inputSchema": {
@@ -3632,6 +3646,20 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "delete_cache_pattern" => {
+            let cache = required_string(&arguments, "cache")?;
+            let result: Value = api
+                .post(
+                    &format!("/caches/{cache}/keys/delete-pattern"),
+                    &json!({
+                        "pattern": required_string(&arguments, "pattern")?,
+                        "limit": arguments.get("limit").and_then(Value::as_i64).unwrap_or(500),
+                        "confirm": arguments.get("confirm").and_then(Value::as_bool).unwrap_or(false),
+                    }),
+                )
+                .await?;
+            pretty(result)
+        }
         "pause_cache" => {
             let cache = required_string(&arguments, "cache")?;
             let result: Value = api.post(&format!("/caches/{cache}/pause"), &json!({})).await?;
@@ -3839,6 +3867,7 @@ mod tests {
             "pause_cache",
             "list_cache_keys",
             "delete_cache_key",
+            "delete_cache_pattern",
             "get_cache_history",
             "database_maintenance",
             "sample_cache_stats",

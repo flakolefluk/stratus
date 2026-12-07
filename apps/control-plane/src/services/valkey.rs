@@ -149,6 +149,33 @@ impl ValkeyTarget {
         Ok(parse_value(key, &output))
     }
 
+    /// Delete up to `limit` keys matching `pattern`. Returns the count and
+    /// whether more matching keys remain.
+    pub async fn delete_pattern(&self, cache: &str, pattern: &str, limit: usize) -> Result<serde_json::Value, String> {
+        let limit = limit.clamp(1, 1000).to_string();
+        let script = "deleted=$(valkey-cli --scan --pattern \"$1\" | head -n \"$2\" | \
+            xargs -r valkey-cli DEL | awk '{s+=$1} END {print s+0}')\n\
+            remaining=$(valkey-cli --scan --pattern \"$1\" | head -n 1 | wc -l)\n\
+            printf '%s %s' \"$deleted\" \"$remaining\"";
+        let output = self.exec(cache, &["sh", "-c", script, "sh", pattern, &limit]).await?;
+        let (deleted, more) = parse_delete_result(&output);
+
+        crate::services::audit::record(
+            "cache.pattern_deleted",
+            "cache",
+            cache,
+            serde_json::json!({ "pattern": pattern, "deleted": deleted, "more": more }),
+        )
+        .await;
+
+        Ok(serde_json::json!({
+            "cache": cache,
+            "pattern": pattern,
+            "deleted": deleted,
+            "more": more,
+        }))
+    }
+
     /// Delete one key from the cache; returns whether it existed.
     pub async fn delete_key(&self, cache: &str, key: &str) -> Result<bool, String> {
         let output = self.exec(cache, &["valkey-cli", "DEL", key]).await?;
@@ -186,6 +213,14 @@ pub fn parse_value(key: &str, output: &str) -> serde_json::Value {
         "truncated": truncated,
         "value": preview,
     })
+}
+
+pub fn parse_delete_result(output: &str) -> (u64, bool) {
+    let mut parts = output.split_whitespace();
+    let deleted = parts.next().and_then(|value| value.parse::<u64>().ok()).unwrap_or(0);
+    let more = parts.next().and_then(|value| value.parse::<u64>().ok()).unwrap_or(0) > 0;
+
+    (deleted, more)
 }
 
 pub fn parse_keys(output: &str) -> Vec<serde_json::Value> {
@@ -232,6 +267,13 @@ mod tests {
 
         let missing = super::parse_value("none:1", "none\n-2\n");
         assert_eq!(missing["exists"], false);
+    }
+
+    #[test]
+    fn parses_pattern_delete_counts() {
+        assert_eq!(super::parse_delete_result("12 0\n"), (12, false));
+        assert_eq!(super::parse_delete_result("500 1"), (500, true));
+        assert_eq!(super::parse_delete_result(""), (0, false));
     }
 
     #[test]

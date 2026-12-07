@@ -79,6 +79,7 @@ pub fn routes(route: &mut Router) {
         route.post("/caches/{cache}/delete", caches::destroy_web);
         route.post("/caches/{cache}/flush", caches::flush_web);
         route.post("/caches/{cache}/keys/delete", caches::delete_key_web);
+        route.post("/caches/{cache}/keys/delete-pattern", caches::delete_pattern_web);
         route.post("/caches/{cache}/pause", dashboard::pause_cache);
         route.post("/caches/{cache}/restart", caches::restart_web);
         route.post("/caches/{cache}/resume", dashboard::resume_cache);

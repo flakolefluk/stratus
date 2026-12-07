@@ -320,6 +320,54 @@ export default function CacheShow({
                 )}
             </section>
 
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Delete by pattern</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    Delete up to 1,000 keys matching a glob pattern. A bare{' '}
+                    <code className="font-mono">*</code> is rejected; use Flush for everything.
+                </p>
+                <form
+                    method="post"
+                    action={`/caches/${resource.name}/keys/delete-pattern`}
+                    className="mt-3 flex items-end gap-3"
+                    onSubmit={(event) => {
+                        if (!window.confirm('Delete every key matching this pattern?')) {
+                            event.preventDefault();
+                        }
+                    }}
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Pattern</span>
+                        <input
+                            type="text"
+                            name="pattern"
+                            required
+                            placeholder="session:*"
+                            className="mt-1 rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Limit</span>
+                        <input
+                            type="number"
+                            name="limit"
+                            min={1}
+                            max={1000}
+                            defaultValue={500}
+                            className="mt-1 rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="flex items-center gap-2 text-sm">
+                        <input type="checkbox" name="confirm" value="true" required />
+                        Confirm
+                    </label>
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium text-red-700">
+                        Delete matching keys
+                    </button>
+                </form>
+            </section>
+
             <ResourceGrants
                 kind="cache"
                 name={resource.name}

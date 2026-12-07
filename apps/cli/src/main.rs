@@ -794,6 +794,17 @@ enum Command {
     CacheSample,
     /// Delete one key from a cache.
     CacheKeyDelete { cache: String, key: String },
+    /// Delete up to a limit of keys matching a glob pattern.
+    CacheDeletePattern {
+        cache: String,
+        #[arg(long)]
+        pattern: String,
+        #[arg(long, default_value_t = 500)]
+        limit: u32,
+        /// Required safety flag.
+        #[arg(long)]
+        confirm: bool,
+    },
     /// Delete all keys in a cache.
     CacheFlush { cache: String },
     /// Apply the database's backup retention now.
@@ -4040,6 +4051,30 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 );
             } else {
                 println!("{key} deleted");
+            }
+        }
+        Command::CacheDeletePattern {
+            cache,
+            pattern,
+            limit,
+            confirm,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/caches/{cache}/keys/delete-pattern"),
+                    &serde_json::json!({ "pattern": pattern, "limit": limit, "confirm": confirm }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "deleted {} key(s) matching {} (more remaining: {})",
+                    result["deleted"],
+                    result["pattern"].as_str().unwrap_or_default(),
+                    result["more"]
+                );
             }
         }
         Command::CacheFlush { cache } => {

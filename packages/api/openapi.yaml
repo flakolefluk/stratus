@@ -1967,6 +1967,36 @@ paths:
           description: Key type, TTL, existence, and truncated value
         "404":
           description: Cache not found
+  /caches/{cache}/keys/delete-pattern:
+    parameters:
+      - name: cache
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: deleteCachePattern
+      summary: Delete up to a limit of keys matching a glob pattern
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pattern, confirm]
+              properties:
+                pattern:
+                  type: string
+                limit:
+                  type: integer
+                  default: 500
+                  maximum: 1000
+                confirm:
+                  type: boolean
+      responses:
+        "200":
+          description: Deleted count and whether more keys remain
+        "422":
+          description: confirm was not true, pattern was empty, or it was a bare *
   /caches/{cache}/keys:
     parameters:
       - name: cache

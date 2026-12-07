@@ -313,6 +313,63 @@ pub struct DeleteKey {
     key: String,
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct DeletePattern {
+    /// Glob pattern, e.g. `session:*`. A bare `*` is rejected.
+    #[validate(required, max_length(1024))]
+    pattern: String,
+    #[validate(min_value(1), max_value(1000))]
+    limit: Option<u32>,
+    /// Must be true; pattern deletes are irreversible.
+    confirm: bool,
+}
+
+/// Delete up to `limit` keys matching a glob pattern.
+pub async fn delete_pattern(Params(cache): Params<String>, Valid(form): Valid<DeletePattern>) -> Response {
+    if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::Write).await {
+        return response;
+    }
+    if !form.confirm {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "confirm must be true").into_response();
+    }
+
+    let pattern = form.pattern.trim().to_string();
+    if pattern.is_empty() {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "pattern is required").into_response();
+    }
+    if pattern == "*" {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "refusing to delete every key; use flush or a narrower pattern",
+        )
+            .into_response();
+    }
+
+    let target = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target
+        .delete_pattern(&cache, &pattern, form.limit.unwrap_or(500) as usize)
+        .await
+    {
+        Ok(result) => Json(result).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn delete_pattern_web(Params(cache): Params<String>, Valid(form): Valid<DeletePattern>) -> Response {
+    let response = delete_pattern(Params(cache.clone()), Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/caches/{cache}")).into_response()
+    } else {
+        response
+    }
+}
+
 pub async fn keys(Params(cache): Params<String>, Query(query): Query<KeysQuery>) -> Response {
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::View).await {
         return response;

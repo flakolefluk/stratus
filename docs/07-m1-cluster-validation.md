@@ -1586,6 +1586,22 @@ afterward.
 ## Self-service password change
 ## Cache memory and key history
 ## Per-environment HTTPS redirects
+## Cache pattern delete
+
+`POST /api/caches/{cache}/keys/delete-pattern` requires `confirm: true` and a
+non-empty pattern that is not a bare `*`. It scans up to 1,000 matching keys,
+deletes them with `valkey-cli --scan | head | xargs DEL`, and returns
+`deleted` plus `more` (whether at least one matching key remains). The cache
+page has a matching form; CLI `cache-delete-pattern` and MCP
+`delete_cache_pattern` do the same.
+
+Verified with `pattern-probe` (256 MB, the minimum): `session:1`,
+`session:2`, and `other` were present. No confirm → 422; pattern `*` → 422;
+`session:*` deleted 2 and `other` remained. With `bulk:a/b/c` and `limit: 1`
+the API deleted one key and returned `more: true`. CLI deleted `cli:*` (2 keys)
+and MCP deleted `mcp:*` (2 keys); three keys remained (`other` plus two bulk
+keys), as expected. The cache and its PVC/Service/Secret were deleted.
+
 ## Database slow queries
 
 Primary database Deployments now start with
