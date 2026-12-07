@@ -1758,6 +1758,26 @@ certificate-bearing hosts, `tls=missing` returned only `127.0.0.1`,
 `application=siren&tls=missing` returned `127.0.0.1`, and the page/CLI/MCP
 matched.
 
+## Route TLS removal
+
+`DELETE /api/routes/{host}/certificate` removes a routed host's certificate
+(the cert-manager Certificate plus the `crt`, `key`, `expires`, and `issuer`
+keys in the gateway Secret) without touching the Environment host list or the
+Domain row. It requires application write, audits `route.certificate_removed`,
+returns the summary with `state: "missing"`, and returns 404 when the host is
+not routed or has no certificate. The route table shows a Remove TLS button
+beside renew, CLI `routes-remove-tls`, MCP `remove_route_certificate`.
+
+Verified on kind. Removing `staging.siren.local` from the CLI cleared its four
+Secret keys, deleted `stratus-cert-staging-siren-local`, rolled the gateway, and
+a repeat call returned 404. The dashboard Remove TLS form returned 302 and the
+dashboard Issue TLS form restored the certificate. After removal HTTPS fell
+back to the wildcard default certificate (SAN `DNS:siren.local,
+DNS:*.siren.local`); after reissue the SAN was `DNS:staging.siren.local`. MCP
+removed `pr-7.siren.local` (missing summary) and returned 404 for an unknown
+host; all of `siren.local`, `pr-7.siren.local`, and `staging.siren.local` ended
+`ok`.
+
 ## Notification delivery CSV export
 
 `GET /api/applications/{app}/notifications/export` accepts the same

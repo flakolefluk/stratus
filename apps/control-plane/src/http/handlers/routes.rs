@@ -170,40 +170,45 @@ pub async fn index_json(Query(query): Query<RouteQuery>) -> Response {
     }
 }
 
-/// Issue or renew a certificate for a host in the route table.
-pub async fn issue_certificate(Params(host): Params<String>) -> Response {
-    let target = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
-    let environments = match target.list_all("Environment", "environments").await {
-        Ok(environments) => environments,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
-    };
+/// Resolve the application that owns the environment serving `host`, after
+/// requiring write access. Shared by certificate issue and removal.
+async fn host_application(host: &str) -> Result<Application, Response> {
+    let target = ResourceTarget::connect(namespace())
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response())?;
+    let environments = target
+        .list_all("Environment", "environments")
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?;
     let Some(environment) = environments.into_iter().find(|environment| {
         environment
             .pointer("/spec/hosts")
             .and_then(Value::as_array)
-            .is_some_and(|hosts| hosts.iter().any(|value| value.as_str() == Some(host.as_str())))
+            .is_some_and(|hosts| hosts.iter().any(|value| value.as_str() == Some(host)))
     }) else {
-        return (StatusCode::NOT_FOUND, "no environment serves this host").into_response();
+        return Err((StatusCode::NOT_FOUND, "no environment serves this host").into_response());
     };
     let slug = environment
         .pointer("/spec/application")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    let application = match Application::query()
+    let application = Application::query()
         .filter(Application::slug.eq(slug.to_string()))
         .first()
         .await
-    {
-        Ok(Some(application)) => application,
-        Ok(None) => return (StatusCode::NOT_FOUND, "application not found").into_response(),
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response())?
+        .ok_or_else(|| (StatusCode::NOT_FOUND, "application not found").into_response())?;
+    access::require_application(&application, access::Access::Write).await?;
+
+    Ok(application)
+}
+
+/// Issue or renew a certificate for a host in the route table.
+pub async fn issue_certificate(Params(host): Params<String>) -> Response {
+    let application = match host_application(&host).await {
+        Ok(application) => application,
+        Err(response) => return response,
     };
-    if let Err(response) = access::require_application(&application, access::Access::Write).await {
-        return response;
-    }
 
     match certificates::issue(&host).await {
         Ok(certificate) => {
@@ -223,6 +228,44 @@ pub async fn issue_certificate(Params(host): Params<String>) -> Response {
 
 pub async fn issue_certificate_web(Params(host): Params<String>) -> Response {
     let response = issue_certificate(Params(host)).await;
+
+    if response.status().is_success() {
+        Redirect::to("/routes").into_response()
+    } else {
+        response
+    }
+}
+
+/// Remove a host's certificate without deleting its domain or route. Built-in
+/// hosts stay on plain HTTP until a certificate is issued again; custom domains
+/// are reissued by the scheduled renewal if the domain still exists.
+pub async fn remove_certificate(Params(host): Params<String>) -> Response {
+    let application = match host_application(&host).await {
+        Ok(application) => application,
+        Err(response) => return response,
+    };
+    if !matches!(certificates::show(&host).await, Ok(Some(_))) {
+        return (StatusCode::NOT_FOUND, "no certificate stored for this host").into_response();
+    }
+
+    match certificates::remove(&host).await {
+        Ok(()) => {
+            crate::services::audit::record(
+                "route.certificate_removed",
+                "host",
+                &host,
+                serde_json::json!({ "application": application.slug }),
+            )
+            .await;
+
+            Json(certificates::summary(&host, None)).into_response()
+        }
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn remove_certificate_web(Params(host): Params<String>) -> Response {
+    let response = remove_certificate(Params(host)).await;
 
     if response.status().is_success() {
         Redirect::to("/routes").into_response()

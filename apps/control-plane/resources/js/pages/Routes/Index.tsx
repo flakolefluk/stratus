@@ -126,12 +126,25 @@ export default function RoutesIndex({
                                     {route.domain_status ?? 'built-in'}
                                 </td>
                                 <td className="border-b py-2 text-right">
-                                    <form method="post" action={`/routes/${encodeURIComponent(route.host)}/issue`}>
-                                        <input type="hidden" name="_token" value={csrf_token} />
-                                        <button type="submit" className="text-xs underline">
-                                            {route.tls?.state === 'missing' ? 'Issue TLS' : 'Renew TLS'}
-                                        </button>
-                                    </form>
+                                    <div className="flex items-center justify-end gap-3">
+                                        <form method="post" action={`/routes/${encodeURIComponent(route.host)}/issue`}>
+                                            <input type="hidden" name="_token" value={csrf_token} />
+                                            <button type="submit" className="text-xs underline">
+                                                {route.tls?.state === 'missing' ? 'Issue TLS' : 'Renew TLS'}
+                                            </button>
+                                        </form>
+                                        {route.tls?.state !== 'missing' && (
+                                            <form
+                                                method="post"
+                                                action={`/routes/${encodeURIComponent(route.host)}/certificate/remove`}
+                                            >
+                                                <input type="hidden" name="_token" value={csrf_token} />
+                                                <button type="submit" className="text-xs text-red-700 underline">
+                                                    Remove TLS
+                                                </button>
+                                            </form>
+                                        )}
+                                    </div>
                                 </td>
                             </tr>
                         ))}

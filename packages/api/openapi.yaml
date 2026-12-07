@@ -26,6 +26,21 @@ paths:
           description: Certificate summary (issuer, expiry, days remaining, state)
         "404":
           description: No environment serves this host
+  /routes/{host}/certificate:
+    parameters:
+      - name: host
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: removeRouteCertificate
+      summary: Remove a routed host's TLS certificate without deleting its domain
+      responses:
+        "200":
+          description: Certificate summary with state missing
+        "404":
+          description: No environment serves this host or no certificate is stored
   /scheduled-runs/{task}/run:
     parameters:
       - name: task

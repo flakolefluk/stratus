@@ -41,6 +41,8 @@ enum Command {
     },
     /// Issue or renew the certificate for a routed host.
     RoutesIssue { host: String },
+    /// Remove a routed host's certificate without deleting its domain.
+    RoutesRemoveTls { host: String },
     /// Show the last run of each scheduled maintenance task.
     Schedules,
     /// Run one scheduled maintenance task now.
@@ -1491,6 +1493,16 @@ impl Client {
         )
     }
 
+    async fn delete_json<T: DeserializeOwned>(&self, path: &str) -> anyhow::Result<T> {
+        let response = self
+            .request(reqwest::Method::DELETE, self.api(path))
+            .send()
+            .await
+            .with_context(|| format!("DELETE {}", self.api(path)))?;
+
+        decode(response).await
+    }
+
     async fn health(&self) -> anyhow::Result<String> {
         let url = format!("{}/up", self.base);
         let response = self.http.get(&url).send().await.with_context(|| format!("GET {url}"))?;
@@ -1827,6 +1839,19 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     "issued certificate for {host}: {} ({} days)",
                     result["issuer"].as_str().unwrap_or("?"),
                     result["days_remaining"].as_i64().unwrap_or(0)
+                );
+            }
+        }
+        Command::RoutesRemoveTls { host } => {
+            let result: serde_json::Value = client
+                .delete_json(&format!("/routes/{}/certificate", url_encode(&host)))
+                .await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "removed certificate for {host}: tls {}",
+                    result["state"].as_str().unwrap_or("missing")
                 );
             }
         }

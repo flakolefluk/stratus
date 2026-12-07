@@ -1496,6 +1496,15 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "remove_route_certificate",
+            "description": "Remove a routed host's TLS certificate without deleting its domain.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "host": { "type": "string" } },
+                "required": ["host"]
+            }
+        },
+        {
             "name": "run_scheduled_task",
             "description": "Run one scheduled maintenance task now (requires confirm).",
             "inputSchema": {
@@ -2910,6 +2919,13 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "remove_route_certificate" => {
+            let host = required_string(&arguments, "host")?;
+            let result: Value = api
+                .delete(&format!("/routes/{}/certificate", url_encode(&host)))
+                .await?;
+            pretty(result)
+        }
         "run_scheduled_task" => {
             let task = required_string(&arguments, "task")?;
             let result: Value = api
@@ -4237,6 +4253,7 @@ mod tests {
             "list_scheduled_runs",
             "run_scheduled_task",
             "issue_route_certificate",
+            "remove_route_certificate",
             "list_audit_logs",
             "cancel_deployment",
             "list_queues",
