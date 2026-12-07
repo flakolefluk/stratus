@@ -41,7 +41,7 @@ health alerts.
 
 ### Pass checkpoint (loop 290)
 
-- **No in-flight work.** Latest code commit `PENDING` (health alerts); the
+- **No in-flight work.** Latest code commit `345af5e` (health alerts); the
   handoff commit follows it. Tree clean.
 - **Tests 200/200** (domain 37, control plane 93, operator 23, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **210 tools**, **disk 13 GB free**,
@@ -184,7 +184,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 290 complete; no in-flight work.** Latest code commit is `PENDING`.
+- **Loop 290 complete; no in-flight work.** Latest code commit is `345af5e`.
   Tests **200**, MCP **210 tools**, disk **13 GB** free, tree clean. Start loop
   291 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
