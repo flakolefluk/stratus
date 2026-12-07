@@ -1578,6 +1578,16 @@ afterward.
 ## Per-environment security headers
 ## Environment IP allowlist
 ## Queue backlog alerts
+## Usage forecasts
+
+Each usage total now includes `daily_average` (quantity divided by the report
+window) and `monthly_forecast` (daily average × 30). The dashboard totals table
+adds both columns and the CSV export adds both fields.
+
+Verified: `/api/usage?days=7` returned compute `7200` with daily average
+`1028.57` and 30-day forecast `30857.14`; the CSV header was
+`application,kind,unit,quantity,daily_average,monthly_forecast`.
+
 
 `Queue.spec.alertDepth` (0/empty disables) is checked every five minutes:
 when the queue's Valkey depth reaches the threshold, Stratus posts the

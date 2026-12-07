@@ -1,4 +1,10 @@
-type Total = { kind: string; unit: string; quantity: number };
+type Total = {
+    kind: string;
+    unit: string;
+    quantity: number;
+    daily_average: number;
+    monthly_forecast: number;
+};
 type ApplicationUsage = { application: string; organization_id: number; totals: Total[] };
 type Report = {
     days: number;
@@ -68,6 +74,8 @@ export default function Usage({
                             <th className="py-2">Kind</th>
                             <th>Unit</th>
                             <th className="text-right">Quantity</th>
+                            <th className="text-right">Daily avg</th>
+                            <th className="text-right">30-day forecast</th>
                         </tr>
                     </thead>
                     <tbody className="divide-y">
@@ -76,6 +84,8 @@ export default function Usage({
                                 <td className="py-2">{total.kind}</td>
                                 <td className="font-mono text-xs">{total.unit}</td>
                                 <td className="text-right">{format(total.quantity)}</td>
+                                <td className="text-right">{format(total.daily_average)}</td>
+                                <td className="text-right">{format(total.monthly_forecast)}</td>
                             </tr>
                         ))}
                     </tbody>

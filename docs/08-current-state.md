@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **186 loops** (46-186 in the third run). PITR, per-domain TLS,
+> Snapshot after **187 loops** (46-187 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -48,23 +48,25 @@
   deployment, approval, usage-alert, and digest emails appear in
   `/tmp/stratus-control-plane.log`. Set `MAIL_MAILER=resend` and
   `RESEND_API_KEY` to deliver them; `APP_URL` is used in email links.
-- **Resumed after compaction at loop 170.** Loops 170-181 shipped backup
-  failure alerts, queue pause/resume, min/max worker bounds, sampled backlog
-  history, scheduler run-now, the cache key browser and value preview,
-  configurable usage alerts with on-demand delivery, deployment-history
-  retention, the database table browser, notification delivery retry, and
-  bucket object previews. Final verification: prod/staging/HTTPS **200**, API
-  **401/200**, `/api/health` **200**, all tests **148/148**, zero Jobs and
-  managed test resources, tree clean, disk **3.4 GB**.
+- **Resumed after compaction at loop 170.** Loops 170-187 shipped backup
+  failure alerts, queue pause/resume, worker bounds, sampled history, backlog
+  alerts, scheduler run-now, cache key browsing/value preview, configurable
+  usage alerts, deployment-history retention, database tables/activity,
+  notification retry + dashboard log, bucket previews, per-environment
+  security headers and IP allowlists, and usage forecasts. Final verification:
+  prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**, all tests
+  **151/151**, zero Jobs and managed test resources, tree clean, disk
+  **~10 GB**.
 - Docker gotcha: a stale `layerdb` entry blocked the rust base image pull. It
   was cleared from the VM mount namespace:
   `docker run --rm --privileged --pid=host --entrypoint nsenter kindest/node:v1.32.2 -t 1 -m sh -c 'mv /var/lib/docker/image/overlay2/layerdb/sha256/<hash> …bak'`.
   The rust builder image is pruned again; **re-pull `rust:1.100-bookworm`
   before the next gateway image build**.
-- Gateway image rollout: `docker save gateway:linux -o /tmp/gateway.tar`,
-  `docker cp` into `stratus-control-plane`, `ctr -n k8s.io images import`,
-  `kubectl rollout restart deploy/stratus-gateway`, then restart the 18084
-  port-forward.
+- Gateway image rollout: `docker save gateway:linux | docker exec -i
+  stratus-control-plane ctr -n k8s.io images import -`, then
+  `kubectl rollout restart deploy/stratus-gateway` and restart the 18084/18443
+  port-forwards. If the node says no space, delete stale `/var/tmp/*.tar` and
+  `crictl rm` exited containers; `crictl rmi --prune` also helps.
 - **Point-in-time recovery** is live: every Database pod archives WAL to its own
   `<name>-wal` PVC (2 Gi, RWO) with `archive_timeout=30`, a `<name>-pg-hba`
   ConfigMap allows cluster replication, and a 01:00 CronJob takes
@@ -139,7 +141,10 @@ The dashboard is gated by `STRATUS_DASHBOARD_PASSWORD` (currently
 `stratus-dev`). `/login` sets a session cookie; `/logout` clears it. Unset the
 variable to leave the dashboard open in local development.
 
-- Dev token: `/tmp/stratus-token` (contents `stratus_...`)
+- Dev token: `/tmp/stratus-token` (contents `stratus_...`). If lost, recreate:
+  `TOKEN=stratus_resume_$(openssl rand -hex 12)`, insert
+  `shasum -a 256` of it into `api_tokens (name, token_hash, scopes)` with
+  `read,write`, and write `$TOKEN` to `/tmp/stratus-token`.
 - Token names in DB: `dev`, `cli-token`
 - If the token is lost:
   - restart without `STRATUS_AUTH_REQUIRED`, or
@@ -245,6 +250,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Per-environment security headers: gateway applies nosniff/frame/referrer/permissions/HSTS from a target flag (`spec.securityHeaders`, default true); cached responses are filtered and re-decorated per target; dashboard/API/CLI/MCP toggle
 - Environment IP allowlist: `spec.allowedCidrs` rejects non-matching client IPs with 403 before maintenance/auth; IPv4/IPv6 CIDR matching; dashboard textarea, API, CLI, MCP
 - Queue backlog alerts: `spec.alertDepth` triggers a per-queue webhook/email when Valkey depth reaches it, deduped for 24h via `queue_alert_states`; `POST /queues/alerts`, CLI, MCP, dashboard field, every-five-minute check
+- Usage forecasts: every usage total now carries `daily_average` and a linear `monthly_forecast`; the dashboard totals table and CSV expose both
 - Scheduler run-now: `POST /environments/{environment}/scheduler/run` runs `spec.schedulerCommand` (default `./app schedule:run`) as a one-shot Job through the command runner; API/dashboard/CLI/MCP, visible in the environment commands list
 - One-shot deploy commands (`spec.deployCommand`): Job with the new image/env/secrets before rollout, audit log, failure stops before traffic; dashboard/API/CLI/MCP
 - cert-manager bridge: apply `Certificate` CRs and mirror the issued Secret into the gateway when `STRATUS_CERT_MANAGER_ISSUER` is set

@@ -3307,6 +3307,10 @@ components:
           type: string
         quantity:
           type: number
+        daily_average:
+          type: number
+        monthly_forecast:
+          type: number
     UsageReport:
       type: object
       properties:

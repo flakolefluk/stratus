@@ -23,6 +23,22 @@ pub struct UsageTotal {
     pub kind: String,
     pub unit: String,
     pub quantity: f64,
+    /// Average per day across the report window.
+    pub daily_average: f64,
+    /// Linear 30-day projection from the daily average.
+    pub monthly_forecast: f64,
+}
+
+fn usage_total(kind: String, unit: String, quantity: f64, days: u32) -> UsageTotal {
+    let daily_average = quantity / f64::from(days.max(1));
+
+    UsageTotal {
+        kind,
+        unit,
+        quantity,
+        daily_average,
+        monthly_forecast: daily_average * 30.0,
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -264,7 +280,7 @@ pub async fn report(
         records: counted,
         totals: totals
             .into_iter()
-            .map(|((kind, unit), quantity)| UsageTotal { kind, unit, quantity })
+            .map(|((kind, unit), quantity)| usage_total(kind, unit, quantity, days))
             .collect(),
         applications: applications
             .into_iter()
@@ -273,7 +289,7 @@ pub async fn report(
                 organization_id,
                 totals: totals
                     .into_iter()
-                    .map(|((kind, unit), quantity)| UsageTotal { kind, unit, quantity })
+                    .map(|((kind, unit), quantity)| usage_total(kind, unit, quantity, days))
                     .collect(),
             })
             .collect(),

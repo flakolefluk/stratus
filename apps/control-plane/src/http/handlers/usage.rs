@@ -84,17 +84,25 @@ pub async fn export(Query(query): Query<UsageQuery>) -> Response {
         Err(response) => return response,
     };
 
-    let mut csv = String::from("application,kind,unit,quantity\n");
+    let mut csv = String::from("application,kind,unit,quantity,daily_average,monthly_forecast\n");
     for application in &report.applications {
         for total in &application.totals {
             csv.push_str(&format!(
-                "{},{},{},{}\n",
-                application.application, total.kind, total.unit, total.quantity
+                "{},{},{},{},{},{}\n",
+                application.application,
+                total.kind,
+                total.unit,
+                total.quantity,
+                total.daily_average,
+                total.monthly_forecast
             ));
         }
     }
     for total in &report.totals {
-        csv.push_str(&format!("__total__,{},{},{}\n", total.kind, total.unit, total.quantity));
+        csv.push_str(&format!(
+            "__total__,{},{},{},{},{}\n",
+            total.kind, total.unit, total.quantity, total.daily_average, total.monthly_forecast
+        ));
     }
 
     let mut response = csv.into_response();
