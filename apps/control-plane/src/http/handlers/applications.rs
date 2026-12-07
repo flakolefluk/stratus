@@ -1729,7 +1729,9 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
             .get("notifications_email")
             .and_then(serde_json::Value::as_str)
             .map(ToString::to_string),
+        notifications_secret: None,
         build_commands: build_commands,
+        idempotency_key: None,
     })
     .await
     {
@@ -2036,18 +2038,36 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
     .into_response()
 }
 
-pub async fn store(Valid(form): Valid<StoreApplication>) -> laravel::Result<Json<Application>> {
+pub async fn store(
+    headers: laravel::axum::http::HeaderMap,
+    Valid(form): Valid<StoreApplication>,
+) -> laravel::Result<Json<Application>> {
     if let Err(response) = access::require_membership(form.organization_id).await {
         return Err(laravel::abort_with(
             response.status(),
             "you are not a member of this organization",
         ));
     }
+    let idempotency_key = headers
+        .get("idempotency-key")
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|key| !key.is_empty() && key.len() <= 255)
+        .map(ToString::to_string);
+    if let Some(key) = &idempotency_key
+        && let Some(existing) = Application::query()
+            .filter(Application::organization_id.eq(form.organization_id))
+            .filter(Application::idempotency_key.eq(key.clone()))
+            .first()
+            .await?
+    {
+        return Ok(Json(existing));
+    }
     if let Err(error) = quotas::enforce_applications(form.organization_id).await {
         return Err(laravel::abort_with(StatusCode::CONFLICT, error));
     }
 
-    let application = create!(Application {
+    let application = match create!(Application {
         organization_id: form.organization_id,
         name: form.name,
         slug: form.slug,
@@ -2059,9 +2079,36 @@ pub async fn store(Valid(form): Valid<StoreApplication>) -> laravel::Result<Json
         runtime: "laravel-rust".to_string(),
         notifications_url: None,
         notifications_email: None,
+        notifications_secret: None,
         build_commands: None,
+        idempotency_key,
     })
-    .await?;
+    .await
+    {
+        Ok(application) => application,
+        Err(error) if laravel::db::is_unique_violation(&error) => {
+            if let Some(key) = headers
+                .get("idempotency-key")
+                .and_then(|value| value.to_str().ok())
+                .map(str::trim)
+                && let Some(existing) = Application::query()
+                    .filter(Application::organization_id.eq(form.organization_id))
+                    .filter(Application::idempotency_key.eq(key.to_string()))
+                    .first()
+                    .await?
+            {
+                return Ok(Json(existing));
+            }
+
+            return Err(laravel::abort_with(StatusCode::CONFLICT, "application already exists"));
+        }
+        Err(error) => {
+            return Err(laravel::abort_with(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                error.to_string(),
+            ));
+        }
+    };
 
     Ok(Json(application))
 }
@@ -2089,7 +2136,9 @@ pub async fn store_web(Valid(form): Valid<StoreApplication>) -> laravel::Result<
         runtime: "laravel-rust".to_string(),
         notifications_url: None,
         notifications_email: None,
+        notifications_secret: None,
         build_commands: None,
+        idempotency_key: None,
     })
     .await?;
 

@@ -364,6 +364,13 @@ paths:
                 items:
                   $ref: "#/components/schemas/Application"
     post:
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          description: Replays return the original application instead of creating another.
+          schema:
+            type: string
+            maxLength: 255
       operationId: createApplication
       summary: Create an application
       requestBody:

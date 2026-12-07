@@ -21,6 +21,9 @@ pub struct Application {
     /// Optional HMAC secret for notification webhooks; never serialized.
     #[serde(skip)]
     pub notifications_secret: Option<String>,
+    /// Client-supplied application creation idempotency key.
+    #[serde(skip)]
+    pub idempotency_key: Option<String>,
     /// Newline-separated build commands; falls back to the runtime spec.
     pub build_commands: Option<String>,
     /// Alert when a host records at least this many 5xx responses (0/null = env default).

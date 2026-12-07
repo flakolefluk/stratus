@@ -4081,3 +4081,21 @@ Verified live with synthetic states:
 - The queue page showed `alert_state.alerted_at`; its Clear form returned
   **302** and emptied the table.
 - Both audit actions were present; queue and state rows were removed.
+
+## Idempotent application creation (loop 294)
+
+`POST /api/applications` accepts an `Idempotency-Key` header (255 characters
+max). A replay returns the original application even if the replay body names a
+different slug; the applications table has a unique
+`(organization_id, idempotency_key)` partial index. CLI `ship
+--idempotency-key` passes the header, and OpenAPI documents it (no MCP creation
+tool exists).
+
+Verified live:
+
+- Two POSTs with one key returned app id 41; the row stored the key and the
+  second response was the same app.
+- CLI `ship --idempotency-key` created `idem-cli` (app id 42). An API replay
+  with a different name/slug still returned id 42.
+- Both apps were deleted (cascading environments) and no App or Environment
+  CRs remained.

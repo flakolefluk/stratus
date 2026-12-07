@@ -259,6 +259,9 @@ enum Command {
         env: Vec<String>,
         #[arg(long)]
         no_wait: bool,
+        /// Reuse the same application on retries with this key.
+        #[arg(long)]
+        idempotency_key: Option<String>,
     },
     /// Deploy an environment.
     Deploy {
@@ -2944,6 +2947,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             image,
             env,
             no_wait,
+            idempotency_key,
         } => {
             let name = name.unwrap_or_else(|| {
                 std::env::current_dir()
@@ -2961,7 +2965,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 }
                 None => {
                     let application: Application = client
-                        .post(
+                        .post_with_key(
                             "/applications",
                             &CreateApplication {
                                 organization_id: organization,
@@ -2971,6 +2975,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                                 repository,
                                 branch: branch.clone(),
                             },
+                            idempotency_key.as_deref(),
                         )
                         .await?;
                     println!("application {} (created)", application.slug);
