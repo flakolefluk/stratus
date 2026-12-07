@@ -1004,6 +1004,19 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "database_maintenance",
+            "description": "Run VACUUM (ANALYZE) or ANALYZE on a database or table.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "database": { "type": "string" },
+                    "operation": { "type": "string", "enum": ["vacuum", "analyze"], "default": "vacuum" },
+                    "table": { "type": "string" }
+                },
+                "required": ["database"]
+            }
+        },
+        {
             "name": "get_cache_history",
             "description": "Sampled memory/key/client history for a cache.",
             "inputSchema": {
@@ -3438,6 +3451,16 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "database_maintenance" => {
+            let database = required_string(&arguments, "database")?;
+            let operation = arguments.get("operation").and_then(Value::as_str).unwrap_or("vacuum");
+            let mut body = json!({ "operation": operation });
+            if let Some(table) = arguments.get("table") {
+                body["table"] = table.clone();
+            }
+            let result: Value = api.post(&format!("/databases/{database}/maintenance"), &body).await?;
+            pretty(result)
+        }
         "get_cache_history" => {
             let cache = required_string(&arguments, "cache")?;
             let hours = arguments.get("hours").and_then(Value::as_u64).unwrap_or(24);
@@ -3650,6 +3673,7 @@ mod tests {
             "list_cache_keys",
             "delete_cache_key",
             "get_cache_history",
+            "database_maintenance",
             "sample_cache_stats",
             "get_cache_key",
             "resume_cache",

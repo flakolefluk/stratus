@@ -334,6 +334,33 @@ export default function DatabaseShow({
 
                 <form
                     method="post"
+                    action={`/databases/${resource.name}/maintenance`}
+                    className="mt-6 flex items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Operation</span>
+                        <select name="operation" className="mt-1 rounded border px-3 py-2">
+                            <option value="vacuum">VACUUM (ANALYZE)</option>
+                            <option value="analyze">ANALYZE</option>
+                        </select>
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Table (optional)</span>
+                        <input
+                            type="text"
+                            name="table"
+                            placeholder="public.users"
+                            className="mt-1 rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        Run maintenance
+                    </button>
+                </form>
+
+                <form
+                    method="post"
                     action={`/databases/${resource.name}/extensions`}
                     className="mt-6 flex items-end gap-3"
                 >

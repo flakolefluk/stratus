@@ -144,6 +144,21 @@ impl DatabaseStats {
         Ok(parse_activity(&stdout))
     }
 
+    /// Run VACUUM (ANALYZE) or ANALYZE, optionally on one table.
+    pub async fn maintenance(&self, database: &str, operation: &str, table: Option<&str>) -> Result<String, String> {
+        let statement = match operation {
+            "vacuum" => "VACUUM (ANALYZE)",
+            "analyze" => "ANALYZE",
+            other => return Err(format!("unknown operation: {other}")),
+        };
+        let sql = match table {
+            Some(table) => format!("{statement} {table}"),
+            None => statement.to_string(),
+        };
+
+        self.query(database, &sql).await
+    }
+
     pub async fn extensions(&self, database: &str) -> Result<Vec<serde_json::Value>, String> {
         let stdout = self.query(database, EXTENSIONS_SQL).await?;
 

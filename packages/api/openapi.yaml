@@ -1388,6 +1388,33 @@ paths:
           description: Restore Job started
         "422":
           description: Invalid to_time
+  /databases/{database}/maintenance:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: runDatabaseMaintenance
+      summary: Run VACUUM (ANALYZE) or ANALYZE on a database or table
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation]
+              properties:
+                operation:
+                  type: string
+                  enum: [vacuum, analyze]
+                table:
+                  type: string
+      responses:
+        "200":
+          description: Maintenance output
+        "422":
+          description: Invalid operation or table
   /databases/{database}/extensions:
     parameters:
       - name: database

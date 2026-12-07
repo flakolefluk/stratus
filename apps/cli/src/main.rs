@@ -740,6 +740,14 @@ enum Command {
     DatabaseActivity { database: String },
     /// List installed PostgreSQL extensions.
     DatabaseExtensions { database: String },
+    /// Run VACUUM (ANALYZE) or ANALYZE on a database or table.
+    DatabaseMaintenance {
+        database: String,
+        #[arg(long, default_value = "vacuum")]
+        operation: String,
+        #[arg(long)]
+        table: Option<String>,
+    },
     /// Restart a cache's pods.
     CacheRestart { cache: String },
     /// Show a cache's live memory, key, and hit statistics.
@@ -3759,6 +3767,30 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     })
                     .collect::<Vec<_>>();
                 print_table(&["EXTENSION", "VERSION"], &rows);
+            }
+        }
+        Command::DatabaseMaintenance {
+            database,
+            operation,
+            table,
+        } => {
+            let mut body = serde_json::json!({ "operation": operation });
+            if let Some(table) = table {
+                body["table"] = serde_json::json!(table);
+            }
+            let result: serde_json::Value = client
+                .post(&format!("/databases/{database}/maintenance"), &body)
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "{} {} {}",
+                    result["operation"].as_str().unwrap_or_default(),
+                    result["database"].as_str().unwrap_or_default(),
+                    result["table"].as_str().unwrap_or("(all tables)")
+                );
             }
         }
         Command::CacheRestart { cache } => {

@@ -1586,6 +1586,19 @@ afterward.
 ## Self-service password change
 ## Cache memory and key history
 ## Per-environment HTTPS redirects
+## Database maintenance
+
+`POST /api/databases/{database}/maintenance` runs `VACUUM (ANALYZE)` or
+`ANALYZE`, optionally on one table; table names are restricted to letters,
+digits, `_` and `.`. The call audits `database.maintenance`; the database page
+has an operation/table form; CLI `database-maintenance`, MCP
+`database_maintenance`.
+
+Verified with a temporary `maint-probe` database: `VACUUM (ANALYZE)
+maint_probe` returned `VACUUM`, `pg_stat_user_tables` showed
+`last_vacuum`/`last_analyze` set, invalid operations and injection-style table
+names returned 422, and CLI/MCP runs succeeded. The database was removed.
+
 
 `Environment.spec.forceHttps` makes the gateway return `308 Permanent Redirect`
 with `Location: https://<host><path>` for plain HTTP requests, unless

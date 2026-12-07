@@ -35,6 +35,15 @@ pub struct CreateDatabase {
 
 #[laravel::input]
 #[validate(anyone)]
+pub struct DatabaseMaintenance {
+    #[validate(required, max_length(16))]
+    operation: String,
+    #[validate(max_length(128))]
+    table: Option<String>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
 pub struct UpdateDatabase {
     #[validate(min_value(1))]
     storage_gb: Option<u32>,
@@ -505,6 +514,67 @@ pub async fn activity(Params(database): Params<String>) -> Response {
     match target.activity(&database).await {
         Ok(rows) => Json(rows).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn maintenance(Params(database): Params<String>, Valid(form): Valid<DatabaseMaintenance>) -> Response {
+    if let Err(response) = crate::services::access::require_resource(
+        "Database",
+        "databases",
+        &database,
+        crate::services::access::Access::Write,
+    )
+    .await
+    {
+        return response;
+    }
+
+    let operation = form.operation.trim().to_ascii_lowercase();
+    if !matches!(operation.as_str(), "vacuum" | "analyze") {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "operation must be vacuum or analyze").into_response();
+    }
+    let table = form.table.as_deref().map(str::trim).filter(|table| !table.is_empty());
+    if let Some(table) = table
+        && !table
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '.'))
+    {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "table may contain letters, digits, _ and .",
+        )
+            .into_response();
+    }
+
+    let target = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.maintenance(&database, &operation, table).await {
+        Ok(output) => {
+            crate::services::audit::record(
+                "database.maintenance",
+                "database",
+                &database,
+                json!({ "operation": operation, "table": table }),
+            )
+            .await;
+            Json(json!({ "database": database, "operation": operation, "table": table, "output": output }))
+                .into_response()
+        }
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Run maintenance from the dashboard, then return to the database page.
+pub async fn maintenance_web(Params(database): Params<String>, Valid(form): Valid<DatabaseMaintenance>) -> Response {
+    let response = maintenance(Params(database.clone()), Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/databases/{database}")).into_response()
+    } else {
+        response
     }
 }
 
