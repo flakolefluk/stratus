@@ -1923,6 +1923,11 @@ Verified by inserting one 30-day-old row into each table: the dry run matched
 4 (one per table), the CLI with `--confirm` deleted 4, MCP then reported 0, and
 all four rows were gone with the audit entry recorded.
 
+The schedules page also has a Prune samples form (admin, days input, browser
+confirmation) posting to `/schedules/prune-samples`. Verified with four seeded
+old rows: the form returned 302 to `/schedules`, all four rows were deleted, and
+`metrics.samples_pruned` recorded `deleted: 4`.
+
 ## Gateway gzip compression
 
 The gateway wraps its router in `CompressionLayer` (tower-http

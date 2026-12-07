@@ -22,6 +22,7 @@ pub mod events;
 pub mod exports;
 pub mod failed_jobs;
 pub mod logs;
+pub mod metric_samples;
 pub mod notifications;
 pub mod preview_branches;
 pub mod previews;

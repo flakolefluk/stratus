@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **269 loops** (46-269 in the third run; 200-269 this session).
+> Snapshot after **270 loops** (46-270 in the third run; 200-270 this session).
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -79,9 +79,10 @@
   bucket downloads and uploads, queue backlog CSV export, deployment durations
   with summaries, gateway gzip, metric sample retention, and a `/` search
   shortcut, deployment duration CSV export, route alert state visibility, and
-  admin clearing of dedupe windows. Final verification: prod/staging/HTTPS
-  **200**, API **401/200**, `/api/health` **200**, all tests **183/183**, zero
-  Jobs and managed test resources, tree clean.
+  admin clearing of dedupe windows, and a schedules-page retention form. Final
+  verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
+  **200**, all tests **183/183**, zero Jobs and managed test resources, tree
+  clean.
 - **Loop 269 complete; no in-flight work.** Tests **183**, MCP **197 tools**,
   tree clean. Resume by reading this file, then `kubectl get pods`, host
   processes, port-forwards (55432, 56379, 18084, 18443), and disk before loop
@@ -318,7 +319,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Notification CSV export: `GET /applications/{app}/notifications/export` applies the delivery filters and returns a CSV attachment; dashboard Export CSV link
 - Route TLS removal: `DELETE /routes/{host}/certificate` (write) drops the host certificate and rolls the gateway without deleting the route/domain; dashboard Remove TLS button, CLI `routes-remove-tls`, MCP `remove_route_certificate`
 - Route pagination: `GET /routes?page=&per_page=` returns `total/page/per_page/pages` (invalid values fall back to 1/50); dashboard Previous/Next keeps filters, CLI `--page/--per-page`, MCP `list_routes` fields
-- Metric retention: `POST /metrics/prune` (admin, dry-run default) deletes route/queue/cache/health samples older than 1-365 days and audits `metrics.samples_pruned`; CLI `metrics-prune [--confirm]`, MCP `prune_metric_samples`
+- Metric retention: `POST /metrics/prune` (admin, dry-run default) deletes route/queue/cache/health samples older than 1-365 days and audits `metrics.samples_pruned`; CLI `metrics-prune [--confirm]`, MCP `prune_metric_samples`, and the schedules page Prune samples form
 - Gateway compression: `CompressionLayer` gzips responses when `Accept-Encoding: gzip` is sent (verified 2079 → 760 bytes on staging HTML)
 - Route traffic: gateway exposes `stratus_gateway_host_requests_total`/`_last_request_seconds`; the control plane reads them via the service proxy and adds `requests`/`last_request_at`/`wake_ms`/`errors_5xx` to routes (dashboard Traffic column with wake time, 5xx count, and 24h sparkline; CLI REQUESTS/5XX/WAKE). The `route_traffic` task samples every five minutes into `route_traffic_samples` (7-day retention); `POST /routes/sample` samples on demand, CLI `routes-sample`, MCP `sample_route_traffic`; `GET /routes/traffic/export?hours=&host=` returns a CSV attachment (visible hosts only), dashboard link, CLI `routes-traffic-export`, MCP `export_route_traffic`; `GET /routes/wakes?hours=` lists non-null wake samples, route page Recent wakes, CLI `routes-wakes`, MCP `list_route_wakes`. Live clusters need the gateway metrics container/service port patched once.
 - Deployment log search: `GET /deployments/{id}/logs/search?q=&limit=&context=` returns numbered matches, match/total line counts, a truncation flag, and merged context groups; deployment log page search form with context, CLI `deployment-logs --grep --context`, MCP `search_deployment_logs`
@@ -826,10 +827,10 @@ control plane, and operator are current.
 1. **Preview env settings import** — apply exported preview metadata on import.
 2. **Audit log subscriptions** — webhook with per-action filters (needs org subject resolution).
 3. **Presigned URL content-type binding** — sign uploads for a specific type.
-4. **Sample retention UI** — expose the prune action on the schedules page.
-5. **Search result highlighting** — mark matched text in results.
-6. **Duration p50 metric** — add a median to the duration summary.
-7. **Alert state clear-all** — one admin action for every host.
+4. **Search result highlighting** — mark matched text in results.
+5. **Duration p50 metric** — add a median to the duration summary.
+6. **Alert state clear-all** — one admin action for every host.
+7. **Schedule retention preview** — dry-run counts before pruning from the UI.
 8. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files

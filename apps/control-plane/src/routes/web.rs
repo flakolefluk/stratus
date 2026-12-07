@@ -24,6 +24,7 @@ pub fn routes(route: &mut Router) {
         route.post("/routes/{host}/certificate/remove", routes::remove_certificate_web);
         route.get("/schedules", scheduled_runs::page);
         route.post("/schedules/{task}/run", scheduled_runs::run_web);
+        route.post("/schedules/prune-samples", scheduled_runs::prune_samples_web);
         route.get("/organizations", dashboard::organizations);
         route.get("/organizations/{organization}", dashboard::organization_detail);
         route.post("/organizations/{organization}/quotas", dashboard::update_quotas);

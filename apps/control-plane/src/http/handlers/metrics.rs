@@ -64,74 +64,9 @@ pub async fn prune(Valid(form): Valid<PruneSamples>) -> Response {
         return response;
     }
 
-    let days = form.older_than_days.unwrap_or(7);
-    let dry_run = form.dry_run.unwrap_or(true);
-    let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days).days()).into();
-
-    let route = RouteTrafficSample::query().filter(RouteTrafficSample::sampled_at.lt(cutoff));
-    let queue = QueueDepthSample::query().filter(QueueDepthSample::sampled_at.lt(cutoff));
-    let cache = CacheStatSample::query().filter(CacheStatSample::sampled_at.lt(cutoff));
-    let health = EnvironmentHealthSample::query().filter(EnvironmentHealthSample::sampled_at.lt(cutoff));
-
-    if dry_run {
-        let counts = [
-            ("route_traffic_samples", route.count().await),
-            ("queue_depth_samples", queue.count().await),
-            ("cache_stat_samples", cache.count().await),
-            ("environment_health_samples", health.count().await),
-        ];
-        let mut matched = serde_json::Map::new();
-        let mut total = 0u64;
-        for (name, count) in counts {
-            match count {
-                Ok(count) => {
-                    total += count;
-                    matched.insert(name.to_string(), serde_json::json!(count));
-                }
-                Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
-            }
-        }
-
-        return Json(serde_json::json!({
-            "dry_run": true,
-            "older_than_days": days,
-            "deleted": 0,
-            "matched": total,
-            "tables": matched,
-        }))
-        .into_response();
+    match crate::services::metric_samples::prune(form.older_than_days.unwrap_or(7), form.dry_run.unwrap_or(true)).await
+    {
+        Ok(result) => Json(result).into_response(),
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
     }
-
-    let mut deleted = serde_json::Map::new();
-    let mut total = 0u64;
-    for (name, result) in [
-        ("route_traffic_samples", route.delete().await),
-        ("queue_depth_samples", queue.delete().await),
-        ("cache_stat_samples", cache.delete().await),
-        ("environment_health_samples", health.delete().await),
-    ] {
-        match result {
-            Ok(count) => {
-                total += count;
-                deleted.insert(name.to_string(), serde_json::json!(count));
-            }
-            Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
-        }
-    }
-
-    crate::services::audit::record(
-        "metrics.samples_pruned",
-        "metrics",
-        "samples",
-        serde_json::json!({ "older_than_days": days, "deleted": total }),
-    )
-    .await;
-
-    Json(serde_json::json!({
-        "dry_run": false,
-        "older_than_days": days,
-        "deleted": total,
-        "tables": deleted,
-    }))
-    .into_response()
 }

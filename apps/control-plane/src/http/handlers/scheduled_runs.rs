@@ -139,6 +139,25 @@ pub async fn index_json() -> Response {
     }
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct PruneSamplesForm {
+    #[validate(min_value(1), max_value(365))]
+    older_than_days: Option<u32>,
+}
+
+/// Prune metric samples from the dashboard, then return to the schedule.
+pub async fn prune_samples_web(Valid(form): Valid<PruneSamplesForm>) -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
+    match crate::services::metric_samples::prune(form.older_than_days.unwrap_or(7), false).await {
+        Ok(_) => Redirect::to("/schedules").into_response(),
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+    }
+}
+
 pub async fn page() -> Response {
     match latest().await {
         Ok(rows) => inertia::render("Schedules/Index", props! { runs => rows }).into_response(),

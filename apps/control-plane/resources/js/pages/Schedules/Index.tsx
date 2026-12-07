@@ -18,6 +18,33 @@ export default function SchedulesIndex({ runs, csrf_token }: { runs: Run[]; csrf
                 Last recorded run for each maintenance task. Runs older than seven days are pruned.
             </p>
 
+            <form
+                method="post"
+                action="/schedules/prune-samples"
+                className="mt-6 flex items-end gap-3 rounded-lg border border-dashed p-4"
+                onSubmit={(event) => {
+                    if (!window.confirm('Delete metric samples older than this?')) {
+                        event.preventDefault();
+                    }
+                }}
+            >
+                <input type="hidden" name="_token" value={csrf_token} />
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Prune metric samples older than (days)</span>
+                    <input
+                        type="number"
+                        name="older_than_days"
+                        min={1}
+                        max={365}
+                        defaultValue={7}
+                        className="mt-1 w-28 rounded border px-3 py-2"
+                    />
+                </label>
+                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                    Prune samples
+                </button>
+            </form>
+
             <table className="mt-6 w-full text-left text-sm">
                 <thead className="text-neutral-500">
                     <tr>
