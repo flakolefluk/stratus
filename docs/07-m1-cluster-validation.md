@@ -1586,6 +1586,20 @@ afterward.
 ## Self-service password change
 ## Cache memory and key history
 ## Per-environment HTTPS redirects
+## Deployment comparison page
+
+The environment Deployments page has From/To selects for the 50 most recent
+deployments and submits to `GET /environments/{env}/deployments/compare`, which
+renders `Environments/Compare` with image, digest, and commit rows marked
+same/changed. Both IDs must belong to that environment; a deployment from
+another environment returns 404. The comparison JSON is built by a shared
+service used by both the dashboard and `GET /api/deployments/compare`.
+
+Verified with staging deployments 91 and 90: the page returned 200 and
+reported all values as same; the page form action is present in the compiled
+Deployments page. Comparing staging 90 against production deployment 2
+returned 404.
+
 ## Backup clone into a new database
 
 `POST /api/databases/{db}/backups/{backup}/clone` requires `confirm: true` and

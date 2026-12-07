@@ -66,7 +66,7 @@ docs/                   Teardown, plan, ADRs, Siren contract
 
 ### Feature areas
 
-- **Delivery** — zero-downtime rollouts with automatic rollback; deploy and post-deploy commands; one active deployment per environment (409) with abandoned-deployment recovery; deploy lock; deployment approvals (approve/reject, approver email); release history; rollback/retry/cancel/restart; BuildKit and prebuilt images; live log streaming.
+- **Delivery** — zero-downtime rollouts with automatic rollback; deploy and post-deploy commands; one active deployment per environment (409) with abandoned-deployment recovery; deploy lock; deployment approvals (approve/reject, approver email); release history; deployment comparison in the dashboard; rollback/retry/cancel/restart; BuildKit and prebuilt images; live log streaming.
 - **Environments** — create/update/clone (optionally copying secrets); scale-to-zero; CPU autoscaling; UTC awake windows; pause/resume; maintenance mode; CPU/memory sizing; health probes; env vars, secrets, and `.env` import/export; linked resources.
 - **Canaries** — header/cookie and weighted traffic splits, promote, abort.
 - **Data** — Postgres with point-in-time recovery, backups/verify/retention/clone, S3 uploads, read replicas with promotion, PgBouncer pooling, extra users, extension lists, live stats, table sizes, active queries, VACUUM/ANALYZE, slow-query rankings, pod restarts, and idle sleep/wake; persistent Valkey caches with live stats, memory/key history, key browsing/value preview, bounded pattern delete, and flush; queue workers with depth, sampled history, backlog alerts, autoscaling, min/max bounds, pause/resume, backlog purge, and failed-job visibility/retry.

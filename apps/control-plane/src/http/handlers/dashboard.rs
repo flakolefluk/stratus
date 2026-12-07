@@ -307,6 +307,50 @@ pub async fn environment_deployments(environment: crate::models::Environment) ->
     ))
 }
 
+#[laravel::query]
+pub struct DeploymentCompareQuery {
+    from: i64,
+    to: i64,
+}
+
+/// Dashboard comparison of two deployments in one environment.
+pub async fn compare_deployments(
+    environment: crate::models::Environment,
+    Query(query): Query<DeploymentCompareQuery>,
+) -> Response {
+    if let Err(response) = access::require_environment(&environment, access::Access::View).await {
+        return response;
+    }
+
+    let from = match Deployment::query()
+        .filter(Deployment::id.eq(query.from))
+        .filter(Deployment::environment_id.eq(environment.id))
+        .first()
+        .await
+    {
+        Ok(Some(deployment)) => deployment,
+        Ok(None) => return (StatusCode::NOT_FOUND, "from deployment not found").into_response(),
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    let to = match Deployment::query()
+        .filter(Deployment::id.eq(query.to))
+        .filter(Deployment::environment_id.eq(environment.id))
+        .first()
+        .await
+    {
+        Ok(Some(deployment)) => deployment,
+        Ok(None) => return (StatusCode::NOT_FOUND, "to deployment not found").into_response(),
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    let comparison = crate::services::deployment_compare::comparison(&from, &to);
+
+    inertia::render(
+        "Environments/Compare",
+        props! { environment => environment, from => from, to => to, comparison => comparison },
+    )
+    .into_response()
+}
+
 async fn resource_grants(kind: &str, plural: &str, name: &str) -> (Vec<serde_json::Value>, bool) {
     let can_manage = access::require_resource_grants(kind, plural, name).await.is_ok();
     if !can_manage {

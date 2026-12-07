@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **204 loops** (46-204 in the third run). PITR, per-domain TLS,
+> Snapshot after **205 loops** (46-205 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -58,12 +58,13 @@
   security headers, IP allowlists, rate limits and HTTPS redirects,
   environment uptime history, self-service password change, read-replica
   promotion, failed-job visibility/retry, slow-query rankings, cache pattern
-  delete, and backup cloning. Final verification: prod/staging/HTTPS **200**,
-  API **401/200**, `/api/health` **200**, all tests **160/160**, zero Jobs and
-  managed test resources, tree clean.
-- **Loop 204 complete; no in-flight work.** Resume by reading this file, then
+  delete, backup cloning, and the deployment comparison page. Final
+  verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
+  **200**, all tests **160/160**, zero Jobs and managed test resources, tree
+  clean.
+- **Loop 205 complete; no in-flight work.** Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
-  18443), and disk before loop 205. `/tmp/stratus-{control-plane,operator,cli,mcp}`
+  18443), and disk before loop 206. `/tmp/stratus-{control-plane,operator,cli,mcp}`
   and `/tmp/stratus-token` are current. Production may be scaled to zero
   (8 running pods); an HTTP request wakes it.
 - Docker gotcha: a stale `layerdb` entry blocked the rust base image pull. It
@@ -275,6 +276,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Database slow queries: primary Deployments preload `pg_stat_statements`; `GET /databases/{db}/slow-queries` creates the extension if needed and returns the top statements by total execution time; dashboard database page, CLI `database-slow-queries`, MCP `database_slow_queries`
 - Cache pattern delete: `POST /caches/{cache}/keys/delete-pattern` requires confirm and a pattern other than `*`, scans and deletes up to 1,000 keys, and reports whether more remain; dashboard cache page, CLI `cache-delete-pattern`, MCP `delete_cache_pattern`
 - Backup clone: `POST /databases/{db}/backups/{backup}/clone` validates the name, applies quotas, creates a new Database CR with the source engine/version/storage/extensions, and starts a restore Job that waits for `pg_isready` before applying the dump; dashboard backups page, CLI `database-clone-backup`, MCP `clone_database_from_backup`. Backup handlers now enforce database view/write grants (index, store, cleanup, schedule, verify, download, restore, destroy)
+- Deployment comparison UI: the environment Deployments page has From/To selects that open `/environments/{env}/deployments/compare`, rendering image/digest/commit rows with same/changed flags; the handler rejects deployments from another environment with 404
 - Fixed queue creation omitting `alertDepth` (null was rejected by the CRD) and purge reporting the Valkey key count instead of pending jobs
 - Queue backlog alerts: `spec.alertDepth` triggers a per-queue webhook/email when Valkey depth reaches it, deduped for 24h via `queue_alert_states`; `POST /queues/alerts`, CLI, MCP, dashboard field, every-five-minute check
 - Usage forecasts: every usage total now carries `daily_average` and a linear `monthly_forecast`; the dashboard totals table and CSV expose both
@@ -763,10 +765,9 @@ control plane, and operator are current.
 
 1. **Application export/import** — portable manifest of app, envs, resources,
    and settings.
-2. **Deployment diff UI** — surface `/deployments/compare` on the dashboard.
-3. **Scheduled audit/usage export to S3** — periodic CSV delivery.
-4. **Domain certificate dashboard** — expiry, issuer, renewal status.
-5. **Notification delivery pagination/filters** — application, status, date.
+2. **Scheduled audit/usage export to S3** — periodic CSV delivery.
+3. **Domain certificate dashboard** — expiry, issuer, renewal status.
+4. **Notification delivery pagination/filters** — application, status, date.
 
 ## Key files
 

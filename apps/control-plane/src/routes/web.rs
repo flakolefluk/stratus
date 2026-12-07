@@ -179,6 +179,10 @@ pub fn routes(route: &mut Router) {
         route.get("/environments/{environment}/events", environments::events_page);
         route.get("/environments/{environment}/metrics", dashboard::environment_metrics);
         route.get(
+            "/environments/{environment}/deployments/compare",
+            dashboard::compare_deployments,
+        );
+        route.get(
             "/environments/{environment}/deployments",
             dashboard::environment_deployments,
         );

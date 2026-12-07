@@ -11,6 +11,7 @@ pub mod commands;
 pub mod database_stats;
 pub mod database_users;
 pub mod deployment;
+pub mod deployment_compare;
 pub mod deployment_retention;
 pub mod env_file;
 pub mod environment_health;

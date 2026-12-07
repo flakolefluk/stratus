@@ -25,6 +25,46 @@ export default function EnvironmentDeployments({
 
             <h1 className="mt-4 text-3xl font-semibold">Deployments</h1>
 
+            {deployments.length >= 2 ? (
+                <form
+                    method="get"
+                    action={`/environments/${environment.slug}/deployments/compare`}
+                    className="mt-4 flex items-end gap-3"
+                >
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">From</span>
+                        <select
+                            name="from"
+                            defaultValue={deployments[1].id}
+                            className="mt-1 rounded border px-3 py-2"
+                        >
+                            {deployments.map((deployment) => (
+                                <option key={deployment.id} value={deployment.id}>
+                                    #{deployment.id} {deployment.commit_sha?.slice(0, 10)}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">To</span>
+                        <select
+                            name="to"
+                            defaultValue={deployments[0].id}
+                            className="mt-1 rounded border px-3 py-2"
+                        >
+                            {deployments.map((deployment) => (
+                                <option key={deployment.id} value={deployment.id}>
+                                    #{deployment.id} {deployment.commit_sha?.slice(0, 10)}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        Compare
+                    </button>
+                </form>
+            ) : null}
+
             {deployments.length === 0 ? (
                 <p className="mt-6 rounded-lg border border-dashed p-8 text-neutral-500">
                     No deployments yet.
