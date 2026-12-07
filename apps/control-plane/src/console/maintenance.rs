@@ -456,6 +456,42 @@ pub async fn queue_history_sampled() -> laravel::Result<()> {
     Ok(())
 }
 
+/// Upload usage and audit CSVs to the export bucket now.
+#[command("exports:run")]
+pub async fn run_exports(
+    /// Report window in days.
+    #[arg(long)]
+    days: Option<u32>,
+    /// Bucket CR name; defaults to STRATUS_EXPORT_BUCKET.
+    #[arg(long)]
+    bucket: Option<String>,
+    console: &mut Console,
+) -> laravel::Result<()> {
+    match crate::services::exports::run(days.unwrap_or(30), bucket.as_deref()).await {
+        Ok(Some(result)) => console.info(format!(
+            "uploaded {} and {} ({} audit events)",
+            result["usage"].as_str().unwrap_or_default(),
+            result["audit"].as_str().unwrap_or_default(),
+            result["audit_events"].as_u64().unwrap_or(0)
+        )),
+        Ok(None) => console.info("no bucket configured (set STRATUS_EXPORT_BUCKET or --bucket)"),
+        Err(error) => {
+            return Err(laravel::abort_with(
+                laravel::http::StatusCode::SERVICE_UNAVAILABLE,
+                error,
+            ));
+        }
+    }
+
+    Ok(())
+}
+
+pub async fn exports_uploaded_scheduled() -> laravel::Result<()> {
+    let _ = crate::services::exports::run(30, None).await;
+
+    Ok(())
+}
+
 /// Send queue backlog alerts now.
 #[command("queues:alert")]
 pub async fn queue_alerts(console: &mut Console) -> laravel::Result<()> {

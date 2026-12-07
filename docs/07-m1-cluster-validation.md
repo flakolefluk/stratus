@@ -1586,6 +1586,26 @@ afterward.
 ## Self-service password change
 ## Cache memory and key history
 ## Per-environment HTTPS redirects
+## Scheduled usage/audit exports
+
+`exports:run` (and the daily 05:00 `exports_uploaded_scheduled` task) writes
+`exports/usage/<date>.csv` and `exports/audit/<date>.csv` to the Bucket CR
+named by `STRATUS_EXPORT_BUCKET` or `--bucket`. Usage uses the 30-day report
+(application/kind/unit/quantity/daily average/forecast plus a `__total__` row);
+audit uses the same columns as the CSV download for the window. CSV fields are
+quoted when they contain commas, quotes, or newlines, and the run audits
+`exports.uploaded` with both keys and record counts. With no bucket
+configured it logs and exits without error.
+
+Verified against a mock S3 and a temporary `export-probe` bucket:
+`exports:run --days 30` uploaded
+`exports/usage/2026-12-07.csv` and `exports/audit/2026-12-07.csv` (79 KB, 638
+audit events). The usage CSV contained the Siren compute row and a `__total__`
+row; the audit CSV started with the expected header and real events;
+`schedule:list` showed `exports_uploaded_scheduled` at `0 5 * * *`; and
+`GET /api/audit-logs?action=exports.uploaded` returned the recorded run with
+both keys. The bucket and its secret were deleted and the mock stopped.
+
 ## Application export manifest
 
 `GET /api/applications/{app}/export` returns a versioned JSON manifest with the
