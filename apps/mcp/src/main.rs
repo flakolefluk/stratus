@@ -1394,6 +1394,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "auto_upsize_cache",
+            "description": "Grow a cache when its last three samples are at or above 90% of its size.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "cache": { "type": "string" },
+                    "dry_run": { "type": "boolean", "default": false }
+                },
+                "required": ["cache"]
+            }
+        },
+        {
             "name": "flush_cache",
             "description": "Delete all keys in a cache.",
             "inputSchema": {
@@ -4706,6 +4718,17 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let stats: Value = api.get(&format!("/caches/{cache}/stats")).await?;
             pretty(stats)
         }
+        "auto_upsize_cache" => {
+            let cache = required_string(&arguments, "cache")?;
+            let dry_run = arguments.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
+            let result: Value = api
+                .post(
+                    &format!("/caches/{}/auto-upsize", url_encode(&cache)),
+                    &json!({ "dry_run": dry_run }),
+                )
+                .await?;
+            pretty(result)
+        }
         "flush_cache" => {
             let cache = required_string(&arguments, "cache")?;
             let result: Value = api.post(&format!("/caches/{cache}/flush"), &json!({})).await?;
@@ -5020,6 +5043,7 @@ mod tests {
             "reset_database_slow_queries",
             "terminate_database_query",
             "flush_cache",
+            "auto_upsize_cache",
             "update_cache",
             "prune_audit_logs",
             "list_users",

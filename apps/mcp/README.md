@@ -2,7 +2,7 @@
 
 Rust MCP server over stdio, backed by the control-plane API.
 
-**207 tools.** Beyond the list below: deployment approvals, canaries (header
+**208 tools.** Beyond the list below: deployment approvals, canaries (header
 and weighted), maintenance/pause/deploy-lock, one-off commands, database users/stats/slow-queries/tables/activity/terminate/extensions/maintenance/restart/backup-clone, cache stats/history/flush/restart/key browsing/value preview/pattern delete, bucket object list/put/get/delete/preview/copy/prefix-delete, invitations (resend), usage digest/alerts, backup alerts, notification delivery filters, failed-job list/retry/forget, read replicas with promotion,
 post-deploy commands, queue pause/resume/purge, worker bounds, backlog history, and depth alerts, scheduler run-now, deployment-history and notification retry/test, instance sizing, and JSON resources for usage,
 organizations, buckets, events, logs, and organization audit webhook subscriptions
@@ -71,7 +71,8 @@ Tools:
 - `protect_environment` / `unprotect_environment`
 - `list_users` / `create_user` (optional `password`) / `delete_user`
 - `list_members` / `add_member` / `remove_member`
-- `update_application` (including `notifications_secret` for HMAC-signed webhooks) / `delete_application`
+- `update_application` (including `notifications_secret` for HMAC-signed webhooks)
+- `auto_upsize_cache` (dry-run aware) / `delete_application`
 - `get_metrics`
 - `prune_metric_samples` / `list_audit_logs`
 

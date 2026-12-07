@@ -1043,6 +1043,12 @@ enum Command {
     },
     /// Delete all keys in a cache.
     CacheFlush { cache: String },
+    /// Grow a cache when its sampled memory stays above 90%.
+    CacheAutoUpsize {
+        cache: String,
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Apply the database's backup retention now.
     DatabaseBackupCleanup { database: String },
     /// Show the database's automatic backup schedule.
@@ -5345,6 +5351,35 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     result["deleted"],
                     result["pattern"].as_str().unwrap_or_default(),
                     result["more"]
+                );
+            }
+        }
+        Command::CacheAutoUpsize { cache, dry_run } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/caches/{cache}/auto-upsize"),
+                    &serde_json::json!({ "dry_run": dry_run }),
+                )
+                .await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else if result["upsize"].as_bool().unwrap_or(false) {
+                println!(
+                    "{}: {} MB → {} MB ({}% used, {} samples){}",
+                    result["cache"].as_str().unwrap_or("-"),
+                    result["current_mb"].as_u64().unwrap_or(0),
+                    result["target_mb"].as_u64().unwrap_or(0),
+                    result["used_percent"].as_i64().unwrap_or(0),
+                    result["samples"].as_u64().unwrap_or(0),
+                    if dry_run { " [dry run]" } else { "" }
+                );
+            } else {
+                println!(
+                    "{}: no upsize ({} MB, {}% used, {} samples)",
+                    result["cache"].as_str().unwrap_or("-"),
+                    result["current_mb"].as_u64().unwrap_or(0),
+                    result["used_percent"].as_i64().unwrap_or(0),
+                    result["samples"].as_u64().unwrap_or(0)
                 );
             }
         }

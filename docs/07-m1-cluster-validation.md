@@ -3946,3 +3946,25 @@ Verified live with a local receiver:
   `has_notifications_secret: false`.
 - MCP set `mcpsecret`; the next event's signature matched.
 - URL and secret were cleared after the check.
+
+## Cache auto-upsize (loop 287)
+
+When a cache's last three five-minute samples are all at or above 90% of
+`sizeMb`, the next check raises `sizeMb` by 50% (capped at 8 GB). The
+five-minute `cache_auto_upsize` task, `POST /api/caches/{cache}/auto-upsize`
+(dry-run aware), CLI `cache-auto-upsize --dry-run`, and MCP
+`auto_upsize_cache` share one decision function. Upsizes use the existing CR
+update path and audit `cache.upsized`; the dashboard cache page explains the
+rule.
+
+Verified live with `upsize-lab` (256 MB):
+
+- Three synthetic samples at 99% returned
+  `target_mb: 384, upsize: true` in dry-run while `spec.sizeMb` stayed 256.
+- The real call set `spec.sizeMb` to 384 and audited
+  `{"from_mb":256,"to_mb":384,"used_percent":99}`.
+- CLI and MCP dry runs reported 384 → 576 from new 96% samples without
+  changing the spec.
+- `POST /api/scheduled-runs/cache_auto_upsize/run` recorded a succeeded run and
+  raised the spec to 576.
+- Deleting the cache and the six synthetic samples removed its pods and PVC.

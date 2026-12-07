@@ -25,6 +25,7 @@ fn schedule(schedule: &mut laravel::schedule::Schedule) {
     schedule.call(tracking::queue_alerts).every_five_minutes();
     schedule.call(tracking::environment_health).every_five_minutes();
     schedule.call(tracking::cache_stats).every_five_minutes();
+    schedule.call(tracking::cache_auto_upsize).every_five_minutes();
     schedule.call(tracking::usage_digest).daily_at("09:00");
     schedule.call(tracking::export_csvs).daily_at("05:00");
 }

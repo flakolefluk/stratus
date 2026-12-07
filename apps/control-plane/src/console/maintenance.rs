@@ -468,6 +468,12 @@ pub async fn route_alerts_scheduled() -> laravel::Result<()> {
     Ok(())
 }
 
+pub async fn cache_auto_upsize_scheduled() -> laravel::Result<()> {
+    let _ = crate::services::cache_upsize::run_all(false).await;
+
+    Ok(())
+}
+
 pub async fn audit_subscriptions_scheduled() -> laravel::Result<()> {
     let _ = crate::services::audit_subscriptions::dispatch_all().await;
 

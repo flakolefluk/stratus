@@ -2726,6 +2726,30 @@ paths:
       responses:
         "200":
           description: Deleted flag
+  /caches/{cache}/auto-upsize:
+    parameters:
+      - name: cache
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: autoUpsizeCache
+      summary: Grow a cache when three samples stay at or above 90% of its size
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dry_run:
+                  type: boolean
+                  default: false
+      responses:
+        "200":
+          description: Decision with current/target MB, used percent, and sample count
+        "503":
+          description: Cache CR unavailable
   /caches/{cache}/flush:
     parameters:
       - name: cache

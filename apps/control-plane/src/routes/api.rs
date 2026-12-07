@@ -295,6 +295,7 @@ pub fn routes(route: &mut Router) {
     route.get("/caches/{cache}", caches::show);
     route.get("/caches/{cache}/stats", caches::stats);
     route.post("/caches/{cache}/flush", caches::flush);
+    route.post("/caches/{cache}/auto-upsize", caches::auto_upsize);
     route.patch("/caches/{cache}", caches::update);
     route.delete("/caches/{cache}", caches::destroy);
     route.post("/caches/history/sample", caches::sample);

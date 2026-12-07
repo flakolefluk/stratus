@@ -8,6 +8,7 @@ pub mod autoscale;
 pub mod backups;
 pub mod build;
 pub mod cache_history;
+pub mod cache_upsize;
 pub mod certificates;
 pub mod cluster;
 pub mod commands;

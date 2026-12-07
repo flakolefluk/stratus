@@ -187,6 +187,11 @@ export default function CacheShow({
             </section>
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Live stats</h2>
+                <p className="mt-2 text-xs text-neutral-500">
+                    Auto-upsize: after three samples at or above 90% of the size limit, the
+                    five-minute check raises the cache by 50% (maximum 8 GB).
+                </p>
+
                 {stats ? (
                     <dl className="mt-3 grid grid-cols-3 gap-4 text-sm">
                         <dt className="text-neutral-500">Memory</dt>

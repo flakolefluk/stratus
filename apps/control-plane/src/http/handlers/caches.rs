@@ -407,6 +407,34 @@ pub async fn history(Params(cache): Params<String>, Query(query): Query<CacheHis
 }
 
 /// Sample every managed cache now.
+#[laravel::input]
+#[validate(anyone)]
+pub struct AutoUpsizeCache {
+    /// Report the decision without changing the cache.
+    dry_run: Option<bool>,
+}
+
+pub async fn auto_upsize(Params(cache): Params<String>, Valid(form): Valid<AutoUpsizeCache>) -> Response {
+    if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::Write).await {
+        return response;
+    }
+
+    match crate::services::cache_upsize::run_one(&cache, form.dry_run.unwrap_or(false)).await {
+        Ok(result) => Json(result).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn auto_upsize_web(Params(cache): Params<String>, Valid(form): Valid<AutoUpsizeCache>) -> Response {
+    let response = auto_upsize(Params(cache.clone()), Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/caches/{cache}")).into_response()
+    } else {
+        response
+    }
+}
+
 pub async fn sample() -> Response {
     match crate::services::cache_history::sample().await {
         Ok(sampled) => Json(json!({ "sampled": sampled })).into_response(),
