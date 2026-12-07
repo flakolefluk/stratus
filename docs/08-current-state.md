@@ -6,7 +6,8 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **274 loops** (46-274 in the third run; 200-274 this session; final loop of this pass at 58.5% context).
+> Snapshot after **274 loops** (46-274 in the third run; 200-274 this session).
+> **Final loop of this pass; prepared for compaction at 59.0% context.**
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -28,16 +29,38 @@
 > Loops 170-199 added the capabilities listed in the checkpoint bullet below.
 > Git history is in place.
 
+### Pass checkpoint (loop 274)
+
+- **No in-flight work.** Latest commit `e313bd7` (handoff); last code commit
+  `30248e8` (duration histogram buckets). Tree clean.
+- **Tests 183/183**, MCP **198 tools**, **disk 5.4 GB free**, **8 pods**,
+  **0 Jobs**, **0 managed test resources**.
+- **Live:** prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**.
+- **Context 59.0%**; safe to compact. Resume with loop 275 from this file.
+
+**Resume checklist**
+
+1. Read this file, then `kubectl get pods`, `pgrep -fl stratus`, the four
+   port-forwards, and `df -h /`.
+2. Confirm `/tmp/stratus-{control-plane,operator,cli,mcp}` and
+   `/tmp/stratus-token` exist; rebuild any that are missing.
+3. Start the control plane from `apps/control-plane` under
+   `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
+4. Re-run the live checks before changing code: prod/staging/HTTPS, API
+   401/200, health, zero Jobs/managed resources.
+5. Pick one candidate from **Next loop candidates (post-274)**.
+
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
-  response caching, TLS termination, and Basic-auth enforcement. The
-  `stratus-wake-proxy:local` image is imported into the kind node.
+  response caching, TLS termination, Basic-auth enforcement, gzip compression,
+  and per-host request/5xx/wake metrics. The `stratus-wake-proxy:local` image is
+  imported into the kind node.
 - Tests: **183** total (domain 37, control plane 76, operator 23, gateway 37,
   CLI 2, MCP 4, wake proxy 4). MCP exposes **198 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
-- Disk: **~3.5 GB free** (stale loop target dirs pruned; node_modules installed).
+- Disk: **5.4 GB free** (loop target dirs and Docker builder cache pruned).
 - Scheduled maintenance runs at 03:00 (audit), 03:15 (deployment history), 03:30 (previews), 03:45
   (certificate renewal), 04:00 (backup verification), 04:15 (backup alerts), every minute (queue
   autoscale), every five minutes (abandoned deployments, queue depth sampling/alerts, environment health, and cache stats), hourly at :05 (usage
@@ -85,10 +108,10 @@
   `/api/health` **200**, all tests **183/183**, zero Jobs and managed test
   resources, tree clean.
 - **Loop 274 complete; no in-flight work. Final loop of this pass.** Latest
-  commit is `30248e8`. Tests **183**, MCP **198 tools**, disk **5.4 GB** free,
-  tree clean. Resume by reading this file, then `kubectl get pods`, host
-  processes, port-forwards (55432, 56379, 18084, 18443), and disk before loop
-  275. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
+  commit is `e313bd7` (code `30248e8`). Tests **183**, MCP **198 tools**, disk
+  **5.4 GB** free, context **59.0%**, tree clean. Resume by reading this file,
+  then `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
+  18443), and disk before loop 275. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
   `screen -dmS stratus-cp …`, and never `cp` over `/tmp/stratus-control-plane`
   while it runs (the old process dies and the copy can be corrupt). Verify the
@@ -105,6 +128,19 @@
   `docker run --rm --privileged --pid=host --entrypoint nsenter kindest/node:v1.32.2 -t 1 -m sh -c 'mv /var/lib/docker/image/overlay2/layerdb/sha256/<hash> …bak'`.
   The rust builder image is pruned again; **re-pull `rust:1.100-bookworm`
   before the next gateway image build**.
+- **Docker Hub is blocked in this environment.** Pulls such as
+  `minio/minio`/`minio/mc` are denied; do not depend on new Hub images. The
+  rust/kind/gateway images already present are enough. Presigned URL correctness
+  is covered by the AWS SigV4 vector test in `services/s3.rs` (the AWS sample
+  secret uses `/`, not `+`).
+- **Live gateway metrics ports** were added by hand to an older install:
+  `kubectl patch deploy stratus-gateway` adds the `metrics` container port
+  (9090), and the Service needs `metrics` 9090. The Helm chart now declares both.
+- **Migrations:** `laravel` CLI is not installed. Run
+  `cargo run -- migrate --force` from `apps/control-plane` with `APP_KEY`,
+  `DATABASE_URL`, and `REDIS_URL` set (or reuse the running control-plane env).
+- **Disk after a gateway build:** run `docker builder prune -f` and
+  `docker system prune -f`; the builder cache can consume ~0.9 GB.
 - Gateway image rollout: `docker save gateway:linux | docker exec -i
   stratus-control-plane ctr -n k8s.io images import -`, then
   `kubectl rollout restart deploy/stratus-gateway` and restart the 18084/18443
