@@ -1355,6 +1355,7 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
     let mut imported_domains = 0;
     let mut skipped_domains = 0;
     let mut imported_buckets = 0;
+    let mut pending_buckets = 0;
     let mut skipped_buckets = 0;
     if let Some(objects) = form
         .manifest
@@ -1384,14 +1385,19 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
                 )
                     .into_response();
             }
-            let (Some(access_key_id), Some(secret_access_key), Some(endpoint), Some(bucket_name)) = (
-                object.get("access_key_id").and_then(serde_json::Value::as_str),
-                object.get("secret_access_key").and_then(serde_json::Value::as_str),
+            let (Some(endpoint), Some(bucket_name)) = (
                 object.get("endpoint").and_then(serde_json::Value::as_str),
                 object.get("bucket_name").and_then(serde_json::Value::as_str),
             ) else {
                 skipped_buckets += 1;
                 continue;
+            };
+            let credentials = match (
+                object.get("access_key_id").and_then(serde_json::Value::as_str),
+                object.get("secret_access_key").and_then(serde_json::Value::as_str),
+            ) {
+                (Some(access_key_id), Some(secret_access_key)) => Some((access_key_id, secret_access_key)),
+                _ => None,
             };
 
             match Bucket::query().filter(Bucket::name.eq(new_name.clone())).first().await {
@@ -1415,36 +1421,40 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
                 .get("path_style")
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(false);
-            let mut data = std::collections::BTreeMap::new();
-            for (key, value) in [
-                ("AWS_ACCESS_KEY_ID", access_key_id.to_string()),
-                ("AWS_SECRET_ACCESS_KEY", secret_access_key.to_string()),
-                ("AWS_DEFAULT_REGION", region.clone()),
-                ("AWS_ENDPOINT_URL", endpoint.trim_end_matches('/').to_string()),
-                ("AWS_BUCKET", bucket_name.to_string()),
-                ("AWS_USE_PATH_STYLE_ENDPOINT", path_style.to_string()),
-            ] {
-                data.insert(key.to_string(), ByteString(value.into_bytes()));
-            }
-            if let Err(error) = secrets
-                .patch(
-                    &format!("{new_name}-env"),
-                    &PatchParams::apply("stratus-control-plane").force(),
-                    &Patch::Apply(Secret {
-                        metadata: k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta {
-                            name: Some(format!("{new_name}-env")),
-                            namespace: Some(namespace()),
+            if let Some((access_key_id, secret_access_key)) = credentials {
+                let mut data = std::collections::BTreeMap::new();
+                for (key, value) in [
+                    ("AWS_ACCESS_KEY_ID", access_key_id.to_string()),
+                    ("AWS_SECRET_ACCESS_KEY", secret_access_key.to_string()),
+                    ("AWS_DEFAULT_REGION", region.clone()),
+                    ("AWS_ENDPOINT_URL", endpoint.trim_end_matches('/').to_string()),
+                    ("AWS_BUCKET", bucket_name.to_string()),
+                    ("AWS_USE_PATH_STYLE_ENDPOINT", path_style.to_string()),
+                ] {
+                    data.insert(key.to_string(), ByteString(value.into_bytes()));
+                }
+                if let Err(error) = secrets
+                    .patch(
+                        &format!("{new_name}-env"),
+                        &PatchParams::apply("stratus-control-plane").force(),
+                        &Patch::Apply(Secret {
+                            metadata: k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta {
+                                name: Some(format!("{new_name}-env")),
+                                namespace: Some(namespace()),
+                                ..Default::default()
+                            },
+                            data: Some(data),
+                            type_: Some("Opaque".to_string()),
                             ..Default::default()
-                        },
-                        data: Some(data),
-                        type_: Some("Opaque".to_string()),
-                        ..Default::default()
-                    }),
-                )
-                .await
-            {
-                rollback_import(&target, &resources_target, &application, &created, &created_resources).await;
-                return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response();
+                        }),
+                    )
+                    .await
+                {
+                    rollback_import(&target, &resources_target, &application, &created, &created_resources).await;
+                    return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response();
+                }
+            } else {
+                pending_buckets += 1;
             }
 
             if let Err(error) = create!(Bucket {
@@ -1604,6 +1614,7 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
             "imported_resources": imported_resources,
             "imported_domains": imported_domains,
             "imported_buckets": imported_buckets,
+            "pending_bucket_credentials": pending_buckets,
             "skipped_domains": skipped_domains,
             "skipped_buckets": skipped_buckets,
         }),
@@ -1616,6 +1627,7 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
         "resources": imported_resources,
         "domains": imported_domains,
         "buckets": imported_buckets,
+        "pending_bucket_credentials": pending_buckets,
         "skipped": {
             "domains": skipped_domains,
             "buckets": skipped_buckets,

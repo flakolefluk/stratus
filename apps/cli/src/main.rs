@@ -2736,6 +2736,12 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     result["skipped"]["domains"].as_u64().unwrap_or(0)
                         + result["skipped"]["buckets"].as_u64().unwrap_or(0),
                 );
+                if result["pending_bucket_credentials"].as_u64().unwrap_or(0) > 0 {
+                    println!(
+                        "{} imported bucket(s) need credentials: set them on the bucket page or with bucket-update",
+                        result["pending_bucket_credentials"]
+                    );
+                }
             }
         }
         Command::AppExport {

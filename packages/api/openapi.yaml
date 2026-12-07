@@ -335,7 +335,7 @@ paths:
                   type: boolean
       responses:
         "200":
-          description: Created application, environment slugs, imported resource/domain counts, and skipped domain conflicts/redacted keys
+          description: Created application, environment slugs, imported resource/domain/bucket counts, pending bucket credentials, and skipped conflicts/redacted keys
         "409":
           description: Application, environment, or resource name already exists, or quotas are exceeded
         "422":

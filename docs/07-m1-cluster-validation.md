@@ -1600,11 +1600,12 @@ Imported environments are `paused` with `replicas: 0`, get a fresh host
 new resource names, and lose any `[redacted]` env values (reported).
 Canary/HPA/scaling fields are removed. Custom domains whose hostname is free
 are recreated as `pending` Domain rows and added to the environment's `hosts`;
-colliding hostnames are skipped and counted. Bucket metadata is recreated only
-when the manifest carries `access_key_id`/`secret_access_key` (an export with
-`include_secrets=true`); the `<new-name>-env` credentials Secret is recreated
-with the exported values. Buckets without credentials are skipped and
-counted. A failure rolls back created resources, buckets, environments, and
+colliding hostnames are skipped and counted. Bucket metadata is always recreated when the manifest has an endpoint and
+bucket name; when the manifest also carries
+`access_key_id`/`secret_access_key` (an export with `include_secrets=true`)
+the `<new-name>-env` credentials Secret is created immediately, otherwise the
+bucket is counted under `pending_bucket_credentials` and keys can be added
+later with `PATCH /buckets/{name}` or the bucket page. A failure rolls back created resources, buckets, environments, and
 the app. Deleting an application now also removes its Bucket rows and
 credential Secrets. CLI `app-import` and MCP
 `import_application` wrap the endpoint.
@@ -1634,7 +1635,11 @@ with `include_secrets=true` and importing as `bkt-dst2` with prefix `dstb2-`
 created the `dstb2-src-bucket` row and a `dstb2-src-bucket-env` Secret whose
 `AWS_ACCESS_KEY_ID` decoded to `AKIA_TEST`. Deleting all three apps removed
 the bucket rows and every `*-env` Secret (the first run exposed that bucket
-rows and secrets were left behind; the cascade was fixed and re-verified).
+rows and secrets were left behind; the cascade was fixed and re-verified). A
+credential-less manifest bucket imported as `pend-app`/prefix `p-` created
+`p-pend-bucket` with no Secret and `pending_bucket_credentials: 1`; PATCHing
+`LATER_KEY`/`LATER_SECRET` created the Secret, and deleting the app removed
+both the row and the Secret.
 
 ## Per-organization usage exports
 
