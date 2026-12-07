@@ -1895,6 +1895,13 @@ the last 24h per host. Verified by sampling twice around two staging requests:
 the samples reported 3 hosts, staging history grew `[6, 8, 8, 8]`, and the page
 props carried the same series.
 
+The gateway also counts 5xx responses per host
+(`stratus_gateway_host_responses_5xx_total{host=...}`); the route table exposes
+`errors_5xx`, the dashboard shows a red `N 5xx` line, and CLI `routes` has a 5XX
+column. Verified by pausing staging: the paused request returned 503, resume
+returned 200, and the staging row reported 3 requests with 1 5xx in the API,
+CLI, and dashboard props.
+
 `GET /api/routes/traffic/export?hours=&host=` returns `route-traffic.csv`
 (`host,sampled_at,requests,wake_ms`) filtered to hosts the caller can see, with
 an optional exact host filter; `hours` is 1-168 (default 24). The route table

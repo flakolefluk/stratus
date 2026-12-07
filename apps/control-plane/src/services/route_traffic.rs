@@ -20,6 +20,7 @@ pub struct HostTraffic {
     pub requests: u64,
     pub last_request_at: Option<String>,
     pub wake_ms: Option<u64>,
+    pub errors_5xx: u64,
 }
 
 fn namespace() -> String {
@@ -72,6 +73,8 @@ pub async fn current() -> HashMap<String, HostTraffic> {
                 .and_then(|time| time.format(&Rfc3339).ok());
         } else if metric.starts_with("stratus_gateway_last_wake_milliseconds") && value > 0 {
             entry.wake_ms = Some(value);
+        } else if metric.starts_with("stratus_gateway_host_responses_5xx_total") {
+            entry.errors_5xx = value;
         }
     }
 

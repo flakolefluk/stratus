@@ -106,6 +106,7 @@ async fn rows() -> Result<Vec<Value>, String> {
                 "requests": traffic.get(host).map(|traffic| traffic.requests).unwrap_or(0),
                 "last_request_at": traffic.get(host).and_then(|traffic| traffic.last_request_at.clone()),
                 "wake_ms": traffic.get(host).and_then(|traffic| traffic.wake_ms),
+                "errors_5xx": traffic.get(host).map(|traffic| traffic.errors_5xx).unwrap_or(0),
             }));
         }
     }

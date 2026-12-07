@@ -9,6 +9,7 @@ pub struct HostMetrics {
     pub requests: AtomicU64,
     pub last_seen: AtomicU64,
     pub last_wake_ms: AtomicU64,
+    pub errors_5xx: AtomicU64,
 }
 
 #[derive(Default)]
@@ -51,11 +52,14 @@ impl Metrics {
     }
 
     /// Count a request against its routed host and remember when it happened.
-    pub fn record_host(&self, host: &str, now_unix: u64) {
+    pub fn record_host(&self, host: &str, now_unix: u64, status: u16) {
         let mut hosts = self.hosts.lock().expect("host metrics poisoned");
         let stats = hosts.entry(host.to_string()).or_default();
         stats.requests.fetch_add(1, Ordering::Relaxed);
         stats.last_seen.store(now_unix, Ordering::Relaxed);
+        if status >= 500 {
+            stats.errors_5xx.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
     /// Remember how long the last scale-to-zero wake took for a host.
@@ -148,7 +152,7 @@ impl Metrics {
              stratus_gateway_routes {routes}\n"
         ));
 
-        let mut hosts: Vec<(String, u64, u64, u64)> = self
+        let mut hosts: Vec<(String, u64, u64, u64, u64)> = self
             .hosts
             .lock()
             .expect("host metrics poisoned")
@@ -159,6 +163,7 @@ impl Metrics {
                     stats.requests.load(Ordering::Relaxed),
                     stats.last_seen.load(Ordering::Relaxed),
                     stats.last_wake_ms.load(Ordering::Relaxed),
+                    stats.errors_5xx.load(Ordering::Relaxed),
                 )
             })
             .collect();
@@ -167,14 +172,14 @@ impl Metrics {
         if !hosts.is_empty() {
             text.push_str("# HELP stratus_gateway_host_requests_total Requests by routed host.\n");
             text.push_str("# TYPE stratus_gateway_host_requests_total counter\n");
-            for (host, requests, _, _) in &hosts {
+            for (host, requests, _, _, _) in &hosts {
                 text.push_str(&format!(
                     "stratus_gateway_host_requests_total{{host=\"{host}\"}} {requests}\n"
                 ));
             }
             text.push_str("# HELP stratus_gateway_host_last_request_seconds Unix time of the last request by host.\n");
             text.push_str("# TYPE stratus_gateway_host_last_request_seconds gauge\n");
-            for (host, _, last_seen, _) in &hosts {
+            for (host, _, last_seen, _, _) in &hosts {
                 text.push_str(&format!(
                     "stratus_gateway_host_last_request_seconds{{host=\"{host}\"}} {last_seen}\n"
                 ));
@@ -183,9 +188,16 @@ impl Metrics {
                 "# HELP stratus_gateway_last_wake_milliseconds Duration of the last scale-to-zero wake by host.\n",
             );
             text.push_str("# TYPE stratus_gateway_last_wake_milliseconds gauge\n");
-            for (host, _, _, wake_ms) in &hosts {
+            for (host, _, _, wake_ms, _) in &hosts {
                 text.push_str(&format!(
                     "stratus_gateway_last_wake_milliseconds{{host=\"{host}\"}} {wake_ms}\n"
+                ));
+            }
+            text.push_str("# HELP stratus_gateway_host_responses_5xx_total Responses with a 5xx status by host.\n");
+            text.push_str("# TYPE stratus_gateway_host_responses_5xx_total counter\n");
+            for (host, _, _, _, errors) in &hosts {
+                text.push_str(&format!(
+                    "stratus_gateway_host_responses_5xx_total{{host=\"{host}\"}} {errors}\n"
                 ));
             }
         }
@@ -217,15 +229,16 @@ mod tests {
     #[test]
     fn renders_per_host_traffic() {
         let metrics = Metrics::new();
-        metrics.record_host("staging.siren.local", 1_765_000_000);
-        metrics.record_host("staging.siren.local", 1_765_000_060);
-        metrics.record_host("siren.local", 1_765_000_030);
+        metrics.record_host("staging.siren.local", 1_765_000_000, 200);
+        metrics.record_host("staging.siren.local", 1_765_000_060, 503);
+        metrics.record_host("siren.local", 1_765_000_030, 200);
 
         let text = metrics.render(2);
 
         assert!(text.contains("stratus_gateway_host_requests_total{host=\"staging.siren.local\"} 2"));
         assert!(text.contains("stratus_gateway_host_requests_total{host=\"siren.local\"} 1"));
         assert!(text.contains("stratus_gateway_host_last_request_seconds{host=\"staging.siren.local\"} 1765000060"));
+        assert!(text.contains("stratus_gateway_host_responses_5xx_total{host=\"staging.siren.local\"} 1"));
 
         metrics.record_wake("staging.siren.local", 1234);
         let text = metrics.render(2);

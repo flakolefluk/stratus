@@ -320,13 +320,14 @@ async fn record_metrics(State(state): State<AppState>, request: Request, next: N
         .and_then(|value| value.to_str().ok())
         .map(|host| host.split(':').next().unwrap_or(host).to_ascii_lowercase());
     let response = next.run(request).await;
-    state.metrics.record_status(response.status().as_u16());
+    let status = response.status().as_u16();
+    state.metrics.record_status(status);
     if let Some(host) = host {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|elapsed| elapsed.as_secs())
             .unwrap_or_default();
-        state.metrics.record_host(&host, now);
+        state.metrics.record_host(&host, now, status);
     }
     response
 }

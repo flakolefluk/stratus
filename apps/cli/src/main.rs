@@ -1997,8 +1997,8 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!(
-                    "{:<40} {:<20} {:<18} {:<8} {:<9} {}",
-                    "HOST", "APPLICATION", "ENVIRONMENT", "TLS", "REQUESTS", "WAKE"
+                    "{:<40} {:<20} {:<18} {:<8} {:<9} {:<9} {}",
+                    "HOST", "APPLICATION", "ENVIRONMENT", "TLS", "REQUESTS", "5XX", "WAKE"
                 );
                 for route in result["routes"].as_array().cloned().unwrap_or_default() {
                     let wake = route["wake_ms"]
@@ -2006,12 +2006,13 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         .map(|milliseconds| format!("{:.1}s", milliseconds as f64 / 1000.0))
                         .unwrap_or_else(|| "-".to_string());
                     println!(
-                        "{:<40} {:<20} {:<18} {:<8} {:<9} {}",
+                        "{:<40} {:<20} {:<18} {:<8} {:<9} {:<9} {}",
                         route["host"].as_str().unwrap_or("-"),
                         route["application"].as_str().unwrap_or("-"),
                         route["environment"].as_str().unwrap_or("-"),
                         route["tls"]["state"].as_str().unwrap_or("-"),
                         route["requests"].as_i64().unwrap_or(0),
+                        route["errors_5xx"].as_i64().unwrap_or(0),
                         wake
                     );
                 }

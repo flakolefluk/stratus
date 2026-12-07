@@ -10,6 +10,7 @@ type Route = {
     requests: number;
     last_request_at?: string | null;
     wake_ms?: number | null;
+    errors_5xx: number;
 };
 
 function TrafficSparkline({ samples }: { samples: { requests: number }[] }) {
@@ -187,6 +188,9 @@ export default function RoutesIndex({
                                         <span className="block text-neutral-500">
                                             woke in {(route.wake_ms / 1000).toFixed(1)}s
                                         </span>
+                                    ) : null}
+                                    {route.errors_5xx > 0 ? (
+                                        <span className="block text-red-700">{route.errors_5xx} 5xx</span>
                                     ) : null}
                                     <TrafficSparkline samples={traffic_history[route.host] ?? []} />
                                 </td>
