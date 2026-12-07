@@ -24,8 +24,9 @@
 > bucket listings, gateway Prometheus metrics, weighted canary traffic, and
 > cache stats/flush, database live stats, per-application build config, and
 > deployment approvals, database/cache restarts, invitation resend, and
-> invitation, deployment, usage-alert, approver, and digest emails landed. Git
-> history is in place.
+> invitation, deployment, usage-alert, approver, and digest emails landed.
+> Loops 170-199 added the capabilities listed in the checkpoint bullet below.
+> Git history is in place.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
