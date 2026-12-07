@@ -1491,7 +1491,14 @@ fn tools() -> Value {
         {
             "name": "list_routes",
             "description": "List gateway hosts mapped to applications and environments.",
-            "inputSchema": { "type": "object", "properties": {} }
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "application": { "type": "string" },
+                    "state": { "type": "string" },
+                    "tls": { "type": "string" }
+                }
+            }
         },
         {
             "name": "get_metrics",
@@ -2871,7 +2878,22 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             pretty(result)
         }
         "list_routes" => {
-            let result: Value = api.get("/routes").await?;
+            let mut parts = Vec::new();
+            for field in ["application", "state", "tls"] {
+                if let Some(value) = arguments
+                    .get(field)
+                    .and_then(Value::as_str)
+                    .filter(|value| !value.is_empty())
+                {
+                    parts.push(format!("{field}={}", url_encode(value)));
+                }
+            }
+            let path = if parts.is_empty() {
+                "/routes".to_string()
+            } else {
+                format!("/routes?{}", parts.join("&"))
+            };
+            let result: Value = api.get(&path).await?;
             pretty(result)
         }
         "list_queues" => {

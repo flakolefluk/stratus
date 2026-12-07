@@ -31,7 +31,14 @@ enum Command {
     /// Show control-plane health.
     Status,
     /// List gateway routes (host -> application/environment).
-    Routes,
+    Routes {
+        #[arg(long)]
+        application: Option<String>,
+        #[arg(long)]
+        state: Option<String>,
+        #[arg(long)]
+        tls: Option<String>,
+    },
     /// Issue or renew the certificate for a routed host.
     RoutesIssue { host: String },
     /// Show the last run of each scheduled maintenance task.
@@ -1816,8 +1823,23 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 }
             }
         }
-        Command::Routes => {
-            let result: serde_json::Value = client.get("/routes").await?;
+        Command::Routes {
+            application,
+            state,
+            tls,
+        } => {
+            let mut path = String::from("/routes");
+            let mut parts = Vec::new();
+            for (key, value) in [("application", application), ("state", state), ("tls", tls)] {
+                if let Some(value) = value.filter(|value| !value.is_empty()) {
+                    parts.push(format!("{key}={}", url_encode(&value)));
+                }
+            }
+            if !parts.is_empty() {
+                path.push('?');
+                path.push_str(&parts.join("&"));
+            }
+            let result: serde_json::Value = client.get(&path).await?;
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {

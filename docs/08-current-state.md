@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **230 loops** (46-230 in the third run). PITR, per-domain TLS,
+> Snapshot after **231 loops** (46-231 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -67,13 +67,13 @@
   retry, a gateway route table with TLS/domain state and per-host issuance,
   scheduled task history, and authorization coverage fixes (deployments,
   buckets, app creation, admin-only user/token management, DB restore, and
-  organization/audit authorization), and a dashboard import preview/confirm
-  flow. Final verification: prod/staging/HTTPS **200**, API **401/200**,
-  `/api/health` **200**, all tests **168/168**, zero Jobs and managed test
-  resources, tree clean.
-- **Loop 230 complete; no in-flight work.** Resume by reading this file, then
+  organization/audit authorization), a dashboard import preview/confirm flow,
+  and route-table filters. Final verification: prod/staging/HTTPS **200**, API
+  **401/200**, `/api/health` **200**, all tests **168/168**, zero Jobs and
+  managed test resources, tree clean.
+- **Loop 231 complete; no in-flight work.** Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
-  18443), and disk before loop 231. The control plane currently runs inside a
+  18443), and disk before loop 232. The control plane currently runs inside a
   detached `screen` session (`screen -S stratus-cp -X quit` stops it); plain
   `nohup … &` was reaped between some tool calls even with `disown`, so restart
   it under `screen -dmS stratus-cp …` if it is not running.
@@ -301,7 +301,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Per-organization usage exports: organizations have an optional `export_bucket` (settings form/API); the 05:00 task uploads each org's usage report to `exports/organizations/<slug>/usage/<date>.csv` and audits `exports.organization_uploaded`, alongside the platform bucket usage/audit export; the organization page lists the latest five uploads from the audit log
 - Bucket credential health: the resources page flags buckets whose `<name>-env` Secret is missing or incomplete, and the bucket page shows a warning until keys are set
 - Bulk failed-job retry: `POST /environments/{env}/failed-jobs/retry-all` retries the oldest N (default 50) with confirm and returns retried/failed/errors; environment page form, CLI `failed-jobs-retry-all`, MCP `retry_all_failed_jobs`
-- Gateway route table: `GET /routes` (API) and `/routes` (dashboard) list every host with application, environment, paused/scale-to-zero state, ready replicas, TLS state/issuer/days, and custom-domain status, and a per-host Issue/Renew TLS action (`POST /routes/{host}/issue`, write-checked against the serving application); CLI `routes`/`routes-issue`, MCP `list_routes`/`issue_route_certificate`
+- Gateway route table: `GET /routes` (API) and `/routes` (dashboard) list every host with application, environment, paused/scale-to-zero state, ready replicas, TLS state/issuer/days, and custom-domain status, a per-host Issue/Renew TLS action (`POST /routes/{host}/issue`, write-checked against the serving application), and application/state/TLS filters; CLI `routes`/`routes-issue`, MCP `list_routes`/`issue_route_certificate`
 - Scheduled task history: every scheduled callback records status/timestamps/error in `scheduled_task_runs` (7-day retention); `/schedules` and `GET /scheduled-runs` show the latest run for all 15 tasks; CLI `schedules`, MCP `list_scheduled_runs`
 - Authorization fixes: deployment page/JSON/logs/download/compare/releases/cancel and dashboard environment metrics/deployments require environment view/write; `GET /api/buckets/{name}` requires app view; application creation requires organization membership; user/API-token management requires a platform admin (dashboard users need Owner/Admin in an org; API tokens keep operator access); database PITR restore and extensions require database write; organization update/quota changes require org Admin, `/audit` requires a platform admin, and the organizations API is membership-filtered
 - Fixed queue creation omitting `alertDepth` (null was rejected by the CRD) and purge reporting the Valkey key count instead of pending jobs

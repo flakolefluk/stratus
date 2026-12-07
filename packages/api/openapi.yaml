@@ -37,6 +37,21 @@ paths:
     get:
       operationId: listRoutes
       summary: List gateway hosts mapped to applications and environments
+      parameters:
+        - name: application
+          in: query
+          schema:
+            type: string
+        - name: state
+          in: query
+          schema:
+            type: string
+            enum: [active, paused, scale_to_zero]
+        - name: tls
+          in: query
+          schema:
+            type: string
+            enum: [ok, due, expired, missing]
       responses:
         "200":
           description: Routes with application, environment, state, ready replicas, TLS state, and domain status

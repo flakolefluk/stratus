@@ -1742,6 +1742,14 @@ all three, `127.0.0.1` stayed `missing`, and an unknown host returned 404. The
 gateway rolled; port-forwards were recreated and prod/staging/HTTPS returned
 200.
 
+The route table and `GET /api/routes` accept `application`, `state`
+(`active`/`paused`/`scale_to_zero`), and `tls` (`ok`/`due`/`expired`/`missing`)
+filters; the page has matching form controls, CLI takes the same flags, and MCP
+accepts them on `list_routes`. Verified: `tls=ok` returned the three
+certificate-bearing hosts, `tls=missing` returned only `127.0.0.1`,
+`application=siren&tls=missing` returned `127.0.0.1`, and the page/CLI/MCP
+matched.
+
 ## Bulk failed-job retry
 
 `POST /api/environments/{env}/failed-jobs/retry-all` requires `confirm: true`

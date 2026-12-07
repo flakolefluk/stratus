@@ -116,8 +116,55 @@ async fn rows() -> Result<Vec<Value>, String> {
     Ok(rows)
 }
 
-pub async fn index_json() -> Response {
-    match rows().await {
+#[laravel::query]
+pub struct RouteQuery {
+    application: Option<String>,
+    /// `active`, `paused`, or `scale_to_zero`.
+    state: Option<String>,
+    /// `ok`, `due`, `expired`, or `missing`.
+    tls: Option<String>,
+}
+
+async fn filtered(query: &RouteQuery) -> Result<Vec<Value>, String> {
+    let rows = rows().await?;
+
+    Ok(rows
+        .into_iter()
+        .filter(|row| {
+            query
+                .application
+                .as_deref()
+                .filter(|application| !application.is_empty())
+                .is_none_or(|application| row["application"].as_str() == Some(application))
+        })
+        .filter(|row| {
+            query
+                .state
+                .as_deref()
+                .filter(|state| !state.is_empty())
+                .is_none_or(|state| {
+                    let row_state = if row["paused"].as_bool().unwrap_or(false) {
+                        "paused"
+                    } else if row["scale_to_zero"].as_bool().unwrap_or(false) {
+                        "scale_to_zero"
+                    } else {
+                        "active"
+                    };
+                    row_state == state
+                })
+        })
+        .filter(|row| {
+            query
+                .tls
+                .as_deref()
+                .filter(|tls| !tls.is_empty())
+                .is_none_or(|tls| row["tls"]["state"].as_str() == Some(tls))
+        })
+        .collect())
+}
+
+pub async fn index_json(Query(query): Query<RouteQuery>) -> Response {
+    match filtered(&query).await {
         Ok(rows) => Json(json!({ "routes": rows })).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
@@ -184,9 +231,13 @@ pub async fn issue_certificate_web(Params(host): Params<String>) -> Response {
     }
 }
 
-pub async fn page() -> Response {
-    match rows().await {
-        Ok(rows) => inertia::render("Routes/Index", props! { routes => rows }).into_response(),
+pub async fn page(Query(query): Query<RouteQuery>) -> Response {
+    match filtered(&query).await {
+        Ok(rows) => inertia::render(
+            "Routes/Index",
+            props! { routes => rows, application => query.application, state => query.state, tls => query.tls },
+        )
+        .into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }

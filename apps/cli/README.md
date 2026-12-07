@@ -109,7 +109,7 @@ stratus failed-job-retry staging 42
 stratus failed-job-forget staging 42 --confirm
 stratus failed-jobs-retry-all staging --limit 50 --confirm
 stratus notifications siren --status failed --days 7
-stratus routes
+stratus routes --tls ok
 stratus routes-issue staging.siren.local
 stratus schedules
 stratus app-export siren --output siren.json

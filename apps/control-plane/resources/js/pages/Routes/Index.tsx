@@ -9,7 +9,19 @@ type Route = {
     domain_status?: string | null;
 };
 
-export default function RoutesIndex({ routes, csrf_token }: { routes: Route[]; csrf_token: string }) {
+export default function RoutesIndex({
+    routes,
+    application,
+    state,
+    tls,
+    csrf_token,
+}: {
+    routes: Route[];
+    application?: string | null;
+    state?: string | null;
+    tls?: string | null;
+    csrf_token: string;
+}) {
     return (
         <main className="mx-auto max-w-5xl p-8">
             <a className="text-sm underline" href="/">
@@ -19,6 +31,43 @@ export default function RoutesIndex({ routes, csrf_token }: { routes: Route[]; c
             <p className="mt-1 text-sm text-neutral-500">
                 Every host the gateway routes from Environment CRs across your organizations.
             </p>
+
+            <form method="get" action="/routes" className="mt-4 flex items-end gap-3">
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Application</span>
+                    <input
+                        type="text"
+                        name="application"
+                        defaultValue={application ?? ''}
+                        className="mt-1 rounded border px-3 py-2 font-mono"
+                    />
+                </label>
+                <label className="text-sm">
+                    <span className="block text-neutral-500">State</span>
+                    <select name="state" defaultValue={state ?? ''} className="mt-1 rounded border px-3 py-2">
+                        <option value="">Any</option>
+                        <option value="active">Active</option>
+                        <option value="paused">Paused</option>
+                        <option value="scale_to_zero">Scale to zero</option>
+                    </select>
+                </label>
+                <label className="text-sm">
+                    <span className="block text-neutral-500">TLS</span>
+                    <select name="tls" defaultValue={tls ?? ''} className="mt-1 rounded border px-3 py-2">
+                        <option value="">Any</option>
+                        <option value="ok">OK</option>
+                        <option value="due">Due</option>
+                        <option value="expired">Expired</option>
+                        <option value="missing">Missing</option>
+                    </select>
+                </label>
+                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                    Filter
+                </button>
+                <a className="text-sm underline" href="/routes">
+                    Clear
+                </a>
+            </form>
 
             {routes.length === 0 ? (
                 <p className="mt-6 rounded-lg border border-dashed p-8 text-neutral-500">
