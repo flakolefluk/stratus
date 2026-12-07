@@ -234,6 +234,17 @@ export default function ApplicationShow({
 
             <form
                 method="post"
+                action={`/applications/${application.slug}/notifications/test`}
+                className="mt-3"
+            >
+                <input type="hidden" name="_token" value={csrf_token} />
+                <button type="submit" className="text-sm underline">
+                    Send test notification
+                </button>
+            </form>
+
+            <form
+                method="post"
                 action={`/applications/${application.slug}/move`}
                 className="mt-6 flex items-end gap-3"
             >

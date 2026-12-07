@@ -222,6 +222,21 @@ paths:
       responses:
         "200":
           description: Overview
+  /applications/{application}/notifications/test:
+    parameters:
+      - name: application
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: testNotification
+      summary: Send a test webhook/email for the application's notification settings
+      responses:
+        "200":
+          description: Delivered channels
+        "422":
+          description: No notification URL or email configured
   /notification-deliveries/{delivery}/retry:
     parameters:
       - name: delivery

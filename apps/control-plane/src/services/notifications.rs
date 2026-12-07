@@ -24,6 +24,57 @@ pub async fn event(url: Option<&str>, payload: serde_json::Value) {
     let _ = deliver(url, payload).await;
 }
 
+/// Send a test event to the application's configured webhook and/or email.
+pub async fn test(application: &crate::models::Application) -> Result<serde_json::Value, String> {
+    let webhook = application
+        .notifications_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|url| !url.is_empty());
+    let email = application
+        .notifications_email
+        .as_deref()
+        .map(str::trim)
+        .filter(|email| !email.is_empty());
+
+    if webhook.is_none() && email.is_none() {
+        return Err("set a notification URL or email first".to_string());
+    }
+
+    let payload = json!({
+        "application": application.slug,
+        "event": "notification.test",
+        "message": "This is a Stratus notification test.",
+    });
+    let mut delivered = serde_json::json!({});
+
+    if let Some(url) = webhook {
+        event(Some(url), payload.clone()).await;
+        delivered["webhook"] = json!(url);
+    }
+
+    if let Some(email) = email {
+        laravel::mail::to(email)
+            .send(crate::mail::NotificationTestMail {
+                application: application.name.clone(),
+                webhook: webhook.map(ToString::to_string),
+            })
+            .await
+            .map_err(|error| error.to_string())?;
+        delivered["email"] = json!(email);
+    }
+
+    crate::services::audit::record(
+        "notification.tested",
+        "application",
+        &application.slug,
+        delivered.clone(),
+    )
+    .await;
+
+    Ok(delivered)
+}
+
 /// Re-send a stored delivery payload and record the new attempt.
 pub async fn retry(delivery: &NotificationDelivery) -> Result<i64, String> {
     let payload = delivery

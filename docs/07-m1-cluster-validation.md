@@ -1582,6 +1582,20 @@ afterward.
 ## Queue backlog purge
 ## Bucket object copy and move
 ## Environment uptime history
+## Notification test delivery
+
+`POST /api/applications/{application}/notifications/test` sends a test event to
+the app's configured webhook (recorded in notification deliveries) and/or
+emails `NotificationTestMail`, then audits `notification.tested`. It returns the
+channels used; no settings return 422. The app page has a "Send test
+notification" button; CLI `notification-test`, MCP `test_notification`.
+
+Verified with a local listener and `ops@example.test`: the endpoint returned
+`{"webhook":...,"email":...}`, the listener received
+`event: notification.test`, and the log mailer recorded
+`Siren: notification test`. CLI and MCP returned the same channels; the app
+settings and test deliveries were cleared.
+
 
 `environment_health_samples` stores one readiness reading per environment
 every five minutes (7-day retention); an environment is ready when

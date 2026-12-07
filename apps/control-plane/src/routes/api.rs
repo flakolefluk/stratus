@@ -72,6 +72,10 @@ pub fn routes(route: &mut Router) {
     );
     route.get("/applications/{application}/notifications", applications::notifications);
     route.post(
+        "/applications/{application}/notifications/test",
+        applications::test_notification,
+    );
+    route.post(
         "/notification-deliveries/{delivery}/retry",
         applications::retry_notification,
     );

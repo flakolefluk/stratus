@@ -181,6 +181,30 @@ pub async fn notifications(application: Application, Query(page): Query<PageQuer
     }
 }
 
+/// Send a test webhook/email for the application's notification settings.
+pub async fn test_notification(application: Application) -> Response {
+    if let Err(response) = access::require_application(&application, Access::Write).await {
+        return response;
+    }
+
+    match notifications::test(&application).await {
+        Ok(delivered) => Json(delivered).into_response(),
+        Err(error) => (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
+    }
+}
+
+/// Test from the dashboard, then return to the application.
+pub async fn test_notification_web(application: Application) -> Response {
+    let slug = application.slug.clone();
+    let response = test_notification(application).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/applications/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
 /// Re-send a stored notification delivery.
 pub async fn retry_notification(Params(delivery): Params<i64>) -> Response {
     let delivery = match NotificationDelivery::find_or_fail(delivery).await {

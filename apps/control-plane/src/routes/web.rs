@@ -94,6 +94,10 @@ pub fn routes(route: &mut Router) {
         );
 
         route.post(
+            "/applications/{application}/notifications/test",
+            applications::test_notification_web,
+        );
+        route.post(
             "/notification-deliveries/{delivery}/retry",
             applications::retry_notification_web,
         );

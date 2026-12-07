@@ -792,6 +792,15 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "test_notification",
+            "description": "Send a test webhook/email for an application's notification settings.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "application": { "type": "string" } },
+                "required": ["application"]
+            }
+        },
+        {
             "name": "prune_deployments",
             "description": "Delete terminal deployment history older than the retention window.",
             "inputSchema": {
@@ -3238,6 +3247,13 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "test_notification" => {
+            let application = required_string(&arguments, "application")?;
+            let result: Value = api
+                .post(&format!("/applications/{application}/notifications/test"), &json!({}))
+                .await?;
+            pretty(result)
+        }
         "prune_deployments" => {
             let mut body = json!({
                 "dry_run": arguments.get("dry_run").and_then(Value::as_bool).unwrap_or(false),
@@ -3662,6 +3678,7 @@ mod tests {
             "update_database",
             "cleanup_backups",
             "prune_deployments",
+            "test_notification",
             "retry_notification_delivery",
             "send_usage_digest",
             "send_usage_alerts",

@@ -53,6 +53,14 @@ pub struct UsageDigestMail {
     pub totals: Vec<serde_json::Value>,
 }
 
+/// Test notification triggered from the application settings.
+#[derive(Mailable)]
+#[mail(subject = "{application}: notification test", view = "mail.notification-test")]
+pub struct NotificationTestMail {
+    pub application: String,
+    pub webhook: Option<String>,
+}
+
 /// Queue backlog depth alert.
 #[derive(Mailable)]
 #[mail(subject = "Queue alert: {organization}", view = "mail.queue-alert")]

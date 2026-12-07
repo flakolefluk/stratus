@@ -1,0 +1,11 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Notification test for {{ application }}</h1>
+    <p>Stratus delivered this test notification successfully.</p>
+
+    {% if webhook %}
+        <p>Webhook: <span style="font-family: monospace">{{ webhook }}</span></p>
+    {% endif %}
+{% endblock %}
