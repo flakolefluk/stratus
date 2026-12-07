@@ -1758,6 +1758,22 @@ certificate-bearing hosts, `tls=missing` returned only `127.0.0.1`,
 `application=siren&tls=missing` returned `127.0.0.1`, and the page/CLI/MCP
 matched.
 
+## Environment variable diff
+
+`GET /api/environments/{env}/variables/diff?with=<slug>` compares non-secret
+variables and returns `only_left`, `only_right`, `changed` (`key`, `left`,
+`right`), `same_count`, and `differences`. It requires view access to both
+environments; missing `with` is 422 and an unknown slug is 404. The dashboard
+has a Compare variables page (linked from the environment page) with an
+environment picker, CLI `env-vars-diff <env> --with <env>`, and MCP
+`diff_env_vars`.
+
+Verified staging vs production: 8 differences and 16 identical values, with
+`FEATURE_FLAG` only in staging, `MAIL_MAILER`/`SEARCH_ENGINE`/`SERVER_*` only in
+production, and changed `APP_URL`, `REVERB_HOST`, and `REVERB_PORT` values.
+The API, dashboard props, CLI, and MCP all reported the same result; missing
+`with` returned 422 and `with=nope` returned 404.
+
 ## Deployment log search
 
 `GET /api/deployments/{id}/logs/search?q=&limit=` performs a case-insensitive

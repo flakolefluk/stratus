@@ -638,6 +638,12 @@ enum Command {
     EnvDelete { environment: String },
     /// List an environment's non-secret variables.
     EnvVars { environment: String },
+    /// Compare non-secret variables with another environment.
+    EnvVarsDiff {
+        environment: String,
+        #[arg(long)]
+        with: String,
+    },
     /// Show environment deployment and linked-resource readiness.
     EnvStatus { environment: String },
     /// List pods for an environment.
@@ -3764,6 +3770,51 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     .collect::<Vec<_>>();
 
                 print_table(&["KEY", "VALUE"], &rows);
+            }
+        }
+        Command::EnvVarsDiff { environment, with } => {
+            let result: serde_json::Value = client
+                .get(&format!(
+                    "/environments/{environment}/variables/diff?with={}",
+                    url_encode(&with)
+                ))
+                .await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "{environment} vs {with}: {} difference(s), {} identical",
+                    result["differences"].as_i64().unwrap_or(0),
+                    result["same_count"].as_i64().unwrap_or(0)
+                );
+                for (field, title) in [
+                    ("only_left", format!("only in {environment}")),
+                    ("only_right", format!("only in {with}")),
+                ] {
+                    let entries = result[field].as_array().cloned().unwrap_or_default();
+                    if !entries.is_empty() {
+                        println!("{title}:");
+                        for entry in entries {
+                            println!(
+                                "  {}={}",
+                                entry["key"].as_str().unwrap_or("-"),
+                                entry["value"].as_str().unwrap_or("")
+                            );
+                        }
+                    }
+                }
+                let changed = result["changed"].as_array().cloned().unwrap_or_default();
+                if !changed.is_empty() {
+                    println!("changed:");
+                    for change in changed {
+                        println!(
+                            "  {}: {} -> {}",
+                            change["key"].as_str().unwrap_or("-"),
+                            change["left"].as_str().unwrap_or(""),
+                            change["right"].as_str().unwrap_or("")
+                        );
+                    }
+                }
             }
         }
         Command::EnvSet { environment, variables } => {

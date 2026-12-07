@@ -997,6 +997,151 @@ pub async fn update_variables(environment: Environment, Valid(form): Valid<Varia
     }
 }
 
+#[laravel::query]
+pub struct VariablesDiffQuery {
+    /// Slug of the environment to compare against.
+    #[validate(max_length(255))]
+    with: Option<String>,
+}
+
+/// Compare two variable maps, returning entries only in the left, only in the
+/// right, changed values, and a count of identical keys.
+pub(crate) fn variable_diff(left: &BTreeMap<String, String>, right: &BTreeMap<String, String>) -> serde_json::Value {
+    let mut only_left = Vec::new();
+    let mut only_right = Vec::new();
+    let mut changed = Vec::new();
+    let mut same_count = 0;
+
+    for (key, value) in left {
+        match right.get(key) {
+            Some(other) if other == value => same_count += 1,
+            Some(other) => changed.push(serde_json::json!({ "key": key, "left": value, "right": other })),
+            None => only_left.push(serde_json::json!({ "key": key, "value": value })),
+        }
+    }
+    for (key, value) in right {
+        if !left.contains_key(key) {
+            only_right.push(serde_json::json!({ "key": key, "value": value }));
+        }
+    }
+
+    let differences = only_left.len() + only_right.len() + changed.len();
+
+    serde_json::json!({
+        "only_left": only_left,
+        "only_right": only_right,
+        "changed": changed,
+        "same_count": same_count,
+        "differences": differences,
+    })
+}
+
+async fn load_comparison(with: &str) -> Result<Environment, Response> {
+    let other = Environment::query()
+        .filter(Environment::slug.eq(with.to_string()))
+        .first()
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?
+        .ok_or_else(|| (StatusCode::NOT_FOUND, "environment not found").into_response())?;
+    access::require_environment(&other, Access::View).await?;
+
+    Ok(other)
+}
+
+async fn variables_for(environment: &Environment) -> Result<BTreeMap<String, String>, Response> {
+    let target = EnvironmentTarget::connect(namespace())
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response())?;
+
+    target
+        .variables(&environment.slug)
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())
+}
+
+/// Compare the environment's variables with another environment's.
+pub async fn diff_variables(environment: Environment, Query(query): Query<VariablesDiffQuery>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+    let Some(with) = query.with.as_deref().map(str::trim).filter(|value| !value.is_empty()) else {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "with is required").into_response();
+    };
+    let other = match load_comparison(with).await {
+        Ok(other) => other,
+        Err(response) => return response,
+    };
+    let left = match variables_for(&environment).await {
+        Ok(variables) => variables,
+        Err(response) => return response,
+    };
+    let right = match variables_for(&other).await {
+        Ok(variables) => variables,
+        Err(response) => return response,
+    };
+
+    let mut diff = variable_diff(&left, &right);
+    if let Some(object) = diff.as_object_mut() {
+        object.insert("environment".to_string(), serde_json::json!(environment.slug));
+        object.insert("with".to_string(), serde_json::json!(other.slug));
+    }
+
+    Json(diff).into_response()
+}
+
+/// Dashboard page comparing variables with another environment.
+pub async fn variables_diff_page(environment: Environment, Query(query): Query<VariablesDiffQuery>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
+    let environments = Environment::query()
+        .filter(Environment::application_id.eq(environment.application_id))
+        .filter(Environment::id.ne(environment.id))
+        .order_by(Environment::slug.asc())
+        .get()
+        .await
+        .unwrap_or_default();
+
+    let with = query.with.as_deref().map(str::trim).filter(|value| !value.is_empty());
+    let mut other = None;
+    let mut diff = None;
+
+    if let Some(with) = with {
+        match load_comparison(with).await {
+            Ok(compared) => {
+                let left = variables_for(&environment).await;
+                let right = variables_for(&compared).await;
+                if let (Ok(left), Ok(right)) = (left, right) {
+                    let mut value = variable_diff(&left, &right);
+                    if let Some(object) = value.as_object_mut() {
+                        object.insert("environment".to_string(), serde_json::json!(environment.slug));
+                        object.insert("with".to_string(), serde_json::json!(compared.slug));
+                    }
+                    diff = Some(value);
+                }
+                other = Some(compared);
+            }
+            Err(response) if response.status() == StatusCode::NOT_FOUND => {
+                return (StatusCode::NOT_FOUND, "environment not found").into_response();
+            }
+            Err(response) => return response,
+        }
+    }
+
+    inertia::render(
+        "Environments/VariablesDiff",
+        props! {
+            environment => environment,
+            environments => environments,
+            with => with,
+            other => other,
+            diff => diff
+        },
+    )
+    .into_response()
+}
+
 /// Download non-secret variables as a `.env` file.
 pub async fn export_variables(environment: Environment) -> Response {
     if let Err(response) = access::require_environment(&environment, Access::View).await {
@@ -1863,5 +2008,40 @@ pub async fn unlock_web(environment: Environment) -> Response {
         Redirect::to(&format!("/environments/{slug}")).into_response()
     } else {
         response
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn map(entries: &[(&str, &str)]) -> BTreeMap<String, String> {
+        entries
+            .iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn diffs_variables_by_presence_and_value() {
+        let left = map(&[("SHARED", "1"), ("LEFT_ONLY", "a"), ("CHANGED", "old")]);
+        let right = map(&[("SHARED", "1"), ("RIGHT_ONLY", "b"), ("CHANGED", "new")]);
+        let diff = variable_diff(&left, &right);
+
+        assert_eq!(diff["same_count"], 1);
+        assert_eq!(diff["differences"], 3);
+        assert_eq!(diff["only_left"][0]["key"], "LEFT_ONLY");
+        assert_eq!(diff["only_right"][0]["key"], "RIGHT_ONLY");
+        assert_eq!(diff["changed"][0]["left"], "old");
+        assert_eq!(diff["changed"][0]["right"], "new");
+    }
+
+    #[test]
+    fn identical_maps_have_no_differences() {
+        let left = map(&[("A", "1"), ("B", "2")]);
+        let diff = variable_diff(&left, &left);
+
+        assert_eq!(diff["same_count"], 2);
+        assert_eq!(diff["differences"], 0);
     }
 }

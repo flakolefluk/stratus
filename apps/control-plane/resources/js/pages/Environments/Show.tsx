@@ -932,7 +932,12 @@ export default function EnvironmentShow({
             </section>
 
             <section className="mt-10">
-                <h2 className="text-xl font-semibold">Environment variables</h2>
+                <div className="flex items-center justify-between">
+                    <h2 className="text-xl font-semibold">Environment variables</h2>
+                    <a className="text-sm underline" href={`/environments/${environment.slug}/variables/diff`}>
+                        Compare with another environment
+                    </a>
+                </div>
                 {Object.keys(variables).length === 0 ? (
                     <p className="mt-2 text-sm text-neutral-500">No variables set.</p>
                 ) : (

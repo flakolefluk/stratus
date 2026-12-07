@@ -1940,6 +1940,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "diff_env_vars",
+            "description": "Compare an environment's non-secret variables with another environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "with": { "type": "string" }
+                },
+                "required": ["environment", "with"]
+            }
+        },
+        {
             "name": "set_env_var",
             "description": "Set one non-secret environment variable.",
             "inputSchema": {
@@ -3272,6 +3284,17 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let variables: Value = api.get(&format!("/environments/{environment}/variables")).await?;
             pretty(variables)
         }
+        "diff_env_vars" => {
+            let environment = required_string(&arguments, "environment")?;
+            let with = required_string(&arguments, "with")?;
+            let result: Value = api
+                .get(&format!(
+                    "/environments/{environment}/variables/diff?with={}",
+                    url_encode(&with)
+                ))
+                .await?;
+            pretty(result)
+        }
         "set_env_var" => {
             let environment = required_string(&arguments, "environment")?;
             let mut variables = serde_json::Map::new();
@@ -4297,6 +4320,7 @@ mod tests {
             "list_releases",
             "clone_environment",
             "list_env_vars",
+            "diff_env_vars",
             "set_env_var",
             "unset_env_var",
             "list_env_secrets",

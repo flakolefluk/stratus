@@ -197,6 +197,10 @@ pub fn routes(route: &mut Router) {
             "/environments/{environment}/variables/export",
             environments::export_variables,
         );
+        route.get(
+            "/environments/{environment}/variables/diff",
+            environments::variables_diff_page,
+        );
         route.post(
             "/environments/{environment}/variables/import",
             environments::import_variables_web,

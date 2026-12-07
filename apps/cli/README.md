@@ -113,6 +113,7 @@ stratus notifications siren --status failed --days 7
 stratus routes --tls ok
 stratus routes-issue staging.siren.local
 stratus routes-remove-tls staging.siren.local
+stratus env-vars-diff staging --with production
 stratus schedules
 stratus schedules-run queue_history --confirm
 stratus app-export siren --output siren.json

@@ -3527,6 +3527,29 @@ paths:
           description: Variables after the merge
         "422":
           description: Unparseable file or invalid key
+  /environments/{environment}/variables/diff:
+    parameters:
+      - name: environment
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: diffEnvironmentVariables
+      summary: Compare non-secret variables with another environment
+      parameters:
+        - name: with
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: only_left, only_right, changed, same_count, and differences
+        "404":
+          description: Environment not found
+        "422":
+          description: Missing comparison environment
   /environments/{environment}/secrets:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
