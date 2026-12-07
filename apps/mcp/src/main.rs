@@ -1778,6 +1778,16 @@ fn tools() -> Value {
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
+            "name": "send_certificate_alerts",
+            "description": "Email/webhook owners about certificates close to expiry.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "days": { "type": "integer", "minimum": 0, "maximum": 3650 }
+                }
+            }
+        },
+        {
             "name": "issue_route_certificate",
             "description": "Issue or renew the TLS certificate for a routed host.",
             "inputSchema": {
@@ -3373,6 +3383,14 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result: Value = api.post("/routes/sample", &json!({})).await?;
             pretty(result)
         }
+        "send_certificate_alerts" => {
+            let mut path = String::from("/certificates/alerts");
+            if let Some(days) = arguments.get("days").and_then(Value::as_u64) {
+                path.push_str(&format!("?days={days}"));
+            }
+            let result: Value = api.post(&path, &json!({})).await?;
+            pretty(result)
+        }
         "issue_route_certificate" => {
             let host = required_string(&arguments, "host")?;
             let result: Value = api
@@ -4962,6 +4980,7 @@ mod tests {
             "test_audit_subscription",
             "dispatch_audit_subscription",
             "issue_route_certificate",
+            "send_certificate_alerts",
             "sample_route_traffic",
             "send_route_alerts",
             "list_route_alerts",

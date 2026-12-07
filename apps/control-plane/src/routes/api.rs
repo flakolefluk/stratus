@@ -24,6 +24,7 @@ pub fn routes(route: &mut Router) {
     route.get("/routes/alerts/states", routes::alert_states);
     route.delete("/routes/alerts/states", routes::clear_all_alert_states);
     route.delete("/routes/alerts/states/{host}", routes::clear_alert_state);
+    route.post("/certificates/alerts", domains::alerts);
     route.post("/routes/{host}/issue", routes::issue_certificate);
     route.delete("/routes/{host}/certificate", routes::remove_certificate);
     route.get("/scheduled-runs", scheduled_runs::index_json);

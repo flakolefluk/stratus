@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **288 loops** (46-288 in the third run; 275-288 in this fresh
+> Snapshot after **289 loops** (46-289 in the third run; 275-289 in this fresh
 > session). Compaction completed in the previous pass (597k → 35k tokens);
 > this pass continues in a fresh session. See
 > `docs/09-session-performance.md` for the performance findings and rules.
@@ -36,14 +36,14 @@ before pruning, a downloadable import preview report, histogram labels in the
 deployment-duration CSV, self-service password reset by email, audit webhook
 delivery history, database user credential rotation, and optional email two-step
 verification, HMAC-signed notification webhooks with signature-preserving
-retries, and cache memory auto-upsize.
+retries, cache memory auto-upsize, and certificate expiry alerts.
 
-### Pass checkpoint (loop 288)
+### Pass checkpoint (loop 289)
 
-- **No in-flight work.** Latest code commit `c77cd9c` (signed retries); the
+- **No in-flight work.** Latest code commit `PENDING` (certificate alerts); the
   handoff commit follows it. Tree clean.
-- **Tests 198/198** (domain 37, control plane 91, operator 23, gateway 37,
-  CLI 2, MCP 4, wake proxy 4), MCP **208 tools**, **disk 13 GB free**,
+- **Tests 199/199** (domain 37, control plane 92, operator 23, gateway 37,
+  CLI 2, MCP 4, wake proxy 4), MCP **209 tools**, **disk 13 GB free**,
   **8 pods at steady state**, **0 Jobs**, **0 managed test resources**.
 - **Live:** prod/staging/PR 7/HTTPS **200**, API **401/200**, `/api/health`
   **200**.
@@ -78,7 +78,7 @@ retries, and cache memory auto-upsize.
   column (`under_5s`, `under_30s`, `under_2m`, `under_10m`, `over_10m`) from
   the same boundary function as the summary histogram, with boundary tests.
 - **Loop 285 shipped:** optional email two-step verification, HMAC-signed notification webhooks with signature-preserving
-retries, and cache memory auto-upsize. Users toggle it on
+retries, cache memory auto-upsize, and certificate expiry alerts. Users toggle it on
   `/profile`; sign-in then stores a pending session, emails a six-digit
   `LoginCodeMail` code (10 minutes, app-key-hashed, five attempts), and shows
   `/two-factor` with verify/resend/cancel. Disabling clears outstanding codes;
@@ -111,15 +111,15 @@ retries, and cache memory auto-upsize. Users toggle it on
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-288)**.
+5. Pick one candidate from **Next loop candidates (post-289)**.
 
-### New session bootstrap (loop 289+)
+### New session bootstrap (loop 290+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-288)**.
+> results, and continue the loop from **Next loop candidates (post-289)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -129,8 +129,8 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   response caching, TLS termination, Basic-auth enforcement, gzip compression,
   and per-host request/5xx/wake metrics. The `stratus-wake-proxy:local` image is
   imported into the kind node.
-- Tests: **198** total (domain 37, control plane 91, operator 23, gateway 37,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **208 tools**.
+- Tests: **199** total (domain 37, control plane 92, operator 23, gateway 37,
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **209 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -182,9 +182,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 288 complete; no in-flight work.** Latest code commit is `c77cd9c`.
-  Tests **198**, MCP **208 tools**, disk **13 GB** free, tree clean. Start loop
-  289 in a **fresh session** using the bootstrap above, then read this file,
+- **Loop 289 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **199**, MCP **209 tools**, disk **13 GB** free, tree clean. Start loop
+  290 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -237,7 +237,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
 - **Dashboard auth**: users log in with email + password (bcrypt); sessions
   carry the user, so org roles and membership-scoped views apply; users may
   enable email two-step verification, HMAC-signed notification webhooks with signature-preserving
-retries, and cache memory auto-upsize.
+retries, cache memory auto-upsize, and certificate expiry alerts.
   `STRATUS_DASHBOARD_PASSWORD` remains a legacy full-access fallback.
 - **Disk trap:** stale `CARGO_TARGET_DIR` dirs (`.../opencode/loop*`) can reach
   1-2 GB each; delete them after copying a binary.
@@ -434,7 +434,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Cache pattern delete: `POST /caches/{cache}/keys/delete-pattern` requires confirm and a pattern other than `*`, scans and deletes up to 1,000 keys, and reports whether more remain; dashboard cache page, CLI `cache-delete-pattern`, MCP `delete_cache_pattern`
 - Backup clone: `POST /databases/{db}/backups/{backup}/clone` validates the name, applies quotas, creates a new Database CR with the source engine/version/storage/extensions, and starts a restore Job that waits for `pg_isready` before applying the dump; dashboard backups page, CLI `database-clone-backup`, MCP `clone_database_from_backup`. Backup handlers now enforce database view/write grants (index, store, cleanup, schedule, verify, download, restore, destroy)
 - Deployment comparison UI: the environment Deployments page has From/To selects that open `/environments/{env}/deployments/compare`, rendering image/digest/commit rows with same/changed flags; the handler rejects deployments from another environment with 404
-- Domain certificate status: the environment Domains list shows each certificate's issuer, days remaining, and `ok`/`due`/`expired`/`missing` state; issuance now persists `<host>.issuer` in the gateway secret for both local-CA and cert-manager certificates, and domain deletion removes it
+- Domain certificate status: the environment Domains list shows each certificate's issuer, days remaining, and `ok`/`due`/`expired`/`missing` state; issuance persists `<host>.issuer` for both local-CA and cert-manager certificates, domain deletion removes it, and a daily certificate-expiry alert emails/webhooks the owning application at or below `STRATUS_CERT_ALERT_DAYS` (14) with 24h dedupe
 - Notification delivery filters: `GET /applications/{app}/notifications` accepts `status`, `event`, and `days` alongside `limit`/`offset` and returns `x-total-count`; `/applications/{app}/notifications` is a paginated dashboard page with the same filters and retry; CLI `notifications --status --event --days`, MCP args on `list_notification_deliveries`
 - Application export: `GET /applications/{app}/export` returns a versioned JSON manifest of the application config, environment specs/domains, preview metadata, and Database/Cache/Queue/Bucket metadata; credential-like env keys and URL userinfo are redacted unless `include_secrets=true`. Dashboard link/attachment, CLI `app-export`, MCP `export_application`
 - Scheduled S3 exports: daily at 05:00 (`exports_uploaded_scheduled`) uploads `exports/usage/<date>.csv` and `exports/audit/<date>.csv` to the Bucket CR named by `STRATUS_EXPORT_BUCKET`; `exports:run --days 30 --bucket <name>` does it on demand and audits `exports.uploaded`
@@ -623,7 +623,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 208 tools + resources + prompts (organizations, applications, environments, previews,
+- 209 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit, audit
   webhook subscriptions, and retention preview)
@@ -804,6 +804,11 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   dispatch returned **502** and the deliveries list showed the failed attempt
   with its connection error, then the retried delivery succeeded; API, CLI,
   MCP (206 tools), and the organization page props all matched.
+- A synthetic 5-day certificate for `expiry-lab.siren.local` triggered one
+  `certificate.expiring` webhook (4 days remaining, threshold 14), audited
+  `certificate.expiry_alert`; a second run sent 0 (24h dedupe), CLI/MCP
+  returned 0, and the scheduled run recorded success. The domain row and
+  secret keys were removed afterward.
 - A signed `notification.test` delivery stored its secret; after clearing the
   application secret, `POST /notification-deliveries/{id}/retry` still sent a
   valid `retrysecret` signature, both delivery rows kept the secret internally,
@@ -1003,7 +1008,7 @@ Quotas, backup downloads, queue depth, notification delivery logs, backup
 schedule status, environment metrics, cascade cleanup, scheduled audit/preview
 maintenance, gateway headers/request IDs/rate limits, preview branch refresh,
 organization force delete, token rotation, and domain verification, HMAC-signed notification webhooks with signature-preserving
-retries, and cache memory auto-upsize.
+retries, cache memory auto-upsize, and certificate expiry alerts.
 
 The run stopped at 45 per request; the project is clean and the binaries,
 control plane, and operator are current.
@@ -1023,7 +1028,7 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-288)
+### Next loop candidates (post-289)
 
 1. **Scheduled replica scaling** — per-environment time windows that set
    replicas independently of CPU autoscaling.

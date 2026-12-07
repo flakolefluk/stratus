@@ -12,6 +12,16 @@ pub struct InvitationMail {
     pub url: String,
 }
 
+/// Certificate nearing expiry alert.
+#[derive(Mailable)]
+#[mail(subject = "Certificate expiring: {host}", view = "mail.certificate-expiry")]
+pub struct CertificateExpiryMail {
+    pub application: String,
+    pub host: String,
+    pub days_remaining: i64,
+    pub expires_at: String,
+}
+
 /// Dashboard two-step verification code.
 #[derive(Mailable)]
 #[mail(subject = "Your Stratus verification code", view = "mail.login-code")]

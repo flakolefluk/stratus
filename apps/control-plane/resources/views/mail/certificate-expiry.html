@@ -1,0 +1,10 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Certificate expiring: {{ host }}</h1>
+    <p>
+        The certificate for <strong>{{ host }}</strong> ({{ application }}) expires
+        in {{ days_remaining }} day(s), at {{ expires_at }}. Renew it from the
+        environment's Domains list or the gateway route table.
+    </p>

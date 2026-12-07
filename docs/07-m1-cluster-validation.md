@@ -3985,3 +3985,22 @@ Verified live:
   `retrysecret` signature (new delivery 23).
 - Both rows stored a secret internally; API delivery rows exposed no secret
   field. The URL/secret were cleared and the two test rows deleted.
+
+## Certificate expiry alerts (loop 289)
+
+A daily 04:30 `certificate_alerts` task walks Domain rows, reads each host's
+certificate from the gateway secret, and emails/webhooks the owning
+application when the certificate is at or below `STRATUS_CERT_ALERT_DAYS`
+(default 14). Alerts dedupe per host for 24 hours through the audit log
+(`certificate.expiry_alert`). `POST /api/certificates/alerts?days=` overrides
+the window per run (platform admin); CLI `certificates-alerts --days` and MCP
+`send_certificate_alerts` match (**209 tools**).
+
+Verified live with a synthetic 5-day certificate on
+`expiry-lab.siren.local`:
+
+- The first 14-day run sent one `certificate.expiring` webhook with
+  `days_remaining: 4` and audited `certificate.expiry_alert`.
+- A second run sent 0 (dedupe); CLI and MCP also returned 0.
+- `POST /api/scheduled-runs/certificate_alerts/run` recorded a succeeded run.
+- The domain row and both certificate secret keys were removed afterward.

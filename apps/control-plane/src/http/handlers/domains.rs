@@ -1,6 +1,8 @@
 use laravel::model::create;
 use laravel::model::update;
 use laravel::prelude::*;
+use laravel::validation::Valid;
+use serde_json::json;
 
 use crate::models::{Domain, Environment};
 use crate::services::access::{self, Access};
@@ -209,5 +211,24 @@ pub async fn destroy_web(domain: Domain) -> Response {
     match (response.status().is_success(), environment) {
         (true, Some(environment)) => Redirect::to(&format!("/environments/{}", environment.slug)).into_response(),
         _ => response,
+    }
+}
+
+#[laravel::query]
+pub struct CertificateAlertQuery {
+    /// Override STRATUS_CERT_ALERT_DAYS for this run.
+    #[validate(min_value(0), max_value(3650))]
+    days: Option<i64>,
+}
+
+/// Email/webhook owners about certificates close to expiry.
+pub async fn alerts(Query(query): Query<CertificateAlertQuery>) -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
+    match crate::services::certificate_alerts::send_alerts(query.days).await {
+        Ok(sent) => Json(json!({ "sent": sent })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }

@@ -53,6 +53,12 @@ enum Command {
     RoutesSample,
     /// Send gateway threshold alerts now.
     RoutesAlerts,
+    /// Email/webhook owners about certificates close to expiry.
+    CertificatesAlerts {
+        /// Override STRATUS_CERT_ALERT_DAYS for this run.
+        #[arg(long)]
+        days: Option<i64>,
+    },
     /// List recent route alert deliveries.
     RoutesAlertsHistory {
         #[arg(long, default_value_t = 20)]
@@ -2086,6 +2092,18 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     "removed certificate for {host}: tls {}",
                     result["state"].as_str().unwrap_or("missing")
                 );
+            }
+        }
+        Command::CertificatesAlerts { days } => {
+            let mut path = String::from("/certificates/alerts");
+            if let Some(days) = days {
+                path.push_str(&format!("?days={days}"));
+            }
+            let result: serde_json::Value = client.post(&path, &serde_json::json!({})).await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{} certificate alert(s) sent", result["sent"].as_i64().unwrap_or(0));
             }
         }
         Command::RoutesAlerts => {

@@ -11,6 +11,23 @@ servers:
 security:
   - bearerAuth: []
 paths:
+  /certificates/alerts:
+    post:
+      operationId: sendCertificateAlerts
+      summary: Email/webhook owners about certificates close to expiry
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 3650
+          description: Override STRATUS_CERT_ALERT_DAYS for this run
+      responses:
+        "200":
+          description: Number of alerts sent
+        "403":
+          description: Requires a platform administrator
   /routes/{host}/issue:
     parameters:
       - name: host

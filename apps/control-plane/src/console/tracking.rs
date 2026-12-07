@@ -90,6 +90,10 @@ pub async fn route_alerts() -> laravel::Result<()> {
     track("route_alerts", super::maintenance::route_alerts_scheduled()).await
 }
 
+pub async fn certificate_alerts() -> laravel::Result<()> {
+    track("certificate_alerts", super::maintenance::certificate_alerts_scheduled()).await
+}
+
 pub async fn cache_auto_upsize() -> laravel::Result<()> {
     track("cache_auto_upsize", super::maintenance::cache_auto_upsize_scheduled()).await
 }
