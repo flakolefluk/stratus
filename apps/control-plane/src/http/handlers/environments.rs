@@ -90,6 +90,8 @@ pub struct UpdateEnvironment {
     require_approval: Option<bool>,
     /// Send HSTS/nosniff/frame/referrer headers from the gateway.
     security_headers: Option<bool>,
+    /// CIDRs allowed to reach the environment; empty clears the allowlist.
+    allowed_cidrs: Sometimes<Option<Vec<String>>>,
     #[validate(min_value(0))]
     min_replicas: Option<u32>,
     #[validate(min_value(1))]
@@ -543,6 +545,43 @@ pub async fn update_resources_web(environment: Environment, Valid(form): Valid<U
 }
 
 /// Update from the dashboard, then return to the environment page.
+#[laravel::input]
+#[validate(anyone)]
+pub struct UpdateCidrs {
+    #[validate(max_length(2048))]
+    allowed_cidrs: String,
+}
+
+/// Update the allowlist from the dashboard, then return to the environment.
+pub async fn update_cidrs_web(environment: Environment, Valid(form): Valid<UpdateCidrs>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
+    let cidrs = form
+        .allowed_cidrs
+        .split(',')
+        .map(str::trim)
+        .filter(|cidr| !cidr.is_empty())
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    let spec = if cidrs.is_empty() {
+        json!({ "allowedCidrs": serde_json::Value::Null })
+    } else {
+        json!({ "allowedCidrs": cidrs })
+    };
+
+    match target.update(&environment.slug, spec).await {
+        Ok(_) => Redirect::to(&format!("/environments/{}", environment.slug)).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
 pub async fn update_web(environment: Environment, Valid(form): Valid<UpdateEnvironment>) -> Response {
     let slug = environment.slug.clone();
     let response = update(environment, Valid(form)).await;
@@ -670,6 +709,12 @@ async fn update_environment(
     }
     if let Some(security_headers) = form.security_headers {
         spec["securityHeaders"] = serde_json::json!(security_headers);
+    }
+    if let Sometimes::Present(cidrs) = form.allowed_cidrs {
+        match cidrs.filter(|cidrs| !cidrs.is_empty()) {
+            Some(cidrs) => spec["allowedCidrs"] = serde_json::json!(cidrs),
+            None => spec["allowedCidrs"] = serde_json::Value::Null,
+        }
     }
     if let Some(sleep_timeout_seconds) = form.sleep_timeout_seconds {
         spec["sleepTimeoutSeconds"] = serde_json::json!(sleep_timeout_seconds);

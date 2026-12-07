@@ -191,6 +191,10 @@ spec:
                 securityHeaders:
                   type: boolean
                   default: true
+                allowedCidrs:
+                  type: array
+                  items:
+                    type: string
             status:
               type: object
               properties:

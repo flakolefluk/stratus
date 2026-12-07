@@ -345,16 +345,24 @@ async fn security_headers(request: Request, next: Next) -> Response {
     response
 }
 
-fn client_key(headers: &HeaderMap, host: &str) -> String {
-    let forwarded = headers
+fn client_ip(headers: &HeaderMap) -> Option<&str> {
+    headers
         .get("x-forwarded-for")
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.split(',').next())
         .map(str::trim)
-        .or_else(|| headers.get("x-real-ip").and_then(|value| value.to_str().ok()))
-        .unwrap_or("unknown");
+        .filter(|value| !value.is_empty())
+        .or_else(|| {
+            headers
+                .get("x-real-ip")
+                .and_then(|value| value.to_str().ok())
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+        })
+}
 
-    format!("{host}:{forwarded}")
+fn client_key(headers: &HeaderMap, host: &str) -> String {
+    format!("{host}:{}", client_ip(headers).unwrap_or("unknown"))
 }
 
 async fn route_request(State(state): State<AppState>, request: Request) -> Response {
@@ -394,6 +402,16 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
     let Some(mut target) = target else {
         return (StatusCode::NOT_FOUND, format!("no route for host: {host}")).into_response();
     };
+
+    if !target.allowed_cidrs.is_empty() {
+        let allowed = client_ip(&parts.headers)
+            .and_then(|ip| ip.parse::<std::net::IpAddr>().ok())
+            .is_some_and(|ip| target.allows_ip(ip));
+
+        if !allowed {
+            return (StatusCode::FORBIDDEN, "this environment does not allow your address").into_response();
+        }
+    }
 
     if let Some(message) = target.maintenance_message.clone() {
         state.metrics.inc(&state.metrics.maintenance_responses);

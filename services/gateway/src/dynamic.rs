@@ -23,6 +23,7 @@ pub struct EnvironmentRoutes {
     pub sleep_seconds: u64,
     pub basic_auth_secret: Option<String>,
     pub security_headers: bool,
+    pub allowed_cidrs: Vec<String>,
 }
 
 /// One Reverb server's hosts and Service port.
@@ -61,6 +62,7 @@ pub fn routes_from_environments(items: &[EnvironmentRoutes]) -> Routes {
                     sticky_ws: false,
                     basic_auth_secret: item.basic_auth_secret.clone(),
                     security_headers: Some(item.security_headers),
+                    allowed_cidrs: item.allowed_cidrs.clone(),
                 },
             );
         }
@@ -95,6 +97,7 @@ pub fn routes_from_reverbs(items: &[ReverbRoutes]) -> Routes {
                     sticky_ws: true,
                     basic_auth_secret: None,
                     security_headers: Some(true),
+                    allowed_cidrs: Vec::new(),
                 },
             );
         }
@@ -180,6 +183,18 @@ pub async fn watch_routes(client: Client, routes: Arc<RwLock<Routes>>, static_ro
                             .pointer("/spec/securityHeaders")
                             .and_then(Value::as_bool)
                             .unwrap_or(true);
+                        let allowed_cidrs = object
+                            .data
+                            .pointer("/spec/allowedCidrs")
+                            .and_then(Value::as_array)
+                            .map(|cidrs| {
+                                cidrs
+                                    .iter()
+                                    .filter_map(Value::as_str)
+                                    .map(ToString::to_string)
+                                    .collect()
+                            })
+                            .unwrap_or_default();
 
                         Some(EnvironmentRoutes {
                             name,
@@ -193,6 +208,7 @@ pub async fn watch_routes(client: Client, routes: Arc<RwLock<Routes>>, static_ro
                             sleep_seconds,
                             basic_auth_secret,
                             security_headers,
+                            allowed_cidrs,
                         })
                     })
                     .collect();
@@ -275,6 +291,7 @@ mod tests {
             sleep_seconds: 20,
             basic_auth_secret: None,
             security_headers: true,
+            allowed_cidrs: Vec::new(),
         }]);
 
         assert_eq!(routes.len(), 2);
@@ -300,6 +317,7 @@ mod tests {
             sleep_seconds: 300,
             basic_auth_secret: None,
             security_headers: true,
+            allowed_cidrs: Vec::new(),
         }]);
 
         let target = routes.resolve("siren.local").expect("route");

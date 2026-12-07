@@ -1017,6 +1017,9 @@ enum Command {
         /// Send gateway security headers.
         #[arg(long, num_args = 0..=1, default_missing_value = "true")]
         security_headers: Option<bool>,
+        /// Comma-separated CIDRs allowed to reach the environment (blank clears).
+        #[arg(long)]
+        allowed_cidrs: Option<String>,
         /// Keep awake only from this UTC time (HH:MM).
         #[arg(long)]
         awake_start_utc: Option<String>,
@@ -1426,6 +1429,8 @@ struct UpdateEnvironment {
     require_approval: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     security_headers: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    allowed_cidrs: Option<Vec<String>>,
     awake_start_utc: Option<String>,
     awake_end_utc: Option<String>,
     health_path: Option<String>,
@@ -3296,6 +3301,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             post_deploy_command,
             require_approval,
             security_headers,
+            allowed_cidrs,
             awake_start_utc,
             awake_end_utc,
             health_path,
@@ -3330,6 +3336,14 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         post_deploy_command,
                         require_approval,
                         security_headers,
+                        allowed_cidrs: allowed_cidrs.map(|cidrs| {
+                            cidrs
+                                .split(',')
+                                .map(str::trim)
+                                .filter(|cidr| !cidr.is_empty())
+                                .map(ToString::to_string)
+                                .collect()
+                        }),
                         awake_start_utc,
                         awake_end_utc,
                         health_path,

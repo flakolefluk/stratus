@@ -134,6 +134,9 @@ pub struct EnvironmentSpec {
     /// Send HSTS/nosniff/frame/referrer headers from the gateway.
     #[serde(default = "default_true")]
     pub security_headers: bool,
+    /// CIDRs allowed to reach the environment; empty allows everyone.
+    #[serde(default)]
+    pub allowed_cidrs: Vec<String>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]

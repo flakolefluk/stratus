@@ -1576,6 +1576,18 @@ afterward.
 ## Cache value preview
 ## Database activity
 ## Per-environment security headers
+## Environment IP allowlist
+
+`Environment.spec.allowedCidrs` (empty by default) is checked from the gateway's
+`x-forwarded-for`/`x-real-ip` client address before maintenance, basic auth, and
+routing; non-matching addresses get 403. IPv4 and IPv6 CIDRs are supported. The
+dashboard has a comma-separated allowlist field, and the API/CLI
+(`env-update --allowed-cidrs`)/MCP update the list.
+
+Verified on staging with `["203.0.113.0/24"]`: `X-Forwarded-For: 203.0.113.7`
+returned 200, `198.51.100.1` returned 403, and no header returned 403. Clearing
+the list returned 200 without a header.
+
 
 `Environment.spec.securityHeaders` (default true) controls gateway response
 headers: `x-content-type-options: nosniff`, `x-frame-options: SAMEORIGIN`,

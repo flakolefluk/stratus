@@ -25,6 +25,8 @@ pub struct RouteTarget {
     pub basic_auth_secret: Option<String>,
     /// Send HSTS/nosniff/frame/referrer headers; defaults to on.
     pub security_headers: Option<bool>,
+    /// CIDRs allowed to reach the environment; empty allows everyone.
+    pub allowed_cidrs: Vec<String>,
 }
 
 impl RouteTarget {
@@ -41,6 +43,46 @@ impl RouteTarget {
 
     pub fn sends_security_headers(&self) -> bool {
         self.security_headers.unwrap_or(true)
+    }
+
+    pub fn allows_ip(&self, ip: std::net::IpAddr) -> bool {
+        self.allowed_cidrs.is_empty() || self.allowed_cidrs.iter().any(|cidr| ip_matches_cidr(ip, cidr))
+    }
+}
+
+/// Match an IPv4/IPv6 address against a CIDR (or bare address).
+pub fn ip_matches_cidr(ip: std::net::IpAddr, cidr: &str) -> bool {
+    use std::net::IpAddr;
+
+    let (address, bits) = match cidr.split_once('/') {
+        Some((address, bits)) => match (address.trim().parse::<IpAddr>(), bits.trim().parse::<u8>()) {
+            (Ok(address), Ok(bits)) => (address, bits),
+            _ => return false,
+        },
+        None => match cidr.trim().parse::<IpAddr>() {
+            Ok(address) => (address, if address.is_ipv4() { 32 } else { 128 }),
+            Err(_) => return false,
+        },
+    };
+
+    match (ip, address) {
+        (IpAddr::V4(ip), IpAddr::V4(network)) if bits <= 32 => {
+            let mask = if bits == 0 {
+                0
+            } else {
+                u32::MAX << (32 - u32::from(bits))
+            };
+            (u32::from(ip) & mask) == (u32::from(network) & mask)
+        }
+        (IpAddr::V6(ip), IpAddr::V6(network)) if bits <= 128 => {
+            let mask = if bits == 0 {
+                0
+            } else {
+                u128::MAX << (128 - u32::from(bits))
+            };
+            (u128::from(ip) & mask) == (u128::from(network) & mask)
+        }
+        _ => false,
     }
 }
 
@@ -182,6 +224,20 @@ mod tests {
     }
 
     #[test]
+    fn matches_ipv4_and_ipv6_cidrs() {
+        use std::net::IpAddr;
+
+        let ip: IpAddr = "203.0.113.7".parse().unwrap();
+        assert!(ip_matches_cidr(ip, "203.0.113.0/24"));
+        assert!(!ip_matches_cidr(ip, "198.51.100.0/24"));
+        assert!(ip_matches_cidr(ip, "203.0.113.7"));
+        assert!(!ip_matches_cidr(ip, "not-a-cidr"));
+
+        let ip: IpAddr = "2001:db8::1".parse().unwrap();
+        assert!(ip_matches_cidr(ip, "2001:db8::/32"));
+    }
+
+    #[test]
     fn managed_targets_carry_environment_metadata() {
         let mut routes = Routes::default();
         routes.insert(
@@ -200,6 +256,7 @@ mod tests {
                 sticky_ws: false,
                 basic_auth_secret: None,
                 security_headers: None,
+                allowed_cidrs: Vec::new(),
             },
         );
 

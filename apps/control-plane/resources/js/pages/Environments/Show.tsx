@@ -487,6 +487,25 @@ export default function EnvironmentShow({
                         Run scheduler now
                     </button>
                 </form>
+
+                <form method="post" action={`/environments/${environment.slug}/cidrs`} className="mt-6">
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="block text-sm">
+                        <span className="block text-neutral-500">
+                            Allowed CIDRs (comma separated; blank allows everyone)
+                        </span>
+                        <input
+                            type="text"
+                            name="allowed_cidrs"
+                            defaultValue={(spec.allowedCidrs ?? []).join(', ')}
+                            placeholder="203.0.113.0/24, 10.0.0.0/8"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <button type="submit" className="mt-2 rounded-lg border px-3 py-2 text-sm font-medium">
+                        Save allowlist
+                    </button>
+                </form>
             </section>
 
             <section className="mt-10">
