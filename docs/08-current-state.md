@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **276 loops** (46-276 in the third run; 275-276 in this fresh
+> Snapshot after **277 loops** (46-277 in the third run; 275-277 in this fresh
 > session). Compaction completed in the previous pass (597k → 35k tokens);
 > this pass continues in a fresh session. See
 > `docs/09-session-performance.md` for the performance findings and rules.
@@ -29,13 +29,13 @@ weighted canary traffic, cache stats/flush, database live stats,
 per-application build config, deployment approvals, database/cache restarts,
 invitation resend, invitation, deployment, usage-alert, approver, and digest
 emails, organization audit webhook subscriptions with per-action filters,
-HMAC-signed payloads, retries, and first-delivery cursors, and presigned uploads
-bound to a specific Content-Type.
+HMAC-signed payloads, retries, and first-delivery cursors, presigned uploads
+bound to a specific Content-Type, and search results with highlighted matches.
 
-### Pass checkpoint (loop 276)
+### Pass checkpoint (loop 277)
 
-- **No in-flight work.** Latest code commit `c11c3e1` (typed presigned uploads);
-  the handoff commit follows it. Tree clean.
+- **No in-flight work.** Latest code commit `PENDING` (search highlighting); the
+  handoff commit follows it. Tree clean.
 - **Tests 188/188** (domain 37, control plane 81, operator 23, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **204 tools**, **disk 14 GB free**,
   **8 pods at steady state**, **0 Jobs**, **0 managed test resources**.
@@ -50,6 +50,10 @@ bound to a specific Content-Type.
   `Content-Type` (`X-Amz-SignedHeaders=content-type;host`), so a leaked upload
   URL only works for that type; API/dashboard/CLI/MCP accept the optional
   parameter and invalid types return **422**.
+- **Loop 277 shipped:** global search results highlight every case-insensitive
+  match in names, slugs, resource owners, buckets, and hostnames with a React
+  `<mark>` component that never injects HTML; verified with a server-side
+  render (including an escaped `<script>` probe) and the live `/search` page.
 
 **Resume checklist**
 
@@ -61,15 +65,15 @@ bound to a specific Content-Type.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-276)**.
+5. Pick one candidate from **Next loop candidates (post-277)**.
 
-### New session bootstrap (loop 277+)
+### New session bootstrap (loop 278+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-276)**.
+> results, and continue the loop from **Next loop candidates (post-277)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -132,9 +136,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **188/188**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 276 complete; no in-flight work.** Latest code commit is `c11c3e1`.
-  Tests **188**, MCP **204 tools**, disk **14 GB** free, tree clean. Start loop
-  277 in a **fresh session** using the bootstrap above, then read this file,
+- **Loop 277 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **188**, MCP **204 tools**, disk **16 GB** free, tree clean. Start loop
+  278 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -399,7 +403,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Database parameters: `GET /databases/{db}/parameters` lists ten allowlisted settings; `PUT /databases/{db}/parameters/{name}` validates and applies `ALTER SYSTEM` + reload, audits `database.parameter_set`; `GET /databases/{db}/parameters/history` lists recent changes; database page per-row forms plus recent changes, CLI `database-parameters`/`database-parameter-set`/`database-parameter-history`, MCP `database_parameters`/`set_database_parameter`/`database_parameter_history`
 - Route alerts: applications can set `traffic_alert_5xx`/`wake_alert_ms` (settings form, CLI `app-update`), falling back to `STRATUS_ROUTE_5XX_ALERT`/`STRATUS_ROUTE_WAKE_ALERT_MS` (0=off); the `route_alerts` schedule which posts `route.errors`/`route.wake_slow` to the owning application's notification URL/email; `route_alert_states` dedupes per host+kind for 1h unless escalated; `POST /routes/alerts` runs now (CLI `routes-alerts`, MCP `send_route_alerts`); `GET /routes/alerts/history` lists recent sent/failed entries (route page Recent route alerts, CLI `routes-alerts-history`, MCP `list_route_alerts`); `POST /applications/{app}/route-alerts/test` sends a sample alert (settings button, CLI `app-route-alert-test`, MCP `test_route_alert`)
 - Presigned downloads: `GET /buckets/{bucket}/objects/presign?key=&expires=` returns a SigV4 URL (AWS vector-tested, default 900s/max 7d); object-row Link redirects, CLI `bucket-presign`, MCP `presign_bucket_object`; `GET /buckets/{bucket}/objects/presign-upload` signs a PUT, optionally bound to a normalized `content_type` so the signature covers `content-type;host` and only that type uploads (dashboard Presigned upload form, CLI `bucket-presign-upload --content-type`, MCP `presign_bucket_upload` `content_type`)
-- Global search: `GET /search?q=` (dashboard `/search`, home search box) finds applications, environments, Database/Cache/Queue names, buckets, and domains filtered by access (max 20 per group), and `/` opens it; CLI `search`, MCP `search_resources`
+- Global search: `GET /search?q=` (dashboard `/search`, home search box) finds applications, environments, Database/Cache/Queue names, buckets, and domains filtered by access (max 20 per group), highlights every match in the dashboard results, and `/` opens it; CLI `search`, MCP `search_resources`
 - Queue scale hint: `GET /queues/{queue}/scale-hint` returns depth, 24h average/peak, min/max/current/suggested workers, drain_per_minute/eta_minutes from the last hour, and `scale_up`/`scale_down`/`steady`/`paused`; queue page line, CLI `queue-scale-hint`, MCP `queue_scale_hint`
 - Variable diff: `GET /environments/{env}/variables/diff?with=` returns only-left/only-right/changed entries, same_count, and differences; dashboard Compare page, CLI `env-vars-diff`, MCP `diff_env_vars`
 - Application import: `POST /applications/import` validates the export manifest, applies quotas, creates the app from its config, recreates Database/Cache/Queue CRs under the prefix, rewrites env resource links and URL hosts, and recreates environments paused with prefixed slugs/hosts and redacted env keys removed, and imports free custom domains as pending rows added to the environment hosts (conflicts are reported), and recreates buckets when the manifest carries credentials (an export with `include_secrets=true`); app deletion now removes bucket rows and credential Secrets. `POST /applications/import/preview` dry-runs the plan and reports every app/env/resource/bucket collision without writing; environments named in the manifest's `previews` array are skipped and reported as `skipped_previews`. CLI `app-import` (`--dry-run`), MCP `import_application` (`dry_run`); the dashboard `/applications/import` page previews the plan and conflicts before confirming
@@ -739,6 +743,10 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   log mailer recorded `Backup alert: Local` with the failed database row
 - Filtering audit by `environment/staging` returned only those events in the
   API, dashboard, and CSV
+- Global search for `siren` returned 2 results and `/search` rendered **200**
+  with the highlight bundle; a server-side render of `<Highlight>` marked
+  `Sir` inside `Siren` and escaped a `<script>` probe without emitting
+  markup.
 - A typed presigned PUT for `text/plain; charset=utf-8` returned
   `X-Amz-SignedHeaders=content-type%3Bhost`; an independent Python SigV4
   recomputation matched the signature, the untyped URL signed only `host`,
@@ -906,14 +914,13 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-276)
+### Next loop candidates (post-277)
 
-1. **Search result highlighting** — mark matched text in results.
-2. **Schedule retention preview** — dry-run counts before pruning from the UI.
-3. **Import preview report download** — save the dry-run plan as JSON.
-4. **Alert state clear-all audit view** — list recent clears on the routes page.
-5. **Duration CSV histogram columns** — add bucket labels to the export.
-6. **Multi-node/HA validation** — blocked on a multi-node cluster.
+1. **Schedule retention preview** — dry-run counts before pruning from the UI.
+2. **Import preview report download** — save the dry-run plan as JSON.
+3. **Alert state clear-all audit view** — list recent clears on the routes page.
+4. **Duration CSV histogram columns** — add bucket labels to the export.
+5. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 Session/harness improvements are tracked separately in
 `docs/09-session-performance.md` (**Future improvements**): upgrade opencode,

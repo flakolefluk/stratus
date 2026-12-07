@@ -3733,3 +3733,22 @@ Verified live with a throwaway `presign-lab` bucket:
   surfaced the **422**.
 - The dashboard Presigned upload form has a Content-Type field; the bucket and
   its `<name>-env` Secret were deleted after the check.
+
+## Search result highlighting (loop 277)
+
+The dashboard search page highlights every case-insensitive occurrence of the
+query inside application names/slugs, environment names/slugs, managed-resource
+names and owners, bucket names and owners, and domain hostnames. A shared
+`resources/js/components/Highlight.tsx` splits the plain string and wraps
+matches in `<mark>`; it never builds HTML from input, so a query cannot inject
+markup. The API and CLI shapes are unchanged.
+
+Verified with a server-side React render and the live page:
+
+- `<Highlight text="Staging Siren" query="sir" />` rendered
+  `Staging <mark …>Sir</mark>en`.
+- `<Highlight text="<script>alert(1)</script>" query="script" />` escaped the
+  angle brackets and emitted no `<script>` tag.
+- `/search?q=siren` returned **200**, the Inertia props contained
+  `"query":"siren"` and 2 results, and the rebuilt bundle
+  (`app-CYp5Y63y.js`) contains the highlight classes.

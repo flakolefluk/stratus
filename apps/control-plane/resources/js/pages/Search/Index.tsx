@@ -1,3 +1,5 @@
+import Highlight from '../../components/Highlight';
+
 type Results = {
     query: string;
     applications: { name: string; slug: string; region: string; runtime: string }[];
@@ -49,10 +51,11 @@ export default function SearchIndex({ results, q }: { results: Results; q?: stri
                         {results.applications.map((application) => (
                             <li key={application.slug}>
                                 <a className="underline" href={`/applications/${application.slug}`}>
-                                    {application.name}
+                                    <Highlight text={application.name} query={results.query} />
                                 </a>{' '}
                                 <span className="text-neutral-500">
-                                    {application.slug} · {application.region} · {application.runtime}
+                                    <Highlight text={application.slug} query={results.query} /> ·{' '}
+                                    {application.region} · {application.runtime}
                                 </span>
                             </li>
                         ))}
@@ -67,10 +70,11 @@ export default function SearchIndex({ results, q }: { results: Results; q?: stri
                         {results.environments.map((environment) => (
                             <li key={environment.slug}>
                                 <a className="underline" href={`/environments/${environment.slug}`}>
-                                    {environment.name}
+                                    <Highlight text={environment.name} query={results.query} />
                                 </a>{' '}
                                 <span className="text-neutral-500">
-                                    {environment.slug} · {environment.status} · {environment.branch}
+                                    <Highlight text={environment.slug} query={results.query} /> ·{' '}
+                                    {environment.status} · {environment.branch}
                                 </span>
                             </li>
                         ))}
@@ -88,11 +92,19 @@ export default function SearchIndex({ results, q }: { results: Results; q?: stri
                                     className="underline"
                                     href={`/${resource.kind === 'database' ? 'databases' : `${resource.kind}s`}/${resource.name}`}
                                 >
-                                    {resource.name}
+                                    <Highlight text={resource.name} query={results.query} />
                                 </a>{' '}
                                 <span className="text-neutral-500">
-                                    {resource.kind} · {resource.application}
-                                    {resource.environment ? ` · ${resource.environment}` : ''}
+                                    {resource.kind} ·{' '}
+                                    <Highlight text={resource.application} query={results.query} />
+                                    {resource.environment ? (
+                                        <>
+                                            {' · '}
+                                            <Highlight text={resource.environment} query={results.query} />
+                                        </>
+                                    ) : (
+                                        ''
+                                    )}
                                 </span>
                             </li>
                         ))}
@@ -107,10 +119,15 @@ export default function SearchIndex({ results, q }: { results: Results; q?: stri
                         {results.buckets.map((bucket) => (
                             <li key={bucket.name}>
                                 <a className="underline" href={`/buckets/${bucket.name}`}>
-                                    {bucket.name}
+                                    <Highlight text={bucket.name} query={results.query} />
                                 </a>{' '}
                                 <span className="text-neutral-500">
-                                    {bucket.application ?? '-'} · {bucket.endpoint}
+                                    {bucket.application ? (
+                                        <Highlight text={bucket.application} query={results.query} />
+                                    ) : (
+                                        '-'
+                                    )}{' '}
+                                    · {bucket.endpoint}
                                 </span>
                             </li>
                         ))}
@@ -125,10 +142,15 @@ export default function SearchIndex({ results, q }: { results: Results; q?: stri
                         {results.domains.map((domain) => (
                             <li key={domain.hostname}>
                                 <a className="underline" href={`/environments/${domain.environment}`}>
-                                    {domain.hostname}
+                                    <Highlight text={domain.hostname} query={results.query} />
                                 </a>{' '}
                                 <span className="text-neutral-500">
-                                    {domain.kind} · {domain.status} · {domain.environment ?? '-'}
+                                    {domain.kind} · {domain.status} ·{' '}
+                                    {domain.environment ? (
+                                        <Highlight text={domain.environment} query={results.query} />
+                                    ) : (
+                                        '-'
+                                    )}
                                 </span>
                             </li>
                         ))}
