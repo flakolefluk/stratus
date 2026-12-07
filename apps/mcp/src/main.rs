@@ -1161,6 +1161,19 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "terminate_database_query",
+            "description": "Terminate one active backend by PID (requires confirm).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "database": { "type": "string" },
+                    "pid": { "type": "integer" },
+                    "confirm": { "type": "boolean" }
+                },
+                "required": ["database", "pid", "confirm"]
+            }
+        },
+        {
             "name": "database_slow_queries",
             "description": "Top statements by total execution time from pg_stat_statements.",
             "inputSchema": {
@@ -3741,6 +3754,17 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let rows: Value = api.get(&format!("/databases/{database}/extensions")).await?;
             pretty(rows)
         }
+        "terminate_database_query" => {
+            let database = required_string(&arguments, "database")?;
+            let pid = required_i64(&arguments, "pid")?;
+            let result: Value = api
+                .post(
+                    &format!("/databases/{database}/activity/{pid}/terminate"),
+                    &json!({ "confirm": arguments.get("confirm").and_then(Value::as_bool).unwrap_or(false) }),
+                )
+                .await?;
+            pretty(result)
+        }
         "database_slow_queries" => {
             let database = required_string(&arguments, "database")?;
             let limit = arguments
@@ -4039,6 +4063,7 @@ mod tests {
             "list_database_extensions",
             "list_database_tables",
             "database_slow_queries",
+            "terminate_database_query",
             "flush_cache",
             "update_cache",
             "prune_audit_logs",

@@ -645,6 +645,54 @@ pub struct SlowQueryQuery {
     limit: u32,
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct TerminateQuery {
+    /// Must be true; terminating a backend rolls back its transaction.
+    confirm: bool,
+}
+
+/// Terminate one active backend belonging to this database.
+pub async fn terminate(Params((database, pid)): Params<(String, i64)>, Valid(form): Valid<TerminateQuery>) -> Response {
+    if let Err(response) = crate::services::access::require_resource(
+        "Database",
+        "databases",
+        &database,
+        crate::services::access::Access::Write,
+    )
+    .await
+    {
+        return response;
+    }
+    if !form.confirm {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "confirm must be true").into_response();
+    }
+
+    let target = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.terminate(&database, pid).await {
+        Ok(result) => Json(result).into_response(),
+        Err(error) if error.contains("not found") => (StatusCode::NOT_FOUND, error).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn terminate_web(
+    Params((database, pid)): Params<(String, i64)>,
+    Valid(form): Valid<TerminateQuery>,
+) -> Response {
+    let response = terminate(Params((database.clone(), pid)), Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/databases/{database}")).into_response()
+    } else {
+        response
+    }
+}
+
 /// Top statements by total execution time from `pg_stat_statements`.
 pub async fn slow_queries(Params(database): Params<String>, Query(query): Query<SlowQueryQuery>) -> Response {
     if let Err(response) = crate::services::access::require_resource(

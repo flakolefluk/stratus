@@ -1586,6 +1586,23 @@ afterward.
 ## Self-service password change
 ## Cache memory and key history
 ## Per-environment HTTPS redirects
+## Database query termination
+
+Activity rows now include the PostgreSQL backend PID. `POST
+/api/databases/{db}/activity/{pid}/terminate` requires `confirm: true`, checks
+that the PID belongs to a non-self backend in that database (404 otherwise),
+calls `pg_terminate_backend`, and audits `database.query_terminated`. The
+active-queries table has a Terminate button, and CLI `database-terminate` /
+MCP `terminate_database_query` do the same. The activity parser accepts both
+the new six-field rows and legacy five-field output.
+
+Verified with `term-probe`: a `select pg_sleep(300)` connection appeared with
+PID 98. Terminating without confirm returned 422; with confirm it returned
+`{"terminated":true}` and the query vanished (the psql client reported
+"connection to server was lost"). An unknown PID returned 404. CLI terminated
+PID 141 and MCP terminated PID 176, each after a fresh sleep query; no
+`pg_sleep` row remained, and the database/pod/PVC/Service/Secret were deleted.
+
 ## Scheduled usage/audit exports
 
 `exports:run` (and the daily 05:00 `exports_uploaded_scheduled` task) writes

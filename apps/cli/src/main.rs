@@ -779,6 +779,14 @@ enum Command {
     DatabaseTables { database: String },
     /// List active database queries with state and duration.
     DatabaseActivity { database: String },
+    /// Terminate one active backend by PID.
+    DatabaseTerminate {
+        database: String,
+        pid: i64,
+        /// Required safety flag.
+        #[arg(long)]
+        confirm: bool,
+    },
     /// List installed PostgreSQL extensions.
     DatabaseExtensions { database: String },
     /// Run VACUUM (ANALYZE) or ANALYZE on a database or table.
@@ -3871,6 +3879,20 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     stats["cache_hit_percent"],
                     stats["replicas"]
                 );
+            }
+        }
+        Command::DatabaseTerminate { database, pid, confirm } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/databases/{database}/activity/{pid}/terminate"),
+                    &serde_json::json!({ "confirm": confirm }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("terminated backend {pid} on {database}");
             }
         }
         Command::DatabaseSlowQueries { database, limit } => {

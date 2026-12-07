@@ -1598,6 +1598,37 @@ paths:
           description: Tables, largest first
         "404":
           description: Database not found
+  /databases/{database}/activity/{pid}/terminate:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: pid
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: terminateDatabaseQuery
+      summary: Terminate one active backend in this database
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm:
+                  type: boolean
+      responses:
+        "200":
+          description: Backend terminated
+        "404":
+          description: Backend not found in this database
+        "422":
+          description: confirm was not true
   /databases/{database}/slow-queries:
     parameters:
       - name: database

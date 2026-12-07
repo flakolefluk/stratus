@@ -188,6 +188,7 @@ pub fn routes(route: &mut Router) {
     route.post("/databases/{database}/maintenance", databases::maintenance);
     route.get("/databases/{database}/tables", databases::tables);
     route.get("/databases/{database}/activity", databases::activity);
+    route.post("/databases/{database}/activity/{pid}/terminate", databases::terminate);
     route.get("/databases/{database}/extensions", databases::extensions);
     route.get("/databases/{database}/users", database_users::index);
     route.post("/databases/{database}/users", database_users::store);

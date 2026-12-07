@@ -17,7 +17,7 @@ pub const STATS_SQL: &str = "select current_database(), \
 
 pub const EXTENSIONS_SQL: &str = "select extname, extversion from pg_extension order by extname";
 
-pub const ACTIVITY_SQL: &str = "select coalesce(client_addr::text, 'local') || chr(31) || \
+pub const ACTIVITY_SQL: &str = "select pid || chr(31) || coalesce(client_addr::text, 'local') || chr(31) || \
      state || chr(31) || coalesce(wait_event_type, '') || chr(31) || \
      coalesce(left(query, 200), '') || chr(31) || \
      extract(epoch from (now() - query_start))::bigint \
@@ -144,6 +144,44 @@ impl DatabaseStats {
         Ok(parse_activity(&stdout))
     }
 
+    /// Terminate one backend belonging to this database.
+    pub async fn terminate(&self, database: &str, pid: i64) -> Result<serde_json::Value, String> {
+        let exists = self
+            .query(
+                database,
+                &format!(
+                    "select count(*) from pg_stat_activity \
+                     where pid = {pid} and datname = current_database() and pid <> pg_backend_pid()"
+                ),
+            )
+            .await?
+            .trim()
+            .parse::<u64>()
+            .unwrap_or(0);
+
+        if exists == 0 {
+            return Err(format!("backend {pid} not found"));
+        }
+
+        let terminated = self
+            .query(database, &format!("select pg_terminate_backend({pid})"))
+            .await?;
+
+        if terminated.trim() != "t" {
+            return Err(format!("could not terminate backend {pid}"));
+        }
+
+        crate::services::audit::record(
+            "database.query_terminated",
+            "database",
+            database,
+            serde_json::json!({ "pid": pid }),
+        )
+        .await;
+
+        Ok(serde_json::json!({ "database": database, "pid": pid, "terminated": true }))
+    }
+
     /// Run VACUUM (ANALYZE) or ANALYZE, optionally on one table.
     pub async fn maintenance(&self, database: &str, operation: &str, table: Option<&str>) -> Result<String, String> {
         let statement = match operation {
@@ -216,19 +254,42 @@ pub fn parse_activity(output: &str) -> Vec<serde_json::Value> {
         .lines()
         .filter_map(|line| {
             let parts = line.split('\u{1f}').collect::<Vec<_>>();
-            if parts.len() < 5 {
+            let (pid, offset) = if parts.len() >= 6 {
+                (parts[0].trim().parse::<i64>().ok(), 1)
+            } else {
+                (None, 0)
+            };
+            if parts.len() < offset + 5 {
                 return None;
             }
 
             Some(serde_json::json!({
-                "client": parts[0],
-                "state": parts[1],
-                "wait_event": parts[2],
-                "query": parts[3],
-                "seconds": parts[4].parse::<i64>().unwrap_or(0),
+                "pid": pid,
+                "client": parts[offset],
+                "state": parts[offset + 1],
+                "wait_event": parts[offset + 2],
+                "query": parts[offset + 3],
+                "seconds": parts[offset + 4].parse::<i64>().unwrap_or(0),
             }))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod activity_tests {
+    use super::parse_activity;
+
+    #[test]
+    fn parses_activity_with_and_without_pid() {
+        let with_pid = parse_activity("42\u{1f}10.0.0.1\u{1f}active\u{1f}Lock\u{1f}select 1\u{1f}3");
+        assert_eq!(with_pid[0]["pid"], 42);
+        assert_eq!(with_pid[0]["client"], "10.0.0.1");
+        assert_eq!(with_pid[0]["seconds"], 3);
+
+        let legacy = parse_activity("local\u{1f}idle\u{1f}\u{1f}select 2\u{1f}7");
+        assert!(legacy[0]["pid"].is_null());
+        assert_eq!(legacy[0]["query"], "select 2");
+    }
 }
 
 pub fn parse_tables(output: &str) -> Vec<serde_json::Value> {

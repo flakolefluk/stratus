@@ -29,6 +29,7 @@ export default function DatabaseShow({
     }[];
     extensions: { name: string; version: string }[];
     activity: {
+        pid?: number | null;
         client: string;
         state: string;
         wait_event: string;
@@ -278,6 +279,7 @@ export default function DatabaseShow({
                                     <th>Wait</th>
                                     <th>Seconds</th>
                                     <th>Query</th>
+                                    <th />
                                 </tr>
                             </thead>
                             <tbody>
@@ -289,6 +291,29 @@ export default function DatabaseShow({
                                         <td>{row.seconds}</td>
                                         <td className="max-w-md truncate font-mono text-xs" title={row.query}>
                                             {row.query || '-'}
+                                        </td>
+                                        <td className="text-right">
+                                            {row.pid ? (
+                                                <form
+                                                    method="post"
+                                                    action={`/databases/${resource.name}/activity/${row.pid}/terminate`}
+                                                    onSubmit={(event) => {
+                                                        if (
+                                                            !window.confirm(
+                                                                `Terminate backend ${row.pid}? Its transaction will roll back.`,
+                                                            )
+                                                        ) {
+                                                            event.preventDefault();
+                                                        }
+                                                    }}
+                                                >
+                                                    <input type="hidden" name="_token" value={csrf_token} />
+                                                    <input type="hidden" name="confirm" value="true" />
+                                                    <button type="submit" className="text-xs underline text-red-700">
+                                                        Terminate
+                                                    </button>
+                                                </form>
+                                            ) : null}
                                         </td>
                                     </tr>
                                 ))}
