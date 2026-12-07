@@ -36,7 +36,7 @@ before pruning.
 
 ### Pass checkpoint (loop 279)
 
-- **No in-flight work.** Latest code commit `PENDING` (retention preview); the
+- **No in-flight work.** Latest code commit `20dbcd2` (retention preview); the
   handoff commit follows it. Tree clean.
 - **Tests 188/188** (domain 37, control plane 81, operator 23, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **205 tools**, **disk 15 GB free**,
@@ -148,7 +148,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **188/188**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 279 complete; no in-flight work.** Latest code commit is `PENDING`.
+- **Loop 279 complete; no in-flight work.** Latest code commit is `20dbcd2`.
   Tests **188**, MCP **205 tools**, disk **15 GB** free, tree clean. Start loop
   280 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
