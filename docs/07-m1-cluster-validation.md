@@ -1587,6 +1587,18 @@ afterward.
 ## Cache memory and key history
 ## Per-environment HTTPS redirects
 ## Database maintenance
+## Bucket prefix delete
+
+`POST /api/buckets/{bucket}/objects/delete-prefix` requires a non-empty prefix
+and `confirm: true`; it lists up to five 500-object pages, deletes each object,
+returns the count, and audits `bucket.prefix_deleted`. The bucket page has a
+confirm-checkbox form; CLI `bucket-delete-prefix`, MCP `delete_bucket_prefix`.
+
+Verified against a mock S3 with `dir/a`, `dir/b`, `other`, `mcp/a`, `cli/a`:
+no confirm returned 422, deleting `dir/` returned `{"deleted":2}`, `dir/a`
+preview returned 502 while `other` stayed 200; CLI and MCP deleted their
+prefixes. The bucket and secret were removed.
+
 
 `POST /api/databases/{database}/maintenance` runs `VACUUM (ANALYZE)` or
 `ANALYZE`, optionally on one table; table names are restricted to letters,

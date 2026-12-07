@@ -889,6 +889,19 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "delete_bucket_prefix",
+            "description": "Delete every object under a prefix (requires confirm).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "bucket": { "type": "string" },
+                    "prefix": { "type": "string" },
+                    "confirm": { "type": "boolean" }
+                },
+                "required": ["bucket", "prefix", "confirm"]
+            }
+        },
+        {
             "name": "copy_bucket_object",
             "description": "Copy or move an object to another key.",
             "inputSchema": {
@@ -3373,6 +3386,19 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             api.get_text(&format!("/buckets/{bucket}/objects/download?key={}", url_encode(&key)))
                 .await?
         }
+        "delete_bucket_prefix" => {
+            let bucket = required_string(&arguments, "bucket")?;
+            let result: Value = api
+                .post(
+                    &format!("/buckets/{bucket}/objects/delete-prefix"),
+                    &json!({
+                        "prefix": required_string(&arguments, "prefix")?,
+                        "confirm": arguments.get("confirm").and_then(Value::as_bool).unwrap_or(false),
+                    }),
+                )
+                .await?;
+            pretty(result)
+        }
         "copy_bucket_object" => {
             let bucket = required_string(&arguments, "bucket")?;
             let result: Value = api
@@ -3666,6 +3692,7 @@ mod tests {
             "get_bucket_object",
             "preview_bucket_object",
             "copy_bucket_object",
+            "delete_bucket_prefix",
             "create_cache",
             "delete_cache",
             "restart_cache",

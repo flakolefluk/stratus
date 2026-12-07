@@ -204,6 +204,15 @@ pub struct DeleteObjectQuery {
 
 #[laravel::input]
 #[validate(anyone)]
+pub struct DeletePrefix {
+    #[validate(required, max_length(1024))]
+    prefix: String,
+    /// Must be true; protects against accidental destructive calls.
+    confirm: bool,
+}
+
+#[laravel::input]
+#[validate(anyone)]
 pub struct CopyObject {
     #[validate(required, max_length(1024))]
     from: String,
@@ -288,6 +297,78 @@ pub async fn put_object(bucket: Bucket, Valid(form): Valid<PutObject>) -> Respon
     {
         Ok(()) => Json(serde_json::json!({ "key": form.key, "status": "uploaded" })).into_response(),
         Err(error) => (StatusCode::BAD_GATEWAY, error).into_response(),
+    }
+}
+
+pub async fn delete_prefix(bucket: Bucket, Valid(form): Valid<DeletePrefix>) -> Response {
+    let application = match owner(&bucket).await {
+        Ok(application) => application,
+        Err(response) => return response,
+    };
+    if let Err(response) = access::require_application(&application, Access::Write).await {
+        return response;
+    }
+    if !form.confirm {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "confirm must be true").into_response();
+    }
+    let prefix = form.prefix.trim_start_matches('/').to_string();
+    if prefix.is_empty() {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "prefix is required").into_response();
+    }
+
+    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+    let mut token = None;
+    let mut deleted = 0;
+
+    for _ in 0..5 {
+        let (objects, next) = match target.list(&prefix, token.as_deref(), 500).await {
+            Ok(page) => page,
+            Err(error) => return (StatusCode::BAD_GATEWAY, error).into_response(),
+        };
+        for object in &objects {
+            let Some(key) = object.get("key").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            match target.delete(key).await {
+                Ok(()) => deleted += 1,
+                Err(error) => return (StatusCode::BAD_GATEWAY, error).into_response(),
+            }
+        }
+
+        token = next;
+        if token.is_none() {
+            break;
+        }
+    }
+
+    crate::services::audit::record(
+        "bucket.prefix_deleted",
+        "bucket",
+        &bucket.name,
+        serde_json::json!({ "prefix": prefix, "deleted": deleted }),
+    )
+    .await;
+
+    Json(serde_json::json!({
+        "bucket": bucket.name,
+        "prefix": prefix,
+        "deleted": deleted,
+    }))
+    .into_response()
+}
+
+/// Delete a prefix from the dashboard, then return to the bucket.
+pub async fn delete_prefix_web(bucket: Bucket, Valid(form): Valid<DeletePrefix>) -> Response {
+    let name = bucket.name.clone();
+    let response = delete_prefix(bucket, Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/buckets/{name}")).into_response()
+    } else {
+        response
     }
 }
 

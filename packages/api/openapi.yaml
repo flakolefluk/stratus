@@ -1128,6 +1128,32 @@ paths:
           description: File too large
         "502":
           description: The S3 endpoint failed
+  /buckets/{bucket}/objects/delete-prefix:
+    parameters:
+      - name: bucket
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: deleteBucketPrefix
+      summary: Delete every object under a prefix
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prefix, confirm]
+              properties:
+                prefix:
+                  type: string
+                confirm:
+                  type: boolean
+      responses:
+        "200":
+          description: Deleted count
+        "422":
+          description: confirm was not true or prefix was empty
   /buckets/{bucket}/objects/copy:
     parameters:
       - name: bucket

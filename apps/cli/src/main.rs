@@ -885,6 +885,15 @@ enum Command {
         #[arg(long)]
         output: Option<String>,
     },
+    /// Delete every object under a prefix.
+    BucketDeletePrefix {
+        bucket: String,
+        #[arg(long)]
+        prefix: String,
+        /// Required safety flag.
+        #[arg(long)]
+        confirm: bool,
+    },
     /// Copy or move an object to another key.
     BucketObjectCopy {
         bucket: String,
@@ -4314,6 +4323,28 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     println!("wrote {} bytes to {path}", bytes.len());
                 }
                 None => print!("{}", String::from_utf8_lossy(&bytes)),
+            }
+        }
+        Command::BucketDeletePrefix {
+            bucket,
+            prefix,
+            confirm,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/buckets/{bucket}/objects/delete-prefix"),
+                    &serde_json::json!({ "prefix": prefix, "confirm": confirm }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "deleted {} object(s) under {}",
+                    result["deleted"],
+                    result["prefix"].as_str().unwrap_or_default()
+                );
             }
         }
         Command::BucketObjectCopy {

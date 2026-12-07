@@ -60,6 +60,7 @@ pub fn routes(route: &mut Router) {
         route.put("/buckets/{bucket}/objects/raw", buckets::put_object_raw);
         route.post("/buckets/{bucket}/objects/delete", buckets::delete_object_web);
         route.post("/buckets/{bucket}/objects/copy", buckets::copy_object_web);
+        route.post("/buckets/{bucket}/objects/delete-prefix", buckets::delete_prefix_web);
         route.get("/buckets/{bucket}/objects/preview", buckets::preview_object_web);
         route.get("/databases/{database}", dashboard::database_detail);
         route.post("/databases/{database}/users", database_users::store_web);
