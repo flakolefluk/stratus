@@ -1600,9 +1600,13 @@ Imported environments are `paused` with `replicas: 0`, get a fresh host
 new resource names, and lose any `[redacted]` env values (reported).
 Canary/HPA/scaling fields are removed. Custom domains whose hostname is free
 are recreated as `pending` Domain rows and added to the environment's `hosts`;
-colliding hostnames are skipped and counted. Buckets are not recreated (the
-export omits credentials). A failure rolls back created resources,
-environments, and the app. CLI `app-import` and MCP
+colliding hostnames are skipped and counted. Bucket metadata is recreated only
+when the manifest carries `access_key_id`/`secret_access_key` (an export with
+`include_secrets=true`); the `<new-name>-env` credentials Secret is recreated
+with the exported values. Buckets without credentials are skipped and
+counted. A failure rolls back created resources, buckets, environments, and
+the app. Deleting an application now also removes its Bucket rows and
+credential Secrets. CLI `app-import` and MCP
 `import_application` wrap the endpoint.
 
 Verified with a source app (`imp-src`) holding a database (`src-db`), a cache
@@ -1622,6 +1626,15 @@ created 1 domain row (`pending`) and set the environment hosts to
 `["dst2-dom-source.siren.local", "dom-import.siren.local"]`. Importing the
 same manifest as `dom-dst2` reported `skipped.domains: 1` and kept only the
 default host. Deleting both apps removed the environment CRs and domain rows.
+
+A source app with a bucket (`src-bucket`, keys `AKIA_TEST`/`SECRET_TEST`)
+exported without secrets produced a manifest with no `access_key_id`; importing
+it reported `buckets: 0, skipped.buckets: 1` and created no Secret. Exporting
+with `include_secrets=true` and importing as `bkt-dst2` with prefix `dstb2-`
+created the `dstb2-src-bucket` row and a `dstb2-src-bucket-env` Secret whose
+`AWS_ACCESS_KEY_ID` decoded to `AKIA_TEST`. Deleting all three apps removed
+the bucket rows and every `*-env` Secret (the first run exposed that bucket
+rows and secrets were left behind; the cascade was fixed and re-verified).
 
 ## Database query termination
 

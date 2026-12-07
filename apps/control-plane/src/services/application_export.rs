@@ -5,6 +5,8 @@
 //! resources. Environment values that look like credentials are redacted
 //! unless `include_secrets` is requested.
 
+use k8s_openapi::api::core::v1::Secret;
+use kube::api::Api;
 use serde_json::{Value, json};
 
 use crate::models::{Application, Bucket, Domain, Environment};
@@ -114,23 +116,40 @@ pub async fn build(application: &Application, include_secrets: bool) -> Result<V
             .collect::<Vec<_>>();
         collections.insert(key.to_string(), json!(rows));
     }
-    let buckets = Bucket::query()
+    let secrets: Api<Secret> = Api::namespaced(
+        kube::Client::try_default().await.map_err(|error| error.to_string())?,
+        &namespace(),
+    );
+    let mut exported_buckets = Vec::new();
+    for bucket in Bucket::query()
         .filter(Bucket::application_id.eq(application.id))
         .order_by(Bucket::name.asc())
         .get()
         .await
         .unwrap_or_default()
-        .into_iter()
-        .map(|bucket| {
-            json!({
-                "name": bucket.name,
-                "endpoint": bucket.endpoint,
-                "region": bucket.region,
-                "bucket_name": bucket.bucket_name,
-                "path_style": bucket.path_style,
-            })
-        })
-        .collect::<Vec<_>>();
+    {
+        let mut object = json!({
+            "name": bucket.name,
+            "endpoint": bucket.endpoint,
+            "region": bucket.region,
+            "bucket_name": bucket.bucket_name,
+            "path_style": bucket.path_style,
+        });
+        if include_secrets
+            && let Ok(Some(secret)) = secrets.get_opt(&format!("{}-env", bucket.name)).await
+            && let Some(data) = secret.data.as_ref()
+        {
+            let decode = |key: &str| data.get(key).map(|value| String::from_utf8_lossy(&value.0).to_string());
+            if let (Some(access_key_id), Some(secret_access_key)) =
+                (decode("AWS_ACCESS_KEY_ID"), decode("AWS_SECRET_ACCESS_KEY"))
+            {
+                object["access_key_id"] = json!(access_key_id);
+                object["secret_access_key"] = json!(secret_access_key);
+            }
+        }
+        exported_buckets.push(object);
+    }
+    let buckets = exported_buckets;
     collections.insert("buckets".to_string(), json!(buckets));
 
     Ok(json!({

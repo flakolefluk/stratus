@@ -1,6 +1,9 @@
 //! Cascading application deletion.
 
-use crate::models::{Application, Environment, NotificationDelivery, Preview};
+use k8s_openapi::api::core::v1::Secret;
+use kube::api::Api;
+
+use crate::models::{Application, Bucket, Environment, NotificationDelivery, Preview};
 use crate::services::environments::EnvironmentTarget;
 use crate::services::previews;
 use crate::services::resources::ResourceTarget;
@@ -48,6 +51,21 @@ pub async fn delete_cascade(application: Application) -> Result<(), String> {
                     }
                 }
             }
+        }
+    }
+
+    if let Ok(buckets) = Bucket::query()
+        .filter(Bucket::application_id.eq(application.id))
+        .get()
+        .await
+        && let Ok(client) = kube::Client::try_default().await
+    {
+        let secrets: Api<Secret> = Api::namespaced(client, &namespace());
+        for bucket in &buckets {
+            let _ = secrets
+                .delete(&format!("{}-env", bucket.name), &Default::default())
+                .await;
+            let _ = bucket.clone().delete().await;
         }
     }
 

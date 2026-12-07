@@ -1,3 +1,6 @@
+use k8s_openapi::ByteString;
+use k8s_openapi::api::core::v1::Secret;
+use kube::api::{Api, Patch, PatchParams};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -5,7 +8,8 @@ use laravel::validation::Sometimes;
 
 use crate::http::handlers::pagination::PageQuery;
 use crate::models::{
-    Application, ApplicationMember, Deployment, Domain, Environment, NotificationDelivery, Organization, Preview,
+    Application, ApplicationMember, Bucket, Deployment, Domain, Environment, NotificationDelivery, Organization,
+    Preview,
 };
 use crate::services::access::{self, Access, ApplicationRole};
 use crate::services::environments::EnvironmentTarget;
@@ -865,6 +869,21 @@ async fn rollback_import(
         let _ = target.delete(&environment.slug).await;
         let _ = environment.clone().delete().await;
     }
+    if let Ok(buckets) = Bucket::query()
+        .filter(Bucket::application_id.eq(application.id))
+        .get()
+        .await
+    {
+        if let Ok(client) = kube::Client::try_default().await {
+            let secrets: Api<Secret> = Api::namespaced(client, &namespace());
+            for bucket in buckets {
+                let _ = secrets
+                    .delete(&format!("{}-env", bucket.name), &Default::default())
+                    .await;
+                let _ = bucket.delete().await;
+            }
+        }
+    }
     let _ = application.clone().delete().await;
 }
 
@@ -1127,6 +1146,116 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
     let mut skipped_env_keys: Vec<String> = Vec::new();
     let mut imported_domains = 0;
     let mut skipped_domains = 0;
+    let mut imported_buckets = 0;
+    let mut skipped_buckets = 0;
+    if let Some(objects) = form
+        .manifest
+        .get("resources")
+        .and_then(|resources| resources.get("buckets"))
+        .and_then(serde_json::Value::as_array)
+    {
+        let client = match kube::Client::try_default().await {
+            Ok(client) => client,
+            Err(error) => {
+                let _ = application.clone().delete().await;
+                return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response();
+            }
+        };
+        let secrets: Api<Secret> = Api::namespaced(client, &namespace());
+
+        for object in objects {
+            let Some(old_name) = object.get("name").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            let new_name = format!("{prefix}{old_name}");
+            if !valid_import_slug(&new_name) {
+                rollback_import(&target, &resources_target, &application, &created, &created_resources).await;
+                return (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    format!("invalid bucket name {new_name}"),
+                )
+                    .into_response();
+            }
+            let (Some(access_key_id), Some(secret_access_key), Some(endpoint), Some(bucket_name)) = (
+                object.get("access_key_id").and_then(serde_json::Value::as_str),
+                object.get("secret_access_key").and_then(serde_json::Value::as_str),
+                object.get("endpoint").and_then(serde_json::Value::as_str),
+                object.get("bucket_name").and_then(serde_json::Value::as_str),
+            ) else {
+                skipped_buckets += 1;
+                continue;
+            };
+
+            match Bucket::query().filter(Bucket::name.eq(new_name.clone())).first().await {
+                Ok(Some(_)) => {
+                    rollback_import(&target, &resources_target, &application, &created, &created_resources).await;
+                    return (StatusCode::CONFLICT, format!("bucket {new_name} already exists")).into_response();
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    rollback_import(&target, &resources_target, &application, &created, &created_resources).await;
+                    return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+                }
+            }
+
+            let region = object
+                .get("region")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("us-east-1")
+                .to_string();
+            let path_style = object
+                .get("path_style")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false);
+            let mut data = std::collections::BTreeMap::new();
+            for (key, value) in [
+                ("AWS_ACCESS_KEY_ID", access_key_id.to_string()),
+                ("AWS_SECRET_ACCESS_KEY", secret_access_key.to_string()),
+                ("AWS_DEFAULT_REGION", region.clone()),
+                ("AWS_ENDPOINT_URL", endpoint.trim_end_matches('/').to_string()),
+                ("AWS_BUCKET", bucket_name.to_string()),
+                ("AWS_USE_PATH_STYLE_ENDPOINT", path_style.to_string()),
+            ] {
+                data.insert(key.to_string(), ByteString(value.into_bytes()));
+            }
+            if let Err(error) = secrets
+                .patch(
+                    &format!("{new_name}-env"),
+                    &PatchParams::apply("stratus-control-plane").force(),
+                    &Patch::Apply(Secret {
+                        metadata: k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta {
+                            name: Some(format!("{new_name}-env")),
+                            namespace: Some(namespace()),
+                            ..Default::default()
+                        },
+                        data: Some(data),
+                        type_: Some("Opaque".to_string()),
+                        ..Default::default()
+                    }),
+                )
+                .await
+            {
+                rollback_import(&target, &resources_target, &application, &created, &created_resources).await;
+                return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response();
+            }
+
+            if let Err(error) = create!(Bucket {
+                application_id: application.id,
+                name: new_name.clone(),
+                endpoint: endpoint.trim_end_matches('/').to_string(),
+                region: region,
+                bucket_name: bucket_name.to_string(),
+                path_style: path_style,
+            })
+            .await
+            {
+                let _ = secrets.delete(&format!("{new_name}-env"), &Default::default()).await;
+                rollback_import(&target, &resources_target, &application, &created, &created_resources).await;
+                return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+            }
+            imported_buckets += 1;
+        }
+    }
 
     for (kind, plural, old_name, new_name, spec, usage) in resource_plan {
         if let Some(usage) = usage
@@ -1266,7 +1395,9 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
             "environments": created.iter().map(|environment| environment.slug.clone()).collect::<Vec<_>>(),
             "imported_resources": imported_resources,
             "imported_domains": imported_domains,
+            "imported_buckets": imported_buckets,
             "skipped_domains": skipped_domains,
+            "skipped_buckets": skipped_buckets,
         }),
     )
     .await;
@@ -1276,8 +1407,10 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
         "environments": created.iter().map(|environment| environment.slug.clone()).collect::<Vec<_>>(),
         "resources": imported_resources,
         "domains": imported_domains,
+        "buckets": imported_buckets,
         "skipped": {
             "domains": skipped_domains,
+            "buckets": skipped_buckets,
             "redacted_env_keys": skipped_env_keys,
         },
     }))
