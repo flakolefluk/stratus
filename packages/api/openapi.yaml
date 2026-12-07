@@ -1088,6 +1088,32 @@ paths:
           description: File too large
         "502":
           description: The S3 endpoint failed
+  /buckets/{bucket}/objects/copy:
+    parameters:
+      - name: bucket
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: copyBucketObject
+      summary: Copy or move an object to another key
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from, to]
+              properties:
+                from:
+                  type: string
+                to:
+                  type: string
+                move_source:
+                  type: boolean
+      responses:
+        "200":
+          description: Copy result
   /buckets/{bucket}/objects/preview:
     parameters:
       - name: bucket

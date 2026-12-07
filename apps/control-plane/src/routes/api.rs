@@ -154,6 +154,7 @@ pub fn routes(route: &mut Router) {
     route.get("/buckets/{bucket}", buckets::show);
     route.get("/buckets/{bucket}/objects", buckets::objects);
     route.put("/buckets/{bucket}/objects", buckets::put_object);
+    route.post("/buckets/{bucket}/objects/copy", buckets::copy_object);
     route.get("/buckets/{bucket}/objects/download", buckets::download_object);
     route.get("/buckets/{bucket}/objects/preview", buckets::preview_object);
     route.put("/buckets/{bucket}/objects/raw", buckets::put_object_raw);

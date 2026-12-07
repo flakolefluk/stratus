@@ -1580,6 +1580,20 @@ afterward.
 ## Per-environment rate limits
 ## Installed database extensions
 ## Queue backlog purge
+## Bucket object copy and move
+
+`POST /api/buckets/{bucket}/objects/copy` copies `from` to `to` by reading and
+rewriting the object, choosing the content type from the destination extension
+(JSON/CSS/JS/text/image/PDF, else octet-stream), and optionally deletes the
+source when `move_source` is true. It records `bucket.object_copied` or
+`bucket.object_moved`; the bucket page has a Copy/Move form, CLI
+`bucket-object-copy`, MCP `copy_bucket_object`.
+
+Verified against a mock S3: `notes/old.txt` copied to `notes/new.txt` (10 bytes,
+preview `hello copy`), moved to `notes/final.txt` (source preview 502, final
+preview intact), and CLI/MCP copies succeeded. The bucket and secret were
+removed.
+
 
 `POST /api/queues/{queue}/purge` requires `confirm: true`, reads the pending
 list length, deletes `queues:{<queue>}`, and returns the count; it records

@@ -879,6 +879,20 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "copy_bucket_object",
+            "description": "Copy or move an object to another key.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "bucket": { "type": "string" },
+                    "from": { "type": "string" },
+                    "to": { "type": "string" },
+                    "move_source": { "type": "boolean", "default": false }
+                },
+                "required": ["bucket", "from", "to"]
+            }
+        },
+        {
             "name": "preview_bucket_object",
             "description": "Return a UTF-8 text preview of an object (up to 64 KiB).",
             "inputSchema": {
@@ -3282,6 +3296,20 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             api.get_text(&format!("/buckets/{bucket}/objects/download?key={}", url_encode(&key)))
                 .await?
         }
+        "copy_bucket_object" => {
+            let bucket = required_string(&arguments, "bucket")?;
+            let result: Value = api
+                .post(
+                    &format!("/buckets/{bucket}/objects/copy"),
+                    &json!({
+                        "from": required_string(&arguments, "from")?,
+                        "to": required_string(&arguments, "to")?,
+                        "move_source": arguments.get("move_source").and_then(Value::as_bool).unwrap_or(false),
+                    }),
+                )
+                .await?;
+            pretty(result)
+        }
         "preview_bucket_object" => {
             let bucket = required_string(&arguments, "bucket")?;
             let key = required_string(&arguments, "key")?;
@@ -3540,6 +3568,7 @@ mod tests {
             "delete_bucket_object",
             "get_bucket_object",
             "preview_bucket_object",
+            "copy_bucket_object",
             "create_cache",
             "delete_cache",
             "restart_cache",

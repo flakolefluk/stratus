@@ -204,6 +204,17 @@ pub struct DeleteObjectQuery {
 
 #[laravel::input]
 #[validate(anyone)]
+pub struct CopyObject {
+    #[validate(required, max_length(1024))]
+    from: String,
+    #[validate(required, max_length(1024))]
+    to: String,
+    /// Delete the source after a successful copy.
+    move_source: Option<bool>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
 pub struct PutObject {
     #[validate(required, max_length(1024))]
     key: String,
@@ -277,6 +288,68 @@ pub async fn put_object(bucket: Bucket, Valid(form): Valid<PutObject>) -> Respon
     {
         Ok(()) => Json(serde_json::json!({ "key": form.key, "status": "uploaded" })).into_response(),
         Err(error) => (StatusCode::BAD_GATEWAY, error).into_response(),
+    }
+}
+
+pub async fn copy_object(bucket: Bucket, Valid(form): Valid<CopyObject>) -> Response {
+    let application = match owner(&bucket).await {
+        Ok(application) => application,
+        Err(response) => return response,
+    };
+    if let Err(response) = access::require_application(&application, Access::Write).await {
+        return response;
+    }
+
+    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+    let from = form.from.trim_start_matches('/').to_string();
+    let to = form.to.trim_start_matches('/').to_string();
+    if from.is_empty() || to.is_empty() {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "from and to are required").into_response();
+    }
+
+    let bytes = match target.copy(&from, &to).await {
+        Ok(bytes) => bytes,
+        Err(error) => return (StatusCode::BAD_GATEWAY, error).into_response(),
+    };
+    let moved = form.move_source.unwrap_or(false);
+    if moved && let Err(error) = target.delete(&from).await {
+        return (StatusCode::BAD_GATEWAY, error).into_response();
+    }
+
+    crate::services::audit::record(
+        if moved {
+            "bucket.object_moved"
+        } else {
+            "bucket.object_copied"
+        },
+        "bucket",
+        &bucket.name,
+        serde_json::json!({ "from": from, "to": to, "bytes": bytes }),
+    )
+    .await;
+
+    Json(serde_json::json!({
+        "bucket": bucket.name,
+        "from": from,
+        "to": to,
+        "bytes": bytes,
+        "moved": moved,
+    }))
+    .into_response()
+}
+
+/// Copy or move from the dashboard, then return to the bucket.
+pub async fn copy_object_web(bucket: Bucket, Valid(form): Valid<CopyObject>) -> Response {
+    let name = bucket.name.clone();
+    let response = copy_object(bucket, Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/buckets/{name}")).into_response()
+    } else {
+        response
     }
 }
 

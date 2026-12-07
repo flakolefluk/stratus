@@ -234,6 +234,14 @@ impl S3Target {
         Err(format!("S3 put failed ({status}): {}", truncate(&text)))
     }
 
+    /// Copy an object; returns its size in bytes.
+    pub async fn copy(&self, from: &str, to: &str) -> Result<usize, String> {
+        let bytes = self.get(from).await?;
+        self.put(to, bytes.clone(), content_type_for(to)).await?;
+
+        Ok(bytes.len())
+    }
+
     pub async fn delete(&self, key: &str) -> Result<(), String> {
         let response = self
             .request("DELETE", key, &[], b"", None)?
@@ -291,6 +299,23 @@ fn unescape(value: &str) -> String {
         .replace("&apos;", "'")
 }
 
+fn content_type_for(key: &str) -> &'static str {
+    match key.rsplit('.').next().unwrap_or_default().to_ascii_lowercase().as_str() {
+        "json" => "application/json",
+        "html" | "htm" => "text/html; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "csv" => "text/csv; charset=utf-8",
+        "txt" | "log" | "md" | "yaml" | "yml" | "toml" | "sql" | "rs" | "ts" | "tsx" => "text/plain; charset=utf-8",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "svg" => "image/svg+xml",
+        "pdf" => "application/pdf",
+        _ => "application/octet-stream",
+    }
+}
+
 fn parse_listing(xml: &str) -> Vec<serde_json::Value> {
     let mut rows = Vec::new();
 
@@ -326,6 +351,14 @@ mod tests {
     fn encodes_object_segments() {
         assert_eq!(encode_segment("notes/hello world.txt"), "notes%2Fhello%20world.txt");
         assert_eq!(encode_segment("a+b"), "a%2Bb");
+    }
+
+    #[test]
+    fn detects_content_types_from_keys() {
+        assert_eq!(super::content_type_for("notes/hello.json"), "application/json");
+        assert_eq!(super::content_type_for("style.css"), "text/css; charset=utf-8");
+        assert_eq!(super::content_type_for("photo.JPG"), "image/jpeg");
+        assert_eq!(super::content_type_for("blob"), "application/octet-stream");
     }
 
     #[test]

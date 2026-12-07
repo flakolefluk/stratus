@@ -859,6 +859,17 @@ enum Command {
         #[arg(long)]
         output: Option<String>,
     },
+    /// Copy or move an object to another key.
+    BucketObjectCopy {
+        bucket: String,
+        #[arg(long)]
+        from: String,
+        #[arg(long)]
+        to: String,
+        /// Delete the source after copying.
+        #[arg(long)]
+        move_source: bool,
+    },
     /// Preview a text object (truncated to 64 KiB).
     BucketObjectPreview {
         bucket: String,
@@ -4169,6 +4180,31 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     println!("wrote {} bytes to {path}", bytes.len());
                 }
                 None => print!("{}", String::from_utf8_lossy(&bytes)),
+            }
+        }
+        Command::BucketObjectCopy {
+            bucket,
+            from,
+            to,
+            move_source,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/buckets/{bucket}/objects/copy"),
+                    &serde_json::json!({ "from": from, "to": to, "move_source": move_source }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "{} {} -> {} ({} bytes)",
+                    if move_source { "moved" } else { "copied" },
+                    result["from"].as_str().unwrap_or_default(),
+                    result["to"].as_str().unwrap_or_default(),
+                    result["bytes"]
+                );
             }
         }
         Command::BucketObjectPreview { bucket, key } => {
