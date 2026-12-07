@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **265 loops** (46-265 in the third run; 200-265 this session). PITR, per-domain TLS,
+> Snapshot after **266 loops** (46-266 in the third run; 200-266 this session). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -77,11 +77,12 @@
   sends, deployment log context, a PostgreSQL parameter editor with change
   history, queue scale hints with drain forecasts and backlog CSV export, global search, and presigned
   bucket downloads and uploads, queue backlog CSV export, deployment durations
-  with summaries, gateway gzip, and metric sample retention. Final verification:
-  prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**, all tests
-  **183/183**, zero Jobs and managed test resources, tree clean.
-- **Loop 265 complete; no in-flight work.** Latest commit is `1a35d75`. Tests
-  **183**, MCP **194 tools**, tree clean. Resume by reading this file, then
+  with summaries, gateway gzip, metric sample retention, and a `/` search
+  shortcut. Final verification: prod/staging/HTTPS **200**, API **401/200**,
+  `/api/health` **200**, all tests **183/183**, zero Jobs and managed test
+  resources, tree clean.
+- **Loop 266 complete; no in-flight work.** Tests **183**, MCP **194
+  tools**, tree clean. Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk before loop 242. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -323,7 +324,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Database parameters: `GET /databases/{db}/parameters` lists ten allowlisted settings; `PUT /databases/{db}/parameters/{name}` validates and applies `ALTER SYSTEM` + reload, audits `database.parameter_set`; `GET /databases/{db}/parameters/history` lists recent changes; database page per-row forms plus recent changes, CLI `database-parameters`/`database-parameter-set`/`database-parameter-history`, MCP `database_parameters`/`set_database_parameter`/`database_parameter_history`
 - Route alerts: applications can set `traffic_alert_5xx`/`wake_alert_ms` (settings form, CLI `app-update`), falling back to `STRATUS_ROUTE_5XX_ALERT`/`STRATUS_ROUTE_WAKE_ALERT_MS` (0=off); the `route_alerts` schedule which posts `route.errors`/`route.wake_slow` to the owning application's notification URL/email; `route_alert_states` dedupes per host+kind for 1h unless escalated; `POST /routes/alerts` runs now (CLI `routes-alerts`, MCP `send_route_alerts`); `GET /routes/alerts/history` lists recent sent/failed entries (route page Recent route alerts, CLI `routes-alerts-history`, MCP `list_route_alerts`); `POST /applications/{app}/route-alerts/test` sends a sample alert (settings button, CLI `app-route-alert-test`, MCP `test_route_alert`)
 - Presigned downloads: `GET /buckets/{bucket}/objects/presign?key=&expires=` returns a SigV4 URL (AWS vector-tested, default 900s/max 7d); object-row Link redirects, CLI `bucket-presign`, MCP `presign_bucket_object`; `GET /buckets/{bucket}/objects/presign-upload` signs a PUT (dashboard Presigned upload form, CLI `bucket-presign-upload`, MCP `presign_bucket_upload`)
-- Global search: `GET /search?q=` (dashboard `/search`, home search box) finds applications, environments, Database/Cache/Queue names, buckets, and domains filtered by access (max 20 per group); CLI `search`, MCP `search_resources`
+- Global search: `GET /search?q=` (dashboard `/search`, home search box) finds applications, environments, Database/Cache/Queue names, buckets, and domains filtered by access (max 20 per group), and `/` opens it; CLI `search`, MCP `search_resources`
 - Queue scale hint: `GET /queues/{queue}/scale-hint` returns depth, 24h average/peak, min/max/current/suggested workers, drain_per_minute/eta_minutes from the last hour, and `scale_up`/`scale_down`/`steady`/`paused`; queue page line, CLI `queue-scale-hint`, MCP `queue_scale_hint`
 - Variable diff: `GET /environments/{env}/variables/diff?with=` returns only-left/only-right/changed entries, same_count, and differences; dashboard Compare page, CLI `env-vars-diff`, MCP `diff_env_vars`
 - Application import: `POST /applications/import` validates the export manifest, applies quotas, creates the app from its config, recreates Database/Cache/Queue CRs under the prefix, rewrites env resource links and URL hosts, and recreates environments paused with prefixed slugs/hosts and redacted env keys removed, and imports free custom domains as pending rows added to the environment hosts (conflicts are reported), and recreates buckets when the manifest carries credentials (an export with `include_secrets=true`); app deletion now removes bucket rows and credential Secrets. `POST /applications/import/preview` dry-runs the plan and reports every app/env/resource/bucket collision without writing. CLI `app-import` (`--dry-run`), MCP `import_application` (`dry_run`); the dashboard `/applications/import` page previews the plan and conflicts before confirming
@@ -823,12 +824,12 @@ control plane, and operator are current.
 
 1. **Preview env settings import** — apply exported preview metadata on import.
 2. **Audit log subscriptions** — webhook with per-action filters (needs org subject resolution).
-3. **Search keyboard shortcut** — focus search from any dashboard page.
-4. **Route alert state viewer** — show active dedupe windows per host.
-5. **Presigned URL content-type binding** — sign uploads for a specific type.
-6. **Deployment duration CSV** — export the per-deployment durations.
-7. **Compression allowlist** — skip already-compressed content types.
-8. **Sample retention UI** — expose the prune action on the schedules page.
+3. **Route alert state viewer** — show active dedupe windows per host.
+4. **Presigned URL content-type binding** — sign uploads for a specific type.
+5. **Deployment duration CSV** — export the per-deployment durations.
+6. **Compression allowlist** — skip already-compressed content types.
+7. **Sample retention UI** — expose the prune action on the schedules page.
+8. **Search result highlighting** — mark matched text in results.
 9. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files

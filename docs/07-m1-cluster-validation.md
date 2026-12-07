@@ -1899,6 +1899,10 @@ Verified: `q=siren` returned the Siren application and the `siren-pr-7`
 environment (total 2) from the API, CLI, MCP, and dashboard props; `q=staging`
 returned only the staging environment; an empty query returns no results.
 
+Pressing `/` outside an input jumps to `/search` (the dashboard search form
+shows the hint). The built bundle contains the keydown guard and
+`location.assign("/search")`, and the search API still returns 200.
+
 ## Metric sample retention
 
 `POST /api/metrics/prune` (platform admin) prunes

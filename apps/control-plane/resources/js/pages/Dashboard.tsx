@@ -27,6 +27,7 @@ export default function Dashboard({ applications }: { applications: Application[
                     <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
                         Search
                     </button>
+                    <span className="text-xs text-neutral-500">or press /</span>
                 </form>
                 <a className="mt-2 inline-block text-sm underline" href="/organizations">
                     Organizations and quotas
