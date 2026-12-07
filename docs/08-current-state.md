@@ -42,10 +42,10 @@ management.
 
 ### Pass checkpoint (loop 294)
 
-- **No in-flight work.** Latest code commit `PENDING` (app idempotency); the
+- **No in-flight work.** Latest code commit `d9282d0` (app idempotency); the
   handoff commit follows it. Tree clean.
 - **Tests 201/201** (domain 37, control plane 93, operator 24, gateway 37,
-  CLI 2, MCP 4, wake proxy 4), MCP **213 tools**, **disk 13 GB free**,
+  CLI 2, MCP 4, wake proxy 4), MCP **213 tools**, **disk 12 GB free**,
   **8 pods at steady state**, **0 Jobs**, **0 managed test resources**.
 - **Live:** prod/staging/PR 7/HTTPS **200**, API **401/200**, `/api/health`
   **200**.
@@ -186,7 +186,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 294 complete; no in-flight work.** Latest code commit is `PENDING`.
+- **Loop 294 complete; no in-flight work.** Latest code commit is `d9282d0`.
   Tests **201**, MCP **213 tools**, disk **12 GB** free, tree clean. Start loop
   295 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
