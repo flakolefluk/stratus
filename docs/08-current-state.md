@@ -6,37 +6,42 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **274 loops** (46-274 in the third run; 200-274 this session).
-> **Final loop of this pass; prepared for compaction at 59.0% context.**
-> scoped views, full dashboard CRUD, idle database/cache sleep, persistent
-> caches, automated certificates (local CA or cert-manager), access grants,
-> usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
-> rollback, scheduled backup drills, deploy commands, external S3 buckets,
-> PgBouncer pooling, searchable logs, an events timeline, awake windows,
-> dashboard users/tokens/settings, audit date filters, linked-resource editing,
-> and MCP usage/current/organization/bucket/events/log resources, filtered
-> audit CSV download, an authenticated health probe, database read replicas,
-> environment instance sizing, a deployment concurrency guard with
-> abandoned-deployment recovery, email invitations, one-off environment
-> commands, an S3 bucket object browser, backup uploads to buckets, canary
-> deployments, bucket downloads, live log streaming, and gateway maintenance
-> mode, post-deploy commands, environment pause/resume, database users, and a
-> deploy lock, safe environment clones, binary bucket uploads, and paginated
-> bucket listings, gateway Prometheus metrics, weighted canary traffic, and
-> cache stats/flush, database live stats, per-application build config, and
-> deployment approvals, database/cache restarts, invitation resend, and
-> invitation, deployment, usage-alert, approver, and digest emails landed.
-> Loops 170-199 added the capabilities listed in the checkpoint bullet below.
-> Git history is in place.
+> Snapshot after **274 loops** (46-274 in the third run; 200-274 in this
+> session). Final loop of this pass. Compaction completed (597k → 35k tokens);
+> the next pass starts in a **fresh session**. See
+> `docs/09-session-performance.md` for the performance findings and rules.
+
+**What v0.1 has today:** scoped views, full dashboard CRUD, idle database/cache
+sleep, persistent caches, automated certificates (local CA or cert-manager),
+access grants, usage metering/quotas/CSV/alerts, zero-downtime rollouts with
+automatic rollback, scheduled backup drills, deploy commands, external S3
+buckets, PgBouncer pooling, searchable logs, an events timeline, awake windows,
+dashboard users/tokens/settings, audit date filters, linked-resource editing,
+MCP usage/current/organization/bucket/events/log resources, filtered audit CSV
+download, an authenticated health probe, database read replicas, environment
+instance sizing, a deployment concurrency guard with abandoned-deployment
+recovery, email invitations, one-off environment commands, an S3 bucket object
+browser, backup uploads to buckets, canary deployments, bucket downloads, live
+log streaming, gateway maintenance mode, post-deploy commands, environment
+pause/resume, database users, a deploy lock, safe environment clones, binary
+bucket uploads, paginated bucket listings, gateway Prometheus metrics,
+weighted canary traffic, cache stats/flush, database live stats,
+per-application build config, deployment approvals, database/cache restarts,
+invitation resend, and invitation, deployment, usage-alert, approver, and
+digest emails.
 
 ### Pass checkpoint (loop 274)
 
-- **No in-flight work.** Latest commit `e313bd7` (handoff); last code commit
-  `30248e8` (duration histogram buckets). Tree clean.
-- **Tests 183/183**, MCP **198 tools**, **disk 5.4 GB free**, **8 pods**,
+- **No in-flight work.** Latest code commit `30248e8` (duration histogram
+  buckets); the handoff commit follows it. Tree clean.
+- **Tests 183/183**, MCP **198 tools**, **disk 14 GB free**, **8 pods**,
   **0 Jobs**, **0 managed test resources**.
 - **Live:** prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**.
-- **Context 59.0%**; safe to compact. Resume with loop 275 from this file.
+- **Compaction done:** context 597k → 35k on the first reply, 43.9k at the end
+  of the pass. The next pass starts in a **fresh session** (see below).
+- **Harness cleanup done:** `opencode.db` 858 MB → 290 MB (`VACUUM`), 8.8 GB of
+  stale loop target dirs deleted, log archived. Details and numbers in
+  `docs/09-session-performance.md`.
 
 **Resume checklist**
 
@@ -50,6 +55,17 @@
    401/200, health, zero Jobs/managed resources.
 5. Pick one candidate from **Next loop candidates (post-274)**.
 
+### New session bootstrap (loop 275+)
+
+Start a fresh session in this directory and send exactly this:
+
+> Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
+> Run the resume checklist and the live checks before changing code, report the
+> results, and continue the loop from **Next loop candidates (post-274)**.
+
+Do not carry this session forward. Everything needed is in the three files
+above; a fresh session starts at ~10k tokens instead of 6.6k messages.
+
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, Basic-auth enforcement, gzip compression,
@@ -60,7 +76,7 @@
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
-- Disk: **5.4 GB free** (loop target dirs and Docker builder cache pruned).
+- Disk: **14 GB free** (stale loop target dirs and Docker builder cache pruned).
 - Scheduled maintenance runs at 03:00 (audit), 03:15 (deployment history), 03:30 (previews), 03:45
   (certificate renewal), 04:00 (backup verification), 04:15 (backup alerts), every minute (queue
   autoscale), every five minutes (abandoned deployments, queue depth sampling/alerts, environment health, and cache stats), hourly at :05 (usage
@@ -108,10 +124,11 @@
   `/api/health` **200**, all tests **183/183**, zero Jobs and managed test
   resources, tree clean.
 - **Loop 274 complete; no in-flight work. Final loop of this pass.** Latest
-  commit is `e313bd7` (code `30248e8`). Tests **183**, MCP **198 tools**, disk
-  **5.4 GB** free, context **59.0%**, tree clean. Resume by reading this file,
-  then `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
-  18443), and disk before loop 275. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
+  code commit is `30248e8`. Tests **183**, MCP **198 tools**, disk
+  **14 GB** free, tree clean. The pass ended with a compaction; start loop 275
+  in a **fresh session** using the bootstrap above, then read this file,
+  `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
+  18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
   `screen -dmS stratus-cp …`, and never `cp` over `/tmp/stratus-control-plane`
   while it runs (the old process dies and the copy can be corrupt). Verify the
@@ -870,6 +887,11 @@ control plane, and operator are current.
 6. **Alert state clear-all audit view** — list recent clears on the routes page.
 7. **Duration CSV histogram columns** — add bucket labels to the export.
 8. **Multi-node/HA validation** — blocked on a multi-node cluster.
+
+Session/harness improvements are tracked separately in
+`docs/09-session-performance.md` (**Future improvements**): upgrade opencode,
+log rotation, periodic `VACUUM`, pruning finished sessions past ~500 MB, and
+diagnosing the stream stalls if they persist with CPU headroom.
 
 ## Key files
 

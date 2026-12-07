@@ -118,8 +118,16 @@ print(f"context: {ctx[-1]:,} tokens")'
 
 The model window for the default agent is 1,000,000 tokens, so **75% is
 750,000**. The counter reports the last completed request, so treat it as a
-lower bound.
+lower bound. Right after a compaction it still shows the pre-compaction number
+until the next reply completes; read the curve in `seq` order, not the newest
+row.
 
+Also watch the **message count**. Past ~3,000 messages the client is slow to
+load and render even when the context is small, and only a new session fixes
+that. See `docs/09-session-performance.md`.
+
+- **One session per pass.** Start each pass in a fresh session; the handoff in
+  `docs/08-current-state.md` is the only state that crosses the boundary.
 - **Under 75%** — start the next loop.
 - **At or over 75%** — do not start another loop:
   1. Stop looping and prepare for compaction: write in-flight work, verification
@@ -131,7 +139,10 @@ lower bound.
 
 Disk discipline (the machine is tight):
 
-- Build with `CARGO_TARGET_DIR` under the session temp dir, then remove it.
+- Build with `CARGO_TARGET_DIR` under the session temp dir, then **remove it at
+  the end of the loop** (step 7). A forgotten target dir is 2-3 GB; four of them
+  cost 8.8 GB and left the machine at 5.4 GB free on 2026-12-07. Check with
+  `du -sh /private/var/folders/*/*/T/opencode/* 2>/dev/null | sort -h | tail`.
 - Keep runnable binaries in `/tmp` (`/tmp/stratus-control-plane`,
   `/tmp/stratus-operator`, `/tmp/stratus-cli`, `/tmp/stratus-mcp`).
 - Prune Docker build cache/images when needed; avoid unnecessary image builds.
@@ -159,4 +170,9 @@ Operational gotchas:
 - `docs/04-service-by-service-clone.md` — 22-service infrastructure blueprint.
 - `docs/05-dogfood-siren.md` — Siren deployment contract and M1 acceptance.
 - `docs/06-m0-scaffold.md` — what exists now, what is stubbed, how to verify.
+- `docs/07-m1-cluster-validation.md` — per-loop live verification record.
+- `docs/08-current-state.md` — authoritative checkpoint, resume checklist,
+  restart recipe, gotchas, candidates.
+- `docs/09-session-performance.md` — why long sessions slow down, measured
+  findings, diagnostics, standing rules, harness improvements.
 - `docs/adr/` — decisions, including ADR-0005 (control plane in Laravel Rust).

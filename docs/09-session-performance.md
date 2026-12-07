@@ -1,0 +1,160 @@
+# Session performance and harness hygiene
+
+> Measured **2026-12-07** on the Stratus dogfood machine (10 cores, 16 GB RAM,
+> opencode 2.4.4 at the time, upgraded to 2.4.5 afterwards). This file explains
+> why a long Stratus session slows down, how to measure it, what was fixed, and
+> the standing rules that keep the next sessions fast.
+
+## TL;DR
+
+A Stratus session is slow for three different reasons, and they need different
+fixes:
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| Turns get slower over hours | Context grows; every request re-sends the whole history | Compaction, or a fresh session |
+| UI feels heavy even at small context | Thousands of messages in one session (client loads/renders all of them) | Fresh session per pass |
+| Random freezes during builds | Event stream stalls while the server's loop is starved | Leave CPU headroom (`-j`), keep disk free |
+| Everything gets slower over days | `opencode.db` bloated with dead pages | `VACUUM` |
+| Builds fail / machine swaps | Leftover `CARGO_TARGET_DIR`s from earlier loops | Delete `loop*` dirs every loop |
+
+Context size and message count are **not** the same problem. Compaction fixes
+the first; only a new session fixes the second.
+
+## What was measured (loop 274 session)
+
+Session `ses_dc75d034affeFcMohGQjapS653`, 274 loops, 16 hours old:
+
+- **6,638 messages**, 6.6 MB of session payload, **10 chained compactions**.
+- **Context:** 597,376 tokens before compaction, 34,719 on the first reply
+  after, 43,888 at the end.
+- **Turn latency:** the 30 turns before compaction were p50 30.3 s / p90
+  129.9 s; the 30 after were p50 11.9 s / p90 69.0 s. Time to first token
+  p50 3.7 s.
+- **`opencode.db`:** 858 MB file with 134,472 free pages (550 MB dead) —
+  i.e. 64% of the file was garbage from deleted/rewritten messages.
+- **Temp dir:** 8.8 GB of stale cargo targets left by loops 186/194/199/233
+  (2.3 + 1.7 + 2.8 + 2.0 GB). Disk was down to 5.4 GB free.
+- **Log:** 26 MB spanning months; **1,947 "Event stream stalled"** events in
+  one day (~1.5/min), each reconnecting in ~20 ms.
+- **Version:** 2.4.4 at measurement, with 2.4.5 available.
+
+### Why the token counter misleads right after compaction
+
+The token number stored on a message is the prompt size of *that* request. The
+compaction request itself is billed at the old size (597k), and the next reply
+is the first small one (35k). Sampling in between shows the old number and
+makes it look like compaction did nothing. **Always read the token curve in
+`seq` order and look at the last completed reply**, not at the newest row.
+
+## Diagnostic commands
+
+Context curve and latency (read-only):
+
+```sh
+sqlite3 ~/.local/share/opencode/opencode.db \
+  "select data from session_message where session_id='$OPENCODE_SESSION_ID' \
+   and type='assistant' order by seq" |
+python3 -c '
+import sys, json
+rows=[json.loads(l) for l in sys.stdin if l.strip()]
+pts=[]
+for d in rows:
+    t, tok = d.get("time") or {}, d.get("tokens")
+    if not tok or not t.get("completed"): continue
+    pts.append((tok["input"]+tok["cache"]["read"]+tok["cache"]["write"],
+                (t["completed"]-t["created"])/1000))
+print("turns:", len(pts), "context:", f"{pts[-1][0]:,}")
+for label, sl in (("first 30", pts[:30]), ("last 30", pts[-30:])):
+    d=sorted(p[1] for p in sl)
+    print(f"{label}: p50={d[len(d)//2]:.1f}s p90={d[int(len(d)*0.9)]:.1f}s")
+'
+```
+
+Database health:
+
+```sh
+cd ~/.local/share/opencode
+sqlite3 opencode.db "pragma page_count; pragma page_size; pragma freelist_count;"
+ls -lh opencode.db          # file size
+```
+
+Dead-page ratio above ~20% is worth a `VACUUM` (safe, keeps all data, needs
+~2× the live size in free disk while it runs):
+
+```sh
+sqlite3 opencode.db "pragma busy_timeout=30000; vacuum;"
+sqlite3 opencode.db "pragma integrity_check;"
+```
+
+Temp-dir leak:
+
+```sh
+du -sh /private/var/folders/*/*/T/opencode/* 2>/dev/null | sort -h | tail
+```
+
+Anything named `loop*` there is a forgotten cargo target — delete it.
+
+Stream stalls:
+
+```sh
+grep -c 'Event stream stalled' ~/.local/share/opencode/log/opencode.log
+```
+
+## Fixes applied on 2026-12-07
+
+- Deleted the four stale `loop*` target dirs: **8.8 GB** reclaimed, disk
+  **5.4 → 14 GB** free.
+- `VACUUM` on `opencode.db`: **858 → 290 MB**, 0 free pages, integrity ok.
+- Compaction was verified working (597k → 35k tokens).
+- Log archived to `~/.local/share/opencode/log/opencode-2026-12-07.log`
+  (26 MB); a fresh `opencode.log` was started and opencode reopened it
+  immediately.
+
+## Standing rules
+
+1. **One session per pass.** Start each pass in a fresh session; the handoff in
+   `docs/08-current-state.md` is the only state that needs to cross the
+   boundary. Do not run 200+ loops in one session again.
+2. **Clean the target dir every loop.** `CARGO_TARGET_DIR` under the session
+   temp dir is correct, but it must be removed at the end of the loop. This is
+   loop step 7, not an optional tidy-up.
+3. **Keep 10 GB free.** Below that, macOS starts swapping and both builds and
+   the harness get slower.
+4. **Batch tool calls.** Prefer one shell command that does several related
+   things over five small ones: every call is a model round trip (p50 ~12 s).
+5. **Filter output.** `| grep -E '^error|Finished'`, `| tail -2`,
+   `| wc -l`. Full logs and whole-file dumps stay in the tool result and get
+   re-sent forever.
+6. **Leave CPU headroom.** Build with `-j 6` on the 10-core machine while the
+   harness runs; saturating all cores starves the event loop and triggers
+   stream stalls during long builds.
+7. **Watch the message count, not just tokens.** Past ~3,000 messages, plan a
+   new session at the next loop boundary.
+
+## Future improvements
+
+Harness and workflow:
+
+- ~~Update to opencode 2.4.5+~~ — done 2026-12-07 (2.4.4 → 2.4.5 via
+  `opencode upgrade`).
+- Rotate `~/.local/share/opencode/log/opencode.log` monthly; archive rather
+  than delete when investigating stalls.
+- Re-run `VACUUM` when the dead-page ratio passes 20%, or after deleting old
+  sessions.
+- If the DB passes ~500 MB again, prune finished sessions (each one is
+  independent; only the active session matters).
+- Investigate the 1,947/day stream stalls properly: they correlate with long
+  idle periods during tool calls. If they persist on 2.4.5 with CPU headroom,
+  report upstream with the reconnect log lines.
+
+Product work (see `docs/08-current-state.md` → **Next loop candidates**):
+
+- Audit webhook subscriptions with per-action filters.
+- Presigned upload content-type binding.
+- Search result highlighting.
+- Schedule retention preview.
+- Import preview report download.
+- Alert clear-all audit view.
+- Duration CSV histogram columns.
+- Multi-node/HA validation (blocked on a multi-node cluster).
