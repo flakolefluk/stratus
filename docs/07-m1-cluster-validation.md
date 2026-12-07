@@ -1844,6 +1844,17 @@ fresh `param-probe`: the endpoint returned the four earlier entries, a new
 `maintenance_work_mem = 128MB` change appeared first in the API, CLI, MCP, and
 dashboard props, and the database was then deleted (0 pods, 0 PVCs).
 
+## Deployment duration
+
+Deployment JSON (environment list, single deployment, dashboard props, and MCP
+`list_deployments`) now includes `duration_seconds`, computed from `started_at`
+to `finished_at` (falling back to the last status update). The environment
+deployments table has a Duration column (`Ns` or `Nm Ms`).
+
+Verified on Siren's history: deployments 91, 90, and 89 reported `0` seconds in
+the API, single-deployment response, MCP, and dashboard props, matching their
+sub-second prebuilt-image transitions.
+
 ## Deployment log search
 
 `GET /api/deployments/{id}/logs/search?q=&limit=&context=` performs a

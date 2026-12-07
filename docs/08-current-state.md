@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **261 loops** (46-261 in the third run; 200-261 this session). PITR, per-domain TLS,
+> Snapshot after **262 loops** (46-262 in the third run; 200-262 this session). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -76,11 +76,12 @@
   threshold alerts with per-application limits, delivery history, and test
   sends, deployment log context, a PostgreSQL parameter editor with change
   history, queue scale hints with drain forecasts and backlog CSV export, global search, and presigned
-  bucket downloads and uploads, and queue backlog CSV export. Final verification:
-  prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**, all tests
-  **182/182**, zero Jobs and managed test resources, tree clean.
-- **Loop 261 complete; no in-flight work.** Latest commit is `d4a3311`. Tests
-  **182**, MCP **192 tools**, tree clean. Resume by reading this file, then
+  bucket downloads and uploads, queue backlog CSV export, and deployment
+  durations. Final verification: prod/staging/HTTPS **200**, API **401/200**,
+  `/api/health` **200**, all tests **182/182**, zero Jobs and managed test
+  resources, tree clean.
+- **Loop 262 complete; no in-flight work.** Tests **182**, MCP **192
+  tools**, tree clean. Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk before loop 242. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -824,7 +825,7 @@ control plane, and operator are current.
 4. **Search keyboard shortcut** — focus search from any dashboard page.
 5. **Route alert state viewer** — show active dedupe windows per host.
 6. **Presigned URL content-type binding** — sign uploads for a specific type.
-7. **Queue history range selector** — 1h/24h/7d on the queue page.
+7. **Deployment duration trend** — average build time per environment.
 8. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files

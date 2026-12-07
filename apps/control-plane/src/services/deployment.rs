@@ -19,6 +19,24 @@ use crate::models::Deployment;
 use crate::services::build::{BuildOutput, BuildPlan};
 use stratus_domain::DeploymentState;
 
+/// Seconds from the deployment start to its finish (or last status update).
+pub fn duration_seconds(deployment: &Deployment) -> Option<i64> {
+    let started = deployment.started_at?;
+    let finished = deployment.finished_at.unwrap_or(deployment.updated_at);
+
+    Some((finished.as_second() - started.as_second()).max(0))
+}
+
+/// Serialize a deployment with its computed duration.
+pub fn with_duration(deployment: &Deployment) -> serde_json::Value {
+    let mut value = serde_json::to_value(deployment).unwrap_or_else(|_| json!({}));
+    if let Some(duration) = duration_seconds(deployment) {
+        value["duration_seconds"] = json!(duration);
+    }
+
+    value
+}
+
 #[derive(Debug, Default)]
 pub struct DatabaseDeploymentStore;
 

@@ -351,6 +351,11 @@ pub async fn environment_deployments(environment: crate::models::Environment) ->
         .get()
         .await?;
 
+    let deployments = deployments
+        .iter()
+        .map(crate::services::deployment::with_duration)
+        .collect::<Vec<_>>();
+
     Ok(inertia::render(
         "Environments/Deployments",
         props! { environment => environment, deployments => deployments },

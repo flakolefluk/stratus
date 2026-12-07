@@ -5,7 +5,15 @@ type Deployment = {
     commit_sha: string;
     created_at: string;
     approved_at?: string | null;
+    duration_seconds?: number | null;
 };
+
+function duration(seconds?: number | null) {
+    if (seconds == null) return '—';
+    if (seconds < 60) return `${seconds}s`;
+
+    return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}
 type Environment = { name: string; slug: string };
 
 export default function EnvironmentDeployments({
@@ -77,6 +85,7 @@ export default function EnvironmentDeployments({
                             <th className="border-b py-2">Status</th>
                             <th className="border-b py-2">Image</th>
                             <th className="border-b py-2">Created</th>
+                            <th className="border-b py-2">Duration</th>
                             <th className="border-b py-2"></th>
                         </tr>
                     </thead>
@@ -91,6 +100,7 @@ export default function EnvironmentDeployments({
                                 <td className="border-b py-2 text-xs text-neutral-500">
                                     {deployment.created_at}
                                 </td>
+                                <td className="border-b py-2 text-xs">{duration(deployment.duration_seconds)}</td>
                                 <td className="border-b py-2 text-right">
                                     <div className="flex items-center justify-end gap-3">
                                         {deployment.status === 'queued' && !deployment.approved_at ? (

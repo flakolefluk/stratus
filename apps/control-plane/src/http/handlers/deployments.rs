@@ -18,7 +18,7 @@ async fn authorize(deployment: &Deployment, access: Access) -> Result<(), Respon
 pub async fn index_json(
     environment: Environment,
     Query(page): Query<PageQuery>,
-) -> laravel::Result<Json<Vec<Deployment>>> {
+) -> laravel::Result<Json<Vec<serde_json::Value>>> {
     if let Err(response) = access::require_environment(&environment, Access::View).await {
         return Err(laravel::abort_with(
             response.status(),
@@ -33,7 +33,12 @@ pub async fn index_json(
         .get()
         .await?;
 
-    Ok(Json(deployments))
+    Ok(Json(
+        deployments
+            .iter()
+            .map(crate::services::deployment::with_duration)
+            .collect(),
+    ))
 }
 
 pub async fn show(deployment: Deployment) -> Response {
@@ -73,7 +78,7 @@ pub async fn show_json(deployment: Deployment) -> Response {
     if let Err(response) = authorize(&deployment, Access::View).await {
         return response;
     }
-    Json(deployment).into_response()
+    Json(crate::services::deployment::with_duration(&deployment)).into_response()
 }
 
 #[laravel::query]
