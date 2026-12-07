@@ -9,7 +9,7 @@ type Route = {
     domain_status?: string | null;
 };
 
-export default function RoutesIndex({ routes }: { routes: Route[] }) {
+export default function RoutesIndex({ routes, csrf_token }: { routes: Route[]; csrf_token: string }) {
     return (
         <main className="mx-auto max-w-5xl p-8">
             <a className="text-sm underline" href="/">
@@ -35,6 +35,7 @@ export default function RoutesIndex({ routes }: { routes: Route[] }) {
                             <th className="border-b py-2">State</th>
                             <th className="border-b py-2">TLS</th>
                             <th className="border-b py-2">Domain</th>
+                            <th className="border-b py-2"></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -74,6 +75,14 @@ export default function RoutesIndex({ routes }: { routes: Route[] }) {
                                 </td>
                                 <td className="border-b py-2 text-xs">
                                     {route.domain_status ?? 'built-in'}
+                                </td>
+                                <td className="border-b py-2 text-right">
+                                    <form method="post" action={`/routes/${encodeURIComponent(route.host)}/issue`}>
+                                        <input type="hidden" name="_token" value={csrf_token} />
+                                        <button type="submit" className="text-xs underline">
+                                            {route.tls?.state === 'missing' ? 'Issue TLS' : 'Renew TLS'}
+                                        </button>
+                                    </form>
                                 </td>
                             </tr>
                         ))}

@@ -1678,6 +1678,18 @@ showed `example.com` with `tls.state: ok`, a 90-day certificate, and
 rolling the gateway, and recreating the port-forwards removed the route and
 restored staging/HTTPS 200.
 
+The route table's Issue/Renew TLS button posts to
+`/routes/{host}/issue` (API `POST /api/routes/{host}/issue`). The handler finds
+the Environment CR serving the host, requires write access to its application,
+issues through the configured issuer, audits `route.certificate_issued`, and
+returns the certificate summary. Verified by issuing for
+`staging.siren.local` (API), `siren.local` (CLI `routes-issue`), and
+`pr-7.siren.local` (MCP `issue_route_certificate`): each returned
+`cert-manager:stratus-ca`, 89 days, `ok`; the route table then showed `ok` for
+all three, `127.0.0.1` stayed `missing`, and an unknown host returned 404. The
+gateway rolled; port-forwards were recreated and prod/staging/HTTPS returned
+200.
+
 ## Bulk failed-job retry
 
 `POST /api/environments/{env}/failed-jobs/retry-all` requires `confirm: true`

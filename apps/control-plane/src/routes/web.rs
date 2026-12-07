@@ -17,6 +17,7 @@ pub fn routes(route: &mut Router) {
     route.middleware(require_dashboard_session).group(|route| {
         route.get("/", dashboard::index);
         route.get("/routes", routes::page);
+        route.post("/routes/{host}/issue", routes::issue_certificate_web);
         route.get("/schedules", scheduled_runs::page);
         route.get("/organizations", dashboard::organizations);
         route.get("/organizations/{organization}", dashboard::organization_detail);

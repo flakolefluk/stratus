@@ -32,6 +32,8 @@ enum Command {
     Status,
     /// List gateway routes (host -> application/environment).
     Routes,
+    /// Issue or renew the certificate for a routed host.
+    RoutesIssue { host: String },
     /// Show the last run of each scheduled maintenance task.
     Schedules,
     /// Authenticate this machine with a control plane.
@@ -1784,6 +1786,20 @@ async fn main() -> ExitCode {
 
 async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
     match cli.command {
+        Command::RoutesIssue { host } => {
+            let result: serde_json::Value = client
+                .post(&format!("/routes/{}/issue", url_encode(&host)), &serde_json::json!({}))
+                .await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "issued certificate for {host}: {} ({} days)",
+                    result["issuer"].as_str().unwrap_or("?"),
+                    result["days_remaining"].as_i64().unwrap_or(0)
+                );
+            }
+        }
         Command::Schedules => {
             let result: serde_json::Value = client.get("/scheduled-runs").await?;
             if cli.json {

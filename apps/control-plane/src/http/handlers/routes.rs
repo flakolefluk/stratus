@@ -123,6 +123,67 @@ pub async fn index_json() -> Response {
     }
 }
 
+/// Issue or renew a certificate for a host in the route table.
+pub async fn issue_certificate(Params(host): Params<String>) -> Response {
+    let target = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    let environments = match target.list_all("Environment", "environments").await {
+        Ok(environments) => environments,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+    let Some(environment) = environments.into_iter().find(|environment| {
+        environment
+            .pointer("/spec/hosts")
+            .and_then(Value::as_array)
+            .is_some_and(|hosts| hosts.iter().any(|value| value.as_str() == Some(host.as_str())))
+    }) else {
+        return (StatusCode::NOT_FOUND, "no environment serves this host").into_response();
+    };
+    let slug = environment
+        .pointer("/spec/application")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let application = match Application::query()
+        .filter(Application::slug.eq(slug.to_string()))
+        .first()
+        .await
+    {
+        Ok(Some(application)) => application,
+        Ok(None) => return (StatusCode::NOT_FOUND, "application not found").into_response(),
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    if let Err(response) = access::require_application(&application, access::Access::Write).await {
+        return response;
+    }
+
+    match certificates::issue(&host).await {
+        Ok(certificate) => {
+            crate::services::audit::record(
+                "route.certificate_issued",
+                "host",
+                &host,
+                serde_json::json!({ "application": application.slug }),
+            )
+            .await;
+
+            Json(certificates::summary(&host, Some(&certificate))).into_response()
+        }
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn issue_certificate_web(Params(host): Params<String>) -> Response {
+    let response = issue_certificate(Params(host)).await;
+
+    if response.status().is_success() {
+        Redirect::to("/routes").into_response()
+    } else {
+        response
+    }
+}
+
 pub async fn page() -> Response {
     match rows().await {
         Ok(rows) => inertia::render("Routes/Index", props! { routes => rows }).into_response(),

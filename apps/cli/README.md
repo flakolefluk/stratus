@@ -110,6 +110,7 @@ stratus failed-job-forget staging 42 --confirm
 stratus failed-jobs-retry-all staging --limit 50 --confirm
 stratus notifications siren --status failed --days 7
 stratus routes
+stratus routes-issue staging.siren.local
 stratus schedules
 stratus app-export siren --output siren.json
 stratus app-import --organization-id 1 --file siren.json --slug siren-copy --prefix copy- --confirm

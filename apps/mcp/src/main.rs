@@ -1475,6 +1475,15 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "issue_route_certificate",
+            "description": "Issue or renew the TLS certificate for a routed host.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "host": { "type": "string" } },
+                "required": ["host"]
+            }
+        },
+        {
             "name": "list_scheduled_runs",
             "description": "Show the last run of each scheduled maintenance task.",
             "inputSchema": { "type": "object", "properties": {} }
@@ -2850,6 +2859,13 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             pretty(result)
         }
         "get_metrics" => api.get_text("/metrics").await?,
+        "issue_route_certificate" => {
+            let host = required_string(&arguments, "host")?;
+            let result: Value = api
+                .post(&format!("/routes/{}/issue", url_encode(&host)), &json!({}))
+                .await?;
+            pretty(result)
+        }
         "list_scheduled_runs" => {
             let result: Value = api.get("/scheduled-runs").await?;
             pretty(result)
@@ -4127,6 +4143,7 @@ mod tests {
             "get_metrics",
             "list_routes",
             "list_scheduled_runs",
+            "issue_route_certificate",
             "list_audit_logs",
             "cancel_deployment",
             "list_queues",

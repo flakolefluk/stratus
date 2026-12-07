@@ -11,6 +11,21 @@ servers:
 security:
   - bearerAuth: []
 paths:
+  /routes/{host}/issue:
+    parameters:
+      - name: host
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: issueRouteCertificate
+      summary: Issue or renew the TLS certificate for a routed host
+      responses:
+        "200":
+          description: Certificate summary (issuer, expiry, days remaining, state)
+        "404":
+          description: No environment serves this host
   /scheduled-runs:
     get:
       operationId: listScheduledRuns
