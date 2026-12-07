@@ -2017,6 +2017,22 @@ plus 4 rows and `Content-Disposition: attachment; filename="siren-notifications.
 `status=failed` produced a header plus 2 failed rows; the logged-in dashboard
 export returned 200 with 3 lines.
 
+## Presigned bucket downloads
+
+`GET /api/buckets/{bucket}/objects/presign?key=&expires=` builds a SigV4 query
+URL (`X-Amz-Algorithm`, `Credential`, `Date`, `Expires`, `SignedHeaders=host`,
+`Signature`) using the bucket's stored credentials; `expires` defaults to 900s
+and is clamped to seven days. Requires application view. The dashboard object
+row has a Link action that redirects to the signed URL, CLI `bucket-presign`,
+MCP `presign_bucket_object`.
+
+The signer is checked against AWS's published presigned-URL vector: canonical
+request hash `3bfa2928…` and signature `aeeed9bb…` both match for
+`examplebucket/test.txt` on 2013-05-24. Live plumbing was verified with a mock
+S3: the API returned a URL with a 64-hex signature, fetching it returned
+`presigned-ok`, CLI and MCP returned the same URL shape, and the dashboard route
+302'd to a working signed URL. The bucket and mock were removed.
+
 ## Bucket object copy/move UI
 
 The bucket page now has a Copy or move object form (from key, to key, move

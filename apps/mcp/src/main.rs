@@ -934,6 +934,19 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "presign_bucket_object",
+            "description": "Create a presigned download URL for a bucket object.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "bucket": { "type": "string" },
+                    "key": { "type": "string" },
+                    "expires": { "type": "integer", "minimum": 1, "maximum": 604800 }
+                },
+                "required": ["bucket", "key"]
+            }
+        },
+        {
             "name": "delete_bucket_prefix",
             "description": "Delete every object under a prefix (requires confirm).",
             "inputSchema": {
@@ -4032,6 +4045,18 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let updated: Value = api.patch(&format!("/buckets/{bucket}"), &body).await?;
             pretty(updated)
         }
+        "presign_bucket_object" => {
+            let bucket = required_string(&arguments, "bucket")?;
+            let key = required_string(&arguments, "key")?;
+            let expires = arguments.get("expires").and_then(Value::as_u64).unwrap_or(900);
+            let result: Value = api
+                .get(&format!(
+                    "/buckets/{bucket}/objects/presign?key={}&expires={expires}",
+                    url_encode(&key)
+                ))
+                .await?;
+            pretty(result)
+        }
         "delete_bucket_prefix" => {
             let bucket = required_string(&arguments, "bucket")?;
             let result: Value = api
@@ -4461,6 +4486,7 @@ mod tests {
             "preview_bucket_object",
             "copy_bucket_object",
             "delete_bucket_prefix",
+            "presign_bucket_object",
             "update_bucket",
             "create_cache",
             "delete_cache",

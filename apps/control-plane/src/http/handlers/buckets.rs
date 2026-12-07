@@ -646,6 +646,54 @@ pub async fn delete_object_web(bucket: Bucket, Query(query): Query<DeleteObjectQ
     }
 }
 
+#[laravel::query]
+pub struct PresignObjectQuery {
+    #[validate(required, max_length(1024))]
+    key: String,
+    #[validate(min_value(1), max_value(604_800))]
+    expires: Option<u64>,
+}
+
+/// Presign a GET URL for an object so it can be fetched without credentials.
+async fn presigned_url(bucket: &Bucket, key: &str, expires: u64) -> Result<String, Response> {
+    let application = owner(bucket).await?;
+    access::require_application(&application, Access::View).await?;
+
+    let target = S3Target::connect(&namespace(), &bucket.name)
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?;
+
+    target
+        .presign_get(key.trim_start_matches('/'), expires)
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())
+}
+
+/// Presign a GET URL for an object so it can be fetched without credentials.
+pub async fn presign_object(bucket: Bucket, Query(query): Query<PresignObjectQuery>) -> Response {
+    let expires = query.expires.unwrap_or(900);
+
+    match presigned_url(&bucket, &query.key, expires).await {
+        Ok(url) => Json(serde_json::json!({
+            "bucket": bucket.name,
+            "key": query.key,
+            "expires_in": expires,
+            "url": url
+        }))
+        .into_response(),
+        Err(response) => response,
+    }
+}
+
+/// Redirect the browser to the signed object URL.
+pub async fn presign_object_web(bucket: Bucket, Query(query): Query<PresignObjectQuery>) -> Response {
+    let expires = query.expires.unwrap_or(900);
+
+    match presigned_url(&bucket, &query.key, expires).await {
+        Ok(url) => Redirect::to(&url).into_response(),
+        Err(response) => response,
+    }
+}
+
 pub async fn download_object(bucket: Bucket, Query(query): Query<DeleteObjectQuery>) -> Response {
     let application = match owner(&bucket).await {
         Ok(application) => application,

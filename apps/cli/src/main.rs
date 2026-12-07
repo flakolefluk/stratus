@@ -1093,6 +1093,13 @@ enum Command {
         #[arg(long)]
         confirm: bool,
     },
+    /// Create a presigned download URL for a bucket object.
+    BucketPresign {
+        bucket: String,
+        key: String,
+        #[arg(long, default_value_t = 900)]
+        expires: u64,
+    },
     /// Copy or move an object to another key.
     BucketObjectCopy {
         bucket: String,
@@ -5306,6 +5313,19 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     result["deleted"],
                     result["prefix"].as_str().unwrap_or_default()
                 );
+            }
+        }
+        Command::BucketPresign { bucket, key, expires } => {
+            let result: serde_json::Value = client
+                .get(&format!(
+                    "/buckets/{bucket}/objects/presign?key={}&expires={expires}",
+                    url_encode(&key)
+                ))
+                .await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{}", result["url"].as_str().unwrap_or(""));
             }
         }
         Command::BucketObjectCopy {

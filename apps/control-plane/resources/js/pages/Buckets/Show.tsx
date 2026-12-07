@@ -138,6 +138,14 @@ export default function BucketShow({
                                 >
                                     Download
                                 </a>
+                                <a
+                                    className="ml-2 text-xs underline"
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    href={`/buckets/${bucket.name}/objects/presign?key=${encodeURIComponent(object.key)}`}
+                                >
+                                    Link
+                                </a>
                                 <form
                                     method="post"
                                     action={`/buckets/${bucket.name}/objects/delete?key=${encodeURIComponent(object.key)}`}

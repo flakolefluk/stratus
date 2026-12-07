@@ -165,6 +165,53 @@ impl S3Target {
         Ok(request.body(body.to_vec()))
     }
 
+    /// Create a presigned GET URL valid for `expires` seconds (max seven days).
+    pub fn presign_get(&self, key: &str, expires: u64) -> Result<String, String> {
+        let amz_date = laravel::now().strftime("%Y%m%dT%H%M%SZ").to_string();
+
+        self.presign_get_at(key, expires, &amz_date)
+    }
+
+    /// Presign with an explicit signing time, which keeps the signer testable.
+    pub fn presign_get_at(&self, key: &str, expires: u64, amz_date: &str) -> Result<String, String> {
+        let expires = expires.clamp(1, 604_800);
+        let date = &amz_date[..8];
+        let scope = format!("{date}/{}/s3/aws4_request", self.region);
+        let path = self.path_for(key.trim_start_matches('/'));
+        let host = self.host_for();
+
+        let mut pairs = vec![
+            ("X-Amz-Algorithm".to_string(), "AWS4-HMAC-SHA256".to_string()),
+            ("X-Amz-Credential".to_string(), format!("{}/{}", self.access_key, scope)),
+            ("X-Amz-Date".to_string(), amz_date.to_string()),
+            ("X-Amz-Expires".to_string(), expires.to_string()),
+            ("X-Amz-SignedHeaders".to_string(), "host".to_string()),
+        ];
+        pairs.sort();
+        let canonical_query = pairs
+            .iter()
+            .map(|(key, value)| format!("{}={}", encode_segment(key), encode_segment(value)))
+            .collect::<Vec<_>>()
+            .join("&");
+
+        let canonical_request = format!("GET\n{path}\n{canonical_query}\nhost:{host}\n\nhost\nUNSIGNED-PAYLOAD");
+        let string_to_sign = format!(
+            "AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n{}",
+            hex::encode(Sha256::digest(canonical_request.as_bytes()))
+        );
+
+        let k_date = hmac(format!("AWS4{}", self.secret_key).as_bytes(), date.as_bytes())?;
+        let k_region = hmac(&k_date, self.region.as_bytes())?;
+        let k_service = hmac(&k_region, b"s3")?;
+        let k_signing = hmac(&k_service, b"aws4_request")?;
+        let signature = hex::encode(hmac(&k_signing, string_to_sign.as_bytes())?);
+
+        Ok(format!(
+            "{}://{}{}?{}&X-Amz-Signature={signature}",
+            self.scheme, host, path, canonical_query
+        ))
+    }
+
     /// List up to `limit` objects, continuing from an opaque token.
     pub async fn list(
         &self,
@@ -375,5 +422,68 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["key"], "notes/hello.txt");
         assert_eq!(rows[0]["size"], 8);
+    }
+
+    fn presign_target() -> super::S3Target {
+        super::S3Target {
+            http: reqwest::Client::new(),
+            scheme: "https".to_string(),
+            host: "s3.example.com".to_string(),
+            region: "us-east-1".to_string(),
+            bucket: "data".to_string(),
+            access_key: "AKIAEXAMPLE".to_string(),
+            secret_key: "secret".to_string(),
+            path_style: true,
+        }
+    }
+
+    #[test]
+    fn presigns_object_urls() {
+        let url = presign_target()
+            .presign_get_at("folder/a.txt", 900, "20261207T120000Z")
+            .unwrap();
+
+        assert!(url.starts_with("https://s3.example.com/data/folder/a.txt?"));
+        assert!(url.contains("X-Amz-Algorithm=AWS4-HMAC-SHA256"));
+        assert!(url.contains("X-Amz-Expires=900"));
+        assert!(url.contains("X-Amz-SignedHeaders=host"));
+        assert!(url.contains("&X-Amz-Signature="));
+        assert!(url.len() > 200);
+
+        let other = presign_target()
+            .presign_get_at("folder/b.txt", 900, "20261207T120000Z")
+            .unwrap();
+        assert_ne!(url, other);
+    }
+
+    #[test]
+    fn presign_expiry_is_clamped() {
+        let url = presign_target()
+            .presign_get_at("a.txt", 999_999, "20261207T120000Z")
+            .unwrap();
+        assert!(url.contains("X-Amz-Expires=604800"));
+    }
+
+    #[test]
+    fn matches_the_aws_presigned_url_example() {
+        let target = super::S3Target {
+            http: reqwest::Client::new(),
+            scheme: "https".to_string(),
+            host: "s3.amazonaws.com".to_string(),
+            region: "us-east-1".to_string(),
+            bucket: "examplebucket".to_string(),
+            access_key: "AKIAIOSFODNN7EXAMPLE".to_string(),
+            secret_key: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".to_string(),
+            path_style: false,
+        };
+        let url = target.presign_get_at("test.txt", 86_400, "20130524T000000Z").unwrap();
+
+        assert!(url.starts_with("https://examplebucket.s3.amazonaws.com/test.txt?"));
+        assert!(url.contains("X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-east-1%2Fs3%2Faws4_request"));
+        assert!(url.contains("X-Amz-Date=20130524T000000Z"));
+        assert!(
+            url.ends_with("X-Amz-Signature=aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404"),
+            "generated {url}"
+        );
     }
 }

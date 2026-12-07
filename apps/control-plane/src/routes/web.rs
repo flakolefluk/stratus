@@ -64,6 +64,7 @@ pub fn routes(route: &mut Router) {
         route.get("/buckets/{bucket}", dashboard::bucket_detail);
         route.post("/buckets/{bucket}/objects", buckets::put_object_web);
         route.get("/buckets/{bucket}/objects/download", buckets::download_object);
+        route.get("/buckets/{bucket}/objects/presign", buckets::presign_object_web);
         route.put("/buckets/{bucket}/objects/raw", buckets::put_object_raw);
         route.post("/buckets/{bucket}/objects/delete", buckets::delete_object_web);
         route.post("/buckets/{bucket}/objects/copy", buckets::copy_object_web);
