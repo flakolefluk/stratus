@@ -389,6 +389,41 @@ export default function BucketShow({
                     </button>
                 </form>
 
+                <h2 className="mt-8 text-xl font-semibold">Presigned upload</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    Open an upload URL to PUT a large object without credentials.
+                </p>
+                <form
+                    method="get"
+                    action={`/buckets/${bucket.name}/objects/presign-upload`}
+                    target="_blank"
+                    className="mt-3 flex flex-wrap items-end gap-3"
+                >
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Key</span>
+                        <input
+                            type="text"
+                            name="key"
+                            required
+                            className="mt-1 rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Expires (s)</span>
+                        <input
+                            type="number"
+                            name="expires"
+                            min={1}
+                            max={604800}
+                            defaultValue={900}
+                            className="mt-1 w-28 rounded border px-3 py-2"
+                        />
+                    </label>
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        Open upload URL
+                    </button>
+                </form>
+
                 <h2 className="mt-8 text-xl font-semibold">Upload file</h2>
                 <p className="mt-1 text-sm text-neutral-500">
                     Binary files up to 25 MB go under the current prefix.

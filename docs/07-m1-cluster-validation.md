@@ -2033,6 +2033,14 @@ S3: the API returned a URL with a 64-hex signature, fetching it returned
 `presigned-ok`, CLI and MCP returned the same URL shape, and the dashboard route
 302'd to a working signed URL. The bucket and mock were removed.
 
+`GET /api/buckets/{bucket}/objects/presign-upload` signs a PUT the same way
+(canonical method `PUT`, clamped expiry); the bucket page has a Presigned upload
+form that opens the URL as text, CLI `bucket-presign-upload`, MCP
+`presign_bucket_upload`. Verified with a mock S3: a signed PUT stored
+`uploaded-ok` and the API download returned it; CLI and MCP produced URLs, and
+the dashboard text page's URL accepted a PUT whose download returned `web-ok`.
+The unit test confirms PUT and GET signatures differ for the same key/time.
+
 ## Bucket object copy/move UI
 
 The bucket page now has a Copy or move object form (from key, to key, move

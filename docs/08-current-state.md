@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **259 loops** (46-259 in the third run; 200-259 this session). PITR, per-domain TLS,
+> Snapshot after **260 loops** (46-260 in the third run; 200-260 this session). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -32,8 +32,8 @@
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
-- Tests: **181** total (domain 37, control plane 74, operator 23, gateway 37,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **190 tools**.
+- Tests: **182** total (domain 37, control plane 75, operator 23, gateway 37,
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **191 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -76,11 +76,11 @@
   threshold alerts with per-application limits, delivery history, and test
   sends, deployment log context, a PostgreSQL parameter editor with change
   history, queue scale hints with drain forecasts, global search, and presigned
-  bucket downloads. Final verification: prod/staging/HTTPS **200**, API
-  **401/200**, `/api/health` **200**, all tests **181/181**, zero Jobs and
+  bucket downloads and uploads. Final verification: prod/staging/HTTPS **200**,
+  API **401/200**, `/api/health` **200**, all tests **182/182**, zero Jobs and
   managed test resources, tree clean.
-- **Loop 259 complete; no in-flight work.** Latest commit is `0bbddc7`. Tests
-  **181**, MCP **190 tools**, tree clean. Resume by reading this file, then
+- **Loop 260 complete; no in-flight work.** Tests **182**, MCP **191
+  tools**, tree clean. Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk before loop 242. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -319,7 +319,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Deployment log search: `GET /deployments/{id}/logs/search?q=&limit=&context=` returns numbered matches, match/total line counts, a truncation flag, and merged context groups; deployment log page search form with context, CLI `deployment-logs --grep --context`, MCP `search_deployment_logs`
 - Database parameters: `GET /databases/{db}/parameters` lists ten allowlisted settings; `PUT /databases/{db}/parameters/{name}` validates and applies `ALTER SYSTEM` + reload, audits `database.parameter_set`; `GET /databases/{db}/parameters/history` lists recent changes; database page per-row forms plus recent changes, CLI `database-parameters`/`database-parameter-set`/`database-parameter-history`, MCP `database_parameters`/`set_database_parameter`/`database_parameter_history`
 - Route alerts: applications can set `traffic_alert_5xx`/`wake_alert_ms` (settings form, CLI `app-update`), falling back to `STRATUS_ROUTE_5XX_ALERT`/`STRATUS_ROUTE_WAKE_ALERT_MS` (0=off); the `route_alerts` schedule which posts `route.errors`/`route.wake_slow` to the owning application's notification URL/email; `route_alert_states` dedupes per host+kind for 1h unless escalated; `POST /routes/alerts` runs now (CLI `routes-alerts`, MCP `send_route_alerts`); `GET /routes/alerts/history` lists recent sent/failed entries (route page Recent route alerts, CLI `routes-alerts-history`, MCP `list_route_alerts`); `POST /applications/{app}/route-alerts/test` sends a sample alert (settings button, CLI `app-route-alert-test`, MCP `test_route_alert`)
-- Presigned downloads: `GET /buckets/{bucket}/objects/presign?key=&expires=` returns a SigV4 URL (AWS vector-tested, default 900s/max 7d); object-row Link redirects, CLI `bucket-presign`, MCP `presign_bucket_object`
+- Presigned downloads: `GET /buckets/{bucket}/objects/presign?key=&expires=` returns a SigV4 URL (AWS vector-tested, default 900s/max 7d); object-row Link redirects, CLI `bucket-presign`, MCP `presign_bucket_object`; `GET /buckets/{bucket}/objects/presign-upload` signs a PUT (dashboard Presigned upload form, CLI `bucket-presign-upload`, MCP `presign_bucket_upload`)
 - Global search: `GET /search?q=` (dashboard `/search`, home search box) finds applications, environments, Database/Cache/Queue names, buckets, and domains filtered by access (max 20 per group); CLI `search`, MCP `search_resources`
 - Queue scale hint: `GET /queues/{queue}/scale-hint` returns depth, 24h average/peak, min/max/current/suggested workers, drain_per_minute/eta_minutes from the last hour, and `scale_up`/`scale_down`/`steady`/`paused`; queue page line, CLI `queue-scale-hint`, MCP `queue_scale_hint`
 - Variable diff: `GET /environments/{env}/variables/diff?with=` returns only-left/only-right/changed entries, same_count, and differences; dashboard Compare page, CLI `env-vars-diff`, MCP `diff_env_vars`
@@ -491,7 +491,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 190 tools + resources + prompts (organizations, applications, environments, previews,
+- 191 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -824,7 +824,7 @@ control plane, and operator are current.
 4. **Queue drain CSV export** — export depth samples for a queue.
 5. **Search keyboard shortcut** — focus search from any dashboard page.
 6. **Route alert state viewer** — show active dedupe windows per host.
-7. **Presigned uploads** — signed PUT URLs for large bucket uploads.
+7. **Presigned URL content-type binding** — sign uploads for a specific type.
 8. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files

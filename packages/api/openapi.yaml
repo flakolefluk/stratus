@@ -1589,6 +1589,32 @@ paths:
           description: Object text
         "415":
           description: Object is not UTF-8 text
+  /buckets/{bucket}/objects/presign-upload:
+    parameters:
+      - name: bucket
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: presignBucketUpload
+      summary: Create a presigned PUT URL for uploading a bucket object
+      parameters:
+        - name: key
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: expires
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 604800
+            default: 900
+      responses:
+        "200":
+          description: bucket, key, expires_in, and the signed PUT url
   /buckets/{bucket}/objects/presign:
     parameters:
       - name: bucket

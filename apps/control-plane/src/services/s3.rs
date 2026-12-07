@@ -172,8 +172,24 @@ impl S3Target {
         self.presign_get_at(key, expires, &amz_date)
     }
 
+    /// Create a presigned PUT URL so a client can upload without credentials.
+    pub fn presign_put(&self, key: &str, expires: u64) -> Result<String, String> {
+        let amz_date = laravel::now().strftime("%Y%m%dT%H%M%SZ").to_string();
+
+        self.presign_at("PUT", key, expires, &amz_date)
+    }
+
+    /// Presign a PUT with an explicit signing time, which keeps tests deterministic.
+    pub fn presign_put_at(&self, key: &str, expires: u64, amz_date: &str) -> Result<String, String> {
+        self.presign_at("PUT", key, expires, amz_date)
+    }
+
     /// Presign with an explicit signing time, which keeps the signer testable.
     pub fn presign_get_at(&self, key: &str, expires: u64, amz_date: &str) -> Result<String, String> {
+        self.presign_at("GET", key, expires, amz_date)
+    }
+
+    fn presign_at(&self, method: &str, key: &str, expires: u64, amz_date: &str) -> Result<String, String> {
         let expires = expires.clamp(1, 604_800);
         let date = &amz_date[..8];
         let scope = format!("{date}/{}/s3/aws4_request", self.region);
@@ -194,7 +210,7 @@ impl S3Target {
             .collect::<Vec<_>>()
             .join("&");
 
-        let canonical_request = format!("GET\n{path}\n{canonical_query}\nhost:{host}\n\nhost\nUNSIGNED-PAYLOAD");
+        let canonical_request = format!("{method}\n{path}\n{canonical_query}\nhost:{host}\n\nhost\nUNSIGNED-PAYLOAD");
         let string_to_sign = format!(
             "AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n{}",
             hex::encode(Sha256::digest(canonical_request.as_bytes()))
@@ -485,5 +501,15 @@ mod tests {
             url.ends_with("X-Amz-Signature=aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404"),
             "generated {url}"
         );
+    }
+
+    #[test]
+    fn presigns_uploads_with_a_put_method() {
+        let target = presign_target();
+        let put = target.presign_put_at("upload.txt", 300, "20261207T120000Z").unwrap();
+        let get = target.presign_get_at("upload.txt", 300, "20261207T120000Z").unwrap();
+
+        assert!(put.contains("X-Amz-Signature="));
+        assert_ne!(put, get);
     }
 }

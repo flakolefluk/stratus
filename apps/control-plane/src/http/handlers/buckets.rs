@@ -684,6 +684,63 @@ pub async fn presign_object(bucket: Bucket, Query(query): Query<PresignObjectQue
     }
 }
 
+/// Presign a PUT URL so a client can upload an object directly.
+pub async fn presign_upload(bucket: Bucket, Query(query): Query<PresignObjectQuery>) -> Response {
+    let application = match owner(&bucket).await {
+        Ok(application) => application,
+        Err(response) => return response,
+    };
+    if let Err(response) = access::require_application(&application, Access::View).await {
+        return response;
+    }
+
+    let expires = query.expires.unwrap_or(900);
+    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    match target.presign_put(query.key.trim_start_matches('/'), expires) {
+        Ok(url) => Json(serde_json::json!({
+            "bucket": bucket.name,
+            "key": query.key,
+            "expires_in": expires,
+            "url": url
+        }))
+        .into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Plain-text upload URL, easy to copy from the dashboard.
+pub async fn presign_upload_text(bucket: Bucket, Query(query): Query<PresignObjectQuery>) -> Response {
+    let application = match owner(&bucket).await {
+        Ok(application) => application,
+        Err(response) => return response,
+    };
+    if let Err(response) = access::require_application(&application, Access::View).await {
+        return response;
+    }
+
+    let expires = query.expires.unwrap_or(900);
+    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    match target.presign_put(query.key.trim_start_matches('/'), expires) {
+        Ok(url) => {
+            let mut response = format!("PUT this URL within {expires} seconds:\n\n{url}\n").into_response();
+            response.headers_mut().insert(
+                "content-type",
+                "text/plain; charset=utf-8".parse().expect("valid header"),
+            );
+            response
+        }
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
 /// Redirect the browser to the signed object URL.
 pub async fn presign_object_web(bucket: Bucket, Query(query): Query<PresignObjectQuery>) -> Response {
     let expires = query.expires.unwrap_or(900);
