@@ -1683,6 +1683,17 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "prune_metric_samples",
+            "description": "Prune old route, queue, cache, and health samples (dry run by default).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "older_than_days": { "type": "integer", "minimum": 1, "maximum": 365 },
+                    "dry_run": { "type": "boolean" }
+                }
+            }
+        },
+        {
             "name": "get_metrics",
             "description": "Read Prometheus metrics.",
             "inputSchema": { "type": "object", "properties": {} }
@@ -3126,6 +3137,17 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             pretty(result)
         }
         "get_metrics" => api.get_text("/metrics").await?,
+        "prune_metric_samples" => {
+            let days = arguments.get("older_than_days").and_then(Value::as_u64).unwrap_or(7);
+            let dry_run = arguments.get("dry_run").and_then(Value::as_bool).unwrap_or(true);
+            let result: Value = api
+                .post(
+                    "/metrics/prune",
+                    &json!({ "older_than_days": days, "dry_run": dry_run }),
+                )
+                .await?;
+            pretty(result)
+        }
         "list_route_wakes" => {
             let hours = arguments.get("hours").and_then(Value::as_u64).unwrap_or(24);
             let result: Value = api.get(&format!("/routes/wakes?hours={hours}")).await?;
@@ -4578,6 +4600,7 @@ mod tests {
             "export_application",
             "import_application",
             "get_metrics",
+            "prune_metric_samples",
             "list_routes",
             "search_resources",
             "list_scheduled_runs",

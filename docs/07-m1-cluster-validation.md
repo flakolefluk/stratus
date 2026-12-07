@@ -1899,6 +1899,19 @@ Verified: `q=siren` returned the Siren application and the `siren-pr-7`
 environment (total 2) from the API, CLI, MCP, and dashboard props; `q=staging`
 returned only the staging environment; an empty query returns no results.
 
+## Metric sample retention
+
+`POST /api/metrics/prune` (platform admin) prunes
+`route_traffic_samples`, `queue_depth_samples`, `cache_stat_samples`, and
+`environment_health_samples` older than `older_than_days` (1-365, default 7).
+It defaults to `dry_run: true` and reports per-table matched counts; a real run
+returns deleted counts and audits `metrics.samples_pruned`. CLI
+`metrics-prune [--confirm]`, MCP `prune_metric_samples`.
+
+Verified by inserting one 30-day-old row into each table: the dry run matched
+4 (one per table), the CLI with `--confirm` deleted 4, MCP then reported 0, and
+all four rows were gone with the audit entry recorded.
+
 ## Gateway gzip compression
 
 The gateway wraps its router in `CompressionLayer` (tower-http

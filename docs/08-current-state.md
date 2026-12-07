@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **264 loops** (46-264 in the third run; 200-264 this session). PITR, per-domain TLS,
+> Snapshot after **265 loops** (46-265 in the third run; 200-265 this session). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -33,7 +33,7 @@
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **183** total (domain 37, control plane 76, operator 23, gateway 37,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **193 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **194 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -77,11 +77,11 @@
   sends, deployment log context, a PostgreSQL parameter editor with change
   history, queue scale hints with drain forecasts and backlog CSV export, global search, and presigned
   bucket downloads and uploads, queue backlog CSV export, deployment durations
-  with summaries, and gateway gzip. Final verification: prod/staging/HTTPS
-  **200**, API **401/200**, `/api/health` **200**, all tests **183/183**, zero
-  Jobs and managed test resources, tree clean.
-- **Loop 264 complete; no in-flight work.** Latest commit is `08aab5a`. Tests
-  **183**, MCP **193 tools**, tree clean. Resume by reading this file, then
+  with summaries, gateway gzip, and metric sample retention. Final verification:
+  prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**, all tests
+  **183/183**, zero Jobs and managed test resources, tree clean.
+- **Loop 265 complete; no in-flight work.** Tests **183**, MCP **194
+  tools**, tree clean. Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk before loop 242. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -316,6 +316,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Notification CSV export: `GET /applications/{app}/notifications/export` applies the delivery filters and returns a CSV attachment; dashboard Export CSV link
 - Route TLS removal: `DELETE /routes/{host}/certificate` (write) drops the host certificate and rolls the gateway without deleting the route/domain; dashboard Remove TLS button, CLI `routes-remove-tls`, MCP `remove_route_certificate`
 - Route pagination: `GET /routes?page=&per_page=` returns `total/page/per_page/pages` (invalid values fall back to 1/50); dashboard Previous/Next keeps filters, CLI `--page/--per-page`, MCP `list_routes` fields
+- Metric retention: `POST /metrics/prune` (admin, dry-run default) deletes route/queue/cache/health samples older than 1-365 days and audits `metrics.samples_pruned`; CLI `metrics-prune [--confirm]`, MCP `prune_metric_samples`
 - Gateway compression: `CompressionLayer` gzips responses when `Accept-Encoding: gzip` is sent (verified 2079 → 760 bytes on staging HTML)
 - Route traffic: gateway exposes `stratus_gateway_host_requests_total`/`_last_request_seconds`; the control plane reads them via the service proxy and adds `requests`/`last_request_at`/`wake_ms`/`errors_5xx` to routes (dashboard Traffic column with wake time, 5xx count, and 24h sparkline; CLI REQUESTS/5XX/WAKE). The `route_traffic` task samples every five minutes into `route_traffic_samples` (7-day retention); `POST /routes/sample` samples on demand, CLI `routes-sample`, MCP `sample_route_traffic`; `GET /routes/traffic/export?hours=&host=` returns a CSV attachment (visible hosts only), dashboard link, CLI `routes-traffic-export`, MCP `export_route_traffic`; `GET /routes/wakes?hours=` lists non-null wake samples, route page Recent wakes, CLI `routes-wakes`, MCP `list_route_wakes`. Live clusters need the gateway metrics container/service port patched once.
 - Deployment log search: `GET /deployments/{id}/logs/search?q=&limit=&context=` returns numbered matches, match/total line counts, a truncation flag, and merged context groups; deployment log page search form with context, CLI `deployment-logs --grep --context`, MCP `search_deployment_logs`
@@ -493,7 +494,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 193 tools + resources + prompts (organizations, applications, environments, previews,
+- 194 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -822,12 +823,12 @@ control plane, and operator are current.
 
 1. **Preview env settings import** — apply exported preview metadata on import.
 2. **Audit log subscriptions** — webhook with per-action filters (needs org subject resolution).
-3. **Metric snapshot retention** — prune route/queue samples from the dashboard.
-4. **Search keyboard shortcut** — focus search from any dashboard page.
-5. **Route alert state viewer** — show active dedupe windows per host.
-6. **Presigned URL content-type binding** — sign uploads for a specific type.
-7. **Deployment duration CSV** — export the per-deployment durations.
-8. **Compression allowlist** — skip already-compressed content types.
+3. **Search keyboard shortcut** — focus search from any dashboard page.
+4. **Route alert state viewer** — show active dedupe windows per host.
+5. **Presigned URL content-type binding** — sign uploads for a specific type.
+6. **Deployment duration CSV** — export the per-deployment durations.
+7. **Compression allowlist** — skip already-compressed content types.
+8. **Sample retention UI** — expose the prune action on the schedules page.
 9. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files

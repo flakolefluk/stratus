@@ -325,6 +325,14 @@ enum Command {
     },
     /// Show Prometheus metrics.
     Metrics,
+    /// Prune old metric samples (dry run unless --confirm).
+    MetricsPrune {
+        #[arg(long, default_value_t = 7)]
+        older_than_days: u32,
+        /// Required safety flag to delete.
+        #[arg(long)]
+        confirm: bool,
+    },
     /// Show recent Kubernetes events for an environment.
     Events {
         environment: String,
@@ -3238,6 +3246,32 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::json!({ "deleted": application }));
             } else {
                 println!("deleted application {application}");
+            }
+        }
+        Command::MetricsPrune {
+            older_than_days,
+            confirm,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    "/metrics/prune",
+                    &serde_json::json!({ "older_than_days": older_than_days, "dry_run": !confirm }),
+                )
+                .await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else if confirm {
+                println!(
+                    "deleted {} sample(s) older than {older_than_days}d: {}",
+                    result["deleted"].as_i64().unwrap_or(0),
+                    result["tables"]
+                );
+            } else {
+                println!(
+                    "dry run: {} sample(s) older than {older_than_days}d: {}",
+                    result["matched"].as_i64().unwrap_or(0),
+                    result["tables"]
+                );
             }
         }
         Command::Metrics => {

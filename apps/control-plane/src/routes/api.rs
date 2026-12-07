@@ -13,6 +13,7 @@ pub fn routes(route: &mut Router) {
     route.post("/applications/import", applications::import);
     route.post("/applications/import/preview", applications::import_preview);
     route.get("/metrics", metrics::index);
+    route.post("/metrics/prune", metrics::prune);
     route.get("/routes", routes::index_json);
     route.get("/search", search::index_json);
     route.get("/routes/traffic/export", routes::traffic_export);
@@ -290,7 +291,10 @@ pub fn routes(route: &mut Router) {
     route.post("/webhooks/gitlab", previews::gitlab_webhook);
 
     route.get("/environments/{environment}/deployments", deployments::index_json);
-    route.get("/environments/{environment}/deployments/durations", deployments::durations);
+    route.get(
+        "/environments/{environment}/deployments/durations",
+        deployments::durations,
+    );
     route.get("/environments/{environment}/releases", deployments::releases);
     route.post("/deployments/prune", deployments::prune);
     route.get("/deployments/compare", deployments::compare);

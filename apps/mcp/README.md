@@ -2,7 +2,7 @@
 
 Rust MCP server over stdio, backed by the control-plane API.
 
-**193 tools.** Beyond the list below: deployment approvals, canaries (header
+**194 tools.** Beyond the list below: deployment approvals, canaries (header
 and weighted), maintenance/pause/deploy-lock, one-off commands, database users/stats/slow-queries/tables/activity/terminate/extensions/maintenance/restart/backup-clone, cache stats/history/flush/restart/key browsing/value preview/pattern delete, bucket object list/put/get/delete/preview/copy/prefix-delete, invitations (resend), usage digest/alerts, backup alerts, notification delivery filters, failed-job list/retry/forget, read replicas with promotion,
 post-deploy commands, queue pause/resume/purge, worker bounds, backlog history, and depth alerts, scheduler run-now, deployment-history and notification retry/test, instance sizing, and JSON resources for usage,
 organizations, buckets, events, and logs.
@@ -67,7 +67,8 @@ Tools:
 - `list_users` / `create_user` (optional `password`) / `delete_user`
 - `list_members` / `add_member` / `remove_member`
 - `update_application` / `delete_application`
-- `get_metrics` / `list_audit_logs`
+- `get_metrics`
+- `prune_metric_samples` / `list_audit_logs`
 
 Also exposes MCP resources (`stratus://applications`, environments, previews)
 and prompts (`deploy_environment`, `create_preview`,
