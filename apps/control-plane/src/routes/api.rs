@@ -22,6 +22,7 @@ pub fn routes(route: &mut Router) {
     route.post("/routes/alerts", routes::alerts);
     route.get("/routes/alerts/history", routes::alerts_history);
     route.get("/routes/alerts/states", routes::alert_states);
+    route.delete("/routes/alerts/states", routes::clear_all_alert_states);
     route.delete("/routes/alerts/states/{host}", routes::clear_alert_state);
     route.post("/routes/{host}/issue", routes::issue_certificate);
     route.delete("/routes/{host}/certificate", routes::remove_certificate);

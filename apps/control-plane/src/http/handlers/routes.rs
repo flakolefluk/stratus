@@ -468,6 +468,52 @@ async fn clear_states(host: &str, kind: Option<&str>) -> Result<u64, Response> {
     Ok(deleted)
 }
 
+/// Clear every alert dedupe window (admin).
+pub async fn clear_all_alert_states(Query(query): Query<ClearAlertStateQuery>) -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+    if !query.confirm.unwrap_or(false) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "confirm is required").into_response();
+    }
+
+    match crate::models::RouteAlertState::query().delete().await {
+        Ok(deleted) => {
+            crate::services::audit::record(
+                "route.alert_states_cleared",
+                "routes",
+                "alerts",
+                json!({ "deleted": deleted }),
+            )
+            .await;
+
+            Json(json!({ "deleted": deleted })).into_response()
+        }
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }
+}
+
+pub async fn clear_all_alert_states_web() -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
+    match crate::models::RouteAlertState::query().delete().await {
+        Ok(deleted) => {
+            crate::services::audit::record(
+                "route.alert_states_cleared",
+                "routes",
+                "alerts",
+                json!({ "deleted": deleted }),
+            )
+            .await;
+
+            Redirect::to("/routes").into_response()
+        }
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }
+}
+
 /// Clear alert dedupe windows for a host (all kinds, or one kind).
 pub async fn clear_alert_state(Params(host): Params<String>, Query(query): Query<ClearAlertStateQuery>) -> Response {
     if let Err(response) = crate::services::access::require_platform_admin().await {

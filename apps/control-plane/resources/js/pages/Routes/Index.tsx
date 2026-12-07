@@ -310,7 +310,17 @@ export default function RoutesIndex({
 
             {alert_states.length > 0 ? (
                 <section className="mt-8">
-                    <h2 className="text-xl font-semibold">Alert dedupe windows</h2>
+                    <div className="flex items-center justify-between">
+                        <h2 className="text-xl font-semibold">Alert dedupe windows</h2>
+                        {can_clear_alerts ? (
+                            <form method="post" action="/routes/alerts/states/clear-all">
+                                <input type="hidden" name="_token" value={csrf_token} />
+                                <button type="submit" className="text-xs text-red-700 underline">
+                                    Clear all
+                                </button>
+                            </form>
+                        ) : null}
+                    </div>
                     <table className="mt-2 w-full text-left text-sm">
                         <thead className="text-neutral-500">
                             <tr>

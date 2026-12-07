@@ -71,6 +71,21 @@ paths:
           description: Delivered channels
         "422":
           description: No notification URL or email configured
+  /routes/alerts/states:
+    delete:
+      operationId: clearAllRouteAlertStates
+      summary: Clear every route alert dedupe window (admin, requires confirm)
+      parameters:
+        - name: confirm
+          in: query
+          required: true
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: deleted count
+        "422":
+          description: confirm is required
   /routes/alerts/states/{host}:
     parameters:
       - name: host

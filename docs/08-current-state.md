@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **272 loops** (46-272 in the third run; 200-272 this session).
+> Snapshot after **273 loops** (46-273 in the third run; 200-273 this session).
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -33,7 +33,7 @@
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **183** total (domain 37, control plane 76, operator 23, gateway 37,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **197 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **198 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -80,10 +80,11 @@
   with summaries, gateway gzip, metric sample retention, and a `/` search
   shortcut, deployment duration CSV export, route alert state visibility, and
   admin clearing of dedupe windows, a schedules-page retention form, p50 duration
-  metrics, and preview-skipping imports. Final verification: prod/staging/HTTPS
-  **200**, API **401/200**, `/api/health` **200**, all tests **183/183**, zero
-  Jobs and managed test resources, tree clean.
-- **Loop 269 complete; no in-flight work.** Tests **183**, MCP **197 tools**,
+  metrics, preview-skipping imports, and clear-all for alert windows. Final
+  verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
+  **200**, all tests **183/183**, zero Jobs and managed test resources, tree
+  clean.
+- **Loop 269 complete; no in-flight work.** Tests **183**, MCP **198 tools**,
   tree clean. Resume by reading this file, then `kubectl get pods`, host
   processes, port-forwards (55432, 56379, 18084, 18443), and disk before loop
   270. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
@@ -497,7 +498,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 197 tools + resources + prompts (organizations, applications, environments, previews,
+- 198 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -827,10 +828,10 @@ control plane, and operator are current.
 1. **Audit log subscriptions** — webhook with per-action filters (needs org subject resolution).
 2. **Presigned URL content-type binding** — sign uploads for a specific type.
 3. **Search result highlighting** — mark matched text in results.
-4. **Alert state clear-all** — one admin action for every host.
-5. **Schedule retention preview** — dry-run counts before pruning from the UI.
-6. **Duration histogram** — bucket deployment times in the summary.
-7. **Import preview report download** — save the dry-run plan as JSON.
+4. **Schedule retention preview** — dry-run counts before pruning from the UI.
+5. **Duration histogram** — bucket deployment times in the summary.
+6. **Import preview report download** — save the dry-run plan as JSON.
+7. **Alert state clear-all audit view** — list recent clears on the routes page.
 8. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files

@@ -69,6 +69,12 @@ enum Command {
         #[arg(long)]
         confirm: bool,
     },
+    /// Clear every route alert dedupe window.
+    RoutesAlertStatesClearAll {
+        /// Required safety flag.
+        #[arg(long)]
+        confirm: bool,
+    },
     /// List recent scale-to-zero wakes.
     RoutesWakes {
         #[arg(long, default_value_t = 24)]
@@ -2079,6 +2085,16 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     "cleared {} alert window(s) for {host}",
                     result["deleted"].as_i64().unwrap_or(0)
                 );
+            }
+        }
+        Command::RoutesAlertStatesClearAll { confirm } => {
+            let result: serde_json::Value = client
+                .delete_json(&format!("/routes/alerts/states?confirm={confirm}"))
+                .await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("cleared {} alert window(s)", result["deleted"].as_i64().unwrap_or(0));
             }
         }
         Command::RoutesSample => {

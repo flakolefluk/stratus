@@ -1617,6 +1617,15 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "clear_all_route_alert_states",
+            "description": "Clear every route alert dedupe window (requires confirm).",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "confirm": { "type": "boolean" } },
+                "required": ["confirm"]
+            }
+        },
+        {
             "name": "clear_route_alert_state",
             "description": "Clear a host's route alert dedupe window (requires confirm).",
             "inputSchema": {
@@ -3203,6 +3212,11 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             }
             api.get_text(&path).await?
         }
+        "clear_all_route_alert_states" => {
+            let confirm = arguments.get("confirm").and_then(Value::as_bool).unwrap_or(false);
+            let result: Value = api.delete(&format!("/routes/alerts/states?confirm={confirm}")).await?;
+            pretty(result)
+        }
         "clear_route_alert_state" => {
             let host = required_string(&arguments, "host")?;
             let confirm = arguments.get("confirm").and_then(Value::as_bool).unwrap_or(false);
@@ -4668,6 +4682,7 @@ mod tests {
             "list_route_alerts",
             "list_route_alert_states",
             "clear_route_alert_state",
+            "clear_all_route_alert_states",
             "export_route_traffic",
             "list_route_wakes",
             "remove_route_certificate",

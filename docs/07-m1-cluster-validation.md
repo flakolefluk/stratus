@@ -1998,6 +1998,13 @@ seeded rows: missing confirm returned 422; the API cleared one kind, CLI and MCP
 cleared theirs, and the dashboard form returned 302; only the expected leftover
 kind remained before final cleanup.
 
+`DELETE /api/routes/alerts/states?confirm=true` clears every window (admin,
+audited as `route.alert_states_cleared`); the dedupe section has a Clear all
+button, CLI `routes-alert-states-clear-all`, MCP
+`clear_all_route_alert_states`. Verified with two seeded rows: missing confirm
+returned 422, then the API, CLI, MCP, and dashboard form each cleared both rows
+and the audit recorded `deleted: 2`.
+
 `POST /api/applications/{app}/route-alerts/test` sends `route.alert_test`
 (host `test.siren.local`) to the application's webhook and/or email and requires
 Manage; without a channel it returns 422. The settings page has a Send test
