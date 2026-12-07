@@ -1404,6 +1404,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "export_application",
+            "description": "Export an application manifest as JSON (credentials redacted by default).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "application": { "type": "string" },
+                    "include_secrets": { "type": "boolean" }
+                },
+                "required": ["application"]
+            }
+        },
+        {
             "name": "delete_application",
             "description": "Delete an application, its environments, and previews.",
             "inputSchema": {
@@ -2718,6 +2730,20 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let overview: Value = api.get(&format!("/applications/{application}/overview")).await?;
             pretty(overview)
         }
+        "export_application" => {
+            let application = required_string(&arguments, "application")?;
+            let suffix = if arguments
+                .get("include_secrets")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
+                "?include_secrets=true"
+            } else {
+                ""
+            };
+            let manifest: Value = api.get(&format!("/applications/{application}/export{suffix}")).await?;
+            pretty(manifest)
+        }
         "delete_application" => {
             let application = required_string(&arguments, "application")?;
             if arguments.get("confirm").and_then(Value::as_bool) != Some(true) {
@@ -3948,6 +3974,7 @@ mod tests {
             "rollback_environment",
             "update_application",
             "delete_application",
+            "export_application",
             "get_metrics",
             "list_audit_logs",
             "cancel_deployment",

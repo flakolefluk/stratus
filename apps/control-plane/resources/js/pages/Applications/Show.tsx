@@ -91,6 +91,15 @@ export default function ApplicationShow({
                 <dd>{application.repository ?? 'Not connected'}</dd>
             </dl>
 
+            <p className="mt-4 text-sm">
+                <a className="underline" href={`/applications/${application.slug}/export`}>
+                    Export manifest
+                </a>
+                <span className="ml-2 text-neutral-500">
+                    JSON with environments, domains, and resources; credential-like values redacted.
+                </span>
+            </p>
+
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Access</h2>
                 <p className="mt-1 text-sm text-neutral-500">

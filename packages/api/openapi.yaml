@@ -286,6 +286,25 @@ paths:
               schema:
                 type: integer
               description: Total deliveries matching the filters
+  /applications/{application}/export:
+    parameters:
+      - $ref: "#/components/parameters/ApplicationSlug"
+    get:
+      operationId: exportApplication
+      summary: Export a portable application manifest
+      parameters:
+        - name: include_secrets
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: JSON manifest; credential-like environment values are redacted unless include_secrets=true
+          content:
+            application/json:
+              schema:
+                type: object
   /applications/{application}/build-plan:
     parameters:
       - $ref: "#/components/parameters/ApplicationSlug"

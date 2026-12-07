@@ -112,6 +112,7 @@ pub fn routes(route: &mut Router) {
             "/applications/{application}/notifications",
             applications::notifications_page,
         );
+        route.get("/applications/{application}/export", applications::export_web);
         route.get("/applications/{application}", applications::show);
         route.post("/applications/{application}/delete", applications::destroy_web);
         route.post("/applications/{application}/settings", applications::settings_web);

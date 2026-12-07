@@ -486,6 +486,16 @@ enum Command {
         #[arg(long)]
         days: Option<u32>,
     },
+    /// Export an application manifest as JSON.
+    AppExport {
+        application: String,
+        /// Include credential-like values instead of redacting them.
+        #[arg(long)]
+        include_secrets: bool,
+        /// Write the manifest to this file instead of stdout.
+        #[arg(long, short)]
+        output: Option<String>,
+    },
     /// Delete an application and its environments.
     AppDelete {
         application: String,
@@ -2618,6 +2628,31 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     .collect::<Vec<_>>();
 
                 print_table(&["EVENT", "STATUS", "ATTEMPTS", "CODE", "CREATED"], &rows);
+            }
+        }
+        Command::AppExport {
+            application,
+            include_secrets,
+            output,
+        } => {
+            let suffix = if include_secrets { "?include_secrets=true" } else { "" };
+            let manifest: serde_json::Value = client
+                .get(&format!("/applications/{application}/export{suffix}"))
+                .await?;
+            let text = serde_json::to_string_pretty(&manifest)?;
+
+            if let Some(path) = output {
+                std::fs::write(&path, format!("{text}\n"))?;
+                println!("wrote {path}");
+            } else if cli.json {
+                println!("{text}");
+            } else {
+                println!(
+                    "exported {} environments and {} databases",
+                    manifest["environments"].as_array().map(Vec::len).unwrap_or(0),
+                    manifest["resources"]["databases"].as_array().map(Vec::len).unwrap_or(0)
+                );
+                println!("{text}");
             }
         }
         Command::AppDelete { application, confirm } => {

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **207 loops** (46-207 in the third run). PITR, per-domain TLS,
+> Snapshot after **208 loops** (46-208 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -33,7 +33,7 @@
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **154** total (domain 37, control plane 49, operator 22, gateway 36,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **164 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **165 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -59,12 +59,13 @@
   environment uptime history, self-service password change, read-replica
   promotion, failed-job visibility/retry, slow-query rankings, cache pattern
   delete, backup cloning, the deployment comparison page, domain certificate
-  status, and notification delivery filters. Final verification:
-  prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**, all tests
-  **161/161**, zero Jobs and managed test resources, tree clean.
-- **Loop 207 complete; no in-flight work.** Resume by reading this file, then
+  status, notification delivery filters, and application export. Final
+  verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
+  **200**, all tests **163/163**, zero Jobs and managed test resources, tree
+  clean.
+- **Loop 208 complete; no in-flight work.** Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
-  18443), and disk before loop 208. Start the control plane with
+  18443), and disk before loop 209. Start the control plane with
   `nohup /tmp/stratus-control-plane >/tmp/stratus-control-plane.log 2>&1 & disown`;
   a bare background job can receive SIGTERM when its shell exits.
   `/tmp/stratus-{control-plane,operator,cli,mcp}` and `/tmp/stratus-token`
@@ -282,6 +283,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Deployment comparison UI: the environment Deployments page has From/To selects that open `/environments/{env}/deployments/compare`, rendering image/digest/commit rows with same/changed flags; the handler rejects deployments from another environment with 404
 - Domain certificate status: the environment Domains list shows each certificate's issuer, days remaining, and `ok`/`due`/`expired`/`missing` state; issuance now persists `<host>.issuer` in the gateway secret for both local-CA and cert-manager certificates, and domain deletion removes it
 - Notification delivery filters: `GET /applications/{app}/notifications` accepts `status`, `event`, and `days` alongside `limit`/`offset` and returns `x-total-count`; `/applications/{app}/notifications` is a paginated dashboard page with the same filters and retry; CLI `notifications --status --event --days`, MCP args on `list_notification_deliveries`
+- Application export: `GET /applications/{app}/export` returns a versioned JSON manifest of the application config, environment specs/domains, and Database/Cache/Queue/Bucket metadata; credential-like env keys and URL userinfo are redacted unless `include_secrets=true`. Dashboard link/attachment, CLI `app-export`, MCP `export_application`
 - Fixed queue creation omitting `alertDepth` (null was rejected by the CRD) and purge reporting the Valkey key count instead of pending jobs
 - Queue backlog alerts: `spec.alertDepth` triggers a per-queue webhook/email when Valkey depth reaches it, deduped for 24h via `queue_alert_states`; `POST /queues/alerts`, CLI, MCP, dashboard field, every-five-minute check
 - Usage forecasts: every usage total now carries `daily_average` and a linear `monthly_forecast`; the dashboard totals table and CSV expose both
@@ -441,7 +443,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 164 tools + resources + prompts (organizations, applications, environments, previews,
+- 165 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -768,8 +770,7 @@ control plane, and operator are current.
 
 ### Next loop candidates (post-199)
 
-1. **Application export/import** — portable manifest of app, envs, resources,
-   and settings.
+1. **Application import** — recreate an app/envs/resources from an export manifest.
 2. **Scheduled audit/usage export to S3** — periodic CSV delivery.
 
 ## Key files

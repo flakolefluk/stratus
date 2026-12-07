@@ -1586,6 +1586,28 @@ afterward.
 ## Self-service password change
 ## Cache memory and key history
 ## Per-environment HTTPS redirects
+## Application export manifest
+
+`GET /api/applications/{app}/export` returns a versioned JSON manifest with the
+application's repository/runtime/build settings, each environment's CR spec
+and domains, and Database/Cache/Queue CRs plus Bucket metadata (names,
+endpoints, and bucket names; no S3 credentials). Unless `include_secrets=true`,
+keys ending in `_KEY` or containing `SECRET`/`TOKEN`/`PASSWORD`/`PRIVATE`/
+`CREDENTIAL` become `[redacted]`, URL userinfo becomes
+`scheme://[redacted]@host`, and the notification webhook URL is omitted. The
+dashboard link downloads the manifest as an attachment with the same
+redaction; CLI `app-export` writes it to stdout or `--output`; MCP
+`export_application` returns it.
+
+Verified for Siren: the API returned version 1 with environments `production`,
+`staging`, and `siren-pr-7`; `APP_KEY` was `[redacted]` and `DATABASE_URL` was
+`postgres://[redacted]@stratus-postgres:5432/siren`; all resource collections
+were present. `include_secrets=true` returned a real `APP_KEY` value. CLI wrote
+`/tmp/siren-export.json` (3 environments, `include_secrets: false`), MCP
+returned the same 3 environments, and the dashboard route returned 200 with
+`Content-Disposition: attachment; filename="siren-export.json"` and the
+redacted key. Temporary export files were removed.
+
 ## Notification delivery filters
 
 `GET /api/applications/{app}/notifications` now accepts `status`

@@ -147,6 +147,50 @@ pub async fn show(application: Application) -> laravel::Result<Page> {
     ))
 }
 
+#[laravel::query]
+pub struct ExportQuery {
+    /// Include credential-like values instead of redacting them.
+    include_secrets: Option<bool>,
+}
+
+fn export_response(manifest: serde_json::Value, slug: &str) -> Response {
+    let mut response = Json(manifest).into_response();
+    let headers = response.headers_mut();
+    headers.insert("content-type", "application/json".parse().expect("valid header"));
+    headers.insert(
+        "content-disposition",
+        format!("attachment; filename=\"{slug}-export.json\"")
+            .parse()
+            .expect("valid header"),
+    );
+
+    response
+}
+
+/// Portable manifest of the application, its environments, and resources.
+pub async fn export(application: Application, Query(query): Query<ExportQuery>) -> Response {
+    if let Err(response) = access::require_application(&application, Access::View).await {
+        return response;
+    }
+
+    match crate::services::application_export::build(&application, query.include_secrets.unwrap_or(false)).await {
+        Ok(manifest) => export_response(manifest, &application.slug),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Export from the dashboard; secrets stay redacted.
+pub async fn export_web(application: Application) -> Response {
+    if let Err(response) = access::require_application(&application, Access::View).await {
+        return response;
+    }
+
+    match crate::services::application_export::build(&application, false).await {
+        Ok(manifest) => export_response(manifest, &application.slug),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
 /// Retry from the dashboard, then return to the application.
 pub async fn retry_notification_web(Params(delivery): Params<i64>) -> Response {
     let application = NotificationDelivery::find_or_fail(delivery)

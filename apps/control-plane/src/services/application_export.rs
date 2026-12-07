@@ -1,0 +1,186 @@
+//! Portable application export.
+//!
+//! The manifest captures the application config, its environments (with
+//! Kubernetes-level specs), custom domains, and the specs of its managed
+//! resources. Environment values that look like credentials are redacted
+//! unless `include_secrets` is requested.
+
+use serde_json::{Value, json};
+
+use crate::models::{Application, Bucket, Domain, Environment};
+use crate::services::environments::EnvironmentTarget;
+use crate::services::resources::ResourceTarget;
+
+fn namespace() -> String {
+    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+}
+
+pub fn sensitive_key(key: &str) -> bool {
+    let key = key.to_ascii_uppercase();
+
+    key.ends_with("_KEY")
+        || key.contains("SECRET")
+        || key.contains("TOKEN")
+        || key.contains("PASSWORD")
+        || key.contains("PRIVATE")
+        || key.contains("CREDENTIAL")
+}
+
+/// Replace `user:password@` in a URL-like value with `[redacted]@`.
+pub fn redact_credentials(value: &str) -> Option<String> {
+    let (scheme, rest) = value.split_once("://")?;
+    let (authority, tail) = rest.split_once('@')?;
+
+    if !authority.contains(':') {
+        return None;
+    }
+
+    Some(format!("{scheme}://[redacted]@{tail}"))
+}
+
+fn redact_env(env: &mut serde_json::Map<String, Value>) {
+    for (key, value) in env.iter_mut() {
+        if sensitive_key(key) {
+            *value = json!("[redacted]");
+            continue;
+        }
+        if let Some(text) = value.as_str()
+            && let Some(redacted) = redact_credentials(text)
+        {
+            *value = json!(redacted);
+        }
+    }
+}
+
+pub async fn build(application: &Application, include_secrets: bool) -> Result<Value, String> {
+    let environment_target = EnvironmentTarget::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+    let environments = Environment::query()
+        .filter(Environment::application_id.eq(application.id))
+        .order_by(Environment::name.asc())
+        .get()
+        .await
+        .map_err(|error| error.to_string())?;
+    let mut exported_environments = Vec::new();
+
+    for environment in environments {
+        let mut spec = environment_target.spec(&environment.slug).await.unwrap_or(Value::Null);
+
+        if !include_secrets && let Some(env) = spec.get_mut("env").and_then(Value::as_object_mut) {
+            redact_env(env);
+        }
+
+        let domains = Domain::query()
+            .filter(Domain::environment_id.eq(environment.id))
+            .order_by(Domain::hostname.asc())
+            .get()
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|domain| json!({ "hostname": domain.hostname, "kind": domain.kind, "status": domain.status }))
+            .collect::<Vec<_>>();
+
+        exported_environments.push(json!({
+            "name": environment.name,
+            "slug": environment.slug,
+            "branch": environment.branch,
+            "status": environment.status,
+            "settings": environment.settings,
+            "spec": spec,
+            "domains": domains,
+        }));
+    }
+
+    let resources = ResourceTarget::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+    let mut collections = serde_json::Map::new();
+    for (kind, plural, key) in [
+        ("Database", "databases", "databases"),
+        ("Cache", "caches", "caches"),
+        ("Queue", "queues", "queues"),
+    ] {
+        let rows = resources
+            .list_all(kind, plural)
+            .await?
+            .into_iter()
+            .filter(|object| {
+                object
+                    .pointer("/spec/application")
+                    .and_then(Value::as_str)
+                    .is_some_and(|owner| owner == application.slug)
+            })
+            .collect::<Vec<_>>();
+        collections.insert(key.to_string(), json!(rows));
+    }
+    let buckets = Bucket::query()
+        .filter(Bucket::application_id.eq(application.id))
+        .order_by(Bucket::name.asc())
+        .get()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|bucket| {
+            json!({
+                "name": bucket.name,
+                "endpoint": bucket.endpoint,
+                "region": bucket.region,
+                "bucket_name": bucket.bucket_name,
+                "path_style": bucket.path_style,
+            })
+        })
+        .collect::<Vec<_>>();
+    collections.insert("buckets".to_string(), json!(buckets));
+
+    Ok(json!({
+        "version": 1,
+        "exported_at": laravel::now().to_string(),
+        "include_secrets": include_secrets,
+        "application": {
+            "name": application.name,
+            "slug": application.slug,
+            "region": application.region,
+            "repository": application.repository,
+            "branch": application.branch,
+            "root_directory": application.root_directory,
+            "framework": application.framework,
+            "runtime": application.runtime,
+            "notifications_url": if include_secrets { application.notifications_url.clone() } else { None::<String> },
+            "notifications_email": application.notifications_email,
+            "build_commands": application.build_command_list(),
+        },
+        "environments": exported_environments,
+        "resources": collections,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{redact_credentials, sensitive_key};
+
+    #[test]
+    fn detects_credential_like_keys() {
+        assert!(sensitive_key("APP_KEY"));
+        assert!(sensitive_key("DB_PASSWORD"));
+        assert!(sensitive_key("AWS_SECRET_ACCESS_KEY"));
+        assert!(sensitive_key("GITHUB_TOKEN"));
+        assert!(sensitive_key("TLS_PRIVATE_KEY"));
+        assert!(!sensitive_key("APP_NAME"));
+        assert!(!sensitive_key("DATABASE_URL"));
+    }
+
+    #[test]
+    fn redacts_url_userinfo() {
+        assert_eq!(
+            redact_credentials("postgres://stratus:hunter2@db:5432/stratus").as_deref(),
+            Some("postgres://[redacted]@db:5432/stratus")
+        );
+        assert_eq!(
+            redact_credentials("redis://:pw@cache:6379").as_deref(),
+            Some("redis://[redacted]@cache:6379")
+        );
+        assert_eq!(redact_credentials("https://example.test/path"), None);
+        assert_eq!(redact_credentials("no-url"), None);
+    }
+}
