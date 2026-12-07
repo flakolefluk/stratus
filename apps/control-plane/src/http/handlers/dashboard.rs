@@ -273,6 +273,9 @@ pub struct AuditPageQuery {
 
 /// Recent audit events with optional action/actor filters.
 pub async fn audit(Query(query): Query<AuditPageQuery>) -> laravel::Result<Page> {
+    if let Err(response) = access::require_platform_admin().await {
+        return Err(laravel::abort_with(response.status(), "administrator access required"));
+    }
     let mut events = AuditLog::query().order_by(AuditLog::id.desc()).limit(200);
 
     if let Some(action) = query.action.clone().filter(|action| !action.is_empty()) {
@@ -583,6 +586,9 @@ pub struct UpdateQuotas {
 
 /// Update an organization's quotas from the dashboard (blank = unlimited).
 pub async fn update_quotas(organization: Organization, Valid(form): Valid<UpdateQuotas>) -> laravel::Result<Response> {
+    if let Err(response) = access::authorize(organization.id, access::Role::Admin).await {
+        return Ok(response);
+    }
     let parse = |value: &Option<String>| -> Result<Option<i32>, String> {
         match value.as_deref().map(str::trim) {
             None | Some("") => Ok(None),

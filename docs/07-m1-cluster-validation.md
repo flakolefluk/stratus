@@ -1667,6 +1667,13 @@ deployment page and the users/tokens pages, proving the checks are not breaking
 authorized access. Deleting the app cascaded the environment and deployment
 (0 rows left).
 
+Organization management was also tightened: `PATCH /organizations/{org}`
+requires Admin, the dashboard quota form requires Admin, `/audit` requires a
+platform administrator, and `GET /api/organizations` / show / overview are
+limited to the caller's memberships. Bob (member) received 403 for `/audit`
+and the quota POST while still seeing the organization page; the admin session
+returned 200 for `/audit` and 302 for the quota save.
+
 ## Scheduled task run history
 
 Scheduled maintenance callbacks now run through a tracker that records

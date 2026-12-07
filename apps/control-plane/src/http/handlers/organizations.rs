@@ -72,18 +72,32 @@ pub struct UpdateOrganization {
 }
 
 pub async fn index_json(Query(page): Query<PageQuery>) -> laravel::Result<Json<Vec<Organization>>> {
+    let allowed = crate::services::access::member_organization_ids()
+        .await
+        .map_err(|error| laravel::abort_with(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
     let organizations = Organization::query()
         .order_by(Organization::name.asc())
         .limit(page.limit())
         .offset(page.offset())
         .get()
         .await?;
+    let organizations = organizations
+        .into_iter()
+        .filter(|organization| {
+            allowed
+                .as_ref()
+                .is_none_or(|allowed| allowed.contains(&organization.id))
+        })
+        .collect::<Vec<_>>();
 
     Ok(Json(organizations))
 }
 
-pub async fn show_json(organization: Organization) -> Json<Organization> {
-    Json(organization)
+pub async fn show_json(organization: Organization) -> Response {
+    if let Err(response) = crate::services::access::require_membership(organization.id).await {
+        return response;
+    }
+    Json(organization).into_response()
 }
 
 fn namespace() -> String {
@@ -91,6 +105,9 @@ fn namespace() -> String {
 }
 
 pub async fn overview(organization: Organization, Query(page): Query<PageQuery>) -> Response {
+    if let Err(response) = crate::services::access::require_membership(organization.id).await {
+        return response;
+    }
     let applications = match Application::query()
         .filter(Application::organization_id.eq(organization.id))
         .order_by(Application::name.asc())
@@ -234,6 +251,11 @@ pub async fn store(Valid(form): Valid<StoreOrganization>) -> Response {
 }
 
 pub async fn update(mut organization: Organization, Valid(form): Valid<UpdateOrganization>) -> Response {
+    if let Err(response) =
+        crate::services::access::authorize(organization.id, crate::services::access::Role::Admin).await
+    {
+        return response;
+    }
     if let Some(name) = form.name
         && let Err(error) = update!(organization { name: name }).await
     {
