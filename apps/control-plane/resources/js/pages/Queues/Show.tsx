@@ -102,6 +102,21 @@ export default function QueueShow({
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Backlog (24h)</h2>
                 <Sparkline samples={history} />
+                <form
+                    method="post"
+                    action={`/queues/${resource.name}/purge`}
+                    className="mt-4"
+                    onSubmit={(event) => {
+                        if (!window.confirm(`Delete every pending job in ${resource.name}?`)) {
+                            event.preventDefault();
+                        }
+                    }}
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <button type="submit" className="text-sm underline text-red-700">
+                        Purge backlog
+                    </button>
+                </form>
             </section>
 
             <form

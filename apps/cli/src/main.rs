@@ -957,6 +957,13 @@ enum Command {
     QueuePause { queue: String },
     /// Resume a paused queue's workers.
     QueueResume { queue: String },
+    /// Delete every pending job in a queue.
+    QueuePurge {
+        queue: String,
+        /// Required safety flag.
+        #[arg(long)]
+        confirm: bool,
+    },
     /// Recompute worker counts from backlog depth.
     QueueAutoscale {
         #[arg(long)]
@@ -4464,6 +4471,20 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("{} queue alert(s) sent", result["sent"]);
+            }
+        }
+        Command::QueuePurge { queue, confirm } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/queues/{queue}/purge"),
+                    &serde_json::json!({ "confirm": confirm }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("purged {} pending job(s) from {queue}", result["purged"]);
             }
         }
         Command::QueueDelete { queue } => {

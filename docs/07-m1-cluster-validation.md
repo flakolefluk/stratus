@@ -1579,6 +1579,19 @@ afterward.
 ## Environment IP allowlist
 ## Per-environment rate limits
 ## Installed database extensions
+## Queue backlog purge
+
+`POST /api/queues/{queue}/purge` requires `confirm: true`, reads the pending
+list length, deletes `queues:{<queue>}`, and returns the count; it records
+`queue.purged`. The dashboard backlog section has a confirm-protected Purge
+button; CLI `queue-purge --confirm`, MCP `purge_queue`.
+
+Verified with a temporary `purge-probe` queue and three pushed jobs: a request
+without confirm returned 422, the confirmed call returned
+`{"purged":3}`, and `LLEN` was 0. CLI and MCP purged follow-up batches; the
+queue and key were removed. Also fixed queue creation without `alertDepth`
+(the CRD rejected a null value).
+
 
 `GET /api/databases/{database}/extensions` reads `pg_extension` for installed
 extension names and versions (the page already had a form for requested

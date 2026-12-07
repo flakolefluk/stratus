@@ -1965,6 +1965,29 @@ paths:
       responses:
         "200":
           description: Planned or applied changes
+  /queues/{queue}/purge:
+    parameters:
+      - name: queue
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: purgeQueue
+      summary: Delete every pending job in a queue
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confirm:
+                  type: boolean
+      responses:
+        "200":
+          description: Purged job count
+        "422":
+          description: confirm was not true
   /queues/{queue}/pause:
     parameters:
       - name: queue

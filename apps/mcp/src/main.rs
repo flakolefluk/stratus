@@ -1321,6 +1321,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "purge_queue",
+            "description": "Delete every pending job in a queue (requires confirm).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "queue": { "type": "string" },
+                    "confirm": { "type": "boolean" }
+                },
+                "required": ["queue", "confirm"]
+            }
+        },
+        {
             "name": "send_queue_alerts",
             "description": "Send queue backlog alerts now.",
             "inputSchema": { "type": "object", "properties": {} }
@@ -2562,6 +2574,14 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let depth: Value = api.get(&format!("/queues/{queue}/depth")).await?;
             pretty(depth)
         }
+        "purge_queue" => {
+            let queue = required_string(&arguments, "queue")?;
+            let confirm = arguments.get("confirm").and_then(Value::as_bool).unwrap_or(false);
+            let result: Value = api
+                .post(&format!("/queues/{queue}/purge"), &json!({ "confirm": confirm }))
+                .await?;
+            pretty(result)
+        }
         "send_queue_alerts" => {
             let result: Value = api.post("/queues/alerts", &json!({})).await?;
             pretty(result)
@@ -3618,6 +3638,7 @@ mod tests {
             "get_queue_depth",
             "get_queue_history",
             "send_queue_alerts",
+            "purge_queue",
             "sample_queue_depths",
             "list_notification_deliveries",
             "get_backup_schedule",

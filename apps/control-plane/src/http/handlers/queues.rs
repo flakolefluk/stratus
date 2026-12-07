@@ -99,17 +99,19 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateQueue>
     let max_workers = form.max_workers.unwrap_or(1);
     let min_workers = form.min_workers.unwrap_or(1).min(max_workers);
 
-    let spec = json!({
+    let mut spec = json!({
         "application": application.slug,
         "environment": form.environment,
         "name": form.queue_name.unwrap_or_else(|| "default".to_string()),
         "maxWorkers": max_workers,
         "minWorkers": min_workers,
-        "alertDepth": form.alert_depth,
         "fifo": form.fifo.unwrap_or(false),
         "keepAwake": form.keep_awake.unwrap_or(true),
         "command": form.command.unwrap_or_default(),
     });
+    if let Some(alert_depth) = form.alert_depth {
+        spec["alertDepth"] = json!(alert_depth);
+    }
 
     match target.apply("Queue", "queues", &form.name, spec).await {
         Ok(()) => Redirect::to(&format!("/applications/{slug}/resources")).into_response(),
@@ -139,17 +141,19 @@ pub async fn store(application: Application, Valid(form): Valid<CreateQueue>) ->
     let max_workers = form.max_workers.unwrap_or(1);
     let min_workers = form.min_workers.unwrap_or(1).min(max_workers);
 
-    let spec = json!({
+    let mut spec = json!({
         "application": application.slug,
         "environment": form.environment,
         "name": form.queue_name.unwrap_or_else(|| "default".to_string()),
         "maxWorkers": max_workers,
         "minWorkers": min_workers,
-        "alertDepth": form.alert_depth,
         "fifo": form.fifo.unwrap_or(false),
         "keepAwake": form.keep_awake.unwrap_or(true),
         "command": form.command.unwrap_or_default(),
     });
+    if let Some(alert_depth) = form.alert_depth {
+        spec["alertDepth"] = json!(alert_depth);
+    }
 
     match target.apply("Queue", "queues", &form.name, spec.clone()).await {
         Ok(()) => Json(json!({ "name": form.name, "spec": spec, "status": Value::Null })).into_response(),
@@ -368,6 +372,107 @@ pub async fn sample() -> Response {
         Ok(sampled) => Json(json!({ "sampled": sampled })).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct PurgeQueue {
+    /// Must be true; protects against accidental destructive calls.
+    confirm: bool,
+}
+
+/// Drop every pending job in the queue's Valkey list.
+pub async fn purge(Params(queue): Params<String>, Valid(form): Valid<PurgeQueue>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_resource("Queue", "queues", &queue, crate::services::access::Access::Write)
+            .await
+    {
+        return response;
+    }
+    if !form.confirm {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "confirm must be true").into_response();
+    }
+
+    match purge_queue(&queue).await {
+        Ok(deleted) => Json(json!({ "queue": queue, "purged": deleted })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Purge from the dashboard, then return to the queue page.
+pub async fn purge_web(Params(queue): Params<String>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_resource("Queue", "queues", &queue, crate::services::access::Access::Write)
+            .await
+    {
+        return response;
+    }
+
+    match purge_queue(&queue).await {
+        Ok(_) => Redirect::to(&format!("/queues/{queue}")).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+async fn purge_queue(queue: &str) -> Result<usize, String> {
+    let target = ResourceTarget::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+    let resource = target
+        .get("Queue", "queues", queue)
+        .await?
+        .ok_or_else(|| "queue not found".to_string())?;
+    let environment = resource
+        .pointer("/spec/environment")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let queue_name = resource
+        .pointer("/spec/name")
+        .and_then(Value::as_str)
+        .unwrap_or("default")
+        .to_string();
+
+    let environments = EnvironmentTarget::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+    let spec = environments.spec(&environment).await?;
+    let redis_url = std::env::var("STRATUS_QUEUE_REDIS_URL")
+        .ok()
+        .or_else(|| {
+            spec.pointer("/env/REDIS_URL")
+                .and_then(Value::as_str)
+                .map(ToString::to_string)
+        })
+        .ok_or_else(|| "queue environment has no REDIS_URL".to_string())?;
+
+    let connection_name = format!("queue-purge-{queue}");
+    redis::manager().add_connection(
+        &connection_name,
+        laravel::config::redis::ConnectionConfig::new(redis_url),
+    );
+
+    let result = async {
+        let mut connection = redis::connection(&connection_name).map_err(|error| error.to_string())?;
+        let key = format!("queues:{{{queue_name}}}");
+        let pending = connection.llen(&key).await.map_err(|error| error.to_string())?;
+        connection.del(&key).await.map_err(|error| error.to_string())?;
+        Ok::<usize, String>(pending)
+    }
+    .await;
+
+    redis::manager().remove_connection(&connection_name);
+    let deleted = result?;
+
+    crate::services::audit::record(
+        "queue.purged",
+        "queue",
+        queue,
+        json!({ "deleted": deleted, "environment": environment }),
+    )
+    .await;
+
+    Ok(deleted)
 }
 
 pub async fn depth(Params(queue): Params<String>) -> Response {
