@@ -474,7 +474,17 @@ pub async fn run_exports(
             result["audit"].as_str().unwrap_or_default(),
             result["audit_events"].as_u64().unwrap_or(0)
         )),
-        Ok(None) => console.info("no bucket configured (set STRATUS_EXPORT_BUCKET or --bucket)"),
+        Ok(None) => console.info("no platform bucket configured (STRATUS_EXPORT_BUCKET/--bucket)"),
+        Err(error) => {
+            return Err(laravel::abort_with(
+                laravel::http::StatusCode::SERVICE_UNAVAILABLE,
+                error,
+            ));
+        }
+    }
+
+    match crate::services::exports::run_organizations(days.unwrap_or(30)).await {
+        Ok(results) => console.info(format!("{} organization usage export(s) uploaded", results.len())),
         Err(error) => {
             return Err(laravel::abort_with(
                 laravel::http::StatusCode::SERVICE_UNAVAILABLE,
@@ -488,6 +498,7 @@ pub async fn run_exports(
 
 pub async fn exports_uploaded_scheduled() -> laravel::Result<()> {
     let _ = crate::services::exports::run(30, None).await;
+    let _ = crate::services::exports::run_organizations(30).await;
 
     Ok(())
 }

@@ -25,6 +25,8 @@ pub struct Organization {
     pub notification_email: Option<String>,
     /// Percent of a quota that triggers an alert (default 80).
     pub usage_alert_threshold: i32,
+    /// Bucket CR that receives this organization's daily usage CSV.
+    pub export_bucket: Option<String>,
     pub usage_alerted_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

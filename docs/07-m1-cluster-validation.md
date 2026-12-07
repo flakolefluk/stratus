@@ -1636,6 +1636,25 @@ created the `dstb2-src-bucket` row and a `dstb2-src-bucket-env` Secret whose
 the bucket rows and every `*-env` Secret (the first run exposed that bucket
 rows and secrets were left behind; the cascade was fixed and re-verified).
 
+## Per-organization usage exports
+
+Organizations have an optional `export_bucket` (Bucket CR name) in the
+organization settings. The daily 05:00 export task now also iterates
+organizations with one and uploads their 30-day usage report to
+`exports/organizations/<org-slug>/usage/<date>.csv`, auditing
+`exports.organization_uploaded`. A missing/broken bucket is reported per
+organization without stopping the others; the platform `STRATUS_EXPORT_BUCKET`
+path (usage + audit) still runs alongside it. Migration
+`2027_01_06_000000_add_export_bucket_to_organizations_table` adds the column.
+
+Verified with `local`: setting `export_bucket=org-export-probe` in the
+organization settings and running `exports:run --days 30` (no platform bucket)
+reported 1 organization upload. The mock S3 received
+`exports/organizations/local/usage/2026-12-07.csv` (154 bytes) with the Siren
+compute row and `__total__`; the audit log recorded the upload. Clearing the
+bucket, deleting it, and stopping the mock left no Secret and an empty
+`export_bucket`.
+
 ## Domain DNS verification from the dashboard
 
 The environment Domains list now has a Verify DNS button (and a CNAME/A-record

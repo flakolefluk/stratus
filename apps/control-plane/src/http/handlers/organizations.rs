@@ -40,6 +40,8 @@ pub struct StoreOrganization {
     notification_email: Option<String>,
     #[validate(min_value(0), max_value(100))]
     usage_alert_threshold: Option<i32>,
+    #[validate(max_length(63))]
+    export_bucket: Option<String>,
 }
 
 #[laravel::input]
@@ -65,6 +67,8 @@ pub struct UpdateOrganization {
     notification_email: Sometimes<Option<String>>,
     #[validate(min_value(0), max_value(100))]
     usage_alert_threshold: Sometimes<i32>,
+    #[validate(max_length(63))]
+    export_bucket: Sometimes<Option<String>>,
 }
 
 pub async fn index_json(Query(page): Query<PageQuery>) -> laravel::Result<Json<Vec<Organization>>> {
@@ -217,6 +221,10 @@ pub async fn store(Valid(form): Valid<StoreOrganization>) -> Response {
         notification_url: form.notification_url,
         notification_email: form.notification_email,
         usage_alert_threshold: form.usage_alert_threshold.unwrap_or(80),
+        export_bucket: form
+            .export_bucket
+            .map(|bucket| bucket.trim().to_string())
+            .filter(|bucket| !bucket.is_empty()),
     })
     .await
     {
@@ -298,6 +306,15 @@ pub async fn update(mut organization: Organization, Valid(form): Valid<UpdateOrg
         })
         .await
         {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    }
+
+    if let Sometimes::Present(bucket) = form.export_bucket {
+        let bucket = bucket
+            .map(|bucket| bucket.trim().to_string())
+            .filter(|bucket| !bucket.is_empty());
+        if let Err(error) = update!(organization { export_bucket: bucket }).await {
             return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
         }
     }

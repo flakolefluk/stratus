@@ -15,6 +15,7 @@ type Organization = {
     notification_url: string | null;
     notification_email: string | null;
     usage_alert_threshold: number;
+    export_bucket?: string | null;
 };
 
 type Member = {
@@ -193,6 +194,18 @@ export default function OrganizationShow({
                             max={100}
                             defaultValue={organization.usage_alert_threshold ?? 80}
                             className="mt-1 w-full rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="col-span-3 text-sm">
+                        <span className="block text-neutral-500">
+                            Usage export bucket (Bucket CR name; blank disables)
+                        </span>
+                        <input
+                            type="text"
+                            name="export_bucket"
+                            defaultValue={organization.export_bucket ?? ''}
+                            placeholder="siren-exports"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
                         />
                     </label>
                     <button

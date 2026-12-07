@@ -6,7 +6,7 @@
 
 use laravel::prelude::*;
 
-use crate::models::AuditLog;
+use crate::models::{AuditLog, Organization};
 use crate::services::s3::S3Target;
 use crate::services::usage;
 
@@ -34,6 +34,97 @@ fn date_stamp() -> String {
     now.get(..10).unwrap_or("export").to_string()
 }
 
+pub fn usage_csv(report: &usage::UsageReport) -> String {
+    let mut csv = String::from("application,kind,unit,quantity,daily_average,monthly_forecast\n");
+    for application in &report.applications {
+        for total in &application.totals {
+            csv.push_str(&format!(
+                "{},{},{},{},{},{}\n",
+                csv_field(&application.application),
+                csv_field(&total.kind),
+                csv_field(&total.unit),
+                total.quantity,
+                total.daily_average,
+                total.monthly_forecast
+            ));
+        }
+    }
+    for total in &report.totals {
+        csv.push_str(&format!(
+            "__total__,{},{},{},{},{}\n",
+            csv_field(&total.kind),
+            csv_field(&total.unit),
+            total.quantity,
+            total.daily_average,
+            total.monthly_forecast
+        ));
+    }
+
+    csv
+}
+
+/// Upload each organization's usage CSV to its configured export bucket.
+pub async fn run_organizations(days: u32) -> Result<Vec<serde_json::Value>, String> {
+    let days = days.clamp(1, 3650);
+    let stamp = date_stamp();
+    let organizations = Organization::query()
+        .order_by(Organization::name.asc())
+        .get()
+        .await
+        .map_err(|error| error.to_string())?;
+    let mut uploaded = Vec::new();
+
+    for organization in organizations {
+        let Some(bucket) = organization
+            .export_bucket
+            .as_deref()
+            .map(str::trim)
+            .filter(|bucket| !bucket.is_empty())
+            .map(ToString::to_string)
+        else {
+            continue;
+        };
+        let report = usage::report(days, Some(organization.id), None).await?;
+        let key = format!("exports/organizations/{}/usage/{stamp}.csv", organization.slug);
+        let target = match S3Target::connect(&namespace(), &bucket).await {
+            Ok(target) => target,
+            Err(error) => {
+                uploaded.push(serde_json::json!({
+                    "organization": organization.slug,
+                    "bucket": bucket,
+                    "error": error,
+                }));
+                continue;
+            }
+        };
+        if let Err(error) = target.put(&key, usage_csv(&report).into_bytes(), "text/csv").await {
+            uploaded.push(serde_json::json!({
+                "organization": organization.slug,
+                "bucket": bucket,
+                "error": error,
+            }));
+            continue;
+        }
+
+        crate::services::audit::record(
+            "exports.organization_uploaded",
+            "organization",
+            &organization.slug,
+            serde_json::json!({ "bucket": bucket, "usage": key, "days": days, "records": report.records }),
+        )
+        .await;
+
+        uploaded.push(serde_json::json!({
+            "organization": organization.slug,
+            "bucket": bucket,
+            "usage": key,
+            "records": report.records,
+        }));
+    }
+
+    Ok(uploaded)
+}
+
 /// Upload usage and audit CSVs. Returns `None` when no bucket is configured.
 pub async fn run(days: u32, bucket: Option<&str>) -> Result<Option<serde_json::Value>, String> {
     let Some(bucket) = bucket
@@ -50,30 +141,7 @@ pub async fn run(days: u32, bucket: Option<&str>) -> Result<Option<serde_json::V
     let stamp = date_stamp();
 
     let report = usage::report(days, None, None).await?;
-    let mut usage_csv = String::from("application,kind,unit,quantity,daily_average,monthly_forecast\n");
-    for application in &report.applications {
-        for total in &application.totals {
-            usage_csv.push_str(&format!(
-                "{},{},{},{},{},{}\n",
-                csv_field(&application.application),
-                csv_field(&total.kind),
-                csv_field(&total.unit),
-                total.quantity,
-                total.daily_average,
-                total.monthly_forecast
-            ));
-        }
-    }
-    for total in &report.totals {
-        usage_csv.push_str(&format!(
-            "__total__,{},{},{},{},{}\n",
-            csv_field(&total.kind),
-            csv_field(&total.unit),
-            total.quantity,
-            total.daily_average,
-            total.monthly_forecast
-        ));
-    }
+    let usage_csv = usage_csv(&report);
 
     let since: laravel::time::Timestamp = laravel::now().minus(i64::from(days).days()).into();
     let events = AuditLog::query()

@@ -531,6 +531,7 @@ pub struct UpdateQuotas {
     notification_url: Option<String>,
     notification_email: Option<String>,
     usage_alert_threshold: Option<String>,
+    export_bucket: Option<String>,
 }
 
 /// Update an organization's quotas from the dashboard (blank = unlimited).
@@ -636,6 +637,10 @@ pub async fn update_quotas(organization: Organization, Valid(form): Valid<Update
             .map(|email| email.trim().to_string())
             .filter(|email| !email.is_empty()),
         usage_alert_threshold: threshold,
+        export_bucket: form
+            .export_bucket
+            .map(|bucket| bucket.trim().to_string())
+            .filter(|bucket| !bucket.is_empty()),
     })
     .await?;
 
