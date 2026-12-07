@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **255 loops** (46-255 in the third run; 200-255 this session). PITR, per-domain TLS,
+> Snapshot after **256 loops** (46-256 in the third run; 200-256 this session). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -73,13 +73,13 @@
   route table pagination, deployment log search, environment variable and
   secret-name diffing, preview metadata in the export manifest, per-host gateway
   traffic with history sparklines, CSV export, wake history, 5xx counts, and
-  threshold alerts, deployment log context, a PostgreSQL parameter editor with
-  change history, queue scale hints with drain forecasts, and global search.
-  Final verification: prod/staging/HTTPS **200**, API **401/200**,
-  `/api/health` **200**, all tests **178/178**, zero Jobs and managed test
-  resources, tree clean.
-- **Loop 255 complete; no in-flight work.** Latest commit is `4a377b6`. Tests
-  **178**, MCP **187 tools**, tree clean. Resume by reading this file, then
+  threshold alerts with per-application limits, deployment log context, a
+  PostgreSQL parameter editor with change history, queue scale hints with drain
+  forecasts, and global search. Final verification: prod/staging/HTTPS **200**,
+  API **401/200**, `/api/health` **200**, all tests **178/178**, zero Jobs and
+  managed test resources, tree clean.
+- **Loop 256 complete; no in-flight work.** Tests **178**, MCP **187
+  tools**, tree clean. Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk before loop 242. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -317,7 +317,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Route traffic: gateway exposes `stratus_gateway_host_requests_total`/`_last_request_seconds`; the control plane reads them via the service proxy and adds `requests`/`last_request_at`/`wake_ms`/`errors_5xx` to routes (dashboard Traffic column with wake time, 5xx count, and 24h sparkline; CLI REQUESTS/5XX/WAKE). The `route_traffic` task samples every five minutes into `route_traffic_samples` (7-day retention); `POST /routes/sample` samples on demand, CLI `routes-sample`, MCP `sample_route_traffic`; `GET /routes/traffic/export?hours=&host=` returns a CSV attachment (visible hosts only), dashboard link, CLI `routes-traffic-export`, MCP `export_route_traffic`; `GET /routes/wakes?hours=` lists non-null wake samples, route page Recent wakes, CLI `routes-wakes`, MCP `list_route_wakes`. Live clusters need the gateway metrics container/service port patched once.
 - Deployment log search: `GET /deployments/{id}/logs/search?q=&limit=&context=` returns numbered matches, match/total line counts, a truncation flag, and merged context groups; deployment log page search form with context, CLI `deployment-logs --grep --context`, MCP `search_deployment_logs`
 - Database parameters: `GET /databases/{db}/parameters` lists ten allowlisted settings; `PUT /databases/{db}/parameters/{name}` validates and applies `ALTER SYSTEM` + reload, audits `database.parameter_set`; `GET /databases/{db}/parameters/history` lists recent changes; database page per-row forms plus recent changes, CLI `database-parameters`/`database-parameter-set`/`database-parameter-history`, MCP `database_parameters`/`set_database_parameter`/`database_parameter_history`
-- Route alerts: `STRATUS_ROUTE_5XX_ALERT`/`STRATUS_ROUTE_WAKE_ALERT_MS` (0=off) enable the `route_alerts` schedule, which posts `route.errors`/`route.wake_slow` to the owning application's notification URL/email; `route_alert_states` dedupes per host+kind for 1h unless escalated; `POST /routes/alerts` runs now (CLI `routes-alerts`, MCP `send_route_alerts`)
+- Route alerts: applications can set `traffic_alert_5xx`/`wake_alert_ms` (settings form, CLI `app-update`), falling back to `STRATUS_ROUTE_5XX_ALERT`/`STRATUS_ROUTE_WAKE_ALERT_MS` (0=off); the `route_alerts` schedule which posts `route.errors`/`route.wake_slow` to the owning application's notification URL/email; `route_alert_states` dedupes per host+kind for 1h unless escalated; `POST /routes/alerts` runs now (CLI `routes-alerts`, MCP `send_route_alerts`)
 - Global search: `GET /search?q=` (dashboard `/search`, home search box) finds applications, environments, Database/Cache/Queue names, buckets, and domains filtered by access (max 20 per group); CLI `search`, MCP `search_resources`
 - Queue scale hint: `GET /queues/{queue}/scale-hint` returns depth, 24h average/peak, min/max/current/suggested workers, drain_per_minute/eta_minutes from the last hour, and `scale_up`/`scale_down`/`steady`/`paused`; queue page line, CLI `queue-scale-hint`, MCP `queue_scale_hint`
 - Variable diff: `GET /environments/{env}/variables/diff?with=` returns only-left/only-right/changed entries, same_count, and differences; dashboard Compare page, CLI `env-vars-diff`, MCP `diff_env_vars`
@@ -819,10 +819,10 @@ control plane, and operator are current.
 1. **Preview env settings import** — apply exported preview metadata on import.
 2. **Audit log subscriptions** — webhook with per-action filters (needs org subject resolution).
 3. **Metric snapshot retention** — prune route/queue samples from the dashboard.
-4. **Alert threshold editor** — set 5xx/wake thresholds per application instead of env vars.
-5. **Queue drain CSV export** — export depth samples for a queue.
-6. **Search keyboard shortcut** — focus search from any dashboard page.
-7. **Alert delivery log** — list route alert attempts in the dashboard.
+4. **Queue drain CSV export** — export depth samples for a queue.
+5. **Search keyboard shortcut** — focus search from any dashboard page.
+6. **Alert delivery log** — list route alert attempts in the dashboard.
+7. **Route alert state viewer** — show active dedupe windows per host.
 8. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files

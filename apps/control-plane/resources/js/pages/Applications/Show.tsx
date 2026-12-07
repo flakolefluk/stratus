@@ -7,6 +7,8 @@ type Application = {
     branch: string;
     repository?: string | null;
     notifications_url?: string | null;
+    traffic_alert_5xx?: number | null;
+    wake_alert_ms?: number | null;
     notifications_email?: string | null;
     root_directory?: string | null;
     framework?: string | null;
@@ -223,6 +225,28 @@ export default function ApplicationShow({
                         name="notifications_url"
                         defaultValue={application.notifications_url ?? ''}
                         placeholder="https://hooks.example.com/deployments"
+                        className="mt-1 w-full rounded border px-3 py-2"
+                    />
+                </label>
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Route 5xx alert threshold</span>
+                    <input
+                        type="number"
+                        min={0}
+                        name="traffic_alert_5xx"
+                        defaultValue={application.traffic_alert_5xx ?? ''}
+                        placeholder="e.g. 1 (0 = env default)"
+                        className="mt-1 w-full rounded border px-3 py-2"
+                    />
+                </label>
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Wake latency alert (ms)</span>
+                    <input
+                        type="number"
+                        min={0}
+                        name="wake_alert_ms"
+                        defaultValue={application.wake_alert_ms ?? ''}
+                        placeholder="e.g. 15000 (0 = env default)"
                         className="mt-1 w-full rounded border px-3 py-2"
                     />
                 </label>

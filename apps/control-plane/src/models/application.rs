@@ -20,6 +20,10 @@ pub struct Application {
     pub notifications_email: Option<String>,
     /// Newline-separated build commands; falls back to the runtime spec.
     pub build_commands: Option<String>,
+    /// Alert when a host records at least this many 5xx responses (0/null = env default).
+    pub traffic_alert_5xx: Option<i32>,
+    /// Alert when a host wake takes at least this many milliseconds (0/null = env default).
+    pub wake_alert_ms: Option<i64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

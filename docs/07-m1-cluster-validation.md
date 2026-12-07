@@ -1871,8 +1871,12 @@ returned only the staging environment; an empty query returns no results.
 
 ## Route threshold alerts
 
-`STRATUS_ROUTE_5XX_ALERT` (response count) and `STRATUS_ROUTE_WAKE_ALERT_MS`
-(wake latency) enable alerts, both off at 0. The `route_alerts` task runs every
+Each application can set `traffic_alert_5xx` and `wake_alert_ms` (0/null
+falls back to the platform env defaults). `STRATUS_ROUTE_5XX_ALERT` (response
+count) and `STRATUS_ROUTE_WAKE_ALERT_MS` (wake latency) enable the global
+defaults, both off at 0. The dashboard application settings form and CLI
+`app-update --traffic-alert-5xx/--wake-alert-ms` edit the per-application
+thresholds. The `route_alerts` task runs every
 five minutes and maps each host to its application through the Environment CRs,
 then POSTs `route.errors`/`route.wake_slow` to the application's notification
 URL and emails its notification address. `route_alert_states` deduplicates per
@@ -1885,6 +1889,12 @@ at a local mock: the first call returned `{"sent":1}` and the mock received
 second call and CLI/MCP returned 0 because of the one-hour dedupe. The app URL
 was reset to null, `route_alert_states` cleared, the mock stopped, and the
 control plane restarted without the alert env.
+
+Per-application thresholds were verified separately with no env defaults: CLI
+`app-update siren --traffic-alert-5xx 1` showed `traffic_alert_5xx: 1` in the
+API and dashboard props, `POST /routes/alerts` returned `{"sent":1}` with the
+same `route.errors` payload, and the repeat returned 0. The threshold and
+notification URL were reset to null, states cleared, and the mock stopped.
 
 ## Route traffic and last request
 

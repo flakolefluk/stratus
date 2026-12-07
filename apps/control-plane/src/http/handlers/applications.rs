@@ -570,6 +570,8 @@ pub struct UpdateApplication {
     framework: Sometimes<Option<String>>,
     #[validate(max_length(4096))]
     build_commands: Sometimes<Option<String>>,
+    traffic_alert_5xx: Sometimes<Option<u32>>,
+    wake_alert_ms: Sometimes<Option<u64>>,
 }
 
 #[laravel::input]
@@ -729,6 +731,20 @@ pub async fn destroy_member_web(application: Application, Params((_, member)): P
     }
 }
 
+fn parse_alert_threshold(value: &Option<String>, max: u64) -> Result<Option<u64>, Response> {
+    let Some(value) = value.as_deref().map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    let Ok(parsed) = value.parse::<u64>() else {
+        return Err((StatusCode::UNPROCESSABLE_ENTITY, "alert threshold must be a number").into_response());
+    };
+    if parsed > max {
+        return Err((StatusCode::UNPROCESSABLE_ENTITY, "alert threshold is too large").into_response());
+    }
+
+    Ok((parsed > 0).then_some(parsed))
+}
+
 #[laravel::input]
 #[validate(anyone)]
 pub struct ApplicationSettings {
@@ -746,11 +762,21 @@ pub struct ApplicationSettings {
     framework: Option<String>,
     #[validate(max_length(4096))]
     build_commands: Option<String>,
+    traffic_alert_5xx: Option<String>,
+    wake_alert_ms: Option<String>,
 }
 
 /// Save repository, branch, and notification URL from the dashboard.
 pub async fn settings_web(application: Application, Valid(form): Valid<ApplicationSettings>) -> Response {
     let slug = application.slug.clone();
+    let traffic_alert_5xx = match parse_alert_threshold(&form.traffic_alert_5xx, 1_000_000) {
+        Ok(value) => Sometimes::Present(value.map(|value| value as u32)),
+        Err(response) => return response,
+    };
+    let wake_alert_ms = match parse_alert_threshold(&form.wake_alert_ms, 600_000) {
+        Ok(value) => Sometimes::Present(value),
+        Err(response) => return response,
+    };
     let response = update(
         application,
         Valid(UpdateApplication {
@@ -762,6 +788,8 @@ pub async fn settings_web(application: Application, Valid(form): Valid<Applicati
             root_directory: Sometimes::Present(form.root_directory.filter(|value| !value.trim().is_empty())),
             framework: Sometimes::Present(form.framework.filter(|value| !value.trim().is_empty())),
             build_commands: Sometimes::Present(form.build_commands.filter(|value| !value.trim().is_empty())),
+            traffic_alert_5xx,
+            wake_alert_ms,
         }),
     )
     .await;
@@ -839,6 +867,24 @@ pub async fn update(mut application: Application, Valid(form): Valid<UpdateAppli
         {
             return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
         }
+    }
+
+    if let Sometimes::Present(value) = form.traffic_alert_5xx
+        && let Err(error) = update!(application {
+            traffic_alert_5xx: value.map(|value| value as i32)
+        })
+        .await
+    {
+        return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+    }
+
+    if let Sometimes::Present(value) = form.wake_alert_ms
+        && let Err(error) = update!(application {
+            wake_alert_ms: value.map(|value| value as i64)
+        })
+        .await
+    {
+        return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
     }
 
     for (field, key) in [

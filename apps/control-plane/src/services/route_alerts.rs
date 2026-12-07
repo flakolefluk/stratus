@@ -32,9 +32,6 @@ fn threshold(name: &str) -> u64 {
 pub async fn send_alerts() -> Result<usize, String> {
     let error_threshold = threshold("STRATUS_ROUTE_5XX_ALERT");
     let wake_threshold = threshold("STRATUS_ROUTE_WAKE_ALERT_MS");
-    if error_threshold == 0 && wake_threshold == 0 {
-        return Ok(0);
-    }
 
     let traffic = route_traffic::current().await;
     let applications = Application::query().get().await.map_err(|error| error.to_string())?;
@@ -72,9 +69,20 @@ pub async fn send_alerts() -> Result<usize, String> {
             continue;
         };
 
+        let error_limit = application
+            .traffic_alert_5xx
+            .filter(|value| *value > 0)
+            .map(|value| value as u64)
+            .unwrap_or(error_threshold);
+        let wake_limit = application
+            .wake_alert_ms
+            .filter(|value| *value > 0)
+            .map(|value| value as u64)
+            .unwrap_or(wake_threshold);
+
         for (kind, value, limit) in [
-            ("errors_5xx", stats.errors_5xx, error_threshold),
-            ("wake_slow", stats.wake_ms.unwrap_or(0), wake_threshold),
+            ("errors_5xx", stats.errors_5xx, error_limit),
+            ("wake_slow", stats.wake_ms.unwrap_or(0), wake_limit),
         ] {
             if limit == 0 || value < limit {
                 continue;

@@ -509,6 +509,12 @@ enum Command {
         /// Build commands, newline-separated.
         #[arg(long)]
         build_commands: Option<String>,
+        /// Alert when a host records this many 5xx responses (0 clears).
+        #[arg(long)]
+        traffic_alert_5xx: Option<u32>,
+        /// Alert when a host wake takes this many milliseconds (0 clears).
+        #[arg(long)]
+        wake_alert_ms: Option<u64>,
     },
     /// Show usage and deployment summary for an application.
     AppOverview { application: String },
@@ -1819,6 +1825,10 @@ struct UpdateApplication {
     root_directory: Option<String>,
     framework: Option<String>,
     build_commands: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    traffic_alert_5xx: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    wake_alert_ms: Option<u64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2896,6 +2906,8 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             root_directory,
             framework,
             build_commands,
+            traffic_alert_5xx,
+            wake_alert_ms,
         } => {
             let application: Application = client
                 .patch(
@@ -2909,6 +2921,8 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         root_directory,
                         framework,
                         build_commands,
+                        traffic_alert_5xx,
+                        wake_alert_ms,
                     },
                 )
                 .await?;
