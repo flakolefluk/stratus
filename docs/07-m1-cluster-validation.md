@@ -1573,6 +1573,19 @@ afterward.
 ## Database table browser
 ## Notification delivery retry
 ## Bucket object preview
+## Cache value preview
+
+`GET /api/caches/{cache}/keys/value?key=...` runs `TYPE`, `TTL`, and a
+type-appropriate read (`GET`, `HGETALL`, `LRANGE 0 49`, `SRANDMEMBER 50`,
+`ZRANGE 0 49 WITHSCORES`) in the cache pod and returns type, TTL, `exists`, and
+a 16 KiB value preview. The cache page adds View/Close links and a `<pre>`
+panel; CLI `cache-key-get`, MCP `get_cache_key`.
+
+Verified with a temporary `value-probe` cache: string `user:1` returned
+`string 120 "alice"`, hash `cart:9` returned `item\nsku`, list `jobs:1`
+returned `one\ntwo` through the API; CLI and MCP matched. The cache was
+removed.
+
 
 `GET /api/buckets/{bucket}/objects/preview?key=...` reads the object and returns
 UTF-8 text truncated to 64 KiB with `truncated`/`size_bytes`; objects with NUL

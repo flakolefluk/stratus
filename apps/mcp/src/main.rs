@@ -964,6 +964,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "get_cache_key",
+            "description": "Show a cache key's type, TTL, and value preview.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "cache": { "type": "string" },
+                    "key": { "type": "string" }
+                },
+                "required": ["cache", "key"]
+            }
+        },
+        {
             "name": "delete_cache_key",
             "description": "Delete one key from a cache.",
             "inputSchema": {
@@ -3269,6 +3281,14 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(keys)
         }
+        "get_cache_key" => {
+            let cache = required_string(&arguments, "cache")?;
+            let key = required_string(&arguments, "key")?;
+            let result: Value = api
+                .get(&format!("/caches/{cache}/keys/value?key={}", url_encode(&key)))
+                .await?;
+            pretty(result)
+        }
         "delete_cache_key" => {
             let cache = required_string(&arguments, "cache")?;
             let key = required_string(&arguments, "key")?;
@@ -3459,6 +3479,7 @@ mod tests {
             "pause_cache",
             "list_cache_keys",
             "delete_cache_key",
+            "get_cache_key",
             "resume_cache",
             "create_backup",
             "list_backups",

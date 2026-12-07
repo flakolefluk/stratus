@@ -331,6 +331,26 @@ pub async fn keys(Params(cache): Params<String>, Query(query): Query<KeysQuery>)
     }
 }
 
+pub async fn value(Params(cache): Params<String>, Query(query): Query<KeyQuery>) -> Response {
+    if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::View).await {
+        return response;
+    }
+
+    let Some(key) = query.key.filter(|key| !key.is_empty()) else {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "key is required").into_response();
+    };
+
+    let target = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.value(&cache, &key).await {
+        Ok(value) => Json(value).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
 pub async fn delete_key(Params(cache): Params<String>, Query(query): Query<KeyQuery>) -> Response {
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::Write).await {
         return response;

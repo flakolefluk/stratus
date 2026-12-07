@@ -1648,6 +1648,26 @@ paths:
           description: Stats
         "503":
           description: The cache is asleep or unreachable
+  /caches/{cache}/keys/value:
+    parameters:
+      - name: cache
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: key
+        in: query
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getCacheKey
+      summary: Show a key's type, TTL, and value preview
+      responses:
+        "200":
+          description: Key type, TTL, existence, and truncated value
+        "404":
+          description: Cache not found
   /caches/{cache}/keys:
     parameters:
       - name: cache

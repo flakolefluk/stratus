@@ -738,6 +738,8 @@ enum Command {
         #[arg(long, default_value_t = 50)]
         limit: usize,
     },
+    /// Show a key's type, TTL, and value preview.
+    CacheKeyGet { cache: String, key: String },
     /// Delete one key from a cache.
     CacheKeyDelete { cache: String, key: String },
     /// Delete all keys in a cache.
@@ -3641,6 +3643,24 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     })
                     .collect::<Vec<_>>();
                 print_table(&["KEY", "TYPE", "TTL"], &rows);
+            }
+        }
+        Command::CacheKeyGet { cache, key } => {
+            let result: serde_json::Value = client
+                .get(&format!("/caches/{cache}/keys/value?key={}", url_encode(&key)))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "{} type={} ttl={} exists={}",
+                    key,
+                    result["type"].as_str().unwrap_or("-"),
+                    result["ttl_seconds"],
+                    result["exists"]
+                );
+                println!("{}", result["value"].as_str().unwrap_or_default());
             }
         }
         Command::CacheKeyDelete { cache, key } => {

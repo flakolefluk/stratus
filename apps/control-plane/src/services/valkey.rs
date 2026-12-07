@@ -129,6 +129,25 @@ impl ValkeyTarget {
         Ok(parse_keys(&output))
     }
 
+    /// Read a key's type, TTL, and a bounded value preview.
+    pub async fn value(&self, cache: &str, key: &str) -> Result<serde_json::Value, String> {
+        let script = "type=$(valkey-cli TYPE \"$1\")\n\
+            ttl=$(valkey-cli TTL \"$1\")\n\
+            case \"$type\" in\n\
+              string) value=$(valkey-cli GET \"$1\") ;;\n\
+              hash) value=$(valkey-cli HGETALL \"$1\") ;;\n\
+              list) value=$(valkey-cli LRANGE \"$1\" 0 49) ;;\n\
+              set) value=$(valkey-cli SRANDMEMBER \"$1\" 50) ;;\n\
+              zset) value=$(valkey-cli ZRANGE \"$1\" 0 49 WITHSCORES) ;;\n\
+              *) value=\"\" ;;\n\
+            esac\n\
+            printf '%s\\n%s\\n%s' \"$type\" \"$ttl\" \"$value\"";
+
+        let output = self.exec(cache, &["sh", "-c", script, "sh", key]).await?;
+
+        Ok(parse_value(key, &output))
+    }
+
     /// Delete one key from the cache; returns whether it existed.
     pub async fn delete_key(&self, cache: &str, key: &str) -> Result<bool, String> {
         let output = self.exec(cache, &["valkey-cli", "DEL", key]).await?;
@@ -147,6 +166,27 @@ impl ValkeyTarget {
 }
 
 /// Parse `key|type|ttl` lines from the scan script.
+pub fn parse_value(key: &str, output: &str) -> serde_json::Value {
+    let mut lines = output.splitn(3, '\n');
+    let kind = lines.next().unwrap_or("none").trim();
+    let ttl = lines
+        .next()
+        .and_then(|ttl| ttl.trim().parse::<i64>().ok())
+        .unwrap_or(-2);
+    let value = lines.next().unwrap_or_default();
+    let truncated = value.chars().count() > 16_384;
+    let preview = value.chars().take(16_384).collect::<String>();
+
+    serde_json::json!({
+        "key": key,
+        "type": kind,
+        "ttl_seconds": ttl,
+        "exists": kind != "none",
+        "truncated": truncated,
+        "value": preview,
+    })
+}
+
 pub fn parse_keys(output: &str) -> Vec<serde_json::Value> {
     output
         .lines()
@@ -179,6 +219,18 @@ mod tests {
             .and_then(|value| value.parse::<u64>().ok());
 
         assert_eq!(db0, Some(3));
+    }
+
+    #[test]
+    fn parses_key_values() {
+        let value = super::parse_value("user:1", "string\n120\nalice");
+        assert_eq!(value["type"], "string");
+        assert_eq!(value["ttl_seconds"], 120);
+        assert_eq!(value["value"], "alice");
+        assert_eq!(value["exists"], true);
+
+        let missing = super::parse_value("none:1", "none\n-2\n");
+        assert_eq!(missing["exists"], false);
     }
 
     #[test]

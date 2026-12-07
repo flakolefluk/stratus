@@ -94,6 +94,7 @@ stratus database-stats siren-db
 stratus database-tables siren-db
 stratus cache-stats siren-cache
 stratus cache-keys siren-cache --pattern 'user:*'
+stratus cache-key-get siren-cache user:1
 stratus cache-key-delete siren-cache user:1
 stratus cache-flush siren-cache
 stratus database-user-create siren-db --name reader --privileges read-only

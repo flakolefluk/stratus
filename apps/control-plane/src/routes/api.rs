@@ -192,6 +192,7 @@ pub fn routes(route: &mut Router) {
     route.patch("/caches/{cache}", caches::update);
     route.delete("/caches/{cache}", caches::destroy);
     route.get("/caches/{cache}/keys", caches::keys);
+    route.get("/caches/{cache}/keys/value", caches::value);
     route.delete("/caches/{cache}/keys", caches::delete_key);
     route.post("/caches/{cache}/pause", caches::pause);
     route.post("/caches/{cache}/restart", caches::restart);

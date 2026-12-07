@@ -13,11 +13,20 @@ export default function CacheShow({
     stats,
     keys,
     pattern,
+    value,
     csrf_token,
 }: {
     resource: Resource;
     keys: { key: string; type: string; ttl_seconds: number }[];
     pattern: string;
+    value: {
+        key: string;
+        type: string;
+        ttl_seconds: number;
+        exists: boolean;
+        truncated: boolean;
+        value: string;
+    } | null;
     stats: {
         memory_human: string | null;
         keys: number;
@@ -187,6 +196,23 @@ export default function CacheShow({
 
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Keys</h2>
+                {value ? (
+                    <div className="mt-4 rounded border p-3">
+                        <div className="flex items-center justify-between">
+                            <p className="font-mono text-xs">
+                                {value.key} · {value.type} ·{' '}
+                                {value.ttl_seconds < 0 ? 'no ttl' : `${value.ttl_seconds}s`}
+                                {value.truncated ? ' · truncated' : ''}
+                            </p>
+                            <a className="text-xs underline" href={`/caches/${resource.name}?pattern=${encodeURIComponent(pattern)}`}>
+                                Close
+                            </a>
+                        </div>
+                        <pre className="mt-2 max-h-64 overflow-auto text-xs">
+                            {value.exists ? value.value || '(empty)' : '(key no longer exists)'}
+                        </pre>
+                    </div>
+                ) : null}
                 <form
                     method="get"
                     action={`/caches/${resource.name}`}
@@ -216,6 +242,7 @@ export default function CacheShow({
                                 <th>Type</th>
                                 <th>TTL</th>
                                 <th />
+                                <th />
                             </tr>
                         </thead>
                         <tbody>
@@ -224,6 +251,14 @@ export default function CacheShow({
                                     <td className="py-2 font-mono text-xs">{entry.key}</td>
                                     <td>{entry.type}</td>
                                     <td>{entry.ttl_seconds < 0 ? 'none' : `${entry.ttl_seconds}s`}</td>
+                                    <td>
+                                        <a
+                                            className="text-xs underline"
+                                            href={`/caches/${resource.name}?pattern=${encodeURIComponent(pattern)}&key=${encodeURIComponent(entry.key)}`}
+                                        >
+                                            View
+                                        </a>
+                                    </td>
                                     <td>
                                         <form
                                             method="post"

@@ -381,6 +381,7 @@ pub async fn database_detail(Params(database): Params<String>) -> Response {
 #[laravel::query]
 pub struct CacheDetailQuery {
     pattern: Option<String>,
+    key: Option<String>,
 }
 
 pub async fn cache_detail(Params(cache): Params<String>, Query(query): Query<CacheDetailQuery>) -> Response {
@@ -401,13 +402,20 @@ pub async fn cache_detail(Params(cache): Params<String>, Query(query): Query<Cac
                 Ok(target) => target.keys(&cache, &pattern, 50).await.unwrap_or_default(),
                 Err(_) => Vec::new(),
             };
+            let value = match query.key.as_deref().filter(|key| !key.is_empty()) {
+                Some(key) => match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
+                    Ok(target) => target.value(&cache, key).await.ok(),
+                    Err(_) => None,
+                },
+                None => None,
+            };
             let stats = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
                 Ok(target) => target.stats(&cache).await.ok(),
                 Err(_) => None,
             };
             inertia::render(
                 "Caches/Show",
-                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants, stats => stats, keys => keys, pattern => pattern },
+                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants, stats => stats, keys => keys, pattern => pattern, value => value },
             )
             .into_response()
         }
