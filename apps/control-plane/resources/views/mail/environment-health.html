@@ -1,0 +1,10 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ environment }} is unhealthy</h1>
+    <p>
+        The last {{ samples }} readiness samples for <strong>{{ environment }}</strong>
+        ({{ application }}) reported no ready replicas. Check the pods, deployment
+        status, and application logs.
+    </p>

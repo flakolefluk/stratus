@@ -87,6 +87,7 @@ stratus audit-subscription-deliveries <org> 1 --limit 20
 stratus database-user-rotate rotate-lab --user lab_user
 stratus cache-auto-upsize upsize-lab --dry-run
 stratus certificates-alerts --days 14
+stratus health-alerts
 stratus audit-subscription-test <org> 1
 stratus audit-subscription-dispatch <org> 1
 stratus audit-subscription-delete <org> 1

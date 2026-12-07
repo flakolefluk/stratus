@@ -53,6 +53,8 @@ enum Command {
     RoutesSample,
     /// Send gateway threshold alerts now.
     RoutesAlerts,
+    /// Alert application owners about unready environments.
+    HealthAlerts,
     /// Email/webhook owners about certificates close to expiry.
     CertificatesAlerts {
         /// Override STRATUS_CERT_ALERT_DAYS for this run.
@@ -2091,6 +2093,17 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!(
                     "removed certificate for {host}: tls {}",
                     result["state"].as_str().unwrap_or("missing")
+                );
+            }
+        }
+        Command::HealthAlerts => {
+            let result: serde_json::Value = client.post("/health/alerts", &serde_json::json!({})).await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "{} environment health alert(s) sent",
+                    result["sent"].as_i64().unwrap_or(0)
                 );
             }
         }

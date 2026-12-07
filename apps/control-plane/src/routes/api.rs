@@ -34,6 +34,7 @@ pub fn routes(route: &mut Router) {
     );
     route.post("/scheduled-runs/{task}/run", scheduled_runs::run);
     route.get("/health", health::health);
+    route.post("/health/alerts", environments::health_alerts);
     route.get("/usage", usage::index);
     route.get("/usage/export", usage::export);
     route.get("/resources/{kind}/{name}/grants", resource_grants::index);

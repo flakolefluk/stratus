@@ -468,6 +468,12 @@ pub async fn route_alerts_scheduled() -> laravel::Result<()> {
     Ok(())
 }
 
+pub async fn environment_health_alerts_scheduled() -> laravel::Result<()> {
+    let _ = crate::services::environment_health::send_alerts().await;
+
+    Ok(())
+}
+
 pub async fn certificate_alerts_scheduled() -> laravel::Result<()> {
     let _ = crate::services::certificate_alerts::send_alerts(None).await;
 

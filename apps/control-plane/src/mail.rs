@@ -12,6 +12,18 @@ pub struct InvitationMail {
     pub url: String,
 }
 
+/// Environment readiness alert.
+#[derive(Mailable)]
+#[mail(
+    subject = "{environment}: environment is unhealthy",
+    view = "mail.environment-health"
+)]
+pub struct EnvironmentHealthMail {
+    pub application: String,
+    pub environment: String,
+    pub samples: usize,
+}
+
 /// Certificate nearing expiry alert.
 #[derive(Mailable)]
 #[mail(subject = "Certificate expiring: {host}", view = "mail.certificate-expiry")]

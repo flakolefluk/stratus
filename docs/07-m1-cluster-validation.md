@@ -4004,3 +4004,21 @@ Verified live with a synthetic 5-day certificate on
 - A second run sent 0 (dedupe); CLI and MCP also returned 0.
 - `POST /api/scheduled-runs/certificate_alerts/run` recorded a succeeded run.
 - The domain row and both certificate secret keys were removed afterward.
+
+## Environment health alerts (loop 290)
+
+A five-minute `environment_health_alerts` task alerts the owning application
+when an unpaused, non-scale-to-zero environment has three consecutive unready
+readiness samples. It sends a signed `environment.unhealthy` webhook and/or an
+email, dedupes per environment for one hour through the audit log, and records
+`environment.health_alert`. `POST /api/health/alerts` (platform admin), CLI
+`health-alerts`, and MCP `send_environment_health_alerts` run it on demand
+(**210 tools**).
+
+Verified live with three synthetic unready staging samples:
+
+- The first run sent one webhook with `unready_samples: 3` and audited
+  `environment.health_alert`.
+- A second run, the CLI, and MCP sent 0 (dedupe).
+- `POST /api/scheduled-runs/environment_health_alerts/run` recorded a succeeded
+  run. The synthetic samples and the webhook URL were removed.

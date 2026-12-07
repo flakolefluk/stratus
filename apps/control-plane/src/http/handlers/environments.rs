@@ -2107,3 +2107,15 @@ mod tests {
         assert_eq!(diff["differences"], 0);
     }
 }
+
+/// Alert application owners when environments stay unready.
+pub async fn health_alerts() -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
+    match crate::services::environment_health::send_alerts().await {
+        Ok(sent) => Json(serde_json::json!({ "sent": sent })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}

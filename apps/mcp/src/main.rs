@@ -1778,6 +1778,11 @@ fn tools() -> Value {
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
+            "name": "send_environment_health_alerts",
+            "description": "Alert application owners about environments with three unready samples.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
             "name": "send_certificate_alerts",
             "description": "Email/webhook owners about certificates close to expiry.",
             "inputSchema": {
@@ -3383,6 +3388,10 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result: Value = api.post("/routes/sample", &json!({})).await?;
             pretty(result)
         }
+        "send_environment_health_alerts" => {
+            let result: Value = api.post("/health/alerts", &json!({})).await?;
+            pretty(result)
+        }
         "send_certificate_alerts" => {
             let mut path = String::from("/certificates/alerts");
             if let Some(days) = arguments.get("days").and_then(Value::as_u64) {
@@ -4981,6 +4990,7 @@ mod tests {
             "dispatch_audit_subscription",
             "issue_route_certificate",
             "send_certificate_alerts",
+            "send_environment_health_alerts",
             "sample_route_traffic",
             "send_route_alerts",
             "list_route_alerts",

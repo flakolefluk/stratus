@@ -2,10 +2,11 @@
 
 use laravel::model::create;
 use laravel::prelude::*;
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use crate::models::EnvironmentHealthSample;
+use crate::models::{Application, AuditLog, EnvironmentHealthSample};
 use crate::services::resources::ResourceTarget;
+use crate::services::{audit, notifications};
 
 fn namespace() -> String {
     std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
@@ -63,6 +64,124 @@ pub async fn sample() -> Result<usize, String> {
     Ok(sampled)
 }
 
+const ALERT_SAMPLES: u64 = 3;
+const DEDUPE_HOURS: i64 = 1;
+
+/// True when at least three samples exist and none is ready.
+pub fn three_unready(flags: &[bool]) -> bool {
+    flags.len() >= 3 && !flags.iter().any(|ready| *ready)
+}
+
+async fn recently_alerted(environment: &str) -> Result<bool, String> {
+    let cutoff: laravel::time::Timestamp = laravel::now().minus(DEDUPE_HOURS.hours()).into();
+
+    Ok(AuditLog::query()
+        .filter(AuditLog::action.eq("environment.health_alert"))
+        .filter(AuditLog::subject_id.eq(environment.to_string()))
+        .filter(AuditLog::created_at.gt(cutoff))
+        .first()
+        .await
+        .map_err(|error| error.to_string())?
+        .is_some())
+}
+
+/// Alert the owning application when the last three samples are all unready.
+pub async fn send_alerts() -> Result<usize, String> {
+    let target = ResourceTarget::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+    let environments = target.list_all("Environment", "environments").await?;
+    let mut sent = 0;
+
+    for environment in environments {
+        if environment.pointer("/spec/paused").and_then(Value::as_bool) == Some(true)
+            || environment.pointer("/spec/scaleToZero").and_then(Value::as_bool) == Some(true)
+        {
+            continue;
+        }
+        let Some(name) = environment.get("name").and_then(Value::as_str) else {
+            continue;
+        };
+        if recently_alerted(name).await? {
+            continue;
+        }
+
+        let samples = EnvironmentHealthSample::query()
+            .filter(EnvironmentHealthSample::environment.eq(name.to_string()))
+            .order_by(EnvironmentHealthSample::id.desc())
+            .limit(ALERT_SAMPLES)
+            .get()
+            .await
+            .map_err(|error| error.to_string())?;
+        let flags = samples.iter().map(|sample| sample.ready).collect::<Vec<_>>();
+        if !three_unready(&flags) {
+            continue;
+        }
+
+        let Some(application_slug) = environment.pointer("/spec/application").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(application) = Application::query()
+            .filter(Application::slug.eq(application_slug.to_string()))
+            .first()
+            .await
+            .map_err(|error| error.to_string())?
+        else {
+            continue;
+        };
+
+        let payload = json!({
+            "event": "environment.unhealthy",
+            "application": application.slug,
+            "environment": name,
+            "unready_samples": samples.len(),
+            "last_sampled_at": samples.first().map(|sample| sample.sampled_at),
+        });
+        let mut delivered = false;
+
+        if let Some(url) = application
+            .notifications_url
+            .as_deref()
+            .filter(|url| !url.trim().is_empty())
+        {
+            notifications::event(Some(url), application.notifications_secret.as_deref(), payload).await;
+            delivered = true;
+        }
+        if let Some(email) = application
+            .notifications_email
+            .as_deref()
+            .filter(|email| !email.trim().is_empty())
+        {
+            match laravel::mail::to(email)
+                .send(crate::mail::EnvironmentHealthMail {
+                    application: application.name.clone(),
+                    environment: name.to_string(),
+                    samples: samples.len(),
+                })
+                .await
+            {
+                Ok(_) => delivered = true,
+                Err(error) => {
+                    tracing::warn!(%error, environment = name, "environment health alert email failed")
+                }
+            }
+        }
+
+        if delivered {
+            audit::record(
+                "environment.health_alert",
+                "environment",
+                name,
+                json!({ "unready_samples": samples.len() }),
+            )
+            .await;
+            sent += 1;
+        }
+    }
+
+    Ok(sent)
+}
+
 /// Readiness history and uptime percentage for one environment.
 pub async fn history(environment: &str, hours: u32) -> Result<Value, String> {
     let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(hours).hours()).into();
@@ -88,6 +207,13 @@ pub async fn history(environment: &str, hours: u32) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn alerts_after_three_unready_samples() {
+        assert!(three_unready(&[false, false, false]));
+        assert!(!three_unready(&[false, false]));
+        assert!(!three_unready(&[false, true, false]));
+    }
 
     #[test]
     fn readiness_requires_a_ready_replica() {
