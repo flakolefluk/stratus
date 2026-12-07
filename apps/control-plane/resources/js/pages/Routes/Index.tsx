@@ -120,6 +120,9 @@ export default function RoutesIndex({
                 <a className="text-sm underline" href="/routes">
                     Clear
                 </a>
+                <a className="text-sm underline" href="/routes/traffic/export?hours=24">
+                    Export traffic CSV
+                </a>
             </form>
 
             {routes.length === 0 ? (

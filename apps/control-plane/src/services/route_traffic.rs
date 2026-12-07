@@ -117,6 +117,17 @@ pub async fn sample() -> Result<usize, String> {
     Ok(sampled)
 }
 
+/// All samples within the last `hours`, oldest first.
+pub async fn rows(hours: u32) -> Vec<RouteTrafficSample> {
+    let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(hours).hours()).into();
+    RouteTrafficSample::query()
+        .filter(RouteTrafficSample::sampled_at.gt(cutoff))
+        .order_by(RouteTrafficSample::sampled_at.asc())
+        .get()
+        .await
+        .unwrap_or_default()
+}
+
 /// Samples for the given hosts within the last `hours`, oldest first.
 pub async fn history(hosts: &[String], hours: u32) -> HashMap<String, Vec<Value>> {
     let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(hours).hours()).into();

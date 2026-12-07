@@ -26,6 +26,25 @@ paths:
           description: Certificate summary (issuer, expiry, days remaining, state)
         "404":
           description: No environment serves this host
+  /routes/traffic/export:
+    get:
+      operationId: exportRouteTraffic
+      summary: Download sampled gateway traffic as CSV
+      parameters:
+        - name: hours
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 168
+            default: 24
+        - name: host
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: CSV attachment with host, sampled_at, requests, and wake_ms
   /routes/sample:
     post:
       operationId: sampleRouteTraffic

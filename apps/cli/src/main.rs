@@ -49,6 +49,13 @@ enum Command {
     RoutesRemoveTls { host: String },
     /// Record a traffic sample for every routed host now.
     RoutesSample,
+    /// Download sampled gateway traffic as CSV.
+    RoutesTrafficExport {
+        #[arg(long, default_value_t = 24)]
+        hours: u32,
+        #[arg(long)]
+        host: Option<String>,
+    },
     /// Show the last run of each scheduled maintenance task.
     Schedules,
     /// Run one scheduled maintenance task now.
@@ -1897,6 +1904,13 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             } else {
                 println!("{} route sample(s) recorded", result["sampled"].as_i64().unwrap_or(0));
             }
+        }
+        Command::RoutesTrafficExport { hours, host } => {
+            let mut path = format!("/routes/traffic/export?hours={hours}");
+            if let Some(host) = host.filter(|host| !host.is_empty()) {
+                path.push_str(&format!("&host={}", url_encode(&host)));
+            }
+            print!("{}", client.get_text(&path).await?);
         }
         Command::Schedules => {
             let result: serde_json::Value = client.get("/scheduled-runs").await?;

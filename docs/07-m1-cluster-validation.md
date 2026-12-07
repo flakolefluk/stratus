@@ -1887,6 +1887,15 @@ the last 24h per host. Verified by sampling twice around two staging requests:
 the samples reported 3 hosts, staging history grew `[6, 8, 8, 8]`, and the page
 props carried the same series.
 
+`GET /api/routes/traffic/export?hours=&host=` returns `route-traffic.csv`
+(`host,sampled_at,requests,wake_ms`) filtered to hosts the caller can see, with
+an optional exact host filter; `hours` is 1-168 (default 24). The route table
+links to it, CLI `routes-traffic-export`, MCP `export_route_traffic`. Verified:
+the export had 8 rows across `127.0.0.1` (wake 12098) and `staging.siren.local`,
+`--host staging.siren.local` returned only its 4 rows, MCP returned 4 rows for
+`127.0.0.1`, the dashboard route returned 200 with the attachment header, and an
+unknown host returned the header only.
+
 ## Route table pagination
 
 `GET /api/routes` accepts `page` (default 1) and `per_page` (default 50, max

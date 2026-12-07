@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **249 loops** (46-249 in the third run; 200-249 this session). PITR, per-domain TLS,
+> Snapshot after **250 loops** (46-250 in the third run; 200-250 this session). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -33,7 +33,7 @@
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **178** total (domain 37, control plane 71, operator 23, gateway 37,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **183 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **184 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -72,13 +72,13 @@
   reset, bucket copy/move UI, notification CSV export, route certificate removal,
   route table pagination, deployment log search, environment variable and
   secret-name diffing, preview metadata in the export manifest, per-host gateway
-  traffic with history sparklines, wake latency, deployment log context, a
-  PostgreSQL parameter editor with change history, and queue scale hints. Final
-  verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
-  **200**, all tests **178/178**, zero Jobs and managed test resources, tree
-  clean.
-- **Loop 249 complete; no in-flight work.** Latest commit is `156a710`. Tests
-  **178**, MCP **183 tools**, tree clean. Resume by reading this file, then
+  traffic with history sparklines and CSV export, wake latency, deployment log
+  context, a PostgreSQL parameter editor with change history, and queue scale
+  hints. Final verification: prod/staging/HTTPS **200**, API **401/200**,
+  `/api/health` **200**, all tests **178/178**, zero Jobs and managed test
+  resources, tree clean.
+- **Loop 250 complete; no in-flight work.** Tests **178**, MCP **184
+  tools**, tree clean. Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk before loop 242. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -313,7 +313,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Notification CSV export: `GET /applications/{app}/notifications/export` applies the delivery filters and returns a CSV attachment; dashboard Export CSV link
 - Route TLS removal: `DELETE /routes/{host}/certificate` (write) drops the host certificate and rolls the gateway without deleting the route/domain; dashboard Remove TLS button, CLI `routes-remove-tls`, MCP `remove_route_certificate`
 - Route pagination: `GET /routes?page=&per_page=` returns `total/page/per_page/pages` (invalid values fall back to 1/50); dashboard Previous/Next keeps filters, CLI `--page/--per-page`, MCP `list_routes` fields
-- Route traffic: gateway exposes `stratus_gateway_host_requests_total`/`_last_request_seconds`; the control plane reads them via the service proxy and adds `requests`/`last_request_at`/`wake_ms` to routes (dashboard Traffic column with wake time and 24h sparkline, CLI REQUESTS/WAKE). The `route_traffic` task samples every five minutes into `route_traffic_samples` (7-day retention); `POST /routes/sample` samples on demand, CLI `routes-sample`, MCP `sample_route_traffic`. Live clusters need the gateway metrics container/service port patched once.
+- Route traffic: gateway exposes `stratus_gateway_host_requests_total`/`_last_request_seconds`; the control plane reads them via the service proxy and adds `requests`/`last_request_at`/`wake_ms` to routes (dashboard Traffic column with wake time and 24h sparkline, CLI REQUESTS/WAKE). The `route_traffic` task samples every five minutes into `route_traffic_samples` (7-day retention); `POST /routes/sample` samples on demand, CLI `routes-sample`, MCP `sample_route_traffic`; `GET /routes/traffic/export?hours=&host=` returns a CSV attachment (visible hosts only), dashboard link, CLI `routes-traffic-export`, MCP `export_route_traffic`. Live clusters need the gateway metrics container/service port patched once.
 - Deployment log search: `GET /deployments/{id}/logs/search?q=&limit=&context=` returns numbered matches, match/total line counts, a truncation flag, and merged context groups; deployment log page search form with context, CLI `deployment-logs --grep --context`, MCP `search_deployment_logs`
 - Database parameters: `GET /databases/{db}/parameters` lists ten allowlisted settings; `PUT /databases/{db}/parameters/{name}` validates and applies `ALTER SYSTEM` + reload, audits `database.parameter_set`; `GET /databases/{db}/parameters/history` lists recent changes; database page per-row forms plus recent changes, CLI `database-parameters`/`database-parameter-set`/`database-parameter-history`, MCP `database_parameters`/`set_database_parameter`/`database_parameter_history`
 - Queue scale hint: `GET /queues/{queue}/scale-hint` returns depth, 24h average/peak, min/max/current/suggested workers, and `scale_up`/`scale_down`/`steady`/`paused`; queue page line, CLI `queue-scale-hint`, MCP `queue_scale_hint`
@@ -486,7 +486,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 183 tools + resources + prompts (organizations, applications, environments, previews,
+- 184 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -814,11 +814,11 @@ control plane, and operator are current.
 ### Next loop candidates (post-237)
 
 1. **Preview env settings import** — apply exported preview metadata on import.
-2. **Wake event history** — store wakes and latencies for trend charts.
+2. **Wake event history** — list wake samples from route traffic history per host.
 3. **Queue drain forecast** — estimate time to drain from depth history.
 4. **Audit log subscriptions** — webhook with per-action filters (needs org subject resolution).
 5. **Metric snapshot retention** — prune route/queue samples from the dashboard.
-6. **Route traffic CSV export** — download the sampled series.
+6. **Traffic threshold alerts** — notify when a host crosses request or wake limits.
 7. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files

@@ -297,6 +297,82 @@ pub async fn remove_certificate_web(Params(host): Params<String>) -> Response {
     }
 }
 
+#[laravel::query]
+pub struct TrafficExportQuery {
+    #[default = 24]
+    #[validate(min_value(1), max_value(168))]
+    hours: u32,
+    host: Option<String>,
+}
+
+async fn visible_hosts() -> Result<Vec<String>, String> {
+    let applications = visible_applications().await?;
+    let target = ResourceTarget::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+    let environments = target.list_all("Environment", "environments").await?;
+    let mut hosts = Vec::new();
+
+    for environment in environments {
+        let application = environment
+            .pointer("/spec/application")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if !applications.iter().any(|visible| visible.slug == application) {
+            continue;
+        }
+        if let Some(list) = environment.pointer("/spec/hosts").and_then(Value::as_array) {
+            hosts.extend(list.iter().filter_map(Value::as_str).map(str::to_string));
+        }
+    }
+
+    hosts.sort();
+    hosts.dedup();
+
+    Ok(hosts)
+}
+
+/// Download the sampled gateway traffic as CSV.
+pub async fn traffic_export(Query(query): Query<TrafficExportQuery>) -> Response {
+    let hosts = match visible_hosts().await {
+        Ok(hosts) => hosts,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+    let host_filter = query.host.as_deref().map(str::trim).filter(|host| !host.is_empty());
+    let rows = crate::services::route_traffic::rows(query.hours).await;
+
+    let mut csv = String::from("host,sampled_at,requests,wake_ms\n");
+    for row in rows {
+        if !hosts.contains(&row.host) {
+            continue;
+        }
+        if let Some(host) = host_filter
+            && row.host != host
+        {
+            continue;
+        }
+        csv.push_str(&format!(
+            "{},{},{},{}\n",
+            row.host,
+            row.sampled_at,
+            row.requests,
+            row.wake_ms.map(|value| value.to_string()).unwrap_or_default()
+        ));
+    }
+
+    let mut response = csv.into_response();
+    let headers = response.headers_mut();
+    headers.insert("content-type", "text/csv; charset=utf-8".parse().expect("valid header"));
+    headers.insert(
+        "content-disposition",
+        "attachment; filename=\"route-traffic.csv\""
+            .parse()
+            .expect("valid header"),
+    );
+
+    response
+}
+
 /// Record a traffic sample for every routed host now.
 pub async fn sample() -> Response {
     match crate::services::route_traffic::sample().await {

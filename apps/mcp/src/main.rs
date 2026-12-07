@@ -1535,6 +1535,17 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "export_route_traffic",
+            "description": "Download sampled gateway traffic as CSV.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "hours": { "type": "integer", "minimum": 1, "maximum": 168 },
+                    "host": { "type": "string" }
+                }
+            }
+        },
+        {
             "name": "sample_route_traffic",
             "description": "Record a gateway traffic sample for every routed host now.",
             "inputSchema": { "type": "object", "properties": {} }
@@ -3001,6 +3012,18 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             pretty(result)
         }
         "get_metrics" => api.get_text("/metrics").await?,
+        "export_route_traffic" => {
+            let hours = arguments.get("hours").and_then(Value::as_u64).unwrap_or(24);
+            let mut path = format!("/routes/traffic/export?hours={hours}");
+            if let Some(host) = arguments
+                .get("host")
+                .and_then(Value::as_str)
+                .filter(|host| !host.is_empty())
+            {
+                path.push_str(&format!("&host={}", url_encode(host)));
+            }
+            api.get_text(&path).await?
+        }
         "sample_route_traffic" => {
             let result: Value = api.post("/routes/sample", &json!({})).await?;
             pretty(result)
@@ -4394,6 +4417,7 @@ mod tests {
             "run_scheduled_task",
             "issue_route_certificate",
             "sample_route_traffic",
+            "export_route_traffic",
             "remove_route_certificate",
             "list_audit_logs",
             "cancel_deployment",
