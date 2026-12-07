@@ -1962,9 +1962,13 @@ notification URL were reset to null, states cleared, and the mock stopped.
 `GET /api/routes/alerts/history?limit=` reads `route.alert_sent` and
 `route.alert_failed` audit entries, newest first; the route page lists the last
 ten under Recent route alerts, CLI `routes-alerts-history`, MCP
-`list_route_alerts`. Verified against the two deliveries from the previous
+`list_route_alerts`); `GET /api/routes/alerts/states` lists the current dedupe
+rows, shown as Alert dedupe windows on the route page with CLI
+`routes-alerts-states` and MCP `list_route_alert_states`. Verified against the two deliveries from the previous
 loops: the API, CLI, MCP, and dashboard props all showed
-`staging.siren.local · errors_5xx 1 / 1`.
+`staging.siren.local · errors_5xx 1 / 1`. Two seeded state rows
+(`staging.siren.local/errors_5xx/1` and `127.0.0.1/wake_slow/12104`) appeared in
+the states API, CLI, MCP, and dashboard props, and were deleted afterward.
 
 `POST /api/applications/{app}/route-alerts/test` sends `route.alert_test`
 (host `test.siren.local`) to the application's webhook and/or email and requires
