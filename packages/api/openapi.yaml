@@ -26,6 +26,21 @@ paths:
           description: Certificate summary (issuer, expiry, days remaining, state)
         "404":
           description: No environment serves this host
+  /routes/wakes:
+    get:
+      operationId: listRouteWakes
+      summary: List recent scale-to-zero wakes recorded in traffic samples
+      parameters:
+        - name: hours
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 168
+            default: 24
+      responses:
+        "200":
+          description: Wake samples with host, wake_ms, and sampled_at, newest first
   /routes/traffic/export:
     get:
       operationId: exportRouteTraffic

@@ -128,6 +128,15 @@ pub async fn rows(hours: u32) -> Vec<RouteTrafficSample> {
         .unwrap_or_default()
 }
 
+/// Wake samples (non-null wake_ms) within the last `hours`, newest first.
+pub async fn wakes(hours: u32) -> Vec<RouteTrafficSample> {
+    let mut rows = rows(hours).await;
+    rows.retain(|row| row.wake_ms.is_some());
+    rows.reverse();
+
+    rows
+}
+
 /// Samples for the given hosts within the last `hours`, oldest first.
 pub async fn history(hosts: &[String], hours: u32) -> HashMap<String, Vec<Value>> {
     let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(hours).hours()).into();

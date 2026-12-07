@@ -298,6 +298,35 @@ pub async fn remove_certificate_web(Params(host): Params<String>) -> Response {
 }
 
 #[laravel::query]
+pub struct WakeQuery {
+    #[default = 24]
+    #[validate(min_value(1), max_value(168))]
+    hours: u32,
+}
+
+/// Recent scale-to-zero wakes recorded in the traffic samples.
+pub async fn wakes(Query(query): Query<WakeQuery>) -> Response {
+    let hosts = match visible_hosts().await {
+        Ok(hosts) => hosts,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+    let wakes = crate::services::route_traffic::wakes(query.hours)
+        .await
+        .into_iter()
+        .filter(|row| hosts.contains(&row.host))
+        .map(|row| {
+            json!({
+                "host": row.host,
+                "wake_ms": row.wake_ms,
+                "sampled_at": row.sampled_at,
+            })
+        })
+        .collect::<Vec<_>>();
+
+    Json(json!({ "hours": query.hours, "wakes": wakes })).into_response()
+}
+
+#[laravel::query]
 pub struct TrafficExportQuery {
     #[default = 24]
     #[validate(min_value(1), max_value(168))]
@@ -389,6 +418,19 @@ pub async fn page(Query(query): Query<RouteQuery>) -> Response {
                 .filter_map(|route| route["host"].as_str().map(str::to_string))
                 .collect::<Vec<_>>();
             let traffic_history = crate::services::route_traffic::history(&hosts, 24).await;
+            let wakes = crate::services::route_traffic::wakes(24)
+                .await
+                .into_iter()
+                .filter(|row| hosts.contains(&row.host))
+                .take(10)
+                .map(|row| {
+                    json!({
+                        "host": row.host,
+                        "wake_ms": row.wake_ms,
+                        "sampled_at": row.sampled_at,
+                    })
+                })
+                .collect::<Vec<_>>();
 
             inertia::render(
                 "Routes/Index",
@@ -401,7 +443,8 @@ pub async fn page(Query(query): Query<RouteQuery>) -> Response {
                     application => query.application,
                     state => query.state,
                     tls => query.tls,
-                    traffic_history => traffic_history
+                    traffic_history => traffic_history,
+                    wakes => wakes
                 },
             )
             .into_response()

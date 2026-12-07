@@ -1896,6 +1896,12 @@ the export had 8 rows across `127.0.0.1` (wake 12098) and `staging.siren.local`,
 `127.0.0.1`, the dashboard route returned 200 with the attachment header, and an
 unknown host returned the header only.
 
+Wake history reuses those samples: `GET /api/routes/wakes?hours=` returns
+non-null `wake_ms` samples for visible hosts, newest first; the route page shows
+the last ten under Recent wakes, CLI `routes-wakes`, MCP `list_route_wakes`.
+Verified: four `127.0.0.1` wakes of 12098ms from the earlier sampling run were
+returned by the API, CLI, MCP, and dashboard props.
+
 ## Route table pagination
 
 `GET /api/routes` accepts `page` (default 1) and `per_page` (default 50, max

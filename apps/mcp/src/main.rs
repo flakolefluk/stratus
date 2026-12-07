@@ -1535,6 +1535,16 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_route_wakes",
+            "description": "List recent scale-to-zero wakes recorded in traffic samples.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "hours": { "type": "integer", "minimum": 1, "maximum": 168 }
+                }
+            }
+        },
+        {
             "name": "export_route_traffic",
             "description": "Download sampled gateway traffic as CSV.",
             "inputSchema": {
@@ -3012,6 +3022,11 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             pretty(result)
         }
         "get_metrics" => api.get_text("/metrics").await?,
+        "list_route_wakes" => {
+            let hours = arguments.get("hours").and_then(Value::as_u64).unwrap_or(24);
+            let result: Value = api.get(&format!("/routes/wakes?hours={hours}")).await?;
+            pretty(result)
+        }
         "export_route_traffic" => {
             let hours = arguments.get("hours").and_then(Value::as_u64).unwrap_or(24);
             let mut path = format!("/routes/traffic/export?hours={hours}");
@@ -4418,6 +4433,7 @@ mod tests {
             "issue_route_certificate",
             "sample_route_traffic",
             "export_route_traffic",
+            "list_route_wakes",
             "remove_route_certificate",
             "list_audit_logs",
             "cancel_deployment",

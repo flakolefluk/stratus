@@ -52,6 +52,7 @@ export default function RoutesIndex({
     state,
     tls,
     traffic_history,
+    wakes,
     csrf_token,
 }: {
     routes: Route[];
@@ -63,6 +64,7 @@ export default function RoutesIndex({
     state?: string | null;
     tls?: string | null;
     traffic_history: Record<string, { requests: number; sampled_at: string }[]>;
+    wakes: { host: string; wake_ms: number | null; sampled_at: string }[];
     csrf_token: string;
 }) {
     const pageLink = (target: number) => {
@@ -217,6 +219,32 @@ export default function RoutesIndex({
                     </tbody>
                 </table>
             )}
+
+            {wakes.length > 0 ? (
+                <section className="mt-8">
+                    <h2 className="text-xl font-semibold">Recent wakes</h2>
+                    <table className="mt-2 w-full text-left text-sm">
+                        <thead className="text-neutral-500">
+                            <tr>
+                                <th className="border-b py-2">Host</th>
+                                <th className="border-b py-2">Wake</th>
+                                <th className="border-b py-2">When</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {wakes.map((wake, index) => (
+                                <tr key={`${wake.host}-${index}`}>
+                                    <td className="border-b py-2 font-mono text-xs">{wake.host}</td>
+                                    <td className="border-b py-2 text-xs">
+                                        {wake.wake_ms != null ? `${(wake.wake_ms / 1000).toFixed(1)}s` : '-'}
+                                    </td>
+                                    <td className="border-b py-2 text-xs">{ago(wake.sampled_at)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </section>
+            ) : null}
 
             <div className="mt-4 flex items-center justify-between text-sm text-neutral-500">
                 <span>

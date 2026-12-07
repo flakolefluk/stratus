@@ -49,6 +49,11 @@ enum Command {
     RoutesRemoveTls { host: String },
     /// Record a traffic sample for every routed host now.
     RoutesSample,
+    /// List recent scale-to-zero wakes.
+    RoutesWakes {
+        #[arg(long, default_value_t = 24)]
+        hours: u32,
+    },
     /// Download sampled gateway traffic as CSV.
     RoutesTrafficExport {
         #[arg(long, default_value_t = 24)]
@@ -1903,6 +1908,30 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("{} route sample(s) recorded", result["sampled"].as_i64().unwrap_or(0));
+            }
+        }
+        Command::RoutesWakes { hours } => {
+            let result: serde_json::Value = client.get(&format!("/routes/wakes?hours={hours}")).await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                let rows = result["wakes"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|wake| {
+                        vec![
+                            wake["host"].as_str().unwrap_or("-").to_string(),
+                            wake["wake_ms"]
+                                .as_i64()
+                                .map(|milliseconds| format!("{:.1}s", milliseconds as f64 / 1000.0))
+                                .unwrap_or_else(|| "-".to_string()),
+                            wake["sampled_at"].as_str().unwrap_or("-").to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                print_table(&["HOST", "WAKE", "WHEN"], &rows);
             }
         }
         Command::RoutesTrafficExport { hours, host } => {
