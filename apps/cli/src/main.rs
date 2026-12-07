@@ -38,6 +38,10 @@ enum Command {
         state: Option<String>,
         #[arg(long)]
         tls: Option<String>,
+        #[arg(long, default_value_t = 1)]
+        page: u32,
+        #[arg(long = "per-page", default_value_t = 50)]
+        per_page: u32,
     },
     /// Issue or renew the certificate for a routed host.
     RoutesIssue { host: String },
@@ -1892,6 +1896,8 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             application,
             state,
             tls,
+            page,
+            per_page,
         } => {
             let mut path = String::from("/routes");
             let mut parts = Vec::new();
@@ -1900,10 +1906,10 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     parts.push(format!("{key}={}", url_encode(&value)));
                 }
             }
-            if !parts.is_empty() {
-                path.push('?');
-                path.push_str(&parts.join("&"));
-            }
+            parts.push(format!("page={page}"));
+            parts.push(format!("per_page={per_page}"));
+            path.push('?');
+            path.push_str(&parts.join("&"));
             let result: serde_json::Value = client.get(&path).await?;
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&result)?);
@@ -1918,6 +1924,12 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         route["tls"]["state"].as_str().unwrap_or("-")
                     );
                 }
+                println!(
+                    "{} hosts · page {}/{}",
+                    result["total"].as_i64().unwrap_or(0),
+                    result["page"].as_i64().unwrap_or(1),
+                    result["pages"].as_i64().unwrap_or(0).max(1)
+                );
             }
         }
         Command::Status => {

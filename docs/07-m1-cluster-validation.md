@@ -1758,6 +1758,21 @@ certificate-bearing hosts, `tls=missing` returned only `127.0.0.1`,
 `application=siren&tls=missing` returned `127.0.0.1`, and the page/CLI/MCP
 matched.
 
+## Route table pagination
+
+`GET /api/routes` accepts `page` (default 1) and `per_page` (default 50, max
+200) alongside the application/state/TLS filters and returns `total`, `page`,
+`per_page`, and `pages`. The route table shows `N hosts · page P of N` with
+Previous/Next links that preserve the filters; CLI `routes` takes `--page` and
+`--per-page` and prints the totals; MCP `list_routes` accepts the same fields.
+
+Verified with four hosts at `per_page=2`: page 1 returned `127.0.0.1` and
+`pr-7.siren.local`, page 2 returned `siren.local` and `staging.siren.local`
+with `total 4, pages 2`. `tls=missing&per_page=1` returned only `127.0.0.1`.
+Invalid `per_page` values (0, 999, `abc`) fell back to 50. Dashboard props
+reported page 2 of 2, the CLI printed `4 hosts · page 2/2`, and MCP
+`list_routes` with `per_page=1, page=3` returned `siren.local`.
+
 ## Route TLS removal
 
 `DELETE /api/routes/{host}/certificate` removes a routed host's certificate

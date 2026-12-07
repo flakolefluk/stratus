@@ -11,17 +11,35 @@ type Route = {
 
 export default function RoutesIndex({
     routes,
+    total,
+    page,
+    per_page,
+    pages,
     application,
     state,
     tls,
     csrf_token,
 }: {
     routes: Route[];
+    total: number;
+    page: number;
+    per_page: number;
+    pages: number;
     application?: string | null;
     state?: string | null;
     tls?: string | null;
     csrf_token: string;
 }) {
+    const pageLink = (target: number) => {
+        const params = new URLSearchParams();
+        if (application) params.set('application', application);
+        if (state) params.set('state', state);
+        if (tls) params.set('tls', tls);
+        params.set('per_page', String(per_page));
+        params.set('page', String(target));
+        return `/routes?${params.toString()}`;
+    };
+
     return (
         <main className="mx-auto max-w-5xl p-8">
             <a className="text-sm underline" href="/">
@@ -151,6 +169,24 @@ export default function RoutesIndex({
                     </tbody>
                 </table>
             )}
+
+            <div className="mt-4 flex items-center justify-between text-sm text-neutral-500">
+                <span>
+                    {total} host{total === 1 ? '' : 's'} · page {page} of {Math.max(pages, 1)}
+                </span>
+                <div className="flex gap-3">
+                    {page > 1 && (
+                        <a className="underline" href={pageLink(page - 1)}>
+                            Previous
+                        </a>
+                    )}
+                    {page < pages && (
+                        <a className="underline" href={pageLink(page + 1)}>
+                            Next
+                        </a>
+                    )}
+                </div>
+            </div>
         </main>
     );
 }

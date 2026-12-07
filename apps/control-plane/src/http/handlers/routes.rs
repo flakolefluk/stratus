@@ -118,6 +118,12 @@ async fn rows() -> Result<Vec<Value>, String> {
 
 #[laravel::query]
 pub struct RouteQuery {
+    #[default = 1]
+    #[validate(min_value(1))]
+    page: u32,
+    #[default = 50]
+    #[validate(min_value(1), max_value(200))]
+    per_page: u32,
     application: Option<String>,
     /// `active`, `paused`, or `scale_to_zero`.
     state: Option<String>,
@@ -125,10 +131,10 @@ pub struct RouteQuery {
     tls: Option<String>,
 }
 
-async fn filtered(query: &RouteQuery) -> Result<Vec<Value>, String> {
+async fn filtered(query: &RouteQuery) -> Result<(Vec<Value>, usize), String> {
     let rows = rows().await?;
 
-    Ok(rows
+    let filtered: Vec<Value> = rows
         .into_iter()
         .filter(|row| {
             query
@@ -160,12 +166,25 @@ async fn filtered(query: &RouteQuery) -> Result<Vec<Value>, String> {
                 .filter(|tls| !tls.is_empty())
                 .is_none_or(|tls| row["tls"]["state"].as_str() == Some(tls))
         })
-        .collect())
+        .collect();
+
+    let total = filtered.len();
+    let start = (query.page as usize - 1) * query.per_page as usize;
+    let page = filtered.into_iter().skip(start).take(query.per_page as usize).collect();
+
+    Ok((page, total))
 }
 
 pub async fn index_json(Query(query): Query<RouteQuery>) -> Response {
     match filtered(&query).await {
-        Ok(rows) => Json(json!({ "routes": rows })).into_response(),
+        Ok((routes, total)) => Json(json!({
+            "routes": routes,
+            "total": total,
+            "page": query.page,
+            "per_page": query.per_page,
+            "pages": total.div_ceil(query.per_page as usize),
+        }))
+        .into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
@@ -276,9 +295,18 @@ pub async fn remove_certificate_web(Params(host): Params<String>) -> Response {
 
 pub async fn page(Query(query): Query<RouteQuery>) -> Response {
     match filtered(&query).await {
-        Ok(rows) => inertia::render(
+        Ok((routes, total)) => inertia::render(
             "Routes/Index",
-            props! { routes => rows, application => query.application, state => query.state, tls => query.tls },
+            props! {
+                routes => routes,
+                total => total,
+                page => query.page,
+                per_page => query.per_page,
+                pages => total.div_ceil(query.per_page as usize),
+                application => query.application,
+                state => query.state,
+                tls => query.tls
+            },
         )
         .into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),

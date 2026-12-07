@@ -1529,7 +1529,9 @@ fn tools() -> Value {
                 "properties": {
                     "application": { "type": "string" },
                     "state": { "type": "string" },
-                    "tls": { "type": "string" }
+                    "tls": { "type": "string" },
+                    "page": { "type": "integer", "minimum": 1 },
+                    "per_page": { "type": "integer", "minimum": 1, "maximum": 200 }
                 }
             }
         },
@@ -2950,6 +2952,12 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 {
                     parts.push(format!("{field}={}", url_encode(value)));
                 }
+            }
+            if let Some(page) = arguments.get("page").and_then(Value::as_u64) {
+                parts.push(format!("page={page}"));
+            }
+            if let Some(per_page) = arguments.get("per_page").and_then(Value::as_u64) {
+                parts.push(format!("per_page={per_page}"));
             }
             let path = if parts.is_empty() {
                 "/routes".to_string()

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **237 loops** (46-237 in the third run; 200-237 this session). PITR, per-domain TLS,
+> Snapshot after **238 loops** (46-238 in the third run; 200-238 this session). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -69,12 +69,12 @@
   buckets, app creation, admin-only user/token management, DB restore, and
   organization/audit authorization), a dashboard import preview/confirm flow,
   route-table filters, scheduled task run-now, failed-job purge, slow-query
-  reset, bucket copy/move UI, notification CSV export, and route certificate
-  removal. Final verification: prod/staging/HTTPS **200**, API **401/200**,
-  `/api/health` **200**, all tests **168/168**, zero Jobs and managed test
-  resources, tree clean.
-- **Loop 237 complete; no in-flight work.** Latest commit is `357ccd4`. Tests
-  **168**, MCP **176 tools**, tree clean. Resume by reading this file, then `kubectl get pods`, host
+  reset, bucket copy/move UI, notification CSV export, route certificate removal,
+  and route table pagination. Final verification: prod/staging/HTTPS **200**,
+  API **401/200**, `/api/health` **200**, all tests **168/168**, zero Jobs and
+  managed test resources, tree clean.
+- **Loop 238 complete; no in-flight work.** Tests **168**, MCP **176 tools**,
+  tree clean. Resume by reading this file, then `kubectl get pods`, host
   processes, port-forwards (55432, 56379, 18084, 18443), and disk before loop
   238. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -308,6 +308,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Bucket object copy/move: bucket page form over the existing copy handler (from/to/move-source)
 - Notification CSV export: `GET /applications/{app}/notifications/export` applies the delivery filters and returns a CSV attachment; dashboard Export CSV link
 - Route TLS removal: `DELETE /routes/{host}/certificate` (write) drops the host certificate and rolls the gateway without deleting the route/domain; dashboard Remove TLS button, CLI `routes-remove-tls`, MCP `remove_route_certificate`
+- Route pagination: `GET /routes?page=&per_page=` returns `total/page/per_page/pages` (invalid values fall back to 1/50); dashboard Previous/Next keeps filters, CLI `--page/--per-page`, MCP `list_routes` fields
 - Application import: `POST /applications/import` validates the export manifest, applies quotas, creates the app from its config, recreates Database/Cache/Queue CRs under the prefix, rewrites env resource links and URL hosts, and recreates environments paused with prefixed slugs/hosts and redacted env keys removed, and imports free custom domains as pending rows added to the environment hosts (conflicts are reported), and recreates buckets when the manifest carries credentials (an export with `include_secrets=true`); app deletion now removes bucket rows and credential Secrets. `POST /applications/import/preview` dry-runs the plan and reports every app/env/resource/bucket collision without writing. CLI `app-import` (`--dry-run`), MCP `import_application` (`dry_run`); the dashboard `/applications/import` page previews the plan and conflicts before confirming
 - Bucket update/rotation: `PATCH /buckets/{bucket}` updates endpoint/region/bucket name/path style and rotates credentials as a pair, rewriting the `<name>-env` Secret; bucket page form, CLI `bucket-update`, MCP `update_bucket`. Import now also creates credential-less buckets (counted as `pending_bucket_credentials`) so keys can be added later with the same update path
 - Domain DNS verification: the environment Domains list has a Verify DNS button posting to `/domains/{hostname}/verify`, which sets `verified`/`pending` from a resolver check and returns to the environment
@@ -803,12 +804,12 @@ control plane, and operator are current.
 
 ### Next loop candidates (post-237)
 
-1. **Route table pagination** — page large clusters instead of rendering every host.
-2. **Application export including previews** — add preview branch metadata to the manifest.
-3. **Database parameter editor** — safe allowlist of Postgres settings with restart handling.
-4. **Deployment log search** — filter stored build logs by text.
-5. **Environment variable diff** — compare two environments side by side.
-6. **Route wake/health probe** — show last gateway request or wake time per route.
+1. **Application export including previews** — add preview branch metadata to the manifest.
+2. **Database parameter editor** — safe allowlist of Postgres settings with restart handling.
+3. **Deployment log search** — filter stored build logs by text.
+4. **Environment variable diff** — compare two environments side by side.
+5. **Route wake/health probe** — show last gateway request or wake time per route.
+6. **Queue worker autoscaling hints** — surface backlog vs worker count.
 7. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files
