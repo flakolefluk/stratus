@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **240 loops** (46-240 in the third run; 200-240 this session). PITR, per-domain TLS,
+> Snapshot after **241 loops** (46-241 in the third run; 200-241 this session). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -70,14 +70,14 @@
   organization/audit authorization), a dashboard import preview/confirm flow,
   route-table filters, scheduled task run-now, failed-job purge, slow-query
   reset, bucket copy/move UI, notification CSV export, route certificate removal,
-  route table pagination, deployment log search, and environment variable
-  diffing. Final verification: prod/staging/HTTPS **200**, API **401/200**,
-  `/api/health` **200**, all tests **173/173**, zero Jobs and managed test
-  resources, tree clean.
-- **Loop 240 complete; no in-flight work.** Latest commit is `9296f8a`. Tests
+  route table pagination, deployment log search, environment variable diffing,
+  and preview metadata in the export manifest. Final verification:
+  prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**, all tests
+  **173/173**, zero Jobs and managed test resources, tree clean.
+- **Loop 241 complete; no in-flight work.** Latest commit is `9296f8a`. Tests
   **173**, MCP **178 tools**, tree clean. Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
-  18443), and disk before loop 240. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
+  18443), and disk before loop 242. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
   `screen -dmS stratus-cp …`, and never `cp` over `/tmp/stratus-control-plane`
   while it runs (the old process dies and the copy can be corrupt). Verify the
@@ -301,7 +301,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Deployment comparison UI: the environment Deployments page has From/To selects that open `/environments/{env}/deployments/compare`, rendering image/digest/commit rows with same/changed flags; the handler rejects deployments from another environment with 404
 - Domain certificate status: the environment Domains list shows each certificate's issuer, days remaining, and `ok`/`due`/`expired`/`missing` state; issuance now persists `<host>.issuer` in the gateway secret for both local-CA and cert-manager certificates, and domain deletion removes it
 - Notification delivery filters: `GET /applications/{app}/notifications` accepts `status`, `event`, and `days` alongside `limit`/`offset` and returns `x-total-count`; `/applications/{app}/notifications` is a paginated dashboard page with the same filters and retry; CLI `notifications --status --event --days`, MCP args on `list_notification_deliveries`
-- Application export: `GET /applications/{app}/export` returns a versioned JSON manifest of the application config, environment specs/domains, and Database/Cache/Queue/Bucket metadata; credential-like env keys and URL userinfo are redacted unless `include_secrets=true`. Dashboard link/attachment, CLI `app-export`, MCP `export_application`
+- Application export: `GET /applications/{app}/export` returns a versioned JSON manifest of the application config, environment specs/domains, preview metadata, and Database/Cache/Queue/Bucket metadata; credential-like env keys and URL userinfo are redacted unless `include_secrets=true`. Dashboard link/attachment, CLI `app-export`, MCP `export_application`
 - Scheduled S3 exports: daily at 05:00 (`exports_uploaded_scheduled`) uploads `exports/usage/<date>.csv` and `exports/audit/<date>.csv` to the Bucket CR named by `STRATUS_EXPORT_BUCKET`; `exports:run --days 30 --bucket <name>` does it on demand and audits `exports.uploaded`
 - Database query termination: activity rows include the backend PID; `POST /databases/{db}/activity/{pid}/terminate` requires confirm and only terminates a backend in that database, auditing `database.query_terminated`; dashboard active-queries table, CLI `database-terminate`, MCP `terminate_database_query`
 - Failed-job purge: `POST /environments/{env}/failed-jobs/purge` deletes the oldest N (default 50) with confirm without retrying and audits `environment.failed_jobs_purged`; environment page form, CLI `failed-jobs-purge`, MCP `purge_failed_jobs`
@@ -807,12 +807,12 @@ control plane, and operator are current.
 
 ### Next loop candidates (post-237)
 
-1. **Application export including previews** — add preview branch metadata to the manifest.
-2. **Database parameter editor** — safe allowlist of Postgres settings with restart handling.
-3. **Route wake/health probe** — show last gateway request or wake time per route.
-4. **Queue worker autoscaling hints** — surface backlog vs worker count.
-5. **Deployment log context** — include N lines around each search match.
-6. **Secret key diff** — compare secret names (never values) between environments.
+1. **Database parameter editor** — safe allowlist of Postgres settings with restart handling.
+2. **Route wake/health probe** — show last gateway request or wake time per route.
+3. **Queue worker autoscaling hints** — surface backlog vs worker count.
+4. **Deployment log context** — include N lines around each search match.
+5. **Secret key diff** — compare secret names (never values) between environments.
+6. **Preview env settings import** — apply exported preview metadata on import.
 7. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files

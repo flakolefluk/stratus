@@ -2021,7 +2021,8 @@ both keys. The bucket and its secret were deleted and the mock stopped.
 
 `GET /api/applications/{app}/export` returns a versioned JSON manifest with the
 application's repository/runtime/build settings, each environment's CR spec
-and domains, and Database/Cache/Queue CRs plus Bucket metadata (names,
+and domains, a `previews` array (pull request, branch, host, status, preview
+environment slug), and Database/Cache/Queue CRs plus Bucket metadata (names,
 endpoints, and bucket names; no S3 credentials). Unless `include_secrets=true`,
 keys ending in `_KEY` or containing `SECRET`/`TOKEN`/`PASSWORD`/`PRIVATE`/
 `CREDENTIAL` become `[redacted]`, URL userinfo becomes
@@ -2038,6 +2039,10 @@ were present. `include_secrets=true` returned a real `APP_KEY` value. CLI wrote
 returned the same 3 environments, and the dashboard route returned 200 with
 `Content-Disposition: attachment; filename="siren-export.json"` and the
 redacted key. Temporary export files were removed.
+
+The preview metadata was verified separately: the Siren manifest carried one
+entry for PR 7 (`branch: pr-7`, `host: pr-7.siren.local`, `status: ready`,
+`environment: siren-pr-7`) alongside the three environment entries.
 
 ## Notification delivery filters
 

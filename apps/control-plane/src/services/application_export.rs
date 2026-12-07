@@ -9,7 +9,7 @@ use k8s_openapi::api::core::v1::Secret;
 use kube::api::Api;
 use serde_json::{Value, json};
 
-use crate::models::{Application, Bucket, Domain, Environment};
+use crate::models::{Application, Bucket, Domain, Environment, Preview};
 use crate::services::environments::EnvironmentTarget;
 use crate::services::resources::ResourceTarget;
 
@@ -94,6 +94,34 @@ pub async fn build(application: &Application, include_secrets: bool) -> Result<V
         }));
     }
 
+    let mut preview_environment_ids = std::collections::BTreeMap::new();
+    for environment in Environment::query()
+        .filter(Environment::application_id.eq(application.id))
+        .get()
+        .await
+        .unwrap_or_default()
+    {
+        preview_environment_ids.insert(environment.id, environment.slug);
+    }
+
+    let previews = Preview::query()
+        .filter(Preview::application_id.eq(application.id))
+        .order_by(Preview::pull_request.desc())
+        .get()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|preview| {
+            json!({
+                "pull_request": preview.pull_request,
+                "branch": preview.branch,
+                "host": preview.host,
+                "status": preview.status,
+                "environment": preview_environment_ids.get(&preview.environment_id),
+            })
+        })
+        .collect::<Vec<_>>();
+
     let resources = ResourceTarget::connect(namespace())
         .await
         .map_err(|error| error.to_string())?;
@@ -170,6 +198,7 @@ pub async fn build(application: &Application, include_secrets: bool) -> Result<V
             "build_commands": application.build_command_list(),
         },
         "environments": exported_environments,
+        "previews": previews,
         "resources": collections,
     }))
 }
