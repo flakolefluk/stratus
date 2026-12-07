@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **295 loops** (46-295 in the third run; 275-295 in this fresh
+> Snapshot after **296 loops** (46-296 in the third run; 275-296 in this fresh
 > session). Compaction completed in the previous pass (597k → 35k tokens);
 > this pass continues in a fresh session. See
 > `docs/09-session-performance.md` for the performance findings and rules.
@@ -40,9 +40,9 @@ retries, cache memory auto-upsize, certificate expiry alerts, environment health
 alerts, daily scheduled replica scaling, idempotent deploy and application creation, and queue alert dedupe-window
 management.
 
-### Pass checkpoint (loop 295)
+### Pass checkpoint (loop 296)
 
-- **No in-flight work.** Latest code commit `1cbbaef` (audit webhook toggle);
+- **No in-flight work.** Latest code commit `PENDING` (health recovery alerts);
   the handoff commit follows it. Tree clean.
 - **Tests 201/201** (domain 37, control plane 93, operator 24, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **213 tools**, **disk 12 GB free**,
@@ -115,15 +115,15 @@ management. Users toggle it on
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-295)**.
+5. Pick one candidate from **Next loop candidates (post-296)**.
 
-### New session bootstrap (loop 296+)
+### New session bootstrap (loop 297+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-295)**.
+> results, and continue the loop from **Next loop candidates (post-296)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -186,9 +186,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 295 complete; no in-flight work.** Latest code commit is `1cbbaef`.
+- **Loop 296 complete; no in-flight work.** Latest code commit is `PENDING`.
   Tests **201**, MCP **213 tools**, disk **11 GB** free, tree clean. Start loop
-  296 in a **fresh session** using the bootstrap above, then read this file,
+  297 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -426,7 +426,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Installed extensions browser: `GET /databases/{database}/extensions` lists `pg_extension` name/version next to the requested-extension form; CLI, MCP
 - Queue backlog purge: `POST /queues/{queue}/purge` (confirm required) returns the pending count and deletes the Valkey list; dashboard button, CLI `queue-purge --confirm`, MCP `purge_queue`
 - Bucket object copy/move: `POST /buckets/{bucket}/objects/copy` reads + rewrites the object with a type chosen from the destination extension, optionally deletes the source, and audits it; dashboard form, CLI, MCP
-- Environment uptime: `environment_health_samples` records readiness every five minutes (7-day retention); `GET /environments/{env}/health-history` returns samples and uptime %, shown on the environment page; CLI, MCP, on-demand sampler; three consecutive unready samples alert the owning application (webhook/email, signed, 1h dedupe, audited) and skip paused or scale-to-zero environments
+- Environment uptime: `environment_health_samples` records readiness every five minutes (7-day retention); `GET /environments/{env}/health-history` returns samples and uptime %, shown on the environment page; CLI, MCP, on-demand sampler; three consecutive unready samples alert the owning application (webhook/email, signed, 1h dedupe, audited), recovery sends `environment.healthy`/`environment.recovered`, and paused or scale-to-zero environments are skipped
 - Notification test: `POST /applications/{app}/notifications/test` sends the configured webhook event and email, records the delivery, and audits it; dashboard button, CLI, MCP
 - Self-service password change: `/profile` verifies the current bcrypt password, confirms the new one, updates the user, and audits `user.password_changed`; password reset by email stores only a token hash for 60 minutes, throttles resends for a minute, sends `PasswordResetMail`, confirms the new password, deletes every reset token for the email, and audits `user.password_reset` (login page link + success banner)
 - Cache stat history: `cache_stat_samples` records memory bytes, keys, and clients every five minutes (7-day retention); `GET /caches/{cache}/history` powers a 24h key sparkline; CLI, MCP, on-demand sampler; three samples at or above 90% of `sizeMb` trigger a 50% auto-upsize (max 8 GB) from the five-minute task or `POST /caches/{cache}/auto-upsize`, audited as `cache.upsized`
@@ -815,6 +815,9 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   dispatch returned **502** and the deliveries list showed the failed attempt
   with its connection error, then the retried delivery succeeded; API, CLI,
   MCP (206 tools), and the organization page props all matched.
+- With an existing health alert, a ready staging sample sent one
+  `environment.healthy` webhook and audited `environment.recovered` (the
+  unhealthy pass was deduped); synthetic samples and the URL were removed.
 - Pausing an audit webhook from the organization page returned **302** and set
   `active: false`; resuming returned **302** and set it back; both events were
   audited, and the subscription was deleted.
@@ -1064,7 +1067,7 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-295)
+### Next loop candidates (post-296)
 
 1. **Idempotency keys for managed resources** — extend the pattern to database,
    cache, queue, and bucket creation.

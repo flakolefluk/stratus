@@ -72,6 +72,29 @@ pub fn three_unready(flags: &[bool]) -> bool {
     flags.len() >= 3 && !flags.iter().any(|ready| *ready)
 }
 
+async fn last_actions(
+    environment: &str,
+) -> Result<(Option<laravel::time::Timestamp>, Option<laravel::time::Timestamp>), String> {
+    let alert = AuditLog::query()
+        .filter(AuditLog::action.eq("environment.health_alert"))
+        .filter(AuditLog::subject_id.eq(environment.to_string()))
+        .order_by(AuditLog::id.desc())
+        .first()
+        .await
+        .map_err(|error| error.to_string())?
+        .map(|log| log.created_at);
+    let recovery = AuditLog::query()
+        .filter(AuditLog::action.eq("environment.recovered"))
+        .filter(AuditLog::subject_id.eq(environment.to_string()))
+        .order_by(AuditLog::id.desc())
+        .first()
+        .await
+        .map_err(|error| error.to_string())?
+        .map(|log| log.created_at);
+
+    Ok((alert, recovery))
+}
+
 async fn recently_alerted(environment: &str) -> Result<bool, String> {
     let cutoff: laravel::time::Timestamp = laravel::now().minus(DEDUPE_HOURS.hours()).into();
 
@@ -102,10 +125,6 @@ pub async fn send_alerts() -> Result<usize, String> {
         let Some(name) = environment.get("name").and_then(Value::as_str) else {
             continue;
         };
-        if recently_alerted(name).await? {
-            continue;
-        }
-
         let samples = EnvironmentHealthSample::query()
             .filter(EnvironmentHealthSample::environment.eq(name.to_string()))
             .order_by(EnvironmentHealthSample::id.desc())
@@ -114,7 +133,16 @@ pub async fn send_alerts() -> Result<usize, String> {
             .await
             .map_err(|error| error.to_string())?;
         let flags = samples.iter().map(|sample| sample.ready).collect::<Vec<_>>();
-        if !three_unready(&flags) {
+        let unhealthy = three_unready(&flags);
+        let recovered = !unhealthy && samples.first().is_some_and(|sample| sample.ready) && {
+            let (alert, recovery) = last_actions(name).await?;
+            alert.is_some() && alert > recovery
+        };
+
+        if !unhealthy && !recovered {
+            continue;
+        }
+        if unhealthy && recently_alerted(name).await? {
             continue;
         }
 
@@ -130,13 +158,22 @@ pub async fn send_alerts() -> Result<usize, String> {
             continue;
         };
 
-        let payload = json!({
-            "event": "environment.unhealthy",
-            "application": application.slug,
-            "environment": name,
-            "unready_samples": samples.len(),
-            "last_sampled_at": samples.first().map(|sample| sample.sampled_at),
-        });
+        let payload = if unhealthy {
+            json!({
+                "event": "environment.unhealthy",
+                "application": application.slug,
+                "environment": name,
+                "unready_samples": samples.len(),
+                "last_sampled_at": samples.first().map(|sample| sample.sampled_at),
+            })
+        } else {
+            json!({
+                "event": "environment.healthy",
+                "application": application.slug,
+                "environment": name,
+                "last_sampled_at": samples.first().map(|sample| sample.sampled_at),
+            })
+        };
         let mut delivered = false;
 
         if let Some(url) = application
@@ -156,7 +193,7 @@ pub async fn send_alerts() -> Result<usize, String> {
                 .send(crate::mail::EnvironmentHealthMail {
                     application: application.name.clone(),
                     environment: name.to_string(),
-                    samples: samples.len(),
+                    samples: if unhealthy { samples.len() } else { 0 },
                 })
                 .await
             {
@@ -168,13 +205,17 @@ pub async fn send_alerts() -> Result<usize, String> {
         }
 
         if delivered {
-            audit::record(
-                "environment.health_alert",
-                "environment",
-                name,
-                json!({ "unready_samples": samples.len() }),
-            )
-            .await;
+            if unhealthy {
+                audit::record(
+                    "environment.health_alert",
+                    "environment",
+                    name,
+                    json!({ "unready_samples": samples.len() }),
+                )
+                .await;
+            } else {
+                audit::record("environment.recovered", "environment", name, json!({})).await;
+            }
             sent += 1;
         }
     }

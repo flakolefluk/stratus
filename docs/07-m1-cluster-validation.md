@@ -4112,3 +4112,19 @@ Verified live with a throwaway subscription:
 - Pause returned **302** and the API reported `active: false`; resume returned
   **302** and `active: true`.
 - Both audit actions were present; the subscription was deleted afterward.
+
+## Environment recovery alerts (loop 296)
+
+When an environment that previously alerted (`environment.health_alert`) now
+reports a ready sample and has no newer recovery, the health pass sends
+`environment.healthy` and audits `environment.recovered`. This bypasses the
+one-hour unhealthy dedupe so recovery is immediate; the shared
+`EnvironmentHealthMail` renders the recovered copy when `samples == 0`.
+
+Verified live on staging:
+
+- With an earlier alert in the audit log, a ready sample produced one
+  `environment.healthy` webhook and `environment.recovered` audit entry.
+- The unhealthy pass in the same run was deduped (0 sent), proving recovery is
+  not blocked by the alert window.
+- Synthetic samples were deleted and the webhook URL cleared.
