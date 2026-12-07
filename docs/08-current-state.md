@@ -36,7 +36,7 @@ before pruning, and a downloadable import preview report.
 
 ### Pass checkpoint (loop 280)
 
-- **No in-flight work.** Latest code commit `PENDING` (import plan download);
+- **No in-flight work.** Latest code commit `9fd3486` (import plan download);
   the handoff commit follows it. Tree clean.
 - **Tests 188/188** (domain 37, control plane 81, operator 23, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **205 tools**, **disk 15 GB free**,
@@ -152,7 +152,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **188/188**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 280 complete; no in-flight work.** Latest code commit is `PENDING`.
+- **Loop 280 complete; no in-flight work.** Latest code commit is `9fd3486`.
   Tests **188**, MCP **205 tools**, disk **15 GB** free, tree clean. Start loop
   281 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
