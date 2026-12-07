@@ -1598,9 +1598,11 @@ each environment under `<prefix><old-slug>` (default prefix `<slug>-`).
 Imported environments are `paused` with `replicas: 0`, get a fresh host
 `<new-slug>.<base-domain>`, have resource links and URL hosts rewritten to the
 new resource names, and lose any `[redacted]` env values (reported).
-Canary/HPA/scaling fields are removed. Buckets and custom domains are not
-recreated and are reported under `skipped`. A failure rolls back created
-resources, environments, and the app. CLI `app-import` and MCP
+Canary/HPA/scaling fields are removed. Custom domains whose hostname is free
+are recreated as `pending` Domain rows and added to the environment's `hosts`;
+colliding hostnames are skipped and counted. Buckets are not recreated (the
+export omits credentials). A failure rolls back created resources,
+environments, and the app. CLI `app-import` and MCP
 `import_application` wrap the endpoint.
 
 Verified with a source app (`imp-src`) holding a database (`src-db`), a cache
@@ -1614,6 +1616,12 @@ were created with `application: imp-dst`; the imported environment
 environment CRs, pods, and PVCs. Earlier, an Siren import (3 environments, no
 managed resources) verified paused envs/new hosts/redacted keys and 409 on
 re-import; re-importing a colliding resource also returns 409.
+
+A manifest with a `dom-import.siren.local` domain imported as `dom-dst`
+created 1 domain row (`pending`) and set the environment hosts to
+`["dst2-dom-source.siren.local", "dom-import.siren.local"]`. Importing the
+same manifest as `dom-dst2` reported `skipped.domains: 1` and kept only the
+default host. Deleting both apps removed the environment CRs and domain rows.
 
 ## Database query termination
 

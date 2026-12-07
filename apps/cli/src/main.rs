@@ -2686,10 +2686,11 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     .map(|resources| resources.values().filter_map(serde_json::Value::as_u64).sum::<u64>())
                     .unwrap_or(0);
                 println!(
-                    "imported {} with {} paused environment(s), {} resource(s); skipped {} domain(s)",
+                    "imported {} with {} paused environment(s), {} resource(s), {} domain(s); skipped {} domain conflict(s)",
                     result["application"]["slug"].as_str().unwrap_or("?"),
                     result["environments"].as_array().map(Vec::len).unwrap_or(0),
                     resources,
+                    result["domains"].as_u64().unwrap_or(0),
                     result["skipped"]["domains"].as_u64().unwrap_or(0),
                 );
             }

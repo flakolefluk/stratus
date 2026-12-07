@@ -289,7 +289,7 @@ paths:
   /applications/import:
     post:
       operationId: importApplication
-      summary: Import an application manifest as an app with resources and paused environments
+      summary: Import an application manifest as an app with resources, domains, and paused environments
       requestBody:
         content:
           application/json:
@@ -311,7 +311,7 @@ paths:
                   type: boolean
       responses:
         "200":
-          description: Created application, environment slugs, imported resource counts, and skipped domains/redacted keys
+          description: Created application, environment slugs, imported resource/domain counts, and skipped domain conflicts/redacted keys
         "409":
           description: Application, environment, or resource name already exists, or quotas are exceeded
         "422":

@@ -5,7 +5,7 @@ use laravel::validation::Sometimes;
 
 use crate::http::handlers::pagination::PageQuery;
 use crate::models::{
-    Application, ApplicationMember, Deployment, Environment, NotificationDelivery, Organization, Preview,
+    Application, ApplicationMember, Deployment, Domain, Environment, NotificationDelivery, Organization, Preview,
 };
 use crate::services::access::{self, Access, ApplicationRole};
 use crate::services::environments::EnvironmentTarget;
@@ -1125,6 +1125,8 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
     let mut resource_renames = std::collections::BTreeMap::new();
     let mut imported_resources: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     let mut skipped_env_keys: Vec<String> = Vec::new();
+    let mut imported_domains = 0;
+    let mut skipped_domains = 0;
 
     for (kind, plural, old_name, new_name, spec, usage) in resource_plan {
         if let Some(usage) = usage
@@ -1166,9 +1168,45 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
             .unwrap_or("main")
             .to_string();
         let host = import_host(&new_slug);
+        let mut hosts = vec![host.clone()];
+        let mut domain_hosts = Vec::new();
+        for domain in environment
+            .get("domains")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let Some(hostname) = domain.get("hostname").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            let hostname = hostname.trim().trim_end_matches('.').to_ascii_lowercase();
+            if hostname.is_empty() || hostname.contains('/') {
+                skipped_domains += 1;
+                continue;
+            }
+            match Domain::query()
+                .filter(Domain::hostname.eq(hostname.clone()))
+                .first()
+                .await
+            {
+                Ok(Some(_)) => {
+                    skipped_domains += 1;
+                    continue;
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    rollback_import(&target, &resources_target, &application, &created, &created_resources).await;
+                    return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+                }
+            }
+            hosts.push(hostname.clone());
+            domain_hosts.push(hostname);
+        }
+
         let spec = environment.get("spec").cloned().unwrap_or(serde_json::Value::Null);
         let (mut spec, redacted) = crate::services::application_import::env_spec(spec, &host);
         crate::services::application_import::rewrite_env_links(&mut spec, &resource_renames);
+        spec["hosts"] = serde_json::json!(hosts);
         spec["application"] = serde_json::json!(slug);
         spec["branch"] = serde_json::json!(branch);
         skipped_env_keys.extend(redacted);
@@ -1194,6 +1232,24 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
             }
         };
 
+        for hostname in domain_hosts {
+            match create!(Domain {
+                environment_id: record.id,
+                hostname: hostname.clone(),
+                kind: "custom".to_string(),
+                status: "pending".to_string(),
+            })
+            .await
+            {
+                Ok(_) => imported_domains += 1,
+                Err(error) => {
+                    let _ = record.clone().delete().await;
+                    rollback_import(&target, &resources_target, &application, &created, &created_resources).await;
+                    return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+                }
+            }
+        }
+
         if let Err(error) = target.apply_spec(&new_slug, spec).await {
             let _ = record.delete().await;
             rollback_import(&target, &resources_target, &application, &created, &created_resources).await;
@@ -1202,16 +1258,6 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
         created.push(record);
     }
 
-    let skipped_domains = manifest_environments
-        .iter()
-        .map(|environment| {
-            environment
-                .get("domains")
-                .and_then(serde_json::Value::as_array)
-                .map_or(0, Vec::len)
-        })
-        .sum::<usize>();
-
     crate::services::audit::record(
         "application.imported",
         "application",
@@ -1219,6 +1265,7 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
         serde_json::json!({
             "environments": created.iter().map(|environment| environment.slug.clone()).collect::<Vec<_>>(),
             "imported_resources": imported_resources,
+            "imported_domains": imported_domains,
             "skipped_domains": skipped_domains,
         }),
     )
@@ -1228,6 +1275,7 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
         "application": application,
         "environments": created.iter().map(|environment| environment.slug.clone()).collect::<Vec<_>>(),
         "resources": imported_resources,
+        "domains": imported_domains,
         "skipped": {
             "domains": skipped_domains,
             "redacted_env_keys": skipped_env_keys,
