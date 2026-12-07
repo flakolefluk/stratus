@@ -1641,6 +1641,19 @@ credential-less manifest bucket imported as `pend-app`/prefix `p-` created
 `LATER_KEY`/`LATER_SECRET` created the Secret, and deleting the app removed
 both the row and the Secret.
 
+## Organization usage export history
+
+The organization page shows the five most recent
+`exports.organization_uploaded` audit entries: created time, bucket, object
+key, and record count. This is derived from the audit log, so no extra table
+or migration is needed.
+
+Verified with `local`: after setting `export_bucket=org-hist-probe` and running
+`exports:run --days 30`, the page props contained the new row
+(`org-hist-probe`, `exports/organizations/local/usage/2026-12-07.csv`, 6
+records) ahead of an earlier run. The organization bucket was cleared, the
+temporary bucket and Secret were deleted, and the mock was stopped.
+
 ## Per-organization usage exports
 
 Organizations have an optional `export_bucket` (Bucket CR name) in the

@@ -708,10 +708,34 @@ pub async fn organization_detail(
         .invite
         .as_deref()
         .map(crate::http::handlers::invitations::invite_url);
+    let exports = AuditLog::query()
+        .filter(AuditLog::action.eq("exports.organization_uploaded"))
+        .filter(AuditLog::subject_id.eq(organization.slug.clone()))
+        .order_by(AuditLog::id.desc())
+        .limit(5)
+        .get()
+        .await?
+        .into_iter()
+        .map(|entry| {
+            let metadata = entry
+                .metadata
+                .as_deref()
+                .and_then(|metadata| serde_json::from_str::<serde_json::Value>(metadata).ok())
+                .unwrap_or(serde_json::Value::Null);
+            serde_json::json!({
+                "id": entry.id,
+                "created_at": entry.created_at,
+                "bucket": metadata.get("bucket").cloned().unwrap_or(serde_json::Value::Null),
+                "usage": metadata.get("usage").cloned().unwrap_or(serde_json::Value::Null),
+                "records": metadata.get("records").cloned().unwrap_or(serde_json::Value::Null),
+                "days": metadata.get("days").cloned().unwrap_or(serde_json::Value::Null),
+            })
+        })
+        .collect::<Vec<_>>();
 
     Ok(inertia::render(
         "Organizations/Show",
-        props! { organization => organization, applications => applications, members => members, usage => usage, invitations => invitations, can_invite => can_invite, invitation_url => invitation_url },
+        props! { organization => organization, applications => applications, members => members, usage => usage, invitations => invitations, can_invite => can_invite, invitation_url => invitation_url, exports => exports },
     ))
 }
 

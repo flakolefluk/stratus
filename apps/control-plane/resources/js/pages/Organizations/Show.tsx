@@ -62,6 +62,7 @@ export default function OrganizationShow({
     invitations,
     can_invite,
     invitation_url,
+    exports,
     csrf_token,
 }: {
     organization: Organization;
@@ -71,6 +72,14 @@ export default function OrganizationShow({
     invitations: Invitation[];
     can_invite: boolean;
     invitation_url: string | null;
+    exports: {
+        id: number;
+        created_at: string;
+        bucket?: string | null;
+        usage?: string | null;
+        records?: number | null;
+        days?: number | null;
+    }[];
     csrf_token: string;
 }) {
     return (
@@ -216,6 +225,32 @@ export default function OrganizationShow({
                     </button>
                 </form>
             </section>
+
+            {exports.length > 0 ? (
+                <section className="mt-10">
+                    <h2 className="text-xl font-semibold">Usage exports</h2>
+                    <table className="mt-3 w-full text-left text-sm">
+                        <thead className="text-neutral-500">
+                            <tr>
+                                <th className="py-2">Created</th>
+                                <th>Bucket</th>
+                                <th>Object</th>
+                                <th>Records</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                            {exports.map((entry) => (
+                                <tr key={entry.id}>
+                                    <td className="py-2 font-mono text-xs">{entry.created_at}</td>
+                                    <td className="font-mono text-xs">{entry.bucket ?? '-'}</td>
+                                    <td className="font-mono text-xs">{entry.usage ?? '-'}</td>
+                                    <td>{entry.records ?? '-'}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </section>
+            ) : null}
 
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Metered usage (30 days)</h2>
