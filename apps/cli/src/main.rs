@@ -300,6 +300,12 @@ enum Command {
         #[arg(long, default_value_t = 7)]
         days: u32,
     },
+    /// Download per-deployment durations as CSV.
+    DeploymentsDurationsExport {
+        environment: String,
+        #[arg(long, default_value_t = 7)]
+        days: u32,
+    },
     /// Compare two deployments' image, digest, and commit.
     DeployCompare {
         #[arg(long)]
@@ -2930,6 +2936,16 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     result["max_seconds"].as_i64().unwrap_or(0)
                 );
             }
+        }
+        Command::DeploymentsDurationsExport { environment, days } => {
+            print!(
+                "{}",
+                client
+                    .get_text(&format!(
+                        "/environments/{environment}/deployments/durations/export?days={days}"
+                    ))
+                    .await?
+            );
         }
         Command::DeployCompare { from, to } => {
             let diff: serde_json::Value = client.get(&format!("/deployments/compare?from={from}&to={to}")).await?;

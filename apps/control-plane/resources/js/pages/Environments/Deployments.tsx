@@ -46,6 +46,14 @@ export default function EnvironmentDeployments({
                     {duration(duration_summary.max_seconds)}
                 </p>
             ) : null}
+            {duration_summary.count > 0 ? (
+                <a
+                    className="mt-1 inline-block text-sm underline"
+                    href={`/environments/${environment.slug}/deployments/durations/export?days=7`}
+                >
+                    Export durations CSV
+                </a>
+            ) : null}
 
             {deployments.length >= 2 ? (
                 <form

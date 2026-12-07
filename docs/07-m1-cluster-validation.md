@@ -1864,6 +1864,13 @@ starts to 120s/60s before their last update raised the average to 11s and p95 to
 120s in the API, CLI, MCP, and dashboard props, and the original timestamps were
 restored.
 
+`GET /api/environments/{env}/deployments/durations/export?days=` returns
+`<env>-durations.csv` (`id,status,image,started_at,finished_at,duration_seconds`);
+the deployments page links to it, CLI `deployments-durations-export`, MCP
+`export_deployment_durations`. Verified on staging: the API returned the
+attachment header with 33 data rows, CLI and MCP returned the same CSV, and the
+dashboard route returned 200 with 34 lines.
+
 ## Deployment log search
 
 `GET /api/deployments/{id}/logs/search?q=&limit=&context=` performs a

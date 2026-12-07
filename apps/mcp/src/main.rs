@@ -1406,6 +1406,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "export_deployment_durations",
+            "description": "Download per-deployment durations for an environment as CSV.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "days": { "type": "integer", "minimum": 1, "maximum": 90 }
+                },
+                "required": ["environment"]
+            }
+        },
+        {
             "name": "deployment_durations",
             "description": "Summarize deployment durations for an environment.",
             "inputSchema": {
@@ -2974,6 +2986,14 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             }
             let result: Value = api.get(&path).await?;
             pretty(result)
+        }
+        "export_deployment_durations" => {
+            let environment = required_string(&arguments, "environment")?;
+            let days = arguments.get("days").and_then(Value::as_u64).unwrap_or(7);
+            api.get_text(&format!(
+                "/environments/{environment}/deployments/durations/export?days={days}"
+            ))
+            .await?
         }
         "deployment_durations" => {
             let environment = required_string(&arguments, "environment")?;
@@ -4595,6 +4615,7 @@ mod tests {
             "get_deployment",
             "rollback_environment",
             "deployment_durations",
+            "export_deployment_durations",
             "update_application",
             "delete_application",
             "export_application",

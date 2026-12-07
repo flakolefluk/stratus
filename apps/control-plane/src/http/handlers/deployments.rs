@@ -110,6 +110,56 @@ pub async fn durations(environment: Environment, Query(query): Query<DurationQue
     Json(summary).into_response()
 }
 
+/// Download per-deployment durations for an environment as CSV.
+pub async fn durations_export(environment: Environment, Query(query): Query<DurationQuery>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
+    let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(query.days).days()).into();
+    let deployments = match Deployment::query()
+        .filter(Deployment::environment_id.eq(environment.id))
+        .filter(Deployment::started_at.gt(cutoff))
+        .order_by(Deployment::id.desc())
+        .get()
+        .await
+    {
+        Ok(deployments) => deployments,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    let mut csv = String::from("id,status,image,started_at,finished_at,duration_seconds\n");
+    for deployment in deployments {
+        let Some(duration) = crate::services::deployment::duration_seconds(&deployment) else {
+            continue;
+        };
+        csv.push_str(&format!(
+            "{},{},{},{},{},{}\n",
+            deployment.id,
+            deployment.status,
+            deployment.image.as_deref().unwrap_or(""),
+            deployment.started_at.map(|value| value.to_string()).unwrap_or_default(),
+            deployment
+                .finished_at
+                .map(|value| value.to_string())
+                .unwrap_or_default(),
+            duration
+        ));
+    }
+
+    let mut response = csv.into_response();
+    let headers = response.headers_mut();
+    headers.insert("content-type", "text/csv; charset=utf-8".parse().expect("valid header"));
+    headers.insert(
+        "content-disposition",
+        format!("attachment; filename=\"{}-durations.csv\"", environment.slug)
+            .parse()
+            .expect("valid header"),
+    );
+
+    response
+}
+
 pub async fn show_json(deployment: Deployment) -> Response {
     if let Err(response) = authorize(&deployment, Access::View).await {
         return response;

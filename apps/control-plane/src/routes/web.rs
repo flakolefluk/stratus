@@ -227,6 +227,10 @@ pub fn routes(route: &mut Router) {
             "/environments/{environment}/deployments",
             dashboard::environment_deployments,
         );
+        route.get(
+            "/environments/{environment}/deployments/durations/export",
+            deployments::durations_export,
+        );
         route.post("/environments/{environment}/restart", dashboard::restart_environment);
         route.post(
             "/environments/{environment}/failed-jobs/retry-all",
