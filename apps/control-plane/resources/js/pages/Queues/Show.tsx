@@ -8,6 +8,18 @@ type Resource = {
 
 type Sample = { depth: number; sampled_at: string };
 
+type Hint = {
+    depth: number;
+    average_depth_24h?: number | null;
+    peak_depth_24h?: number | null;
+    jobs_per_worker: number;
+    min_workers: number;
+    max_workers: number;
+    current_workers: number;
+    suggested_workers: number;
+    action: string;
+};
+
 function Sparkline({ samples }: { samples: Sample[] }) {
     if (samples.length === 0) {
         return (
@@ -43,12 +55,14 @@ function Sparkline({ samples }: { samples: Sample[] }) {
 export default function QueueShow({
     resource,
     history,
+    hint,
     grants,
     can_manage_grants,
     csrf_token,
 }: {
     resource: Resource;
     history: Sample[];
+    hint?: Hint | null;
     grants: {
         id: number;
         user_id: number;
@@ -102,6 +116,15 @@ export default function QueueShow({
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Backlog (24h)</h2>
                 <Sparkline samples={history} />
+                {hint ? (
+                    <p className="mt-2 text-sm text-neutral-500">
+                        Scale hint: {hint.depth} queued → {hint.suggested_workers} worker
+                        {hint.suggested_workers === 1 ? '' : 's'} (currently {hint.current_workers}; min{' '}
+                        {hint.min_workers}, max {hint.max_workers}) · {hint.action.replace('_', ' ')}
+                        {hint.average_depth_24h != null ? ` · 24h avg ${hint.average_depth_24h}` : ''}
+                        {hint.peak_depth_24h != null ? `, peak ${hint.peak_depth_24h}` : ''}
+                    </p>
+                ) : null}
                 <form
                     method="post"
                     action={`/queues/${resource.name}/purge`}

@@ -1161,6 +1161,8 @@ enum Command {
         #[arg(long, default_value_t = 24)]
         hours: u32,
     },
+    /// Suggest a worker count from the current backlog and 24h history.
+    QueueScaleHint { queue: String },
     /// Record a backlog sample for every queue now.
     QueueSample,
     /// Send queue backlog alerts now.
@@ -5394,6 +5396,27 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&resource)?);
             } else {
                 println!("queue {} resumed", resource.name);
+            }
+        }
+        Command::QueueScaleHint { queue } => {
+            let hint: serde_json::Value = client.get(&format!("/queues/{queue}/scale-hint")).await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&hint)?);
+            } else {
+                println!(
+                    "{queue}: depth {} → {} worker(s) (current {}, min {}, max {}) · {}",
+                    hint["depth"].as_i64().unwrap_or(0),
+                    hint["suggested_workers"].as_i64().unwrap_or(0),
+                    hint["current_workers"].as_i64().unwrap_or(0),
+                    hint["min_workers"].as_i64().unwrap_or(0),
+                    hint["max_workers"].as_i64().unwrap_or(0),
+                    hint["action"].as_str().unwrap_or("steady")
+                );
+                if let (Some(average), Some(peak)) =
+                    (hint["average_depth_24h"].as_i64(), hint["peak_depth_24h"].as_i64())
+                {
+                    println!("  24h average {average}, peak {peak}");
+                }
             }
         }
         Command::QueueHistory { queue, hours } => {

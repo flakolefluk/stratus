@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 
+use laravel::prelude::*;
 use laravel::redis::{self, Commands};
 use serde_json::{Value, json};
 
@@ -35,6 +36,11 @@ fn jobs_per_worker() -> usize {
         .and_then(|value| value.parse::<usize>().ok())
         .filter(|value| *value > 0)
         .unwrap_or(20)
+}
+
+/// Clamp the workers needed for a backlog between the queue's bounds.
+pub(crate) fn suggested_workers(depth: usize, per_worker: usize, min: u32, max: u32) -> u32 {
+    (depth.div_ceil(per_worker) as u32).max(min).min(max)
 }
 
 /// Compute (and unless `dry_run`, persist) the desired worker count for every
@@ -79,9 +85,7 @@ pub async fn apply(dry_run: bool) -> Result<Vec<Change>, String> {
             Err(_) => continue,
         };
 
-        let per_worker = jobs_per_worker();
-        let required = depth.div_ceil(per_worker) as u32;
-        let desired = required.max(min).min(max);
+        let desired = suggested_workers(depth, jobs_per_worker(), min, max);
 
         if desired == workers {
             continue;
@@ -105,6 +109,79 @@ pub async fn apply(dry_run: bool) -> Result<Vec<Change>, String> {
     }
 
     Ok(changes)
+}
+
+/// Read-only scaling recommendation for one queue, including 24-hour history.
+pub async fn hint(name: &str) -> Result<Value, String> {
+    use crate::models::QueueDepthSample;
+
+    let target = ResourceTarget::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+    let queue = target
+        .list_all("Queue", "queues")
+        .await?
+        .into_iter()
+        .find(|queue| queue["name"].as_str() == Some(name))
+        .ok_or_else(|| "queue not found".to_string())?;
+    let spec = &queue["spec"];
+
+    let environment = spec["environment"].as_str().unwrap_or_default().to_string();
+    let queue_name = spec["name"].as_str().unwrap_or("default").to_string();
+    let max = spec["maxWorkers"].as_u64().unwrap_or(1) as u32;
+    let min = spec["minWorkers"].as_u64().unwrap_or(1) as u32;
+    let current = spec["desiredWorkers"].as_u64().map(|value| value as u32).unwrap_or(max);
+    let paused = spec["paused"].as_bool().unwrap_or(false);
+
+    let mut environments = EnvironmentTarget::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+    let environment_spec = environments.spec(&environment).await.unwrap_or(Value::Null);
+    let redis_url = redis_url(&environment_spec).ok_or_else(|| "queue has no reachable Redis".to_string())?;
+
+    let depth = depth_for(name, &queue_name, redis_url).await?;
+    let per_worker = jobs_per_worker();
+    let suggested = suggested_workers(depth, per_worker, min, max);
+
+    let cutoff: laravel::time::Timestamp = laravel::now().minus(1_i64.days()).into();
+    let samples = QueueDepthSample::query()
+        .filter(QueueDepthSample::queue.eq(name.to_string()))
+        .filter(QueueDepthSample::sampled_at.gt(cutoff))
+        .order_by(QueueDepthSample::sampled_at.asc())
+        .get()
+        .await
+        .unwrap_or_default();
+    let average_depth = if samples.is_empty() {
+        None
+    } else {
+        Some(samples.iter().map(|sample| sample.depth).sum::<i64>() / samples.len() as i64)
+    };
+    let peak_depth = samples.iter().map(|sample| sample.depth).max();
+
+    let action = if paused {
+        "paused"
+    } else if suggested > current {
+        "scale_up"
+    } else if suggested < current {
+        "scale_down"
+    } else {
+        "steady"
+    };
+
+    Ok(json!({
+        "queue": name,
+        "environment": environment,
+        "paused": paused,
+        "depth": depth,
+        "average_depth_24h": average_depth,
+        "peak_depth_24h": peak_depth,
+        "jobs_per_worker": per_worker,
+        "min_workers": min,
+        "max_workers": max,
+        "current_workers": current,
+        "suggested_workers": suggested,
+        "action": action,
+    }))
 }
 
 pub(crate) fn redis_url(spec: &Value) -> Option<String> {
@@ -133,4 +210,17 @@ pub(crate) async fn depth_for(queue: &str, queue_name: &str, url: String) -> Res
 
     redis::manager().remove_connection(&connection);
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::suggested_workers;
+
+    #[test]
+    fn clamps_worker_suggestions_to_queue_bounds() {
+        assert_eq!(suggested_workers(0, 20, 1, 5), 1);
+        assert_eq!(suggested_workers(45, 20, 1, 5), 3);
+        assert_eq!(suggested_workers(1000, 20, 1, 5), 5);
+        assert_eq!(suggested_workers(1, 20, 2, 5), 2);
+    }
 }

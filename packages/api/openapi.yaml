@@ -2759,6 +2759,21 @@ paths:
       responses:
         "200":
           description: Number sampled
+  /queues/{queue}/scale-hint:
+    parameters:
+      - name: queue
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: queueScaleHint
+      summary: Suggest a worker count from the current backlog and 24h history
+      responses:
+        "200":
+          description: depth, 24h average/peak, jobs_per_worker, min/max/current/suggested workers, and action
+        "404":
+          description: Queue not found
   /queues/{queue}/history:
     parameters:
       - name: queue

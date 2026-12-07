@@ -333,6 +333,22 @@ pub async fn resume_web(Params(queue): Params<String>) -> Response {
     }
 }
 
+/// Read-only worker scaling recommendation for one queue.
+pub async fn scale_hint(Params(queue): Params<String>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_resource("Queue", "queues", &queue, crate::services::access::Access::View)
+            .await
+    {
+        return response;
+    }
+
+    match crate::services::autoscale::hint(&queue).await {
+        Ok(hint) => Json(hint).into_response(),
+        Err(error) if error == "queue not found" => (StatusCode::NOT_FOUND, error).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
 #[laravel::query]
 pub struct HistoryQuery {
     hours: Option<u32>,

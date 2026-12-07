@@ -1613,6 +1613,15 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "queue_scale_hint",
+            "description": "Suggest a worker count from a queue's backlog and 24h history.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "queue": { "type": "string" } },
+                "required": ["queue"]
+            }
+        },
+        {
             "name": "purge_queue",
             "description": "Delete every pending job in a queue (requires confirm).",
             "inputSchema": {
@@ -3065,6 +3074,11 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let depth: Value = api.get(&format!("/queues/{queue}/depth")).await?;
             pretty(depth)
         }
+        "queue_scale_hint" => {
+            let queue = required_string(&arguments, "queue")?;
+            let hint: Value = api.get(&format!("/queues/{queue}/scale-hint")).await?;
+            pretty(hint)
+        }
         "purge_queue" => {
             let queue = required_string(&arguments, "queue")?;
             let confirm = arguments.get("confirm").and_then(Value::as_bool).unwrap_or(false);
@@ -4448,6 +4462,7 @@ mod tests {
             "get_queue",
             "get_queue_depth",
             "get_queue_history",
+            "queue_scale_hint",
             "send_queue_alerts",
             "purge_queue",
             "sample_queue_depths",

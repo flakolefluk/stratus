@@ -558,9 +558,10 @@ pub async fn queue_detail(Params(queue): Params<String>) -> Response {
             let history = crate::services::queue_history::history(&queue, 24)
                 .await
                 .unwrap_or_default();
+            let hint = crate::services::autoscale::hint(&queue).await.ok();
             inertia::render(
                 "Queues/Show",
-                props! { resource => resource, history => history, grants => grants, can_manage_grants => can_manage_grants },
+                props! { resource => resource, history => history, hint => hint, grants => grants, can_manage_grants => can_manage_grants },
             )
             .into_response()
         }

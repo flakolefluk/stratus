@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **246 loops** (46-246 in the third run; 200-246 this session). PITR, per-domain TLS,
+> Snapshot after **247 loops** (46-247 in the third run; 200-247 this session). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -32,8 +32,8 @@
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
-- Tests: **177** total (domain 37, control plane 70, operator 23, gateway 37,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **180 tools**.
+- Tests: **178** total (domain 37, control plane 71, operator 23, gateway 37,
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **181 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -72,12 +72,12 @@
   reset, bucket copy/move UI, notification CSV export, route certificate removal,
   route table pagination, deployment log search, environment variable and
   secret-name diffing, preview metadata in the export manifest, per-host gateway
-  traffic, wake latency, deployment log context, and a PostgreSQL parameter
-  editor. Final verification: prod/staging/HTTPS **200**, API **401/200**,
-  `/api/health` **200**, all tests **177/177**, zero Jobs and managed test
-  resources, tree clean.
-- **Loop 246 complete; no in-flight work.** Latest commit is `0ec59c9`. Tests
-  **177**, MCP **180 tools**, tree clean. Resume by reading this file, then
+  traffic, wake latency, deployment log context, a PostgreSQL parameter editor,
+  and queue scale hints. Final verification: prod/staging/HTTPS **200**, API
+  **401/200**, `/api/health` **200**, all tests **178/178**, zero Jobs and
+  managed test resources, tree clean.
+- **Loop 247 complete; no in-flight work.** Tests **178**, MCP **181
+  tools**, tree clean. Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk before loop 242. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -315,6 +315,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Route traffic: gateway exposes `stratus_gateway_host_requests_total`/`_last_request_seconds`; the control plane reads them via the service proxy and adds `requests`/`last_request_at`/`wake_ms` to routes (dashboard Traffic column with wake time, CLI REQUESTS/WAKE). Live clusters need the gateway metrics container/service port patched once.
 - Deployment log search: `GET /deployments/{id}/logs/search?q=&limit=&context=` returns numbered matches, match/total line counts, a truncation flag, and merged context groups; deployment log page search form with context, CLI `deployment-logs --grep --context`, MCP `search_deployment_logs`
 - Database parameters: `GET /databases/{db}/parameters` lists ten allowlisted settings; `PUT /databases/{db}/parameters/{name}` validates and applies `ALTER SYSTEM` + reload, audits `database.parameter_set`; database page per-row forms, CLI `database-parameters`/`database-parameter-set`, MCP `database_parameters`/`set_database_parameter`
+- Queue scale hint: `GET /queues/{queue}/scale-hint` returns depth, 24h average/peak, min/max/current/suggested workers, and `scale_up`/`scale_down`/`steady`/`paused`; queue page line, CLI `queue-scale-hint`, MCP `queue_scale_hint`
 - Variable diff: `GET /environments/{env}/variables/diff?with=` returns only-left/only-right/changed entries, same_count, and differences; dashboard Compare page, CLI `env-vars-diff`, MCP `diff_env_vars`
 - Application import: `POST /applications/import` validates the export manifest, applies quotas, creates the app from its config, recreates Database/Cache/Queue CRs under the prefix, rewrites env resource links and URL hosts, and recreates environments paused with prefixed slugs/hosts and redacted env keys removed, and imports free custom domains as pending rows added to the environment hosts (conflicts are reported), and recreates buckets when the manifest carries credentials (an export with `include_secrets=true`); app deletion now removes bucket rows and credential Secrets. `POST /applications/import/preview` dry-runs the plan and reports every app/env/resource/bucket collision without writing. CLI `app-import` (`--dry-run`), MCP `import_application` (`dry_run`); the dashboard `/applications/import` page previews the plan and conflicts before confirming
 - Bucket update/rotation: `PATCH /buckets/{bucket}` updates endpoint/region/bucket name/path style and rotates credentials as a pair, rewriting the `<name>-env` Secret; bucket page form, CLI `bucket-update`, MCP `update_bucket`. Import now also creates credential-less buckets (counted as `pending_bucket_credentials`) so keys can be added later with the same update path
@@ -484,7 +485,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 180 tools + resources + prompts (organizations, applications, environments, previews,
+- 181 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -813,10 +814,10 @@ control plane, and operator are current.
 
 1. **Preview env settings import** — apply exported preview metadata on import.
 2. **Route traffic sparkline** — chart gateway host requests over time.
-3. **Queue worker scale hint** — recommend worker counts from backlog and depth history.
-4. **Audit log subscriptions** — webhook on selected audit actions.
-5. **Database parameter history** — show recent `ALTER SYSTEM` changes per database.
-6. **Wake event history** — store wakes and latencies for trend charts.
+3. **Audit log subscriptions** — webhook on selected audit actions.
+4. **Database parameter history** — show recent `ALTER SYSTEM` changes per database.
+5. **Wake event history** — store wakes and latencies for trend charts.
+6. **Queue drain forecast** — estimate time to drain from depth history.
 7. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files
