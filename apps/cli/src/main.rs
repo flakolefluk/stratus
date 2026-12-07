@@ -684,6 +684,15 @@ enum Command {
     DatabaseDelete { database: String },
     /// Restart a managed database's pods.
     DatabaseRestart { database: String },
+    /// Promote a read replica to primary (one-way; stops the old primary).
+    DatabasePromoteReplica {
+        database: String,
+        #[arg(long, default_value_t = 0)]
+        replica: u32,
+        /// Required safety flag.
+        #[arg(long)]
+        confirm: bool,
+    },
     /// Stop a managed database, keeping its data.
     DatabasePause { database: String },
     /// Start a paused database.
@@ -3605,6 +3614,29 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("restarted {database}");
+            }
+        }
+        Command::DatabasePromoteReplica {
+            database,
+            replica,
+            confirm,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/databases/{database}/promote-replica"),
+                    &serde_json::json!({ "replica": replica, "confirm": confirm }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else if result["status"]["promotionPhase"].is_string() {
+                println!(
+                    "promoting replica {replica} of {database}: {}",
+                    result["status"]["promotionPhase"].as_str().unwrap_or_default()
+                );
+            } else {
+                println!("promoted replica {replica} of {database}");
             }
         }
         Command::DatabasePause { database } => {

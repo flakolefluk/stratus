@@ -222,6 +222,11 @@ pub struct DatabaseSpec {
     /// is reachable through `<name>-replica`.
     #[serde(default)]
     pub read_replicas: Option<u32>,
+    /// Promote this replica index to primary. One-way: the operator stops the
+    /// old primary, restarts the replica without its standby signal, and
+    /// repoints `<name>` at it. The old primary volume is retained.
+    #[serde(default)]
+    pub promoted_replica: Option<u32>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]
@@ -233,6 +238,12 @@ pub struct DatabaseStatus {
     pub sleeping: bool,
     #[serde(default)]
     pub read_replicas_ready: u32,
+    /// Replica index that has been promoted to primary, if any.
+    #[serde(default)]
+    pub promoted_replica: Option<u32>,
+    /// `stopping-primary`, `promoting`, or `promoted` while a promotion runs.
+    #[serde(default)]
+    pub promotion_phase: Option<String>,
     pub host: Option<String>,
     pub port: Option<i32>,
 }

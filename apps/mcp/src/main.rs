@@ -671,6 +671,19 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "promote_database_replica",
+            "description": "Promote a read replica to primary (one-way, requires confirm).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "database": { "type": "string" },
+                    "replica": { "type": "integer" },
+                    "confirm": { "type": "boolean" }
+                },
+                "required": ["database", "replica", "confirm"]
+            }
+        },
+        {
             "name": "pause_database",
             "description": "Stop a managed database, keeping its data.",
             "inputSchema": {
@@ -3210,6 +3223,19 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result: Value = api.post(&format!("/databases/{database}/restart"), &json!({})).await?;
             pretty(result)
         }
+        "promote_database_replica" => {
+            let database = required_string(&arguments, "database")?;
+            let result: Value = api
+                .post(
+                    &format!("/databases/{database}/promote-replica"),
+                    &json!({
+                        "replica": required_i64(&arguments, "replica")?,
+                        "confirm": arguments.get("confirm").and_then(Value::as_bool).unwrap_or(false),
+                    }),
+                )
+                .await?;
+            pretty(result)
+        }
         "pause_database" => {
             let database = required_string(&arguments, "database")?;
             let result: Value = api.post(&format!("/databases/{database}/pause"), &json!({})).await?;
@@ -3699,6 +3725,7 @@ mod tests {
             "delete_database",
             "restart_database",
             "pause_database",
+            "promote_database_replica",
             "resume_database",
             "list_caches",
             "list_buckets",

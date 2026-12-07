@@ -118,6 +118,14 @@ export default function DatabaseShow({
                 <dd>
                     {status?.readReplicasReady ?? 0}/{spec.readReplicas ?? 0} ready
                 </dd>
+                {spec.promotedReplica !== undefined && spec.promotedReplica !== null && (
+                    <>
+                        <dt className="text-neutral-500">Promoted replica</dt>
+                        <dd>
+                            #{spec.promotedReplica} · {status?.promotionPhase ?? 'pending'}
+                        </dd>
+                    </>
+                )}
             </dl>
 
             <section className="mt-10">
@@ -331,6 +339,47 @@ export default function DatabaseShow({
                         Save
                     </button>
                 </form>
+
+                {(spec.readReplicas ?? 0) > 0 &&
+                    (spec.promotedReplica === undefined || spec.promotedReplica === null) && (
+                        <form
+                            method="post"
+                            action={`/databases/${resource.name}/promote-replica`}
+                            className="mt-6 flex items-end gap-3"
+                            onSubmit={(event) => {
+                                if (
+                                    !window.confirm(
+                                        'Promote this replica and stop the current primary? This cannot be undone from the dashboard.',
+                                    )
+                                ) {
+                                    event.preventDefault();
+                                }
+                            }}
+                        >
+                            <input type="hidden" name="_token" value={csrf_token} />
+                            <label className="text-sm">
+                                <span className="block text-neutral-500">Promote replica</span>
+                                <input
+                                    type="number"
+                                    name="replica"
+                                    min={0}
+                                    max={Math.max(0, (spec.readReplicas ?? 1) - 1)}
+                                    defaultValue={0}
+                                    className="mt-1 rounded border px-3 py-2"
+                                />
+                            </label>
+                            <label className="flex items-center gap-2 text-sm">
+                                <input type="checkbox" name="confirm" value="true" required />
+                                Confirm
+                            </label>
+                            <button
+                                type="submit"
+                                className="rounded-lg border px-3 py-2 text-sm font-medium text-red-700"
+                            >
+                                Promote replica
+                            </button>
+                        </form>
+                    )}
 
                 <form
                     method="post"

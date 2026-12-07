@@ -99,6 +99,7 @@ stratus database-tables siren-db
 stratus database-activity siren-db
 stratus database-extensions siren-db
 stratus database-maintenance siren-db --operation vacuum --table public.users
+stratus database-promote-replica siren-db --replica 0 --confirm
 stratus cache-stats siren-cache
 stratus cache-keys siren-cache --pattern 'user:*'
 stratus cache-history siren-cache --hours 24

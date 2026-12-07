@@ -1566,6 +1566,36 @@ paths:
       responses:
         "200":
           description: Pods deleted; the Deployment recreates them
+  /databases/{database}/promote-replica:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: promoteDatabaseReplica
+      summary: Promote a read replica to primary
+      description: One-way. Stops the old primary, restarts the replica without its standby signal, and repoints the database service host.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [replica, confirm]
+              properties:
+                replica:
+                  type: integer
+                  minimum: 0
+                confirm:
+                  type: boolean
+      responses:
+        "200":
+          description: Promotion requested; poll status.promotionPhase
+        "409":
+          description: A different replica is already promoted
+        "422":
+          description: confirm was not true, the index is out of range, or the database sleeps
   /databases/{database}/pause:
     parameters:
       - name: database

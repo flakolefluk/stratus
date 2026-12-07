@@ -1586,6 +1586,41 @@ afterward.
 ## Self-service password change
 ## Cache memory and key history
 ## Per-environment HTTPS redirects
+## Read-replica promotion
+
+`POST /api/databases/{db}/promote-replica` takes a replica index and
+`confirm: true`. The handler validates the index against `readReplicas`,
+rejects databases with `sleepAfterSeconds`, and is one-way. The operator:
+stops the old primary Deployment, waits for it to have no ready pods, restarts
+the replica without `standby.signal`, mounts `<name>-wal` and `<name>-pg-hba`
+so it keeps archiving WAL, then repoints the `<name>` Service once the replica
+is ready as a primary. Status reports `promotedReplica` and
+`promotionPhase` (`stopping-primary` → `promoting` → `promoted`). The old
+primary volume is retained for manual recovery. Dashboard form, CLI
+`database-promote-replica`, MCP `promote_database_replica`.
+
+This loop also fixed a Service-selector bug: database pods all shared the same
+labels, so `<name>` could route writes to a read-only replica. Primary pods
+now carry `stratus.dev/component=database`, the primary/direct Services select
+it, and the replica Service selects `component=replica,promoted=false`.
+Operator regression tests cover both selectors.
+
+Verified on kind with `promo-probe` (2 replicas, 1 GiB): before promotion the
+`promo-probe` endpoints contained only the primary pod while
+`promo-probe-replica` contained both replicas; a row inserted on the primary
+appeared on replica 0 with `pg_is_in_recovery() = t`. Without confirm → 422,
+index 5 → 422, promotion with `sleepAfterSeconds` set → 422. CLI promoted
+replica 1; status moved `promoting` → `promoted` in about 20 seconds, the main
+endpoints switched to `promo-probe-replica-1-*`, `pg_is_in_recovery()` was
+`f`, the existing row was present, and an insert through
+`postgres://…@promo-probe.default.svc.cluster.local:5432/stratus` succeeded.
+Replica 0 reconnected and reported `streaming` in the new primary's
+`pg_stat_replication`; status showed `readReplicasReady: 1` and
+`promotedReplica: 1`. A second database, `mcp-promo` (1 replica), was promoted
+through MCP and reached `promoted` with the Service pointing at it. Both
+databases were deleted; no pods, PVCs, Services, Deployments, or Secrets
+remained.
+
 ## Database maintenance
 ## Bucket prefix delete
 ## Deployment comparison

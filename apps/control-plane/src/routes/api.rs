@@ -185,6 +185,7 @@ pub fn routes(route: &mut Router) {
     route.delete("/databases/{database}", databases::destroy);
     route.post("/databases/{database}/pause", databases::pause);
     route.post("/databases/{database}/restart", databases::restart);
+    route.post("/databases/{database}/promote-replica", databases::promote_replica);
     route.post("/databases/{database}/resume", databases::resume);
     route.post("/databases/{database}/restore-to-time", databases::restore_to_time);
     route.post("/backups/alert", backups::alert);

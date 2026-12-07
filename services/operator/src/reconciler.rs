@@ -22,10 +22,11 @@ use crate::resources::{
     canary_deployment_for, canary_service_for, database_auto_sleep, database_backup_cronjob_for,
     database_basebackup_cronjob_for, database_deployment_for_with_replicas, database_direct_service_for,
     database_env_secret_for, database_extensions_job, database_hba_configmap, database_pvc_for,
-    database_replica_deployment_for, database_replica_pvc_for, database_replica_service_for, database_secret_for,
-    database_service_for, database_wake_deployment_for, database_wal_pvc_for, deployment_for_with_replicas,
-    environment_for_preview, queue_deployment_for, reverb_deployment_for, reverb_service_for, scheduler_cronjob_for,
-    service_for, wake_proxy_role, wake_proxy_role_binding, wake_proxy_service_account, within_awake_window,
+    database_replica_deployment_for_with_promotion, database_replica_pvc_for, database_replica_service_for,
+    database_secret_for, database_service_for, database_wake_deployment_for, database_wal_pvc_for,
+    deployment_for_with_replicas, environment_for_preview, queue_deployment_for, reverb_deployment_for,
+    reverb_service_for, scheduler_cronjob_for, service_for, wake_proxy_role, wake_proxy_role_binding,
+    wake_proxy_service_account, within_awake_window,
 };
 
 /// Apply the shared wake-proxy identity into a namespace.
@@ -406,28 +407,33 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
     let deployments: Api<Deployment> = Api::namespaced(ctx.client.clone(), &namespace);
     let auto_sleep = database_auto_sleep(&database);
     let current = deployments.get_opt(&name).await?;
-    let replicas = if database.spec.paused {
+
+    // Read replicas: one Deployment + PVC per replica behind `<name>-replica`.
+    let desired_replicas = database.spec.read_replicas.unwrap_or(0).min(5);
+    let promotion = database.spec.promoted_replica.filter(|index| *index < desired_replicas);
+
+    let replicas = if database.spec.paused || promotion.is_some() {
         0
     } else if auto_sleep.is_some() && is_asleep(current.as_ref()) {
         0
     } else {
         1
     };
-    deployments
+    let primary = deployments
         .patch(
             &name,
             &params,
             &Patch::Apply(database_deployment_for_with_replicas(&database, replicas)),
         )
         .await?;
+    let primary_ready = primary
+        .status
+        .as_ref()
+        .and_then(|status| status.ready_replicas)
+        .unwrap_or(0);
+    let primary_stopped = promotion.is_some() && primary_ready == 0;
 
     let services: Api<Service> = Api::namespaced(ctx.client.clone(), &namespace);
-    services
-        .patch(&name, &params, &Patch::Apply(database_service_for(&database)))
-        .await?;
-
-    // Read replicas: one Deployment + PVC per replica behind `<name>-replica`.
-    let desired_replicas = database.spec.read_replicas.unwrap_or(0).min(5);
     let replica_service = format!("{name}-replica");
     if desired_replicas > 0 {
         services
@@ -452,7 +458,11 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
             .patch(
                 &format!("{name}-replica-{index}"),
                 &params,
-                &Patch::Apply(database_replica_deployment_for(&database, index)),
+                &Patch::Apply(database_replica_deployment_for_with_promotion(
+                    &database,
+                    index,
+                    promotion == Some(index) && primary_stopped,
+                )),
             )
             .await?;
     }
@@ -472,6 +482,11 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
         if index.is_some_and(|index| index < desired_replicas) {
             continue;
         }
+        // The promoted replica must never be pruned, even if the configured
+        // replica count is later reduced.
+        if index == database.spec.promoted_replica {
+            continue;
+        }
 
         if let Some(replica_name) = deployment.metadata.name {
             deployments.delete(&replica_name, &Default::default()).await?;
@@ -486,6 +501,9 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
 
     let mut read_replicas_ready = 0;
     for index in 0..desired_replicas {
+        if promotion == Some(index) {
+            continue;
+        }
         read_replicas_ready += deployments
             .get_opt(&format!("{name}-replica-{index}"))
             .await?
@@ -494,6 +512,32 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
             .unwrap_or(0)
             .max(0) as u32;
     }
+
+    let promoted_ready = match promotion {
+        Some(index) => {
+            deployments
+                .get_opt(&format!("{name}-replica-{index}"))
+                .await?
+                .and_then(|deployment| deployment.status)
+                .and_then(|status| status.ready_replicas)
+                .unwrap_or(0)
+                > 0
+        }
+        None => false,
+    };
+
+    // Keep the primary Service on the old primary while the replica catches
+    // up, then repoint `<name>` at the promoted pod.
+    let mut service = database_service_for(&database);
+    if promoted_ready {
+        if let Some(spec) = service.spec.as_mut() {
+            spec.selector = Some(std::collections::BTreeMap::from([
+                ("stratus.dev/database".to_string(), name.clone()),
+                ("stratus.dev/promoted".to_string(), "true".to_string()),
+            ]));
+        }
+    }
+    services.patch(&name, &params, &Patch::Apply(service)).await?;
 
     if auto_sleep.is_some() {
         apply_wake_proxy_rbac(ctx.client.clone(), &namespace, &params).await?;
@@ -542,13 +586,14 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
         )
         .await?;
 
-    let ready = deployments
-        .get_opt(&name)
-        .await?
-        .and_then(|deployment| deployment.status)
-        .and_then(|status| status.ready_replicas)
-        .unwrap_or(0)
-        > 0;
+    let ready = promoted_ready
+        || deployments
+            .get_opt(&name)
+            .await?
+            .and_then(|deployment| deployment.status)
+            .and_then(|status| status.ready_replicas)
+            .unwrap_or(0)
+            > 0;
 
     let jobs: Api<Job> = Api::namespaced(ctx.client.clone(), &namespace);
     let extensions_name = format!("{name}-extensions");
@@ -579,10 +624,21 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
         jobs.delete(&extensions_name, &Default::default()).await?;
     }
 
+    let promotion_phase = promotion.map(|_| {
+        if !primary_stopped {
+            "stopping-primary"
+        } else if promoted_ready {
+            "promoted"
+        } else {
+            "promoting"
+        }
+    });
     let status = DatabaseStatus {
         ready,
-        sleeping: auto_sleep.is_some() && replicas == 0,
+        sleeping: auto_sleep.is_some() && replicas == 0 && promotion.is_none(),
         read_replicas_ready,
+        promoted_replica: promotion,
+        promotion_phase: promotion_phase.map(str::to_string),
         host: Some(format!("{name}.{namespace}.svc.cluster.local")),
         port: Some(5432),
     };

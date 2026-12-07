@@ -382,6 +382,10 @@ spec:
                   type: integer
                   minimum: 0
                   maximum: 5
+                promotedReplica:
+                  type: integer
+                  minimum: 0
+                  maximum: 4
             status:
               type: object
               properties:
@@ -391,6 +395,10 @@ spec:
                   type: boolean
                 readReplicasReady:
                   type: integer
+                promotedReplica:
+                  type: integer
+                promotionPhase:
+                  type: string
                 host:
                   type: string
                 port:

@@ -211,6 +211,20 @@ pub async fn update(Params(database): Params<String>, Valid(form): Valid<UpdateD
         return (StatusCode::UNPROCESSABLE_ENTITY, "no fields to update").into_response();
     }
 
+    if let Some(read_replicas) = spec.get("readReplicas").and_then(Value::as_u64) {
+        if let Ok(Some(current)) = target.get("Database", "databases", &database).await {
+            if let Some(promoted) = current.pointer("/spec/promotedReplica").and_then(Value::as_u64) {
+                if read_replicas <= promoted {
+                    return (
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        "readReplicas must stay above the promoted replica index",
+                    )
+                        .into_response();
+                }
+            }
+        }
+    }
+
     match target.update("Database", "databases", &database, spec).await {
         Ok(Some(database)) => Json(database).into_response(),
         Ok(None) => (StatusCode::NOT_FOUND, "database not found").into_response(),
@@ -648,6 +662,126 @@ pub async fn restart(Params(database): Params<String>) -> Response {
             Json(json!({ "database": database, "restarted": pods })).into_response()
         }
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct PromoteReplica {
+    #[validate(min_value(0), max_value(4))]
+    replica: u32,
+    /// Must be true; promotion stops the old primary and cannot be undone
+    /// without manual recovery from the retained primary volume.
+    confirm: bool,
+}
+
+/// Promote a ready read replica to primary. The operator stops the old
+/// primary, restarts the replica as a primary, and repoints `<name>` at it.
+pub async fn promote_replica(Params(database): Params<String>, Valid(form): Valid<PromoteReplica>) -> Response {
+    if let Err(response) = crate::services::access::require_resource(
+        "Database",
+        "databases",
+        &database,
+        crate::services::access::Access::Write,
+    )
+    .await
+    {
+        return response;
+    }
+
+    if !form.confirm {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "confirm must be true").into_response();
+    }
+
+    let target = match ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    let current = match target.get("Database", "databases", &database).await {
+        Ok(Some(database)) => database,
+        Ok(None) => return (StatusCode::NOT_FOUND, "database not found").into_response(),
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    let read_replicas = current
+        .pointer("/spec/readReplicas")
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as u32;
+    if form.replica >= read_replicas {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("replica index must be below readReplicas ({read_replicas})"),
+        )
+            .into_response();
+    }
+    if current
+        .pointer("/spec/sleepAfterSeconds")
+        .and_then(Value::as_u64)
+        .is_some_and(|seconds| seconds > 0)
+    {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "disable sleepAfterSeconds before promoting a replica",
+        )
+            .into_response();
+    }
+    if let Some(promoted) = current.pointer("/spec/promotedReplica").and_then(Value::as_u64) {
+        if promoted == form.replica as u64 {
+            return Json(json!({
+                "database": database,
+                "replica": form.replica,
+                "promoted": true,
+                "status": current.get("status").cloned().unwrap_or(Value::Null),
+            }))
+            .into_response();
+        }
+
+        return (
+            StatusCode::CONFLICT,
+            format!("replica {promoted} is already promoted to primary"),
+        )
+            .into_response();
+    }
+
+    match target
+        .update(
+            "Database",
+            "databases",
+            &database,
+            json!({ "promotedReplica": form.replica }),
+        )
+        .await
+    {
+        Ok(Some(updated)) => {
+            crate::services::audit::record(
+                "database.replica_promoted",
+                "database",
+                &database,
+                json!({ "replica": form.replica }),
+            )
+            .await;
+
+            Json(json!({
+                "database": database,
+                "replica": form.replica,
+                "promoted": true,
+                "status": updated.get("status").cloned().unwrap_or(Value::Null),
+            }))
+            .into_response()
+        }
+        Ok(None) => (StatusCode::NOT_FOUND, "database not found").into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn promote_replica_web(Params(database): Params<String>, Valid(form): Valid<PromoteReplica>) -> Response {
+    let response = promote_replica(Params(database.clone()), Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/databases/{database}")).into_response()
+    } else {
+        response
     }
 }
 
