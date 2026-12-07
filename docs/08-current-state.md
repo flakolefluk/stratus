@@ -33,11 +33,11 @@ HMAC-signed payloads, retries, and first-delivery cursors.
 
 ### Pass checkpoint (loop 275)
 
-- **No in-flight work.** Latest code commit `PENDING` (audit webhook
+- **No in-flight work.** Latest code commit `5af726a` (audit webhook
   subscriptions); the handoff commit follows it. Tree clean.
 - **Tests 186/186** (domain 37, control plane 79, operator 23, gateway 37,
-  CLI 2, MCP 4, wake proxy 4), MCP **204 tools**, **disk 10 GB free** before
-  target cleanup, **8 pods**, **0 Jobs**, **0 managed test resources**.
+  CLI 2, MCP 4, wake proxy 4), MCP **204 tools**, **disk 14 GB free**,
+  **8 pods**, **0 Jobs**, **0 managed test resources**.
 - **Live:** prod/staging/PR 7/HTTPS **200**, API **401/200**, `/api/health`
   **200**.
 - **Loop 275 shipped:** organization audit webhook subscriptions with
@@ -127,8 +127,8 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **186/186**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 275 complete; no in-flight work.** Latest code commit is `PENDING`.
-  Tests **186**, MCP **204 tools**, disk **10 GB** free before target cleanup,
+- **Loop 275 complete; no in-flight work.** Latest code commit is `5af726a`.
+  Tests **186**, MCP **204 tools**, disk **14 GB** free,
   tree clean. Start loop 276 in a **fresh session** using the bootstrap above,
   then read this file, `kubectl get pods`, host processes, port-forwards
   (55432, 56379, 18084, 18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
