@@ -1896,6 +1896,13 @@ API and dashboard props, `POST /routes/alerts` returned `{"sent":1}` with the
 same `route.errors` payload, and the repeat returned 0. The threshold and
 notification URL were reset to null, states cleared, and the mock stopped.
 
+`GET /api/routes/alerts/history?limit=` reads `route.alert_sent` and
+`route.alert_failed` audit entries, newest first; the route page lists the last
+ten under Recent route alerts, CLI `routes-alerts-history`, MCP
+`list_route_alerts`. Verified against the two deliveries from the previous
+loops: the API, CLI, MCP, and dashboard props all showed
+`staging.siren.local · errors_5xx 1 / 1`.
+
 ## Route traffic and last request
 
 The gateway now keeps per-host counters behind its Prometheus endpoint:

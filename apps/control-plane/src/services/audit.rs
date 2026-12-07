@@ -61,3 +61,32 @@ pub async fn history(action: &str, subject_id: &str, limit: u64) -> Vec<Value> {
         })
         .collect()
 }
+
+/// Recent audit entries for any of the given actions, newest first.
+pub async fn recent_actions(actions: &[&str], limit: u64) -> Vec<Value> {
+    let actions = actions.iter().map(|action| action.to_string()).collect::<Vec<_>>();
+    let logs = AuditLog::query()
+        .filter(AuditLog::action.is_in(actions))
+        .order_by(AuditLog::id.desc())
+        .limit(limit)
+        .get()
+        .await
+        .unwrap_or_default();
+
+    logs.into_iter()
+        .map(|log| {
+            json!({
+                "action": log.action,
+                "subject_type": log.subject_type,
+                "subject_id": log.subject_id,
+                "actor": log.actor,
+                "metadata": log
+                    .metadata
+                    .as_deref()
+                    .and_then(|metadata| serde_json::from_str::<Value>(metadata).ok())
+                    .unwrap_or(Value::Null),
+                "created_at": log.created_at,
+            })
+        })
+        .collect()
+}

@@ -54,6 +54,7 @@ export default function RoutesIndex({
     tls,
     traffic_history,
     wakes,
+    alerts,
     csrf_token,
 }: {
     routes: Route[];
@@ -66,6 +67,20 @@ export default function RoutesIndex({
     tls?: string | null;
     traffic_history: Record<string, { requests: number; sampled_at: string }[]>;
     wakes: { host: string; wake_ms: number | null; sampled_at: string }[];
+    alerts: {
+        action: string;
+        subject_id: string;
+        actor: string;
+        metadata: {
+            kind?: string;
+            value?: number;
+            threshold?: number;
+            status?: number;
+            error?: string;
+            channel?: string;
+        } | null;
+        created_at: string;
+    }[];
     csrf_token: string;
 }) {
     const pageLink = (target: number) => {
@@ -243,6 +258,40 @@ export default function RoutesIndex({
                                         {wake.wake_ms != null ? `${(wake.wake_ms / 1000).toFixed(1)}s` : '-'}
                                     </td>
                                     <td className="border-b py-2 text-xs">{ago(wake.sampled_at)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </section>
+            ) : null}
+
+            {alerts.length > 0 ? (
+                <section className="mt-8">
+                    <h2 className="text-xl font-semibold">Recent route alerts</h2>
+                    <table className="mt-2 w-full text-left text-sm">
+                        <thead className="text-neutral-500">
+                            <tr>
+                                <th className="border-b py-2">When</th>
+                                <th className="border-b py-2">Host</th>
+                                <th className="border-b py-2">Event</th>
+                                <th className="border-b py-2">Detail</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {alerts.map((alert, index) => (
+                                <tr key={index}>
+                                    <td className="border-b py-2 text-xs">{alert.created_at}</td>
+                                    <td className="border-b py-2 font-mono text-xs">{alert.subject_id}</td>
+                                    <td className="border-b py-2 text-xs">
+                                        {alert.action === 'route.alert_sent' ? 'sent' : 'failed'}
+                                    </td>
+                                    <td className="border-b py-2 text-xs">
+                                        {alert.action === 'route.alert_sent'
+                                            ? `${alert.metadata?.kind ?? '-'} ${alert.metadata?.value ?? '-'} / ${alert.metadata?.threshold ?? '-'}`
+                                            : `${alert.metadata?.channel ?? '-'}${
+                                                  alert.metadata?.status ? ` ${alert.metadata.status}` : ''
+                                              }${alert.metadata?.error ? ` ${alert.metadata.error}` : ''}`}
+                                    </td>
                                 </tr>
                             ))}
                         </tbody>

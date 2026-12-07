@@ -1558,6 +1558,16 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_route_alerts",
+            "description": "List recent route alert deliveries and failures.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
+                }
+            }
+        },
+        {
             "name": "send_route_alerts",
             "description": "Send gateway 5xx/wake threshold alerts now.",
             "inputSchema": { "type": "object", "properties": {} }
@@ -3057,6 +3067,11 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             }
             api.get_text(&path).await?
         }
+        "list_route_alerts" => {
+            let limit = arguments.get("limit").and_then(Value::as_u64).unwrap_or(20);
+            let result: Value = api.get(&format!("/routes/alerts/history?limit={limit}")).await?;
+            pretty(result)
+        }
         "send_route_alerts" => {
             let result: Value = api.post("/routes/alerts", &json!({})).await?;
             pretty(result)
@@ -4461,6 +4476,7 @@ mod tests {
             "issue_route_certificate",
             "sample_route_traffic",
             "send_route_alerts",
+            "list_route_alerts",
             "export_route_traffic",
             "list_route_wakes",
             "remove_route_certificate",

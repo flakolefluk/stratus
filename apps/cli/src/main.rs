@@ -53,6 +53,11 @@ enum Command {
     RoutesSample,
     /// Send gateway threshold alerts now.
     RoutesAlerts,
+    /// List recent route alert deliveries.
+    RoutesAlertsHistory {
+        #[arg(long, default_value_t = 20)]
+        limit: u32,
+    },
     /// List recent scale-to-zero wakes.
     RoutesWakes {
         #[arg(long, default_value_t = 24)]
@@ -1952,6 +1957,38 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("{} route alert(s) sent", result["sent"].as_i64().unwrap_or(0));
+            }
+        }
+        Command::RoutesAlertsHistory { limit } => {
+            let result: serde_json::Value = client.get(&format!("/routes/alerts/history?limit={limit}")).await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                let rows = result["alerts"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|alert| {
+                        let sent = alert["action"].as_str() == Some("route.alert_sent");
+                        vec![
+                            alert["created_at"].as_str().unwrap_or("-").to_string(),
+                            alert["subject_id"].as_str().unwrap_or("-").to_string(),
+                            if sent { "sent".to_string() } else { "failed".to_string() },
+                            if sent {
+                                format!(
+                                    "{} {} / {}",
+                                    alert["metadata"]["kind"].as_str().unwrap_or("-"),
+                                    alert["metadata"]["value"].as_i64().unwrap_or(0),
+                                    alert["metadata"]["threshold"].as_i64().unwrap_or(0)
+                                )
+                            } else {
+                                alert["metadata"]["error"].as_str().unwrap_or("-").to_string()
+                            },
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                print_table(&["WHEN", "HOST", "EVENT", "DETAIL"], &rows);
             }
         }
         Command::RoutesSample => {

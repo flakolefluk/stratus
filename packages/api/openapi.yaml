@@ -60,6 +60,21 @@ paths:
       responses:
         "200":
           description: CSV attachment with host, sampled_at, requests, and wake_ms
+  /routes/alerts/history:
+    get:
+      operationId: listRouteAlerts
+      summary: List recent route alert deliveries and failures
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Audit entries for route.alert_sent and route.alert_failed, newest first
   /routes/alerts:
     post:
       operationId: sendRouteAlerts

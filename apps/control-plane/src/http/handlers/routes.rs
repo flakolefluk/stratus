@@ -403,6 +403,21 @@ pub async fn traffic_export(Query(query): Query<TrafficExportQuery>) -> Response
     response
 }
 
+#[laravel::query]
+pub struct AlertHistoryQuery {
+    #[default = 20]
+    #[validate(min_value(1), max_value(100))]
+    limit: u32,
+}
+
+/// Recent route alert deliveries and failures from the audit trail.
+pub async fn alerts_history(Query(query): Query<AlertHistoryQuery>) -> Response {
+    let alerts =
+        crate::services::audit::recent_actions(&["route.alert_sent", "route.alert_failed"], query.limit as u64).await;
+
+    Json(json!({ "alerts": alerts })).into_response()
+}
+
 /// Deliver gateway threshold alerts now.
 pub async fn alerts() -> Response {
     match crate::services::route_alerts::send_alerts().await {
@@ -431,6 +446,7 @@ pub async fn page(Query(query): Query<RouteQuery>) -> Response {
                 .filter_map(|route| route["host"].as_str().map(str::to_string))
                 .collect::<Vec<_>>();
             let traffic_history = crate::services::route_traffic::history(&hosts, 24).await;
+            let alerts = crate::services::audit::recent_actions(&["route.alert_sent", "route.alert_failed"], 10).await;
             let wakes = crate::services::route_traffic::wakes(24)
                 .await
                 .into_iter()
@@ -457,7 +473,8 @@ pub async fn page(Query(query): Query<RouteQuery>) -> Response {
                     state => query.state,
                     tls => query.tls,
                     traffic_history => traffic_history,
-                    wakes => wakes
+                    wakes => wakes,
+                    alerts => alerts
                 },
             )
             .into_response()
