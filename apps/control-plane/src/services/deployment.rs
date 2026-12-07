@@ -42,22 +42,12 @@ pub fn duration_summary(durations: &[i64]) -> serde_json::Value {
         sorted[count / 2]
     };
 
-    let buckets = [
-        ("under_5s", sorted.iter().filter(|value| **value < 5).count()),
+    let buckets = ["under_5s", "under_30s", "under_2m", "under_10m", "over_10m"].map(|name| {
         (
-            "under_30s",
-            sorted.iter().filter(|value| (5..30).contains(*value)).count(),
-        ),
-        (
-            "under_2m",
-            sorted.iter().filter(|value| (30..120).contains(*value)).count(),
-        ),
-        (
-            "under_10m",
-            sorted.iter().filter(|value| (120..600).contains(*value)).count(),
-        ),
-        ("over_10m", sorted.iter().filter(|value| **value >= 600).count()),
-    ];
+            name,
+            sorted.iter().filter(|value| duration_bucket(**value) == name).count(),
+        )
+    });
 
     json!({
         "count": count,
@@ -70,6 +60,21 @@ pub fn duration_summary(durations: &[i64]) -> serde_json::Value {
             .map(|(name, count)| (name.to_string(), serde_json::json!(count)))
             .collect::<serde_json::Map<String, serde_json::Value>>(),
     })
+}
+
+/// Histogram label for a deployment duration, matching the duration summary.
+pub fn duration_bucket(seconds: i64) -> &'static str {
+    if seconds < 5 {
+        "under_5s"
+    } else if seconds < 30 {
+        "under_30s"
+    } else if seconds < 120 {
+        "under_2m"
+    } else if seconds < 600 {
+        "under_10m"
+    } else {
+        "over_10m"
+    }
 }
 
 /// Seconds from the deployment start to its finish (or last status update).
@@ -608,7 +613,20 @@ impl DeployTarget for OperatorDeployTarget {
 
 #[cfg(test)]
 mod tests {
-    use super::duration_summary;
+    use super::{duration_bucket, duration_summary};
+
+    #[test]
+    fn labels_duration_buckets_at_boundaries() {
+        assert_eq!(duration_bucket(0), "under_5s");
+        assert_eq!(duration_bucket(4), "under_5s");
+        assert_eq!(duration_bucket(5), "under_30s");
+        assert_eq!(duration_bucket(29), "under_30s");
+        assert_eq!(duration_bucket(30), "under_2m");
+        assert_eq!(duration_bucket(119), "under_2m");
+        assert_eq!(duration_bucket(120), "under_10m");
+        assert_eq!(duration_bucket(599), "under_10m");
+        assert_eq!(duration_bucket(600), "over_10m");
+    }
 
     #[test]
     fn summarizes_empty_and_populated_durations() {

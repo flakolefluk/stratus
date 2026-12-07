@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **280 loops** (46-280 in the third run; 275-280 in this fresh
+> Snapshot after **281 loops** (46-281 in the third run; 275-281 in this fresh
 > session). Compaction completed in the previous pass (597k → 35k tokens);
 > this pass continues in a fresh session. See
 > `docs/09-session-performance.md` for the performance findings and rules.
@@ -32,13 +32,14 @@ emails, organization audit webhook subscriptions with per-action filters,
 HMAC-signed payloads, retries, and first-delivery cursors, presigned uploads
 bound to a specific Content-Type, search results with highlighted matches,
 route alert clears in the delivery history, a dry-run retention preview
-before pruning, and a downloadable import preview report.
+before pruning, a downloadable import preview report, and histogram labels in
+the deployment-duration CSV.
 
-### Pass checkpoint (loop 280)
+### Pass checkpoint (loop 281)
 
-- **No in-flight work.** Latest code commit `9fd3486` (import plan download);
+- **No in-flight work.** Latest code commit `PENDING` (duration CSV buckets);
   the handoff commit follows it. Tree clean.
-- **Tests 188/188** (domain 37, control plane 81, operator 23, gateway 37,
+- **Tests 189/189** (domain 37, control plane 82, operator 23, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **205 tools**, **disk 15 GB free**,
   **8 pods at steady state**, **0 Jobs**, **0 managed test resources**.
 - **Live:** prod/staging/PR 7/HTTPS **200**, API **401/200**, `/api/health`
@@ -70,6 +71,9 @@ before pruning, and a downloadable import preview report.
   button that POSTs the same manifest + options to
   `/applications/import/preview/download` and returns the dry-run plan as an
   `import-plan.json` attachment, without creating anything.
+- **Loop 281 shipped:** the deployment-duration CSV has a `duration_bucket`
+  column (`under_5s`, `under_30s`, `under_2m`, `under_10m`, `over_10m`) from
+  the same boundary function as the summary histogram, with boundary tests.
 
 **Resume checklist**
 
@@ -81,15 +85,15 @@ before pruning, and a downloadable import preview report.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-280)**.
+5. Pick one candidate from **Next loop candidates (post-281)**.
 
-### New session bootstrap (loop 281+)
+### New session bootstrap (loop 282+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-280)**.
+> results, and continue the loop from **Next loop candidates (post-281)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -99,7 +103,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   response caching, TLS termination, Basic-auth enforcement, gzip compression,
   and per-host request/5xx/wake metrics. The `stratus-wake-proxy:local` image is
   imported into the kind node.
-- Tests: **188** total (domain 37, control plane 81, operator 23, gateway 37,
+- Tests: **189** total (domain 37, control plane 82, operator 23, gateway 37,
   CLI 2, MCP 4, wake proxy 4). MCP exposes **205 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
@@ -150,11 +154,11 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   admin clearing of dedupe windows, a schedules-page retention form, p50 duration
   metrics, preview-skipping imports, clear-all for alert windows, and duration
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
-  `/api/health` **200**, all tests **188/188**, zero Jobs and managed test
+  `/api/health` **200**, all tests **189/189**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 280 complete; no in-flight work.** Latest code commit is `9fd3486`.
-  Tests **188**, MCP **205 tools**, disk **15 GB** free, tree clean. Start loop
-  281 in a **fresh session** using the bootstrap above, then read this file,
+- **Loop 281 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **189**, MCP **205 tools**, disk **15 GB** free, tree clean. Start loop
+  282 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -760,6 +764,10 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   log mailer recorded `Backup alert: Local` with the failed database row
 - Filtering audit by `environment/staging` returned only those events in the
   API, dashboard, and CSV
+- The duration CSV for staging returned **200** with the new
+  `duration_bucket` column; a synthetic 90-second deployment exported as
+  `under_2m`, all 33 existing rows matched their bucket, and the row was
+  deleted afterward.
 - The import preview page's **Download plan (JSON)** action returned **200** with
   `content-type: application/json` and
   `content-disposition: attachment; filename="import-plan.json"`; the plan had
@@ -946,10 +954,12 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-280)
+### Next loop candidates (post-281)
 
-1. **Duration CSV histogram columns** — add bucket labels to the export.
-2. **Multi-node/HA validation** — blocked on a multi-node cluster.
+1. **Multi-node/HA validation** — blocked on a multi-node cluster.
+
+The candidate backlog is otherwise empty; pick from the blocked list only when
+the environment changes, or propose a new gap from `docs/00`/`docs/04`.
 
 Session/harness improvements are tracked separately in
 `docs/09-session-performance.md` (**Future improvements**): upgrade opencode,

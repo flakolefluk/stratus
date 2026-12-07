@@ -128,13 +128,13 @@ pub async fn durations_export(environment: Environment, Query(query): Query<Dura
         Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
     };
 
-    let mut csv = String::from("id,status,image,started_at,finished_at,duration_seconds\n");
+    let mut csv = String::from("id,status,image,started_at,finished_at,duration_seconds,duration_bucket\n");
     for deployment in deployments {
         let Some(duration) = crate::services::deployment::duration_seconds(&deployment) else {
             continue;
         };
         csv.push_str(&format!(
-            "{},{},{},{},{},{}\n",
+            "{},{},{},{},{},{},{}\n",
             deployment.id,
             deployment.status,
             deployment.image.as_deref().unwrap_or(""),
@@ -143,7 +143,8 @@ pub async fn durations_export(environment: Environment, Query(query): Query<Dura
                 .finished_at
                 .map(|value| value.to_string())
                 .unwrap_or_default(),
-            duration
+            duration,
+            crate::services::deployment::duration_bucket(duration),
         ));
     }
 

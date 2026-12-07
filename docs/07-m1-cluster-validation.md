@@ -3816,3 +3816,20 @@ Verified live with Siren's export manifest and a new `siren-import-lab` slug:
 - `GET /api/applications` still listed only `siren`.
 - The normal preview POST still returned **200** with the same plan, and the
   built dashboard bundle contains the download action.
+
+## Duration CSV buckets (loop 281)
+
+The deployment-duration CSV now ends each row with `duration_bucket`, using the
+same boundaries as the dashboard histogram: `under_5s`, `under_30s`,
+`under_2m`, `under_10m`, and `over_10m`. The boundary function has unit tests
+at 0/4/5/29/30/119/120/599/600 seconds.
+
+Verified live:
+
+- `GET /api/environments/staging/deployments/durations/export?days=3650`
+  returned **200** and the header
+  `id,status,image,started_at,finished_at,duration_seconds,duration_bucket`.
+- All 33 existing rows matched the expected bucket for their duration.
+- A synthetic 90-second deployment exported as `under_2m`; the CSV also
+  contained `under_5s` and `under_10m` rows. The synthetic row was deleted
+  afterward.
