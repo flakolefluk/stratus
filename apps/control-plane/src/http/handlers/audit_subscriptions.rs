@@ -4,7 +4,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
-use crate::models::{AuditSubscription, Organization};
+use crate::models::{AuditLog, AuditSubscription, Organization};
 use crate::services::access::{self, Role};
 use crate::services::audit_subscriptions;
 
@@ -81,6 +81,70 @@ pub async fn index(organization: Organization, Query(query): Query<SubscriptionQ
         Ok(subscriptions) => Json(subscriptions.iter().map(present).collect::<Vec<_>>()).into_response(),
         Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
     }
+}
+
+#[laravel::query]
+pub struct DeliveryQuery {
+    #[default = 20]
+    #[validate(min_value(1), max_value(200))]
+    limit: u32,
+}
+
+/// Recent delivery attempts for one subscription, newest first.
+pub async fn deliveries(
+    organization: Organization,
+    Params((_, subscription)): Params<(String, String)>,
+    Query(query): Query<DeliveryQuery>,
+) -> Response {
+    if let Err(response) = access::require_membership(organization.id).await {
+        return response;
+    }
+
+    let id: i64 = match subscription.parse() {
+        Ok(id) => id,
+        Err(_) => return (StatusCode::NOT_FOUND, "subscription not found").into_response(),
+    };
+    if find(&organization, id).await.is_none() {
+        return (StatusCode::NOT_FOUND, "subscription not found").into_response();
+    }
+
+    let actions = vec![
+        "audit.subscription_delivered".to_string(),
+        "audit.subscription_failed".to_string(),
+    ];
+    let logs = match AuditLog::query()
+        .filter(AuditLog::subject_type.eq("audit_subscription"))
+        .filter(AuditLog::subject_id.eq(id.to_string()))
+        .filter(AuditLog::action.is_in(actions))
+        .order_by(AuditLog::id.desc())
+        .limit(query.limit as u64)
+        .get()
+        .await
+    {
+        Ok(logs) => logs,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    Json(
+        logs.into_iter()
+            .map(|log| {
+                let metadata = log
+                    .metadata
+                    .as_deref()
+                    .and_then(|metadata| serde_json::from_str::<Value>(metadata).ok())
+                    .unwrap_or(Value::Null);
+                json!({
+                    "id": log.id,
+                    "event": if log.action == "audit.subscription_delivered" { "delivered" } else { "failed" },
+                    "status": metadata.get("status").cloned().unwrap_or(Value::Null),
+                    "events": metadata.get("events").cloned().unwrap_or(Value::Null),
+                    "error": metadata.get("error").cloned().unwrap_or(Value::Null),
+                    "created_at": log.created_at,
+                })
+            })
+            .collect::<Vec<_>>(),
+    )
+    .into_response()
 }
 
 pub async fn store(organization: Organization, Valid(form): Valid<StoreAuditSubscription>) -> Response {

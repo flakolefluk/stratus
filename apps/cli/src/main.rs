@@ -211,6 +211,13 @@ enum Command {
     },
     /// Delete an audit webhook subscription.
     AuditSubscriptionDelete { organization: String, subscription: i64 },
+    /// List recent delivery attempts for an audit webhook.
+    AuditSubscriptionDeliveries {
+        organization: String,
+        subscription: i64,
+        #[arg(long, default_value_t = 20)]
+        limit: u32,
+    },
     /// Send a sample event to an audit webhook.
     AuditSubscriptionTest { organization: String, subscription: i64 },
     /// Deliver pending audit events to a subscription now.
@@ -2656,6 +2663,38 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::json!({ "deleted": subscription }));
             } else {
                 println!("deleted audit webhook {subscription} from {organization}");
+            }
+        }
+        Command::AuditSubscriptionDeliveries {
+            organization,
+            subscription,
+            limit,
+        } => {
+            let deliveries: Vec<serde_json::Value> = client
+                .get(&format!(
+                    "/organizations/{organization}/audit-subscriptions/{subscription}/deliveries?limit={limit}"
+                ))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&deliveries)?);
+            } else {
+                let rows = deliveries
+                    .iter()
+                    .map(|delivery| {
+                        vec![
+                            delivery["created_at"].as_str().unwrap_or("-").to_string(),
+                            delivery["event"].as_str().unwrap_or("-").to_string(),
+                            delivery["events"].as_i64().unwrap_or(0).to_string(),
+                            delivery["status"]
+                                .as_i64()
+                                .map(|status| status.to_string())
+                                .unwrap_or_else(|| "-".to_string()),
+                            delivery["error"].as_str().unwrap_or("-").to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                print_table(&["WHEN", "RESULT", "EVENTS", "STATUS", "ERROR"], &rows);
             }
         }
         Command::AuditSubscriptionTest {

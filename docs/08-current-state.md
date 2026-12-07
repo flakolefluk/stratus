@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **282 loops** (46-282 in the third run; 275-282 in this fresh
+> Snapshot after **283 loops** (46-283 in the third run; 275-283 in this fresh
 > session). Compaction completed in the previous pass (597k → 35k tokens);
 > this pass continues in a fresh session. See
 > `docs/09-session-performance.md` for the performance findings and rules.
@@ -33,14 +33,15 @@ HMAC-signed payloads, retries, and first-delivery cursors, presigned uploads
 bound to a specific Content-Type, search results with highlighted matches,
 route alert clears in the delivery history, a dry-run retention preview
 before pruning, a downloadable import preview report, histogram labels in the
-deployment-duration CSV, and self-service password reset by email.
+deployment-duration CSV, self-service password reset by email, and audit
+webhook delivery history.
 
-### Pass checkpoint (loop 282)
+### Pass checkpoint (loop 283)
 
-- **No in-flight work.** Latest code commit `9d7a19f` (password reset); the
-  handoff commit follows it. Tree clean.
+- **No in-flight work.** Latest code commit `PENDING` (audit delivery history);
+  the handoff commit follows it. Tree clean.
 - **Tests 191/191** (domain 37, control plane 84, operator 23, gateway 37,
-  CLI 2, MCP 4, wake proxy 4), MCP **205 tools**, **disk 15 GB free**,
+  CLI 2, MCP 4, wake proxy 4), MCP **206 tools**, **disk 15 GB free**,
   **8 pods at steady state**, **0 Jobs**, **0 managed test resources**.
 - **Live:** prod/staging/PR 7/HTTPS **200**, API **401/200**, `/api/health`
   **200**.
@@ -74,6 +75,10 @@ deployment-duration CSV, and self-service password reset by email.
 - **Loop 281 shipped:** the deployment-duration CSV has a `duration_bucket`
   column (`under_5s`, `under_30s`, `under_2m`, `under_10m`, `over_10m`) from
   the same boundary function as the summary histogram, with boundary tests.
+- **Loop 283 shipped:** each audit webhook now has
+  `GET .../deliveries` returning recent delivered/failed batches (status,
+  event count, error, time), shown on the organization page as Recent
+  deliveries in API/CLI/MCP.
 - **Loop 282 shipped:** self-service password reset by email. `/forgot-password`
   mints a one-time 60-minute token (hash only), logs/enqueues
   `PasswordResetMail`, and always reports the same outcome so accounts cannot
@@ -92,15 +97,15 @@ deployment-duration CSV, and self-service password reset by email.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-282)**.
+5. Pick one candidate from **Next loop candidates (post-283)**.
 
-### New session bootstrap (loop 283+)
+### New session bootstrap (loop 284+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-282)**.
+> results, and continue the loop from **Next loop candidates (post-283)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -111,7 +116,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   and per-host request/5xx/wake metrics. The `stratus-wake-proxy:local` image is
   imported into the kind node.
 - Tests: **191** total (domain 37, control plane 84, operator 23, gateway 37,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **205 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **206 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -163,9 +168,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 282 complete; no in-flight work.** Latest code commit is `9d7a19f`.
-  Tests **191**, MCP **205 tools**, disk **15 GB** free, tree clean. Start loop
-  283 in a **fresh session** using the bootstrap above, then read this file,
+- **Loop 283 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **191**, MCP **206 tools**, disk **15 GB** free, tree clean. Start loop
+  284 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -363,8 +368,9 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   Queue CR, bucket, deployment, host) to its organization, posts batches of up
   to 500 matching events as `audit.events`, signs with `X-Stratus-Signature`,
   retries failed batches without moving the cursor, and audits deliveries/
-  failures; API/CLI/MCP CRUD plus test and on-demand dispatch, dashboard
-  section on the organization page, and run-now on `/schedules`
+  failures; API/CLI/MCP CRUD plus delivery history, test, and on-demand
+  dispatch, dashboard section on the organization page with recent deliveries,
+  and run-now on `/schedules`
 - Audit log CSV export with the same filters as the JSON list
 - HTTP Basic auth protection per environment, enforced by the gateway
 - Environment variable `.env` import/export
@@ -601,7 +607,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 205 tools + resources + prompts (organizations, applications, environments, previews,
+- 206 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit, audit
   webhook subscriptions, and retention preview)
@@ -771,6 +777,11 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   log mailer recorded `Backup alert: Local` with the failed database row
 - Filtering audit by `environment/staging` returned only those events in the
   API, dashboard, and CSV
+- An audit webhook dispatched one `member.added` batch (delivered, HTTP 200,
+  1 event); after pointing it at a closed port and removing the membership, a
+  dispatch returned **502** and the deliveries list showed the failed attempt
+  with its connection error, then the retried delivery succeeded; API, CLI,
+  MCP (206 tools), and the organization page props all matched.
 - Requesting a reset for a throwaway user returned **200** with the same
   "if that email has an account" copy; the log mailer captured a 60-minute
   `reset-password/<token>` link; the page accepted `newpassword456` with a
@@ -968,17 +979,15 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-282)
+### Next loop candidates (post-283)
 
-1. **Audit subscription delivery history** — list recent delivered/failed
-   subscription batches on the organization page instead of only the audit log.
-2. **Database user credential rotation** — regenerate a role password, update
+1. **Database user credential rotation** — regenerate a role password, update
    its Secret, and audit the rotation.
-3. **Email one-time codes for dashboard login** — second factor for users with
+2. **Email one-time codes for dashboard login** — second factor for users with
    passwords, verified through the log mailer.
-4. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
+3. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
    for the Rust base image, so keep it here until the image is available.
-5. **Multi-node/HA validation** — blocked on a multi-node cluster.
+4. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 Session/harness improvements are tracked separately in
 `docs/09-session-performance.md` (**Future improvements**): upgrade opencode,

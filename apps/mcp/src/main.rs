@@ -1219,6 +1219,19 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_audit_subscription_deliveries",
+            "description": "List recent delivery attempts for an audit webhook subscription.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "subscription": { "type": "integer" },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 200, "default": 20 }
+                },
+                "required": ["organization", "subscription"]
+            }
+        },
+        {
             "name": "test_audit_subscription",
             "description": "Send a sample audit event to a subscription.",
             "inputSchema": {
@@ -4530,6 +4543,19 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "list_audit_subscription_deliveries" => {
+            let organization = required_string(&arguments, "organization")?;
+            let subscription = required_i64(&arguments, "subscription")?;
+            let limit = arguments.get("limit").and_then(Value::as_u64).unwrap_or(20);
+            let result: Value = api
+                .get(&format!(
+                    "/organizations/{}/audit-subscriptions/{}/deliveries?limit={limit}",
+                    url_encode(&organization),
+                    subscription
+                ))
+                .await?;
+            pretty(result)
+        }
         "test_audit_subscription" => {
             let organization = required_string(&arguments, "organization")?;
             let subscription = required_i64(&arguments, "subscription")?;
@@ -4880,6 +4906,7 @@ mod tests {
             "create_audit_subscription",
             "update_audit_subscription",
             "delete_audit_subscription",
+            "list_audit_subscription_deliveries",
             "test_audit_subscription",
             "dispatch_audit_subscription",
             "issue_route_certificate",

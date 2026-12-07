@@ -823,10 +823,47 @@ pub async fn organization_detail(
             })
         })
         .collect::<Vec<_>>();
+    let subscription_ids = subscriptions
+        .iter()
+        .filter_map(|subscription| subscription["id"].as_u64().map(|id| id.to_string()))
+        .collect::<Vec<_>>();
+    let audit_deliveries = if subscription_ids.is_empty() {
+        Vec::new()
+    } else {
+        AuditLog::query()
+            .filter(AuditLog::subject_type.eq("audit_subscription"))
+            .filter(AuditLog::subject_id.is_in(subscription_ids.clone()))
+            .filter(AuditLog::action.is_in(vec![
+                "audit.subscription_delivered".to_string(),
+                "audit.subscription_failed".to_string(),
+            ]))
+            .order_by(AuditLog::id.desc())
+            .limit(10)
+            .get()
+            .await?
+            .into_iter()
+            .map(|log| {
+                let metadata = log
+                    .metadata
+                    .as_deref()
+                    .and_then(|metadata| serde_json::from_str::<serde_json::Value>(metadata).ok())
+                    .unwrap_or(serde_json::Value::Null);
+                serde_json::json!({
+                    "id": log.id,
+                    "subscription_id": log.subject_id.parse::<i64>().ok(),
+                    "event": if log.action == "audit.subscription_delivered" { "delivered" } else { "failed" },
+                    "status": metadata.get("status").cloned().unwrap_or(serde_json::Value::Null),
+                    "events": metadata.get("events").cloned().unwrap_or(serde_json::Value::Null),
+                    "error": metadata.get("error").cloned().unwrap_or(serde_json::Value::Null),
+                    "created_at": log.created_at,
+                })
+            })
+            .collect::<Vec<_>>()
+    };
 
     Ok(inertia::render(
         "Organizations/Show",
-        props! { organization => organization, applications => applications, members => members, usage => usage, invitations => invitations, can_invite => can_invite, invitation_url => invitation_url, exports => exports, subscriptions => subscriptions, can_manage_subscriptions => can_manage_subscriptions },
+        props! { organization => organization, applications => applications, members => members, usage => usage, invitations => invitations, can_invite => can_invite, invitation_url => invitation_url, exports => exports, subscriptions => subscriptions, audit_deliveries => audit_deliveries, can_manage_subscriptions => can_manage_subscriptions },
     ))
 }
 

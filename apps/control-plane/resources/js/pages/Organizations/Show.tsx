@@ -50,6 +50,16 @@ type Subscription = {
     last_delivered_at: string | null;
 };
 
+type Delivery = {
+    id: number;
+    subscription_id: number | null;
+    event: string;
+    status: number | null;
+    events: number | null;
+    error: string | null;
+    created_at: string;
+};
+
 type Usage = {
     kind: string;
     unit: string;
@@ -73,6 +83,7 @@ export default function OrganizationShow({
     invitation_url,
     exports,
     subscriptions,
+    audit_deliveries,
     can_manage_subscriptions,
     csrf_token,
 }: {
@@ -92,6 +103,7 @@ export default function OrganizationShow({
         days?: number | null;
     }[];
     subscriptions: Subscription[];
+    audit_deliveries: Delivery[];
     can_manage_subscriptions: boolean;
     csrf_token: string;
 }) {
@@ -360,6 +372,45 @@ export default function OrganizationShow({
                             Add webhook
                         </button>
                     </form>
+                ) : null}
+
+                {audit_deliveries.length > 0 ? (
+                    <div className="mt-6">
+                        <h3 className="text-sm font-semibold">Recent deliveries</h3>
+                        <table className="mt-2 w-full text-left text-sm">
+                            <thead className="text-neutral-500">
+                                <tr>
+                                    <th className="py-2">When</th>
+                                    <th>Webhook</th>
+                                    <th>Result</th>
+                                    <th>Detail</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y">
+                                {audit_deliveries.map((delivery) => {
+                                    const subscription = subscriptions.find(
+                                        (candidate) => candidate.id === delivery.subscription_id,
+                                    );
+                                    return (
+                                        <tr key={delivery.id}>
+                                            <td className="py-2 font-mono text-xs">{delivery.created_at}</td>
+                                            <td className="max-w-[220px] truncate font-mono text-xs">
+                                                {subscription?.url ?? `#${delivery.subscription_id ?? '-'}`}
+                                            </td>
+                                            <td className="text-xs">
+                                                {delivery.event === 'delivered' ? 'delivered' : 'failed'}
+                                            </td>
+                                            <td className="text-xs text-neutral-500">
+                                                {delivery.event === 'delivered'
+                                                    ? `${delivery.events ?? '-'} event(s) · HTTP ${delivery.status ?? '-'}`
+                                                    : `${delivery.error ?? `HTTP ${delivery.status ?? '-'}`}`}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
                 ) : null}
             </section>
 

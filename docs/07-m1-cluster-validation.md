@@ -3859,3 +3859,23 @@ Verified live with `reset-lab@example.test`:
   page, and an invalid token rendered the expired page.
 - `GET /api/audit-logs?action=user.password_reset` showed the reset for user
   17; the user and all reset rows were deleted afterward.
+
+## Audit delivery history (loop 283)
+
+`GET /api/organizations/{org}/audit-subscriptions/{id}/deliveries` returns the
+latest `audit.subscription_delivered` / `audit.subscription_failed` records for
+one subscription, newest first, with the status code, event count, and error.
+The organization page shows the latest ten across its subscriptions as
+"Recent deliveries"; CLI `audit-subscription-deliveries` and MCP
+`list_audit_subscription_deliveries` expose the same list (**206 tools**).
+
+Verified live with a `member.*` webhook:
+
+- Dispatching `member.added` delivered one batch (HTTP **200**, 1 event).
+- Pointing the webhook at a closed port and removing the membership produced a
+  **502** dispatch; the deliveries list showed the failed attempt with
+  `Connection refused`.
+- Restoring the URL and dispatching again delivered the pending event; the
+  list showed delivered then failed, newest first.
+- CLI, MCP, and the organization page props matched; the subscription, user,
+  and receiver were removed afterward.

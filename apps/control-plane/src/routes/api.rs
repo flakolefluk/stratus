@@ -75,6 +75,10 @@ pub fn routes(route: &mut Router) {
         "/organizations/{organization}/audit-subscriptions/{subscription}",
         audit_subscriptions::destroy,
     );
+    route.get(
+        "/organizations/{organization}/audit-subscriptions/{subscription}/deliveries",
+        audit_subscriptions::deliveries,
+    );
     route.post(
         "/organizations/{organization}/audit-subscriptions/{subscription}/test",
         audit_subscriptions::test,

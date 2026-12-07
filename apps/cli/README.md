@@ -83,6 +83,7 @@ stratus invitation-resend <org> --invitation 3
 stratus audit-subscriptions <org>
 stratus audit-subscription-create <org> --url https://hooks.example.com/audit --actions 'deployment.*,token.rotated' --secret s3cret
 stratus audit-subscription-update <org> 1 --actions 'database.*' --inactive
+stratus audit-subscription-deliveries <org> 1 --limit 20
 stratus audit-subscription-test <org> 1
 stratus audit-subscription-dispatch <org> 1
 stratus audit-subscription-delete <org> 1
