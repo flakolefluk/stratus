@@ -26,6 +26,48 @@ pub async fn show(deployment: Deployment) -> Page {
     inertia::render("Deployments/Show", props! { deployment })
 }
 
+#[laravel::query]
+pub struct CompareQuery {
+    from: i64,
+    to: i64,
+}
+
+fn deployment_summary(deployment: &Deployment) -> serde_json::Value {
+    serde_json::json!({
+        "id": deployment.id,
+        "status": deployment.status,
+        "commit_sha": deployment.commit_sha,
+        "image": deployment.image,
+        "digest": deployment.digest,
+        "triggered_by": deployment.triggered_by,
+        "started_at": deployment.started_at,
+        "finished_at": deployment.finished_at,
+        "created_at": deployment.created_at,
+    })
+}
+
+/// Compare two deployments' image, digest, and commit.
+pub async fn compare(Query(query): Query<CompareQuery>) -> Response {
+    let from = match Deployment::find_or_fail(query.from).await {
+        Ok(deployment) => deployment,
+        Err(_) => return (StatusCode::NOT_FOUND, "from deployment not found").into_response(),
+    };
+    let to = match Deployment::find_or_fail(query.to).await {
+        Ok(deployment) => deployment,
+        Err(_) => return (StatusCode::NOT_FOUND, "to deployment not found").into_response(),
+    };
+
+    Json(serde_json::json!({
+        "from": deployment_summary(&from),
+        "to": deployment_summary(&to),
+        "same_image": from.image == to.image,
+        "same_digest": from.digest == to.digest,
+        "same_commit": from.commit_sha == to.commit_sha,
+        "same_environment": from.environment_id == to.environment_id,
+    }))
+    .into_response()
+}
+
 pub async fn show_json(deployment: Deployment) -> Json<Deployment> {
     Json(deployment)
 }

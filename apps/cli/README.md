@@ -29,6 +29,7 @@ stratus env-update <environment> [--branch] [--image] [--host] [--replicas] \
 stratus logs <environment> [--tail 200] [--follow] [--type app]
 stratus deployment <id>
 stratus releases <environment>
+stratus deploy-compare --from 91 --to 90
 stratus deployments-prune --older-than-days 30 [--dry-run]
 stratus env-clone <environment> --name Clone --slug clone --host clone.siren.local
 stratus env-vars <environment>

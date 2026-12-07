@@ -234,6 +234,7 @@ pub fn routes(route: &mut Router) {
     route.get("/environments/{environment}/deployments", deployments::index_json);
     route.get("/environments/{environment}/releases", deployments::releases);
     route.post("/deployments/prune", deployments::prune);
+    route.get("/deployments/compare", deployments::compare);
     route.get("/deployments/{deployment}", deployments::show_json);
     route.get("/deployments/{deployment}/logs", deployments::logs);
     route.post("/deployments/{deployment}/cancel", deployments::cancel);

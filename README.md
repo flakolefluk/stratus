@@ -58,8 +58,8 @@ docs/                   Teardown, plan, ADRs, Siren contract
 - Wake proxy: **4 passing tests**; scales idle databases/caches to zero and wakes them on connect through a per-resource proxy.
 - Control plane: compiles, clippy-clean, 38 tests (slug, build plans, base/command overrides, BuildKit args/digest + fake buildctl, deploy job, webhook signatures, env variable validation, password comparison, token scopes/expiry, branch URLs).
 - Operator: compiles, clippy-clean, 22 tests; reconciles `Environment`, `Reverb`, `Preview`, `Database`, `Cache`, `Queue`, and scheduler CronJobs.
-- CLI: **2 passing tests**; real API calls for scoped auth/tokens, status, apps + notifications, envs, env clone, env vars/secrets, env status, previews + pruning/updates, logs, databases/caches/queues with updates, backup cleanup/cross-database restore, releases, deployments + retry, rollback, restart, cancel, domains, filtered audit, metrics, ship, delete, and deploy.
-- MCP: **4 passing tests**; 156 tools plus resources and prompts.
+- CLI: **2 passing tests**; real API calls for scoped auth/tokens, status, apps + notifications, envs, env clone, env vars/secrets, env status, previews + pruning/updates, logs, databases/caches/queues with updates, backup cleanup/cross-database restore, releases, deployments + retry, deployment comparison, rollback, restart, cancel, domains, filtered audit, metrics, ship, delete, and deploy.
+- MCP: **4 passing tests**; 157 tools plus resources and prompts.
 - CRDs: `App`, `Environment`, `Release`, `Domain`, `Database`, `Cache`, `Queue`, `Preview`, `Reverb`.
 - Helm chart: `helm lint` + `helm template` pass.
 - M1 cluster validation on kind: Siren deploys, serves, broadcasts, and uses managed Postgres/Valkey/queues; previews, TLS, backups, roles, audit, autoscaling, canaries, and the dashboard are verified live.

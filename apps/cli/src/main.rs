@@ -235,6 +235,13 @@ enum Command {
     DeploymentLogs { deployment: i64 },
     /// Cancel a queued or running deployment.
     DeploymentCancel { deployment: i64 },
+    /// Compare two deployments' image, digest, and commit.
+    DeployCompare {
+        #[arg(long)]
+        from: i64,
+        #[arg(long)]
+        to: i64,
+    },
     /// Stream logs for an environment.
     Logs {
         environment: String,
@@ -2357,6 +2364,29 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
         }
         Command::DeploymentLogs { deployment } => {
             print!("{}", client.get_text(&format!("/deployments/{deployment}/logs")).await?);
+        }
+        Command::DeployCompare { from, to } => {
+            let diff: serde_json::Value = client.get(&format!("/deployments/compare?from={from}&to={to}")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&diff)?);
+            } else {
+                println!(
+                    "{} -> {}: same_image={} same_digest={} same_commit={}",
+                    from, to, diff["same_image"], diff["same_digest"], diff["same_commit"]
+                );
+                for side in ["from", "to"] {
+                    let d = &diff[side];
+                    println!(
+                        "  {} image={} digest={} commit={} status={}",
+                        d["id"],
+                        d["image"].as_str().unwrap_or("-"),
+                        d["digest"].as_str().unwrap_or("-"),
+                        d["commit_sha"].as_str().unwrap_or("-"),
+                        d["status"].as_str().unwrap_or("-")
+                    );
+                }
+            }
         }
         Command::DeploymentCancel { deployment } => {
             let cancelled: Deployment = client

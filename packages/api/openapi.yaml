@@ -1970,6 +1970,26 @@ paths:
       responses:
         "204":
           description: Deleted
+  /deployments/compare:
+    get:
+      operationId: compareDeployments
+      summary: Compare two deployments' image, digest, commit, and environment
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: integer
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deployment comparison
+        "404":
+          description: Deployment not found
   /deployments/prune:
     post:
       operationId: pruneDeployments

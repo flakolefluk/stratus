@@ -802,6 +802,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "compare_deployments",
+            "description": "Compare two deployments' image, digest, and commit.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "from": { "type": "integer" },
+                    "to": { "type": "integer" }
+                },
+                "required": ["from", "to"]
+            }
+        },
+        {
             "name": "prune_deployments",
             "description": "Delete terminal deployment history older than the retention window.",
             "inputSchema": {
@@ -3299,6 +3311,12 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "compare_deployments" => {
+            let from = required_i64(&arguments, "from")?;
+            let to = required_i64(&arguments, "to")?;
+            let diff: Value = api.get(&format!("/deployments/compare?from={from}&to={to}")).await?;
+            pretty(diff)
+        }
         "prune_deployments" => {
             let mut body = json!({
                 "dry_run": arguments.get("dry_run").and_then(Value::as_bool).unwrap_or(false),
@@ -3760,6 +3778,7 @@ mod tests {
             "update_database",
             "cleanup_backups",
             "prune_deployments",
+            "compare_deployments",
             "test_notification",
             "retry_notification_delivery",
             "send_usage_digest",

@@ -1588,6 +1588,17 @@ afterward.
 ## Per-environment HTTPS redirects
 ## Database maintenance
 ## Bucket prefix delete
+## Deployment comparison
+
+`GET /api/deployments/compare?from=&to=` loads both deployments and returns
+their status/image/digest/commit/timestamps plus `same_image`, `same_digest`,
+`same_commit`, and `same_environment`. CLI `deploy-compare`, MCP
+`compare_deployments`.
+
+Verified against staging deployments 91 and 90 (`siren:linux`, digest
+`prebuilt`, commit `HEAD`): API and MCP reported all equality flags true, and
+CLI printed both summaries.
+
 
 `POST /api/buckets/{bucket}/objects/delete-prefix` requires a non-empty prefix
 and `confirm: true`; it lists up to five 500-object pages, deletes each object,
