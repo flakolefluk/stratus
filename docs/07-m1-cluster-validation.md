@@ -1650,14 +1650,22 @@ deployments pages all require the matching environment grant (view; cancel
 requires write). `GET /api/buckets/{name}` requires application view, and
 application creation (API and dashboard) requires organization membership.
 
+User and API-token management now requires a platform administrator: dashboard
+users must hold Owner/Admin in at least one organization
+(`access::require_platform_admin`), while API tokens (no current user) keep
+operator-wide access. `POST /databases/{db}/restore-to-time` and the
+database extensions form now require database write.
+
 Verified with a private application (`private-app`, one environment
 `private-prod`, one succeeded deployment with `TOP SECRET BUILD LOGS`) that had
 only Alice as an application member. Bob (organization member, not an app
 member) logged in and received 403 for the deployment page, logs, environment
-metrics, and environment deployments; his API call returned 401. The legacy
-dashboard session returned 200 for the deployment page, proving the check is
-not breaking authorized access. Deleting the app cascaded the environment and
-deployment (0 rows left).
+metrics, environment deployments, `/users`, `/tokens`, user creation, and token
+creation (with the page's `scopes[]` form); his API call returned 401. No user
+or token rows were created. The legacy dashboard session returned 200 for the
+deployment page and the users/tokens pages, proving the checks are not breaking
+authorized access. Deleting the app cascaded the environment and deployment
+(0 rows left).
 
 ## Scheduled task run history
 

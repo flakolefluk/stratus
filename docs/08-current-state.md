@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **227 loops** (46-227 in the third run). PITR, per-domain TLS,
+> Snapshot after **228 loops** (46-228 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -65,13 +65,14 @@
   dashboard domain verification, per-organization usage exports/history,
   credential-less bucket import, bucket credential health, bulk failed-job
   retry, a gateway route table with TLS/domain state and per-host issuance,
-  scheduled task history, and authorization coverage fixes. Final
+  scheduled task history, and authorization coverage fixes (deployments,
+  buckets, app creation, admin-only user/token management, DB restore). Final
   verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
   **200**, all tests **168/168**, zero Jobs and managed test resources, tree
   clean.
-- **Loop 227 complete; no in-flight work.** Resume by reading this file, then
+- **Loop 228 complete; no in-flight work.** Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
-  18443), and disk before loop 228. The control plane currently runs inside a
+  18443), and disk before loop 229. The control plane currently runs inside a
   detached `screen` session (`screen -S stratus-cp -X quit` stops it); plain
   `nohup … &` was reaped between some tool calls even with `disown`, so restart
   it under `screen -dmS stratus-cp …` if it is not running.
@@ -301,7 +302,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Bulk failed-job retry: `POST /environments/{env}/failed-jobs/retry-all` retries the oldest N (default 50) with confirm and returns retried/failed/errors; environment page form, CLI `failed-jobs-retry-all`, MCP `retry_all_failed_jobs`
 - Gateway route table: `GET /routes` (API) and `/routes` (dashboard) list every host with application, environment, paused/scale-to-zero state, ready replicas, TLS state/issuer/days, and custom-domain status, and a per-host Issue/Renew TLS action (`POST /routes/{host}/issue`, write-checked against the serving application); CLI `routes`/`routes-issue`, MCP `list_routes`/`issue_route_certificate`
 - Scheduled task history: every scheduled callback records status/timestamps/error in `scheduled_task_runs` (7-day retention); `/schedules` and `GET /scheduled-runs` show the latest run for all 15 tasks; CLI `schedules`, MCP `list_scheduled_runs`
-- Authorization fixes: deployment page/JSON/logs/download/compare/releases/cancel and dashboard environment metrics/deployments now require environment view/write; `GET /api/buckets/{name}` requires app view; application creation requires organization membership
+- Authorization fixes: deployment page/JSON/logs/download/compare/releases/cancel and dashboard environment metrics/deployments require environment view/write; `GET /api/buckets/{name}` requires app view; application creation requires organization membership; user/API-token management requires a platform admin (dashboard users need Owner/Admin in an org; API tokens keep operator access); database PITR restore and extensions require database write
 - Fixed queue creation omitting `alertDepth` (null was rejected by the CRD) and purge reporting the Valkey key count instead of pending jobs
 - Queue backlog alerts: `spec.alertDepth` triggers a per-queue webhook/email when Valkey depth reaches it, deduped for 24h via `queue_alert_states`; `POST /queues/alerts`, CLI, MCP, dashboard field, every-five-minute check
 - Usage forecasts: every usage total now carries `daily_average` and a linear `monthly_forecast`; the dashboard totals table and CSV expose both

@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::models::{Membership, User};
+use crate::services::access;
 use crate::services::audit;
 
 #[laravel::input]
@@ -30,10 +31,16 @@ pub struct UpdateUser {
 }
 
 pub async fn index_json() -> laravel::Result<Json<Vec<User>>> {
+    if let Err(response) = access::require_platform_admin().await {
+        return Err(laravel::abort_with(response.status(), "administrator access required"));
+    }
     Ok(Json(User::query().order_by(User::name.asc()).get().await?))
 }
 
 pub async fn store(Valid(form): Valid<CreateUser>) -> laravel::Result<Response> {
+    if let Err(response) = access::require_platform_admin().await {
+        return Err(laravel::abort_with(response.status(), "administrator access required"));
+    }
     if User::query()
         .filter(User::email.eq(form.email.clone()))
         .first()
@@ -66,11 +73,17 @@ pub async fn store(Valid(form): Valid<CreateUser>) -> laravel::Result<Response> 
     Ok(Json(user).into_response())
 }
 
-pub async fn show(user: User) -> Json<User> {
-    Json(user)
+pub async fn show(user: User) -> Response {
+    if let Err(response) = access::require_platform_admin().await {
+        return response;
+    }
+    Json(user).into_response()
 }
 
 pub async fn update(user: User, Valid(form): Valid<UpdateUser>) -> laravel::Result<Response> {
+    if let Err(response) = access::require_platform_admin().await {
+        return Err(laravel::abort_with(response.status(), "administrator access required"));
+    }
     if let Some(email) = &form.email
         && let Some(existing) = User::query().filter(User::email.eq(email.clone())).first().await?
         && existing.id != user.id
@@ -99,6 +112,9 @@ pub async fn update(user: User, Valid(form): Valid<UpdateUser>) -> laravel::Resu
 
 /// Dashboard user list with password presence.
 pub async fn index_page() -> laravel::Result<laravel::inertia::Page> {
+    if let Err(response) = access::require_platform_admin().await {
+        return Err(laravel::abort_with(response.status(), "administrator access required"));
+    }
     let users = User::query().order_by(User::name.asc()).get().await?;
     let rows = users
         .into_iter()
@@ -164,6 +180,9 @@ pub async fn destroy_web(user: User) -> laravel::Result<Response> {
 }
 
 pub async fn destroy(user: User) -> laravel::Result<Response> {
+    if let Err(response) = access::require_platform_admin().await {
+        return Err(laravel::abort_with(response.status(), "administrator access required"));
+    }
     let id = user.id;
     let email = user.email.clone();
 

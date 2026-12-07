@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use crate::models::ApiToken;
 use crate::models::User;
+use crate::services::access;
 use crate::services::{audit, tokens};
 
 #[laravel::input]
@@ -63,10 +64,16 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
 }
 
 pub async fn store(Valid(form): Valid<CreateToken>) -> laravel::Result<Json<Value>> {
+    if let Err(response) = access::require_platform_admin().await {
+        return Err(laravel::abort_with(response.status(), "administrator access required"));
+    }
     Ok(Json(issue_token(form).await?))
 }
 
 pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
+    if let Err(response) = access::require_platform_admin().await {
+        return Err(laravel::abort_with(response.status(), "administrator access required"));
+    }
     let tokens = ApiToken::query().order_by(ApiToken::id.desc()).get().await?;
 
     Ok(Json(
@@ -87,6 +94,9 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
 }
 
 async fn render(created_token: Option<String>) -> laravel::Result<laravel::inertia::Page> {
+    if let Err(response) = access::require_platform_admin().await {
+        return Err(laravel::abort_with(response.status(), "administrator access required"));
+    }
     let tokens = ApiToken::query().order_by(ApiToken::id.desc()).get().await?;
     let users = User::query().get().await?;
     let rows = tokens
@@ -118,6 +128,9 @@ pub async fn index_page() -> laravel::Result<laravel::inertia::Page> {
 }
 
 pub async fn store_web(Valid(form): Valid<CreateToken>) -> laravel::Result<Response> {
+    if let Err(response) = access::require_platform_admin().await {
+        return Err(laravel::abort_with(response.status(), "administrator access required"));
+    }
     let value = issue_token(form).await?;
     let created = value.get("token").and_then(|token| token.as_str()).map(str::to_string);
 
@@ -125,6 +138,9 @@ pub async fn store_web(Valid(form): Valid<CreateToken>) -> laravel::Result<Respo
 }
 
 pub async fn rotate_web(mut token: ApiToken) -> laravel::Result<Response> {
+    if let Err(response) = access::require_platform_admin().await {
+        return Err(laravel::abort_with(response.status(), "administrator access required"));
+    }
     let (plaintext, token_hash) = tokens::generate();
     if let Err(error) = update!(token {
         token_hash,
@@ -151,6 +167,9 @@ pub async fn destroy_web(token: ApiToken) -> laravel::Result<Response> {
 }
 
 pub async fn destroy(token: ApiToken) -> Response {
+    if let Err(response) = access::require_platform_admin().await {
+        return response;
+    }
     let id = token.id;
     if let Err(error) = token.delete().await {
         return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
@@ -162,6 +181,9 @@ pub async fn destroy(token: ApiToken) -> Response {
 }
 
 pub async fn rotate(mut token: ApiToken) -> Response {
+    if let Err(response) = access::require_platform_admin().await {
+        return response;
+    }
     let (plaintext, token_hash) = tokens::generate();
 
     if let Err(error) = update!(token {

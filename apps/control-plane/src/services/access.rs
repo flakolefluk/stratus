@@ -109,6 +109,25 @@ pub async fn member_organization_ids() -> laravel::Result<Option<Vec<i64>>> {
 }
 
 /// Reject members who do not belong to an organization.
+/// Dashboard users need at least one organization admin/owner role. API tokens
+/// (no current user) keep their operator-wide access.
+pub async fn require_platform_admin() -> Result<(), Response> {
+    let Some(organizations) = member_organization_ids()
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?
+    else {
+        return Ok(());
+    };
+
+    for organization in organizations {
+        if matches!(role_in(organization).await, Ok(Some(role)) if role.at_least(Role::Admin)) {
+            return Ok(());
+        }
+    }
+
+    Err((StatusCode::FORBIDDEN, "administrator access required").into_response())
+}
+
 pub async fn require_membership(organization_id: i64) -> Result<(), Response> {
     if current_user().is_none() {
         return Ok(());

@@ -302,6 +302,16 @@ pub struct RestoreToTime {
 
 /// Recover a copy of the database as of `to_time` using the WAL archive.
 pub async fn restore_to_time(Params(database): Params<String>, Valid(form): Valid<RestoreToTime>) -> Response {
+    if let Err(response) = crate::services::access::require_resource(
+        "Database",
+        "databases",
+        &database,
+        crate::services::access::Access::Write,
+    )
+    .await
+    {
+        return response;
+    }
     let to_time: jiff::Timestamp = match form.to_time.trim().parse() {
         Ok(time) => time,
         Err(_) => {
@@ -356,6 +366,17 @@ pub struct UpdateExtensions {
 
 /// Replace a database's extensions from the dashboard.
 pub async fn update_extensions_web(Params(database): Params<String>, Valid(form): Valid<UpdateExtensions>) -> Response {
+    if let Err(response) = crate::services::access::require_resource(
+        "Database",
+        "databases",
+        &database,
+        crate::services::access::Access::Write,
+    )
+    .await
+    {
+        return response;
+    }
+
     let extensions = form
         .extensions
         .split(',')
