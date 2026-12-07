@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **278 loops** (46-278 in the third run; 275-278 in this fresh
+> Snapshot after **279 loops** (46-279 in the third run; 275-279 in this fresh
 > session). Compaction completed in the previous pass (597k → 35k tokens);
 > this pass continues in a fresh session. See
 > `docs/09-session-performance.md` for the performance findings and rules.
@@ -30,15 +30,16 @@ per-application build config, deployment approvals, database/cache restarts,
 invitation resend, invitation, deployment, usage-alert, approver, and digest
 emails, organization audit webhook subscriptions with per-action filters,
 HMAC-signed payloads, retries, and first-delivery cursors, presigned uploads
-bound to a specific Content-Type, search results with highlighted matches, and
-route alert clears in the delivery history.
+bound to a specific Content-Type, search results with highlighted matches,
+route alert clears in the delivery history, and a dry-run retention preview
+before pruning.
 
-### Pass checkpoint (loop 278)
+### Pass checkpoint (loop 279)
 
-- **No in-flight work.** Latest code commit `97b484f` (alert clear history); the
+- **No in-flight work.** Latest code commit `PENDING` (retention preview); the
   handoff commit follows it. Tree clean.
 - **Tests 188/188** (domain 37, control plane 81, operator 23, gateway 37,
-  CLI 2, MCP 4, wake proxy 4), MCP **204 tools**, **disk 14 GB free**,
+  CLI 2, MCP 4, wake proxy 4), MCP **205 tools**, **disk 15 GB free**,
   **8 pods at steady state**, **0 Jobs**, **0 managed test resources**.
 - **Live:** prod/staging/PR 7/HTTPS **200**, API **401/200**, `/api/health`
   **200**.
@@ -59,6 +60,12 @@ route alert clears in the delivery history.
   clears (`route.alert_state_cleared` / `route.alert_states_cleared`) with the
   deleted count and kind, shown on the routes page as `cleared` / `cleared all`
   and in CLI `routes-alerts-history`; MCP `list_route_alerts` returns them too.
+- **Loop 279 shipped:** `/schedules?preview_days=N` (and
+  `GET /scheduled-runs/retention-preview?days=N`, CLI
+  `schedules-retention-preview`, MCP `preview_retention`) dry-runs audit,
+  deployment, preview, and metric-sample retention together and reports what
+  each would delete; deployment counts split would-delete from kept latest
+  successes. Nothing is deleted by the preview.
 
 **Resume checklist**
 
@@ -70,15 +77,15 @@ route alert clears in the delivery history.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-278)**.
+5. Pick one candidate from **Next loop candidates (post-279)**.
 
-### New session bootstrap (loop 279+)
+### New session bootstrap (loop 280+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-278)**.
+> results, and continue the loop from **Next loop candidates (post-279)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -89,7 +96,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   and per-host request/5xx/wake metrics. The `stratus-wake-proxy:local` image is
   imported into the kind node.
 - Tests: **188** total (domain 37, control plane 81, operator 23, gateway 37,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **204 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **205 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -141,9 +148,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **188/188**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 278 complete; no in-flight work.** Latest code commit is `97b484f`.
-  Tests **188**, MCP **204 tools**, disk **15 GB** free, tree clean. Start loop
-  279 in a **fresh session** using the bootstrap above, then read this file,
+- **Loop 279 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **188**, MCP **205 tools**, disk **15 GB** free, tree clean. Start loop
+  280 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -418,7 +425,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Bucket credential health: the resources page flags buckets whose `<name>-env` Secret is missing or incomplete, and the bucket page shows a warning until keys are set
 - Bulk failed-job retry: `POST /environments/{env}/failed-jobs/retry-all` retries the oldest N (default 50) with confirm and returns retried/failed/errors; environment page form, CLI `failed-jobs-retry-all`, MCP `retry_all_failed_jobs`
 - Gateway route table: `GET /routes` (API) and `/routes` (dashboard) list every host with application, environment, paused/scale-to-zero state, ready replicas, TLS state/issuer/days, and custom-domain status, a per-host Issue/Renew TLS action (`POST /routes/{host}/issue`, write-checked against the serving application), and application/state/TLS filters; CLI `routes`/`routes-issue`, MCP `list_routes`/`issue_route_certificate`
-- Scheduled task history: every scheduled callback records status/timestamps/error in `scheduled_task_runs` (7-day retention); `/schedules` and `GET /scheduled-runs` show the latest run for all 15 tasks, and `POST /scheduled-runs/{task}/run` (platform admin + confirm) runs a whitelisted task now; page Run-now form, CLI `schedules`/`schedules-run`, MCP `list_scheduled_runs`/`run_scheduled_task`
+- Scheduled task history: every scheduled callback records status/timestamps/error in `scheduled_task_runs` (7-day retention); `/schedules` and `GET /scheduled-runs` show the latest run for all 16 tasks, `POST /scheduled-runs/{task}/run` (platform admin + confirm) runs a whitelisted task now, and `GET /scheduled-runs/retention-preview?days=` / `/schedules?preview_days=` dry-runs audit, deployment, preview, and metric retention with would-delete counts (kept latest successes split out); page Run-now + Preview retention forms, CLI `schedules`/`schedules-run`/`schedules-retention-preview`, MCP `list_scheduled_runs`/`run_scheduled_task`/`preview_retention`
 - Authorization fixes: deployment page/JSON/logs/download/compare/releases/cancel and dashboard environment metrics/deployments require environment view/write; `GET /api/buckets/{name}` requires app view; application creation requires organization membership; user/API-token management requires a platform admin (dashboard users need Owner/Admin in an org; API tokens keep operator access); database PITR restore and extensions require database write; organization update/quota changes require org Admin, `/audit` requires a platform admin, and the organizations API is membership-filtered
 - Fixed queue creation omitting `alertDepth` (null was rejected by the CRD) and purge reporting the Valkey key count instead of pending jobs
 - Queue backlog alerts: `spec.alertDepth` triggers a per-queue webhook/email when Valkey depth reaches it, deduped for 24h via `queue_alert_states`; `POST /queues/alerts`, CLI, MCP, dashboard field, every-five-minute check
@@ -579,9 +586,10 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 204 tools + resources + prompts (organizations, applications, environments, previews,
+- 205 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
-  queue/database/cache updates, preview pruning, retry, metrics, audit)
+  queue/database/cache updates, preview pruning, retry, metrics, audit, audit
+  webhook subscriptions, and retention preview)
 
 ## Verified highlights
 
@@ -748,6 +756,11 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   log mailer recorded `Backup alert: Local` with the failed database row
 - Filtering audit by `environment/staging` returned only those events in the
   API, dashboard, and CSV
+- Retention preview for 30 days reported 2 audit events, 0 deployments to
+  delete (1 kept latest success), 1 preview, and 1 metric sample from
+  throwaway backdated rows; every row still existed after the preview, the
+  dashboard `/schedules?preview_days=30` rendered the same counts, and the
+  rows were deleted afterward (preview returned all zeros again).
 - Clearing a fake host and clearing all alert windows returned **200**
   (`deleted: 0`; no live states were removed), appeared in
   `GET /routes/alerts/history` as `route.alert_state_cleared` and
@@ -924,12 +937,11 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-278)
+### Next loop candidates (post-279)
 
-1. **Schedule retention preview** — dry-run counts before pruning from the UI.
-2. **Import preview report download** — save the dry-run plan as JSON.
-3. **Duration CSV histogram columns** — add bucket labels to the export.
-4. **Multi-node/HA validation** — blocked on a multi-node cluster.
+1. **Import preview report download** — save the dry-run plan as JSON.
+2. **Duration CSV histogram columns** — add bucket labels to the export.
+3. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 Session/harness improvements are tracked separately in
 `docs/09-session-performance.md` (**Future improvements**): upgrade opencode,

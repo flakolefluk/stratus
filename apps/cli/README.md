@@ -96,6 +96,7 @@ stratus org-update local --notification-email ops@example.com --usage-alert-thre
 stratus app-update siren --notifications-email ops@example.com
 stratus app-update siren --root-directory apps/siren --build-commands $'echo one\necho two'
 stratus usage-digest
+stratus schedules-retention-preview --days 30
 stratus usage-alerts
 stratus backups-alert
 stratus database-restart siren-db

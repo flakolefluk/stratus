@@ -7,7 +7,33 @@ type Run = {
     error: string | null;
 };
 
-export default function SchedulesIndex({ runs, csrf_token }: { runs: Run[]; csrf_token: string }) {
+type Retention = {
+    days: number;
+    dry_run: boolean;
+    audit: { matched: number };
+    deployments: { matched: number; would_delete: number; kept_latest: number };
+    previews: {
+        matched: number;
+        rows: {
+            id: number;
+            application: string;
+            pull_request: number;
+            host: string;
+            created_at: string;
+        }[];
+    };
+    metric_samples: { matched: number; tables: Record<string, number> };
+};
+
+export default function SchedulesIndex({
+    runs,
+    retention,
+    csrf_token,
+}: {
+    runs: Run[];
+    retention: Retention | null;
+    csrf_token: string;
+}) {
     return (
         <main className="mx-auto max-w-5xl p-8">
             <a className="text-sm underline" href="/">
@@ -17,6 +43,75 @@ export default function SchedulesIndex({ runs, csrf_token }: { runs: Run[]; csrf
             <p className="mt-1 text-sm text-neutral-500">
                 Last recorded run for each maintenance task. Runs older than seven days are pruned.
             </p>
+
+            <form method="get" action="/schedules" className="mt-6 flex items-end gap-3">
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Preview retention for the last (days)</span>
+                    <input
+                        type="number"
+                        name="preview_days"
+                        min={1}
+                        max={3650}
+                        defaultValue={retention?.days ?? 30}
+                        className="mt-1 w-28 rounded border px-3 py-2"
+                    />
+                </label>
+                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                    Preview retention
+                </button>
+            </form>
+
+            {retention ? (
+                <section className="mt-4 rounded-lg border border-dashed p-4">
+                    <p className="text-sm text-neutral-500">
+                        Dry run for the last {retention.days} days. Nothing was deleted.
+                    </p>
+                    <table className="mt-3 w-full text-left text-sm">
+                        <thead className="text-neutral-500">
+                            <tr>
+                                <th className="py-2">Task</th>
+                                <th>Would delete</th>
+                                <th>Detail</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                            <tr>
+                                <td className="py-2">Audit retention</td>
+                                <td>{retention.audit.matched} event(s)</td>
+                                <td className="text-xs text-neutral-500">older than {retention.days} days</td>
+                            </tr>
+                            <tr>
+                                <td className="py-2">Deployment history</td>
+                                <td>{retention.deployments.would_delete} deployment(s)</td>
+                                <td className="text-xs text-neutral-500">
+                                    {retention.deployments.kept_latest} latest success(es) kept ·{' '}
+                                    {retention.deployments.matched} matched
+                                </td>
+                            </tr>
+                            <tr>
+                                <td className="py-2">Preview cleanup</td>
+                                <td>{retention.previews.matched} preview(s)</td>
+                                <td className="text-xs text-neutral-500">
+                                    {retention.previews.rows.length > 0
+                                        ? retention.previews.rows
+                                              .map((preview) => `${preview.application} #${preview.pull_request}`)
+                                              .join(', ')
+                                        : 'none in this window'}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td className="py-2">Metric samples</td>
+                                <td>{retention.metric_samples.matched} sample(s)</td>
+                                <td className="text-xs text-neutral-500">
+                                    {Object.entries(retention.metric_samples.tables)
+                                        .map(([table, count]) => `${table} ${count}`)
+                                        .join(' · ')}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </section>
+            ) : null}
 
             <form
                 method="post"

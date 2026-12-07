@@ -195,6 +195,24 @@ paths:
       responses:
         "200":
           description: Task labels, statuses, timestamps, and errors
+  /scheduled-runs/retention-preview:
+    get:
+      operationId: previewRetention
+      summary: Count what retention tasks would delete, without deleting
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 3650
+            default: 30
+      responses:
+        "200":
+          description: Audit, deployment, preview, and metric-sample counts
+        "403":
+          description: Requires a platform administrator
+
   /routes:
     get:
       operationId: listRoutes

@@ -1770,6 +1770,16 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "preview_retention",
+            "description": "Preview what audit, deployment, preview, and metric retention would delete without deleting.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "days": { "type": "integer", "minimum": 1, "maximum": 3650, "default": 30 }
+                }
+            }
+        },
+        {
             "name": "list_scheduled_runs",
             "description": "Show the last run of each scheduled maintenance task.",
             "inputSchema": { "type": "object", "properties": {} }
@@ -3348,6 +3358,13 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "preview_retention" => {
+            let days = arguments.get("days").and_then(Value::as_u64).unwrap_or(30);
+            let result: Value = api
+                .get(&format!("/scheduled-runs/retention-preview?days={days}"))
+                .await?;
+            pretty(result)
+        }
         "list_scheduled_runs" => {
             let result: Value = api.get("/scheduled-runs").await?;
             pretty(result)
@@ -4857,6 +4874,7 @@ mod tests {
             "list_routes",
             "search_resources",
             "list_scheduled_runs",
+            "preview_retention",
             "run_scheduled_task",
             "list_audit_subscriptions",
             "create_audit_subscription",

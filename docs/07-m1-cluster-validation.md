@@ -3772,3 +3772,28 @@ Verified live:
   `0 window(s)` and the kind.
 - The live `/routes` page returned **200** and its Inertia props began with
   `route.alert_states_cleared`, `route.alert_state_cleared`.
+
+## Retention preview (loop 279)
+
+`/schedules` accepts `preview_days` and renders a dry run of the four retention
+tasks: audit events, deployment history, preview cleanup, and metric samples.
+The same numbers come from `GET /api/scheduled-runs/retention-preview?days=N`
+(platform admin), CLI `schedules-retention-preview`, and MCP
+`preview_retention`. Deployment results expose `matched`, `would_delete`, and
+`kept_latest`, because the retention rule always keeps each environment's
+newest successful deployment.
+
+Verified live with throwaway backdated rows (2 audit events, 1 deployment, 1
+preview, 1 route sample):
+
+- The 30-day preview reported audit 2, deployments `matched=1`,
+  `would_delete=0`, `kept_latest=1`, previews 1 (with the synthetic
+  `siren #424242` row), and metric samples 1.
+- `GET /api/audit-logs`, the deployments list, previews, and the route sample
+  count were unchanged after the preview; the database still held every row.
+- CLI printed the same would-delete table; MCP returned `dry_run: true` and
+  the same counts (205 tools total).
+- `/schedules?preview_days=30` returned **200** and its Inertia props carried
+  the retention object.
+- All four throwaway rows were deleted afterward and the preview returned
+  zeros.

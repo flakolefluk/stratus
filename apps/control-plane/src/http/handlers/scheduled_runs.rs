@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::console::tracking;
-use crate::models::ScheduledTaskRun;
+use crate::models::{AuditLog, ScheduledTaskRun};
 use crate::services::access;
 
 /// Expected scheduled tasks and their human labels.
@@ -160,9 +160,81 @@ pub async fn prune_samples_web(Valid(form): Valid<PruneSamplesForm>) -> Response
     }
 }
 
-pub async fn page() -> Response {
-    match latest().await {
-        Ok(rows) => inertia::render("Schedules/Index", props! { runs => rows }).into_response(),
+#[laravel::query]
+pub struct RetentionPreviewQuery {
+    #[default = 30]
+    #[validate(min_value(1), max_value(3650))]
+    days: u32,
+}
+
+#[laravel::query]
+pub struct PreviewPageQuery {
+    /// When set, show a dry-run retention preview for this many days.
+    #[validate(min_value(1), max_value(3650))]
+    preview_days: Option<u32>,
+}
+
+/// Count what each retention task would delete, without deleting anything.
+pub async fn retention_preview(days: u32) -> Result<Value, String> {
+    let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days).days()).into();
+    let audit = AuditLog::query()
+        .filter(AuditLog::created_at.lt(cutoff))
+        .count()
+        .await
+        .map_err(|error| error.to_string())?;
+
+    let deployments = crate::services::deployment_retention::prune(days, true).await?;
+    let (previews, preview_rows) = crate::services::previews::prune(days, None, None, true).await?;
+    let metrics = crate::services::metric_samples::prune(days, true).await?;
+
+    let deployment_matches = deployments["matched"].as_u64().unwrap_or(0);
+    let kept_latest = deployments["kept_latest"].as_u64().unwrap_or(0);
+
+    Ok(json!({
+        "days": days,
+        "dry_run": true,
+        "audit": { "matched": audit },
+        "deployments": {
+            "matched": deployment_matches,
+            "would_delete": deployment_matches.saturating_sub(kept_latest),
+            "kept_latest": kept_latest,
+        },
+        "previews": {
+            "matched": previews,
+            "rows": preview_rows.iter().take(20).collect::<Vec<_>>(),
+        },
+        "metric_samples": {
+            "matched": metrics["matched"].as_u64().unwrap_or(0),
+            "tables": metrics["tables"].clone(),
+        },
+    }))
+}
+
+/// Dry-run retention counts as JSON.
+pub async fn retention_preview_json(Query(query): Query<RetentionPreviewQuery>) -> Response {
+    if let Err(response) = access::require_platform_admin().await {
+        return response;
+    }
+
+    match retention_preview(query.days).await {
+        Ok(preview) => Json(preview).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
+}
+
+pub async fn page(Query(query): Query<PreviewPageQuery>) -> Response {
+    let rows = match latest().await {
+        Ok(rows) => rows,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    let retention = match query.preview_days {
+        Some(days) => match retention_preview(days).await {
+            Ok(preview) => Some(preview),
+            Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+        },
+        None => None,
+    };
+
+    inertia::render("Schedules/Index", props! { runs => rows, retention => retention }).into_response()
 }

@@ -150,7 +150,6 @@ Harness and workflow:
 
 Product work (see `docs/08-current-state.md` → **Next loop candidates**):
 
-- Schedule retention preview.
 - Import preview report download.
 - Duration CSV histogram columns.
 - Multi-node/HA validation (blocked on a multi-node cluster).

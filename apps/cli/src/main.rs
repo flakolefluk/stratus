@@ -89,6 +89,11 @@ enum Command {
     },
     /// Show the last run of each scheduled maintenance task.
     Schedules,
+    /// Preview what retention tasks would delete without deleting anything.
+    SchedulesRetentionPreview {
+        #[arg(long, default_value_t = 30)]
+        days: u32,
+    },
     /// Run one scheduled maintenance task now.
     SchedulesRun {
         task: String,
@@ -2204,6 +2209,70 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         run["started_at"].as_str().unwrap_or("-")
                     );
                 }
+            }
+        }
+        Command::SchedulesRetentionPreview { days } => {
+            let result: serde_json::Value = client
+                .get(&format!("/scheduled-runs/retention-preview?days={days}"))
+                .await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                let rows = vec![
+                    vec![
+                        "audit".to_string(),
+                        format!("{} event(s)", result["audit"]["matched"].as_u64().unwrap_or(0)),
+                        format!("older than {days} days"),
+                    ],
+                    vec![
+                        "deployments".to_string(),
+                        format!(
+                            "{} deployment(s)",
+                            result["deployments"]["would_delete"].as_u64().unwrap_or(0)
+                        ),
+                        format!(
+                            "keeps {} latest success(es); {} matched",
+                            result["deployments"]["kept_latest"].as_u64().unwrap_or(0),
+                            result["deployments"]["matched"].as_u64().unwrap_or(0)
+                        ),
+                    ],
+                    vec![
+                        "previews".to_string(),
+                        format!("{} preview(s)", result["previews"]["matched"].as_u64().unwrap_or(0)),
+                        result["previews"]["rows"]
+                            .as_array()
+                            .cloned()
+                            .unwrap_or_default()
+                            .iter()
+                            .map(|preview| {
+                                format!(
+                                    "{} #{}",
+                                    preview["application"].as_str().unwrap_or("-"),
+                                    preview["pull_request"].as_i64().unwrap_or(0)
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                    ],
+                    vec![
+                        "metric samples".to_string(),
+                        format!(
+                            "{} sample(s)",
+                            result["metric_samples"]["matched"].as_u64().unwrap_or(0)
+                        ),
+                        result["metric_samples"]["tables"]
+                            .as_object()
+                            .map(|tables| {
+                                tables
+                                    .iter()
+                                    .map(|(table, count)| format!("{table} {count}"))
+                                    .collect::<Vec<_>>()
+                                    .join(" · ")
+                            })
+                            .unwrap_or_default(),
+                    ],
+                ];
+                print_table(&["TASK", "WOULD DELETE", "DETAIL"], &rows);
             }
         }
         Command::SchedulesRun { task, confirm } => {
