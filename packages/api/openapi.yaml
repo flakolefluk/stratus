@@ -1980,6 +1980,13 @@ paths:
           description: Updated queue
         "404":
           description: Queue not found
+  /queues/alerts:
+    post:
+      operationId: sendQueueAlerts
+      summary: Send queue backlog alerts now
+      responses:
+        "200":
+          description: Number sent
   /queues/history/sample:
     post:
       operationId: sampleQueueDepths

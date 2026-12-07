@@ -456,6 +456,24 @@ pub async fn queue_history_sampled() -> laravel::Result<()> {
     Ok(())
 }
 
+/// Send queue backlog alerts now.
+#[command("queues:alert")]
+pub async fn queue_alerts(console: &mut Console) -> laravel::Result<()> {
+    let sent = crate::services::queue_alerts::send_alerts()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+
+    console.info(format!("{sent} queue alert(s) sent"));
+
+    Ok(())
+}
+
+pub async fn queue_alerts_scheduled() -> laravel::Result<()> {
+    let _ = crate::services::queue_alerts::send_alerts().await;
+
+    Ok(())
+}
+
 /// Delete terminal deployment history older than the retention window.
 #[command("deployments:prune")]
 pub async fn prune_deployments(

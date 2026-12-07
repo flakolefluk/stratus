@@ -53,6 +53,17 @@ pub struct UsageDigestMail {
     pub totals: Vec<serde_json::Value>,
 }
 
+/// Queue backlog depth alert.
+#[derive(Mailable)]
+#[mail(subject = "Queue alert: {organization}", view = "mail.queue-alert")]
+pub struct QueueAlertMail {
+    pub organization: String,
+    pub queue: String,
+    pub environment: String,
+    pub depth: usize,
+    pub threshold: usize,
+}
+
 /// Failed or stale database backup alert.
 #[derive(Mailable)]
 #[mail(subject = "Backup alert: {organization}", view = "mail.backup-alert")]

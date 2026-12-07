@@ -1577,6 +1577,21 @@ afterward.
 ## Database activity
 ## Per-environment security headers
 ## Environment IP allowlist
+## Queue backlog alerts
+
+`Queue.spec.alertDepth` (0/empty disables) is checked every five minutes:
+when the queue's Valkey depth reaches the threshold, Stratus posts the
+organization webhook (`event: queue.depth`) and/or emails `QueueAlertMail`,
+deduped per queue for 24 hours through `queue_alert_states`.
+`POST /api/queues/alerts` triggers the pass now; CLI `queue-alerts`, MCP
+`send_queue_alerts`, and the dashboard queue page exposes the depth.
+
+Verified with a temporary `alert-probe` queue (`alertDepth=1`) and two pushed
+jobs: the endpoint returned `{"sent":1}` and the log mailer recorded
+`Queue alert: Local` with depth 2/threshold 1; a second call returned
+`{"sent":0}` on the 24h dedupe. The queue, Valkey key, state row, and
+notification email were removed.
+
 
 `Environment.spec.allowedCidrs` (empty by default) is checked from the gateway's
 `x-forwarded-for`/`x-real-ip` client address before maintenance, basic auth, and

@@ -282,6 +282,9 @@ pub struct QueueSpec {
     /// Stop the workers without deleting the queue definition.
     #[serde(default)]
     pub paused: bool,
+    /// Alert when backlog depth reaches this value.
+    #[serde(default)]
+    pub alert_depth: Option<u32>,
     #[serde(default)]
     pub keep_awake: bool,
     #[serde(default)]

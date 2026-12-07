@@ -22,6 +22,8 @@ pub struct CreateQueue {
     max_workers: Option<u32>,
     #[validate(min_value(1))]
     min_workers: Option<u32>,
+    /// Alert when backlog depth reaches this value (0 disables).
+    alert_depth: Option<u32>,
     fifo: Option<bool>,
     keep_awake: Option<bool>,
     command: Option<Vec<String>>,
@@ -36,6 +38,8 @@ pub struct UpdateQueue {
     max_workers: Option<u32>,
     #[validate(min_value(1))]
     min_workers: Option<u32>,
+    /// Alert when backlog depth reaches this value (0 disables).
+    alert_depth: Option<u32>,
     fifo: Option<bool>,
     keep_awake: Option<bool>,
     command: Option<Vec<String>>,
@@ -101,6 +105,7 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateQueue>
         "name": form.queue_name.unwrap_or_else(|| "default".to_string()),
         "maxWorkers": max_workers,
         "minWorkers": min_workers,
+        "alertDepth": form.alert_depth,
         "fifo": form.fifo.unwrap_or(false),
         "keepAwake": form.keep_awake.unwrap_or(true),
         "command": form.command.unwrap_or_default(),
@@ -140,6 +145,7 @@ pub async fn store(application: Application, Valid(form): Valid<CreateQueue>) ->
         "name": form.queue_name.unwrap_or_else(|| "default".to_string()),
         "maxWorkers": max_workers,
         "minWorkers": min_workers,
+        "alertDepth": form.alert_depth,
         "fifo": form.fifo.unwrap_or(false),
         "keepAwake": form.keep_awake.unwrap_or(true),
         "command": form.command.unwrap_or_default(),
@@ -195,6 +201,13 @@ pub async fn update(Params(queue): Params<String>, Valid(form): Valid<UpdateQueu
     }
     if let Some(min_workers) = form.min_workers {
         spec["minWorkers"] = json!(min_workers);
+    }
+    if let Some(alert_depth) = form.alert_depth {
+        spec["alertDepth"] = if alert_depth == 0 {
+            Value::Null
+        } else {
+            json!(alert_depth)
+        };
     }
     if let Some(fifo) = form.fifo {
         spec["fifo"] = json!(fifo);
@@ -333,6 +346,18 @@ pub async fn history(Params(queue): Params<String>, Query(query): Query<HistoryQ
 
     match crate::services::queue_history::history(&queue, hours).await {
         Ok(samples) => Json(samples).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Send queue backlog alerts now.
+pub async fn alerts() -> Response {
+    match crate::services::queue_alerts::send_alerts().await {
+        Ok(sent) => {
+            crate::services::audit::record("queue.alerts_sent", "queue", "alerts", json!({ "sent": sent })).await;
+
+            Json(json!({ "sent": sent })).into_response()
+        }
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }

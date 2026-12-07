@@ -1310,6 +1310,11 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "send_queue_alerts",
+            "description": "Send queue backlog alerts now.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
             "name": "get_queue_history",
             "description": "Sampled backlog history for a queue (default 24 hours).",
             "inputSchema": {
@@ -1380,6 +1385,7 @@ fn tools() -> Value {
                     "queue_name": { "type": "string" },
                     "max_workers": { "type": "integer" },
                     "min_workers": { "type": "integer" },
+                    "alert_depth": { "type": "integer" },
                     "fifo": { "type": "boolean" },
                     "keep_awake": { "type": "boolean" },
                     "command": { "type": "array", "items": { "type": "string" } }
@@ -2528,6 +2534,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "queue_name",
                 "max_workers",
                 "min_workers",
+                "alert_depth",
                 "fifo",
                 "keep_awake",
                 "command",
@@ -2543,6 +2550,10 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let queue = required_string(&arguments, "queue")?;
             let depth: Value = api.get(&format!("/queues/{queue}/depth")).await?;
             pretty(depth)
+        }
+        "send_queue_alerts" => {
+            let result: Value = api.post("/queues/alerts", &json!({})).await?;
+            pretty(result)
         }
         "get_queue_history" => {
             let queue = required_string(&arguments, "queue")?;
@@ -3587,6 +3598,7 @@ mod tests {
             "get_queue",
             "get_queue_depth",
             "get_queue_history",
+            "send_queue_alerts",
             "sample_queue_depths",
             "list_notification_deliveries",
             "get_backup_schedule",

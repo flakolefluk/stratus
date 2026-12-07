@@ -1,0 +1,23 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Queue alert for {{ organization }}</h1>
+    <p>The <strong>{{ queue }}</strong> queue in {{ environment }} is above its alert depth.</p>
+
+    {% call mail.table() %}
+        <table>
+            <thead>
+                <tr><th>Queue</th><th>Environment</th><th>Depth</th><th>Threshold</th></tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>{{ queue }}</td>
+                    <td>{{ environment }}</td>
+                    <td>{{ depth }}</td>
+                    <td>{{ threshold }}</td>
+                </tr>
+            </tbody>
+        </table>
+    {% endcall %}
+{% endblock %}

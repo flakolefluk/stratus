@@ -89,6 +89,8 @@ export default function QueueShow({
                     {spec.desiredWorkers ?? spec.maxWorkers} (min {spec.minWorkers ?? 1}, max{' '}
                     {spec.maxWorkers})
                 </dd>
+                <dt className="text-neutral-500">Alert depth</dt>
+                <dd>{spec.alertDepth ?? 'off'}</dd>
                 <dt className="text-neutral-500">FIFO</dt>
                 <dd>{spec.fifo ? 'yes' : 'no'}</dd>
                 <dt className="text-neutral-500">Command</dt>
@@ -143,6 +145,16 @@ export default function QueueShow({
                             name="max_workers"
                             min={1}
                             defaultValue={spec.maxWorkers}
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Alert depth (0 = off)</span>
+                        <input
+                            type="number"
+                            name="alert_depth"
+                            min={0}
+                            defaultValue={spec.alertDepth ?? 0}
                             className="mt-1 w-full rounded border px-3 py-2"
                         />
                     </label>

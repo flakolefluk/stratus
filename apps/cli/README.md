@@ -57,6 +57,7 @@ stratus queue <name>
 stratus queue-depth <name>
 stratus queue-history <name> --hours 24
 stratus queue-sample
+stratus queue-alerts
 stratus queue-pause <name>
 stratus queue-resume <name>
 stratus database-backup-download <database> <backup> --output dump.sql
@@ -169,7 +170,7 @@ stratus database-restore siren-db <backup> --confirm
 stratus database-backup-delete siren-db <backup>
 stratus database-delete <database>
 stratus queues <application>
-stratus queue-create <application> --name siren-worker --environment staging --min-workers 1 --max-workers 3
+stratus queue-create <application> --name siren-worker --environment staging --min-workers 1 --max-workers 3 --alert-depth 100
 stratus queue-delete <queue>
 stratus metrics
 stratus audit --limit 50

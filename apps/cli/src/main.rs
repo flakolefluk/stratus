@@ -924,6 +924,9 @@ enum Command {
         max_workers: u32,
         #[arg(long, default_value_t = 1)]
         min_workers: u32,
+        /// Alert when backlog depth reaches this value (0 = off).
+        #[arg(long, default_value_t = 0)]
+        alert_depth: u32,
         #[arg(long)]
         fifo: bool,
         #[arg(long, default_value = "true")]
@@ -946,6 +949,8 @@ enum Command {
     },
     /// Record a backlog sample for every queue now.
     QueueSample,
+    /// Send queue backlog alerts now.
+    QueueAlerts,
     /// Stop a queue's workers without deleting the queue.
     QueuePause { queue: String },
     /// Resume a paused queue's workers.
@@ -962,6 +967,9 @@ enum Command {
         max_workers: Option<u32>,
         #[arg(long)]
         min_workers: Option<u32>,
+        /// Alert when backlog depth reaches this value (0 = off).
+        #[arg(long)]
+        alert_depth: Option<u32>,
         #[arg(long)]
         queue_name: Option<String>,
         #[arg(long, num_args = 0..=1, default_missing_value = "true")]
@@ -1539,6 +1547,7 @@ struct CreateQueue {
     queue_name: String,
     max_workers: u32,
     min_workers: u32,
+    alert_depth: u32,
     fifo: bool,
     keep_awake: bool,
     command: Vec<String>,
@@ -4302,6 +4311,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             queue_name,
             max_workers,
             min_workers,
+            alert_depth,
             fifo,
             keep_awake,
             command,
@@ -4315,6 +4325,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         queue_name,
                         max_workers,
                         min_workers,
+                        alert_depth,
                         fifo,
                         keep_awake,
                         command: command.split_whitespace().map(ToString::to_string).collect(),
@@ -4412,6 +4423,15 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{} queue depth sample(s) recorded", result["sampled"]);
             }
         }
+        Command::QueueAlerts => {
+            let result: serde_json::Value = client.post("/queues/alerts", &serde_json::json!({})).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{} queue alert(s) sent", result["sent"]);
+            }
+        }
         Command::QueueDelete { queue } => {
             client.delete(&format!("/queues/{queue}")).await?;
 
@@ -4449,6 +4469,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             queue,
             max_workers,
             min_workers,
+            alert_depth,
             queue_name,
             fifo,
             keep_awake,
@@ -4460,6 +4481,9 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             }
             if let Some(min_workers) = min_workers {
                 body["min_workers"] = serde_json::json!(min_workers);
+            }
+            if let Some(alert_depth) = alert_depth {
+                body["alert_depth"] = serde_json::json!(alert_depth);
             }
             if let Some(queue_name) = queue_name {
                 body["queue_name"] = serde_json::json!(queue_name);

@@ -498,6 +498,9 @@ spec:
                 paused:
                   type: boolean
                   default: false
+                alertDepth:
+                  type: integer
+                  minimum: 0
                 keepAwake:
                   type: boolean
                   default: true

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **185 loops** (46-185 in the third run). PITR, per-domain TLS,
+> Snapshot after **186 loops** (46-186 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -32,14 +32,14 @@
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **151** total (domain 37, control plane 46, operator 22, gateway 36,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **145 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **146 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
 - Disk: **~3.5 GB free** (stale loop target dirs pruned; node_modules installed).
 - Scheduled maintenance runs at 03:00 (audit), 03:15 (deployment history), 03:30 (previews), 03:45
   (certificate renewal), 04:00 (backup verification), 04:15 (backup alerts), every minute (queue
-  autoscale), every five minutes (abandoned deployments and queue depth sampling), hourly at :05 (usage
+  autoscale), every five minutes (abandoned deployments, queue depth sampling, and queue alerts), hourly at :05 (usage
   collection), 09:00 (usage digest), and 01:00 (per-database `pg_basebackup`).
 - cert-manager v1.17.1 is installed in the `cert-manager` namespace with a
   `stratus-ca` ClusterIssuer; the control plane runs with
@@ -244,6 +244,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Database activity: `GET /databases/{database}/activity` lists non-idle `pg_stat_activity` rows (client, state, wait event, duration, query) for writers, with a dashboard "Active queries" table; CLI, MCP
 - Per-environment security headers: gateway applies nosniff/frame/referrer/permissions/HSTS from a target flag (`spec.securityHeaders`, default true); cached responses are filtered and re-decorated per target; dashboard/API/CLI/MCP toggle
 - Environment IP allowlist: `spec.allowedCidrs` rejects non-matching client IPs with 403 before maintenance/auth; IPv4/IPv6 CIDR matching; dashboard textarea, API, CLI, MCP
+- Queue backlog alerts: `spec.alertDepth` triggers a per-queue webhook/email when Valkey depth reaches it, deduped for 24h via `queue_alert_states`; `POST /queues/alerts`, CLI, MCP, dashboard field, every-five-minute check
 - Scheduler run-now: `POST /environments/{environment}/scheduler/run` runs `spec.schedulerCommand` (default `./app schedule:run`) as a one-shot Job through the command runner; API/dashboard/CLI/MCP, visible in the environment commands list
 - One-shot deploy commands (`spec.deployCommand`): Job with the new image/env/secrets before rollout, audit log, failure stops before traffic; dashboard/API/CLI/MCP
 - cert-manager bridge: apply `Certificate` CRs and mirror the issued Secret into the gateway when `STRATUS_CERT_MANAGER_ISSUER` is set
@@ -400,7 +401,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 145 tools + resources + prompts (organizations, applications, environments, previews,
+- 146 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
