@@ -47,6 +47,7 @@ export default function EnvironmentShow({
     canary_ready,
     health,
     failed_jobs,
+    certificates,
     csrf_token,
 }: {
     environment: Environment;
@@ -67,6 +68,13 @@ export default function EnvironmentShow({
     commands: Command[];
     canary_ready: number;
     health: { uptime_percent: number | null; samples: unknown[] };
+    certificates: {
+        hostname: string;
+        issuer: string | null;
+        expires_at: string | null;
+        days_remaining: number | null;
+        state: string;
+    }[];
     failed_jobs: {
         available: boolean;
         total: number;
@@ -647,11 +655,33 @@ export default function EnvironmentShow({
                     </button>
                 </form>
                 <ul className="mt-3 divide-y rounded border">
-                    {domains.map((domain) => (
+                    {domains.map((domain, index) => {
+                        const certificate = certificates[index];
+                        return (
                         <li key={domain.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                             <span className="font-mono">
                                 {domain.hostname}
                                 <span className="ml-2 font-sans text-neutral-500">{domain.status}</span>
+                                {certificate ? (
+                                    certificate.state === 'missing' ? (
+                                        <span className="ml-2 font-sans text-xs text-neutral-500">
+                                            no certificate
+                                        </span>
+                                    ) : (
+                                        <span
+                                            className={`ml-2 font-sans text-xs ${
+                                                certificate.state === 'expired'
+                                                    ? 'text-red-700'
+                                                    : certificate.state === 'due'
+                                                      ? 'text-amber-700'
+                                                      : 'text-neutral-500'
+                                            }`}
+                                        >
+                                            {certificate.issuer} · {certificate.days_remaining} days ·{' '}
+                                            {certificate.state}
+                                        </span>
+                                    )
+                                ) : null}
                             </span>
                             <span className="flex items-center gap-3">
                                 <form method="post" action={`/domains/${domain.hostname}/certificate`}>
@@ -668,7 +698,8 @@ export default function EnvironmentShow({
                                 </form>
                             </span>
                         </li>
-                    ))}
+                        );
+                    })}
                 </ul>
                 {domains.length === 0 && (
                     <p className="mt-2 text-sm text-neutral-500">No custom domains yet.</p>

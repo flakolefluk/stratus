@@ -259,6 +259,18 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
     let health = crate::services::environment_health::history(&environment.slug, 24)
         .await
         .unwrap_or_else(|_| json!({ "samples": [], "uptime_percent": null }));
+    let mut certificates = Vec::with_capacity(domains.len());
+    for domain in &domains {
+        let certificate = crate::services::certificates::show(&domain.hostname)
+            .await
+            .ok()
+            .flatten();
+        certificates.push(crate::services::certificates::summary(
+            &domain.hostname,
+            certificate.as_ref(),
+        ));
+    }
+
     let failed_jobs = match spec.pointer("/env/DATABASE_URL").and_then(serde_json::Value::as_str) {
         Some(url) => match crate::services::failed_jobs::FailedJobs::connect(namespace()).await {
             Ok(jobs) => jobs
@@ -272,7 +284,7 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
 
     Ok(inertia::render(
         "Environments/Show",
-        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready, health => health, failed_jobs => failed_jobs },
+        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready, health => health, failed_jobs => failed_jobs, certificates => certificates },
     ))
 }
 

@@ -246,6 +246,10 @@ pub async fn issue(hostname: &str) -> Result<CertificateInfo, String> {
         format!("{hostname}.expires"),
         json!(BASE64.encode(expires_at.as_bytes())),
     );
+    data.insert(
+        format!("{hostname}.issuer"),
+        json!(BASE64.encode(CA_COMMON_NAME.as_bytes())),
+    );
     data.insert("ca.crt".to_string(), json!(BASE64.encode(ca_pem.as_bytes())));
 
     secrets
@@ -286,11 +290,12 @@ pub async fn show(hostname: &str) -> Result<Option<CertificateInfo>, String> {
         return Ok(None);
     };
     let expires_at = decode(&secret, &format!("{hostname}.expires")).unwrap_or_default();
+    let issuer = decode(&secret, &format!("{hostname}.issuer")).unwrap_or_else(|| CA_COMMON_NAME.to_string());
     let ca = decode(&secret, "ca.crt").unwrap_or_default();
 
     Ok(Some(CertificateInfo {
         hostname,
-        issuer: CA_COMMON_NAME.to_string(),
+        issuer,
         expires_at,
         certificate,
         ca,
@@ -331,6 +336,7 @@ pub async fn remove(hostname: &str) -> Result<(), String> {
     data.insert(format!("{hostname}.crt"), serde_json::Value::Null);
     data.insert(format!("{hostname}.key"), serde_json::Value::Null);
     data.insert(format!("{hostname}.expires"), serde_json::Value::Null);
+    data.insert(format!("{hostname}.issuer"), serde_json::Value::Null);
 
     secrets
         .patch(&name, &PatchParams::default(), &Patch::Merge(json!({ "data": data })))
@@ -492,6 +498,7 @@ async fn issue_via_cert_manager(client: &Client, hostname: &str, issuer: &str) -
         format!("{hostname}.expires"),
         json!(BASE64.encode(expires_at.as_bytes())),
     );
+    data.insert(format!("{hostname}.issuer"), json!(BASE64.encode(issuer.as_bytes())));
     data.insert("ca.crt".to_string(), json!(BASE64.encode(ca_pem.as_bytes())));
 
     secrets
@@ -514,9 +521,60 @@ async fn issue_via_cert_manager(client: &Client, hostname: &str, issuer: &str) -
     })
 }
 
+/// Days until expiry and a renewal state (`ok`, `due`, `expired`, `missing`).
+pub fn certificate_state(expires_at: &str, now: OffsetDateTime) -> (Option<i64>, &'static str) {
+    let Ok(expires) = OffsetDateTime::parse(expires_at, &Rfc3339) else {
+        return (None, "missing");
+    };
+    let days = (expires - now).whole_days();
+
+    let state = if days < 0 {
+        "expired"
+    } else if days <= 30 {
+        "due"
+    } else {
+        "ok"
+    };
+
+    (Some(days), state)
+}
+
+/// Dashboard/API summary of a domain's certificate, including renewal state.
+pub fn summary(hostname: &str, certificate: Option<&CertificateInfo>) -> serde_json::Value {
+    match certificate {
+        Some(info) => {
+            let (days, state) = certificate_state(&info.expires_at, OffsetDateTime::now_utc());
+            json!({
+                "hostname": hostname,
+                "issuer": info.issuer,
+                "expires_at": info.expires_at,
+                "days_remaining": days,
+                "state": state,
+            })
+        }
+        None => json!({
+            "hostname": hostname,
+            "issuer": null,
+            "expires_at": null,
+            "days_remaining": null,
+            "state": "missing",
+        }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn classifies_certificate_expiry() {
+        let now = OffsetDateTime::parse("2026-12-07T00:00:00Z", &Rfc3339).unwrap();
+
+        assert_eq!(certificate_state("2027-03-07T00:00:00Z", now), (Some(90), "ok"));
+        assert_eq!(certificate_state("2026-12-27T00:00:00Z", now), (Some(20), "due"));
+        assert_eq!(certificate_state("2026-12-06T00:00:00Z", now), (Some(-1), "expired"));
+        assert_eq!(certificate_state("nonsense", now), (None, "missing"));
+    }
 
     #[test]
     fn issuer_reconstruction_keeps_the_common_name() {

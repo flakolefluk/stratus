@@ -1586,6 +1586,26 @@ afterward.
 ## Self-service password change
 ## Cache memory and key history
 ## Per-environment HTTPS redirects
+## Domain certificate status
+
+The environment Domains list now shows each certificate's issuer, days
+remaining, and `ok`/`due` (≤30 days)/`expired`/`missing` state. Issuance
+stores `<host>.issuer` in the gateway certificate secret for both the local CA
+and the cert-manager path (cert-manager stores its issuerRef name), and
+`show()` falls back to `Stratus Local CA` for older secrets. Domain deletion
+removes the `.issuer` key along with `.crt`, `.key`, and `.expires`. A unit
+test covers the 90/20/-1-day classifications.
+
+Verified on staging with `cert-probe3.siren.local` issued through the
+`stratus-ca` cert-manager issuer: the certificate API returned issuer
+`stratus-ca` and expiry `2027-03-07`, and the environment page props contained
+`{"hostname":"cert-probe3.siren.local","issuer":"stratus-ca","days_remaining":89,"state":"ok"}`.
+Deleting the domain left no `cert-probe3` keys in
+`stratus-gateway-certificates` and removed the cert-manager secret. The first
+probe exposed that deletion initially left the new `.issuer` key behind; the
+remove path was fixed and the repeated add/delete cycle confirmed all keys and
+secrets are gone.
+
 ## Deployment comparison page
 
 The environment Deployments page has From/To selects for the 50 most recent
