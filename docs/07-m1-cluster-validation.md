@@ -1641,6 +1641,19 @@ credential-less manifest bucket imported as `pend-app`/prefix `p-` created
 `LATER_KEY`/`LATER_SECRET` created the Secret, and deleting the app removed
 both the row and the Secret.
 
+## Bucket credential health
+
+The application resources page now marks buckets whose `<name>-env` Secret is
+missing or lacks `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` with a red
+"credentials missing" link, and the bucket page shows a warning banner until
+keys are set. Both pages derive this from the Secret at render time; the
+existing Settings and credentials form / `PATCH /buckets/{name}` fixes it.
+
+Verified with `health-probe`: after deleting its `health-probe-env` Secret, the
+resources page props showed `credentials_ready: false` and the bucket page
+`credentials_ready: false`; PATCHing new keys recreated the Secret and a reload
+showed `true`. The bucket and its Secret were deleted.
+
 ## Organization usage export history
 
 The organization page shows the five most recent

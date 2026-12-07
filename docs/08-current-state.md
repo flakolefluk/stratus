@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **220 loops** (46-220 in the third run). PITR, per-domain TLS,
+> Snapshot after **221 loops** (46-221 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -62,13 +62,14 @@
   status, notification delivery filters, application export, scheduled S3
   exports, database query termination, and application import (with managed
   resources), domain/bucket import, import dry-run, bucket credential rotation,
-  dashboard domain verification, per-organization usage exports and history,
-  and credential-less bucket import. Final verification: prod/staging/HTTPS
-  **200**, API **401/200**, `/api/health` **200**, all tests **168/168**, zero
-  Jobs and managed test resources, tree clean.
-- **Loop 220 complete; no in-flight work.** Resume by reading this file, then
+  dashboard domain verification, per-organization usage exports/history,
+  credential-less bucket import, and bucket credential health. Final
+  verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
+  **200**, all tests **168/168**, zero Jobs and managed test resources, tree
+  clean.
+- **Loop 221 complete; no in-flight work.** Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
-  18443), and disk before loop 221. The control plane currently runs inside a
+  18443), and disk before loop 222. The control plane currently runs inside a
   detached `screen` session (`screen -S stratus-cp -X quit` stops it); plain
   `nohup … &` was reaped between some tool calls even with `disown`, so restart
   it under `screen -dmS stratus-cp …` if it is not running.
@@ -294,6 +295,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Bucket update/rotation: `PATCH /buckets/{bucket}` updates endpoint/region/bucket name/path style and rotates credentials as a pair, rewriting the `<name>-env` Secret; bucket page form, CLI `bucket-update`, MCP `update_bucket`. Import now also creates credential-less buckets (counted as `pending_bucket_credentials`) so keys can be added later with the same update path
 - Domain DNS verification: the environment Domains list has a Verify DNS button posting to `/domains/{hostname}/verify`, which sets `verified`/`pending` from a resolver check and returns to the environment
 - Per-organization usage exports: organizations have an optional `export_bucket` (settings form/API); the 05:00 task uploads each org's usage report to `exports/organizations/<slug>/usage/<date>.csv` and audits `exports.organization_uploaded`, alongside the platform bucket usage/audit export; the organization page lists the latest five uploads from the audit log
+- Bucket credential health: the resources page flags buckets whose `<name>-env` Secret is missing or incomplete, and the bucket page shows a warning until keys are set
 - Fixed queue creation omitting `alertDepth` (null was rejected by the CRD) and purge reporting the Valkey key count instead of pending jobs
 - Queue backlog alerts: `spec.alertDepth` triggers a per-queue webhook/email when Valkey depth reaches it, deduped for 24h via `queue_alert_states`; `POST /queues/alerts`, CLI, MCP, dashboard field, every-five-minute check
 - Usage forecasts: every usage total now carries `daily_average` and a linear `monthly_forecast`; the dashboard totals table and CSV expose both
@@ -780,8 +782,8 @@ control plane, and operator are current.
 
 ### Next loop candidates (post-199)
 
-1. **Bucket credential health** — flag buckets whose Secret is missing or incomplete on the resources page.
-2. **Scheduled task health page** — last run, outcome, and next due time for maintenance commands.
+1. **Scheduled task health page** — last run, outcome, and next due time for maintenance commands.
+2. **Import summary page** — render the dry-run plan as a dashboard page before confirming.
 
 ## Key files
 

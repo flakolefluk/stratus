@@ -114,6 +114,7 @@ type Application = {
 };
 
 type Bucket = {
+    credentials_ready?: boolean;
     id: number;
     name: string;
     endpoint: string;
@@ -282,6 +283,14 @@ export default function ApplicationResources({
                                 <span className="ml-2 text-neutral-500">
                                     {bucket.endpoint} · {bucket.bucket_name} · {bucket.region}
                                 </span>
+                                {bucket.credentials_ready === false ? (
+                                    <a
+                                        href={`/buckets/${bucket.name}`}
+                                        className="ml-2 text-xs font-medium text-red-700 underline"
+                                    >
+                                        credentials missing
+                                    </a>
+                                ) : null}
                             </span>
                             <form method="post" action={`/buckets/${bucket.name}/delete`}>
                                 <input type="hidden" name="_token" value={csrf_token} />

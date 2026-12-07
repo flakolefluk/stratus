@@ -22,6 +22,7 @@ export default function BucketShow({
     prefix,
     next_token,
     error,
+    credentials_ready,
     csrf_token,
 }: {
     bucket: Bucket;
@@ -30,6 +31,7 @@ export default function BucketShow({
     prefix: string;
     next_token: string | null;
     error: string | null;
+    credentials_ready: boolean;
     csrf_token: string;
 }) {
     const [uploadState, setUploadState] = useState<string | null>(null);
@@ -71,6 +73,12 @@ export default function BucketShow({
             </a>
 
             <h1 className="mt-4 text-3xl font-semibold">{bucket.name}</h1>
+            {!credentials_ready ? (
+                <p className="mt-2 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+                    Credentials are missing for this bucket. Set the access and secret keys under
+                    Settings and credentials before using it.
+                </p>
+            ) : null}
             <p className="mt-1 text-sm text-neutral-500">
                 {bucket.endpoint} · {bucket.bucket_name} · {bucket.region}
             </p>

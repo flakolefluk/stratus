@@ -2,6 +2,9 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::update;
 use laravel::prelude::*;
 
+use k8s_openapi::api::core::v1::Secret;
+use kube::api::Api;
+
 use crate::models::{
     Application, AuditLog, Bucket, Deployment, Membership, Organization, Preview, ResourceGrant, User,
 };
@@ -49,6 +52,21 @@ pub async fn index() -> laravel::Result<Page> {
     Ok(inertia::render("Dashboard", props! { applications }))
 }
 
+async fn bucket_credentials_ready(secrets: Option<&Api<Secret>>, name: &str) -> bool {
+    let Some(secrets) = secrets else {
+        return false;
+    };
+    let Ok(Some(secret)) = secrets.get_opt(&format!("{name}-env")).await else {
+        return false;
+    };
+    let Some(data) = secret.data.as_ref() else {
+        return false;
+    };
+    let present = |key: &str| data.get(key).map(|value| !value.0.is_empty()).unwrap_or(false);
+
+    present("AWS_ACCESS_KEY_ID") && present("AWS_SECRET_ACCESS_KEY")
+}
+
 /// Managed databases, caches, and queues for one application.
 pub async fn application_resources(application: Application) -> Page {
     let target = match ResourceTarget::connect(namespace()).await {
@@ -79,10 +97,27 @@ pub async fn application_resources(application: Application) -> Page {
         .get()
         .await
         .unwrap_or_default();
+    let secrets = match kube::Client::try_default().await {
+        Ok(client) => Some(Api::<Secret>::namespaced(client, &namespace())),
+        Err(_) => None,
+    };
+    let mut bucket_rows = Vec::new();
+    for bucket in buckets {
+        let credentials_ready = bucket_credentials_ready(secrets.as_ref(), &bucket.name).await;
+        bucket_rows.push(serde_json::json!({
+            "id": bucket.id,
+            "name": bucket.name,
+            "endpoint": bucket.endpoint,
+            "region": bucket.region,
+            "bucket_name": bucket.bucket_name,
+            "path_style": bucket.path_style,
+            "credentials_ready": credentials_ready,
+        }));
+    }
 
     inertia::render(
         "Applications/Resources",
-        props! { application => application, databases => databases, caches => caches, queues => queues, buckets => buckets },
+        props! { application => application, databases => databases, caches => caches, queues => queues, buckets => bucket_rows },
     )
 }
 
@@ -754,6 +789,15 @@ pub async fn bucket_detail(
         ));
     }
 
+    let credentials_ready = bucket_credentials_ready(
+        kube::Client::try_default()
+            .await
+            .ok()
+            .map(|client| Api::<Secret>::namespaced(client, &namespace()))
+            .as_ref(),
+        &bucket.name,
+    )
+    .await;
     let prefix = query.prefix.clone().unwrap_or_default();
     let continuation = query.continuation_token.clone();
     let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
@@ -767,7 +811,7 @@ pub async fn bucket_detail(
 
     Ok(inertia::render(
         "Buckets/Show",
-        props! { bucket => bucket, application => application, objects => objects, prefix => prefix, next_token => next_token, error => error },
+        props! { bucket => bucket, application => application, objects => objects, prefix => prefix, next_token => next_token, error => error, credentials_ready => credentials_ready },
     ))
 }
 
