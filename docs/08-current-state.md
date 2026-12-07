@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **216 loops** (46-216 in the third run). PITR, per-domain TLS,
+> Snapshot after **217 loops** (46-217 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -61,13 +61,13 @@
   delete, backup cloning, the deployment comparison page, domain certificate
   status, notification delivery filters, application export, scheduled S3
   exports, database query termination, and application import (with managed
-  resources), domain/bucket import, import dry-run, and bucket credential
-  rotation. Final verification: prod/staging/HTTPS **200**, API **401/200**,
-  `/api/health` **200**, all tests **168/168**, zero Jobs and managed test
-  resources, tree clean.
-- **Loop 216 complete; no in-flight work.** Resume by reading this file, then
+  resources), domain/bucket import, import dry-run, bucket credential rotation,
+  and dashboard domain verification. Final verification: prod/staging/HTTPS
+  **200**, API **401/200**, `/api/health` **200**, all tests **168/168**, zero
+  Jobs and managed test resources, tree clean.
+- **Loop 217 complete; no in-flight work.** Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
-  18443), and disk before loop 217. The control plane currently runs inside a
+  18443), and disk before loop 218. The control plane currently runs inside a
   detached `screen` session (`screen -S stratus-cp -X quit` stops it); plain
   `nohup … &` was reaped between some tool calls even with `disown`, so restart
   it under `screen -dmS stratus-cp …` if it is not running.
@@ -291,6 +291,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Database query termination: activity rows include the backend PID; `POST /databases/{db}/activity/{pid}/terminate` requires confirm and only terminates a backend in that database, auditing `database.query_terminated`; dashboard active-queries table, CLI `database-terminate`, MCP `terminate_database_query`
 - Application import: `POST /applications/import` validates the export manifest, applies quotas, creates the app from its config, recreates Database/Cache/Queue CRs under the prefix, rewrites env resource links and URL hosts, and recreates environments paused with prefixed slugs/hosts and redacted env keys removed, and imports free custom domains as pending rows added to the environment hosts (conflicts are reported), and recreates buckets when the manifest carries credentials (an export with `include_secrets=true`); app deletion now removes bucket rows and credential Secrets. `POST /applications/import/preview` dry-runs the plan and reports every app/env/resource/bucket collision without writing. CLI `app-import` (`--dry-run`), MCP `import_application` (`dry_run`)
 - Bucket update/rotation: `PATCH /buckets/{bucket}` updates endpoint/region/bucket name/path style and rotates credentials as a pair, rewriting the `<name>-env` Secret; bucket page form, CLI `bucket-update`, MCP `update_bucket`
+- Domain DNS verification: the environment Domains list has a Verify DNS button posting to `/domains/{hostname}/verify`, which sets `verified`/`pending` from a resolver check and returns to the environment
 - Fixed queue creation omitting `alertDepth` (null was rejected by the CRD) and purge reporting the Valkey key count instead of pending jobs
 - Queue backlog alerts: `spec.alertDepth` triggers a per-queue webhook/email when Valkey depth reaches it, deduped for 24h via `queue_alert_states`; `POST /queues/alerts`, CLI, MCP, dashboard field, every-five-minute check
 - Usage forecasts: every usage total now carries `daily_average` and a linear `monthly_forecast`; the dashboard totals table and CSV expose both

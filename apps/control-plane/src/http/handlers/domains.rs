@@ -146,6 +146,16 @@ pub async fn verify(mut domain: Domain) -> Response {
     Json(domain).into_response()
 }
 
+pub async fn verify_web(domain: Domain) -> Response {
+    let environment = Environment::find_or_fail(domain.environment_id).await.ok();
+    let response = verify(domain).await;
+
+    match (response.status().is_success(), environment) {
+        (true, Some(environment)) => Redirect::to(&format!("/environments/{}", environment.slug)).into_response(),
+        _ => response,
+    }
+}
+
 pub async fn destroy(domain: Domain) -> Response {
     if let Ok(environment) = Environment::find_or_fail(domain.environment_id).await
         && let Err(response) = access::require_environment(&environment, Access::Write).await

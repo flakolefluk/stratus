@@ -167,6 +167,7 @@ pub fn routes(route: &mut Router) {
         );
         route.post("/domains/{domain}/delete", domains::destroy_web);
         route.post("/domains/{domain}/certificate", domains::issue_certificate_web);
+        route.post("/domains/{domain}/verify", domains::verify_web);
         route.post("/environments/{environment}/clone", environments::clone_web);
         route.post(
             "/environments/{environment}/variables/add",

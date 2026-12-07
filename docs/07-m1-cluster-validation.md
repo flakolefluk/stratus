@@ -1636,6 +1636,21 @@ created the `dstb2-src-bucket` row and a `dstb2-src-bucket-env` Secret whose
 the bucket rows and every `*-env` Secret (the first run exposed that bucket
 rows and secrets were left behind; the cascade was fixed and re-verified).
 
+## Domain DNS verification from the dashboard
+
+The environment Domains list now has a Verify DNS button (and a CNAME/A-record
+hint). The web route `POST /domains/{hostname}/verify` runs the existing
+resolver check, sets the Domain status to `verified` when the hostname
+resolves and `pending` otherwise, then returns to the environment page. The
+API and CLI/MCP verification already existed.
+
+Verified on staging: adding `example.com` and verifying returned `verified`;
+adding `does-not-exist.invalid` and verifying returned `pending`. A logged-in
+dashboard POST to `/domains/web-verify.invalid/verify` returned 302 to
+`/environments/staging`. Both domains were deleted, the gateway rolled, the
+18084/18443 port-forwards were recreated, staging/HTTPS returned 200, and no
+per-domain cert secret remained.
+
 ## Bucket settings and credential rotation
 
 `PATCH /api/buckets/{bucket}` updates `endpoint`, `region`, `bucket_name`,

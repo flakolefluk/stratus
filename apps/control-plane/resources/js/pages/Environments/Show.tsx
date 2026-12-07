@@ -632,6 +632,10 @@ export default function EnvironmentShow({
 
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Domains</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    Point a CNAME (or A record) at the gateway, then use Verify DNS to mark the
+                    domain verified.
+                </p>
                 <form
                     method="post"
                     action={`/environments/${environment.slug}/domains`}
@@ -684,6 +688,12 @@ export default function EnvironmentShow({
                                 ) : null}
                             </span>
                             <span className="flex items-center gap-3">
+                                <form method="post" action={`/domains/${domain.hostname}/verify`}>
+                                    <input type="hidden" name="_token" value={csrf_token} />
+                                    <button type="submit" className="underline">
+                                        Verify DNS
+                                    </button>
+                                </form>
                                 <form method="post" action={`/domains/${domain.hostname}/certificate`}>
                                     <input type="hidden" name="_token" value={csrf_token} />
                                     <button type="submit" className="underline">
