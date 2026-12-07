@@ -5,23 +5,29 @@ type Deployment = {
     logs?: string | null;
 };
 
+type LogLine = { line: number; text: string; matched: boolean };
+type LogGroup = { start_line: number; end_line: number; lines: LogLine[] };
+
 type LogSearch = {
     query: string;
     total_lines: number;
     match_count: number;
     truncated: boolean;
     matches: { line: number; text: string }[];
+    groups?: LogGroup[];
 };
 
 export default function DeploymentLogs({
     deployment,
     logs,
     query,
+    context,
     search,
 }: {
     deployment: Deployment;
     logs: string | null;
     query?: string | null;
+    context?: number;
     search?: LogSearch | null;
 }) {
     return (
@@ -55,6 +61,17 @@ export default function DeploymentLogs({
                             className="mt-1 rounded border px-3 py-2"
                         />
                     </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Context lines</span>
+                        <input
+                            type="number"
+                            name="context"
+                            min={0}
+                            max={10}
+                            defaultValue={context ?? 0}
+                            className="mt-1 w-24 rounded border px-3 py-2"
+                        />
+                    </label>
                     <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
                         Search
                     </button>
@@ -78,9 +95,21 @@ export default function DeploymentLogs({
                         </p>
                     ) : (
                         <pre className="mt-3 overflow-x-auto rounded-lg bg-neutral-950 p-4 text-xs leading-5 text-neutral-100">
-                            {search.matches
-                                .map((match) => `${String(match.line).padStart(5, ' ')}  ${match.text}`)
-                                .join('\n')}
+                            {(search.groups && search.groups.length > 0
+                                ? search.groups
+                                      .map((group) =>
+                                          group.lines
+                                              .map(
+                                                  (line) =>
+                                                      `${String(line.line).padStart(5, ' ')}  ${line.text}`,
+                                              )
+                                              .join('\n'),
+                                      )
+                                      .join('\n  --\n')
+                                : search.matches
+                                      .map((match) => `${String(match.line).padStart(5, ' ')}  ${match.text}`)
+                                      .join('\n')
+                            ).toString()}
                         </pre>
                     )}
                 </>

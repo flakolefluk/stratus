@@ -1339,7 +1339,8 @@ fn tools() -> Value {
                 "properties": {
                     "deployment": { "type": "integer" },
                     "query": { "type": "string" },
-                    "limit": { "type": "integer", "minimum": 1, "maximum": 2000 }
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 2000 },
+                    "context": { "type": "integer", "minimum": 0, "maximum": 10 }
                 },
                 "required": ["deployment", "query"]
             }
@@ -2802,6 +2803,9 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let mut path = format!("/deployments/{deployment}/logs/search?q={}", url_encode(query.trim()));
             if let Some(limit) = arguments.get("limit").and_then(Value::as_u64) {
                 path.push_str(&format!("&limit={limit}"));
+            }
+            if let Some(context) = arguments.get("context").and_then(Value::as_u64) {
+                path.push_str(&format!("&context={context}"));
             }
             let result: Value = api.get(&path).await?;
             pretty(result)

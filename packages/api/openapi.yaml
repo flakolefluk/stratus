@@ -3066,9 +3066,16 @@ paths:
             minimum: 1
             maximum: 2000
             default: 500
+        - name: context
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 10
+            default: 0
       responses:
         "200":
-          description: Matching lines with numbers, total matches, line count, and truncation flag
+          description: Matching lines with numbers, total matches, line count, truncation flag, and merged context groups
         "404":
           description: No build logs for this deployment
         "422":

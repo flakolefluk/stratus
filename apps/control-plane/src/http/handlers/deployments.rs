@@ -83,6 +83,10 @@ pub struct LogSearchQuery {
     #[default = 500]
     #[validate(min_value(1), max_value(2000))]
     limit: u32,
+    /// Lines of context around each match.
+    #[default = 0]
+    #[validate(max_value(10))]
+    context: u32,
 }
 
 /// Case-insensitive line search returning `(line number, text)` pairs, the
@@ -106,7 +110,54 @@ pub(crate) fn search_lines(logs: &str, query: &str, limit: usize) -> (Vec<(usize
     (matches, total, truncated)
 }
 
-fn search_json(logs: &str, query: &str, limit: usize) -> serde_json::Value {
+fn search_groups(logs: &str, query: &str, limit: usize, context: usize) -> Vec<serde_json::Value> {
+    let needle = query.to_lowercase();
+    let lines: Vec<&str> = logs.lines().collect();
+    if lines.is_empty() {
+        return Vec::new();
+    }
+
+    let matched: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.to_lowercase().contains(&needle))
+        .map(|(index, _)| index)
+        .take(limit)
+        .collect();
+    let matched_set: std::collections::HashSet<usize> = matched.iter().copied().collect();
+
+    let mut ranges: Vec<(usize, usize)> = Vec::new();
+    for index in matched {
+        let start = index.saturating_sub(context);
+        let end = (index + context).min(lines.len() - 1);
+        match ranges.last_mut() {
+            Some(last) if start <= last.1 + 1 => last.1 = last.1.max(end),
+            _ => ranges.push((start, end)),
+        }
+    }
+
+    ranges
+        .into_iter()
+        .map(|(start, end)| {
+            let entries: Vec<serde_json::Value> = (start..=end)
+                .map(|index| {
+                    serde_json::json!({
+                        "line": index + 1,
+                        "text": lines[index],
+                        "matched": matched_set.contains(&index),
+                    })
+                })
+                .collect();
+            serde_json::json!({
+                "start_line": start + 1,
+                "end_line": end + 1,
+                "lines": entries,
+            })
+        })
+        .collect()
+}
+
+fn search_json(logs: &str, query: &str, limit: usize, context: usize) -> serde_json::Value {
     let (matches, total, truncated) = search_lines(logs, query, limit);
     let entries: Vec<serde_json::Value> = matches
         .into_iter()
@@ -119,6 +170,7 @@ fn search_json(logs: &str, query: &str, limit: usize) -> serde_json::Value {
         "match_count": total,
         "truncated": truncated,
         "matches": entries,
+        "groups": search_groups(logs, query, limit, context),
     })
 }
 
@@ -130,7 +182,7 @@ pub async fn logs_page(deployment: Deployment, Query(query): Query<LogSearchQuer
     let needle = query.q.as_deref().map(str::trim).filter(|value| !value.is_empty());
     let result = needle
         .zip(logs.as_deref())
-        .map(|(needle, logs)| search_json(logs, needle, query.limit as usize));
+        .map(|(needle, logs)| search_json(logs, needle, query.limit as usize, query.context as usize));
 
     inertia::render(
         "Deployments/Logs",
@@ -138,6 +190,7 @@ pub async fn logs_page(deployment: Deployment, Query(query): Query<LogSearchQuer
             deployment => deployment,
             logs => logs,
             query => needle,
+            context => query.context,
             search => result
         },
     )
@@ -150,6 +203,7 @@ pub async fn search_logs(deployment: Deployment, Query(query): Query<LogSearchQu
         return response;
     }
     let limit = query.limit as usize;
+    let context = query.context as usize;
     let Some(query) = query.q.as_deref().map(str::trim).filter(|value| !value.is_empty()) else {
         return (StatusCode::UNPROCESSABLE_ENTITY, "q is required").into_response();
     };
@@ -157,7 +211,7 @@ pub async fn search_logs(deployment: Deployment, Query(query): Query<LogSearchQu
         return (StatusCode::NOT_FOUND, "no build logs for this deployment").into_response();
     };
 
-    Json(search_json(logs, query, limit)).into_response()
+    Json(search_json(logs, query, limit, context)).into_response()
 }
 
 /// Download the stored build logs as a text file.
@@ -322,6 +376,22 @@ mod tests {
         assert_eq!(matches.len(), 2);
         assert_eq!(total, 3);
         assert!(truncated);
+    }
+
+    #[test]
+    fn groups_merge_overlapping_context_windows() {
+        let logs = "one\ntwo\nerror here\nfour\nerror again\nsix";
+        let groups = search_groups(logs, "error", 10, 0);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0]["start_line"], 3);
+        assert_eq!(groups[1]["start_line"], 5);
+
+        let groups = search_groups(logs, "error", 10, 1);
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0]["start_line"], 2);
+        assert_eq!(groups[0]["end_line"], 6);
+        assert_eq!(groups[0]["lines"][1]["matched"], true);
+        assert_eq!(groups[0]["lines"][0]["matched"], false);
     }
 
     #[test]

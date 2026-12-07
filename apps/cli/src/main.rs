@@ -265,6 +265,9 @@ enum Command {
         grep: Option<String>,
         #[arg(long, default_value_t = 500)]
         limit: u32,
+        /// Lines of context around each match.
+        #[arg(long, default_value_t = 0)]
+        context: u32,
     },
     /// Cancel a queued or running deployment.
     DeploymentCancel { deployment: i64 },
@@ -2661,15 +2664,35 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             deployment,
             grep,
             limit,
+            context,
         } => {
             if let Some(grep) = grep.filter(|grep| !grep.trim().is_empty()) {
                 let path = format!(
-                    "/deployments/{deployment}/logs/search?q={}&limit={limit}",
+                    "/deployments/{deployment}/logs/search?q={}&limit={limit}&context={context}",
                     url_encode(grep.trim())
                 );
                 let result: serde_json::Value = client.get(&path).await?;
                 if cli.json {
                     println!("{}", serde_json::to_string_pretty(&result)?);
+                } else if context > 0 {
+                    for (index, group) in result["groups"]
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_default()
+                        .iter()
+                        .enumerate()
+                    {
+                        if index > 0 {
+                            println!("  --");
+                        }
+                        for line in group["lines"].as_array().cloned().unwrap_or_default() {
+                            println!(
+                                "{:>5}  {}",
+                                line["line"].as_i64().unwrap_or(0),
+                                line["text"].as_str().unwrap_or_default()
+                            );
+                        }
+                    }
                 } else {
                     for m in result["matches"].as_array().cloned().unwrap_or_default() {
                         println!(

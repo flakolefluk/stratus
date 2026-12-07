@@ -1779,13 +1779,15 @@ dashboard props, and CLI all reported without exposing values.
 
 ## Deployment log search
 
-`GET /api/deployments/{id}/logs/search?q=&limit=` performs a case-insensitive
-line search over stored build logs and returns `query`, `total_lines`,
-`match_count`, `truncated`, and `matches` (`line`, `text`), with a default limit
-of 500 and a maximum of 2000. Missing `q` is 422; a deployment without logs is
-404. The deployment log page has a search form that renders numbered matches
-and a count, with Clear to return to the full log; CLI `deployment-logs <id>
---grep <text> --limit <n>`; MCP `search_deployment_logs`.
+`GET /api/deployments/{id}/logs/search?q=&limit=&context=` performs a
+case-insensitive line search over stored build logs and returns `query`,
+`total_lines`, `match_count`, `truncated`, `matches` (`line`, `text`), and
+`groups` (merged windows of `start_line`, `end_line`, and lines tagged
+`matched`). Limits default to 500 (max 2000) and context to 0 (max 10); missing
+`q` is 422 and a deployment without logs is 404. The deployment log page has a
+search form with a context selector that renders numbered groups, CLI
+`deployment-logs <id> --grep <text> --limit <n> --context <n>`, and MCP
+`search_deployment_logs` (`context`).
 
 Verified on deployment 91. With seeded multi-line logs, `q=error&limit=2`
 returned `match_count: 3`, `total_lines: 7`, `truncated: true`, and lines 4-5;
@@ -1793,6 +1795,11 @@ returned `match_count: 3`, `total_lines: 7`, `truncated: true`, and lines 4-5;
 missing `q` returned 422. The dashboard page props carried the same search
 result, and CLI plus MCP printed the matching line. The original 27-byte log
 was restored afterward.
+
+Context was verified with seven seeded lines: `q=error&context=1` merged the
+three matches into one group spanning lines 3-7 with `matched` set on 4, 5, and
+7. The dashboard props reported `context: 1` and the merged group, CLI printed
+the same window, and MCP returned the group.
 
 ## Route traffic and last request
 
