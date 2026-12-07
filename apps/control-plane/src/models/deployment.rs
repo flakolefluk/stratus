@@ -19,6 +19,9 @@ pub struct Deployment {
     pub finished_at: Option<Timestamp>,
     /// Set when a required approval releases the deployment.
     pub approved_at: Option<Timestamp>,
+    /// Client-supplied deploy idempotency key.
+    #[serde(skip)]
+    pub idempotency_key: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

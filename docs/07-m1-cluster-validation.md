@@ -4044,3 +4044,21 @@ Verified live on staging:
   emptied all three CR fields.
 - `/environments/staging` returned **200** with `scheduledReplicas` in its
   props; the built bundle contains the schedule fields.
+
+## Idempotent deploys (loop 292)
+
+`POST /api/environments/{env}/deploy` accepts an `Idempotency-Key` header (255
+characters max). A replay returns the original deployment with
+`idempotent_replay: true`; the deployments table has a unique
+`(environment_id, idempotency_key)` partial index, and a unique violation is
+re-checked for the key before reporting the usual active-deployment conflict.
+CLI `deploy --idempotency-key` and MCP `deploy.idempotency_key` pass the header;
+OpenAPI documents it.
+
+Verified live on staging:
+
+- The first deploy with `idem-lab-…` created deployment 98; the second returned
+  deployment 98 with `idempotent_replay: true`, and the environment's
+  deployment count grew by exactly one (42 → 43).
+- The CLI and MCP replays both returned deployment 98 (MCP reported replay).
+- Deployment 98 was deleted afterward; staging remained **200**.

@@ -225,7 +225,7 @@ stratus caches <application>
 stratus cache-create <application> --name siren-cache --size-mb 256
 stratus cache-delete <cache>
 stratus metrics
-stratus deploy <environment> [--image IMAGE] [--no-wait]
+stratus deploy <environment> [--image IMAGE] [--no-wait] [--idempotency-key KEY]
 ```
 
 `--json` is global. Authenticate with `stratus auth --name cli` and export

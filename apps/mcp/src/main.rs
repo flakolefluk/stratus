@@ -71,6 +71,21 @@ impl Api {
         Ok(body)
     }
 
+    async fn post_with_key<B: Serialize, T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &B,
+        key: Option<&str>,
+    ) -> Result<T, String> {
+        let mut request = self.request(reqwest::Method::POST, path).json(body);
+        if let Some(key) = key {
+            request = request.header("Idempotency-Key", key);
+        }
+        let response = request.send().await.map_err(|error| error.to_string())?;
+
+        decode(response).await
+    }
+
     async fn post<B: Serialize, T: DeserializeOwned>(&self, path: &str, body: &B) -> Result<T, String> {
         let response = self
             .request(reqwest::Method::POST, path)
@@ -545,7 +560,8 @@ fn tools() -> Value {
                 "properties": {
                     "environment": { "type": "string" },
                     "image": { "type": "string" },
-                    "wait": { "type": "boolean", "default": false }
+                    "wait": { "type": "boolean", "default": false },
+                    "idempotency_key": { "type": "string", "description": "Reuse the same deployment on retries" }
                 },
                 "required": ["environment"]
             }
@@ -3117,8 +3133,11 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         }
         "deploy" => {
             let environment = required_string(&arguments, "environment")?;
+            let key = arguments.get("idempotency_key").and_then(Value::as_str);
             let body = json!({ "image": arguments.get("image").cloned().unwrap_or(Value::Null) });
-            let deployment: Value = api.post(&format!("/environments/{environment}/deploy"), &body).await?;
+            let deployment: Value = api
+                .post_with_key(&format!("/environments/{environment}/deploy"), &body, key)
+                .await?;
             pretty(deployment)
         }
         "list_deployments" => {

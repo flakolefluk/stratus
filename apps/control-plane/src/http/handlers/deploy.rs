@@ -55,15 +55,40 @@ pub async fn store_web(environment: Environment, Valid(form): Valid<DeployReques
 
     let slug = environment.slug.clone();
 
-    match deploy(environment, form).await {
+    match deploy(environment, form, None).await {
         Ok(_) => Redirect::to(&format!("/environments/{slug}")).into_response(),
         Err(response) => response,
     }
 }
 
-pub async fn store(environment: Environment, Valid(form): Valid<DeployRequest>) -> Response {
+pub async fn store(
+    environment: Environment,
+    headers: laravel::axum::http::HeaderMap,
+    Valid(form): Valid<DeployRequest>,
+) -> Response {
     if let Err(response) = access::require_environment(&environment, Access::Write).await {
         return response;
+    }
+    let idempotency_key = headers
+        .get("idempotency-key")
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|key| !key.is_empty() && key.len() <= 255)
+        .map(ToString::to_string);
+    if let Some(key) = &idempotency_key
+        && let Ok(Some(existing)) = Deployment::query()
+            .filter(Deployment::environment_id.eq(environment.id))
+            .filter(Deployment::idempotency_key.eq(key.clone()))
+            .first()
+            .await
+    {
+        return Json(json!({
+            "deployment_id": existing.id,
+            "status": existing.status,
+            "environment": environment.slug,
+            "idempotent_replay": true,
+        }))
+        .into_response();
     }
     if let Err(response) = enforce_compute(&environment).await {
         return response;
@@ -75,7 +100,7 @@ pub async fn store(environment: Environment, Valid(form): Valid<DeployRequest>) 
         return response;
     }
 
-    match deploy(environment, form).await {
+    match deploy(environment, form, idempotency_key).await {
         Ok(body) => Json(body).into_response(),
         Err(response) => response,
     }
@@ -176,7 +201,7 @@ pub async fn rollback(environment: Environment, Valid(form): Valid<RollbackReque
     )
     .await;
 
-    match deploy(environment, DeployRequest { image }).await {
+    match deploy(environment, DeployRequest { image }, None).await {
         Ok(body) => Json(body).into_response(),
         Err(response) => response,
     }
@@ -218,7 +243,7 @@ pub async fn retry(deployment: Deployment) -> Response {
     )
     .await;
 
-    match deploy(environment, DeployRequest { image: Some(image) }).await {
+    match deploy(environment, DeployRequest { image: Some(image) }, None).await {
         Ok(body) => Json(body).into_response(),
         Err(response) => response,
     }
@@ -291,7 +316,11 @@ async fn enforce_compute(environment: &Environment) -> Result<(), Response> {
         .map_err(|error| (StatusCode::CONFLICT, error).into_response())
 }
 
-async fn deploy(environment: Environment, form: DeployRequest) -> Result<serde_json::Value, Response> {
+async fn deploy(
+    environment: Environment,
+    form: DeployRequest,
+    idempotency_key: Option<String>,
+) -> Result<serde_json::Value, Response> {
     let application = Application::find_or_fail(environment.application_id)
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
@@ -308,9 +337,24 @@ async fn deploy(environment: Environment, form: DeployRequest) -> Result<serde_j
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
 
-    let deployment = match enqueue(environment.id, form.image.clone()).await {
+    let deployment = match enqueue(environment.id, form.image.clone(), idempotency_key.clone()).await {
         Ok(deployment) => deployment,
         Err(error) if laravel::db::is_unique_violation(&error) => {
+            if let Some(key) = &idempotency_key
+                && let Ok(Some(existing)) = Deployment::query()
+                    .filter(Deployment::environment_id.eq(environment.id))
+                    .filter(Deployment::idempotency_key.eq(key.clone()))
+                    .first()
+                    .await
+            {
+                return Ok(json!({
+                    "deployment_id": existing.id,
+                    "status": existing.status,
+                    "environment": environment.slug,
+                    "idempotent_replay": true,
+                }));
+            }
+
             return Err((
                 StatusCode::CONFLICT,
                 "another deployment is already in progress for this environment".to_string(),

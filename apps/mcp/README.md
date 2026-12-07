@@ -17,7 +17,7 @@ Tools:
 - `create_preview` (`application`, `pull_request`, `branch`, optional `host`,
   `image`, `environment`, `env`)
 - `delete_preview` (`preview`)
-- `deploy` (`environment`, optional `image`)
+- `deploy` (`environment`, optional `image`, `idempotency_key`)
 - `list_deployments` (`environment`), `logs`, `get_metrics`
 - `logs` (`environment`, optional `tail`, `container`)
 - `update_environment` (`environment`, optional `branch`, `image`, `host`,

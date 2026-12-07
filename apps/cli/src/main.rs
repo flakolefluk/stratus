@@ -269,6 +269,9 @@ enum Command {
         /// Return immediately instead of following the deployment.
         #[arg(long)]
         no_wait: bool,
+        /// Reuse the same deployment on retries with this key.
+        #[arg(long)]
+        idempotency_key: Option<String>,
     },
     /// Roll an environment back to its last succeeded image.
     Rollback {
@@ -1594,6 +1597,24 @@ impl Client {
             .send()
             .await
             .with_context(|| format!("GET {}", self.api(path)))?;
+
+        decode(response).await
+    }
+
+    async fn post_with_key<B: Serialize, T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &B,
+        key: Option<&str>,
+    ) -> anyhow::Result<T> {
+        let mut request = self.request(reqwest::Method::POST, self.api(path)).json(body);
+        if let Some(key) = key {
+            request = request.header("Idempotency-Key", key);
+        }
+        let response = request
+            .send()
+            .await
+            .with_context(|| format!("POST {}", self.api(path)))?;
 
         decode(response).await
     }
@@ -3007,9 +3028,14 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             environment,
             image,
             no_wait,
+            idempotency_key,
         } => {
             let response: DeployResponse = client
-                .post(&format!("/environments/{environment}/deploy"), &DeployRequest { image })
+                .post_with_key(
+                    &format!("/environments/{environment}/deploy"),
+                    &DeployRequest { image },
+                    idempotency_key.as_deref(),
+                )
                 .await?;
 
             if cli.json {

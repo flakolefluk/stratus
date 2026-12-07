@@ -689,6 +689,12 @@ paths:
   /environments/{environment}/deploy:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
+      - name: Idempotency-Key
+        in: header
+        description: Replays return the original deployment instead of creating another.
+        schema:
+          type: string
+          maxLength: 255
     post:
       operationId: deployEnvironment
       summary: Trigger a deployment
