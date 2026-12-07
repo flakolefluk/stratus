@@ -1828,13 +1828,16 @@ the same window, and MCP returned the group.
 ## Route traffic and last request
 
 The gateway now keeps per-host counters behind its Prometheus endpoint:
-`stratus_gateway_host_requests_total{host=...}` and
-`stratus_gateway_host_last_request_seconds{host=...}`. The control plane reads
-that endpoint through the Kubernetes service proxy
+`stratus_gateway_host_requests_total{host=...}`,
+`stratus_gateway_host_last_request_seconds{host=...}`, and
+`stratus_gateway_last_wake_milliseconds{host=...}` (the duration of the last
+scale-to-zero wake). The control plane reads that endpoint through the
+Kubernetes service proxy
 (`/api/v1/namespaces/<ns>/services/stratus-gateway:9090/proxy/metrics`), so the
-route table and `GET /api/routes` include `requests` and `last_request_at`.
-The dashboard adds a Traffic column (`N req · 5m ago`), and CLI `routes` prints
-a REQUESTS column. The chart now declares the gateway metrics port and grants
+route table and `GET /api/routes` include `requests`, `last_request_at`, and
+`wake_ms`.
+The dashboard adds a Traffic column (`N req · 5m ago`, plus `woke in 12.1s` after
+a wake), and CLI `routes` prints REQUESTS and WAKE columns. The chart now declares the gateway metrics port and grants
 `services/proxy`; live clusters installed earlier need the metrics container
 port and service port patched once.
 
@@ -1844,6 +1847,11 @@ live Deployment/Service metrics port, three requests to
 `127.0.0.1` showed `1`, and an unused host showed `0`/`never`. The API, dashboard
 props, and CLI all reported the same counts, and the Prometheus text exposed both
 labeled metrics.
+
+For the wake metric, production was scaled to zero (`readyReplicas: 0`,
+`scaleToZero: true`); one request took 12.3s, returned 200, and the route row
+reported `requests: 1`, `wake_ms: 12104`. CLI printed `12.1s` in the WAKE column
+and the dashboard props carried the same value.
 
 ## Route table pagination
 

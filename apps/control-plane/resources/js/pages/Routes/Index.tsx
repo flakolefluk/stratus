@@ -9,6 +9,7 @@ type Route = {
     domain_status?: string | null;
     requests: number;
     last_request_at?: string | null;
+    wake_ms?: number | null;
 };
 
 function ago(timestamp?: string | null) {
@@ -154,6 +155,11 @@ export default function RoutesIndex({
                                 </td>
                                 <td className="border-b py-2 text-xs">
                                     {route.requests} req · {ago(route.last_request_at)}
+                                    {route.wake_ms ? (
+                                        <span className="block text-neutral-500">
+                                            woke in {(route.wake_ms / 1000).toFixed(1)}s
+                                        </span>
+                                    ) : null}
                                 </td>
                                 <td className="border-b py-2 text-xs">
                                     {route.domain_status ?? 'built-in'}

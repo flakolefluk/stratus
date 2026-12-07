@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub struct HostMetrics {
     pub requests: AtomicU64,
     pub last_seen: AtomicU64,
+    pub last_wake_ms: AtomicU64,
 }
 
 #[derive(Default)]
@@ -55,6 +56,16 @@ impl Metrics {
         let stats = hosts.entry(host.to_string()).or_default();
         stats.requests.fetch_add(1, Ordering::Relaxed);
         stats.last_seen.store(now_unix, Ordering::Relaxed);
+    }
+
+    /// Remember how long the last scale-to-zero wake took for a host.
+    pub fn record_wake(&self, host: &str, milliseconds: u64) {
+        let mut hosts = self.hosts.lock().expect("host metrics poisoned");
+        hosts
+            .entry(host.to_string())
+            .or_default()
+            .last_wake_ms
+            .store(milliseconds, Ordering::Relaxed);
     }
 
     pub fn render(&self, routes: usize) -> String {
@@ -137,7 +148,7 @@ impl Metrics {
              stratus_gateway_routes {routes}\n"
         ));
 
-        let mut hosts: Vec<(String, u64, u64)> = self
+        let mut hosts: Vec<(String, u64, u64, u64)> = self
             .hosts
             .lock()
             .expect("host metrics poisoned")
@@ -147,6 +158,7 @@ impl Metrics {
                     host.clone(),
                     stats.requests.load(Ordering::Relaxed),
                     stats.last_seen.load(Ordering::Relaxed),
+                    stats.last_wake_ms.load(Ordering::Relaxed),
                 )
             })
             .collect();
@@ -155,16 +167,25 @@ impl Metrics {
         if !hosts.is_empty() {
             text.push_str("# HELP stratus_gateway_host_requests_total Requests by routed host.\n");
             text.push_str("# TYPE stratus_gateway_host_requests_total counter\n");
-            for (host, requests, _) in &hosts {
+            for (host, requests, _, _) in &hosts {
                 text.push_str(&format!(
                     "stratus_gateway_host_requests_total{{host=\"{host}\"}} {requests}\n"
                 ));
             }
             text.push_str("# HELP stratus_gateway_host_last_request_seconds Unix time of the last request by host.\n");
             text.push_str("# TYPE stratus_gateway_host_last_request_seconds gauge\n");
-            for (host, _, last_seen) in &hosts {
+            for (host, _, last_seen, _) in &hosts {
                 text.push_str(&format!(
                     "stratus_gateway_host_last_request_seconds{{host=\"{host}\"}} {last_seen}\n"
+                ));
+            }
+            text.push_str(
+                "# HELP stratus_gateway_last_wake_milliseconds Duration of the last scale-to-zero wake by host.\n",
+            );
+            text.push_str("# TYPE stratus_gateway_last_wake_milliseconds gauge\n");
+            for (host, _, _, wake_ms) in &hosts {
+                text.push_str(&format!(
+                    "stratus_gateway_last_wake_milliseconds{{host=\"{host}\"}} {wake_ms}\n"
                 ));
             }
         }
@@ -205,5 +226,9 @@ mod tests {
         assert!(text.contains("stratus_gateway_host_requests_total{host=\"staging.siren.local\"} 2"));
         assert!(text.contains("stratus_gateway_host_requests_total{host=\"siren.local\"} 1"));
         assert!(text.contains("stratus_gateway_host_last_request_seconds{host=\"staging.siren.local\"} 1765000060"));
+
+        metrics.record_wake("staging.siren.local", 1234);
+        let text = metrics.render(2);
+        assert!(text.contains("stratus_gateway_last_wake_milliseconds{host=\"staging.siren.local\"} 1234"));
     }
 }

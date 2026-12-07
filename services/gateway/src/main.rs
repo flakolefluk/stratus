@@ -526,14 +526,20 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
 
     if target.scale_to_zero && target.is_managed() && was_asleep {
         state.metrics.inc(&state.metrics.wakes);
+        let started = Instant::now();
 
-        if let Err(error) = wake_environment(&state, &target).await {
-            warn!(%host, %error, "wake failed");
-            return (
-                StatusCode::SERVICE_UNAVAILABLE,
-                format!("environment is waking: {error}"),
-            )
-                .into_response();
+        match wake_environment(&state, &target).await {
+            Ok(()) => state
+                .metrics
+                .record_wake(host_key, started.elapsed().as_millis() as u64),
+            Err(error) => {
+                warn!(%host, %error, "wake failed");
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    format!("environment is waking: {error}"),
+                )
+                    .into_response();
+            }
         }
     }
 

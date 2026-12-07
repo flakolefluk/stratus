@@ -37,9 +37,16 @@ async fn visible_applications() -> Result<Vec<Application>, String> {
         })
 }
 
-/// Per-host request counts and last-request timestamps from the gateway's
-/// Prometheus endpoint, read through the Kubernetes service proxy.
-async fn gateway_traffic() -> HashMap<String, (u64, Option<String>)> {
+#[derive(Default)]
+struct HostTraffic {
+    requests: u64,
+    last_request_at: Option<String>,
+    wake_ms: Option<u64>,
+}
+
+/// Per-host request counts, last-request timestamps, and wake latency from the
+/// gateway's Prometheus endpoint, read through the Kubernetes service proxy.
+async fn gateway_traffic() -> HashMap<String, HostTraffic> {
     let service = std::env::var("STRATUS_GATEWAY_SERVICE").unwrap_or_else(|_| "stratus-gateway".to_string());
     let port = std::env::var("STRATUS_GATEWAY_METRICS_PORT").unwrap_or_else(|_| "9090".to_string());
     let path = format!(
@@ -56,7 +63,7 @@ async fn gateway_traffic() -> HashMap<String, (u64, Option<String>)> {
         return HashMap::new();
     };
 
-    let mut traffic: HashMap<String, (u64, Option<String>)> = HashMap::new();
+    let mut traffic: HashMap<String, HostTraffic> = HashMap::new();
     for line in text.lines() {
         let Some((metric, value)) = line.rsplit_once(' ') else {
             continue;
@@ -69,11 +76,13 @@ async fn gateway_traffic() -> HashMap<String, (u64, Option<String>)> {
         };
         let entry = traffic.entry(host.to_string()).or_default();
         if metric.starts_with("stratus_gateway_host_requests_total") {
-            entry.0 = value;
+            entry.requests = value;
         } else if metric.starts_with("stratus_gateway_host_last_request_seconds") {
-            entry.1 = OffsetDateTime::from_unix_timestamp(value as i64)
+            entry.last_request_at = OffsetDateTime::from_unix_timestamp(value as i64)
                 .ok()
                 .and_then(|time| time.format(&Rfc3339).ok());
+        } else if metric.starts_with("stratus_gateway_last_wake_milliseconds") && value > 0 {
+            entry.wake_ms = Some(value);
         }
     }
 
@@ -160,8 +169,9 @@ async fn rows() -> Result<Vec<Value>, String> {
                 "ready_replicas": ready,
                 "tls": tls,
                 "domain_status": domain_status,
-                "requests": traffic.get(host).map(|(requests, _)| *requests).unwrap_or(0),
-                "last_request_at": traffic.get(host).and_then(|(_, at)| at.clone()),
+                "requests": traffic.get(host).map(|traffic| traffic.requests).unwrap_or(0),
+                "last_request_at": traffic.get(host).and_then(|traffic| traffic.last_request_at.clone()),
+                "wake_ms": traffic.get(host).and_then(|traffic| traffic.wake_ms),
             }));
         }
     }

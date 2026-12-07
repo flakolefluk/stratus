@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **245 loops** (46-245 in the third run; 200-245 this session). PITR, per-domain TLS,
+> Snapshot after **246 loops** (46-246 in the third run; 200-246 this session). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -72,12 +72,12 @@
   reset, bucket copy/move UI, notification CSV export, route certificate removal,
   route table pagination, deployment log search, environment variable and
   secret-name diffing, preview metadata in the export manifest, per-host gateway
-  traffic, deployment log context, and a PostgreSQL parameter editor. Final
-  verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
-  **200**, all tests **177/177**, zero Jobs and managed test resources, tree
-  clean.
-- **Loop 245 complete; no in-flight work.** Latest commit is `7d1d363`. Tests
-  **177**, MCP **180 tools**, tree clean. Resume by reading this file, then
+  traffic, wake latency, deployment log context, and a PostgreSQL parameter
+  editor. Final verification: prod/staging/HTTPS **200**, API **401/200**,
+  `/api/health` **200**, all tests **177/177**, zero Jobs and managed test
+  resources, tree clean.
+- **Loop 246 complete; no in-flight work.** Tests **177**, MCP **180
+  tools**, tree clean. Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk before loop 242. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -312,7 +312,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Notification CSV export: `GET /applications/{app}/notifications/export` applies the delivery filters and returns a CSV attachment; dashboard Export CSV link
 - Route TLS removal: `DELETE /routes/{host}/certificate` (write) drops the host certificate and rolls the gateway without deleting the route/domain; dashboard Remove TLS button, CLI `routes-remove-tls`, MCP `remove_route_certificate`
 - Route pagination: `GET /routes?page=&per_page=` returns `total/page/per_page/pages` (invalid values fall back to 1/50); dashboard Previous/Next keeps filters, CLI `--page/--per-page`, MCP `list_routes` fields
-- Route traffic: gateway exposes `stratus_gateway_host_requests_total`/`_last_request_seconds`; the control plane reads them via the service proxy and adds `requests`/`last_request_at` to routes (dashboard Traffic column, CLI REQUESTS). Live clusters need the gateway metrics container/service port patched once.
+- Route traffic: gateway exposes `stratus_gateway_host_requests_total`/`_last_request_seconds`; the control plane reads them via the service proxy and adds `requests`/`last_request_at`/`wake_ms` to routes (dashboard Traffic column with wake time, CLI REQUESTS/WAKE). Live clusters need the gateway metrics container/service port patched once.
 - Deployment log search: `GET /deployments/{id}/logs/search?q=&limit=&context=` returns numbered matches, match/total line counts, a truncation flag, and merged context groups; deployment log page search form with context, CLI `deployment-logs --grep --context`, MCP `search_deployment_logs`
 - Database parameters: `GET /databases/{db}/parameters` lists ten allowlisted settings; `PUT /databases/{db}/parameters/{name}` validates and applies `ALTER SYSTEM` + reload, audits `database.parameter_set`; database page per-row forms, CLI `database-parameters`/`database-parameter-set`, MCP `database_parameters`/`set_database_parameter`
 - Variable diff: `GET /environments/{env}/variables/diff?with=` returns only-left/only-right/changed entries, same_count, and differences; dashboard Compare page, CLI `env-vars-diff`, MCP `diff_env_vars`
@@ -813,10 +813,10 @@ control plane, and operator are current.
 
 1. **Preview env settings import** — apply exported preview metadata on import.
 2. **Route traffic sparkline** — chart gateway host requests over time.
-3. **Gateway wake latency metric** — record scale-to-zero wake duration per host.
-4. **Queue worker scale hint** — recommend worker counts from backlog and depth history.
-5. **Audit log subscriptions** — webhook on selected audit actions.
-6. **Database parameter history** — show recent `ALTER SYSTEM` changes per database.
+3. **Queue worker scale hint** — recommend worker counts from backlog and depth history.
+4. **Audit log subscriptions** — webhook on selected audit actions.
+5. **Database parameter history** — show recent `ALTER SYSTEM` changes per database.
+6. **Wake event history** — store wakes and latencies for trend charts.
 7. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files
