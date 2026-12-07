@@ -32,6 +32,8 @@ enum Command {
     Status,
     /// List gateway routes (host -> application/environment).
     Routes,
+    /// Show the last run of each scheduled maintenance task.
+    Schedules,
     /// Authenticate this machine with a control plane.
     Auth {
         #[arg(long, default_value = "cli")]
@@ -1782,6 +1784,22 @@ async fn main() -> ExitCode {
 
 async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
     match cli.command {
+        Command::Schedules => {
+            let result: serde_json::Value = client.get("/scheduled-runs").await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{:<22} {:<10} {}", "TASK", "STATUS", "STARTED");
+                for run in result["runs"].as_array().cloned().unwrap_or_default() {
+                    println!(
+                        "{:<22} {:<10} {}",
+                        run["task"].as_str().unwrap_or("-"),
+                        run["status"].as_str().unwrap_or("-"),
+                        run["started_at"].as_str().unwrap_or("-")
+                    );
+                }
+            }
+        }
         Command::Routes => {
             let result: serde_json::Value = client.get("/routes").await?;
             if cli.json {

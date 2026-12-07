@@ -1,0 +1,108 @@
+//! Records scheduled task runs and exposes tracked wrappers for the schedule.
+
+use std::future::Future;
+
+use laravel::model::create;
+use laravel::prelude::*;
+
+use crate::models::ScheduledTaskRun;
+use crate::services::exports as export_service;
+
+/// Run `future`, recording its outcome and pruning runs older than 7 days.
+pub async fn track<F>(task: &str, future: F) -> laravel::Result<()>
+where
+    F: Future<Output = laravel::Result<()>>,
+{
+    let started = laravel::now();
+    let result = future.await;
+    let finished = laravel::now();
+    let (status, error) = match &result {
+        Ok(()) => ("succeeded", None),
+        Err(error) => ("failed", Some(error.to_string())),
+    };
+
+    let cutoff: laravel::time::Timestamp = finished.clone().minus(7.days()).into();
+    let _ = create!(ScheduledTaskRun {
+        task: task.to_string(),
+        status: status.to_string(),
+        started_at: started,
+        finished_at: Some(finished),
+        error,
+    })
+    .await;
+    let _ = ScheduledTaskRun::query()
+        .filter(ScheduledTaskRun::started_at.lt(cutoff))
+        .delete()
+        .await;
+
+    result
+}
+
+pub async fn prune_audit() -> laravel::Result<()> {
+    track("prune_audit", super::maintenance::prune_audit_scheduled()).await
+}
+
+pub async fn prune_previews() -> laravel::Result<()> {
+    track("prune_previews", super::maintenance::prune_previews_scheduled()).await
+}
+
+pub async fn prune_deployments() -> laravel::Result<()> {
+    track("prune_deployments", super::maintenance::prune_deployments_scheduled()).await
+}
+
+pub async fn renew_certificates() -> laravel::Result<()> {
+    track("renew_certificates", super::maintenance::renew_certificates_scheduled()).await
+}
+
+pub async fn autoscale_queues() -> laravel::Result<()> {
+    track("autoscale_queues", super::maintenance::autoscale_queues_scheduled()).await
+}
+
+pub async fn collect_usage() -> laravel::Result<()> {
+    track("collect_usage", super::maintenance::collect_usage_scheduled()).await
+}
+
+pub async fn verify_backups() -> laravel::Result<()> {
+    track("verify_backups", super::maintenance::verify_backups_scheduled()).await
+}
+
+pub async fn backup_alerts() -> laravel::Result<()> {
+    track("backup_alerts", super::maintenance::backup_alerts_scheduled()).await
+}
+
+pub async fn recover_deployments() -> laravel::Result<()> {
+    track(
+        "recover_deployments",
+        super::maintenance::recover_deployments_scheduled(),
+    )
+    .await
+}
+
+pub async fn queue_history() -> laravel::Result<()> {
+    track("queue_history", super::maintenance::queue_history_sampled()).await
+}
+
+pub async fn queue_alerts() -> laravel::Result<()> {
+    track("queue_alerts", super::maintenance::queue_alerts_scheduled()).await
+}
+
+pub async fn environment_health() -> laravel::Result<()> {
+    track("environment_health", super::maintenance::environment_health_sampled()).await
+}
+
+pub async fn cache_stats() -> laravel::Result<()> {
+    track("cache_stats", super::maintenance::cache_stats_sampled()).await
+}
+
+pub async fn usage_digest() -> laravel::Result<()> {
+    track("usage_digest", super::maintenance::usage_digest_scheduled()).await
+}
+
+pub async fn export_csvs() -> laravel::Result<()> {
+    track("exports", async {
+        let _ = export_service::run(30, None).await;
+        let _ = export_service::run_organizations(30).await;
+        Ok(())
+    })
+    .await
+}

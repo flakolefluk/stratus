@@ -17,6 +17,7 @@ pub mod preview;
 pub mod queue_alert_state;
 pub mod queue_depth_sample;
 pub mod resource_grant;
+pub mod scheduled_task_run;
 pub mod usage_record;
 pub mod user;
 
@@ -39,5 +40,6 @@ pub use preview::Preview;
 pub use queue_alert_state::QueueAlertState;
 pub use queue_depth_sample::QueueDepthSample;
 pub use resource_grant::ResourceGrant;
+pub use scheduled_task_run::ScheduledTaskRun;
 pub use usage_record::UsageRecord;
 pub use user::User;

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **223 loops** (46-223 in the third run). PITR, per-domain TLS,
+> Snapshot after **224 loops** (46-224 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -33,7 +33,7 @@
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **154** total (domain 37, control plane 49, operator 22, gateway 36,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **170 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **171 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -64,12 +64,13 @@
   resources), domain/bucket import, import dry-run, bucket credential rotation,
   dashboard domain verification, per-organization usage exports/history,
   credential-less bucket import, bucket credential health, bulk failed-job
-  retry, and a global gateway route table. Final verification:
-  prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**, all tests
-  **168/168**, zero Jobs and managed test resources, tree clean.
-- **Loop 223 complete; no in-flight work.** Resume by reading this file, then
+  retry, a global gateway route table, and scheduled task history. Final
+  verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
+  **200**, all tests **168/168**, zero Jobs and managed test resources, tree
+  clean.
+- **Loop 224 complete; no in-flight work.** Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
-  18443), and disk before loop 224. The control plane currently runs inside a
+  18443), and disk before loop 225. The control plane currently runs inside a
   detached `screen` session (`screen -S stratus-cp -X quit` stops it); plain
   `nohup … &` was reaped between some tool calls even with `disown`, so restart
   it under `screen -dmS stratus-cp …` if it is not running.
@@ -298,6 +299,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Bucket credential health: the resources page flags buckets whose `<name>-env` Secret is missing or incomplete, and the bucket page shows a warning until keys are set
 - Bulk failed-job retry: `POST /environments/{env}/failed-jobs/retry-all` retries the oldest N (default 50) with confirm and returns retried/failed/errors; environment page form, CLI `failed-jobs-retry-all`, MCP `retry_all_failed_jobs`
 - Gateway route table: `GET /routes` (API) and `/routes` (dashboard) list every host with application, environment, paused/scale-to-zero state, and ready replicas; CLI `routes`, MCP `list_routes`
+- Scheduled task history: every scheduled callback records status/timestamps/error in `scheduled_task_runs` (7-day retention); `/schedules` and `GET /scheduled-runs` show the latest run for all 15 tasks; CLI `schedules`, MCP `list_scheduled_runs`
 - Fixed queue creation omitting `alertDepth` (null was rejected by the CRD) and purge reporting the Valkey key count instead of pending jobs
 - Queue backlog alerts: `spec.alertDepth` triggers a per-queue webhook/email when Valkey depth reaches it, deduped for 24h via `queue_alert_states`; `POST /queues/alerts`, CLI, MCP, dashboard field, every-five-minute check
 - Usage forecasts: every usage total now carries `daily_average` and a linear `monthly_forecast`; the dashboard totals table and CSV expose both
@@ -457,7 +459,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 170 tools + resources + prompts (organizations, applications, environments, previews,
+- 171 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -784,8 +786,8 @@ control plane, and operator are current.
 
 ### Next loop candidates (post-199)
 
-1. **Scheduled task health page** — last run, outcome, and next due time for maintenance commands.
-2. **Import summary page** — render the dry-run plan as a dashboard page before confirming.
+1. **Import summary page** — render the dry-run plan as a dashboard page before confirming.
+2. **Route TLS/verification enrichment** — show certificate state and custom-domain verification per host.
 
 ## Key files
 

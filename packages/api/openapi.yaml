@@ -11,6 +11,13 @@ servers:
 security:
   - bearerAuth: []
 paths:
+  /scheduled-runs:
+    get:
+      operationId: listScheduledRuns
+      summary: Last run of each scheduled maintenance task
+      responses:
+        "200":
+          description: Task labels, statuses, timestamps, and errors
   /routes:
     get:
       operationId: listRoutes

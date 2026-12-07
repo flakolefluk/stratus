@@ -1,0 +1,58 @@
+type Run = {
+    task: string;
+    label: string;
+    status: string;
+    started_at: string | null;
+    finished_at: string | null;
+    error: string | null;
+};
+
+export default function SchedulesIndex({ runs }: { runs: Run[] }) {
+    return (
+        <main className="mx-auto max-w-5xl p-8">
+            <a className="text-sm underline" href="/">
+                Applications
+            </a>
+            <h1 className="mt-4 text-3xl font-semibold">Scheduled tasks</h1>
+            <p className="mt-1 text-sm text-neutral-500">
+                Last recorded run for each maintenance task. Runs older than seven days are pruned.
+            </p>
+
+            <table className="mt-6 w-full text-left text-sm">
+                <thead className="text-neutral-500">
+                    <tr>
+                        <th className="border-b py-2">Task</th>
+                        <th className="border-b py-2">Status</th>
+                        <th className="border-b py-2">Started</th>
+                        <th className="border-b py-2">Finished</th>
+                        <th className="border-b py-2">Error</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {runs.map((run) => (
+                        <tr key={run.task}>
+                            <td className="border-b py-2">
+                                <span className="font-mono text-xs">{run.task}</span>
+                                <span className="ml-2 text-neutral-500">{run.label}</span>
+                            </td>
+                            <td
+                                className={`border-b py-2 ${
+                                    run.status === 'failed'
+                                        ? 'font-medium text-red-700'
+                                        : run.status === 'never'
+                                          ? 'text-neutral-400'
+                                          : 'text-green-700'
+                                }`}
+                            >
+                                {run.status}
+                            </td>
+                            <td className="border-b py-2 font-mono text-xs">{run.started_at ?? '-'}</td>
+                            <td className="border-b py-2 font-mono text-xs">{run.finished_at ?? '-'}</td>
+                            <td className="border-b py-2 text-xs text-red-700">{run.error ?? ''}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </main>
+    );
+}

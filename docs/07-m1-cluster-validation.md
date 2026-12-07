@@ -1641,6 +1641,22 @@ credential-less manifest bucket imported as `pend-app`/prefix `p-` created
 `LATER_KEY`/`LATER_SECRET` created the Secret, and deleting the app removed
 both the row and the Secret.
 
+## Scheduled task run history
+
+Scheduled maintenance callbacks now run through a tracker that records
+`started_at`, `finished_at`, `status` (`succeeded`/`failed`), and `error` in
+`scheduled_task_runs`, pruning rows older than seven days. The schedule
+registers tracked wrappers, so every task is covered. `/schedules` (and
+`GET /api/scheduled-runs`) shows the latest run for all 15 expected tasks,
+using `never` for tasks without a recorded run; CLI `schedules` and MCP
+`list_scheduled_runs` expose the same data. Migration
+`2027_01_07_000000_create_scheduled_task_runs_table` adds the table.
+
+Verified by adding the table and running `schedule:run`: `autoscale_queues`
+executed in 16 ms and a `succeeded` row appeared. The API, CLI, MCP, and
+`/schedules` page each reported 15 tasks with `autoscale_queues: succeeded`
+and the rest `never`, matching the table.
+
 ## Global gateway route table
 
 `GET /api/routes` lists every host from visible organizations' Environment CRs

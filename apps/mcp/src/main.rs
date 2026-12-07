@@ -1475,6 +1475,11 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_scheduled_runs",
+            "description": "Show the last run of each scheduled maintenance task.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
             "name": "list_routes",
             "description": "List gateway hosts mapped to applications and environments.",
             "inputSchema": { "type": "object", "properties": {} }
@@ -2845,6 +2850,10 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             pretty(result)
         }
         "get_metrics" => api.get_text("/metrics").await?,
+        "list_scheduled_runs" => {
+            let result: Value = api.get("/scheduled-runs").await?;
+            pretty(result)
+        }
         "list_routes" => {
             let result: Value = api.get("/routes").await?;
             pretty(result)
@@ -4117,6 +4126,7 @@ mod tests {
             "import_application",
             "get_metrics",
             "list_routes",
+            "list_scheduled_runs",
             "list_audit_logs",
             "cancel_deployment",
             "list_queues",
