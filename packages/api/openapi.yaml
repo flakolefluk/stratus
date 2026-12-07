@@ -1338,7 +1338,7 @@ paths:
             default: 7
       responses:
         "200":
-          description: count, average_seconds, p95_seconds, and max_seconds
+          description: count, average_seconds, p50_seconds, p95_seconds, and max_seconds
   /environments/{environment}/deployments:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"

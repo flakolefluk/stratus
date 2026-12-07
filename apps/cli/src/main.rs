@@ -2977,9 +2977,10 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!(
-                    "{environment} last {days}d: {} deployment(s), avg {}s, p95 {}s, max {}s",
+                    "{environment} last {days}d: {} deployment(s), avg {}s, p50 {}s, p95 {}s, max {}s",
                     result["count"].as_i64().unwrap_or(0),
                     result["average_seconds"].as_i64().unwrap_or(0),
+                    result["p50_seconds"].as_i64().unwrap_or(0),
                     result["p95_seconds"].as_i64().unwrap_or(0),
                     result["max_seconds"].as_i64().unwrap_or(0)
                 );

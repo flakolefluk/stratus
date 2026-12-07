@@ -25,6 +25,7 @@ pub fn duration_summary(durations: &[i64]) -> serde_json::Value {
         return json!({
             "count": 0,
             "average_seconds": null,
+            "p50_seconds": null,
             "p95_seconds": null,
             "max_seconds": null,
         });
@@ -34,12 +35,18 @@ pub fn duration_summary(durations: &[i64]) -> serde_json::Value {
     sorted.sort_unstable();
     let count = sorted.len();
     let total: i64 = sorted.iter().sum();
-    let index = ((count as f64 * 0.95).ceil() as usize).saturating_sub(1).min(count - 1);
+    let p95_index = ((count as f64 * 0.95).ceil() as usize).saturating_sub(1).min(count - 1);
+    let p50 = if count % 2 == 0 {
+        (sorted[count / 2 - 1] + sorted[count / 2]) / 2
+    } else {
+        sorted[count / 2]
+    };
 
     json!({
         "count": count,
         "average_seconds": total / count as i64,
-        "p95_seconds": sorted[index],
+        "p50_seconds": p50,
+        "p95_seconds": sorted[p95_index],
         "max_seconds": sorted[count - 1],
     })
 }
@@ -591,11 +598,13 @@ mod tests {
         let summary = duration_summary(&[10, 30, 20, 40, 100]);
         assert_eq!(summary["count"], 5);
         assert_eq!(summary["average_seconds"], 40);
+        assert_eq!(summary["p50_seconds"], 30);
         assert_eq!(summary["p95_seconds"], 100);
         assert_eq!(summary["max_seconds"], 100);
 
         let summary = duration_summary(&[5, 7]);
         assert_eq!(summary["average_seconds"], 6);
+        assert_eq!(summary["p50_seconds"], 6);
         assert_eq!(summary["p95_seconds"], 7);
     }
 }

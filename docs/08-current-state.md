@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **270 loops** (46-270 in the third run; 200-270 this session).
+> Snapshot after **271 loops** (46-271 in the third run; 200-271 this session).
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -79,10 +79,10 @@
   bucket downloads and uploads, queue backlog CSV export, deployment durations
   with summaries, gateway gzip, metric sample retention, and a `/` search
   shortcut, deployment duration CSV export, route alert state visibility, and
-  admin clearing of dedupe windows, and a schedules-page retention form. Final
-  verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
-  **200**, all tests **183/183**, zero Jobs and managed test resources, tree
-  clean.
+  admin clearing of dedupe windows, a schedules-page retention form, and p50
+  duration metrics. Final verification: prod/staging/HTTPS **200**, API
+  **401/200**, `/api/health` **200**, all tests **183/183**, zero Jobs and
+  managed test resources, tree clean.
 - **Loop 269 complete; no in-flight work.** Tests **183**, MCP **197 tools**,
   tree clean. Resume by reading this file, then `kubectl get pods`, host
   processes, port-forwards (55432, 56379, 18084, 18443), and disk before loop
@@ -828,9 +828,9 @@ control plane, and operator are current.
 2. **Audit log subscriptions** — webhook with per-action filters (needs org subject resolution).
 3. **Presigned URL content-type binding** — sign uploads for a specific type.
 4. **Search result highlighting** — mark matched text in results.
-5. **Duration p50 metric** — add a median to the duration summary.
-6. **Alert state clear-all** — one admin action for every host.
-7. **Schedule retention preview** — dry-run counts before pruning from the UI.
+5. **Alert state clear-all** — one admin action for every host.
+6. **Schedule retention preview** — dry-run counts before pruning from the UI.
+7. **Duration histogram** — bucket deployment times in the summary.
 8. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files

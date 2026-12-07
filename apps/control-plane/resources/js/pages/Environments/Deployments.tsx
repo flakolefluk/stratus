@@ -27,6 +27,7 @@ export default function EnvironmentDeployments({
     duration_summary: {
         count: number;
         average_seconds: number | null;
+        p50_seconds: number | null;
         p95_seconds: number | null;
         max_seconds: number | null;
     };
@@ -42,7 +43,8 @@ export default function EnvironmentDeployments({
             {duration_summary.count > 0 ? (
                 <p className="mt-1 text-sm text-neutral-500">
                     {duration_summary.count} deployment{duration_summary.count === 1 ? '' : 's'} with durations · avg{' '}
-                    {duration(duration_summary.average_seconds)} · p95 {duration(duration_summary.p95_seconds)} · max{' '}
+                    {duration(duration_summary.average_seconds)} · p50 {duration(duration_summary.p50_seconds)} · p95{' '}
+                    {duration(duration_summary.p95_seconds)} · max{' '}
                     {duration(duration_summary.max_seconds)}
                 </p>
             ) : null}
