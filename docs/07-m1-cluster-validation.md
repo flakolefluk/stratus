@@ -1899,6 +1899,15 @@ Verified: `q=siren` returned the Siren application and the `siren-pr-7`
 environment (total 2) from the API, CLI, MCP, and dashboard props; `q=staging`
 returned only the staging environment; an empty query returns no results.
 
+## Gateway gzip compression
+
+The gateway wraps its router in `CompressionLayer` (tower-http
+`compression-gzip`), so responses honor `Accept-Encoding: gzip` and carry
+`content-encoding: gzip` plus `vary: accept-encoding`; uncompressed requests are
+unchanged. Verified on staging: the Siren HTML dropped from 2079 bytes to 760
+bytes with gzip, `curl --compressed` produced a body identical to the plain
+response, and HTTPS still returned 200.
+
 ## Route threshold alerts
 
 Each application can set `traffic_alert_5xx` and `wake_alert_ms` (0/null

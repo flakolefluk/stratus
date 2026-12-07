@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **263 loops** (46-263 in the third run; 200-263 this session). PITR, per-domain TLS,
+> Snapshot after **264 loops** (46-264 in the third run; 200-264 this session). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -76,12 +76,12 @@
   threshold alerts with per-application limits, delivery history, and test
   sends, deployment log context, a PostgreSQL parameter editor with change
   history, queue scale hints with drain forecasts and backlog CSV export, global search, and presigned
-  bucket downloads and uploads, queue backlog CSV export, and deployment
-  durations with summaries. Final verification: prod/staging/HTTPS **200**, API
-  **401/200**, `/api/health` **200**, all tests **183/183**, zero Jobs and
-  managed test resources, tree clean.
-- **Loop 263 complete; no in-flight work.** Latest commit is `5e9545a`. Tests
-  **183**, MCP **193 tools**, tree clean. Resume by reading this file, then
+  bucket downloads and uploads, queue backlog CSV export, deployment durations
+  with summaries, and gateway gzip. Final verification: prod/staging/HTTPS
+  **200**, API **401/200**, `/api/health` **200**, all tests **183/183**, zero
+  Jobs and managed test resources, tree clean.
+- **Loop 264 complete; no in-flight work.** Tests **183**, MCP **193
+  tools**, tree clean. Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk before loop 242. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -316,6 +316,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Notification CSV export: `GET /applications/{app}/notifications/export` applies the delivery filters and returns a CSV attachment; dashboard Export CSV link
 - Route TLS removal: `DELETE /routes/{host}/certificate` (write) drops the host certificate and rolls the gateway without deleting the route/domain; dashboard Remove TLS button, CLI `routes-remove-tls`, MCP `remove_route_certificate`
 - Route pagination: `GET /routes?page=&per_page=` returns `total/page/per_page/pages` (invalid values fall back to 1/50); dashboard Previous/Next keeps filters, CLI `--page/--per-page`, MCP `list_routes` fields
+- Gateway compression: `CompressionLayer` gzips responses when `Accept-Encoding: gzip` is sent (verified 2079 → 760 bytes on staging HTML)
 - Route traffic: gateway exposes `stratus_gateway_host_requests_total`/`_last_request_seconds`; the control plane reads them via the service proxy and adds `requests`/`last_request_at`/`wake_ms`/`errors_5xx` to routes (dashboard Traffic column with wake time, 5xx count, and 24h sparkline; CLI REQUESTS/5XX/WAKE). The `route_traffic` task samples every five minutes into `route_traffic_samples` (7-day retention); `POST /routes/sample` samples on demand, CLI `routes-sample`, MCP `sample_route_traffic`; `GET /routes/traffic/export?hours=&host=` returns a CSV attachment (visible hosts only), dashboard link, CLI `routes-traffic-export`, MCP `export_route_traffic`; `GET /routes/wakes?hours=` lists non-null wake samples, route page Recent wakes, CLI `routes-wakes`, MCP `list_route_wakes`. Live clusters need the gateway metrics container/service port patched once.
 - Deployment log search: `GET /deployments/{id}/logs/search?q=&limit=&context=` returns numbered matches, match/total line counts, a truncation flag, and merged context groups; deployment log page search form with context, CLI `deployment-logs --grep --context`, MCP `search_deployment_logs`
 - Database parameters: `GET /databases/{db}/parameters` lists ten allowlisted settings; `PUT /databases/{db}/parameters/{name}` validates and applies `ALTER SYSTEM` + reload, audits `database.parameter_set`; `GET /databases/{db}/parameters/history` lists recent changes; database page per-row forms plus recent changes, CLI `database-parameters`/`database-parameter-set`/`database-parameter-history`, MCP `database_parameters`/`set_database_parameter`/`database_parameter_history`
@@ -826,7 +827,8 @@ control plane, and operator are current.
 5. **Route alert state viewer** — show active dedupe windows per host.
 6. **Presigned URL content-type binding** — sign uploads for a specific type.
 7. **Deployment duration CSV** — export the per-deployment durations.
-8. **Multi-node/HA validation** — blocked on a multi-node cluster.
+8. **Compression allowlist** — skip already-compressed content types.
+9. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files
 
