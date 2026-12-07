@@ -180,6 +180,8 @@ stratus cache-resume <cache>
 stratus queue-autoscale [--dry-run]
 stratus audit-export [--output audit-log.csv] [--limit 5000]
 stratus env-update <environment> --min-replicas 1 --max-replicas 3 --cpu-target 65
+stratus env-update staging --scheduled-replicas 3 --schedule-start-utc 08:00 --schedule-end-utc 18:00
+stratus env-update staging --scheduled-replicas 0
 stratus env-update <environment> --no-autoscaling
 stratus env-export <environment> [--output .env]
 stratus env-import <environment> --file .env

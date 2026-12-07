@@ -71,6 +71,9 @@ pub fn environment_for_preview(preview: &Preview, base: Option<&Environment>) ->
         force_https: false,
         awake_start_utc: None,
         awake_end_utc: None,
+        scheduled_replicas: None,
+        schedule_start_utc: None,
+        schedule_end_utc: None,
         scale_to_zero: true,
         basic_auth_secret: base.and_then(|base| base.spec.basic_auth_secret.clone()),
         min_replicas: None,
@@ -92,6 +95,9 @@ pub fn environment_for_preview(preview: &Preview, base: Option<&Environment>) ->
     spec.application = preview.spec.application.clone();
     spec.branch = preview.spec.branch.clone();
     spec.replicas = preview.spec.replicas.unwrap_or(spec.replicas.max(1));
+    spec.scheduled_replicas = None;
+    spec.schedule_start_utc = None;
+    spec.schedule_end_utc = None;
     spec.scale_to_zero = preview.spec.scale_to_zero.unwrap_or(true);
     spec.sleep_timeout_seconds = preview.spec.sleep_timeout_seconds.unwrap_or(spec.sleep_timeout_seconds);
     spec.env.extend(preview.spec.env.clone());
@@ -172,6 +178,23 @@ pub fn awake_window(environment: &Environment) -> Option<(u16, u16)> {
         .and_then(parse_utc_minutes)?;
     let end = environment.spec.awake_end_utc.as_deref().and_then(parse_utc_minutes)?;
     Some((start, end))
+}
+
+/// Replicas from the daily schedule when `minutes` is inside its window.
+pub fn scheduled_replicas(environment: &Environment, minutes: u16) -> Option<u32> {
+    let start = environment
+        .spec
+        .schedule_start_utc
+        .as_deref()
+        .and_then(parse_utc_minutes)?;
+    let end = environment
+        .spec
+        .schedule_end_utc
+        .as_deref()
+        .and_then(parse_utc_minutes)?;
+    let replicas = environment.spec.scheduled_replicas?;
+
+    within_awake_window(minutes, start, end).then_some(replicas)
 }
 
 /// Whether `minutes` (UTC) is inside a window, handling windows that cross midnight.
@@ -2155,6 +2178,9 @@ mod tests {
                 force_https: false,
                 awake_start_utc: None,
                 awake_end_utc: None,
+                scheduled_replicas: None,
+                schedule_start_utc: None,
+                schedule_end_utc: None,
                 scale_to_zero: true,
                 basic_auth_secret: None,
                 min_replicas: None,
@@ -3002,6 +3028,19 @@ mod tests {
                 .iter()
                 .any(|mount| mount.mount_path == "/data")
         );
+    }
+
+    #[test]
+    fn replica_schedules_apply_only_inside_the_window() {
+        let mut env = environment();
+        env.spec.scheduled_replicas = Some(4);
+        env.spec.schedule_start_utc = Some("08:00".to_string());
+        env.spec.schedule_end_utc = Some("18:00".to_string());
+
+        assert_eq!(scheduled_replicas(&env, 9 * 60), Some(4));
+        assert_eq!(scheduled_replicas(&env, 19 * 60), None);
+        env.spec.scheduled_replicas = None;
+        assert_eq!(scheduled_replicas(&env, 9 * 60), None);
     }
 
     #[test]

@@ -4507,6 +4507,16 @@ components:
         awake_end_utc:
           type: string
           description: Keep the environment awake only until this UTC HH:MM
+        scheduled_replicas:
+          type: integer
+          minimum: 0
+          description: Replicas used inside the schedule window (0 clears)
+        schedule_start_utc:
+          type: string
+          description: Daily schedule start (UTC HH:MM)
+        schedule_end_utc:
+          type: string
+          description: Daily schedule end (UTC HH:MM)
         health_path:
           type: string
         health_initial_delay_seconds:
@@ -4573,6 +4583,16 @@ components:
         awake_end_utc:
           type: string
           description: Keep the environment awake only until this UTC HH:MM
+        scheduled_replicas:
+          type: integer
+          minimum: 0
+          description: Replicas used inside the schedule window (0 clears)
+        schedule_start_utc:
+          type: string
+          description: Daily schedule start (UTC HH:MM)
+        schedule_end_utc:
+          type: string
+          description: Daily schedule end (UTC HH:MM)
         health_path:
           type: string
         health_initial_delay_seconds:

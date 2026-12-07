@@ -129,6 +129,15 @@ spec:
                 awakeEndUtc:
                   type: string
                   pattern: "^[0-2][0-9]:[0-5][0-9]$"
+                scheduledReplicas:
+                  type: integer
+                  description: Replicas used inside the daily replica schedule
+                scheduleStartUtc:
+                  type: string
+                  pattern: "^[0-2][0-9]:[0-5][0-9]$"
+                scheduleEndUtc:
+                  type: string
+                  pattern: "^[0-2][0-9]:[0-5][0-9]$"
                 scaleToZero:
                   type: boolean
                   default: false

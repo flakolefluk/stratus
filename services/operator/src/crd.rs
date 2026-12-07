@@ -68,6 +68,15 @@ pub struct EnvironmentSpec {
     pub awake_start_utc: Option<String>,
     #[serde(default)]
     pub awake_end_utc: Option<String>,
+    /// Replicas used inside the optional replica schedule window.
+    #[serde(default)]
+    pub scheduled_replicas: Option<u32>,
+    /// Start of the daily replica schedule (`HH:MM`, UTC).
+    #[serde(default)]
+    pub schedule_start_utc: Option<String>,
+    /// End of the daily replica schedule (`HH:MM`, UTC).
+    #[serde(default)]
+    pub schedule_end_utc: Option<String>,
     #[serde(default)]
     pub scale_to_zero: bool,
     /// Secret name holding Basic-auth credentials for the environment's hosts.

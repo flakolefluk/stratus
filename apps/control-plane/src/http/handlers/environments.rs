@@ -81,6 +81,13 @@ pub struct UpdateEnvironment {
     post_deploy_command: Sometimes<Option<String>>,
     awake_start_utc: Sometimes<Option<String>>,
     awake_end_utc: Sometimes<Option<String>>,
+    /// Replicas used inside the schedule window; 0 clears the schedule.
+    #[validate(min_value(0))]
+    scheduled_replicas: Option<u32>,
+    #[validate(regex(r"^([01][0-9]|2[0-3]):[0-5][0-9]$"))]
+    schedule_start_utc: Sometimes<Option<String>>,
+    #[validate(regex(r"^([01][0-9]|2[0-3]):[0-5][0-9]$"))]
+    schedule_end_utc: Sometimes<Option<String>>,
     #[validate(min_value(0))]
     replicas: Option<u32>,
     scale_to_zero: Option<bool>,
@@ -732,6 +739,26 @@ async fn update_environment(
     }
     if let Some(replicas) = form.replicas {
         spec["replicas"] = serde_json::json!(replicas);
+    }
+    if let Some(replicas) = form.scheduled_replicas {
+        if replicas == 0 {
+            spec["scheduledReplicas"] = serde_json::Value::Null;
+            spec["scheduleStartUtc"] = serde_json::Value::Null;
+            spec["scheduleEndUtc"] = serde_json::Value::Null;
+        } else {
+            spec["scheduledReplicas"] = serde_json::json!(replicas);
+        }
+    }
+    for (field, key) in [
+        (&form.schedule_start_utc, "scheduleStartUtc"),
+        (&form.schedule_end_utc, "scheduleEndUtc"),
+    ] {
+        if let Sometimes::Present(value) = field {
+            match value.as_deref().map(str::trim).filter(|value| !value.is_empty()) {
+                Some(value) => spec[key] = serde_json::json!(value),
+                None => spec[key] = serde_json::Value::Null,
+            }
+        }
     }
     if let Some(scale_to_zero) = form.scale_to_zero {
         spec["scaleToZero"] = serde_json::json!(scale_to_zero);

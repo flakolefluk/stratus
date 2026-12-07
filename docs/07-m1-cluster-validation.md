@@ -4022,3 +4022,25 @@ Verified live with three synthetic unready staging samples:
 - A second run, the CLI, and MCP sent 0 (dedupe).
 - `POST /api/scheduled-runs/environment_health_alerts/run` recorded a succeeded
   run. The synthetic samples and the webhook URL were removed.
+
+## Scheduled replica scaling (loop 291)
+
+The Environment CR now accepts `scheduledReplicas`, `scheduleStartUtc`, and
+`scheduleEndUtc` (daily UTC window, overnight windows included). The operator
+uses the scheduled count inside the window and the base `replicas` outside,
+requeues at least every minute while a schedule exists, and leaves CPU
+autoscaling in charge when `maxReplicas` is set. API, dashboard, CLI
+(`--scheduled-replicas`, `--schedule-start-utc`, `--schedule-end-utc`), and MCP
+edit the fields; 0 clears the schedule. The CRD schema was applied and the
+operator restarted.
+
+Verified live on staging:
+
+- PATCHing 2 replicas with `00:00`–`23:59` scaled `deploy/staging` from 1 to 2
+  within one operator pass.
+- CLI and MCP set the schedule again; the Deployment returned to 2 and the CR
+  showed `scheduledReplicas: 2`, `scheduleStartUtc: 00:00`.
+- Clearing with `--scheduled-replicas 0` restored `deploy/staging` to 1 and
+  emptied all three CR fields.
+- `/environments/staging` returned **200** with `scheduledReplicas` in its
+  props; the built bundle contains the schedule fields.

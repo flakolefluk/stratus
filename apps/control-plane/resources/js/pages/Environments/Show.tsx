@@ -659,6 +659,37 @@ export default function EnvironmentShow({
                             className="mt-1 w-full rounded border px-3 py-2 font-mono"
                         />
                     </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Scheduled replicas (UTC window)</span>
+                        <input
+                            type="number"
+                            name="scheduled_replicas"
+                            min={0}
+                            defaultValue={spec.scheduledReplicas ?? ''}
+                            placeholder="e.g. 3 (0 clears)"
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Schedule from (UTC HH:MM)</span>
+                        <input
+                            type="text"
+                            name="schedule_start_utc"
+                            defaultValue={spec.scheduleStartUtc ?? ''}
+                            placeholder="08:00"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Schedule until (UTC HH:MM)</span>
+                        <input
+                            type="text"
+                            name="schedule_end_utc"
+                            defaultValue={spec.scheduleEndUtc ?? ''}
+                            placeholder="18:00"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
                     <button
                         type="submit"
                         className="w-fit rounded-lg border px-3 py-2 text-sm font-medium"

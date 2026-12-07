@@ -1444,6 +1444,15 @@ enum Command {
         /// One-shot command run after the new image is live.
         #[arg(long)]
         post_deploy_command: Option<String>,
+        /// Replicas used inside the UTC schedule window (0 clears).
+        #[arg(long)]
+        scheduled_replicas: Option<u32>,
+        /// Schedule start UTC HH:MM.
+        #[arg(long)]
+        schedule_start_utc: Option<String>,
+        /// Schedule end UTC HH:MM.
+        #[arg(long)]
+        schedule_end_utc: Option<String>,
         /// Hold deploys until approved.
         #[arg(long, num_args = 0..=1, default_missing_value = "true")]
         require_approval: Option<bool>,
@@ -1877,6 +1886,9 @@ struct UpdateEnvironment {
     scheduler_command: Option<Vec<String>>,
     deploy_command: Option<String>,
     post_deploy_command: Option<String>,
+    scheduled_replicas: Option<u32>,
+    schedule_start_utc: Option<String>,
+    schedule_end_utc: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     require_approval: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -4684,6 +4696,9 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             scheduler_command,
             deploy_command,
             post_deploy_command,
+            scheduled_replicas,
+            schedule_start_utc,
+            schedule_end_utc,
             require_approval,
             security_headers,
             allowed_cidrs,
@@ -4722,6 +4737,9 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                             .map(|command| command.split_whitespace().map(ToString::to_string).collect()),
                         deploy_command,
                         post_deploy_command,
+                        scheduled_replicas,
+                        schedule_start_utc,
+                        schedule_end_utc,
                         require_approval,
                         security_headers,
                         rate_limit_per_second,

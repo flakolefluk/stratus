@@ -25,8 +25,8 @@ use crate::resources::{
     database_replica_deployment_for_with_promotion, database_replica_pvc_for, database_replica_service_for,
     database_secret_for, database_service_for, database_wake_deployment_for, database_wal_pvc_for,
     deployment_for_with_replicas, environment_for_preview, queue_deployment_for, reverb_deployment_for,
-    reverb_service_for, scheduler_cronjob_for, service_for, wake_proxy_role, wake_proxy_role_binding,
-    wake_proxy_service_account, within_awake_window,
+    reverb_service_for, scheduled_replicas, scheduler_cronjob_for, service_for, wake_proxy_role,
+    wake_proxy_role_binding, wake_proxy_service_account, within_awake_window,
 };
 
 /// Apply the shared wake-proxy identity into a namespace.
@@ -113,10 +113,11 @@ pub async fn reconcile_environment(environment: Arc<Environment>, ctx: Arc<Conte
         / 60) as u16;
     let awake_window = awake_window(&environment);
     let scheduled_asleep = awake_window.is_some_and(|(start, end)| !within_awake_window(now_minutes, start, end));
+    let replica_schedule = scheduled_replicas(&environment, now_minutes);
     let replicas = if environment.spec.paused || scheduled_asleep {
         Some(0)
     } else if environment.spec.max_replicas.is_none() {
-        Some(environment.spec.replicas as i32)
+        Some(replica_schedule.unwrap_or(environment.spec.replicas) as i32)
     } else {
         None
     };
@@ -255,7 +256,7 @@ pub async fn reconcile_environment(environment: Arc<Environment>, ctx: Arc<Conte
         "pending" => 15,
         _ => 5,
     };
-    if awake_window.is_some() {
+    if awake_window.is_some() || environment.spec.scheduled_replicas.is_some() {
         requeue = requeue.min(60);
     }
     Ok(Action::requeue(Duration::from_secs(requeue)))

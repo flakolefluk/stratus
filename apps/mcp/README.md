@@ -35,7 +35,7 @@ Tools:
 - `get_environment_status` / `update_queue`
 - `prune_previews` / `retry_deployment` / filtered `list_audit_logs`
 - `update_preview` / `update_database` / `cleanup_backups` / `update_cache`
-- `update_environment` health/scale fields; database `backup_schedule`
+- `update_environment` health/scale fields, including scheduled replicas; database `backup_schedule`
 - `prune_audit_logs`; `limit`/`offset` on list tools
 - `create_preview` with `database_branch`
 - `list_organizations` / `create_organization` / `update_organization` / `delete_organization`
