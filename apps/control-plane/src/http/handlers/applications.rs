@@ -1226,6 +1226,18 @@ pub struct PreviewImport {
     prefix: Option<String>,
 }
 
+/// Environment slugs that belong to ephemeral previews and must not be imported.
+fn preview_environment_slugs(manifest: &serde_json::Value) -> std::collections::HashSet<String> {
+    manifest
+        .get("previews")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|preview| preview.get("environment").and_then(serde_json::Value::as_str))
+        .map(ToString::to_string)
+        .collect()
+}
+
 /// Dry-run an import: report every planned name and collision without writing.
 pub async fn import_preview(Valid(form): Valid<PreviewImport>) -> Response {
     if form.manifest.get("version").and_then(serde_json::Value::as_u64) != Some(1) {
@@ -1284,6 +1296,8 @@ pub async fn import_preview(Valid(form): Valid<PreviewImport>) -> Response {
         conflicts.push(format!("application {slug} exists"));
     }
 
+    let preview_slugs = preview_environment_slugs(&form.manifest);
+    let mut skipped_previews = Vec::new();
     let mut environments = Vec::new();
     for environment in form
         .manifest
@@ -1296,6 +1310,10 @@ pub async fn import_preview(Valid(form): Valid<PreviewImport>) -> Response {
             conflicts.push("environment without a slug".to_string());
             continue;
         };
+        if preview_slugs.contains(old_slug) {
+            skipped_previews.push(old_slug.to_string());
+            continue;
+        }
         let new_slug = format!("{prefix}{old_slug}");
         let exists = valid_import_slug(&new_slug)
             && matches!(
@@ -1409,6 +1427,7 @@ pub async fn import_preview(Valid(form): Valid<PreviewImport>) -> Response {
     Json(serde_json::json!({
         "application": { "slug": slug, "name": name, "exists": application_exists },
         "environments": environments,
+        "skipped_previews": skipped_previews,
         "resources": planned_resources,
         "buckets": buckets,
         "conflicts": conflicts,
@@ -1495,11 +1514,17 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
         .and_then(serde_json::Value::as_array)
         .cloned()
         .unwrap_or_default();
+    let preview_slugs = preview_environment_slugs(&form.manifest);
+    let mut skipped_previews = Vec::new();
     let mut planned = Vec::new();
     for environment in &manifest_environments {
         let Some(old_slug) = environment.get("slug").and_then(serde_json::Value::as_str) else {
             return (StatusCode::UNPROCESSABLE_ENTITY, "environment is missing slug").into_response();
         };
+        if preview_slugs.contains(old_slug) {
+            skipped_previews.push(old_slug.to_string());
+            continue;
+        }
         let new_slug = format!("{prefix}{old_slug}");
         if !valid_import_slug(&new_slug) {
             return (
@@ -1921,6 +1946,7 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
             "pending_bucket_credentials": pending_buckets,
             "skipped_domains": skipped_domains,
             "skipped_buckets": skipped_buckets,
+            "skipped_previews": skipped_previews,
         }),
     )
     .await;
@@ -1935,6 +1961,7 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
         "skipped": {
             "domains": skipped_domains,
             "buckets": skipped_buckets,
+            "previews": skipped_previews,
             "redacted_env_keys": skipped_env_keys,
         },
     }))

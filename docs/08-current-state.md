@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **271 loops** (46-271 in the third run; 200-271 this session).
+> Snapshot after **272 loops** (46-272 in the third run; 200-272 this session).
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -79,10 +79,10 @@
   bucket downloads and uploads, queue backlog CSV export, deployment durations
   with summaries, gateway gzip, metric sample retention, and a `/` search
   shortcut, deployment duration CSV export, route alert state visibility, and
-  admin clearing of dedupe windows, a schedules-page retention form, and p50
-  duration metrics. Final verification: prod/staging/HTTPS **200**, API
-  **401/200**, `/api/health` **200**, all tests **183/183**, zero Jobs and
-  managed test resources, tree clean.
+  admin clearing of dedupe windows, a schedules-page retention form, p50 duration
+  metrics, and preview-skipping imports. Final verification: prod/staging/HTTPS
+  **200**, API **401/200**, `/api/health` **200**, all tests **183/183**, zero
+  Jobs and managed test resources, tree clean.
 - **Loop 269 complete; no in-flight work.** Tests **183**, MCP **197 tools**,
   tree clean. Resume by reading this file, then `kubectl get pods`, host
   processes, port-forwards (55432, 56379, 18084, 18443), and disk before loop
@@ -329,7 +329,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Global search: `GET /search?q=` (dashboard `/search`, home search box) finds applications, environments, Database/Cache/Queue names, buckets, and domains filtered by access (max 20 per group), and `/` opens it; CLI `search`, MCP `search_resources`
 - Queue scale hint: `GET /queues/{queue}/scale-hint` returns depth, 24h average/peak, min/max/current/suggested workers, drain_per_minute/eta_minutes from the last hour, and `scale_up`/`scale_down`/`steady`/`paused`; queue page line, CLI `queue-scale-hint`, MCP `queue_scale_hint`
 - Variable diff: `GET /environments/{env}/variables/diff?with=` returns only-left/only-right/changed entries, same_count, and differences; dashboard Compare page, CLI `env-vars-diff`, MCP `diff_env_vars`
-- Application import: `POST /applications/import` validates the export manifest, applies quotas, creates the app from its config, recreates Database/Cache/Queue CRs under the prefix, rewrites env resource links and URL hosts, and recreates environments paused with prefixed slugs/hosts and redacted env keys removed, and imports free custom domains as pending rows added to the environment hosts (conflicts are reported), and recreates buckets when the manifest carries credentials (an export with `include_secrets=true`); app deletion now removes bucket rows and credential Secrets. `POST /applications/import/preview` dry-runs the plan and reports every app/env/resource/bucket collision without writing. CLI `app-import` (`--dry-run`), MCP `import_application` (`dry_run`); the dashboard `/applications/import` page previews the plan and conflicts before confirming
+- Application import: `POST /applications/import` validates the export manifest, applies quotas, creates the app from its config, recreates Database/Cache/Queue CRs under the prefix, rewrites env resource links and URL hosts, and recreates environments paused with prefixed slugs/hosts and redacted env keys removed, and imports free custom domains as pending rows added to the environment hosts (conflicts are reported), and recreates buckets when the manifest carries credentials (an export with `include_secrets=true`); app deletion now removes bucket rows and credential Secrets. `POST /applications/import/preview` dry-runs the plan and reports every app/env/resource/bucket collision without writing; environments named in the manifest's `previews` array are skipped and reported as `skipped_previews`. CLI `app-import` (`--dry-run`), MCP `import_application` (`dry_run`); the dashboard `/applications/import` page previews the plan and conflicts before confirming
 - Bucket update/rotation: `PATCH /buckets/{bucket}` updates endpoint/region/bucket name/path style and rotates credentials as a pair, rewriting the `<name>-env` Secret; bucket page form, CLI `bucket-update`, MCP `update_bucket`. Import now also creates credential-less buckets (counted as `pending_bucket_credentials`) so keys can be added later with the same update path
 - Domain DNS verification: the environment Domains list has a Verify DNS button posting to `/domains/{hostname}/verify`, which sets `verified`/`pending` from a resolver check and returns to the environment
 - Per-organization usage exports: organizations have an optional `export_bucket` (settings form/API); the 05:00 task uploads each org's usage report to `exports/organizations/<slug>/usage/<date>.csv` and audits `exports.organization_uploaded`, alongside the platform bucket usage/audit export; the organization page lists the latest five uploads from the audit log
@@ -824,13 +824,13 @@ control plane, and operator are current.
 
 ### Next loop candidates (post-237)
 
-1. **Preview env settings import** — apply exported preview metadata on import.
-2. **Audit log subscriptions** — webhook with per-action filters (needs org subject resolution).
-3. **Presigned URL content-type binding** — sign uploads for a specific type.
-4. **Search result highlighting** — mark matched text in results.
-5. **Alert state clear-all** — one admin action for every host.
-6. **Schedule retention preview** — dry-run counts before pruning from the UI.
-7. **Duration histogram** — bucket deployment times in the summary.
+1. **Audit log subscriptions** — webhook with per-action filters (needs org subject resolution).
+2. **Presigned URL content-type binding** — sign uploads for a specific type.
+3. **Search result highlighting** — mark matched text in results.
+4. **Alert state clear-all** — one admin action for every host.
+5. **Schedule retention preview** — dry-run counts before pruning from the UI.
+6. **Duration histogram** — bucket deployment times in the summary.
+7. **Import preview report download** — save the dry-run plan as JSON.
 8. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files

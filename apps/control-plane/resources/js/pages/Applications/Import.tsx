@@ -3,6 +3,7 @@ type Organization = { id: number; name: string; slug: string };
 type Plan = {
     application: { slug: string; name: string; exists: boolean };
     environments: { slug: string; host: string; exists: boolean }[];
+    skipped_previews?: string[];
     resources: Record<string, { old: string; name: string; exists: boolean }[]>;
     buckets: { old: string; name: string; exists: boolean; credentials: boolean }[];
     conflicts: string[];
@@ -107,6 +108,12 @@ export default function ApplicationImport({
                             ? `Creatable: ${plan.application.slug} · ${plan.environments.length} environment(s)`
                             : `Conflicts: ${plan.conflicts.join('; ')}`}
                     </p>
+
+                    {plan.skipped_previews && plan.skipped_previews.length > 0 ? (
+                        <p className="mt-1 text-sm text-neutral-500">
+                            Skipping ephemeral preview environments: {plan.skipped_previews.join(', ')}
+                        </p>
+                    ) : null}
 
                     {plan.environments.length > 0 ? (
                         <table className="mt-4 w-full text-left text-sm">

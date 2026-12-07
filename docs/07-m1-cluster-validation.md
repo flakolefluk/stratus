@@ -1586,6 +1586,21 @@ afterward.
 ## Self-service password change
 ## Cache memory and key history
 ## Per-environment HTTPS redirects
+## Preview environments are skipped on import
+
+Application exports include a `previews` array naming ephemeral preview
+environments. Import previews and imports now skip any manifest environment
+whose slug appears in that array, reporting `skipped_previews` instead of
+recreating the preview as a paused environment. The import page notes the
+skipped slugs.
+
+Verified with the Siren export (environments `siren-pr-7`, `production`,
+`staging`; preview `siren-pr-7`): the preview plan listed
+`probe-production`/`probe-staging` with `skipped_previews: ["siren-pr-7"]` and
+`creatable: true`; the real import created only those two environments and
+reported the skipped preview. Deleting `import-probe` left zero `probe-*`
+environments and no application row.
+
 ## Application import
 
 `POST /api/applications/import` takes `organization_id`, a version-1 export
