@@ -1048,6 +1048,44 @@ async fn load_comparison(with: &str) -> Result<Environment, Response> {
     Ok(other)
 }
 
+/// Compare secret names only; values are never loaded or returned.
+pub(crate) fn secret_diff(left: &[String], right: &[String]) -> serde_json::Value {
+    let mut only_left = Vec::new();
+    let mut only_right = Vec::new();
+    let mut same_count = 0;
+
+    for key in left {
+        if right.contains(key) {
+            same_count += 1;
+        } else {
+            only_left.push(key.clone());
+        }
+    }
+    for key in right {
+        if !left.contains(key) {
+            only_right.push(key.clone());
+        }
+    }
+
+    serde_json::json!({
+        "only_left": only_left,
+        "only_right": only_right,
+        "same_count": same_count,
+        "differences": only_left.len() + only_right.len(),
+    })
+}
+
+async fn secret_keys_for(environment: &Environment) -> Result<Vec<String>, Response> {
+    let store = EnvironmentSecrets::connect(namespace())
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response())?;
+
+    store
+        .keys(&environment.slug)
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())
+}
+
 async fn variables_for(environment: &Environment) -> Result<BTreeMap<String, String>, Response> {
     let target = EnvironmentTarget::connect(namespace())
         .await
@@ -1079,11 +1117,20 @@ pub async fn diff_variables(environment: Environment, Query(query): Query<Variab
         Ok(variables) => variables,
         Err(response) => return response,
     };
+    let left_secrets = match secret_keys_for(&environment).await {
+        Ok(keys) => keys,
+        Err(response) => return response,
+    };
+    let right_secrets = match secret_keys_for(&other).await {
+        Ok(keys) => keys,
+        Err(response) => return response,
+    };
 
     let mut diff = variable_diff(&left, &right);
     if let Some(object) = diff.as_object_mut() {
         object.insert("environment".to_string(), serde_json::json!(environment.slug));
         object.insert("with".to_string(), serde_json::json!(other.slug));
+        object.insert("secrets".to_string(), secret_diff(&left_secrets, &right_secrets));
     }
 
     Json(diff).into_response()
@@ -1113,10 +1160,13 @@ pub async fn variables_diff_page(environment: Environment, Query(query): Query<V
                 let left = variables_for(&environment).await;
                 let right = variables_for(&compared).await;
                 if let (Ok(left), Ok(right)) = (left, right) {
+                    let left_secrets = secret_keys_for(&environment).await.unwrap_or_default();
+                    let right_secrets = secret_keys_for(&compared).await.unwrap_or_default();
                     let mut value = variable_diff(&left, &right);
                     if let Some(object) = value.as_object_mut() {
                         object.insert("environment".to_string(), serde_json::json!(environment.slug));
                         object.insert("with".to_string(), serde_json::json!(compared.slug));
+                        object.insert("secrets".to_string(), secret_diff(&left_secrets, &right_secrets));
                     }
                     diff = Some(value);
                 }
@@ -2034,6 +2084,18 @@ mod tests {
         assert_eq!(diff["only_right"][0]["key"], "RIGHT_ONLY");
         assert_eq!(diff["changed"][0]["left"], "old");
         assert_eq!(diff["changed"][0]["right"], "new");
+    }
+
+    #[test]
+    fn compares_secret_names_without_values() {
+        let left = vec!["API_TOKEN".to_string(), "SHARED".to_string()];
+        let right = vec!["SHARED".to_string(), "STRIPE_KEY".to_string()];
+        let diff = secret_diff(&left, &right);
+
+        assert_eq!(diff["same_count"], 1);
+        assert_eq!(diff["differences"], 2);
+        assert_eq!(diff["only_left"][0], "API_TOKEN");
+        assert_eq!(diff["only_right"][0], "STRIPE_KEY");
     }
 
     #[test]

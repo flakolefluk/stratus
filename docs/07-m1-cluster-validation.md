@@ -1762,17 +1762,20 @@ matched.
 
 `GET /api/environments/{env}/variables/diff?with=<slug>` compares non-secret
 variables and returns `only_left`, `only_right`, `changed` (`key`, `left`,
-`right`), `same_count`, and `differences`. It requires view access to both
-environments; missing `with` is 422 and an unknown slug is 404. The dashboard
-has a Compare variables page (linked from the environment page) with an
-environment picker, CLI `env-vars-diff <env> --with <env>`, and MCP
-`diff_env_vars`.
+`right`), `same_count`, `differences`, and a `secrets` block comparing secret
+**names** only (`only_left`, `only_right`, `same_count`, `differences`; values
+are never read). It requires view access to both environments; missing `with`
+is 422 and an unknown slug is 404. The dashboard has a Compare variables page
+(linked from the environment page) with an environment picker and secret-key
+section, CLI `env-vars-diff <env> --with <env>`, and MCP `diff_env_vars`.
 
 Verified staging vs production: 8 differences and 16 identical values, with
 `FEATURE_FLAG` only in staging, `MAIL_MAILER`/`SEARCH_ENGINE`/`SERVER_*` only in
 production, and changed `APP_URL`, `REVERB_HOST`, and `REVERB_PORT` values.
 The API, dashboard props, CLI, and MCP all reported the same result; missing
-`with` returned 422 and `with=nope` returned 404.
+`with` returned 422 and `with=nope` returned 404. Secret keys differed as
+expected: staging had `CLONE_MARKER` and production had none, which the API,
+dashboard props, and CLI all reported without exposing values.
 
 ## Deployment log search
 

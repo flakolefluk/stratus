@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **241 loops** (46-241 in the third run; 200-241 this session). PITR, per-domain TLS,
+> Snapshot after **242 loops** (46-242 in the third run; 200-242 this session). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -32,7 +32,7 @@
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
-- Tests: **173** total (domain 37, control plane 67, operator 23, gateway 36,
+- Tests: **174** total (domain 37, control plane 68, operator 23, gateway 36,
   CLI 2, MCP 4, wake proxy 4). MCP exposes **178 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
@@ -70,12 +70,13 @@
   organization/audit authorization), a dashboard import preview/confirm flow,
   route-table filters, scheduled task run-now, failed-job purge, slow-query
   reset, bucket copy/move UI, notification CSV export, route certificate removal,
-  route table pagination, deployment log search, environment variable diffing,
-  and preview metadata in the export manifest. Final verification:
-  prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**, all tests
-  **173/173**, zero Jobs and managed test resources, tree clean.
-- **Loop 241 complete; no in-flight work.** Latest commit is `9bd6324`. Tests
-  **173**, MCP **178 tools**, tree clean. Resume by reading this file, then
+  route table pagination, deployment log search, environment variable and
+  secret-name diffing, and preview metadata in the export manifest. Final
+  verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
+  **200**, all tests **174/174**, zero Jobs and managed test resources, tree
+  clean.
+- **Loop 242 complete; no in-flight work.** Tests **174**, MCP **178
+  tools**, tree clean. Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk before loop 242. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -811,8 +812,8 @@ control plane, and operator are current.
 2. **Route wake/health probe** — show last gateway request or wake time per route.
 3. **Queue worker autoscaling hints** — surface backlog vs worker count.
 4. **Deployment log context** — include N lines around each search match.
-5. **Secret key diff** — compare secret names (never values) between environments.
-6. **Preview env settings import** — apply exported preview metadata on import.
+5. **Preview env settings import** — apply exported preview metadata on import.
+6. **Backup schedule editor** — change the CronJob schedule from the dashboard/API.
 7. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files

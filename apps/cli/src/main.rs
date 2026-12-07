@@ -3815,6 +3815,20 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         );
                     }
                 }
+                let secrets = &result["secrets"];
+                for (field, title) in [
+                    ("only_left", format!("secret keys only in {environment}")),
+                    ("only_right", format!("secret keys only in {with}")),
+                ] {
+                    let keys = secrets[field].as_array().cloned().unwrap_or_default();
+                    if !keys.is_empty() {
+                        println!("{title}:");
+                        for key in keys {
+                            println!("  {}", key.as_str().unwrap_or("-"));
+                        }
+                    }
+                }
+                println!("shared secret keys: {}", secrets["same_count"].as_i64().unwrap_or(0));
             }
         }
         Command::EnvSet { environment, variables } => {

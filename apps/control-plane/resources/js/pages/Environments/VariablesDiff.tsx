@@ -7,6 +7,13 @@ type Environment = {
 type Entry = { key: string; value: string };
 type Change = { key: string; left: string; right: string };
 
+type SecretDiff = {
+    only_left: string[];
+    only_right: string[];
+    same_count: number;
+    differences: number;
+};
+
 type Diff = {
     environment: string;
     with: string;
@@ -15,6 +22,7 @@ type Diff = {
     changed: Change[];
     same_count: number;
     differences: number;
+    secrets?: SecretDiff;
 };
 
 export default function VariablesDiff({
@@ -118,6 +126,50 @@ export default function VariablesDiff({
                         <p className="mt-4 rounded-lg border border-dashed p-6 text-neutral-500">
                             The environments have identical variables.
                         </p>
+                    )}
+
+                    {diff.secrets && (
+                        <>
+                            <h2 className="mt-8 text-lg font-semibold">Secret keys</h2>
+                            <p className="mt-1 text-sm text-neutral-500">
+                                Names only; values are never compared or returned.
+                            </p>
+                            {diff.secrets.differences === 0 ? (
+                                <p className="mt-3 rounded-lg border border-dashed p-6 text-neutral-500">
+                                    The environments have the same {diff.secrets.same_count} secret key
+                                    {diff.secrets.same_count === 1 ? '' : 's'}.
+                                </p>
+                            ) : (
+                                <div className="mt-3 grid gap-4 md:grid-cols-2">
+                                    <div>
+                                        <h3 className="text-sm font-semibold">Only in {environment.name}</h3>
+                                        <ul className="mt-2 space-y-1 font-mono text-xs">
+                                            {diff.secrets.only_left.map((key) => (
+                                                <li key={key} className="rounded border px-3 py-2">
+                                                    {key}
+                                                </li>
+                                            ))}
+                                            {diff.secrets.only_left.length === 0 && (
+                                                <li className="text-neutral-500">None</li>
+                                            )}
+                                        </ul>
+                                    </div>
+                                    <div>
+                                        <h3 className="text-sm font-semibold">Only in {other.name}</h3>
+                                        <ul className="mt-2 space-y-1 font-mono text-xs">
+                                            {diff.secrets.only_right.map((key) => (
+                                                <li key={key} className="rounded border px-3 py-2">
+                                                    {key}
+                                                </li>
+                                            ))}
+                                            {diff.secrets.only_right.length === 0 && (
+                                                <li className="text-neutral-500">None</li>
+                                            )}
+                                        </ul>
+                                    </div>
+                                </div>
+                            )}
+                        </>
                     )}
                 </>
             ) : (
