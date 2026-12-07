@@ -158,6 +158,32 @@ pub async fn hint(name: &str) -> Result<Value, String> {
     };
     let peak_depth = samples.iter().map(|sample| sample.depth).max();
 
+    let hour_cutoff: laravel::time::Timestamp = laravel::now().minus(1_i64.hours()).into();
+    let recent = QueueDepthSample::query()
+        .filter(QueueDepthSample::queue.eq(name.to_string()))
+        .filter(QueueDepthSample::sampled_at.gt(hour_cutoff))
+        .order_by(QueueDepthSample::sampled_at.asc())
+        .get()
+        .await
+        .unwrap_or_default();
+    let (drain_per_minute, eta_minutes) = if recent.len() >= 2 {
+        let first = &recent[0];
+        let last = &recent[recent.len() - 1];
+        let elapsed_minutes = (last.sampled_at.as_second() - first.sampled_at.as_second()) as f64 / 60.0;
+        let drained = first.depth - last.depth;
+
+        if elapsed_minutes > 0.0 && drained > 0 {
+            let rate = drained as f64 / elapsed_minutes;
+            let eta = if depth == 0 { 0.0 } else { (depth as f64 / rate).ceil() };
+
+            (Some((rate * 10.0).round() / 10.0), Some(eta))
+        } else {
+            (None, None)
+        }
+    } else {
+        (None, None)
+    };
+
     let action = if paused {
         "paused"
     } else if suggested > current {
@@ -180,6 +206,8 @@ pub async fn hint(name: &str) -> Result<Value, String> {
         "max_workers": max,
         "current_workers": current,
         "suggested_workers": suggested,
+        "drain_per_minute": drain_per_minute,
+        "eta_minutes": eta_minutes,
         "action": action,
     }))
 }

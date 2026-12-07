@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **251 loops** (46-251 in the third run; 200-251 this session). PITR, per-domain TLS,
+> Snapshot after **252 loops** (46-252 in the third run; 200-252 this session). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -74,11 +74,11 @@
   secret-name diffing, preview metadata in the export manifest, per-host gateway
   traffic with history sparklines, CSV export, and wake history, deployment log
   context, a PostgreSQL parameter editor with change history, and queue scale
-  hints. Final verification: prod/staging/HTTPS **200**, API **401/200**,
-  `/api/health` **200**, all tests **178/178**, zero Jobs and managed test
-  resources, tree clean.
-- **Loop 251 complete; no in-flight work.** Latest commit is `026e493`. Tests
-  **178**, MCP **185 tools**, tree clean. Resume by reading this file, then
+  hints with drain forecasts. Final verification: prod/staging/HTTPS **200**,
+  API **401/200**, `/api/health` **200**, all tests **178/178**, zero Jobs and
+  managed test resources, tree clean.
+- **Loop 252 complete; no in-flight work.** Tests **178**, MCP **185
+  tools**, tree clean. Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk before loop 242. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -316,7 +316,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Route traffic: gateway exposes `stratus_gateway_host_requests_total`/`_last_request_seconds`; the control plane reads them via the service proxy and adds `requests`/`last_request_at`/`wake_ms` to routes (dashboard Traffic column with wake time and 24h sparkline, CLI REQUESTS/WAKE). The `route_traffic` task samples every five minutes into `route_traffic_samples` (7-day retention); `POST /routes/sample` samples on demand, CLI `routes-sample`, MCP `sample_route_traffic`; `GET /routes/traffic/export?hours=&host=` returns a CSV attachment (visible hosts only), dashboard link, CLI `routes-traffic-export`, MCP `export_route_traffic`; `GET /routes/wakes?hours=` lists non-null wake samples, route page Recent wakes, CLI `routes-wakes`, MCP `list_route_wakes`. Live clusters need the gateway metrics container/service port patched once.
 - Deployment log search: `GET /deployments/{id}/logs/search?q=&limit=&context=` returns numbered matches, match/total line counts, a truncation flag, and merged context groups; deployment log page search form with context, CLI `deployment-logs --grep --context`, MCP `search_deployment_logs`
 - Database parameters: `GET /databases/{db}/parameters` lists ten allowlisted settings; `PUT /databases/{db}/parameters/{name}` validates and applies `ALTER SYSTEM` + reload, audits `database.parameter_set`; `GET /databases/{db}/parameters/history` lists recent changes; database page per-row forms plus recent changes, CLI `database-parameters`/`database-parameter-set`/`database-parameter-history`, MCP `database_parameters`/`set_database_parameter`/`database_parameter_history`
-- Queue scale hint: `GET /queues/{queue}/scale-hint` returns depth, 24h average/peak, min/max/current/suggested workers, and `scale_up`/`scale_down`/`steady`/`paused`; queue page line, CLI `queue-scale-hint`, MCP `queue_scale_hint`
+- Queue scale hint: `GET /queues/{queue}/scale-hint` returns depth, 24h average/peak, min/max/current/suggested workers, drain_per_minute/eta_minutes from the last hour, and `scale_up`/`scale_down`/`steady`/`paused`; queue page line, CLI `queue-scale-hint`, MCP `queue_scale_hint`
 - Variable diff: `GET /environments/{env}/variables/diff?with=` returns only-left/only-right/changed entries, same_count, and differences; dashboard Compare page, CLI `env-vars-diff`, MCP `diff_env_vars`
 - Application import: `POST /applications/import` validates the export manifest, applies quotas, creates the app from its config, recreates Database/Cache/Queue CRs under the prefix, rewrites env resource links and URL hosts, and recreates environments paused with prefixed slugs/hosts and redacted env keys removed, and imports free custom domains as pending rows added to the environment hosts (conflicts are reported), and recreates buckets when the manifest carries credentials (an export with `include_secrets=true`); app deletion now removes bucket rows and credential Secrets. `POST /applications/import/preview` dry-runs the plan and reports every app/env/resource/bucket collision without writing. CLI `app-import` (`--dry-run`), MCP `import_application` (`dry_run`); the dashboard `/applications/import` page previews the plan and conflicts before confirming
 - Bucket update/rotation: `PATCH /buckets/{bucket}` updates endpoint/region/bucket name/path style and rotates credentials as a pair, rewriting the `<name>-env` Secret; bucket page form, CLI `bucket-update`, MCP `update_bucket`. Import now also creates credential-less buckets (counted as `pending_bucket_credentials`) so keys can be added later with the same update path
@@ -814,11 +814,11 @@ control plane, and operator are current.
 ### Next loop candidates (post-237)
 
 1. **Preview env settings import** — apply exported preview metadata on import.
-2. **Queue drain forecast** — estimate time to drain from depth history.
-3. **Audit log subscriptions** — webhook with per-action filters (needs org subject resolution).
-4. **Metric snapshot retention** — prune route/queue samples from the dashboard.
-5. **Traffic threshold alerts** — notify when a host crosses request or wake limits.
-6. **Wake regression alert** — warn when wake latency exceeds a limit.
+2. **Audit log subscriptions** — webhook with per-action filters (needs org subject resolution).
+3. **Metric snapshot retention** — prune route/queue samples from the dashboard.
+4. **Traffic threshold alerts** — notify when a host crosses request or wake limits.
+5. **Wake regression alert** — warn when wake latency exceeds a limit.
+6. **Queue drain CSV export** — export depth samples for a queue.
 7. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files

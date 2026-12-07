@@ -1783,15 +1783,23 @@ dashboard props, and CLI all reported without exposing values.
 same math the autoscaler uses: current backlog depth, 24h average and peak from
 `queue_depth_samples`, jobs per worker (`STRATUS_QUEUE_JOBS_PER_WORKER`, default
 20), min/max/current workers, the suggested worker count (clamped), and an
-`action` of `scale_up`, `scale_down`, `steady`, or `paused`. The queue page
-shows it under the backlog sparkline; CLI `queue-scale-hint`; MCP
-`queue_scale_hint`.
+`action` of `scale_up`, `scale_down`, `steady`, or `paused`. When the last hour
+has at least two samples, it also reports `drain_per_minute` (positive drops in
+depth over elapsed minutes) and `eta_minutes` (current depth divided by the
+drain rate). The queue page shows it under the backlog sparkline; CLI
+`queue-scale-hint`; MCP `queue_scale_hint`.
 
 Verified with a throwaway paused `hint-probe` queue: with 45 items pushed to
 `queues:{hint-probe}`, the API returned depth 45, suggested 3 workers, current
 1, and `paused`; CLI printed the same line, the dashboard props carried the hint,
 and MCP (with 5 items) returned suggested 1. The queue, its worker Deployment,
 and the Redis key were deleted; no pods remain.
+
+The drain forecast was verified with seeded samples 10 minutes apart (100 → 40)
+and 40 items left in `queues:{hint-probe2}`: the hint returned
+`drain_per_minute: 6.0`, `eta_minutes: 7.0`, average 70, and peak 100, matching
+the CLI output (`draining ~6/min, ETA 7m`), MCP, and dashboard props. The queue,
+its deployment/pods, the Redis key, and the seeded samples were removed.
 
 ## Database parameter editor
 

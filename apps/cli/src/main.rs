@@ -5497,6 +5497,13 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 {
                     println!("  24h average {average}, peak {peak}");
                 }
+                if let Some(drain) = hint["drain_per_minute"].as_f64() {
+                    let eta = hint["eta_minutes"]
+                        .as_f64()
+                        .map(|minutes| format!("{minutes:.0}m"))
+                        .unwrap_or_else(|| "-".to_string());
+                    println!("  draining ~{drain}/min, ETA {eta}");
+                }
             }
         }
         Command::QueueHistory { queue, hours } => {

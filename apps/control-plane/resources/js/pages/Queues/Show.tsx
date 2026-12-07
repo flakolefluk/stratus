@@ -17,6 +17,8 @@ type Hint = {
     max_workers: number;
     current_workers: number;
     suggested_workers: number;
+    drain_per_minute?: number | null;
+    eta_minutes?: number | null;
     action: string;
 };
 
@@ -123,6 +125,8 @@ export default function QueueShow({
                         {hint.min_workers}, max {hint.max_workers}) · {hint.action.replace('_', ' ')}
                         {hint.average_depth_24h != null ? ` · 24h avg ${hint.average_depth_24h}` : ''}
                         {hint.peak_depth_24h != null ? `, peak ${hint.peak_depth_24h}` : ''}
+                        {hint.drain_per_minute != null ? ` · draining ~${hint.drain_per_minute}/min` : ''}
+                        {hint.eta_minutes != null ? `, ETA ${hint.eta_minutes}m` : ''}
                     </p>
                 ) : null}
                 <form
