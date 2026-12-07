@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-06**. Local kind validation environment.
+> Snapshot: **2026-12-07**. Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
@@ -58,7 +58,13 @@
   environment uptime history, and self-service password change. Final
   verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
   **200**, all tests **154/154**, zero Jobs and managed test resources, tree
-  clean, disk **~10 GB**.
+  clean, disk **6.1 GB**.
+- **Compaction prepared at 55% context after loop 199.** No in-flight work.
+  Resume by reading this file, then `kubectl get pods`, host processes,
+  port-forwards (55432, 56379, 18084, 18443), and disk before loop 200. Latest
+  commit is the handoff commit; `/tmp/stratus-{control-plane,operator,cli,mcp}`
+  and `/tmp/stratus-token` are current. Production may be scaled to zero
+  (8 running pods); an HTTP request wakes it.
 - Docker gotcha: a stale `layerdb` entry blocked the rust base image pull. It
   was cleared from the VM mount namespace:
   `docker run --rm --privileged --pid=host --entrypoint nsenter kindest/node:v1.32.2 -t 1 -m sh -c 'mv /var/lib/docker/image/overlay2/layerdb/sha256/<hash> …bak'`.
@@ -734,6 +740,8 @@ control plane, and operator are current.
 
 ## Pending tasks (priority order)
 
+### Blocked by environment
+
 1. **Shared Reverb presence across nodes.** Sticky WS routing keeps presence
    consistent on one pod; true horizontal presence needs shared state in the
    Reverb crate (Redis scaling), not just the gateway.
@@ -742,6 +750,26 @@ control plane, and operator are current.
 3. **Publicly trusted ACME issuer.** The cert-manager bridge ships and was
    verified with a local CA ClusterIssuer; a public ACME issuer still needs a
    real domain/DNS.
+4. **Multi-node / HA validation.** Single-node kind today.
+5. **Automated canary analysis/rollback.** Manual promote/abort today.
+
+### Next loop candidates (post-199)
+
+1. **Read-replica promotion** — promote a streaming replica to primary and
+   repoint the Service/secret.
+2. **Queue failed-job visibility** — list/retry/discard failed jobs (biggest
+   remaining tenant-ops gap; needs tenant DB/queue access).
+3. **Database slow queries** — enable `pg_stat_statements`, add top-query
+   API/dashboard/CLI/MCP.
+4. **Cache bulk delete by pattern** — scan + delete with confirm and a bounded
+   count.
+5. **Restore a backup into a new database** — clone-from-backup workflow.
+6. **Application export/import** — portable manifest of app, envs, resources,
+   and settings.
+7. **Deployment diff UI** — surface `/deployments/compare` on the dashboard.
+8. **Scheduled audit/usage export to S3** — periodic CSV delivery.
+9. **Domain certificate dashboard** — expiry, issuer, renewal status.
+10. **Notification delivery pagination/filters** — application, status, date.
 
 ## Key files
 
