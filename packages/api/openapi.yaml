@@ -387,6 +387,9 @@ paths:
                 notifications_email:
                   type: [string, "null"]
                   description: Email for deployment events; null clears it
+                notifications_secret:
+                  type: string
+                  description: HMAC-SHA256 secret for notification webhooks; empty clears it
                 organization:
                   type: string
                   description: Move the application to this organization slug

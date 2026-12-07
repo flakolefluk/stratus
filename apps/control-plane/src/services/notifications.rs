@@ -1,27 +1,35 @@
 //! Outbound lifecycle notifications with a delivery log.
 
+use hmac::{Hmac, KeyInit, Mac};
 use laravel::model::create;
 use laravel::prelude::*;
 use serde_json::json;
+use sha2::Sha256;
 
 use crate::models::NotificationDelivery;
 
 const MAX_ATTEMPTS: i32 = 3;
 
 /// POST a deployment event to the application's notification URL, if set.
-pub async fn deployment(url: Option<&str>, application: &str, environment: &str, payload: serde_json::Value) {
+pub async fn deployment(
+    url: Option<&str>,
+    secret: Option<&str>,
+    application: &str,
+    environment: &str,
+    payload: serde_json::Value,
+) {
     let body = json!({
         "application": application,
         "environment": environment,
         "deployment": payload,
     });
 
-    event(url, body).await;
+    event(url, secret, body).await;
 }
 
 /// POST a lifecycle event and record the delivery attempt.
-pub async fn event(url: Option<&str>, payload: serde_json::Value) {
-    let _ = deliver(url, payload).await;
+pub async fn event(url: Option<&str>, secret: Option<&str>, payload: serde_json::Value) {
+    let _ = deliver(url, secret, payload).await;
 }
 
 /// Send a test event to the application's configured webhook and/or email.
@@ -49,7 +57,7 @@ pub async fn test(application: &crate::models::Application) -> Result<serde_json
     let mut delivered = serde_json::json!({});
 
     if let Some(url) = webhook {
-        event(Some(url), payload.clone()).await;
+        event(Some(url), application.notifications_secret.as_deref(), payload.clone()).await;
         delivered["webhook"] = json!(url);
     }
 
@@ -84,15 +92,19 @@ pub async fn retry(delivery: &NotificationDelivery) -> Result<i64, String> {
     let payload: serde_json::Value =
         serde_json::from_str(payload).map_err(|error| format!("stored payload is invalid: {error}"))?;
 
-    deliver(Some(&delivery.url), payload)
+    deliver(Some(&delivery.url), None, payload)
         .await
         .ok_or_else(|| "the notification URL is empty".to_string())
 }
 
-async fn deliver(url: Option<&str>, payload: serde_json::Value) -> Option<i64> {
-    let Some(url) = url.filter(|url| !url.is_empty()) else {
-        return None;
-    };
+fn signature(secret: &str, body: &[u8]) -> String {
+    let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("hmac accepts any key length");
+    mac.update(body);
+    format!("sha256={}", hex::encode(mac.finalize().into_bytes()))
+}
+
+async fn deliver(url: Option<&str>, secret: Option<&str>, payload: serde_json::Value) -> Option<i64> {
+    let url = url.filter(|url| !url.is_empty())?;
 
     let application = payload
         .get("application")
@@ -113,11 +125,14 @@ async fn deliver(url: Option<&str>, payload: serde_json::Value) -> Option<i64> {
     for attempt in 1..=MAX_ATTEMPTS {
         attempts = attempt;
 
-        match laravel::http::client::post(url)
-            .json(payload.clone())
-            .timeout(5.seconds())
-            .await
-        {
+        let mut request = laravel::http::client::post(url).json(payload.clone());
+        if let Some(secret) = secret.filter(|secret| !secret.is_empty()) {
+            request = request
+                .header("X-Stratus-Signature", signature(secret, stored.as_bytes()))
+                .header("X-Stratus-Event", event.clone());
+        }
+
+        match request.timeout(5.seconds()).await {
             Ok(response) if response.status().is_success() => {
                 response_code = Some(i32::from(response.status().as_u16()));
                 error = None;
@@ -154,5 +169,21 @@ async fn deliver(url: Option<&str>, payload: serde_json::Value) -> Option<i64> {
     {
         Ok(delivery) => Some(delivery.id),
         Err(_) => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::signature;
+
+    #[test]
+    fn signs_webhook_bodies_with_sha256() {
+        let body = br#"{"event":"deployment.succeeded"}"#;
+        let first = signature("secret", body);
+
+        assert!(first.starts_with("sha256="));
+        assert_eq!(first, signature("secret", body));
+        assert_ne!(first, signature("other", body));
+        assert_ne!(first, signature("secret", b"{}"));
     }
 }

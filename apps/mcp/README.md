@@ -71,7 +71,7 @@ Tools:
 - `protect_environment` / `unprotect_environment`
 - `list_users` / `create_user` (optional `password`) / `delete_user`
 - `list_members` / `add_member` / `remove_member`
-- `update_application` / `delete_application`
+- `update_application` (including `notifications_secret` for HMAC-signed webhooks) / `delete_application`
 - `get_metrics`
 - `prune_metric_samples` / `list_audit_logs`
 

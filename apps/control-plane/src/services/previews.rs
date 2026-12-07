@@ -220,6 +220,7 @@ pub async fn delete_preview(application: &Application, preview: Preview) -> Resu
 
     notifications::event(
         application.notifications_url.as_deref(),
+        application.notifications_secret.as_deref(),
         json!({
             "event": "preview.deleted",
             "application": application.slug,

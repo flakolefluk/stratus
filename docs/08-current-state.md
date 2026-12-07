@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **285 loops** (46-285 in the third run; 275-285 in this fresh
+> Snapshot after **286 loops** (46-286 in the third run; 275-286 in this fresh
 > session). Compaction completed in the previous pass (597k → 35k tokens);
 > this pass continues in a fresh session. See
 > `docs/09-session-performance.md` for the performance findings and rules.
@@ -35,13 +35,13 @@ route alert clears in the delivery history, a dry-run retention preview
 before pruning, a downloadable import preview report, histogram labels in the
 deployment-duration CSV, self-service password reset by email, audit webhook
 delivery history, database user credential rotation, and optional email two-step
-verification.
+verification, and HMAC-signed notification webhooks.
 
-### Pass checkpoint (loop 285)
+### Pass checkpoint (loop 286)
 
-- **No in-flight work.** Latest code commit `8319c7c` (email two-step
-  verification); the handoff commit follows it. Tree clean.
-- **Tests 195/195** (domain 37, control plane 88, operator 23, gateway 37,
+- **No in-flight work.** Latest code commit `PENDING` (signed notifications);
+  the handoff commit follows it. Tree clean.
+- **Tests 196/196** (domain 37, control plane 89, operator 23, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **207 tools**, **disk 13 GB free**,
   **8 pods at steady state**, **0 Jobs**, **0 managed test resources**.
 - **Live:** prod/staging/PR 7/HTTPS **200**, API **401/200**, `/api/health`
@@ -76,7 +76,7 @@ verification.
 - **Loop 281 shipped:** the deployment-duration CSV has a `duration_bucket`
   column (`under_5s`, `under_30s`, `under_2m`, `under_10m`, `over_10m`) from
   the same boundary function as the summary histogram, with boundary tests.
-- **Loop 285 shipped:** optional email two-step verification. Users toggle it on
+- **Loop 285 shipped:** optional email two-step verification, and HMAC-signed notification webhooks. Users toggle it on
   `/profile`; sign-in then stores a pending session, emails a six-digit
   `LoginCodeMail` code (10 minutes, app-key-hashed, five attempts), and shows
   `/two-factor` with verify/resend/cancel. Disabling clears outstanding codes;
@@ -109,15 +109,15 @@ verification.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-285)**.
+5. Pick one candidate from **Next loop candidates (post-286)**.
 
-### New session bootstrap (loop 286+)
+### New session bootstrap (loop 287+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-285)**.
+> results, and continue the loop from **Next loop candidates (post-286)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -127,7 +127,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   response caching, TLS termination, Basic-auth enforcement, gzip compression,
   and per-host request/5xx/wake metrics. The `stratus-wake-proxy:local` image is
   imported into the kind node.
-- Tests: **195** total (domain 37, control plane 88, operator 23, gateway 37,
+- Tests: **196** total (domain 37, control plane 89, operator 23, gateway 37,
   CLI 2, MCP 4, wake proxy 4). MCP exposes **207 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
@@ -180,9 +180,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 285 complete; no in-flight work.** Latest code commit is `8319c7c`.
-  Tests **195**, MCP **207 tools**, disk **13 GB** free, tree clean. Start loop
-  286 in a **fresh session** using the bootstrap above, then read this file,
+- **Loop 286 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **196**, MCP **207 tools**, disk **13 GB** free, tree clean. Start loop
+  287 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -234,7 +234,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   instead.
 - **Dashboard auth**: users log in with email + password (bcrypt); sessions
   carry the user, so org roles and membership-scoped views apply; users may
-  enable email two-step verification.
+  enable email two-step verification, and HMAC-signed notification webhooks.
   `STRATUS_DASHBOARD_PASSWORD` remains a legacy full-access fallback.
 - **Disk trap:** stale `CARGO_TARGET_DIR` dirs (`.../opencode/loop*`) can reach
   1-2 GB each; delete them after copying a binary.
@@ -801,6 +801,12 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   dispatch returned **502** and the deliveries list showed the failed attempt
   with its connection error, then the retried delivery succeeded; API, CLI,
   MCP (206 tools), and the organization page props all matched.
+- A notification webhook with secret `appsecret` received `notification.test`
+  with an `X-Stratus-Signature` matching a recomputed HMAC and an
+  `X-Stratus-Event` header; the application JSON never exposed the secret;
+  `app-update --clear-webhook-secret` kept the URL and removed the signature;
+  MCP set `mcpsecret` and the next event verified; the dashboard app page
+  reported `has_notifications_secret: true`; URL/secret were cleared after.
 - Enabling two-step verification on `/profile` set the user flag and audited
   it; the next sign-in returned **302 → /two-factor** and the log mailer
   carried a six-digit code; a wrong code returned to `/two-factor`, the right
@@ -984,7 +990,7 @@ metrics, protection, deploy, restart, rollback, retry, and deletes.
 Quotas, backup downloads, queue depth, notification delivery logs, backup
 schedule status, environment metrics, cascade cleanup, scheduled audit/preview
 maintenance, gateway headers/request IDs/rate limits, preview branch refresh,
-organization force delete, token rotation, and domain verification.
+organization force delete, token rotation, and domain verification, and HMAC-signed notification webhooks.
 
 The run stopped at 45 per request; the project is clean and the binaries,
 control plane, and operator are current.
@@ -1004,12 +1010,12 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-285)
+### Next loop candidates (post-286)
 
-1. **Notification webhook signing** — add an optional HMAC secret to application
-   deployment/lifecycle webhooks, matching audit subscription signatures.
-2. **Cache memory auto-upsize** — raise a cache's `sizeMb` when sampled memory
+1. **Cache memory auto-upsize** — raise a cache's `sizeMb` when sampled memory
    stays above a threshold, with dashboard/API visibility.
+2. **Notification retry signing** — persist the webhook secret with each delivery
+   so stored-payload retries keep the signature.
 3. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
    for the Rust base image, so keep it here until the image is available.
 4. **Multi-node/HA validation** — blocked on a multi-node cluster.

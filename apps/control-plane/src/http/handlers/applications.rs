@@ -145,9 +145,11 @@ pub async fn show(application: Application) -> laravel::Result<Page> {
         .get()
         .await?;
 
+    let has_notifications_secret = application.notifications_secret.is_some();
+
     Ok(inertia::render(
         "Applications/Show",
-        props! { application => application, environments => environments, previews => previews, organizations => organizations, members => members, deliveries => deliveries },
+        props! { application => application, environments => environments, previews => previews, organizations => organizations, members => members, deliveries => deliveries, has_notifications_secret => has_notifications_secret },
     ))
 }
 
@@ -562,6 +564,9 @@ pub struct UpdateApplication {
     notifications_url: Sometimes<Option<String>>,
     #[validate(max_length(255))]
     notifications_email: Sometimes<Option<String>>,
+    /// HMAC secret for notification webhooks; empty clears it.
+    #[validate(max_length(255))]
+    notifications_secret: Sometimes<Option<String>>,
     #[validate(max_length(120))]
     organization: Sometimes<Option<String>>,
     #[validate(max_length(255))]
@@ -757,6 +762,9 @@ pub struct ApplicationSettings {
     #[validate(max_length(255))]
     notifications_email: Option<String>,
     #[validate(max_length(255))]
+    notifications_secret: Option<String>,
+    clear_notifications_secret: Option<bool>,
+    #[validate(max_length(255))]
     root_directory: Option<String>,
     #[validate(max_length(64))]
     framework: Option<String>,
@@ -801,7 +809,7 @@ pub async fn test_route_alert(application: Application) -> Response {
     let mut delivered = serde_json::json!({});
 
     if let Some(url) = webhook {
-        crate::services::notifications::event(Some(url), payload).await;
+        crate::services::notifications::event(Some(url), application.notifications_secret.as_deref(), payload).await;
         delivered["webhook"] = serde_json::json!(url);
     }
     if let Some(email) = email {
@@ -860,6 +868,18 @@ pub async fn settings_web(application: Application, Valid(form): Valid<Applicati
             branch: form.branch,
             notifications_url: Sometimes::Present(form.notifications_url.filter(|url| !url.trim().is_empty())),
             notifications_email: Sometimes::Present(form.notifications_email.filter(|email| !email.trim().is_empty())),
+            notifications_secret: if form.clear_notifications_secret.unwrap_or(false) {
+                Sometimes::Present(None)
+            } else {
+                match form
+                    .notifications_secret
+                    .map(|secret| secret.trim().to_string())
+                    .filter(|secret| !secret.is_empty())
+                {
+                    Some(secret) => Sometimes::Present(Some(secret)),
+                    None => Sometimes::Missing,
+                }
+            },
             organization: Sometimes::Missing,
             root_directory: Sometimes::Present(form.root_directory.filter(|value| !value.trim().is_empty())),
             framework: Sometimes::Present(form.framework.filter(|value| !value.trim().is_empty())),
@@ -938,6 +958,20 @@ pub async fn update(mut application: Application, Valid(form): Valid<UpdateAppli
 
         if let Err(error) = update!(application {
             notifications_email: email
+        })
+        .await
+        {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    }
+
+    if let Sometimes::Present(secret) = form.notifications_secret {
+        let secret = secret
+            .map(|secret| secret.trim().to_string())
+            .filter(|secret| !secret.is_empty());
+
+        if let Err(error) = update!(application {
+            notifications_secret: secret
         })
         .await
         {

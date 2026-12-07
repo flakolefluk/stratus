@@ -3923,3 +3923,26 @@ Verified live with throwaway users:
   the flag/codes, and recorded `user.two_factor_disabled`.
 - After disabling, email/password signed in without the code step. Users were
   deleted afterward.
+
+## Signed notification webhooks (loop 286)
+
+Applications can store a write-only `notifications_secret`. Deployment and
+lifecycle notifications (including preview create/delete and the notification
+test) then send `X-Stratus-Signature: sha256=<HMAC>` over the exact body and
+`X-Stratus-Event`. The secret is never serialized back: API responses and the
+dashboard props omit it and expose only a `has_notifications_secret` flag. The
+dashboard has a secret field plus a clear checkbox; CLI uses
+`--webhook-secret`/`--clear-webhook-secret`; MCP adds `notifications_secret` to
+`update_application`. The CLI now skips unset optional fields so unrelated
+`app-update` calls no longer clear the notification URL/email.
+
+Verified live with a local receiver:
+
+- Setting `appsecret` and calling `/applications/siren/notifications/test`
+  produced a signature matching a recomputed HMAC; the application JSON did not
+  contain the secret.
+- `app-update --clear-webhook-secret` kept `notifications_url` and removed the
+  signature header; the dashboard page then reported
+  `has_notifications_secret: false`.
+- MCP set `mcpsecret`; the next event's signature matched.
+- URL and secret were cleared after the check.

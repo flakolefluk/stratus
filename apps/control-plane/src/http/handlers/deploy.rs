@@ -422,6 +422,7 @@ async fn start_deployment(
     let application_slug = application.slug.clone();
     let environment_slug = environment.slug.clone();
     let notifications_url = application.notifications_url.clone();
+    let notifications_secret = application.notifications_secret.clone();
     let notifications_email = application.notifications_email.clone();
 
     laravel::task::spawn(async move {
@@ -430,6 +431,7 @@ async fn start_deployment(
             application: &application_slug,
             environment: &environment_slug,
             notifications_url: notifications_url.as_deref(),
+            notifications_secret: notifications_secret.as_deref(),
             notifications_email: notifications_email.as_deref(),
             previous_image: previous_image.as_deref(),
             plan: &plan,

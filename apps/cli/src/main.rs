@@ -588,6 +588,12 @@ enum Command {
         /// Email for deployment events.
         #[arg(long)]
         notifications_email: Option<String>,
+        /// HMAC-SHA256 secret for notification webhooks.
+        #[arg(long)]
+        webhook_secret: Option<String>,
+        /// Remove the notification signing secret.
+        #[arg(long)]
+        clear_webhook_secret: bool,
         /// Move the application to this organization slug.
         #[arg(long)]
         organization: Option<String>,
@@ -1941,11 +1947,19 @@ struct CreateApplication {
 struct UpdateApplication {
     repository: Option<String>,
     branch: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     notifications_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     notifications_email: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    notifications_secret: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     organization: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     root_directory: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     framework: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     build_commands: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     traffic_alert_5xx: Option<u32>,
@@ -3415,6 +3429,8 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             branch,
             notifications_url,
             notifications_email,
+            webhook_secret,
+            clear_webhook_secret,
             organization,
             root_directory,
             framework,
@@ -3422,6 +3438,11 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             traffic_alert_5xx,
             wake_alert_ms,
         } => {
+            let notifications_secret = if clear_webhook_secret {
+                Some(String::new())
+            } else {
+                webhook_secret
+            };
             let application: Application = client
                 .patch(
                     &format!("/applications/{application}"),
@@ -3430,6 +3451,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         branch,
                         notifications_url,
                         notifications_email,
+                        notifications_secret,
                         organization,
                         root_directory,
                         framework,

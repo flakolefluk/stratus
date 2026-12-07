@@ -290,6 +290,7 @@ async fn create_preview(application: Application, form: StorePreview) -> Result<
 
     notifications::event(
         application.notifications_url.as_deref(),
+        application.notifications_secret.as_deref(),
         serde_json::json!({
             "event": "preview.created",
             "application": application.slug,

@@ -189,7 +189,8 @@ stratus env-update <environment> --health-path /up --health-period-seconds 5
 stratus database-backup-cleanup <database>
 stratus database-restore <database> <backup> --target <other> --confirm
 stratus cache-update <cache> --size-mb 384 --eviction-policy volatile-lru
-stratus app-update <app> --notifications-url https://example.com/hook
+stratus app-update <app> --notifications-url https://example.com/hook --webhook-secret s3cret
+stratus app-update <app> --clear-webhook-secret
 stratus auth --name reader --scope read --expires-in-days 30
 stratus rollback <environment>
 stratus rollback <environment> --release 42

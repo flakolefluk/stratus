@@ -18,6 +18,9 @@ pub struct Application {
     pub notifications_url: Option<String>,
     /// Optional deployment notification email.
     pub notifications_email: Option<String>,
+    /// Optional HMAC secret for notification webhooks; never serialized.
+    #[serde(skip)]
+    pub notifications_secret: Option<String>,
     /// Newline-separated build commands; falls back to the runtime spec.
     pub build_commands: Option<String>,
     /// Alert when a host records at least this many 5xx responses (0/null = env default).

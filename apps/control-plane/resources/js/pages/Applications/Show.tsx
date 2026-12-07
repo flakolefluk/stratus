@@ -57,6 +57,7 @@ export default function ApplicationShow({
     organizations,
     members,
     deliveries,
+    has_notifications_secret,
     csrf_token,
 }: {
     application: Application;
@@ -65,6 +66,7 @@ export default function ApplicationShow({
     organizations: { id: number; name: string; slug: string }[];
     members: ApplicationMember[];
     deliveries: Delivery[];
+    has_notifications_secret: boolean;
     csrf_token: string;
 }) {
     return (
@@ -228,6 +230,25 @@ export default function ApplicationShow({
                         className="mt-1 w-full rounded border px-3 py-2"
                     />
                 </label>
+                <label className="col-span-2 text-sm">
+                    <span className="block text-neutral-500">
+                        Notification signing secret
+                        {has_notifications_secret ? ' (set; leave blank to keep)' : ' (optional)'}
+                    </span>
+                    <input
+                        type="password"
+                        name="notifications_secret"
+                        autoComplete="off"
+                        placeholder={has_notifications_secret ? '••••••••' : 'HMAC-SHA256 key'}
+                        className="mt-1 w-full rounded border px-3 py-2"
+                    />
+                </label>
+                {has_notifications_secret ? (
+                    <label className="col-span-2 flex items-center gap-2 text-sm">
+                        <input type="checkbox" name="clear_notifications_secret" value="true" />
+                        <span className="text-neutral-500">Clear the signing secret</span>
+                    </label>
+                ) : null}
                 <label className="text-sm">
                     <span className="block text-neutral-500">Route 5xx alert threshold</span>
                     <input
