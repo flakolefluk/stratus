@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **187 loops** (46-187 in the third run). PITR, per-domain TLS,
+> Snapshot after **188 loops** (46-188 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -249,6 +249,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Database activity: `GET /databases/{database}/activity` lists non-idle `pg_stat_activity` rows (client, state, wait event, duration, query) for writers, with a dashboard "Active queries" table; CLI, MCP
 - Per-environment security headers: gateway applies nosniff/frame/referrer/permissions/HSTS from a target flag (`spec.securityHeaders`, default true); cached responses are filtered and re-decorated per target; dashboard/API/CLI/MCP toggle
 - Environment IP allowlist: `spec.allowedCidrs` rejects non-matching client IPs with 403 before maintenance/auth; IPv4/IPv6 CIDR matching; dashboard textarea, API, CLI, MCP
+- Per-environment rate limits: `spec.rateLimitPerSecond`/`rateLimitBurst` add a per-host token bucket after the global limiter; 429 with `retry-after`; dashboard, API, CLI, MCP
 - Queue backlog alerts: `spec.alertDepth` triggers a per-queue webhook/email when Valkey depth reaches it, deduped for 24h via `queue_alert_states`; `POST /queues/alerts`, CLI, MCP, dashboard field, every-five-minute check
 - Usage forecasts: every usage total now carries `daily_average` and a linear `monthly_forecast`; the dashboard totals table and CSV expose both
 - Scheduler run-now: `POST /environments/{environment}/scheduler/run` runs `spec.schedulerCommand` (default `./app schedule:run`) as a one-shot Job through the command runner; API/dashboard/CLI/MCP, visible in the environment commands list

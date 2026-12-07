@@ -195,6 +195,12 @@ spec:
                   type: array
                   items:
                     type: string
+                rateLimitPerSecond:
+                  type: integer
+                  minimum: 0
+                rateLimitBurst:
+                  type: integer
+                  minimum: 0
             status:
               type: object
               properties:

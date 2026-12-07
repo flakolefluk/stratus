@@ -425,6 +425,26 @@ export default function EnvironmentShow({
                         </select>
                     </label>
                     <label className="text-sm">
+                        <span className="block text-neutral-500">Rate limit (req/s)</span>
+                        <input
+                            type="number"
+                            name="rate_limit_per_second"
+                            min={0}
+                            defaultValue={spec.rateLimitPerSecond ?? 0}
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Rate burst</span>
+                        <input
+                            type="number"
+                            name="rate_limit_burst"
+                            min={0}
+                            defaultValue={spec.rateLimitBurst ?? 0}
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="text-sm">
                         <span className="block text-neutral-500">Scheduler</span>
                         <select name="scheduler" className="mt-1 w-full rounded border px-3 py-2">
                             <option value="">unchanged</option>

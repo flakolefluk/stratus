@@ -49,6 +49,7 @@ struct AppState {
     kube: Option<kube::Client>,
     scaled_down: Arc<Mutex<HashSet<String>>>,
     limiter: Option<Arc<RateLimiter>>,
+    target_limiters: Arc<Mutex<HashMap<String, Arc<RateLimiter>>>>,
     cache: Arc<ResponseCache>,
     static_ttl: Duration,
     force_https: bool,
@@ -242,6 +243,7 @@ async fn main() -> anyhow::Result<()> {
         kube,
         scaled_down,
         limiter,
+        target_limiters: Arc::new(Mutex::new(HashMap::new())),
         cache,
         static_ttl,
         force_https,
@@ -459,6 +461,25 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
             .headers_mut()
             .insert("retry-after", HeaderValue::from_static("1"));
         return response;
+    }
+
+    if let Some((per_second, burst)) = target.rate_limit {
+        let key = format!("{}:{per_second}:{burst}", target.environment);
+        let limiter = {
+            let mut limiters = state.target_limiters.lock().expect("target limiters poisoned");
+            limiters
+                .entry(key)
+                .or_insert_with(|| Arc::new(RateLimiter::new(per_second, burst)))
+                .clone()
+        };
+
+        if !limiter.allow(&client_key(&parts.headers, host_key)) {
+            let mut response = (StatusCode::TOO_MANY_REQUESTS, "rate limit exceeded").into_response();
+            response
+                .headers_mut()
+                .insert("retry-after", HeaderValue::from_static("1"));
+            return response;
+        }
     }
 
     let websocket = is_websocket_upgrade(&parts.headers);

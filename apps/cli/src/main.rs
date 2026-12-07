@@ -1028,6 +1028,12 @@ enum Command {
         /// Comma-separated CIDRs allowed to reach the environment (blank clears).
         #[arg(long)]
         allowed_cidrs: Option<String>,
+        /// Per-environment requests per second (0 clears).
+        #[arg(long)]
+        rate_limit_per_second: Option<u32>,
+        /// Per-environment token bucket burst.
+        #[arg(long)]
+        rate_limit_burst: Option<u32>,
         /// Keep awake only from this UTC time (HH:MM).
         #[arg(long)]
         awake_start_utc: Option<String>,
@@ -1439,6 +1445,10 @@ struct UpdateEnvironment {
     security_headers: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     allowed_cidrs: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rate_limit_per_second: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rate_limit_burst: Option<u32>,
     awake_start_utc: Option<String>,
     awake_end_utc: Option<String>,
     health_path: Option<String>,
@@ -3311,6 +3321,8 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             require_approval,
             security_headers,
             allowed_cidrs,
+            rate_limit_per_second,
+            rate_limit_burst,
             awake_start_utc,
             awake_end_utc,
             health_path,
@@ -3345,6 +3357,8 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         post_deploy_command,
                         require_approval,
                         security_headers,
+                        rate_limit_per_second,
+                        rate_limit_burst,
                         allowed_cidrs: allowed_cidrs.map(|cidrs| {
                             cidrs
                                 .split(',')

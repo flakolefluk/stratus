@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 /// Where a host routes, plus the environment metadata needed for wake.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct RouteTarget {
     pub upstream: String,
     /// Optional candidate Service served to `x-stratus-canary` requests.
@@ -27,6 +27,8 @@ pub struct RouteTarget {
     pub security_headers: Option<bool>,
     /// CIDRs allowed to reach the environment; empty allows everyone.
     pub allowed_cidrs: Vec<String>,
+    /// Per-environment token bucket (requests/second, burst).
+    pub rate_limit: Option<(f64, f64)>,
 }
 
 impl RouteTarget {
@@ -257,6 +259,7 @@ mod tests {
                 basic_auth_secret: None,
                 security_headers: None,
                 allowed_cidrs: Vec::new(),
+                rate_limit: None,
             },
         );
 

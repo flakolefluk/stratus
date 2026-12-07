@@ -24,6 +24,7 @@ pub struct EnvironmentRoutes {
     pub basic_auth_secret: Option<String>,
     pub security_headers: bool,
     pub allowed_cidrs: Vec<String>,
+    pub rate_limit: Option<(f64, f64)>,
 }
 
 /// One Reverb server's hosts and Service port.
@@ -63,6 +64,7 @@ pub fn routes_from_environments(items: &[EnvironmentRoutes]) -> Routes {
                     basic_auth_secret: item.basic_auth_secret.clone(),
                     security_headers: Some(item.security_headers),
                     allowed_cidrs: item.allowed_cidrs.clone(),
+                    rate_limit: item.rate_limit,
                 },
             );
         }
@@ -98,6 +100,7 @@ pub fn routes_from_reverbs(items: &[ReverbRoutes]) -> Routes {
                     basic_auth_secret: None,
                     security_headers: Some(true),
                     allowed_cidrs: Vec::new(),
+                    rate_limit: None,
                 },
             );
         }
@@ -195,6 +198,20 @@ pub async fn watch_routes(client: Client, routes: Arc<RwLock<Routes>>, static_ro
                                     .collect()
                             })
                             .unwrap_or_default();
+                        let rate_limit = object
+                            .data
+                            .pointer("/spec/rateLimitPerSecond")
+                            .and_then(Value::as_f64)
+                            .filter(|rate| *rate > 0.0)
+                            .map(|rate| {
+                                let burst = object
+                                    .data
+                                    .pointer("/spec/rateLimitBurst")
+                                    .and_then(Value::as_f64)
+                                    .filter(|burst| *burst > 0.0)
+                                    .unwrap_or(rate.max(1.0));
+                                (rate, burst)
+                            });
 
                         Some(EnvironmentRoutes {
                             name,
@@ -209,6 +226,7 @@ pub async fn watch_routes(client: Client, routes: Arc<RwLock<Routes>>, static_ro
                             basic_auth_secret,
                             security_headers,
                             allowed_cidrs,
+                            rate_limit,
                         })
                     })
                     .collect();
@@ -292,6 +310,7 @@ mod tests {
             basic_auth_secret: None,
             security_headers: true,
             allowed_cidrs: Vec::new(),
+            rate_limit: None,
         }]);
 
         assert_eq!(routes.len(), 2);
@@ -318,6 +337,7 @@ mod tests {
             basic_auth_secret: None,
             security_headers: true,
             allowed_cidrs: Vec::new(),
+            rate_limit: None,
         }]);
 
         let target = routes.resolve("siren.local").expect("route");

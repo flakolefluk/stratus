@@ -137,6 +137,12 @@ pub struct EnvironmentSpec {
     /// CIDRs allowed to reach the environment; empty allows everyone.
     #[serde(default)]
     pub allowed_cidrs: Vec<String>,
+    /// Per-environment requests per second (0 disables).
+    #[serde(default)]
+    pub rate_limit_per_second: Option<u32>,
+    /// Per-environment token bucket burst.
+    #[serde(default)]
+    pub rate_limit_burst: Option<u32>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]

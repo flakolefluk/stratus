@@ -1577,6 +1577,17 @@ afterward.
 ## Database activity
 ## Per-environment security headers
 ## Environment IP allowlist
+## Per-environment rate limits
+
+`Environment.spec.rateLimitPerSecond` and `rateLimitBurst` (0/unset disables)
+add a per-environment token bucket on top of the global gateway limiter. The
+bucket is keyed by environment/rate/burst and client address; excess requests
+return 429 with `retry-after: 1`. Dashboard inputs, API, CLI
+(`env-update --rate-limit-per-second/--rate-limit-burst`), and MCP update it.
+
+Verified on staging with 1 request/second and burst 1: three immediate requests
+returned `200, 429, 429`; clearing both values returned 200 again.
+
 ## Queue backlog alerts
 ## Usage forecasts
 

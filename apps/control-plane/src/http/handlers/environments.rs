@@ -92,6 +92,10 @@ pub struct UpdateEnvironment {
     security_headers: Option<bool>,
     /// CIDRs allowed to reach the environment; empty clears the allowlist.
     allowed_cidrs: Sometimes<Option<Vec<String>>>,
+    /// Requests per second for this environment (0 clears).
+    rate_limit_per_second: Option<u32>,
+    /// Token bucket burst for this environment.
+    rate_limit_burst: Option<u32>,
     #[validate(min_value(0))]
     min_replicas: Option<u32>,
     #[validate(min_value(1))]
@@ -709,6 +713,20 @@ async fn update_environment(
     }
     if let Some(security_headers) = form.security_headers {
         spec["securityHeaders"] = serde_json::json!(security_headers);
+    }
+    if let Some(rate) = form.rate_limit_per_second {
+        spec["rateLimitPerSecond"] = if rate == 0 {
+            serde_json::Value::Null
+        } else {
+            serde_json::json!(rate)
+        };
+    }
+    if let Some(burst) = form.rate_limit_burst {
+        spec["rateLimitBurst"] = if burst == 0 {
+            serde_json::Value::Null
+        } else {
+            serde_json::json!(burst)
+        };
     }
     if let Sometimes::Present(cidrs) = form.allowed_cidrs {
         match cidrs.filter(|cidrs| !cidrs.is_empty()) {
