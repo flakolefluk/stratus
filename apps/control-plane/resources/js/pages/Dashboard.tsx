@@ -32,6 +32,9 @@ export default function Dashboard({ applications }: { applications: Application[
                 <a className="mt-2 ml-4 inline-block text-sm underline" href="/tokens">
                     API tokens
                 </a>
+                <a className="mt-2 ml-4 inline-block text-sm underline" href="/profile">
+                    Profile
+                </a>
             </header>
 
             {applications.length === 0 ? (

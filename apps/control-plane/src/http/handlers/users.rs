@@ -1,3 +1,4 @@
+use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde_json::json;
@@ -184,4 +185,53 @@ pub async fn resolve_user(reference: &str) -> laravel::Result<Option<User>> {
         .filter(User::email.eq(reference.to_string()))
         .first()
         .await
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct ChangePassword {
+    #[validate(required)]
+    current_password: String,
+    #[validate(required, min_length(8), max_length(72))]
+    password: String,
+    #[validate(required)]
+    password_confirmation: String,
+}
+
+pub async fn profile_page(session: Session) -> Response {
+    let Some(id) = crate::http::handlers::auth::current_user_id(&session) else {
+        return Redirect::to("/login").into_response();
+    };
+    let user = match User::find_or_fail(id).await {
+        Ok(user) => user,
+        Err(_) => return Redirect::to("/login").into_response(),
+    };
+
+    inertia::render("Profile", props! { user => user }).into_response()
+}
+
+pub async fn change_password_web(session: Session, Valid(form): Valid<ChangePassword>) -> laravel::Result<Response> {
+    let Some(id) = crate::http::handlers::auth::current_user_id(&session) else {
+        return Ok(Redirect::to("/login").into_response());
+    };
+    let mut user = User::find_or_fail(id).await?;
+
+    let Some(hash) = user.password_hash.clone() else {
+        return Ok((StatusCode::UNPROCESSABLE_ENTITY, "this account has no password").into_response());
+    };
+    if !laravel::hash::check(&form.current_password, &hash).await {
+        return Ok((StatusCode::UNPROCESSABLE_ENTITY, "current password is incorrect").into_response());
+    }
+    if form.password != form.password_confirmation {
+        return Ok((StatusCode::UNPROCESSABLE_ENTITY, "passwords do not match").into_response());
+    }
+
+    let password_hash: String = laravel::hash::make(&form.password).await?.into();
+    update!(user {
+        password_hash: Some(password_hash)
+    })
+    .await?;
+    audit::record("user.password_changed", "user", &id.to_string(), json!({})).await;
+
+    Ok(Redirect::to("/profile").into_response())
 }

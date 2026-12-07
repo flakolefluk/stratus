@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **193 loops** (46-193 in the third run). PITR, per-domain TLS,
+> Snapshot after **194 loops** (46-194 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -256,6 +256,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Bucket object copy/move: `POST /buckets/{bucket}/objects/copy` reads + rewrites the object with a type chosen from the destination extension, optionally deletes the source, and audits it; dashboard form, CLI, MCP
 - Environment uptime: `environment_health_samples` records readiness every five minutes (7-day retention); `GET /environments/{env}/health-history` returns samples and uptime %, shown on the environment page; CLI, MCP, on-demand sampler
 - Notification test: `POST /applications/{app}/notifications/test` sends the configured webhook event and email, records the delivery, and audits it; dashboard button, CLI, MCP
+- Self-service password change: `/profile` verifies the current bcrypt password, confirms the new one, updates the user, and audits `user.password_changed`
 - Fixed queue creation omitting `alertDepth` (null was rejected by the CRD) and purge reporting the Valkey key count instead of pending jobs
 - Queue backlog alerts: `spec.alertDepth` triggers a per-queue webhook/email when Valkey depth reaches it, deduped for 24h via `queue_alert_states`; `POST /queues/alerts`, CLI, MCP, dashboard field, every-five-minute check
 - Usage forecasts: every usage total now carries `daily_average` and a linear `monthly_forecast`; the dashboard totals table and CSV expose both

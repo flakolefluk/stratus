@@ -1583,6 +1583,18 @@ afterward.
 ## Bucket object copy and move
 ## Environment uptime history
 ## Notification test delivery
+## Self-service password change
+
+`/profile` renders the signed-in user and a current/new/confirm password form.
+`POST /profile/password` checks the current bcrypt hash, requires matching new
+passwords, updates `password_hash`, audits `user.password_changed`, and
+redirects back. The dashboard header links to Profile.
+
+Verified with a temporary user (`old-password-123`): the profile page rendered
+the email, a wrong current password returned 422, the correct change returned
+302, and logging in with `new-password-123` reached `/profile` with 200. The
+user was removed.
+
 
 `POST /api/applications/{application}/notifications/test` sends a test event to
 the app's configured webhook (recorded in notification deliveries) and/or

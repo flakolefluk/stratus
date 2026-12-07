@@ -39,6 +39,8 @@ pub fn routes(route: &mut Router) {
         );
         route.get("/audit", dashboard::audit);
         route.get("/usage", usage::page);
+        route.get("/profile", users::profile_page);
+        route.post("/profile/password", users::change_password_web);
         route.get("/users", users::index_page);
         route.get("/tokens", tokens::index_page);
         route.post("/tokens", tokens::store_web);
