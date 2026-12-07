@@ -766,6 +766,82 @@ pub struct ApplicationSettings {
     wake_alert_ms: Option<String>,
 }
 
+/// Send a sample route alert to the application's configured channels.
+pub async fn test_route_alert(application: Application) -> Response {
+    if let Err(response) = access::require_application(&application, Access::Manage).await {
+        return response;
+    }
+
+    let webhook = application
+        .notifications_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|url| !url.is_empty());
+    let email = application
+        .notifications_email
+        .as_deref()
+        .map(str::trim)
+        .filter(|email| !email.is_empty());
+    if webhook.is_none() && email.is_none() {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "set a notification URL or email first",
+        )
+            .into_response();
+    }
+
+    let payload = serde_json::json!({
+        "application": application.slug,
+        "event": "route.alert_test",
+        "host": "test.siren.local",
+        "errors_5xx": 1,
+        "wake_ms": application.wake_alert_ms,
+        "threshold": application.traffic_alert_5xx.unwrap_or(1),
+    });
+    let mut delivered = serde_json::json!({});
+
+    if let Some(url) = webhook {
+        crate::services::notifications::event(Some(url), payload).await;
+        delivered["webhook"] = serde_json::json!(url);
+    }
+    if let Some(email) = email {
+        if let Err(error) = laravel::mail::to(email)
+            .send(crate::mail::RouteAlertMail {
+                host: "test.siren.local".to_string(),
+                application: application.name.clone(),
+                kind: "errors_5xx".to_string(),
+                value: 1,
+                threshold: application.traffic_alert_5xx.unwrap_or(1) as i64,
+            })
+            .await
+        {
+            return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response();
+        }
+        delivered["email"] = serde_json::json!(email);
+    }
+
+    crate::services::audit::record(
+        "route.alert_tested",
+        "application",
+        &application.slug,
+        delivered.clone(),
+    )
+    .await;
+
+    Json(delivered).into_response()
+}
+
+pub async fn test_route_alert_web(application: Application) -> Response {
+    let slug = application.slug.clone();
+    let response = test_route_alert(application).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/applications/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
 /// Save repository, branch, and notification URL from the dashboard.
 pub async fn settings_web(application: Application, Valid(form): Valid<ApplicationSettings>) -> Response {
     let slug = application.slug.clone();

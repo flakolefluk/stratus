@@ -521,6 +521,8 @@ enum Command {
         #[arg(long)]
         wake_alert_ms: Option<u64>,
     },
+    /// Send a sample route alert to the application's notification channels.
+    AppRouteAlertTest { application: String },
     /// Show usage and deployment summary for an application.
     AppOverview { application: String },
     /// List explicit members for an application.
@@ -3015,6 +3017,19 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::json!({ "removed": member }));
             } else {
                 println!("removed application {application} member {member}");
+            }
+        }
+        Command::AppRouteAlertTest { application } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/applications/{application}/route-alerts/test"),
+                    &serde_json::json!({}),
+                )
+                .await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("route alert test sent for {application}: {result}");
             }
         }
         Command::AppOverview { application } => {

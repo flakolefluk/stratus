@@ -74,6 +74,10 @@ pub fn routes(route: &mut Router) {
     route.delete("/tokens/{api_token}", tokens::destroy);
     route.post("/tokens/{api_token}/rotate", tokens::rotate);
     route.patch("/applications/{application}", applications::update);
+    route.post(
+        "/applications/{application}/route-alerts/test",
+        applications::test_route_alert,
+    );
     route.delete("/applications/{application}", applications::destroy);
 
     route.get("/applications/{application}/build-plan", build_plans::show);

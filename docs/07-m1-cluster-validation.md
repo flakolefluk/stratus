@@ -1903,6 +1903,13 @@ ten under Recent route alerts, CLI `routes-alerts-history`, MCP
 loops: the API, CLI, MCP, and dashboard props all showed
 `staging.siren.local · errors_5xx 1 / 1`.
 
+`POST /api/applications/{app}/route-alerts/test` sends `route.alert_test`
+(host `test.siren.local`) to the application's webhook and/or email and requires
+Manage; without a channel it returns 422. The settings page has a Send test
+route alert button; CLI `app-route-alert-test`; MCP `test_route_alert`. Verified
+with a mock: no channel returned 422, then the API, CLI, MCP, and dashboard form
+each delivered the payload (4 total) and the URL was reset to null.
+
 ## Route traffic and last request
 
 The gateway now keeps per-host counters behind its Prometheus endpoint:

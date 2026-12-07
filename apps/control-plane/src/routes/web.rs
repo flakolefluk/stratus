@@ -140,6 +140,10 @@ pub fn routes(route: &mut Router) {
         route.get("/applications/{application}", applications::show);
         route.post("/applications/{application}/delete", applications::destroy_web);
         route.post("/applications/{application}/settings", applications::settings_web);
+        route.post(
+            "/applications/{application}/route-alerts/test",
+            applications::test_route_alert_web,
+        );
         route.post("/applications/{application}/move", applications::move_web);
         route.post("/applications/{application}/members", applications::store_member_web);
         route.post(

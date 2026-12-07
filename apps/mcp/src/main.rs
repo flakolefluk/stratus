@@ -1440,6 +1440,15 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "test_route_alert",
+            "description": "Send a sample route alert to the application's notification channels.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "application": { "type": "string" } },
+                "required": ["application"]
+            }
+        },
+        {
             "name": "list_application_members",
             "description": "List explicit members for an application.",
             "inputSchema": {
@@ -2952,6 +2961,13 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             }
             let updated: Value = api.patch(&format!("/applications/{application}"), &body).await?;
             pretty(updated)
+        }
+        "test_route_alert" => {
+            let application = required_string(&arguments, "application")?;
+            let result: Value = api
+                .post(&format!("/applications/{application}/route-alerts/test"), &json!({}))
+                .await?;
+            pretty(result)
         }
         "list_application_members" => {
             let application = required_string(&arguments, "application")?;
@@ -4603,6 +4619,7 @@ mod tests {
             "get_domain_certificate",
             "issue_domain_certificate",
             "list_application_members",
+            "test_route_alert",
             "set_application_member",
             "remove_application_member",
         ] {

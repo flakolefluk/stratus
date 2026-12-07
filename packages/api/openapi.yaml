@@ -60,6 +60,17 @@ paths:
       responses:
         "200":
           description: CSV attachment with host, sampled_at, requests, and wake_ms
+  /applications/{application}/route-alerts/test:
+    parameters:
+      - $ref: "#/components/parameters/ApplicationSlug"
+    post:
+      operationId: testRouteAlert
+      summary: Send a sample route alert to the application's notification channels
+      responses:
+        "200":
+          description: Delivered channels
+        "422":
+          description: No notification URL or email configured
   /routes/alerts/history:
     get:
       operationId: listRouteAlerts
