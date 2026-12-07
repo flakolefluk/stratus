@@ -72,6 +72,17 @@ pub struct QueueAlertMail {
     pub threshold: usize,
 }
 
+/// Gateway traffic threshold alert.
+#[derive(Mailable)]
+#[mail(subject = "Route alert: {host}", view = "mail.route-alert")]
+pub struct RouteAlertMail {
+    pub host: String,
+    pub application: String,
+    pub kind: String,
+    pub value: i64,
+    pub threshold: i64,
+}
+
 /// Failed or stale database backup alert.
 #[derive(Mailable)]
 #[mail(subject = "Backup alert: {organization}", view = "mail.backup-alert")]

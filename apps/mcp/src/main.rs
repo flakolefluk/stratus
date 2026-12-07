@@ -1556,6 +1556,11 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "send_route_alerts",
+            "description": "Send gateway 5xx/wake threshold alerts now.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
             "name": "sample_route_traffic",
             "description": "Record a gateway traffic sample for every routed host now.",
             "inputSchema": { "type": "object", "properties": {} }
@@ -3048,6 +3053,10 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             }
             api.get_text(&path).await?
         }
+        "send_route_alerts" => {
+            let result: Value = api.post("/routes/alerts", &json!({})).await?;
+            pretty(result)
+        }
         "sample_route_traffic" => {
             let result: Value = api.post("/routes/sample", &json!({})).await?;
             pretty(result)
@@ -4447,6 +4456,7 @@ mod tests {
             "run_scheduled_task",
             "issue_route_certificate",
             "sample_route_traffic",
+            "send_route_alerts",
             "export_route_traffic",
             "list_route_wakes",
             "remove_route_certificate",

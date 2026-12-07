@@ -60,6 +60,13 @@ paths:
       responses:
         "200":
           description: CSV attachment with host, sampled_at, requests, and wake_ms
+  /routes/alerts:
+    post:
+      operationId: sendRouteAlerts
+      summary: Send gateway 5xx/wake threshold alerts now
+      responses:
+        "200":
+          description: Number of alerts delivered
   /routes/sample:
     post:
       operationId: sampleRouteTraffic

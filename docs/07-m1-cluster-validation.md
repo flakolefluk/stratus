@@ -1869,6 +1869,23 @@ Verified: `q=siren` returned the Siren application and the `siren-pr-7`
 environment (total 2) from the API, CLI, MCP, and dashboard props; `q=staging`
 returned only the staging environment; an empty query returns no results.
 
+## Route threshold alerts
+
+`STRATUS_ROUTE_5XX_ALERT` (response count) and `STRATUS_ROUTE_WAKE_ALERT_MS`
+(wake latency) enable alerts, both off at 0. The `route_alerts` task runs every
+five minutes and maps each host to its application through the Environment CRs,
+then POSTs `route.errors`/`route.wake_slow` to the application's notification
+URL and emails its notification address. `route_alert_states` deduplicates per
+host and kind for one hour unless the value escalates. `POST /api/routes/alerts`
+runs it on demand (CLI `routes-alerts`, MCP `send_route_alerts`).
+
+Verified with `STRATUS_ROUTE_5XX_ALERT=1` and a Siren notification URL pointed
+at a local mock: the first call returned `{"sent":1}` and the mock received
+`{"event":"route.errors","host":"staging.siren.local","errors_5xx":1,...}`; the
+second call and CLI/MCP returned 0 because of the one-hour dedupe. The app URL
+was reset to null, `route_alert_states` cleared, the mock stopped, and the
+control plane restarted without the alert env.
+
 ## Route traffic and last request
 
 The gateway now keeps per-host counters behind its Prometheus endpoint:

@@ -462,6 +462,12 @@ pub async fn route_traffic_sampled() -> laravel::Result<()> {
     Ok(())
 }
 
+pub async fn route_alerts_scheduled() -> laravel::Result<()> {
+    let _ = crate::services::route_alerts::send_alerts().await;
+
+    Ok(())
+}
+
 /// Upload usage and audit CSVs to the export bucket now.
 #[command("exports:run")]
 pub async fn run_exports(

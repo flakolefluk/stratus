@@ -403,6 +403,18 @@ pub async fn traffic_export(Query(query): Query<TrafficExportQuery>) -> Response
     response
 }
 
+/// Deliver gateway threshold alerts now.
+pub async fn alerts() -> Response {
+    match crate::services::route_alerts::send_alerts().await {
+        Ok(sent) => {
+            crate::services::audit::record("route.alerts_sent", "routes", "alerts", json!({ "sent": sent })).await;
+
+            Json(json!({ "sent": sent })).into_response()
+        }
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
 /// Record a traffic sample for every routed host now.
 pub async fn sample() -> Response {
     match crate::services::route_traffic::sample().await {

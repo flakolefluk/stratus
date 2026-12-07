@@ -51,6 +51,8 @@ enum Command {
     RoutesRemoveTls { host: String },
     /// Record a traffic sample for every routed host now.
     RoutesSample,
+    /// Send gateway threshold alerts now.
+    RoutesAlerts,
     /// List recent scale-to-zero wakes.
     RoutesWakes {
         #[arg(long, default_value_t = 24)]
@@ -1932,6 +1934,14 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     "removed certificate for {host}: tls {}",
                     result["state"].as_str().unwrap_or("missing")
                 );
+            }
+        }
+        Command::RoutesAlerts => {
+            let result: serde_json::Value = client.post("/routes/alerts", &serde_json::json!({})).await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{} route alert(s) sent", result["sent"].as_i64().unwrap_or(0));
             }
         }
         Command::RoutesSample => {

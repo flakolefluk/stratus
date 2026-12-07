@@ -1,0 +1,23 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Route alert for {{ application }}</h1>
+    <p>The host <strong>{{ host }}</strong> crossed a gateway threshold.</p>
+
+    {% call mail.table() %}
+        <table>
+            <thead>
+                <tr><th>Host</th><th>Signal</th><th>Value</th><th>Threshold</th></tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>{{ host }}</td>
+                    <td>{{ kind }}</td>
+                    <td>{{ value }}</td>
+                    <td>{{ threshold }}</td>
+                </tr>
+            </tbody>
+        </table>
+    {% endcall %}
+{% endblock %}
