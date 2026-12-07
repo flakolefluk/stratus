@@ -24,7 +24,7 @@ paths:
       summary: List gateway hosts mapped to applications and environments
       responses:
         "200":
-          description: Routes across visible organizations
+          description: Routes with application, environment, state, ready replicas, TLS state, and domain status
   /organizations:
     get:
       operationId: listOrganizations

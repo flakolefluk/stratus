@@ -5,6 +5,8 @@ type Route = {
     paused: boolean;
     scale_to_zero: boolean;
     ready_replicas: number;
+    tls: { state: string; issuer?: string | null; days_remaining?: number | null };
+    domain_status?: string | null;
 };
 
 export default function RoutesIndex({ routes }: { routes: Route[] }) {
@@ -31,6 +33,8 @@ export default function RoutesIndex({ routes }: { routes: Route[] }) {
                             <th className="border-b py-2">Environment</th>
                             <th className="border-b py-2">Ready</th>
                             <th className="border-b py-2">State</th>
+                            <th className="border-b py-2">TLS</th>
+                            <th className="border-b py-2">Domain</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -50,6 +54,26 @@ export default function RoutesIndex({ routes }: { routes: Route[] }) {
                                         : route.scale_to_zero
                                           ? 'scale to zero'
                                           : 'active'}
+                                </td>
+                                <td className="border-b py-2 text-xs">
+                                    {route.tls?.state === 'missing' ? (
+                                        <span className="text-neutral-400">none</span>
+                                    ) : (
+                                        <span
+                                            className={
+                                                route.tls?.state === 'expired'
+                                                    ? 'text-red-700'
+                                                    : route.tls?.state === 'due'
+                                                      ? 'text-amber-700'
+                                                      : 'text-green-700'
+                                            }
+                                        >
+                                            {route.tls?.state} · {route.tls?.days_remaining} days
+                                        </span>
+                                    )}
+                                </td>
+                                <td className="border-b py-2 text-xs">
+                                    {route.domain_status ?? 'built-in'}
                                 </td>
                             </tr>
                         ))}

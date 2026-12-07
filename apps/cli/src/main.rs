@@ -1805,13 +1805,14 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
-                println!("{:<40} {:<20} {}", "HOST", "APPLICATION", "ENVIRONMENT");
+                println!("{:<40} {:<20} {:<18} {}", "HOST", "APPLICATION", "ENVIRONMENT", "TLS");
                 for route in result["routes"].as_array().cloned().unwrap_or_default() {
                     println!(
-                        "{:<40} {:<20} {}",
+                        "{:<40} {:<20} {:<18} {}",
                         route["host"].as_str().unwrap_or("-"),
                         route["application"].as_str().unwrap_or("-"),
-                        route["environment"].as_str().unwrap_or("-")
+                        route["environment"].as_str().unwrap_or("-"),
+                        route["tls"]["state"].as_str().unwrap_or("-")
                     );
                 }
             }

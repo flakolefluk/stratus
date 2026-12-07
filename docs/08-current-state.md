@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **224 loops** (46-224 in the third run). PITR, per-domain TLS,
+> Snapshot after **225 loops** (46-225 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -64,13 +64,13 @@
   resources), domain/bucket import, import dry-run, bucket credential rotation,
   dashboard domain verification, per-organization usage exports/history,
   credential-less bucket import, bucket credential health, bulk failed-job
-  retry, a global gateway route table, and scheduled task history. Final
-  verification: prod/staging/HTTPS **200**, API **401/200**, `/api/health`
-  **200**, all tests **168/168**, zero Jobs and managed test resources, tree
-  clean.
-- **Loop 224 complete; no in-flight work.** Resume by reading this file, then
+  retry, a gateway route table with TLS/domain state, and scheduled task
+  history. Final verification: prod/staging/HTTPS **200**, API **401/200**,
+  `/api/health` **200**, all tests **168/168**, zero Jobs and managed test
+  resources, tree clean.
+- **Loop 225 complete; no in-flight work.** Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
-  18443), and disk before loop 225. The control plane currently runs inside a
+  18443), and disk before loop 226. The control plane currently runs inside a
   detached `screen` session (`screen -S stratus-cp -X quit` stops it); plain
   `nohup … &` was reaped between some tool calls even with `disown`, so restart
   it under `screen -dmS stratus-cp …` if it is not running.
@@ -298,7 +298,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Per-organization usage exports: organizations have an optional `export_bucket` (settings form/API); the 05:00 task uploads each org's usage report to `exports/organizations/<slug>/usage/<date>.csv` and audits `exports.organization_uploaded`, alongside the platform bucket usage/audit export; the organization page lists the latest five uploads from the audit log
 - Bucket credential health: the resources page flags buckets whose `<name>-env` Secret is missing or incomplete, and the bucket page shows a warning until keys are set
 - Bulk failed-job retry: `POST /environments/{env}/failed-jobs/retry-all` retries the oldest N (default 50) with confirm and returns retried/failed/errors; environment page form, CLI `failed-jobs-retry-all`, MCP `retry_all_failed_jobs`
-- Gateway route table: `GET /routes` (API) and `/routes` (dashboard) list every host with application, environment, paused/scale-to-zero state, and ready replicas; CLI `routes`, MCP `list_routes`
+- Gateway route table: `GET /routes` (API) and `/routes` (dashboard) list every host with application, environment, paused/scale-to-zero state, ready replicas, TLS state/issuer/days, and custom-domain status; CLI `routes`, MCP `list_routes`
 - Scheduled task history: every scheduled callback records status/timestamps/error in `scheduled_task_runs` (7-day retention); `/schedules` and `GET /scheduled-runs` show the latest run for all 15 tasks; CLI `schedules`, MCP `list_scheduled_runs`
 - Fixed queue creation omitting `alertDepth` (null was rejected by the CRD) and purge reporting the Valkey key count instead of pending jobs
 - Queue backlog alerts: `spec.alertDepth` triggers a per-queue webhook/email when Valkey depth reaches it, deduped for 24h via `queue_alert_states`; `POST /queues/alerts`, CLI, MCP, dashboard field, every-five-minute check
@@ -787,7 +787,7 @@ control plane, and operator are current.
 ### Next loop candidates (post-199)
 
 1. **Import summary page** — render the dry-run plan as a dashboard page before confirming.
-2. **Route TLS/verification enrichment** — show certificate state and custom-domain verification per host.
+2. **TLS renewal action from the route table** — issue/renew a certificate per host.
 
 ## Key files
 

@@ -2,8 +2,9 @@ use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
-use crate::models::Application;
+use crate::models::{Application, Domain};
 use crate::services::access;
+use crate::services::certificates;
 use crate::services::resources::ResourceTarget;
 
 fn namespace() -> String {
@@ -82,6 +83,16 @@ async fn rows() -> Result<Vec<Value>, String> {
             let Some(host) = host.as_str() else {
                 continue;
             };
+            let certificate = certificates::show(host).await.ok().flatten();
+            let tls = certificates::summary(host, certificate.as_ref());
+            let domain_status = Domain::query()
+                .filter(Domain::hostname.eq(host.to_string()))
+                .first()
+                .await
+                .ok()
+                .flatten()
+                .map(|domain| domain.status);
+
             rows.push(json!({
                 "host": host,
                 "application": application,
@@ -89,6 +100,8 @@ async fn rows() -> Result<Vec<Value>, String> {
                 "paused": paused,
                 "scale_to_zero": scale_to_zero,
                 "ready_replicas": ready,
+                "tls": tls,
+                "domain_status": domain_status,
             }));
         }
     }

@@ -1665,10 +1665,18 @@ with application, environment, paused/scale-to-zero state, and ready replicas.
 linked from the dashboard header; CLI `routes` prints host/application/
 environment and MCP `list_routes` returns the JSON.
 
+Routes also carry TLS state (`missing`/`ok`/`due`/`expired`, issuer, days
+remaining) from the gateway certificate secret and the Database Domain status
+(`verified`/`pending`) when a custom domain row exists.
+
 Verified with the current cluster: 4 routes (`127.0.0.1`, `pr-7.siren.local`,
 `siren.local`, `staging.siren.local`); staging reported 1 ready replica and the
-others 0, matching the CRs. The API, CLI, MCP, and page all returned the same
-four hosts.
+others 0, matching the CRs. All four initially reported `tls: missing` and no
+custom domain. Adding `example.com` to staging, verifying it, and reloading
+showed `example.com` with `tls.state: ok`, a 90-day certificate, and
+`domain_status: verified`; CLI printed the TLS column. Deleting the domain,
+rolling the gateway, and recreating the port-forwards removed the route and
+restored staging/HTTPS 200.
 
 ## Bulk failed-job retry
 
