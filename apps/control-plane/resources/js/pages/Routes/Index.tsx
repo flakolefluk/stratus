@@ -55,6 +55,7 @@ export default function RoutesIndex({
     traffic_history,
     wakes,
     alerts,
+    alert_states,
     csrf_token,
 }: {
     routes: Route[];
@@ -80,6 +81,12 @@ export default function RoutesIndex({
             channel?: string;
         } | null;
         created_at: string;
+    }[];
+    alert_states: {
+        host: string;
+        kind: string;
+        last_value: number;
+        alerted_at?: string | null;
     }[];
     csrf_token: string;
 }) {
@@ -292,6 +299,32 @@ export default function RoutesIndex({
                                                   alert.metadata?.status ? ` ${alert.metadata.status}` : ''
                                               }${alert.metadata?.error ? ` ${alert.metadata.error}` : ''}`}
                                     </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </section>
+            ) : null}
+
+            {alert_states.length > 0 ? (
+                <section className="mt-8">
+                    <h2 className="text-xl font-semibold">Alert dedupe windows</h2>
+                    <table className="mt-2 w-full text-left text-sm">
+                        <thead className="text-neutral-500">
+                            <tr>
+                                <th className="border-b py-2">Host</th>
+                                <th className="border-b py-2">Signal</th>
+                                <th className="border-b py-2">Last value</th>
+                                <th className="border-b py-2">Alerted</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {alert_states.map((state, index) => (
+                                <tr key={`${state.host}-${state.kind}-${index}`}>
+                                    <td className="border-b py-2 font-mono text-xs">{state.host}</td>
+                                    <td className="border-b py-2 text-xs">{state.kind}</td>
+                                    <td className="border-b py-2 text-xs">{state.last_value}</td>
+                                    <td className="border-b py-2 text-xs">{ago(state.alerted_at)}</td>
                                 </tr>
                             ))}
                         </tbody>

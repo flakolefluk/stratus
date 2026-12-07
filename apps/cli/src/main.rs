@@ -58,6 +58,8 @@ enum Command {
         #[arg(long, default_value_t = 20)]
         limit: u32,
     },
+    /// Show current route alert dedupe windows.
+    RoutesAlertsStates,
     /// List recent scale-to-zero wakes.
     RoutesWakes {
         #[arg(long, default_value_t = 24)]
@@ -2031,6 +2033,28 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     })
                     .collect::<Vec<_>>();
                 print_table(&["WHEN", "HOST", "EVENT", "DETAIL"], &rows);
+            }
+        }
+        Command::RoutesAlertsStates => {
+            let result: serde_json::Value = client.get("/routes/alerts/states").await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                let rows = result["states"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|state| {
+                        vec![
+                            state["host"].as_str().unwrap_or("-").to_string(),
+                            state["kind"].as_str().unwrap_or("-").to_string(),
+                            state["last_value"].as_i64().unwrap_or(0).to_string(),
+                            state["alerted_at"].as_str().unwrap_or("-").to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                print_table(&["HOST", "SIGNAL", "LAST", "ALERTED"], &rows);
             }
         }
         Command::RoutesSample => {

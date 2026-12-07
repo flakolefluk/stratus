@@ -71,6 +71,13 @@ paths:
           description: Delivered channels
         "422":
           description: No notification URL or email configured
+  /routes/alerts/states:
+    get:
+      operationId: listRouteAlertStates
+      summary: Show current route alert dedupe windows
+      responses:
+        "200":
+          description: Alert state rows with host, kind, last_value, and alerted_at
   /routes/alerts/history:
     get:
       operationId: listRouteAlerts

@@ -403,6 +403,28 @@ pub async fn traffic_export(Query(query): Query<TrafficExportQuery>) -> Response
     response
 }
 
+/// Current alert dedupe windows, newest first.
+pub async fn alert_states() -> Response {
+    let states = crate::models::RouteAlertState::query()
+        .order_by(crate::models::RouteAlertState::alerted_at.desc())
+        .limit(100)
+        .get()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|state| {
+            json!({
+                "host": state.host,
+                "kind": state.kind,
+                "last_value": state.last_value,
+                "alerted_at": state.alerted_at,
+            })
+        })
+        .collect::<Vec<_>>();
+
+    Json(json!({ "states": states })).into_response()
+}
+
 #[laravel::query]
 pub struct AlertHistoryQuery {
     #[default = 20]
@@ -447,6 +469,22 @@ pub async fn page(Query(query): Query<RouteQuery>) -> Response {
                 .collect::<Vec<_>>();
             let traffic_history = crate::services::route_traffic::history(&hosts, 24).await;
             let alerts = crate::services::audit::recent_actions(&["route.alert_sent", "route.alert_failed"], 10).await;
+            let alert_states = crate::models::RouteAlertState::query()
+                .order_by(crate::models::RouteAlertState::alerted_at.desc())
+                .limit(20)
+                .get()
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .map(|state| {
+                    json!({
+                        "host": state.host,
+                        "kind": state.kind,
+                        "last_value": state.last_value,
+                        "alerted_at": state.alerted_at,
+                    })
+                })
+                .collect::<Vec<_>>();
             let wakes = crate::services::route_traffic::wakes(24)
                 .await
                 .into_iter()
@@ -474,7 +512,8 @@ pub async fn page(Query(query): Query<RouteQuery>) -> Response {
                     tls => query.tls,
                     traffic_history => traffic_history,
                     wakes => wakes,
-                    alerts => alerts
+                    alerts => alerts,
+                    alert_states => alert_states
                 },
             )
             .into_response()

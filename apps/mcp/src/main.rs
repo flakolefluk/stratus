@@ -1617,6 +1617,11 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_route_alert_states",
+            "description": "Show current route alert dedupe windows.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
             "name": "list_route_alerts",
             "description": "List recent route alert deliveries and failures.",
             "inputSchema": {
@@ -3185,6 +3190,10 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             }
             api.get_text(&path).await?
         }
+        "list_route_alert_states" => {
+            let result: Value = api.get("/routes/alerts/states").await?;
+            pretty(result)
+        }
         "list_route_alerts" => {
             let limit = arguments.get("limit").and_then(Value::as_u64).unwrap_or(20);
             let result: Value = api.get(&format!("/routes/alerts/history?limit={limit}")).await?;
@@ -4630,6 +4639,7 @@ mod tests {
             "sample_route_traffic",
             "send_route_alerts",
             "list_route_alerts",
+            "list_route_alert_states",
             "export_route_traffic",
             "list_route_wakes",
             "remove_route_certificate",
