@@ -77,7 +77,7 @@ make check-heavy   # control plane + operator
   `audit-subscription-test`, `audit-subscription-dispatch`,
   `schedules-retention-preview`, `audit-subscription-deliveries`,
   `database-user-rotate`, `cache-auto-upsize`, `certificates-alerts`,
-  `health-alerts`, `releases`,
+  `health-alerts`, `queues-alerts-states`, `releases`,
   `env-clone`, `auth`, `ship` (real API calls).
 - `apps/mcp` — stdio MCP server: status, applications, environments, previews,
   deployments, logs, create/delete preview, deploy.

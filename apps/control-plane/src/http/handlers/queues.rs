@@ -3,7 +3,7 @@ use laravel::redis::{self, Commands};
 use serde_json::{Value, json};
 
 use crate::http::handlers::pagination::PageQuery;
-use crate::models::Application;
+use crate::models::{Application, QueueAlertState};
 use crate::services::autoscale;
 use crate::services::environments::EnvironmentTarget;
 use crate::services::quotas;
@@ -412,6 +412,101 @@ pub async fn alerts() -> Response {
             Json(json!({ "sent": sent })).into_response()
         }
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+#[laravel::query]
+pub struct QueueAlertStateQuery {
+    /// Required for destructive clears.
+    confirm: Option<bool>,
+}
+
+/// List queue backlog alert dedupe windows.
+pub async fn alert_states() -> Response {
+    match QueueAlertState::query()
+        .order_by(QueueAlertState::alerted_at.desc())
+        .get()
+        .await
+    {
+        Ok(states) => Json(json!({ "states": states })).into_response(),
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }
+}
+
+/// Clear one queue's backlog alert dedupe window (admin).
+pub async fn clear_alert_state(Params(queue): Params<String>, Query(query): Query<QueueAlertStateQuery>) -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+    if !query.confirm.unwrap_or(false) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "confirm is required").into_response();
+    }
+
+    match QueueAlertState::query()
+        .filter(QueueAlertState::queue.eq(queue.clone()))
+        .delete()
+        .await
+    {
+        Ok(deleted) => {
+            crate::services::audit::record(
+                "queue.alert_state_cleared",
+                "queue",
+                &queue,
+                json!({ "deleted": deleted }),
+            )
+            .await;
+
+            Json(json!({ "queue": queue, "deleted": deleted })).into_response()
+        }
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }
+}
+
+/// Clear every queue backlog alert dedupe window (admin).
+pub async fn clear_all_alert_states(Query(query): Query<QueueAlertStateQuery>) -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+    if !query.confirm.unwrap_or(false) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "confirm is required").into_response();
+    }
+
+    match QueueAlertState::query().delete().await {
+        Ok(deleted) => {
+            crate::services::audit::record(
+                "queue.alert_states_cleared",
+                "queue",
+                "alerts",
+                json!({ "deleted": deleted }),
+            )
+            .await;
+
+            Json(json!({ "deleted": deleted })).into_response()
+        }
+        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct ClearQueueAlertStateForm {
+    confirm: Option<bool>,
+}
+
+pub async fn clear_alert_state_web(
+    Params(queue): Params<String>,
+    Valid(form): Valid<ClearQueueAlertStateForm>,
+) -> Response {
+    let response = clear_alert_state(
+        Params(queue.clone()),
+        Query(QueueAlertStateQuery { confirm: form.confirm }),
+    )
+    .await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/queues/{queue}")).into_response()
+    } else {
+        response
     }
 }
 

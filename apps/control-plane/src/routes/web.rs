@@ -135,6 +135,7 @@ pub fn routes(route: &mut Router) {
         route.post("/caches/{cache}/resume", dashboard::resume_cache);
         route.get("/queues/{queue}", dashboard::queue_detail);
         route.get("/queues/{queue}/history/export", queues::export_history);
+        route.post("/queues/{queue}/alert-state/clear", queues::clear_alert_state_web);
         route.post("/queues/{queue}/update", queues::update_web);
         route.post("/queues/{queue}/purge", queues::purge_web);
         route.post("/queues/{queue}/pause", queues::pause_web);

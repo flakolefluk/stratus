@@ -1338,6 +1338,21 @@ enum Command {
     QueueSample,
     /// Send queue backlog alerts now.
     QueueAlerts,
+    /// List queue backlog alert dedupe windows.
+    QueuesAlertsStates,
+    /// Clear one queue's backlog alert dedupe window.
+    QueueAlertStateClear {
+        queue: String,
+        /// Required safety flag.
+        #[arg(long)]
+        confirm: bool,
+    },
+    /// Clear every queue backlog alert dedupe window.
+    QueueAlertStatesClearAll {
+        /// Required safety flag.
+        #[arg(long)]
+        confirm: bool,
+    },
     /// Stop a queue's workers without deleting the queue.
     QueuePause { queue: String },
     /// Resume a paused queue's workers.
@@ -6338,6 +6353,55 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("{} queue depth sample(s) recorded", result["sampled"]);
+            }
+        }
+        Command::QueuesAlertsStates => {
+            let result: serde_json::Value = client.get("/queues/alerts/states").await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                let rows = result["states"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|state| {
+                        vec![
+                            state["queue"].as_str().unwrap_or("-").to_string(),
+                            state["alerted_at"].as_str().unwrap_or("never").to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                print_table(&["QUEUE", "LAST ALERT"], &rows);
+            }
+        }
+        Command::QueueAlertStateClear { queue, confirm } => {
+            let result: serde_json::Value = client
+                .delete_json(&format!(
+                    "/queues/alerts/states/{}?confirm={confirm}",
+                    url_encode(&queue)
+                ))
+                .await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "cleared {} alert window(s) for {queue}",
+                    result["deleted"].as_i64().unwrap_or(0)
+                );
+            }
+        }
+        Command::QueueAlertStatesClearAll { confirm } => {
+            let result: serde_json::Value = client
+                .delete_json(&format!("/queues/alerts/states?confirm={confirm}"))
+                .await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "cleared {} queue alert window(s)",
+                    result["deleted"].as_i64().unwrap_or(0)
+                );
             }
         }
         Command::QueueAlerts => {

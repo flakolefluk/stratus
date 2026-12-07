@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **292 loops** (46-292 in the third run; 275-292 in this fresh
+> Snapshot after **293 loops** (46-293 in the third run; 275-293 in this fresh
 > session). Compaction completed in the previous pass (597k → 35k tokens);
 > this pass continues in a fresh session. See
 > `docs/09-session-performance.md` for the performance findings and rules.
@@ -37,14 +37,14 @@ deployment-duration CSV, self-service password reset by email, audit webhook
 delivery history, database user credential rotation, and optional email two-step
 verification, HMAC-signed notification webhooks with signature-preserving
 retries, cache memory auto-upsize, certificate expiry alerts, environment health
-alerts, daily scheduled replica scaling, and idempotent deploy requests.
+alerts, daily scheduled replica scaling, idempotent deploy requests, and queue alert dedupe-window management.
 
-### Pass checkpoint (loop 292)
+### Pass checkpoint (loop 293)
 
-- **No in-flight work.** Latest code commit `4f218de` (deploy idempotency); the
+- **No in-flight work.** Latest code commit `PENDING` (queue alert states); the
   handoff commit follows it. Tree clean.
 - **Tests 201/201** (domain 37, control plane 93, operator 24, gateway 37,
-  CLI 2, MCP 4, wake proxy 4), MCP **210 tools**, **disk 13 GB free**,
+  CLI 2, MCP 4, wake proxy 4), MCP **213 tools**, **disk 13 GB free**,
   **8 pods at steady state**, **0 Jobs**, **0 managed test resources**.
 - **Live:** prod/staging/PR 7/HTTPS **200**, API **401/200**, `/api/health`
   **200**.
@@ -80,7 +80,7 @@ alerts, daily scheduled replica scaling, and idempotent deploy requests.
   the same boundary function as the summary histogram, with boundary tests.
 - **Loop 285 shipped:** optional email two-step verification, HMAC-signed notification webhooks with signature-preserving
 retries, cache memory auto-upsize, certificate expiry alerts, environment health
-alerts, daily scheduled replica scaling, and idempotent deploy requests. Users toggle it on
+alerts, daily scheduled replica scaling, idempotent deploy requests, and queue alert dedupe-window management. Users toggle it on
   `/profile`; sign-in then stores a pending session, emails a six-digit
   `LoginCodeMail` code (10 minutes, app-key-hashed, five attempts), and shows
   `/two-factor` with verify/resend/cancel. Disabling clears outstanding codes;
@@ -113,15 +113,15 @@ alerts, daily scheduled replica scaling, and idempotent deploy requests. Users t
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-292)**.
+5. Pick one candidate from **Next loop candidates (post-293)**.
 
-### New session bootstrap (loop 293+)
+### New session bootstrap (loop 294+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-292)**.
+> results, and continue the loop from **Next loop candidates (post-293)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -132,7 +132,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   and per-host request/5xx/wake metrics. The `stratus-wake-proxy:local` image is
   imported into the kind node.
 - Tests: **201** total (domain 37, control plane 93, operator 24, gateway 37,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **210 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **213 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -184,9 +184,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 292 complete; no in-flight work.** Latest code commit is `4f218de`.
-  Tests **201**, MCP **210 tools**, disk **13 GB** free, tree clean. Start loop
-  293 in a **fresh session** using the bootstrap above, then read this file,
+- **Loop 293 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **201**, MCP **213 tools**, disk **13 GB** free, tree clean. Start loop
+  294 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -240,7 +240,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   carry the user, so org roles and membership-scoped views apply; users may
   enable email two-step verification, HMAC-signed notification webhooks with signature-preserving
 retries, cache memory auto-upsize, certificate expiry alerts, environment health
-alerts, daily scheduled replica scaling, and idempotent deploy requests.
+alerts, daily scheduled replica scaling, idempotent deploy requests, and queue alert dedupe-window management.
   `STRATUS_DASHBOARD_PASSWORD` remains a legacy full-access fallback.
 - **Disk trap:** stale `CARGO_TARGET_DIR` dirs (`.../opencode/loop*`) can reach
   1-2 GB each; delete them after copying a binary.
@@ -468,7 +468,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Scheduled task history: every scheduled callback records status/timestamps/error in `scheduled_task_runs` (7-day retention); `/schedules` and `GET /scheduled-runs` show the latest run for all 16 tasks, `POST /scheduled-runs/{task}/run` (platform admin + confirm) runs a whitelisted task now, and `GET /scheduled-runs/retention-preview?days=` / `/schedules?preview_days=` dry-runs audit, deployment, preview, and metric retention with would-delete counts (kept latest successes split out); page Run-now + Preview retention forms, CLI `schedules`/`schedules-run`/`schedules-retention-preview`, MCP `list_scheduled_runs`/`run_scheduled_task`/`preview_retention`
 - Authorization fixes: deployment page/JSON/logs/download/compare/releases/cancel and dashboard environment metrics/deployments require environment view/write; `GET /api/buckets/{name}` requires app view; application creation requires organization membership; user/API-token management requires a platform admin (dashboard users need Owner/Admin in an org; API tokens keep operator access); database PITR restore and extensions require database write; organization update/quota changes require org Admin, `/audit` requires a platform admin, and the organizations API is membership-filtered
 - Fixed queue creation omitting `alertDepth` (null was rejected by the CRD) and purge reporting the Valkey key count instead of pending jobs
-- Queue backlog alerts: `spec.alertDepth` triggers a per-queue webhook/email when Valkey depth reaches it, deduped for 24h via `queue_alert_states`; `POST /queues/alerts`, CLI, MCP, dashboard field, every-five-minute check
+- Queue backlog alerts: `spec.alertDepth` triggers a per-queue webhook/email when Valkey depth reaches it, deduped for 24h via `queue_alert_states`; `POST /queues/alerts`, CLI, MCP, dashboard field, every-five-minute check; `GET /queues/alerts/states` lists windows and admin DELETEs clear one or all with audit, shown on the queue page as the last alert plus a Clear action
 - Usage forecasts: every usage total now carries `daily_average` and a linear `monthly_forecast`; the dashboard totals table and CSV expose both
 - Scheduler run-now: `POST /environments/{environment}/scheduler/run` runs `spec.schedulerCommand` (default `./app schedule:run`) as a one-shot Job through the command runner; API/dashboard/CLI/MCP, visible in the environment commands list
 - One-shot deploy commands (`spec.deployCommand`): Job with the new image/env/secrets before rollout, audit log, failure stops before traffic; dashboard/API/CLI/MCP
@@ -631,7 +631,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 210 tools + resources + prompts (organizations, applications, environments, previews,
+- 213 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit, audit
   webhook subscriptions, and retention preview)
@@ -812,6 +812,10 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   dispatch returned **502** and the deliveries list showed the failed attempt
   with its connection error, then the retried delivery succeeded; API, CLI,
   MCP (206 tools), and the organization page props all matched.
+- Queue alert state list showed two synthetic windows; CLI cleared one, MCP
+  listed and cleared the rest, the queue page showed the last alert and its
+  Clear action returned **302**, and audits recorded both clear kinds. The
+  queue and states were removed.
 - Two deploys with the same `Idempotency-Key` returned deployment 98 both
   times (second `idempotent_replay: true`) and added exactly one row; CLI and
   MCP replays returned 98, and the test row was deleted with staging still
@@ -1029,7 +1033,7 @@ schedule status, environment metrics, cascade cleanup, scheduled audit/preview
 maintenance, gateway headers/request IDs/rate limits, preview branch refresh,
 organization force delete, token rotation, and domain verification, HMAC-signed notification webhooks with signature-preserving
 retries, cache memory auto-upsize, certificate expiry alerts, environment health
-alerts, daily scheduled replica scaling, and idempotent deploy requests.
+alerts, daily scheduled replica scaling, idempotent deploy requests, and queue alert dedupe-window management.
 
 The run stopped at 45 per request; the project is clean and the binaries,
 control plane, and operator are current.
@@ -1049,7 +1053,7 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-292)
+### Next loop candidates (post-293)
 
 1. **Idempotency keys for resource creation** — extend the deploy replay
    pattern to application, database, cache, and bucket POSTs.

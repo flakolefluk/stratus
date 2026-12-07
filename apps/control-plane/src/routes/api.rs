@@ -312,6 +312,9 @@ pub fn routes(route: &mut Router) {
 
     route.get("/applications/{application}/queues", queues::index_json);
     route.post("/applications/{application}/queues", queues::store);
+    route.get("/queues/alerts/states", queues::alert_states);
+    route.delete("/queues/alerts/states", queues::clear_all_alert_states);
+    route.delete("/queues/alerts/states/{queue}", queues::clear_alert_state);
     route.get("/queues/{queue}", queues::show);
     route.post("/queues/alerts", queues::alerts);
     route.post("/queues/history/sample", queues::sample);

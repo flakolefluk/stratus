@@ -3077,6 +3077,48 @@ paths:
           description: Updated queue
         "404":
           description: Queue not found
+  /queues/alerts/states:
+    get:
+      operationId: listQueueAlertStates
+      summary: List queue backlog alert dedupe windows
+      responses:
+        "200":
+          description: Queue names and last alert timestamps
+    delete:
+      operationId: clearAllQueueAlertStates
+      summary: Clear every queue backlog alert dedupe window (platform admin)
+      parameters:
+        - name: confirm
+          in: query
+          required: true
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Number deleted
+        "422":
+          description: confirm was not true
+  /queues/alerts/states/{queue}:
+    parameters:
+      - name: queue
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: clearQueueAlertState
+      summary: Clear one queue's backlog alert dedupe window (platform admin)
+      parameters:
+        - name: confirm
+          in: query
+          required: true
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Number deleted
+        "422":
+          description: confirm was not true
   /queues/alerts:
     post:
       operationId: sendQueueAlerts

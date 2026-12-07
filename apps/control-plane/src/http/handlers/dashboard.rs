@@ -6,8 +6,8 @@ use k8s_openapi::api::core::v1::Secret;
 use kube::api::Api;
 
 use crate::models::{
-    Application, AuditLog, AuditSubscription, Bucket, Deployment, Membership, Organization, Preview, ResourceGrant,
-    User,
+    Application, AuditLog, AuditSubscription, Bucket, Deployment, Membership, Organization, Preview, QueueAlertState,
+    ResourceGrant, User,
 };
 use crate::services::backups::BackupTarget;
 use crate::services::environments::EnvironmentTarget;
@@ -571,9 +571,16 @@ pub async fn queue_detail(Params(queue): Params<String>) -> Response {
                 .await
                 .unwrap_or_default();
             let hint = crate::services::autoscale::hint(&queue).await.ok();
+            let alert_state = QueueAlertState::query()
+                .filter(QueueAlertState::queue.eq(queue.clone()))
+                .first()
+                .await
+                .ok()
+                .flatten()
+                .map(|state| serde_json::json!({ "alerted_at": state.alerted_at }));
             inertia::render(
                 "Queues/Show",
-                props! { resource => resource, history => history, hint => hint, grants => grants, can_manage_grants => can_manage_grants },
+                props! { resource => resource, history => history, hint => hint, alert_state => alert_state, grants => grants, can_manage_grants => can_manage_grants },
             )
             .into_response()
         }

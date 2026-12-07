@@ -58,6 +58,7 @@ export default function QueueShow({
     resource,
     history,
     hint,
+    alert_state,
     grants,
     can_manage_grants,
     csrf_token,
@@ -65,6 +66,7 @@ export default function QueueShow({
     resource: Resource;
     history: Sample[];
     hint?: Hint | null;
+    alert_state: { alerted_at: string | null } | null;
     grants: {
         id: number;
         user_id: number;
@@ -107,6 +109,28 @@ export default function QueueShow({
                 </dd>
                 <dt className="text-neutral-500">Alert depth</dt>
                 <dd>{spec.alertDepth ?? 'off'}</dd>
+                <dt className="text-neutral-500">Last backlog alert</dt>
+                <dd>
+                    {alert_state?.alerted_at ?? 'never'}
+                    {alert_state ? (
+                        <form
+                            method="post"
+                            action={`/queues/${resource.name}/alert-state/clear`}
+                            className="ml-3 inline"
+                            onSubmit={(event) => {
+                                if (!window.confirm('Clear this queue alert dedupe window?')) {
+                                    event.preventDefault();
+                                }
+                            }}
+                        >
+                            <input type="hidden" name="_token" value={csrf_token} />
+                            <input type="hidden" name="confirm" value="true" />
+                            <button type="submit" className="text-xs underline">
+                                Clear
+                            </button>
+                        </form>
+                    ) : null}
+                </dd>
                 <dt className="text-neutral-500">FIFO</dt>
                 <dd>{spec.fifo ? 'yes' : 'no'}</dd>
                 <dt className="text-neutral-500">Command</dt>

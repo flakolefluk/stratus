@@ -1982,6 +1982,32 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_queue_alert_states",
+            "description": "List queue backlog alert dedupe windows.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
+            "name": "clear_queue_alert_state",
+            "description": "Clear one queue's backlog alert dedupe window (requires confirm).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "queue": { "type": "string" },
+                    "confirm": { "type": "boolean" }
+                },
+                "required": ["queue", "confirm"]
+            }
+        },
+        {
+            "name": "clear_all_queue_alert_states",
+            "description": "Clear every queue backlog alert dedupe window (requires confirm).",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "confirm": { "type": "boolean" } },
+                "required": ["confirm"]
+            }
+        },
+        {
             "name": "sample_queue_depths",
             "description": "Record a backlog sample for every queue now.",
             "inputSchema": { "type": "object", "properties": {} }
@@ -3552,6 +3578,26 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let hours = arguments.get("hours").and_then(Value::as_u64).unwrap_or(24);
             let history: Value = api.get(&format!("/queues/{queue}/history?hours={hours}")).await?;
             pretty(history)
+        }
+        "list_queue_alert_states" => {
+            let result: Value = api.get("/queues/alerts/states").await?;
+            pretty(result)
+        }
+        "clear_queue_alert_state" => {
+            let queue = required_string(&arguments, "queue")?;
+            let confirm = arguments.get("confirm").and_then(Value::as_bool).unwrap_or(false);
+            let result: Value = api
+                .delete(&format!(
+                    "/queues/alerts/states/{}?confirm={confirm}",
+                    url_encode(&queue)
+                ))
+                .await?;
+            pretty(result)
+        }
+        "clear_all_queue_alert_states" => {
+            let confirm = arguments.get("confirm").and_then(Value::as_bool).unwrap_or(false);
+            let result: Value = api.delete(&format!("/queues/alerts/states?confirm={confirm}")).await?;
+            pretty(result)
         }
         "sample_queue_depths" => {
             let result: Value = api.post("/queues/history/sample", &json!({})).await?;
@@ -5129,6 +5175,9 @@ mod tests {
             "send_queue_alerts",
             "purge_queue",
             "sample_queue_depths",
+            "list_queue_alert_states",
+            "clear_queue_alert_state",
+            "clear_all_queue_alert_states",
             "list_notification_deliveries",
             "get_backup_schedule",
             "list_database_users",

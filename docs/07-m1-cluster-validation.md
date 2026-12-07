@@ -4062,3 +4062,22 @@ Verified live on staging:
   deployment count grew by exactly one (42 → 43).
 - The CLI and MCP replays both returned deployment 98 (MCP reported replay).
 - Deployment 98 was deleted afterward; staging remained **200**.
+
+## Queue alert state management (loop 293)
+
+Queue backlog alerts dedupe through `queue_alert_states` for 24 hours. Those
+windows are now visible and clearable: `GET /api/queues/alerts/states`,
+`DELETE /api/queues/alerts/states/{queue}?confirm=true`, and
+`DELETE /api/queues/alerts/states?confirm=true` (platform admin, audited as
+`queue.alert_state_cleared` / `queue.alert_states_cleared`). CLI
+`queues-alerts-states`, `queue-alert-state-clear`, and
+`queue-alert-states-clear-all`, plus MCP equivalents (**213 tools**), expose the
+same. The queue page shows the last alert timestamp with a Clear action.
+
+Verified live with synthetic states:
+
+- The API and CLI listed `alert-lab` and `other-lab`; CLI cleared one
+  (audited) and MCP listed the remaining state then cleared all.
+- The queue page showed `alert_state.alerted_at`; its Clear form returned
+  **302** and emptied the table.
+- Both audit actions were present; queue and state rows were removed.
