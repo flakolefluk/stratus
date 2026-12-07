@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **275 loops** (46-275 in the third run; 275 in this fresh
+> Snapshot after **276 loops** (46-276 in the third run; 275-276 in this fresh
 > session). Compaction completed in the previous pass (597k → 35k tokens);
 > this pass continues in a fresh session. See
 > `docs/09-session-performance.md` for the performance findings and rules.
@@ -28,16 +28,17 @@ bucket uploads, paginated bucket listings, gateway Prometheus metrics,
 weighted canary traffic, cache stats/flush, database live stats,
 per-application build config, deployment approvals, database/cache restarts,
 invitation resend, invitation, deployment, usage-alert, approver, and digest
-emails, and organization audit webhook subscriptions with per-action filters,
-HMAC-signed payloads, retries, and first-delivery cursors.
+emails, organization audit webhook subscriptions with per-action filters,
+HMAC-signed payloads, retries, and first-delivery cursors, and presigned uploads
+bound to a specific Content-Type.
 
-### Pass checkpoint (loop 275)
+### Pass checkpoint (loop 276)
 
-- **No in-flight work.** Latest code commit `5af726a` (audit webhook
-  subscriptions); the handoff commit follows it. Tree clean.
-- **Tests 186/186** (domain 37, control plane 79, operator 23, gateway 37,
+- **No in-flight work.** Latest code commit `PENDING` (typed presigned uploads);
+  the handoff commit follows it. Tree clean.
+- **Tests 188/188** (domain 37, control plane 81, operator 23, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **204 tools**, **disk 14 GB free**,
-  **8 pods**, **0 Jobs**, **0 managed test resources**.
+  **8 pods at steady state**, **0 Jobs**, **0 managed test resources**.
 - **Live:** prod/staging/PR 7/HTTPS **200**, API **401/200**, `/api/health`
   **200**.
 - **Loop 275 shipped:** organization audit webhook subscriptions with
@@ -45,6 +46,10 @@ HMAC-signed payloads, retries, and first-delivery cursors.
   starts at the newest event, retry on failure, a test send, on-demand
   dispatch, API/CLI/MCP/dashboard management, and a five-minute scheduled
   dispatcher.
+- **Loop 276 shipped:** presigned PUT URLs can be bound to a normalized
+  `Content-Type` (`X-Amz-SignedHeaders=content-type;host`), so a leaked upload
+  URL only works for that type; API/dashboard/CLI/MCP accept the optional
+  parameter and invalid types return **422**.
 
 **Resume checklist**
 
@@ -56,15 +61,15 @@ HMAC-signed payloads, retries, and first-delivery cursors.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-275)**.
+5. Pick one candidate from **Next loop candidates (post-276)**.
 
-### New session bootstrap (loop 276+)
+### New session bootstrap (loop 277+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-275)**.
+> results, and continue the loop from **Next loop candidates (post-276)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -74,7 +79,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   response caching, TLS termination, Basic-auth enforcement, gzip compression,
   and per-host request/5xx/wake metrics. The `stratus-wake-proxy:local` image is
   imported into the kind node.
-- Tests: **186** total (domain 37, control plane 79, operator 23, gateway 37,
+- Tests: **188** total (domain 37, control plane 81, operator 23, gateway 37,
   CLI 2, MCP 4, wake proxy 4). MCP exposes **204 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
@@ -125,13 +130,13 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   admin clearing of dedupe windows, a schedules-page retention form, p50 duration
   metrics, preview-skipping imports, clear-all for alert windows, and duration
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
-  `/api/health` **200**, all tests **186/186**, zero Jobs and managed test
+  `/api/health` **200**, all tests **188/188**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 275 complete; no in-flight work.** Latest code commit is `5af726a`.
-  Tests **186**, MCP **204 tools**, disk **14 GB** free,
-  tree clean. Start loop 276 in a **fresh session** using the bootstrap above,
-  then read this file, `kubectl get pods`, host processes, port-forwards
-  (55432, 56379, 18084, 18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
+- **Loop 276 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **188**, MCP **204 tools**, disk **14 GB** free, tree clean. Start loop
+  277 in a **fresh session** using the bootstrap above, then read this file,
+  `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
+  18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
   `screen -dmS stratus-cp …`, and never `cp` over `/tmp/stratus-control-plane`
   while it runs (the old process dies and the copy can be corrupt). Verify the
@@ -393,7 +398,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Deployment log search: `GET /deployments/{id}/logs/search?q=&limit=&context=` returns numbered matches, match/total line counts, a truncation flag, and merged context groups; deployment log page search form with context, CLI `deployment-logs --grep --context`, MCP `search_deployment_logs`
 - Database parameters: `GET /databases/{db}/parameters` lists ten allowlisted settings; `PUT /databases/{db}/parameters/{name}` validates and applies `ALTER SYSTEM` + reload, audits `database.parameter_set`; `GET /databases/{db}/parameters/history` lists recent changes; database page per-row forms plus recent changes, CLI `database-parameters`/`database-parameter-set`/`database-parameter-history`, MCP `database_parameters`/`set_database_parameter`/`database_parameter_history`
 - Route alerts: applications can set `traffic_alert_5xx`/`wake_alert_ms` (settings form, CLI `app-update`), falling back to `STRATUS_ROUTE_5XX_ALERT`/`STRATUS_ROUTE_WAKE_ALERT_MS` (0=off); the `route_alerts` schedule which posts `route.errors`/`route.wake_slow` to the owning application's notification URL/email; `route_alert_states` dedupes per host+kind for 1h unless escalated; `POST /routes/alerts` runs now (CLI `routes-alerts`, MCP `send_route_alerts`); `GET /routes/alerts/history` lists recent sent/failed entries (route page Recent route alerts, CLI `routes-alerts-history`, MCP `list_route_alerts`); `POST /applications/{app}/route-alerts/test` sends a sample alert (settings button, CLI `app-route-alert-test`, MCP `test_route_alert`)
-- Presigned downloads: `GET /buckets/{bucket}/objects/presign?key=&expires=` returns a SigV4 URL (AWS vector-tested, default 900s/max 7d); object-row Link redirects, CLI `bucket-presign`, MCP `presign_bucket_object`; `GET /buckets/{bucket}/objects/presign-upload` signs a PUT (dashboard Presigned upload form, CLI `bucket-presign-upload`, MCP `presign_bucket_upload`)
+- Presigned downloads: `GET /buckets/{bucket}/objects/presign?key=&expires=` returns a SigV4 URL (AWS vector-tested, default 900s/max 7d); object-row Link redirects, CLI `bucket-presign`, MCP `presign_bucket_object`; `GET /buckets/{bucket}/objects/presign-upload` signs a PUT, optionally bound to a normalized `content_type` so the signature covers `content-type;host` and only that type uploads (dashboard Presigned upload form, CLI `bucket-presign-upload --content-type`, MCP `presign_bucket_upload` `content_type`)
 - Global search: `GET /search?q=` (dashboard `/search`, home search box) finds applications, environments, Database/Cache/Queue names, buckets, and domains filtered by access (max 20 per group), and `/` opens it; CLI `search`, MCP `search_resources`
 - Queue scale hint: `GET /queues/{queue}/scale-hint` returns depth, 24h average/peak, min/max/current/suggested workers, drain_per_minute/eta_minutes from the last hour, and `scale_up`/`scale_down`/`steady`/`paused`; queue page line, CLI `queue-scale-hint`, MCP `queue_scale_hint`
 - Variable diff: `GET /environments/{env}/variables/diff?with=` returns only-left/only-right/changed entries, same_count, and differences; dashboard Compare page, CLI `env-vars-diff`, MCP `diff_env_vars`
@@ -734,6 +739,11 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   log mailer recorded `Backup alert: Local` with the failed database row
 - Filtering audit by `environment/staging` returned only those events in the
   API, dashboard, and CSV
+- A typed presigned PUT for `text/plain; charset=utf-8` returned
+  `X-Amz-SignedHeaders=content-type%3Bhost`; an independent Python SigV4
+  recomputation matched the signature, the untyped URL signed only `host`,
+  different types produced different signatures, and `content_type=nope`
+  returned **422**; the CLI `--content-type` and MCP `content_type` matched.
 - An audit webhook with `member.*` received `member.added` and
   `member.removed` with a valid HMAC-SHA256 signature; a `deployment.*`
   filter delivered 0 while advancing its cursor; a webhook pointed at a
@@ -896,15 +906,14 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-275)
+### Next loop candidates (post-276)
 
-1. **Presigned URL content-type binding** — sign uploads for a specific type.
-2. **Search result highlighting** — mark matched text in results.
-3. **Schedule retention preview** — dry-run counts before pruning from the UI.
-4. **Import preview report download** — save the dry-run plan as JSON.
-5. **Alert state clear-all audit view** — list recent clears on the routes page.
-6. **Duration CSV histogram columns** — add bucket labels to the export.
-7. **Multi-node/HA validation** — blocked on a multi-node cluster.
+1. **Search result highlighting** — mark matched text in results.
+2. **Schedule retention preview** — dry-run counts before pruning from the UI.
+3. **Import preview report download** — save the dry-run plan as JSON.
+4. **Alert state clear-all audit view** — list recent clears on the routes page.
+5. **Duration CSV histogram columns** — add bucket labels to the export.
+6. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 Session/harness improvements are tracked separately in
 `docs/09-session-performance.md` (**Future improvements**): upgrade opencode,

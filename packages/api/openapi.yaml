@@ -1701,9 +1701,17 @@ paths:
             minimum: 1
             maximum: 604800
             default: 900
+        - name: content_type
+          in: query
+          description: Bind the signature to this Content-Type; the client must send the same header.
+          schema:
+            type: string
+            maxLength: 255
       responses:
         "200":
-          description: bucket, key, expires_in, and the signed PUT url
+          description: bucket, key, expires_in, content_type, and the signed PUT url
+        "422":
+          description: Invalid content type
   /buckets/{bucket}/objects/presign:
     parameters:
       - name: bucket

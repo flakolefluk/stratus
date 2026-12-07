@@ -3707,3 +3707,29 @@ Verified live with a local receiver:
   **204 tools**) matched.
 - `POST /api/scheduled-runs/audit_subscriptions/run` recorded a succeeded run,
   and the task appears on `/schedules`.
+
+## Typed presigned uploads (loop 276)
+
+`GET /api/buckets/{bucket}/objects/presign-upload` accepts an optional
+`content_type`. The service trims and collapses whitespace, requires a
+printable `type/subtype` value, and signs `content-type;host` instead of `host`
+alone, so the URL only works when the client sends the same `Content-Type`.
+The response returns the normalized `content_type`; an invalid value returns
+**422**.
+
+Verified live with a throwaway `presign-lab` bucket:
+
+- `content_type=text/plain; charset=utf-8` produced
+  `X-Amz-SignedHeaders=content-type%3Bhost` and
+  `"content_type":"text/plain; charset=utf-8"`.
+- An independent Python SigV4 implementation reproduced the signature exactly
+  from the URL and canonical headers.
+- The untyped URL signed only `host` and produced a different signature; two
+  different types also differed.
+- `content_type=nope` returned **422** with `content type must look like
+  type/subtype`.
+- CLI `bucket-presign-upload --content-type` and MCP
+  `presign_bucket_upload` (`content_type`) returned typed URLs; the CLI
+  surfaced the **422**.
+- The dashboard Presigned upload form has a Content-Type field; the bucket and
+  its `<name>-env` Secret were deleted after the check.

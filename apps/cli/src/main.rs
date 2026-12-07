@@ -1180,6 +1180,9 @@ enum Command {
         key: String,
         #[arg(long, default_value_t = 900)]
         expires: u64,
+        /// Require the client to upload with this Content-Type.
+        #[arg(long)]
+        content_type: Option<String>,
     },
     /// Copy or move an object to another key.
     BucketObjectCopy {
@@ -5690,13 +5693,20 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", result["url"].as_str().unwrap_or(""));
             }
         }
-        Command::BucketPresignUpload { bucket, key, expires } => {
-            let result: serde_json::Value = client
-                .get(&format!(
-                    "/buckets/{bucket}/objects/presign-upload?key={}&expires={expires}",
-                    url_encode(&key)
-                ))
-                .await?;
+        Command::BucketPresignUpload {
+            bucket,
+            key,
+            expires,
+            content_type,
+        } => {
+            let mut path = format!(
+                "/buckets/{bucket}/objects/presign-upload?key={}&expires={expires}",
+                url_encode(&key)
+            );
+            if let Some(content_type) = content_type.filter(|value| !value.trim().is_empty()) {
+                path.push_str(&format!("&content_type={}", url_encode(content_type.trim())));
+            }
+            let result: serde_json::Value = client.get(&path).await?;
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {

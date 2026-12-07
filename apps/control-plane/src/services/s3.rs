@@ -174,34 +174,65 @@ impl S3Target {
 
     /// Create a presigned PUT URL so a client can upload without credentials.
     pub fn presign_put(&self, key: &str, expires: u64) -> Result<String, String> {
+        self.presign_put_typed(key, expires, None)
+    }
+
+    /// Presign a PUT that is only valid when sent with `content_type`.
+    pub fn presign_put_typed(&self, key: &str, expires: u64, content_type: Option<&str>) -> Result<String, String> {
         let amz_date = laravel::now().strftime("%Y%m%dT%H%M%SZ").to_string();
 
-        self.presign_at("PUT", key, expires, &amz_date)
+        self.presign_at("PUT", key, expires, &amz_date, content_type)
     }
 
     /// Presign a PUT with an explicit signing time, which keeps tests deterministic.
     pub fn presign_put_at(&self, key: &str, expires: u64, amz_date: &str) -> Result<String, String> {
-        self.presign_at("PUT", key, expires, amz_date)
+        self.presign_at("PUT", key, expires, amz_date, None)
+    }
+
+    /// Presign a typed PUT with an explicit signing time.
+    pub fn presign_put_typed_at(
+        &self,
+        key: &str,
+        expires: u64,
+        amz_date: &str,
+        content_type: Option<&str>,
+    ) -> Result<String, String> {
+        self.presign_at("PUT", key, expires, amz_date, content_type)
     }
 
     /// Presign with an explicit signing time, which keeps the signer testable.
     pub fn presign_get_at(&self, key: &str, expires: u64, amz_date: &str) -> Result<String, String> {
-        self.presign_at("GET", key, expires, amz_date)
+        self.presign_at("GET", key, expires, amz_date, None)
     }
 
-    fn presign_at(&self, method: &str, key: &str, expires: u64, amz_date: &str) -> Result<String, String> {
+    fn presign_at(
+        &self,
+        method: &str,
+        key: &str,
+        expires: u64,
+        amz_date: &str,
+        content_type: Option<&str>,
+    ) -> Result<String, String> {
         let expires = expires.clamp(1, 604_800);
         let date = &amz_date[..8];
         let scope = format!("{date}/{}/s3/aws4_request", self.region);
         let path = self.path_for(key.trim_start_matches('/'));
         let host = self.host_for();
+        let content_type = content_type.map(normalize_content_type).transpose()?;
+        let (canonical_headers, signed_headers) = match content_type.as_deref() {
+            Some(content_type) => (
+                format!("content-type:{content_type}\nhost:{host}\n"),
+                "content-type;host",
+            ),
+            None => (format!("host:{host}\n"), "host"),
+        };
 
-        let mut pairs = vec![
+        let mut pairs = [
             ("X-Amz-Algorithm".to_string(), "AWS4-HMAC-SHA256".to_string()),
             ("X-Amz-Credential".to_string(), format!("{}/{}", self.access_key, scope)),
             ("X-Amz-Date".to_string(), amz_date.to_string()),
             ("X-Amz-Expires".to_string(), expires.to_string()),
-            ("X-Amz-SignedHeaders".to_string(), "host".to_string()),
+            ("X-Amz-SignedHeaders".to_string(), signed_headers.to_string()),
         ];
         pairs.sort();
         let canonical_query = pairs
@@ -210,7 +241,8 @@ impl S3Target {
             .collect::<Vec<_>>()
             .join("&");
 
-        let canonical_request = format!("{method}\n{path}\n{canonical_query}\nhost:{host}\n\nhost\nUNSIGNED-PAYLOAD");
+        let canonical_request =
+            format!("{method}\n{path}\n{canonical_query}\n{canonical_headers}\n{signed_headers}\nUNSIGNED-PAYLOAD");
         let string_to_sign = format!(
             "AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n{}",
             hex::encode(Sha256::digest(canonical_request.as_bytes()))
@@ -326,6 +358,37 @@ fn hmac(key: &[u8], data: &[u8]) -> Result<Vec<u8>, String> {
     let mut mac = HmacSha256::new_from_slice(key).map_err(|error| error.to_string())?;
     mac.update(data);
     Ok(mac.finalize().into_bytes().to_vec())
+}
+
+/// Trim and collapse whitespace, then require a printable `type/subtype` value.
+pub fn normalize_content_type(value: &str) -> Result<String, String> {
+    let normalized = value.split_whitespace().collect::<Vec<_>>().join(" ");
+    if normalized.is_empty() {
+        return Err("content type cannot be empty".to_string());
+    }
+    if !normalized.is_ascii()
+        || normalized.len() > 255
+        || normalized.chars().any(|character| character.is_ascii_control())
+    {
+        return Err("content type must be printable ASCII and at most 255 characters".to_string());
+    }
+
+    let main = normalized.split(';').next().unwrap_or_default().trim();
+    let valid = main.split_once('/').is_some_and(|(kind, subtype)| {
+        !kind.is_empty()
+            && !subtype.is_empty()
+            && kind
+                .chars()
+                .all(|character| character.is_ascii_alphanumeric() || ".-+".contains(character))
+            && subtype
+                .chars()
+                .all(|character| character.is_ascii_alphanumeric() || ".-+".contains(character))
+    });
+    if !valid {
+        return Err("content type must look like type/subtype".to_string());
+    }
+
+    Ok(normalized)
 }
 
 fn encode_segment(value: &str) -> String {
@@ -470,6 +533,41 @@ mod tests {
             .presign_get_at("folder/b.txt", 900, "20261207T120000Z")
             .unwrap();
         assert_ne!(url, other);
+    }
+
+    #[test]
+    fn presigns_typed_put_urls() {
+        let target = presign_target();
+        let typed = target
+            .presign_put_typed_at("a.txt", 900, "20261207T120000Z", Some("text/plain"))
+            .unwrap();
+        let other = target
+            .presign_put_typed_at("a.txt", 900, "20261207T120000Z", Some("image/png"))
+            .unwrap();
+        let untyped = target.presign_put_at("a.txt", 900, "20261207T120000Z").unwrap();
+
+        assert!(typed.contains("X-Amz-SignedHeaders=content-type%3Bhost"));
+        assert!(untyped.contains("X-Amz-SignedHeaders=host"));
+        assert_ne!(typed, other);
+        assert_ne!(typed, untyped);
+    }
+
+    #[test]
+    fn normalizes_content_types() {
+        assert_eq!(
+            normalize_content_type("  text/plain;   charset=utf-8 ").unwrap(),
+            "text/plain; charset=utf-8"
+        );
+        assert_eq!(normalize_content_type("image/svg+xml").unwrap(), "image/svg+xml");
+        assert!(normalize_content_type("").is_err());
+        assert!(normalize_content_type("plain").is_err());
+        assert!(normalize_content_type("text/").is_err());
+        assert!(normalize_content_type("text/plain\r\nX-Evil: 1").is_err());
+        assert!(
+            presign_target()
+                .presign_put_typed_at("a.txt", 900, "20261207T120000Z", Some("nope"))
+                .is_err()
+        );
     }
 
     #[test]

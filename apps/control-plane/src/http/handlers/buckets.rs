@@ -652,6 +652,9 @@ pub struct PresignObjectQuery {
     key: String,
     #[validate(min_value(1), max_value(604_800))]
     expires: Option<u64>,
+    /// Bind an upload to this Content-Type (optional).
+    #[validate(max_length(255))]
+    content_type: Option<String>,
 }
 
 /// Presign a GET URL for an object so it can be fetched without credentials.
@@ -695,21 +698,36 @@ pub async fn presign_upload(bucket: Bucket, Query(query): Query<PresignObjectQue
     }
 
     let expires = query.expires.unwrap_or(900);
+    let content_type = match bound_content_type(query.content_type.as_deref()) {
+        Ok(content_type) => content_type,
+        Err(response) => return response,
+    };
     let target = match S3Target::connect(&namespace(), &bucket.name).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
 
-    match target.presign_put(query.key.trim_start_matches('/'), expires) {
+    match target.presign_put_typed(query.key.trim_start_matches('/'), expires, content_type.as_deref()) {
         Ok(url) => Json(serde_json::json!({
             "bucket": bucket.name,
             "key": query.key,
             "expires_in": expires,
+            "content_type": content_type,
             "url": url
         }))
         .into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
+}
+
+fn bound_content_type(value: Option<&str>) -> Result<Option<String>, Response> {
+    let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+
+    crate::services::s3::normalize_content_type(value)
+        .map(Some)
+        .map_err(|error| (StatusCode::UNPROCESSABLE_ENTITY, error).into_response())
 }
 
 /// Plain-text upload URL, easy to copy from the dashboard.
@@ -723,14 +741,24 @@ pub async fn presign_upload_text(bucket: Bucket, Query(query): Query<PresignObje
     }
 
     let expires = query.expires.unwrap_or(900);
+    let content_type = match bound_content_type(query.content_type.as_deref()) {
+        Ok(content_type) => content_type,
+        Err(response) => return response,
+    };
     let target = match S3Target::connect(&namespace(), &bucket.name).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
 
-    match target.presign_put(query.key.trim_start_matches('/'), expires) {
+    match target.presign_put_typed(query.key.trim_start_matches('/'), expires, content_type.as_deref()) {
         Ok(url) => {
-            let mut response = format!("PUT this URL within {expires} seconds:\n\n{url}\n").into_response();
+            let instructions = match content_type.as_deref() {
+                Some(content_type) => {
+                    format!("PUT this URL within {expires} seconds with `Content-Type: {content_type}`:\n\n{url}\n")
+                }
+                None => format!("PUT this URL within {expires} seconds:\n\n{url}\n"),
+            };
+            let mut response = instructions.into_response();
             response.headers_mut().insert(
                 "content-type",
                 "text/plain; charset=utf-8".parse().expect("valid header"),

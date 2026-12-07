@@ -419,6 +419,15 @@ export default function BucketShow({
                             className="mt-1 w-28 rounded border px-3 py-2"
                         />
                     </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Content-Type (optional)</span>
+                        <input
+                            type="text"
+                            name="content_type"
+                            placeholder="image/png"
+                            className="mt-1 rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
                     <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
                         Open upload URL
                     </button>

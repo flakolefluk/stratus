@@ -121,7 +121,7 @@ stratus routes-issue staging.siren.local
 stratus routes-remove-tls staging.siren.local
 stratus env-vars-diff staging --with production
 stratus bucket-presign my-bucket path/to/file.txt --expires 600
-stratus bucket-presign-upload my-bucket big.tar --expires 600
+stratus bucket-presign-upload my-bucket big.tar --expires 600 --content-type application/gzip
 stratus schedules
 stratus schedules-run queue_history --confirm
 stratus app-export siren --output siren.json
