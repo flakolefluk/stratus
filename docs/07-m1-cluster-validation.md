@@ -1601,7 +1601,10 @@ Verified on staging with `cert-probe3.siren.local` issued through the
 `stratus-ca` and expiry `2027-03-07`, and the environment page props contained
 `{"hostname":"cert-probe3.siren.local","issuer":"stratus-ca","days_remaining":89,"state":"ok"}`.
 Deleting the domain left no `cert-probe3` keys in
-`stratus-gateway-certificates` and removed the cert-manager secret. The first
+`stratus-gateway-certificates` and removed the cert-manager secret. Issuing
+and removing certificates rolls the gateway Deployment, which drops the
+host `18084`/`18443` port-forwards; both were recreated and prod/staging/HTTPS
+returned 200 again. The first
 probe exposed that deletion initially left the new `.issuer` key behind; the
 remove path was fixed and the repeated add/delete cycle confirmed all keys and
 secrets are gone.
