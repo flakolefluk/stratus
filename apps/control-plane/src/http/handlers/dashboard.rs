@@ -476,9 +476,13 @@ pub async fn database_detail(Params(database): Params<String>) -> Response {
                 Ok(target) => target.slow_queries(&database, 10).await.ok(),
                 Err(_) => None,
             };
+            let parameters = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
+                Ok(target) => target.parameters(&database).await.unwrap_or_default(),
+                Err(_) => Vec::new(),
+            };
             inertia::render(
                 "Databases/Show",
-                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants, users => users, can_manage_users => can_manage_users, stats => stats, tables => tables, extensions => extensions, activity => activity, slow_queries => slow_queries },
+                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants, users => users, can_manage_users => can_manage_users, stats => stats, tables => tables, extensions => extensions, activity => activity, slow_queries => slow_queries, parameters => parameters },
             )
             .into_response()
         }

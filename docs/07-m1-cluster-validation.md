@@ -1777,6 +1777,30 @@ The API, dashboard props, CLI, and MCP all reported the same result; missing
 expected: staging had `CLONE_MARKER` and production had none, which the API,
 dashboard props, and CLI all reported without exposing values.
 
+## Database parameter editor
+
+`GET /api/databases/{db}/parameters` reads an allowlist of ten settings from
+`pg_settings` (`work_mem`, `maintenance_work_mem`, `effective_cache_size`,
+`shared_buffers`, `max_connections`, `random_page_cost`,
+`checkpoint_completion_target`, `autovacuum_max_workers`,
+`idle_in_transaction_session_timeout`, `statement_timeout`) with unit, source,
+`pending_restart`, and `requires_restart`. `PUT
+/api/databases/{db}/parameters/{name}` validates the name against the allowlist
+and the value against a strict charset and type rules, then runs `ALTER SYSTEM
+SET` plus `pg_reload_conf()` as separate statements (a multi-statement psql call
+fails with "ALTER SYSTEM cannot run inside a transaction block"). It requires
+database write and audits `database.parameter_set`. The database page lists the
+settings with per-row Save forms; CLI `database-parameters` /
+`database-parameter-set`; MCP `database_parameters` / `set_database_parameter`.
+
+Verified with a throwaway `param-probe` database: the list returned all ten
+settings with restart flags; setting `work_mem` to 8MB showed `8192 kB`; 12MB
+and 16MB (dashboard form, 302) showed `12288`/`16384 kB` with source
+`configuration file`. Injection (`8MB; drop table users`),
+`checkpoint_completion_target=2`, and `log_statement` were rejected with 422.
+CLI and MCP set and read values, and the audit table recorded each change. The
+database was deleted; no pods, PVCs, or CronJobs remain.
+
 ## Deployment log search
 
 `GET /api/deployments/{id}/logs/search?q=&limit=&context=` performs a

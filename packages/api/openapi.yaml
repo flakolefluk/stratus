@@ -1819,6 +1819,49 @@ paths:
           description: Active sessions
         "403":
           description: Write access required
+  /databases/{database}/parameters:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: listDatabaseParameters
+      summary: List allowlisted PostgreSQL settings with current values
+      responses:
+        "200":
+          description: Parameters with name, setting, unit, source, pending_restart, and requires_restart
+  /databases/{database}/parameters/{name}:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      operationId: setDatabaseParameter
+      summary: Apply an allowlisted PostgreSQL setting with ALTER SYSTEM and reload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                value:
+                  type: string
+              required: [value]
+      responses:
+        "200":
+          description: Updated parameter list
+        "422":
+          description: Parameter is not editable or the value is invalid
   /databases/{database}/tables:
     parameters:
       - name: database

@@ -46,6 +46,66 @@ pub fn parse_stats(line: &str) -> serde_json::Value {
     })
 }
 
+/// Settings that may be changed from the dashboard. Values are validated and
+/// the names are taken from this list, never from user input.
+pub const PARAMETER_ALLOWLIST: &[&str] = &[
+    "work_mem",
+    "maintenance_work_mem",
+    "effective_cache_size",
+    "shared_buffers",
+    "max_connections",
+    "random_page_cost",
+    "checkpoint_completion_target",
+    "autovacuum_max_workers",
+    "idle_in_transaction_session_timeout",
+    "statement_timeout",
+];
+
+pub fn requires_restart(name: &str) -> bool {
+    matches!(name, "shared_buffers" | "max_connections" | "autovacuum_max_workers")
+}
+
+pub fn validate_parameter(name: &str, value: &str) -> Result<(), String> {
+    if !PARAMETER_ALLOWLIST.contains(&name) {
+        return Err("parameter is not editable".to_string());
+    }
+
+    let value = value.trim();
+    if value.is_empty() || value.len() > 64 {
+        return Err("value must be 1-64 characters".to_string());
+    }
+    if !value
+        .chars()
+        .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '.' | '-' | ' '))
+    {
+        return Err("value may contain letters, digits, spaces, _, . and -".to_string());
+    }
+
+    match name {
+        "max_connections" | "autovacuum_max_workers" => {
+            let parsed = value.parse::<u32>().map_err(|_| "value must be a positive integer")?;
+            if parsed == 0 {
+                return Err("value must be greater than zero".to_string());
+            }
+        }
+        "random_page_cost" => {
+            let parsed = value.parse::<f64>().map_err(|_| "value must be a number")?;
+            if parsed <= 0.0 {
+                return Err("value must be greater than zero".to_string());
+            }
+        }
+        "checkpoint_completion_target" => {
+            let parsed = value.parse::<f64>().map_err(|_| "value must be a number")?;
+            if !(0.0..=1.0).contains(&parsed) {
+                return Err("value must be between 0 and 1".to_string());
+            }
+        }
+        _ => {}
+    }
+
+    Ok(())
+}
+
 pub struct DatabaseStats {
     client: kube::Client,
     namespace: String,
@@ -236,6 +296,49 @@ impl DatabaseStats {
         }))
     }
 
+    /// Postgres settings exposed for editing from the dashboard.
+    pub async fn parameters(&self, database: &str) -> Result<Vec<serde_json::Value>, String> {
+        let names = PARAMETER_ALLOWLIST
+            .iter()
+            .map(|name| format!("'{name}'"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let sql = format!(
+            "select coalesce(json_agg(json_build_object('name', name, 'setting', setting, 'unit', unit, 'pending_restart', pending_restart, 'source', source) order by name), '[]') from pg_settings where name in ({names})"
+        );
+        let stdout = self.query(database, &sql).await?;
+
+        let mut rows: Vec<serde_json::Value> =
+            serde_json::from_str(stdout.trim()).map_err(|error| error.to_string())?;
+        for row in &mut rows {
+            let needs_restart = row
+                .get("name")
+                .and_then(serde_json::Value::as_str)
+                .map(requires_restart)
+                .unwrap_or(false);
+            if let Some(object) = row.as_object_mut() {
+                object.insert("requires_restart".to_string(), serde_json::json!(needs_restart));
+            }
+        }
+
+        Ok(rows)
+    }
+
+    /// Apply one allowlisted setting with `ALTER SYSTEM` and reload the config.
+    pub async fn set_parameter(
+        &self,
+        database: &str,
+        name: &str,
+        value: &str,
+    ) -> Result<Vec<serde_json::Value>, String> {
+        validate_parameter(name, value)?;
+        self.query(database, &format!("alter system set {name} = '{value}'"))
+            .await?;
+        self.query(database, "select pg_reload_conf()").await?;
+
+        self.parameters(database).await
+    }
+
     pub async fn extensions(&self, database: &str) -> Result<Vec<serde_json::Value>, String> {
         let stdout = self.query(database, EXTENSIONS_SQL).await?;
 
@@ -363,6 +466,19 @@ mod tests {
         assert_eq!(rows[0]["client"], "10.0.0.1");
         assert_eq!(rows[0]["query"], "select 1");
         assert_eq!(rows[0]["seconds"], 3);
+    }
+
+    #[test]
+    fn validates_allowlisted_parameters() {
+        assert!(validate_parameter("work_mem", "8MB").is_ok());
+        assert!(validate_parameter("checkpoint_completion_target", "0.9").is_ok());
+        assert!(validate_parameter("max_connections", "0").is_err());
+        assert!(validate_parameter("random_page_cost", "1.1").is_ok());
+        assert!(validate_parameter("checkpoint_completion_target", "2").is_err());
+        assert!(validate_parameter("work_mem", "8MB; drop table users").is_err());
+        assert!(validate_parameter("log_statement", "all").is_err());
+        assert!(requires_restart("shared_buffers"));
+        assert!(!requires_restart("work_mem"));
     }
 
     #[test]

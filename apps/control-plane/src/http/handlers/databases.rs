@@ -602,6 +602,91 @@ pub async fn maintenance(Params(database): Params<String>, Valid(form): Valid<Da
     }
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct SetParameter {
+    #[validate(required, max_length(64))]
+    value: String,
+}
+
+/// List the allowlisted PostgreSQL settings with their current values.
+pub async fn parameters(Params(database): Params<String>) -> Response {
+    if let Err(response) = crate::services::access::require_resource(
+        "Database",
+        "databases",
+        &database,
+        crate::services::access::Access::View,
+    )
+    .await
+    {
+        return response;
+    }
+
+    let target = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.parameters(&database).await {
+        Ok(parameters) => Json(json!({ "database": database, "parameters": parameters })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Apply one allowlisted PostgreSQL setting.
+pub async fn set_parameter(
+    Params((database, name)): Params<(String, String)>,
+    Valid(form): Valid<SetParameter>,
+) -> Response {
+    if let Err(response) = crate::services::access::require_resource(
+        "Database",
+        "databases",
+        &database,
+        crate::services::access::Access::Write,
+    )
+    .await
+    {
+        return response;
+    }
+    if let Err(error) = crate::services::database_stats::validate_parameter(&name, &form.value) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response();
+    }
+
+    let target = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.set_parameter(&database, &name, form.value.trim()).await {
+        Ok(parameters) => {
+            crate::services::audit::record(
+                "database.parameter_set",
+                "database",
+                &database,
+                json!({ "parameter": name, "value": form.value.trim() }),
+            )
+            .await;
+
+            Json(json!({ "database": database, "parameters": parameters })).into_response()
+        }
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Apply a parameter from the dashboard, then return to the database page.
+pub async fn set_parameter_web(
+    Params((database, name)): Params<(String, String)>,
+    Valid(form): Valid<SetParameter>,
+) -> Response {
+    let response = set_parameter(Params((database.clone(), name)), Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(&format!("/databases/{database}")).into_response()
+    } else {
+        response
+    }
+}
+
 /// Run maintenance from the dashboard, then return to the database page.
 pub async fn maintenance_web(Params(database): Params<String>, Valid(form): Valid<DatabaseMaintenance>) -> Response {
     let response = maintenance(Params(database.clone()), Valid(form)).await;

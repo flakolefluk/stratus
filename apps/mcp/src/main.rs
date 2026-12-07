@@ -1203,6 +1203,28 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "database_parameters",
+            "description": "List editable PostgreSQL settings with their current values.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "database": { "type": "string" } },
+                "required": ["database"]
+            }
+        },
+        {
+            "name": "set_database_parameter",
+            "description": "Set an allowlisted PostgreSQL setting (some require a restart).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "database": { "type": "string" },
+                    "name": { "type": "string" },
+                    "value": { "type": "string" }
+                },
+                "required": ["database", "name", "value"]
+            }
+        },
+        {
             "name": "database_slow_queries",
             "description": "Top statements by total execution time from pg_stat_statements.",
             "inputSchema": {
@@ -4070,6 +4092,23 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "database_parameters" => {
+            let database = required_string(&arguments, "database")?;
+            let result: Value = api.get(&format!("/databases/{database}/parameters")).await?;
+            pretty(result)
+        }
+        "set_database_parameter" => {
+            let database = required_string(&arguments, "database")?;
+            let name = required_string(&arguments, "name")?;
+            let value = required_string(&arguments, "value")?;
+            let result: Value = api
+                .put(
+                    &format!("/databases/{database}/parameters/{name}"),
+                    &json!({ "value": value }),
+                )
+                .await?;
+            pretty(result)
+        }
         "database_slow_queries" => {
             let database = required_string(&arguments, "database")?;
             let limit = arguments
@@ -4378,6 +4417,8 @@ mod tests {
             "list_database_extensions",
             "list_database_tables",
             "database_slow_queries",
+            "database_parameters",
+            "set_database_parameter",
             "reset_database_slow_queries",
             "terminate_database_query",
             "flush_cache",

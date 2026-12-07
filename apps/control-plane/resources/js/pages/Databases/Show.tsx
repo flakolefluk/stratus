@@ -17,6 +17,7 @@ export default function DatabaseShow({
     extensions,
     activity,
     slow_queries,
+    parameters,
     csrf_token,
 }: {
     resource: Resource;
@@ -28,6 +29,14 @@ export default function DatabaseShow({
         size: string;
     }[];
     extensions: { name: string; version: string }[];
+    parameters: {
+        name: string;
+        setting: string;
+        unit?: string | null;
+        pending_restart: boolean;
+        source?: string | null;
+        requires_restart: boolean;
+    }[];
     activity: {
         pid?: number | null;
         client: string;
@@ -272,6 +281,68 @@ export default function DatabaseShow({
                                 <tr key={extension.name} className="border-b">
                                     <td className="py-2 font-mono text-xs">{extension.name}</td>
                                     <td>{extension.version}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                )}
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Parameters</h2>
+                {parameters.length === 0 ? (
+                    <p className="mt-2 text-sm text-neutral-500">
+                        No parameters reported (or the database is asleep).
+                    </p>
+                ) : (
+                    <table className="mt-3 w-full text-left text-sm">
+                        <thead className="text-neutral-500">
+                            <tr>
+                                <th className="py-2">Setting</th>
+                                <th>Value</th>
+                                <th>Source</th>
+                                <th>Restart</th>
+                                {can_manage_users ? <th></th> : null}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {parameters.map((parameter) => (
+                                <tr key={parameter.name} className="border-b align-middle">
+                                    <td className="py-2 font-mono text-xs">{parameter.name}</td>
+                                    <td className="font-mono text-xs">
+                                        {parameter.setting}
+                                        {parameter.unit ? ` ${parameter.unit}` : ''}
+                                    </td>
+                                    <td className="text-xs">{parameter.source ?? '-'}</td>
+                                    <td className="text-xs">
+                                        {parameter.pending_restart ? (
+                                            <span className="text-amber-700">restart pending</span>
+                                        ) : parameter.requires_restart ? (
+                                            <span className="text-neutral-500">requires restart</span>
+                                        ) : (
+                                            'reload'
+                                        )}
+                                    </td>
+                                    {can_manage_users ? (
+                                        <td className="py-2">
+                                            <form
+                                                method="post"
+                                                action={`/databases/${resource.name}/parameters/${parameter.name}`}
+                                                className="flex items-center gap-2"
+                                            >
+                                                <input type="hidden" name="_token" value={csrf_token} />
+                                                <input
+                                                    type="text"
+                                                    name="value"
+                                                    defaultValue={parameter.setting}
+                                                    className="w-28 rounded border px-2 py-1 font-mono text-xs"
+                                                />
+                                                <button type="submit" className="text-xs underline">
+                                                    Save
+                                                </button>
+                                            </form>
+                                        </td>
+                                    ) : null}
                                 </tr>
                             ))}
                         </tbody>

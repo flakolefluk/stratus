@@ -83,6 +83,7 @@ pub fn routes(route: &mut Router) {
         );
         route.post("/databases/{database}/extensions", databases::update_extensions_web);
         route.post("/databases/{database}/delete", databases::destroy_web);
+        route.post("/databases/{database}/parameters/{name}", databases::set_parameter_web);
         route.get("/databases/{database}/backups", dashboard::database_backups);
         route.post("/databases/{database}/pause", dashboard::pause_database);
         route.post("/databases/{database}/restart", databases::restart_web);

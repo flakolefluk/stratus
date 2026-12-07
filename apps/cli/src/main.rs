@@ -846,6 +846,15 @@ enum Command {
     },
     /// List tables with row counts and sizes.
     DatabaseTables { database: String },
+    /// List editable PostgreSQL parameters.
+    DatabaseParameters { database: String },
+    /// Set an editable PostgreSQL parameter.
+    DatabaseParameterSet {
+        database: String,
+        name: String,
+        #[arg(long)]
+        value: String,
+    },
     /// List active database queries with state and duration.
     DatabaseActivity { database: String },
     /// Terminate one active backend by PID.
@@ -4357,6 +4366,54 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     })
                     .collect::<Vec<_>>();
                 print_table(&["TABLE", "ROWS", "SIZE"], &rows);
+            }
+        }
+        Command::DatabaseParameters { database } => {
+            let result: serde_json::Value = client.get(&format!("/databases/{database}/parameters")).await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                let rows = result["parameters"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|parameter| {
+                        vec![
+                            parameter["name"].as_str().unwrap_or("-").to_string(),
+                            format!(
+                                "{}{}",
+                                parameter["setting"].as_str().unwrap_or("-"),
+                                parameter["unit"]
+                                    .as_str()
+                                    .map(|unit| format!(" {unit}"))
+                                    .unwrap_or_default()
+                            ),
+                            parameter["source"].as_str().unwrap_or("-").to_string(),
+                            if parameter["pending_restart"].as_bool().unwrap_or(false) {
+                                "restart pending".to_string()
+                            } else if parameter["requires_restart"].as_bool().unwrap_or(false) {
+                                "restart required".to_string()
+                            } else {
+                                "reload".to_string()
+                            },
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                print_table(&["SETTING", "VALUE", "SOURCE", "APPLY"], &rows);
+            }
+        }
+        Command::DatabaseParameterSet { database, name, value } => {
+            let result: serde_json::Value = client
+                .put(
+                    &format!("/databases/{database}/parameters/{name}"),
+                    &serde_json::json!({ "value": value }),
+                )
+                .await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("set {name} = {value} on {database}");
             }
         }
         Command::DatabaseActivity { database } => {
