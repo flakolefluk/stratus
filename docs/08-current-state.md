@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **274 loops** (46-274 in the third run; 200-274 this session).
+> Snapshot after **274 loops** (46-274 in the third run; 200-274 this session; final loop of this pass at 58.5% context).
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -84,10 +84,11 @@
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **183/183**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 269 complete; no in-flight work.** Tests **183**, MCP **198 tools**,
+- **Loop 274 complete; no in-flight work. Final loop of this pass.** Latest
+  commit is `30248e8`. Tests **183**, MCP **198 tools**, disk **5.4 GB** free,
   tree clean. Resume by reading this file, then `kubectl get pods`, host
   processes, port-forwards (55432, 56379, 18084, 18443), and disk before loop
-  270. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
+  275. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
   `screen -dmS stratus-cp …`, and never `cp` over `/tmp/stratus-control-plane`
   while it runs (the old process dies and the copy can be corrupt). Verify the
@@ -823,7 +824,7 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-237)
+### Next loop candidates (post-274)
 
 1. **Audit log subscriptions** — webhook with per-action filters (needs org subject resolution).
 2. **Presigned URL content-type binding** — sign uploads for a specific type.
