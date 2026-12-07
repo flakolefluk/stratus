@@ -290,6 +290,7 @@ pub fn routes(route: &mut Router) {
     route.post("/webhooks/gitlab", previews::gitlab_webhook);
 
     route.get("/environments/{environment}/deployments", deployments::index_json);
+    route.get("/environments/{environment}/deployments/durations", deployments::durations);
     route.get("/environments/{environment}/releases", deployments::releases);
     route.post("/deployments/prune", deployments::prune);
     route.get("/deployments/compare", deployments::compare);

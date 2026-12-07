@@ -1855,6 +1855,15 @@ Verified on Siren's history: deployments 91, 90, and 89 reported `0` seconds in
 the API, single-deployment response, MCP, and dashboard props, matching their
 sub-second prebuilt-image transitions.
 
+`GET /api/environments/{env}/deployments/durations?days=` summarizes starts in
+the window (1-90 days, default 7) as `count`, `average_seconds`,
+`p95_seconds`, and `max_seconds`; the deployments page shows the summary line,
+CLI `deployments-durations`, MCP `deployment_durations`. Verified on staging:
+33 deployments averaged 6s with p95 4s and max 183s; temporarily shifting two
+starts to 120s/60s before their last update raised the average to 11s and p95 to
+120s in the API, CLI, MCP, and dashboard props, and the original timestamps were
+restored.
+
 ## Deployment log search
 
 `GET /api/deployments/{id}/logs/search?q=&limit=&context=` performs a

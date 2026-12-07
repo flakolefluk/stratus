@@ -19,6 +19,31 @@ use crate::models::Deployment;
 use crate::services::build::{BuildOutput, BuildPlan};
 use stratus_domain::DeploymentState;
 
+/// Summarize deployment durations: count, average, p95, and max seconds.
+pub fn duration_summary(durations: &[i64]) -> serde_json::Value {
+    if durations.is_empty() {
+        return json!({
+            "count": 0,
+            "average_seconds": null,
+            "p95_seconds": null,
+            "max_seconds": null,
+        });
+    }
+
+    let mut sorted = durations.to_vec();
+    sorted.sort_unstable();
+    let count = sorted.len();
+    let total: i64 = sorted.iter().sum();
+    let index = ((count as f64 * 0.95).ceil() as usize).saturating_sub(1).min(count - 1);
+
+    json!({
+        "count": count,
+        "average_seconds": total / count as i64,
+        "p95_seconds": sorted[index],
+        "max_seconds": sorted[count - 1],
+    })
+}
+
 /// Seconds from the deployment start to its finish (or last status update).
 pub fn duration_seconds(deployment: &Deployment) -> Option<i64> {
     let started = deployment.started_at?;
@@ -550,5 +575,27 @@ impl DeployTarget for OperatorDeployTarget {
         }
 
         Err("post-deploy command did not finish within 5 minutes".to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::duration_summary;
+
+    #[test]
+    fn summarizes_empty_and_populated_durations() {
+        let empty = duration_summary(&[]);
+        assert_eq!(empty["count"], 0);
+        assert!(empty["average_seconds"].is_null());
+
+        let summary = duration_summary(&[10, 30, 20, 40, 100]);
+        assert_eq!(summary["count"], 5);
+        assert_eq!(summary["average_seconds"], 40);
+        assert_eq!(summary["p95_seconds"], 100);
+        assert_eq!(summary["max_seconds"], 100);
+
+        let summary = duration_summary(&[5, 7]);
+        assert_eq!(summary["average_seconds"], 6);
+        assert_eq!(summary["p95_seconds"], 7);
     }
 }

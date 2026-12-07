@@ -74,6 +74,42 @@ pub async fn compare(Query(query): Query<CompareQuery>) -> Response {
     Json(crate::services::deployment_compare::comparison(&from, &to)).into_response()
 }
 
+#[laravel::query]
+pub struct DurationQuery {
+    #[default = 7]
+    #[validate(min_value(1), max_value(90))]
+    days: u32,
+}
+
+/// Duration summary for an environment's recent deployments.
+pub async fn durations(environment: Environment, Query(query): Query<DurationQuery>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
+    let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(query.days).days()).into();
+    let deployments = match Deployment::query()
+        .filter(Deployment::environment_id.eq(environment.id))
+        .filter(Deployment::started_at.gt(cutoff))
+        .get()
+        .await
+    {
+        Ok(deployments) => deployments,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+    let durations = deployments
+        .iter()
+        .filter_map(crate::services::deployment::duration_seconds)
+        .collect::<Vec<_>>();
+    let mut summary = crate::services::deployment::duration_summary(&durations);
+    if let Some(object) = summary.as_object_mut() {
+        object.insert("environment".to_string(), serde_json::json!(environment.slug));
+        object.insert("days".to_string(), serde_json::json!(query.days));
+    }
+
+    Json(summary).into_response()
+}
+
 pub async fn show_json(deployment: Deployment) -> Response {
     if let Err(response) = authorize(&deployment, Access::View).await {
         return response;

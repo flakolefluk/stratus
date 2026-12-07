@@ -1406,6 +1406,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "deployment_durations",
+            "description": "Summarize deployment durations for an environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "days": { "type": "integer", "minimum": 1, "maximum": 90 }
+                },
+                "required": ["environment"]
+            }
+        },
+        {
             "name": "rollback_environment",
             "description": "Roll an environment back to its last succeeded image, or to a specific release.",
             "inputSchema": {
@@ -2950,6 +2962,16 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 path.push_str(&format!("&context={context}"));
             }
             let result: Value = api.get(&path).await?;
+            pretty(result)
+        }
+        "deployment_durations" => {
+            let environment = required_string(&arguments, "environment")?;
+            let days = arguments.get("days").and_then(Value::as_u64).unwrap_or(7);
+            let result: Value = api
+                .get(&format!(
+                    "/environments/{environment}/deployments/durations?days={days}"
+                ))
+                .await?;
             pretty(result)
         }
         "rollback_environment" => {
@@ -4550,6 +4572,7 @@ mod tests {
             "clone_database_from_backup",
             "get_deployment",
             "rollback_environment",
+            "deployment_durations",
             "update_application",
             "delete_application",
             "export_application",

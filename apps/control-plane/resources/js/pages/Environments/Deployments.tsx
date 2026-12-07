@@ -19,10 +19,17 @@ type Environment = { name: string; slug: string };
 export default function EnvironmentDeployments({
     environment,
     deployments,
+    duration_summary,
     csrf_token,
 }: {
     environment: Environment;
     deployments: Deployment[];
+    duration_summary: {
+        count: number;
+        average_seconds: number | null;
+        p95_seconds: number | null;
+        max_seconds: number | null;
+    };
     csrf_token: string;
 }) {
     return (
@@ -32,6 +39,13 @@ export default function EnvironmentDeployments({
             </a>
 
             <h1 className="mt-4 text-3xl font-semibold">Deployments</h1>
+            {duration_summary.count > 0 ? (
+                <p className="mt-1 text-sm text-neutral-500">
+                    {duration_summary.count} deployment{duration_summary.count === 1 ? '' : 's'} with durations · avg{' '}
+                    {duration(duration_summary.average_seconds)} · p95 {duration(duration_summary.p95_seconds)} · max{' '}
+                    {duration(duration_summary.max_seconds)}
+                </p>
+            ) : null}
 
             {deployments.length >= 2 ? (
                 <form

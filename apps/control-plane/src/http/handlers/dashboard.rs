@@ -351,6 +351,11 @@ pub async fn environment_deployments(environment: crate::models::Environment) ->
         .get()
         .await?;
 
+    let durations = deployments
+        .iter()
+        .filter_map(crate::services::deployment::duration_seconds)
+        .collect::<Vec<_>>();
+    let duration_summary = crate::services::deployment::duration_summary(&durations);
     let deployments = deployments
         .iter()
         .map(crate::services::deployment::with_duration)
@@ -358,7 +363,7 @@ pub async fn environment_deployments(environment: crate::models::Environment) ->
 
     Ok(inertia::render(
         "Environments/Deployments",
-        props! { environment => environment, deployments => deployments },
+        props! { environment => environment, deployments => deployments, duration_summary => duration_summary },
     ))
 }
 

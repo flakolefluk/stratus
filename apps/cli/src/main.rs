@@ -294,6 +294,12 @@ enum Command {
     },
     /// Cancel a queued or running deployment.
     DeploymentCancel { deployment: i64 },
+    /// Summarize deployment durations for an environment.
+    DeploymentsDurations {
+        environment: String,
+        #[arg(long, default_value_t = 7)]
+        days: u32,
+    },
     /// Compare two deployments' image, digest, and commit.
     DeployCompare {
         #[arg(long)]
@@ -2897,6 +2903,24 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 }
             } else {
                 print!("{}", client.get_text(&format!("/deployments/{deployment}/logs")).await?);
+            }
+        }
+        Command::DeploymentsDurations { environment, days } => {
+            let result: serde_json::Value = client
+                .get(&format!(
+                    "/environments/{environment}/deployments/durations?days={days}"
+                ))
+                .await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "{environment} last {days}d: {} deployment(s), avg {}s, p95 {}s, max {}s",
+                    result["count"].as_i64().unwrap_or(0),
+                    result["average_seconds"].as_i64().unwrap_or(0),
+                    result["p95_seconds"].as_i64().unwrap_or(0),
+                    result["max_seconds"].as_i64().unwrap_or(0)
+                );
             }
         }
         Command::DeployCompare { from, to } => {

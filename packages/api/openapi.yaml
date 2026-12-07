@@ -1265,6 +1265,27 @@ paths:
       responses:
         "204":
           description: Deleted
+  /environments/{environment}/deployments/durations:
+    parameters:
+      - name: environment
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: deploymentDurations
+      summary: Summarize deployment durations for an environment
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 90
+            default: 7
+      responses:
+        "200":
+          description: count, average_seconds, p95_seconds, and max_seconds
   /environments/{environment}/deployments:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
