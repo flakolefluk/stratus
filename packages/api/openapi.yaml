@@ -324,6 +324,29 @@ paths:
           description: Delivery not found
         "422":
           description: Delivery has no stored payload
+  /applications/{application}/notifications/export:
+    parameters:
+      - $ref: "#/components/parameters/ApplicationSlug"
+    get:
+      operationId: exportNotificationDeliveries
+      summary: Export the filtered notification delivery log as CSV
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [delivered, failed]
+        - name: event
+          in: query
+          schema:
+            type: string
+        - name: days
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: CSV attachment
   /applications/{application}/notifications:
     parameters:
       - $ref: "#/components/parameters/ApplicationSlug"

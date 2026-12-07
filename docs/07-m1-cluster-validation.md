@@ -1758,6 +1758,19 @@ certificate-bearing hosts, `tls=missing` returned only `127.0.0.1`,
 `application=siren&tls=missing` returned `127.0.0.1`, and the page/CLI/MCP
 matched.
 
+## Notification delivery CSV export
+
+`GET /api/applications/{app}/notifications/export` accepts the same
+`status`/`event`/`days` filters as the list, caps at 10,000 rows, and returns a
+CSV attachment (`<app>-notifications.csv`) with id, event, status, attempts,
+response code, error, and created time. The dashboard notifications page has an
+Export CSV link preserving the current filters; the web route is the same path.
+
+Verified against the four Siren deliveries: the unfiltered export had a header
+plus 4 rows and `Content-Disposition: attachment; filename="siren-notifications.csv"`;
+`status=failed` produced a header plus 2 failed rows; the logged-in dashboard
+export returned 200 with 3 lines.
+
 ## Bucket object copy/move UI
 
 The bucket page now has a Copy or move object form (from key, to key, move

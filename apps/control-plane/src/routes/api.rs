@@ -78,6 +78,10 @@ pub fn routes(route: &mut Router) {
         applications::destroy_member,
     );
     route.get("/applications/{application}/notifications", applications::notifications);
+    route.get(
+        "/applications/{application}/notifications/export",
+        applications::notifications_export,
+    );
     route.get("/applications/{application}/export", applications::export);
     route.post(
         "/applications/{application}/notifications/test",

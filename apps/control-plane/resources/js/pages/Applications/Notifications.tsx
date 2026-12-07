@@ -91,6 +91,18 @@ export default function ApplicationNotifications({
                 <a className="text-sm underline" href={`/applications/${application.slug}/notifications`}>
                     Clear
                 </a>
+                <a
+                    className="text-sm underline"
+                    href={`/applications/${application.slug}/notifications/export?${new URLSearchParams(
+                        Object.entries({
+                            status: status ?? '',
+                            event: event ?? '',
+                            days: days ? String(days) : '',
+                        }).filter(([, value]) => value !== ''),
+                    ).toString()}`}
+                >
+                    Export CSV
+                </a>
             </form>
 
             {deliveries.length === 0 ? (

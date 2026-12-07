@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **235 loops** (46-235 in the third run; 200-235 this session). PITR, per-domain TLS,
+> Snapshot after **236 loops** (46-236 in the third run; 200-236 this session). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -69,13 +69,13 @@
   buckets, app creation, admin-only user/token management, DB restore, and
   organization/audit authorization), a dashboard import preview/confirm flow,
   route-table filters, scheduled task run-now, failed-job purge, slow-query
-  reset, and bucket copy/move UI. Final verification: prod/staging/HTTPS
-  **200**, API **401/200**, `/api/health` **200**, all tests **168/168**, zero
-  Jobs and managed test resources, tree clean.
+  reset, bucket copy/move UI, and notification CSV export. Final verification:
+  prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**, all tests
+  **168/168**, zero Jobs and managed test resources, tree clean.
 - **Loop 235 complete; no in-flight work; compaction prepared at 67.9%.** Latest
   commit is `3434239`. Tests **168**, MCP **174 tools**, disk **5.9 GB**, tree
   clean. Resume by reading this file, then `kubectl get pods`, host processes,
-  port-forwards (55432, 56379, 18084, 18443), and disk before loop 236. The
+  port-forwards (55432, 56379, 18084, 18443), and disk before loop 237. The
   control plane currently runs inside a detached `screen` session
   (`screen -S stratus-cp -X quit` stops it); plain `nohup … &` was reaped
   between some tool calls even with `disown`, so restart it under
@@ -301,6 +301,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Failed-job purge: `POST /environments/{env}/failed-jobs/purge` deletes the oldest N (default 50) with confirm without retrying and audits `environment.failed_jobs_purged`; environment page form, CLI `failed-jobs-purge`, MCP `purge_failed_jobs`
 - Slow-query reset: `POST /databases/{db}/slow-queries/reset` (write + confirm) calls `pg_stat_statements_reset()` and audits it; database page button, CLI `database-slow-queries-reset`, MCP `reset_database_slow_queries`
 - Bucket object copy/move: bucket page form over the existing copy handler (from/to/move-source)
+- Notification CSV export: `GET /applications/{app}/notifications/export` applies the delivery filters and returns a CSV attachment; dashboard Export CSV link
 - Application import: `POST /applications/import` validates the export manifest, applies quotas, creates the app from its config, recreates Database/Cache/Queue CRs under the prefix, rewrites env resource links and URL hosts, and recreates environments paused with prefixed slugs/hosts and redacted env keys removed, and imports free custom domains as pending rows added to the environment hosts (conflicts are reported), and recreates buckets when the manifest carries credentials (an export with `include_secrets=true`); app deletion now removes bucket rows and credential Secrets. `POST /applications/import/preview` dry-runs the plan and reports every app/env/resource/bucket collision without writing. CLI `app-import` (`--dry-run`), MCP `import_application` (`dry_run`); the dashboard `/applications/import` page previews the plan and conflicts before confirming
 - Bucket update/rotation: `PATCH /buckets/{bucket}` updates endpoint/region/bucket name/path style and rotates credentials as a pair, rewriting the `<name>-env` Secret; bucket page form, CLI `bucket-update`, MCP `update_bucket`. Import now also creates credential-less buckets (counted as `pending_bucket_credentials`) so keys can be added later with the same update path
 - Domain DNS verification: the environment Domains list has a Verify DNS button posting to `/domains/{hostname}/verify`, which sets `verified`/`pending` from a resolver check and returns to the environment

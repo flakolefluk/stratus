@@ -297,6 +297,66 @@ pub async fn notifications(application: Application, Query(query): Query<Notific
     response
 }
 
+/// Export the filtered delivery log as CSV.
+pub async fn notifications_export(application: Application, Query(query): Query<NotificationQuery>) -> Response {
+    if let Err(response) = access::require_application(&application, Access::View).await {
+        return response;
+    }
+    if query
+        .status
+        .as_deref()
+        .is_some_and(|status| !valid_notification_status(status))
+    {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "status must be delivered or failed").into_response();
+    }
+
+    let mut export = NotificationQuery {
+        limit: 10_000,
+        offset: 0,
+        status: query.status,
+        event: query.event,
+        days: query.days,
+    };
+    export.limit = 10_000;
+    let deliveries = match filtered_notifications(&application, &export).await {
+        Ok(deliveries) => deliveries,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    let field = |value: &str| {
+        if value.contains(',') || value.contains('"') || value.contains('\n') {
+            format!("\"{}\"", value.replace('"', "\"\""))
+        } else {
+            value.to_string()
+        }
+    };
+    let mut csv = String::from("id,event,status,attempts,response_code,error,created_at\n");
+    for delivery in deliveries {
+        csv.push_str(&format!(
+            "{},{},{},{},{},{},{}\n",
+            delivery.id,
+            field(&delivery.event),
+            field(&delivery.status),
+            delivery.attempts,
+            delivery.response_code.map(|code| code.to_string()).unwrap_or_default(),
+            field(delivery.error.as_deref().unwrap_or_default()),
+            field(&delivery.created_at.to_string()),
+        ));
+    }
+
+    let mut response = csv.into_response();
+    let headers = response.headers_mut();
+    headers.insert("content-type", "text/csv; charset=utf-8".parse().expect("valid header"));
+    headers.insert(
+        "content-disposition",
+        format!("attachment; filename=\"{}-notifications.csv\"", application.slug)
+            .parse()
+            .expect("valid header"),
+    );
+
+    response
+}
+
 /// Dashboard page with notification filters and pagination.
 pub async fn notifications_page(application: Application, Query(query): Query<NotificationQuery>) -> Response {
     if let Err(response) = access::require_application(&application, Access::View).await {
