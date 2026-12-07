@@ -285,7 +285,15 @@ export default function ApplicationShow({
             </form>
 
             <section className="mt-10">
-                <h2 className="text-xl font-semibold">Notification deliveries</h2>
+                <div className="flex items-baseline justify-between">
+                    <h2 className="text-xl font-semibold">Notification deliveries</h2>
+                    <a
+                        className="text-sm underline"
+                        href={`/applications/${application.slug}/notifications`}
+                    >
+                        All deliveries
+                    </a>
+                </div>
                 {deliveries.length === 0 ? (
                     <p className="mt-2 text-sm text-neutral-500">No delivery attempts yet.</p>
                 ) : (

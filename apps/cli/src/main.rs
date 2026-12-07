@@ -476,6 +476,15 @@ enum Command {
         limit: Option<u32>,
         #[arg(long)]
         offset: Option<u64>,
+        /// delivered or failed.
+        #[arg(long)]
+        status: Option<String>,
+        /// Exact event name, e.g. deployment.succeeded.
+        #[arg(long)]
+        event: Option<String>,
+        /// Only deliveries from the last N days.
+        #[arg(long)]
+        days: Option<u32>,
     },
     /// Delete an application and its environments.
     AppDelete {
@@ -2582,8 +2591,14 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             application,
             limit,
             offset,
+            status,
+            event,
+            days,
         } => {
-            let path = format!("/applications/{application}/notifications{}", page_query(limit, offset));
+            let path = format!(
+                "/applications/{application}/notifications{}",
+                notification_query(limit, offset, status.as_deref(), event.as_deref(), days)
+            );
             let deliveries: Vec<serde_json::Value> = client.get(&path).await?;
 
             if cli.json {
@@ -5320,6 +5335,35 @@ fn page_query(limit: Option<u32>, offset: Option<u64>) -> String {
     match (limit, offset) {
         (None, None) => String::new(),
         (limit, offset) => format!("?limit={}&offset={}", limit.unwrap_or(100), offset.unwrap_or(0)),
+    }
+}
+
+fn notification_query(
+    limit: Option<u32>,
+    offset: Option<u64>,
+    status: Option<&str>,
+    event: Option<&str>,
+    days: Option<u32>,
+) -> String {
+    let mut parts = Vec::new();
+
+    if limit.is_some() || offset.is_some() {
+        parts.push(format!("limit={}&offset={}", limit.unwrap_or(100), offset.unwrap_or(0)));
+    }
+    if let Some(status) = status.filter(|status| !status.is_empty()) {
+        parts.push(format!("status={}", url_encode(status)));
+    }
+    if let Some(event) = event.filter(|event| !event.is_empty()) {
+        parts.push(format!("event={}", url_encode(event)));
+    }
+    if let Some(days) = days {
+        parts.push(format!("days={days}"));
+    }
+
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!("?{}", parts.join("&"))
     }
 }
 

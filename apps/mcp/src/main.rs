@@ -448,7 +448,10 @@ fn tools() -> Value {
                 "properties": {
                     "application": { "type": "string" },
                     "limit": { "type": "integer", "default": 100 },
-                    "offset": { "type": "integer", "default": 0 }
+                    "offset": { "type": "integer", "default": 0 },
+                    "status": { "type": "string" },
+                    "event": { "type": "string" },
+                    "days": { "type": "integer" }
                 },
                 "required": ["application"]
             }
@@ -2705,7 +2708,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let deliveries: Value = api
                 .get(&format!(
                     "/applications/{application}/notifications{}",
-                    page_suffix(&arguments)
+                    notification_suffix(&arguments)
                 ))
                 .await?;
             pretty(deliveries)
@@ -3807,6 +3810,40 @@ fn page_suffix(arguments: &Value) -> String {
     }
     if let Some(offset) = arguments.get("offset").and_then(Value::as_u64) {
         parts.push(format!("offset={offset}"));
+    }
+
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!("?{}", parts.join("&"))
+    }
+}
+
+fn notification_suffix(arguments: &Value) -> String {
+    let mut parts = Vec::new();
+
+    if let Some(limit) = arguments.get("limit").and_then(Value::as_u64) {
+        parts.push(format!("limit={limit}"));
+    }
+    if let Some(offset) = arguments.get("offset").and_then(Value::as_u64) {
+        parts.push(format!("offset={offset}"));
+    }
+    if let Some(status) = arguments
+        .get("status")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+    {
+        parts.push(format!("status={}", url_encode(status)));
+    }
+    if let Some(event) = arguments
+        .get("event")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+    {
+        parts.push(format!("event={}", url_encode(event)));
+    }
+    if let Some(days) = arguments.get("days").and_then(Value::as_i64) {
+        parts.push(format!("days={days}"));
     }
 
     if parts.is_empty() {

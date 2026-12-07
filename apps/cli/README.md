@@ -106,6 +106,7 @@ stratus database-clone-backup siren-db siren-db-backup-1 --name siren-db-copy --
 stratus failed-jobs staging --limit 20
 stratus failed-job-retry staging 42
 stratus failed-job-forget staging 42 --confirm
+stratus notifications siren --status failed --days 7
 stratus cache-stats siren-cache
 stratus cache-keys siren-cache --pattern 'user:*'
 stratus cache-history siren-cache --hours 24

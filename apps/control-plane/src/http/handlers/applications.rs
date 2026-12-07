@@ -162,23 +162,126 @@ pub async fn retry_notification_web(Params(delivery): Params<i64>) -> Response {
     }
 }
 
-pub async fn notifications(application: Application, Query(page): Query<PageQuery>) -> Response {
+#[laravel::query]
+pub struct NotificationQuery {
+    #[default = 50]
+    #[validate(min_value(1), max_value(500))]
+    limit: u32,
+    #[default = 0]
+    offset: u64,
+    /// `delivered` or `failed`.
+    status: Option<String>,
+    #[validate(max_length(128))]
+    event: Option<String>,
+    /// Only deliveries from the last N days.
+    #[validate(min_value(1), max_value(3650))]
+    days: Option<u32>,
+}
+
+fn valid_notification_status(status: &str) -> bool {
+    status.is_empty() || status == "delivered" || status == "failed"
+}
+
+async fn filtered_notifications(
+    application: &Application,
+    query: &NotificationQuery,
+) -> laravel::Result<Vec<NotificationDelivery>> {
+    let mut deliveries = NotificationDelivery::query()
+        .filter(NotificationDelivery::application.eq(&application.slug))
+        .order_by(NotificationDelivery::id.desc())
+        .limit(u64::from(query.limit))
+        .offset(query.offset);
+
+    if let Some(status) = query.status.as_deref().filter(|status| !status.is_empty()) {
+        deliveries = deliveries.filter(NotificationDelivery::status.eq(status.to_string()));
+    }
+    if let Some(event) = query.event.as_deref().filter(|event| !event.is_empty()) {
+        deliveries = deliveries.filter(NotificationDelivery::event.eq(event.to_string()));
+    }
+    if let Some(days) = query.days {
+        let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days).days()).into();
+        deliveries = deliveries.filter(NotificationDelivery::created_at.ge(cutoff));
+    }
+
+    deliveries.get().await
+}
+
+async fn notification_total(application: &Application, query: &NotificationQuery) -> laravel::Result<u64> {
+    let mut deliveries = NotificationDelivery::query().filter(NotificationDelivery::application.eq(&application.slug));
+
+    if let Some(status) = query.status.as_deref().filter(|status| !status.is_empty()) {
+        deliveries = deliveries.filter(NotificationDelivery::status.eq(status.to_string()));
+    }
+    if let Some(event) = query.event.as_deref().filter(|event| !event.is_empty()) {
+        deliveries = deliveries.filter(NotificationDelivery::event.eq(event.to_string()));
+    }
+    if let Some(days) = query.days {
+        let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days).days()).into();
+        deliveries = deliveries.filter(NotificationDelivery::created_at.ge(cutoff));
+    }
+
+    deliveries.count().await
+}
+
+pub async fn notifications(application: Application, Query(query): Query<NotificationQuery>) -> Response {
     if let Err(response) = access::require_application(&application, Access::View).await {
         return response;
     }
-
-    let deliveries = NotificationDelivery::query()
-        .filter(NotificationDelivery::application.eq(application.slug))
-        .order_by(NotificationDelivery::id.desc())
-        .limit(page.limit())
-        .offset(page.offset())
-        .get()
-        .await;
-
-    match deliveries {
-        Ok(deliveries) => Json(deliveries).into_response(),
-        Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    if query
+        .status
+        .as_deref()
+        .is_some_and(|status| !valid_notification_status(status))
+    {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "status must be delivered or failed").into_response();
     }
+
+    let deliveries = match filtered_notifications(&application, &query).await {
+        Ok(deliveries) => deliveries,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+    let total = notification_total(&application, &query).await.unwrap_or(0);
+
+    let mut response = Json(deliveries).into_response();
+    if let Ok(value) = total.to_string().parse() {
+        response.headers_mut().insert("x-total-count", value);
+    }
+
+    response
+}
+
+/// Dashboard page with notification filters and pagination.
+pub async fn notifications_page(application: Application, Query(query): Query<NotificationQuery>) -> Response {
+    if let Err(response) = access::require_application(&application, Access::View).await {
+        return response;
+    }
+    if query
+        .status
+        .as_deref()
+        .is_some_and(|status| !valid_notification_status(status))
+    {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "status must be delivered or failed").into_response();
+    }
+
+    let deliveries = match filtered_notifications(&application, &query).await {
+        Ok(deliveries) => deliveries,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+    let total = notification_total(&application, &query).await.unwrap_or(0);
+
+    inertia::render(
+        "Applications/Notifications",
+        props! {
+            application => application,
+            deliveries => deliveries,
+            total => total,
+            limit => query.limit,
+            offset => query.offset,
+            status => query.status,
+            event => query.event,
+            days => query.days
+        },
+    )
+    .into_response()
 }
 
 /// Send a test webhook/email for the application's notification settings.

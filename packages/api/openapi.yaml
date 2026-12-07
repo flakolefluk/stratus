@@ -263,9 +263,29 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Offset"
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [delivered, failed]
+        - name: event
+          in: query
+          schema:
+            type: string
+        - name: days
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 3650
       responses:
         "200":
           description: Deliveries
+          headers:
+            x-total-count:
+              schema:
+                type: integer
+              description: Total deliveries matching the filters
   /applications/{application}/build-plan:
     parameters:
       - $ref: "#/components/parameters/ApplicationSlug"

@@ -1586,6 +1586,25 @@ afterward.
 ## Self-service password change
 ## Cache memory and key history
 ## Per-environment HTTPS redirects
+## Notification delivery filters
+
+`GET /api/applications/{app}/notifications` now accepts `status`
+(`delivered`/`failed`), `event`, and `days` in addition to `limit`/`offset`,
+and returns an `x-total-count` header. The application page links to
+`/applications/{app}/notifications`, a dashboard page with the same filters,
+Prev/Next pagination, error text, and the existing retry action. CLI
+`notifications` takes `--status`, `--event`, and `--days`; MCP
+`list_notification_deliveries` accepts the same arguments.
+
+Verified against the four existing Siren deliveries (2 delivered, 2 failed):
+`status=delivered` and `status=failed` each returned 2 rows with
+`x-total-count: 2`; `event=preview.created&status=delivered` returned 1;
+`limit=1&offset=1` returned one row with the total still 4; an unknown status
+returned 422. CLI `--status failed --limit 2` printed both failed rows, and
+MCP returned the single delivered `preview.created` row. The dashboard page
+for `status=failed&limit=1` reported `total: 2`, one failed delivery, and the
+same totals on the second page.
+
 ## Domain certificate status
 
 The environment Domains list now shows each certificate's issuer, days
