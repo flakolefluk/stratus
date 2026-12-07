@@ -34,7 +34,7 @@ bound to a specific Content-Type.
 
 ### Pass checkpoint (loop 276)
 
-- **No in-flight work.** Latest code commit `PENDING` (typed presigned uploads);
+- **No in-flight work.** Latest code commit `c11c3e1` (typed presigned uploads);
   the handoff commit follows it. Tree clean.
 - **Tests 188/188** (domain 37, control plane 81, operator 23, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **204 tools**, **disk 14 GB free**,
@@ -132,7 +132,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **188/188**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 276 complete; no in-flight work.** Latest code commit is `PENDING`.
+- **Loop 276 complete; no in-flight work.** Latest code commit is `c11c3e1`.
   Tests **188**, MCP **204 tools**, disk **14 GB** free, tree clean. Start loop
   277 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
