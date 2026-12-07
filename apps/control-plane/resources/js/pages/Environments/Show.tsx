@@ -46,6 +46,7 @@ export default function EnvironmentShow({
     commands,
     canary_ready,
     health,
+    failed_jobs,
     csrf_token,
 }: {
     environment: Environment;
@@ -66,6 +67,19 @@ export default function EnvironmentShow({
     commands: Command[];
     canary_ready: number;
     health: { uptime_percent: number | null; samples: unknown[] };
+    failed_jobs: {
+        available: boolean;
+        total: number;
+        error?: string;
+        jobs: {
+            id: number;
+            uuid?: string;
+            connection?: string;
+            queue?: string;
+            exception?: string;
+            failed_at?: string;
+        }[];
+    };
     csrf_token: string;
 }) {
     return (
@@ -312,6 +326,73 @@ export default function EnvironmentShow({
                             ))}
                         </tbody>
                     </table>
+                )}
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Failed jobs</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    {failed_jobs.total} failed in the queue · newest{' '}
+                    {failed_jobs.jobs.length} shown
+                </p>
+                {!failed_jobs.available ? (
+                    <p className="mt-3 text-sm text-neutral-500">
+                        {failed_jobs.error ?? 'No failed_jobs table in the environment database.'}
+                    </p>
+                ) : failed_jobs.jobs.length === 0 ? (
+                    <p className="mt-3 text-sm text-neutral-500">No failed jobs.</p>
+                ) : (
+                    <ul className="mt-4 space-y-4">
+                        {failed_jobs.jobs.map((job) => (
+                            <li key={job.id} className="rounded border p-3 text-sm">
+                                <div className="flex justify-between gap-3">
+                                    <span className="font-mono text-xs">
+                                        #{job.id} · {job.queue ?? 'default'} ·{' '}
+                                        {job.connection ?? 'redis'}
+                                    </span>
+                                    <span className="font-mono text-xs text-neutral-500">
+                                        {job.failed_at ?? '-'}
+                                    </span>
+                                </div>
+                                <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap text-xs text-red-700">
+                                    {job.exception}
+                                </pre>
+                                <div className="mt-2 flex gap-4">
+                                    <form
+                                        method="post"
+                                        action={`/environments/${environment.slug}/failed-jobs/${job.id}/retry`}
+                                    >
+                                        <input type="hidden" name="_token" value={csrf_token} />
+                                        <button type="submit" className="text-xs underline">
+                                            Retry
+                                        </button>
+                                    </form>
+                                    <form
+                                        method="post"
+                                        action={`/environments/${environment.slug}/failed-jobs/${job.id}/forget`}
+                                        onSubmit={(event) => {
+                                            if (
+                                                !window.confirm(
+                                                    `Forget failed job #${job.id}? Its payload will be lost.`,
+                                                )
+                                            ) {
+                                                event.preventDefault();
+                                            }
+                                        }}
+                                    >
+                                        <input type="hidden" name="_token" value={csrf_token} />
+                                        <input type="hidden" name="confirm" value="true" />
+                                        <button
+                                            type="submit"
+                                            className="text-xs underline text-red-700"
+                                        >
+                                            Forget
+                                        </button>
+                                    </form>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
                 )}
             </section>
 

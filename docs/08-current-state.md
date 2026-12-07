@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **200 loops** (46-200 in the third run). PITR, per-domain TLS,
+> Snapshot after **201 loops** (46-201 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -33,7 +33,7 @@
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
 - Tests: **154** total (domain 37, control plane 49, operator 22, gateway 36,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **158 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **161 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -56,13 +56,13 @@
   database tables/activity/extensions/maintenance, notification
   retry/log/test, bucket previews/copy/move/prefix-delete, per-environment
   security headers, IP allowlists, rate limits and HTTPS redirects,
-  environment uptime history, self-service password change, and read-replica
-  promotion. Final verification: prod/staging/HTTPS **200**, API **401/200**,
-  `/api/health` **200**, all tests **155/155**, zero Jobs and managed test
-  resources, tree clean.
-- **Loop 200 complete; no in-flight work.** Resume by reading this file, then
+  environment uptime history, self-service password change, read-replica
+  promotion, and failed-job visibility/retry. Final verification:
+  prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**, all tests
+  **157/157**, zero Jobs and managed test resources, tree clean.
+- **Loop 201 complete; no in-flight work.** Resume by reading this file, then
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
-  18443), and disk before loop 201. `/tmp/stratus-{control-plane,operator,cli,mcp}`
+  18443), and disk before loop 202. `/tmp/stratus-{control-plane,operator,cli,mcp}`
   and `/tmp/stratus-token` are current. Production may be scaled to zero
   (8 running pods); an HTTP request wakes it.
 - Docker gotcha: a stale `layerdb` entry blocked the rust base image pull. It
@@ -270,6 +270,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Bucket prefix delete: `POST /buckets/{bucket}/objects/delete-prefix` requires a non-empty prefix and confirm, deletes up to 5 pages of 500 objects, returns the count, and audits it; dashboard form, CLI, MCP
 - Deployment comparison: `GET /deployments/compare?from=&to=` returns both deployment summaries and image/digest/commit/environment equality flags; CLI `deploy-compare`, MCP `compare_deployments`
 - Read-replica promotion: `POST /databases/{db}/promote-replica` with a replica index and confirm; the operator stops the old primary, clears the standby signal, continues its WAL archive, and repoints the `<name>` Service; CLI `database-promote-replica`, MCP `promote_database_replica`. The primary Service selector now targets `stratus.dev/component=database`, so reads/writes never hit replicas
+- Failed queue jobs: `GET /environments/{env}/failed-jobs` reads the tenant `failed_jobs` table through `psql` in the database pod (works with Laravel Rust's `job_id`/`error` and Laravel PHP's `uuid`/`exception`); `POST .../{job}/retry` pushes the payload onto `queues:{queue}` in the environment's Valkey and forgets the row; `POST .../{job}/forget` requires confirm. Dashboard environment page, CLI `failed-jobs`/`failed-job-retry`/`failed-job-forget`, MCP `list_failed_jobs`/`retry_failed_job`/`forget_failed_job`
 - Fixed queue creation omitting `alertDepth` (null was rejected by the CRD) and purge reporting the Valkey key count instead of pending jobs
 - Queue backlog alerts: `spec.alertDepth` triggers a per-queue webhook/email when Valkey depth reaches it, deduped for 24h via `queue_alert_states`; `POST /queues/alerts`, CLI, MCP, dashboard field, every-five-minute check
 - Usage forecasts: every usage total now carries `daily_average` and a linear `monthly_forecast`; the dashboard totals table and CSV expose both
@@ -429,7 +430,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 158 tools + resources + prompts (organizations, applications, environments, previews,
+- 161 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -756,19 +757,17 @@ control plane, and operator are current.
 
 ### Next loop candidates (post-199)
 
-1. **Queue failed-job visibility** — list/retry/discard failed jobs (biggest
-   remaining tenant-ops gap; needs tenant DB/queue access).
-2. **Database slow queries** — enable `pg_stat_statements`, add top-query
+1. **Database slow queries** — enable `pg_stat_statements`, add top-query
    API/dashboard/CLI/MCP.
-3. **Cache bulk delete by pattern** — scan + delete with confirm and a bounded
+2. **Cache bulk delete by pattern** — scan + delete with confirm and a bounded
    count.
-4. **Restore a backup into a new database** — clone-from-backup workflow.
-5. **Application export/import** — portable manifest of app, envs, resources,
+3. **Restore a backup into a new database** — clone-from-backup workflow.
+4. **Application export/import** — portable manifest of app, envs, resources,
    and settings.
-6. **Deployment diff UI** — surface `/deployments/compare` on the dashboard.
-7. **Scheduled audit/usage export to S3** — periodic CSV delivery.
-8. **Domain certificate dashboard** — expiry, issuer, renewal status.
-9. **Notification delivery pagination/filters** — application, status, date.
+5. **Deployment diff UI** — surface `/deployments/compare` on the dashboard.
+6. **Scheduled audit/usage export to S3** — periodic CSV delivery.
+7. **Domain certificate dashboard** — expiry, issuer, renewal status.
+8. **Notification delivery pagination/filters** — application, status, date.
 
 ## Key files
 

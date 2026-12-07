@@ -741,6 +741,79 @@ paths:
       responses:
         "204":
           description: Unprotected
+  /environments/{environment}/failed-jobs:
+    parameters:
+      - name: environment
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: listFailedJobs
+      summary: List failed queue jobs from the environment database
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            maximum: 200
+      responses:
+        "200":
+          description: Jobs plus a total count; available=false when the table is missing
+  /environments/{environment}/failed-jobs/{job}/retry:
+    parameters:
+      - name: environment
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: job
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: retryFailedJob
+      summary: Push a failed job's payload back onto its queue
+      responses:
+        "200":
+          description: Payload queued and the row forgotten
+        "404":
+          description: Job not found
+        "422":
+          description: The environment has no REDIS_URL or the job uses another connection
+  /environments/{environment}/failed-jobs/{job}/forget:
+    parameters:
+      - name: environment
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: job
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: forgetFailedJob
+      summary: Delete a failed job without retrying it
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm:
+                  type: boolean
+      responses:
+        "200":
+          description: Forgotten
+        "404":
+          description: Job not found
+        "422":
+          description: confirm was not true
   /environments/{environment}/status:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"

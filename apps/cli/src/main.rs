@@ -1026,6 +1026,22 @@ enum Command {
         #[arg(long)]
         confirm: bool,
     },
+    /// List failed jobs from an environment's database.
+    FailedJobs {
+        environment: String,
+        #[arg(long, default_value_t = 20)]
+        limit: u32,
+    },
+    /// Push a failed job's payload back onto its queue.
+    FailedJobRetry { environment: String, job: i64 },
+    /// Delete a failed job without retrying it.
+    FailedJobForget {
+        environment: String,
+        job: i64,
+        /// Required safety flag.
+        #[arg(long)]
+        confirm: bool,
+    },
     /// Recompute worker counts from backlog depth.
     QueueAutoscale {
         #[arg(long)]
@@ -4757,6 +4773,68 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::json!({ "deleted": queue }));
             } else {
                 println!("deleted queue {queue}");
+            }
+        }
+        Command::FailedJobs { environment, limit } => {
+            let result: serde_json::Value = client
+                .get(&format!("/environments/{environment}/failed-jobs?limit={limit}"))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else if !result["available"].as_bool().unwrap_or(false) {
+                println!(
+                    "failed jobs unavailable: {}",
+                    result["error"].as_str().unwrap_or("no failed_jobs table")
+                );
+            } else {
+                println!("{} failed job(s)", result["total"]);
+                for job in result["jobs"].as_array().cloned().unwrap_or_default() {
+                    println!(
+                        "#{} {} {} {}",
+                        job["id"],
+                        job["queue"].as_str().unwrap_or("default"),
+                        job["failed_at"].as_str().unwrap_or("-"),
+                        job["exception"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .lines()
+                            .next()
+                            .unwrap_or_default()
+                    );
+                }
+            }
+        }
+        Command::FailedJobRetry { environment, job } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/environments/{environment}/failed-jobs/{job}/retry"),
+                    &serde_json::json!({}),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("retried failed job {job} on {}", result["queue"].as_str().unwrap_or("default"));
+            }
+        }
+        Command::FailedJobForget {
+            environment,
+            job,
+            confirm,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/environments/{environment}/failed-jobs/{job}/forget"),
+                    &serde_json::json!({ "confirm": confirm }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("forgot failed job {job}");
             }
         }
         Command::QueueAutoscale { dry_run } => {

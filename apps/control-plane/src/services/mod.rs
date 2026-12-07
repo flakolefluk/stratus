@@ -16,6 +16,7 @@ pub mod env_file;
 pub mod environment_health;
 pub mod environments;
 pub mod events;
+pub mod failed_jobs;
 pub mod logs;
 pub mod notifications;
 pub mod preview_branches;

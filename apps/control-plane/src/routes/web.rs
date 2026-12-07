@@ -2,8 +2,8 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     applications, auth, backups, buckets, caches, canary, commands, dashboard, database_users, databases, deploy,
-    deployments, domains, environment_members, environments, invitations, maintenance, memberships, previews, queues,
-    resource_grants, tokens, usage, users,
+    deployments, domains, environment_members, environments, failed_jobs, invitations, maintenance, memberships,
+    previews, queues, resource_grants, tokens, usage, users,
 };
 use crate::http::middleware::require_dashboard_session;
 
@@ -181,6 +181,14 @@ pub fn routes(route: &mut Router) {
             dashboard::environment_deployments,
         );
         route.post("/environments/{environment}/restart", dashboard::restart_environment);
+        route.post(
+            "/environments/{environment}/failed-jobs/{job}/retry",
+            failed_jobs::retry_web,
+        );
+        route.post(
+            "/environments/{environment}/failed-jobs/{job}/forget",
+            failed_jobs::forget_web,
+        );
         route.post("/environments/{environment}/protect", environments::protect_web);
         route.post("/environments/{environment}/unprotect", environments::unprotect_web);
         route.post("/environments/{environment}/deploy", deploy::store_web);

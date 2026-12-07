@@ -100,6 +100,9 @@ stratus database-activity siren-db
 stratus database-extensions siren-db
 stratus database-maintenance siren-db --operation vacuum --table public.users
 stratus database-promote-replica siren-db --replica 0 --confirm
+stratus failed-jobs staging --limit 20
+stratus failed-job-retry staging 42
+stratus failed-job-forget staging 42 --confirm
 stratus cache-stats siren-cache
 stratus cache-keys siren-cache --pattern 'user:*'
 stratus cache-history siren-cache --hours 24

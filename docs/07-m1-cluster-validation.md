@@ -1586,6 +1586,33 @@ afterward.
 ## Self-service password change
 ## Cache memory and key history
 ## Per-environment HTTPS redirects
+## Failed queue jobs
+
+`GET /api/environments/{env}/failed-jobs` reads the environment's
+`failed_jobs` table by running `psql` inside its database pod, so the control
+plane does not need network reachability to the tenant database. The row shape
+is read with `to_jsonb`, which supports both Laravel Rust (`job_id`, `error`)
+and Laravel PHP (`uuid`, `exception`). A missing table returns
+`available: false` instead of an error. `POST .../failed-jobs/{job}/retry`
+pushes the stored payload onto `queues:{queue}` in the environment's Valkey
+(execing `redis-cli` in the cache pod for in-cluster URLs, or connecting
+directly for external Redis) and then forgets the row. `POST .../forget`
+requires `confirm: true`. The environment page lists the newest ten jobs with
+exception text plus Retry/Forget forms; CLI and MCP expose the same three
+operations.
+
+Verified against the real Siren `failed_jobs` table, whose live schema
+(`job_id`, `error`, `failed_at`) differs from Laravel PHP's — the query was
+changed to `to_jsonb` after that check. Three rows were inserted. The API
+returned `total: 3` newest first with multi-line errors preserved; CLI
+`failed-jobs` printed them, `failed-job-retry staging 1` pushed the payload to
+`queues:{default}` (length 0 → 1) and removed the row. MCP listed the
+remaining rows, retried job 2, and forgot job 3; the table reached 0 rows and
+the queue length 2. Forgetting without confirm returned 422. The dashboard
+`/environments/staging` page rendered with
+`"failed_jobs":{"available":true,"total":0,"jobs":[]}`. Cleanup removed both
+payloads with `lrem` (queue length 0) and the table again has 0 rows.
+
 ## Read-replica promotion
 
 `POST /api/databases/{db}/promote-replica` takes a replica index and

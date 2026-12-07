@@ -1482,6 +1482,43 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_failed_jobs",
+            "description": "List failed jobs from an environment's failed_jobs table.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "limit": { "type": "integer" }
+                },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "retry_failed_job",
+            "description": "Push a failed job's payload back onto its queue.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "job": { "type": "integer" }
+                },
+                "required": ["environment", "job"]
+            }
+        },
+        {
+            "name": "forget_failed_job",
+            "description": "Delete a failed job without retrying it (requires confirm).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "job": { "type": "integer" },
+                    "confirm": { "type": "boolean" }
+                },
+                "required": ["environment", "job", "confirm"]
+            }
+        },
+        {
             "name": "resume_queue",
             "description": "Resume a paused queue's workers.",
             "inputSchema": {
@@ -2725,6 +2762,36 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result: Value = api.post(&format!("/queues/{queue}/pause"), &json!({})).await?;
             pretty(result)
         }
+        "list_failed_jobs" => {
+            let environment = required_string(&arguments, "environment")?;
+            let limit = arguments.get("limit").and_then(Value::as_i64).unwrap_or(50).clamp(1, 200);
+            let result: Value = api
+                .get(&format!("/environments/{environment}/failed-jobs?limit={limit}"))
+                .await?;
+            pretty(result)
+        }
+        "retry_failed_job" => {
+            let environment = required_string(&arguments, "environment")?;
+            let job = required_i64(&arguments, "job")?;
+            let result: Value = api
+                .post(
+                    &format!("/environments/{environment}/failed-jobs/{job}/retry"),
+                    &json!({}),
+                )
+                .await?;
+            pretty(result)
+        }
+        "forget_failed_job" => {
+            let environment = required_string(&arguments, "environment")?;
+            let job = required_i64(&arguments, "job")?;
+            let result: Value = api
+                .post(
+                    &format!("/environments/{environment}/failed-jobs/{job}/forget"),
+                    &json!({ "confirm": arguments.get("confirm").and_then(Value::as_bool).unwrap_or(false) }),
+                )
+                .await?;
+            pretty(result)
+        }
         "resume_queue" => {
             let queue = required_string(&arguments, "queue")?;
             let result: Value = api.post(&format!("/queues/{queue}/resume"), &json!({})).await?;
@@ -3799,6 +3866,9 @@ mod tests {
             "update_queue",
             "pause_queue",
             "resume_queue",
+            "list_failed_jobs",
+            "retry_failed_job",
+            "forget_failed_job",
             "prune_previews",
             "retry_deployment",
             "update_preview",
