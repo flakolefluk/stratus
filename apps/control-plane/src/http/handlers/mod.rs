@@ -32,5 +32,6 @@ pub mod routes;
 pub mod scheduled_runs;
 pub mod search;
 pub mod tokens;
+pub mod two_factor;
 pub mod usage;
 pub mod users;

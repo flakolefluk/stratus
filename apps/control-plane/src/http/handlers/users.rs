@@ -59,6 +59,7 @@ pub async fn store(Valid(form): Valid<CreateUser>) -> laravel::Result<Response> 
         name: form.name,
         email: form.email,
         password_hash,
+        two_factor_enabled: false,
     })
     .await?;
 
@@ -215,6 +216,41 @@ pub struct ChangePassword {
     password: String,
     #[validate(required)]
     password_confirmation: String,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct ToggleTwoFactor {
+    enabled: bool,
+}
+
+pub async fn toggle_two_factor_web(session: Session, Valid(form): Valid<ToggleTwoFactor>) -> laravel::Result<Response> {
+    let Some(id) = crate::http::handlers::auth::current_user_id(&session) else {
+        return Ok(Redirect::to("/login").into_response());
+    };
+    let mut user = User::find_or_fail(id).await?;
+
+    update!(user {
+        two_factor_enabled: form.enabled
+    })
+    .await?;
+    if !form.enabled {
+        crate::services::two_factor::clear(id).await;
+    }
+
+    audit::record(
+        if form.enabled {
+            "user.two_factor_enabled"
+        } else {
+            "user.two_factor_disabled"
+        },
+        "user",
+        &id.to_string(),
+        json!({ "email": user.email }),
+    )
+    .await;
+
+    Ok(Redirect::to("/profile").into_response())
 }
 
 pub async fn profile_page(session: Session) -> Response {

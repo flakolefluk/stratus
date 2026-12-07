@@ -1,0 +1,13 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Your verification code</h1>
+    <p>
+        Hi {{ name }}, enter this code to finish signing in to Stratus.
+        It expires in {{ expires_minutes }} minutes.
+    </p>
+    <p style="font-size: 2rem; font-family: ui-monospace, monospace; letter-spacing: 0.4rem;">
+        <strong>{{ code }}</strong>
+    </p>
+{% endblock %}

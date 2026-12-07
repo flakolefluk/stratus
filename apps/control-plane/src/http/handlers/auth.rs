@@ -7,7 +7,9 @@
 use laravel::prelude::*;
 use laravel::validation::invalid;
 
+use crate::http::handlers::two_factor::PENDING_KEY;
 use crate::models::User;
+use crate::services::two_factor;
 
 pub const SESSION_KEY: &str = "stratus.dashboard";
 pub const SESSION_USER_KEY: &str = "stratus.dashboard.user";
@@ -38,6 +40,9 @@ pub async fn show_login(session: Session, Query(query): Query<LoginQuery>) -> Re
     if password().is_none() || is_authenticated(&session) {
         return Redirect::to("/").into_response();
     }
+    if session.get::<i64>(PENDING_KEY).is_some() {
+        return Redirect::to("/two-factor").into_response();
+    }
 
     view("auth.login", data! { reset => query.reset.is_some() }).into_response()
 }
@@ -65,6 +70,16 @@ pub async fn login(session: Session, Valid(form): Valid<LoginRequest>) -> larave
         }
 
         session.regenerate()?;
+        if user.two_factor_enabled {
+            session.put(PENDING_KEY, user.id);
+            if let Err(error) = two_factor::issue(&user).await {
+                tracing::warn!(%error, "two-factor code email failed");
+                invalid!(password => "Could not send a verification code; try again.");
+            }
+
+            return Ok(Redirect::to("/two-factor"));
+        }
+
         session.put(SESSION_USER_KEY, user.id);
 
         return Ok(Redirect::to("/"));

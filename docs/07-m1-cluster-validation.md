@@ -3901,3 +3901,25 @@ Verified live with a `rotate-lab` database:
   database page returned **200** and the bundle contains the Rotate action.
 - Dropping the user and deleting the database removed the pods, Secrets, PVC,
   and any Jobs.
+
+## Email two-step verification (loop 285)
+
+Dashboard users can turn on two-step verification from `/profile`. When it is
+on, a correct email/password login stores only a pending user id in the session,
+mints a six-digit code (hashed with the app key and user id, valid 10 minutes,
+five attempts, 60-second resend throttle), emails `LoginCodeMail`, and redirects
+to `/two-factor`. A valid code promotes the pending session to a signed-in one
+and deletes the code. Resend and cancel are on the same page; disabling two-step
+verification clears outstanding codes. Enable/disable are audited.
+
+Verified live with throwaway users:
+
+- Enabling on `/profile` set `two_factor_enabled` and recorded
+  `user.two_factor_enabled`.
+- Signing in returned **302 → /two-factor**; the log mailer carried the code.
+- A wrong code redirected back to `/two-factor`; the correct code returned
+  **302 → /**, `/` returned **200**, and `login_codes` was empty.
+- The profile page then showed the flag on; disabling returned **302**, cleared
+  the flag/codes, and recorded `user.two_factor_disabled`.
+- After disabling, email/password signed in without the code step. Users were
+  deleted afterward.

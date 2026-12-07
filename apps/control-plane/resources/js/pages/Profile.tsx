@@ -2,6 +2,7 @@ type User = {
     id: number;
     name: string;
     email: string;
+    two_factor_enabled: boolean;
 };
 
 export default function Profile({ user, csrf_token }: { user: User; csrf_token: string }) {
@@ -14,6 +15,22 @@ export default function Profile({ user, csrf_token }: { user: User; csrf_token: 
             <p className="mt-1 text-sm text-neutral-500">
                 {user.name} · {user.email}
             </p>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Two-step verification</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    {user.two_factor_enabled
+                        ? 'On. After your password, Stratus emails a six-digit code that expires in 10 minutes.'
+                        : 'Off. Turn it on to require a six-digit code emailed after your password.'}
+                </p>
+                <form method="post" action="/profile/two-factor" className="mt-3">
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <input type="hidden" name="enabled" value={user.two_factor_enabled ? 'false' : 'true'} />
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        {user.two_factor_enabled ? 'Turn off' : 'Turn on'}
+                    </button>
+                </form>
+            </section>
 
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Change password</h2>

@@ -295,6 +295,7 @@ pub async fn accept(
         name: name,
         email: email.clone(),
         password_hash: Some(password_hash),
+        two_factor_enabled: false,
     })
     .await?;
 

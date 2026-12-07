@@ -12,6 +12,15 @@ pub struct InvitationMail {
     pub url: String,
 }
 
+/// Dashboard two-step verification code.
+#[derive(Mailable)]
+#[mail(subject = "Your Stratus verification code", view = "mail.login-code")]
+pub struct LoginCodeMail {
+    pub name: String,
+    pub code: String,
+    pub expires_minutes: i64,
+}
+
 /// Self-service password reset link.
 #[derive(Mailable)]
 #[mail(subject = "Reset your Stratus password", view = "mail.password-reset")]

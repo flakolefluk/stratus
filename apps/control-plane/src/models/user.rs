@@ -10,6 +10,8 @@ pub struct User {
     pub email: String,
     #[serde(skip)]
     pub password_hash: Option<String>,
+    /// Require an emailed one-time code after the password.
+    pub two_factor_enabled: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

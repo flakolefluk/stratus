@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Verification code · Stratus</title>
+        <style>
+            :root { color-scheme: light dark; }
+            body {
+                font-family: ui-sans-serif, system-ui, sans-serif;
+                margin: 0;
+                min-height: 100vh;
+                display: grid;
+                place-items: center;
+                background: #fafafa;
+                color: #171717;
+            }
+            main {
+                width: min(22rem, calc(100vw - 3rem));
+                padding: 2rem;
+                border: 1px solid #e5e5e5;
+                border-radius: 0.75rem;
+                background: #fff;
+            }
+            h1 { margin: 0 0 0.25rem; font-size: 1.5rem; }
+            p { margin: 0 0 1.5rem; color: #525252; }
+            label { display: block; margin-bottom: 0.5rem; font-size: 0.875rem; }
+            input[type="text"] {
+                width: 100%;
+                box-sizing: border-box;
+                padding: 0.6rem 0.75rem;
+                border: 1px solid #d4d4d4;
+                border-radius: 0.5rem;
+                font: 1.25rem ui-monospace, monospace;
+                letter-spacing: 0.4rem;
+                text-align: center;
+            }
+            button {
+                width: 100%;
+                margin-top: 1rem;
+                padding: 0.65rem 0.75rem;
+                border: 0;
+                border-radius: 0.5rem;
+                background: #171717;
+                color: #fff;
+                font: inherit;
+                cursor: pointer;
+            }
+            .error {
+                margin-bottom: 1rem;
+                padding: 0.6rem 0.75rem;
+                border-radius: 0.5rem;
+                background: #fef2f2;
+                color: #b91c1c;
+                font-size: 0.875rem;
+            }
+            .hint { margin: 0.75rem 0 0; font-size: 0.875rem; }
+            .hint button {
+                margin: 0;
+                padding: 0;
+                width: auto;
+                background: none;
+                color: inherit;
+                text-decoration: underline;
+            }
+            .row { display: flex; gap: 1rem; margin-top: 0.75rem; font-size: 0.875rem; }
+        </style>
+    </head>
+    <body>
+        <main>
+            <h1>Verification code</h1>
+            <p>Enter the six-digit code sent to {{ email }}.</p>
+
+            {% if error("code") %}
+                <div class="error">{{ error("code") }}</div>
+            {% endif %}
+
+            <form method="POST" action="/two-factor">
+                {{ csrf_field() }}
+                <label for="code">Code</label>
+                <input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autofocus autocomplete="one-time-code">
+                <button type="submit">Verify</button>
+            </form>
+
+            <div class="row">
+                <form method="POST" action="/two-factor/resend">
+                    {{ csrf_field() }}
+                    <button type="submit">Resend code</button>
+                </form>
+                <form method="POST" action="/two-factor/cancel">
+                    {{ csrf_field() }}
+                    <button type="submit">Use a different account</button>
+                </form>
+            </div>
+        </main>
+    </body>
+</html>

@@ -3,8 +3,8 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     applications, audit_subscriptions, auth, backups, buckets, caches, canary, commands, dashboard, database_users,
     databases, deploy, deployments, domains, environment_members, environments, failed_jobs, invitations, maintenance,
-    memberships, password_resets, previews, queues, resource_grants, routes, scheduled_runs, search, tokens, usage,
-    users,
+    memberships, password_resets, previews, queues, resource_grants, routes, scheduled_runs, search, tokens,
+    two_factor, usage, users,
 };
 use crate::http::middleware::require_dashboard_session;
 
@@ -15,6 +15,10 @@ pub fn routes(route: &mut Router) {
     route.post("/forgot-password", password_resets::send_reset_link);
     route.get("/reset-password/{token}", password_resets::show_reset_password);
     route.post("/reset-password", password_resets::reset_password);
+    route.get("/two-factor", two_factor::show);
+    route.post("/two-factor", two_factor::verify);
+    route.post("/two-factor/resend", two_factor::resend);
+    route.post("/two-factor/cancel", two_factor::cancel);
     route.get("/invitations/{token}", invitations::show_page);
     route.post("/invitations/{token}", invitations::accept);
     route.post("/logout", auth::logout);
@@ -72,6 +76,7 @@ pub fn routes(route: &mut Router) {
         route.get("/usage", usage::page);
         route.get("/profile", users::profile_page);
         route.post("/profile/password", users::change_password_web);
+        route.post("/profile/two-factor", users::toggle_two_factor_web);
         route.get("/users", users::index_page);
         route.get("/tokens", tokens::index_page);
         route.post("/tokens", tokens::store_web);
