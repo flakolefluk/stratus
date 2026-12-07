@@ -292,6 +292,15 @@ export default function OrganizationShow({
                                             <span className="inline-flex gap-3">
                                                 <form
                                                     method="post"
+                                                    action={`/organizations/${organization.slug}/audit-subscriptions/${subscription.id}/toggle`}
+                                                >
+                                                    <input type="hidden" name="_token" value={csrf_token} />
+                                                    <button type="submit" className="underline">
+                                                        {subscription.active ? 'Pause' : 'Resume'}
+                                                    </button>
+                                                </form>
+                                                <form
+                                                    method="post"
                                                     action={`/organizations/${organization.slug}/audit-subscriptions/${subscription.id}/test`}
                                                 >
                                                     <input type="hidden" name="_token" value={csrf_token} />

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **294 loops** (46-294 in the third run; 275-294 in this fresh
+> Snapshot after **295 loops** (46-295 in the third run; 275-295 in this fresh
 > session). Compaction completed in the previous pass (597k → 35k tokens);
 > this pass continues in a fresh session. See
 > `docs/09-session-performance.md` for the performance findings and rules.
@@ -40,10 +40,10 @@ retries, cache memory auto-upsize, certificate expiry alerts, environment health
 alerts, daily scheduled replica scaling, idempotent deploy and application creation, and queue alert dedupe-window
 management.
 
-### Pass checkpoint (loop 294)
+### Pass checkpoint (loop 295)
 
-- **No in-flight work.** Latest code commit `d9282d0` (app idempotency); the
-  handoff commit follows it. Tree clean.
+- **No in-flight work.** Latest code commit `PENDING` (audit webhook toggle);
+  the handoff commit follows it. Tree clean.
 - **Tests 201/201** (domain 37, control plane 93, operator 24, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **213 tools**, **disk 12 GB free**,
   **8 pods at steady state**, **0 Jobs**, **0 managed test resources**.
@@ -115,15 +115,15 @@ management. Users toggle it on
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-294)**.
+5. Pick one candidate from **Next loop candidates (post-295)**.
 
-### New session bootstrap (loop 295+)
+### New session bootstrap (loop 296+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-294)**.
+> results, and continue the loop from **Next loop candidates (post-295)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -186,9 +186,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 294 complete; no in-flight work.** Latest code commit is `d9282d0`.
-  Tests **201**, MCP **213 tools**, disk **12 GB** free, tree clean. Start loop
-  295 in a **fresh session** using the bootstrap above, then read this file,
+- **Loop 295 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **201**, MCP **213 tools**, disk **11 GB** free, tree clean. Start loop
+  296 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -391,7 +391,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   to 500 matching events as `audit.events`, signs with `X-Stratus-Signature`,
   retries failed batches without moving the cursor, and audits deliveries/
   failures; API/CLI/MCP CRUD plus delivery history, test, and on-demand
-  dispatch, dashboard section on the organization page with recent deliveries,
+  dispatch, dashboard section on the organization page with pause/resume, recent deliveries,
   and run-now on `/schedules`
 - Audit log CSV export with the same filters as the JSON list
 - HTTP Basic auth protection per environment, enforced by the gateway
@@ -815,6 +815,9 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   dispatch returned **502** and the deliveries list showed the failed attempt
   with its connection error, then the retried delivery succeeded; API, CLI,
   MCP (206 tools), and the organization page props all matched.
+- Pausing an audit webhook from the organization page returned **302** and set
+  `active: false`; resuming returned **302** and set it back; both events were
+  audited, and the subscription was deleted.
 - Two `POST /applications` calls with one key returned the same app id (41); a
   CLI `ship --idempotency-key` created `idem-cli`, an API replay with a
   different slug returned the same id (42), and both apps were deleted with no
@@ -1061,7 +1064,7 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-294)
+### Next loop candidates (post-295)
 
 1. **Idempotency keys for managed resources** — extend the pattern to database,
    cache, queue, and bucket creation.

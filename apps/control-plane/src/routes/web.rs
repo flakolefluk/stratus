@@ -43,6 +43,10 @@ pub fn routes(route: &mut Router) {
             audit_subscriptions::store_web,
         );
         route.post(
+            "/organizations/{organization}/audit-subscriptions/{subscription}/toggle",
+            audit_subscriptions::toggle_web,
+        );
+        route.post(
             "/organizations/{organization}/audit-subscriptions/{subscription}/delete",
             audit_subscriptions::destroy_web,
         );

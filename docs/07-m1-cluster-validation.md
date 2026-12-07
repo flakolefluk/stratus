@@ -4099,3 +4099,16 @@ Verified live:
   with a different name/slug still returned id 42.
 - Both apps were deleted (cascading environments) and no App or Environment
   CRs remained.
+
+## Audit webhook pause/resume (loop 295)
+
+The organization page's audit webhook rows now have Pause/Resume. The web
+action flips `active`, audits `audit.subscription_paused` or
+`audit.subscription_resumed`, and leaves `last_audit_id` alone so events wait
+for the resume instead of being skipped.
+
+Verified live with a throwaway subscription:
+
+- Pause returned **302** and the API reported `active: false`; resume returned
+  **302** and `active: true`.
+- Both audit actions were present; the subscription was deleted afterward.

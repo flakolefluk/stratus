@@ -307,6 +307,37 @@ pub async fn dispatch(organization: Organization, Params((_, subscription)): Par
     }
 }
 
+pub async fn toggle_web(
+    organization: Organization,
+    Params((_, subscription)): Params<(String, String)>,
+) -> laravel::Result<Response> {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return Ok(response);
+    }
+
+    let id: i64 = match subscription.parse() {
+        Ok(id) => id,
+        Err(_) => return Ok((StatusCode::NOT_FOUND, "subscription not found").into_response()),
+    };
+    let Some(mut subscription) = find(&organization, id).await else {
+        return Ok((StatusCode::NOT_FOUND, "subscription not found").into_response());
+    };
+    let active = !subscription.active;
+    update!(subscription { active: active }).await?;
+    audit_subscriptions::record_change(
+        if active {
+            "audit.subscription_resumed"
+        } else {
+            "audit.subscription_paused"
+        },
+        &subscription,
+        &organization,
+    )
+    .await;
+
+    Ok(Redirect::to(&format!("/organizations/{}", organization.slug)).into_response())
+}
+
 pub async fn store_web(
     organization: Organization,
     Valid(form): Valid<StoreAuditSubscription>,
