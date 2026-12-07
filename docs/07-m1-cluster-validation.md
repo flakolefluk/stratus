@@ -1758,6 +1758,15 @@ certificate-bearing hosts, `tls=missing` returned only `127.0.0.1`,
 `application=siren&tls=missing` returned `127.0.0.1`, and the page/CLI/MCP
 matched.
 
+## Bucket object copy/move UI
+
+The bucket page now has a Copy or move object form (from key, to key, move
+source) posting to the existing `/buckets/{name}/objects/copy` handler.
+
+Verified with a mock S3 and `copy-probe2`: uploading `a.txt`, submitting the
+form with `move_source=true` returned 302 to the bucket page and the mock held
+only `b.txt`. The bucket and mock were removed.
+
 ## Failed-job purge
 
 `POST /api/environments/{env}/failed-jobs/purge` requires `confirm: true` and

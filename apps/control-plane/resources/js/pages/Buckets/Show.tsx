@@ -347,6 +347,40 @@ export default function BucketShow({
                     </button>
                 </form>
 
+                <h2 className="mt-8 text-xl font-semibold">Copy or move object</h2>
+                <form
+                    method="post"
+                    action={`/buckets/${bucket.name}/objects/copy`}
+                    className="mt-3 flex flex-wrap items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">From key</span>
+                        <input
+                            type="text"
+                            name="from"
+                            required
+                            className="mt-1 rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">To key</span>
+                        <input
+                            type="text"
+                            name="to"
+                            required
+                            className="mt-1 rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <label className="flex items-center gap-2 pb-2 text-sm">
+                        <input type="checkbox" name="move_source" value="true" />
+                        Move source
+                    </label>
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        Copy
+                    </button>
+                </form>
+
                 <h2 className="mt-8 text-xl font-semibold">Upload file</h2>
                 <p className="mt-1 text-sm text-neutral-500">
                     Binary files up to 25 MB go under the current prefix.
