@@ -40,7 +40,7 @@ retries, cache memory auto-upsize, and certificate expiry alerts.
 
 ### Pass checkpoint (loop 289)
 
-- **No in-flight work.** Latest code commit `PENDING` (certificate alerts); the
+- **No in-flight work.** Latest code commit `9aef892` (certificate alerts); the
   handoff commit follows it. Tree clean.
 - **Tests 199/199** (domain 37, control plane 92, operator 23, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **209 tools**, **disk 13 GB free**,
@@ -182,7 +182,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 289 complete; no in-flight work.** Latest code commit is `PENDING`.
+- **Loop 289 complete; no in-flight work.** Latest code commit is `9aef892`.
   Tests **199**, MCP **209 tools**, disk **13 GB** free, tree clean. Start loop
   290 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
