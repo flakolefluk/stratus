@@ -728,6 +728,8 @@ enum Command {
     DatabaseTables { database: String },
     /// List active database queries with state and duration.
     DatabaseActivity { database: String },
+    /// List installed PostgreSQL extensions.
+    DatabaseExtensions { database: String },
     /// Restart a cache's pods.
     CacheRestart { cache: String },
     /// Show a cache's live memory, key, and hit statistics.
@@ -3656,6 +3658,24 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     })
                     .collect::<Vec<_>>();
                 print_table(&["CLIENT", "STATE", "WAIT", "SECONDS", "QUERY"], &rows);
+            }
+        }
+        Command::DatabaseExtensions { database } => {
+            let rows: Vec<serde_json::Value> = client.get(&format!("/databases/{database}/extensions")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&rows)?);
+            } else {
+                let rows = rows
+                    .iter()
+                    .map(|row| {
+                        vec![
+                            row["name"].as_str().unwrap_or("-").to_string(),
+                            row["version"].as_str().unwrap_or("-").to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                print_table(&["EXTENSION", "VERSION"], &rows);
             }
         }
         Command::CacheRestart { cache } => {

@@ -15,6 +15,8 @@ pub const STATS_SQL: &str = "select current_database(), \
      (select count(*) from pg_stat_replication), \
      (select coalesce(max(pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn)), 0)::bigint from pg_stat_replication)";
 
+pub const EXTENSIONS_SQL: &str = "select extname, extversion from pg_extension order by extname";
+
 pub const ACTIVITY_SQL: &str = "select coalesce(client_addr::text, 'local') || chr(31) || \
      state || chr(31) || coalesce(wait_event_type, '') || chr(31) || \
      coalesce(left(query, 200), '') || chr(31) || \
@@ -141,6 +143,29 @@ impl DatabaseStats {
 
         Ok(parse_activity(&stdout))
     }
+
+    pub async fn extensions(&self, database: &str) -> Result<Vec<serde_json::Value>, String> {
+        let stdout = self.query(database, EXTENSIONS_SQL).await?;
+
+        Ok(parse_extensions(&stdout))
+    }
+}
+
+pub fn parse_extensions(output: &str) -> Vec<serde_json::Value> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let parts = line.trim().split('|').collect::<Vec<_>>();
+            if parts.len() < 2 {
+                return None;
+            }
+
+            Some(serde_json::json!({
+                "name": parts[0],
+                "version": parts[1],
+            }))
+        })
+        .collect()
 }
 
 pub fn parse_activity(output: &str) -> Vec<serde_json::Value> {
@@ -200,6 +225,14 @@ mod tests {
         assert_eq!(stats["uptime_seconds"], 3600);
         assert_eq!(stats["replicas"], 1);
         assert_eq!(stats["replica_lag_bytes"], 512);
+    }
+
+    #[test]
+    fn parses_extensions() {
+        let extensions = parse_extensions("plpgsql|1.0\nvector|0.8.0\n");
+        assert_eq!(extensions.len(), 2);
+        assert_eq!(extensions[0]["name"], "plpgsql");
+        assert_eq!(extensions[1]["version"], "0.8.0");
     }
 
     #[test]

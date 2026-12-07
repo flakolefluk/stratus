@@ -94,6 +94,7 @@ stratus cache-restart siren-cache
 stratus database-stats siren-db
 stratus database-tables siren-db
 stratus database-activity siren-db
+stratus database-extensions siren-db
 stratus cache-stats siren-cache
 stratus cache-keys siren-cache --pattern 'user:*'
 stratus cache-key-get siren-cache user:1

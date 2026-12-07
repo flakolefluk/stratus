@@ -1043,6 +1043,15 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_database_extensions",
+            "description": "List installed PostgreSQL extensions and versions.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "database": { "type": "string" } },
+                "required": ["database"]
+            }
+        },
+        {
             "name": "database_activity",
             "description": "List active database queries with state, wait event, and duration.",
             "inputSchema": {
@@ -3357,6 +3366,11 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let tables: Value = api.get(&format!("/databases/{database}/tables")).await?;
             pretty(tables)
         }
+        "list_database_extensions" => {
+            let database = required_string(&arguments, "database")?;
+            let rows: Value = api.get(&format!("/databases/{database}/extensions")).await?;
+            pretty(rows)
+        }
         "database_activity" => {
             let database = required_string(&arguments, "database")?;
             let rows: Value = api.get(&format!("/databases/{database}/activity")).await?;
@@ -3575,6 +3589,7 @@ mod tests {
             "get_database_stats",
             "get_cache_stats",
             "database_activity",
+            "list_database_extensions",
             "list_database_tables",
             "flush_cache",
             "update_cache",

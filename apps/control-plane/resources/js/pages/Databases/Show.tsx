@@ -14,6 +14,7 @@ export default function DatabaseShow({
     can_manage_users,
     stats,
     tables,
+    extensions,
     activity,
     csrf_token,
 }: {
@@ -25,6 +26,7 @@ export default function DatabaseShow({
         size_bytes: number;
         size: string;
     }[];
+    extensions: { name: string; version: string }[];
     activity: {
         client: string;
         state: string;
@@ -172,6 +174,32 @@ export default function DatabaseShow({
                                     </td>
                                     <td>{entry.rows}</td>
                                     <td>{entry.size}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                )}
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Extensions</h2>
+                {extensions.length === 0 ? (
+                    <p className="mt-2 text-sm text-neutral-500">
+                        No extensions reported (or the database is asleep).
+                    </p>
+                ) : (
+                    <table className="mt-3 w-full text-left text-sm">
+                        <thead className="text-neutral-500">
+                            <tr>
+                                <th className="py-2">Extension</th>
+                                <th>Version</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {extensions.map((extension) => (
+                                <tr key={extension.name} className="border-b">
+                                    <td className="py-2 font-mono text-xs">{extension.name}</td>
+                                    <td>{extension.version}</td>
                                 </tr>
                             ))}
                         </tbody>

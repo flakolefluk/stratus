@@ -1578,6 +1578,17 @@ afterward.
 ## Per-environment security headers
 ## Environment IP allowlist
 ## Per-environment rate limits
+## Installed database extensions
+
+`GET /api/databases/{database}/extensions` reads `pg_extension` for installed
+extension names and versions (the page already had a form for requested
+extensions). The database page lists them; CLI `database-extensions`, MCP
+`list_database_extensions`.
+
+Verified with a temporary `extensions-probe` database after
+`create extension pgcrypto`: API, CLI, and MCP all returned
+`pgcrypto 1.3` and `plpgsql 1.0`; the database was removed.
+
 
 `Environment.spec.rateLimitPerSecond` and `rateLimitBurst` (0/unset disables)
 add a per-environment token bucket on top of the global gateway limiter. The

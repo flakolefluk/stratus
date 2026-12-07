@@ -1322,6 +1322,21 @@ paths:
           description: Restore Job started
         "422":
           description: Invalid to_time
+  /databases/{database}/extensions:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: listDatabaseExtensions
+      summary: List installed PostgreSQL extensions and versions
+      responses:
+        "200":
+          description: Extensions
+        "404":
+          description: Database not found
   /databases/{database}/activity:
     parameters:
       - name: database
