@@ -45,6 +45,7 @@ export default function EnvironmentShow({
     spec,
     commands,
     canary_ready,
+    health,
     csrf_token,
 }: {
     environment: Environment;
@@ -64,6 +65,7 @@ export default function EnvironmentShow({
     spec: Record<string, any>;
     commands: Command[];
     canary_ready: number;
+    health: { uptime_percent: number | null; samples: unknown[] };
     csrf_token: string;
 }) {
     return (
@@ -74,6 +76,9 @@ export default function EnvironmentShow({
             <h1 className="mt-4 text-3xl font-semibold">{environment.name}</h1>
             <p className="mt-1 text-neutral-500">
                 {environment.slug} · {environment.branch} · {environment.status}
+                {health.uptime_percent !== null
+                    ? ` · ${health.uptime_percent.toFixed(1)}% uptime (24h)`
+                    : ''}
             </p>
             <p className="mt-1 text-sm text-neutral-500">
                 Rollout {deployment.rollout ?? 'unknown'} · ready {deployment.ready_replicas ?? 0}/

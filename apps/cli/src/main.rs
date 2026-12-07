@@ -187,6 +187,14 @@ enum Command {
     Restart { environment: String },
     /// Run the environment's scheduler command once as a Job.
     SchedulerRun { environment: String },
+    /// Show readiness samples and uptime for an environment.
+    EnvHealth {
+        environment: String,
+        #[arg(long, default_value_t = 24)]
+        hours: u32,
+    },
+    /// Record readiness samples for every environment now.
+    EnvHealthSample,
     /// Download non-secret environment variables as a `.env` file.
     EnvExport {
         environment: String,
@@ -2174,6 +2182,32 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("restarting {environment}");
+            }
+        }
+        Command::EnvHealth { environment, hours } => {
+            let health: serde_json::Value = client
+                .get(&format!("/environments/{environment}/health-history?hours={hours}"))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&health)?);
+            } else {
+                let samples = health["samples"].as_array().map(Vec::len).unwrap_or(0);
+                println!(
+                    "{environment}: uptime={}% over {samples} sample(s)",
+                    health["uptime_percent"]
+                );
+            }
+        }
+        Command::EnvHealthSample => {
+            let result: serde_json::Value = client
+                .post("/environments/health/sample", &serde_json::json!({}))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{} environment health sample(s) recorded", result["sampled"]);
             }
         }
         Command::SchedulerRun { environment } => {

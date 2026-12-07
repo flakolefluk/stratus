@@ -7,9 +7,10 @@ pub mod maintenance;
 pub mod schedule;
 
 use maintenance::{
-    autoscale_queues_scheduled, backup_alerts_scheduled, collect_usage_scheduled, prune_audit_scheduled,
-    prune_deployments_scheduled, prune_previews_scheduled, queue_alerts_scheduled, queue_history_sampled,
-    recover_deployments_scheduled, renew_certificates_scheduled, usage_digest_scheduled, verify_backups_scheduled,
+    autoscale_queues_scheduled, backup_alerts_scheduled, collect_usage_scheduled, environment_health_sampled,
+    prune_audit_scheduled, prune_deployments_scheduled, prune_previews_scheduled, queue_alerts_scheduled,
+    queue_history_sampled, recover_deployments_scheduled, renew_certificates_scheduled, usage_digest_scheduled,
+    verify_backups_scheduled,
 };
 
 #[laravel::schedule::tasks]
@@ -25,5 +26,6 @@ fn schedule(schedule: &mut laravel::schedule::Schedule) {
     schedule.call(recover_deployments_scheduled).every_five_minutes();
     schedule.call(queue_history_sampled).every_five_minutes();
     schedule.call(queue_alerts_scheduled).every_five_minutes();
+    schedule.call(environment_health_sampled).every_five_minutes();
     schedule.call(usage_digest_scheduled).daily_at("09:00");
 }

@@ -1581,6 +1581,18 @@ afterward.
 ## Installed database extensions
 ## Queue backlog purge
 ## Bucket object copy and move
+## Environment uptime history
+
+`environment_health_samples` stores one readiness reading per environment
+every five minutes (7-day retention); an environment is ready when
+`status.readyReplicas > 0`. `GET /api/environments/{env}/health-history?hours=24`
+returns the samples and `uptime_percent`, rendered under the environment title.
+`POST /api/environments/health/sample` triggers a sample; CLI `env-health` /
+`env-health-sample`, MCP `get_environment_health` / `sample_environment_health`.
+
+Verified: a sample call recorded 4 environments; staging returned
+`100.0%` uptime over one sample, and CLI/MCP returned the same values.
+
 
 `POST /api/buckets/{bucket}/objects/copy` copies `from` to `to` by reading and
 rewriting the object, choosing the content type from the destination extension

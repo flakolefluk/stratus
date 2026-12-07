@@ -644,6 +644,31 @@ paths:
           description: Release not found for this environment
         "409":
           description: Release is not a succeeded deployment with an image
+  /environments/health/sample:
+    post:
+      operationId: sampleEnvironmentHealth
+      summary: Record readiness samples for every environment now
+      responses:
+        "200":
+          description: Number sampled
+  /environments/{environment}/health-history:
+    parameters:
+      - name: environment
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: hours
+        in: query
+        schema:
+          type: integer
+          default: 24
+    get:
+      operationId: getEnvironmentHealth
+      summary: Readiness samples and uptime percentage
+      responses:
+        "200":
+          description: Uptime history
   /environments/{environment}/scheduler/run:
     parameters:
       - name: environment

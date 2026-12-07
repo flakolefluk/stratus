@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **191 loops** (46-191 in the third run). PITR, per-domain TLS,
+> Snapshot after **192 loops** (46-192 in the third run). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -31,15 +31,15 @@
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
-- Tests: **153** total (domain 37, control plane 48, operator 22, gateway 36,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **149 tools**.
+- Tests: **154** total (domain 37, control plane 49, operator 22, gateway 36,
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **151 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
 - Disk: **~3.5 GB free** (stale loop target dirs pruned; node_modules installed).
 - Scheduled maintenance runs at 03:00 (audit), 03:15 (deployment history), 03:30 (previews), 03:45
   (certificate renewal), 04:00 (backup verification), 04:15 (backup alerts), every minute (queue
-  autoscale), every five minutes (abandoned deployments, queue depth sampling, and queue alerts), hourly at :05 (usage
+  autoscale), every five minutes (abandoned deployments, queue depth sampling/alerts, and environment health), hourly at :05 (usage
   collection), 09:00 (usage digest), and 01:00 (per-database `pg_basebackup`).
 - cert-manager v1.17.1 is installed in the `cert-manager` namespace with a
   `stratus-ca` ClusterIssuer; the control plane runs with
@@ -198,13 +198,13 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 ## Test counts
 
 - Domain **37**
-- Control plane **48**
+- Control plane **49**
 - Operator **22**
 - Gateway **36**
 - CLI **2**
 - MCP **4**
 - Wake proxy **4**
-- **Total 153**
+- **Total 154**
 
 ## Implemented
 
@@ -253,6 +253,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Installed extensions browser: `GET /databases/{database}/extensions` lists `pg_extension` name/version next to the requested-extension form; CLI, MCP
 - Queue backlog purge: `POST /queues/{queue}/purge` (confirm required) returns the pending count and deletes the Valkey list; dashboard button, CLI `queue-purge --confirm`, MCP `purge_queue`
 - Bucket object copy/move: `POST /buckets/{bucket}/objects/copy` reads + rewrites the object with a type chosen from the destination extension, optionally deletes the source, and audits it; dashboard form, CLI, MCP
+- Environment uptime: `environment_health_samples` records readiness every five minutes (7-day retention); `GET /environments/{env}/health-history` returns samples and uptime %, shown on the environment page; CLI, MCP, on-demand sampler
 - Fixed queue creation omitting `alertDepth` (null was rejected by the CRD) and purge reporting the Valkey key count instead of pending jobs
 - Queue backlog alerts: `spec.alertDepth` triggers a per-queue webhook/email when Valkey depth reaches it, deduped for 24h via `queue_alert_states`; `POST /queues/alerts`, CLI, MCP, dashboard field, every-five-minute check
 - Usage forecasts: every usage total now carries `daily_average` and a linear `monthly_forecast`; the dashboard totals table and CSV expose both
@@ -412,7 +413,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 149 tools + resources + prompts (organizations, applications, environments, previews,
+- 151 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 

@@ -254,9 +254,13 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
         }
     }
 
+    let health = crate::services::environment_health::history(&environment.slug, 24)
+        .await
+        .unwrap_or_else(|_| json!({ "samples": [], "uptime_percent": null }));
+
     Ok(inertia::render(
         "Environments/Show",
-        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready },
+        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready, health => health },
     ))
 }
 
@@ -1321,6 +1325,32 @@ pub async fn status(environment: Environment) -> Response {
         "resources": resources,
     }))
     .into_response()
+}
+
+#[laravel::query]
+pub struct HealthQuery {
+    #[default = 24]
+    #[validate(min_value(1), max_value(720))]
+    hours: u32,
+}
+
+pub async fn health_history(environment: Environment, Query(query): Query<HealthQuery>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
+    match crate::services::environment_health::history(&environment.slug, query.hours).await {
+        Ok(history) => Json(history).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Sample every environment's readiness now.
+pub async fn sample_health() -> Response {
+    match crate::services::environment_health::sample().await {
+        Ok(sampled) => Json(json!({ "sampled": sampled })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
 }
 
 pub async fn restart(environment: Environment) -> Response {

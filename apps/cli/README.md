@@ -159,6 +159,8 @@ stratus rollback <environment>
 stratus rollback <environment> --release 42
 stratus restart <environment>
 stratus scheduler-run <environment>
+stratus env-health <environment> --hours 24
+stratus env-health-sample
 stratus domains <environment>
 stratus domain-add <environment> <hostname>
 stratus domain-remove <hostname>

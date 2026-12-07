@@ -1690,6 +1690,23 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "get_environment_health",
+            "description": "Readiness samples and uptime percentage for an environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "hours": { "type": "integer", "default": 24 }
+                },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "sample_environment_health",
+            "description": "Record readiness samples for every environment now.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
             "name": "run_scheduler",
             "description": "Run an environment's scheduler command once as a Job.",
             "inputSchema": {
@@ -2856,6 +2873,18 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let status: Value = api.get(&format!("/environments/{environment}/status")).await?;
             pretty(status)
         }
+        "get_environment_health" => {
+            let environment = required_string(&arguments, "environment")?;
+            let hours = arguments.get("hours").and_then(Value::as_u64).unwrap_or(24);
+            let health: Value = api
+                .get(&format!("/environments/{environment}/health-history?hours={hours}"))
+                .await?;
+            pretty(health)
+        }
+        "sample_environment_health" => {
+            let result: Value = api.post("/environments/health/sample", &json!({})).await?;
+            pretty(result)
+        }
         "run_scheduler" => {
             let environment = required_string(&arguments, "environment")?;
             let result: Value = api
@@ -3604,6 +3633,8 @@ mod tests {
             "unset_env_secret",
             "get_environment_status",
             "run_scheduler",
+            "get_environment_health",
+            "sample_environment_health",
             "lock_environment",
             "unlock_environment",
             "pause_environment",

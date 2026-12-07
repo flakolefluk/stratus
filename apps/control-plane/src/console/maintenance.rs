@@ -474,6 +474,24 @@ pub async fn queue_alerts_scheduled() -> laravel::Result<()> {
     Ok(())
 }
 
+/// Record readiness samples for every environment.
+#[command("environments:health")]
+pub async fn sample_environment_health(console: &mut Console) -> laravel::Result<()> {
+    let sampled = crate::services::environment_health::sample()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+
+    console.info(format!("{sampled} environment health sample(s) recorded"));
+
+    Ok(())
+}
+
+pub async fn environment_health_sampled() -> laravel::Result<()> {
+    let _ = crate::services::environment_health::sample().await;
+
+    Ok(())
+}
+
 /// Delete terminal deployment history older than the retention window.
 #[command("deployments:prune")]
 pub async fn prune_deployments(

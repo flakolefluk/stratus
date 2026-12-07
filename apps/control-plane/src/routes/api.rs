@@ -81,6 +81,11 @@ pub fn routes(route: &mut Router) {
     route.delete("/environments/{environment}", environments::destroy);
     route.patch("/environments/{environment}", environments::update);
     route.post("/environments/{environment}/clone", environments::clone);
+    route.post("/environments/health/sample", environments::sample_health);
+    route.get(
+        "/environments/{environment}/health-history",
+        environments::health_history,
+    );
     route.post("/environments/{environment}/restart", environments::restart);
     route.post("/environments/{environment}/scheduler/run", environments::run_scheduler);
     route.post("/environments/{environment}/pause", environments::pause);
