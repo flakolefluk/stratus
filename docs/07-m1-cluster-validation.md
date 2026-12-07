@@ -1584,6 +1584,18 @@ afterward.
 ## Environment uptime history
 ## Notification test delivery
 ## Self-service password change
+## Cache memory and key history
+
+`cache_stat_samples` records each managed cache's `used_memory`, key count, and
+connected clients every five minutes (7-day retention).
+`GET /api/caches/{cache}/history?hours=24` returns the samples and the cache page
+draws a 24h key sparkline; `POST /api/caches/history/sample` triggers a sample;
+CLI `cache-history`/`cache-sample`, MCP `get_cache_history`/`sample_cache_stats`.
+
+Verified with a temporary `stats-probe` cache holding three keys: sampling
+recorded one row with `keys=3`, non-zero memory, and one client; API, CLI, and
+MCP returned the sample. The cache and sample row were removed.
+
 
 `/profile` renders the signed-in user and a current/new/confirm password form.
 `POST /profile/password` checks the current bcrypt hash, requires matching new

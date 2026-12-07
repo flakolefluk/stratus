@@ -492,6 +492,24 @@ pub async fn environment_health_sampled() -> laravel::Result<()> {
     Ok(())
 }
 
+/// Record memory/key samples for every cache.
+#[command("caches:sample")]
+pub async fn sample_caches(console: &mut Console) -> laravel::Result<()> {
+    let sampled = crate::services::cache_history::sample()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+
+    console.info(format!("{sampled} cache stat sample(s) recorded"));
+
+    Ok(())
+}
+
+pub async fn cache_stats_sampled() -> laravel::Result<()> {
+    let _ = crate::services::cache_history::sample().await;
+
+    Ok(())
+}
+
 /// Delete terminal deployment history older than the retention window.
 #[command("deployments:prune")]
 pub async fn prune_deployments(

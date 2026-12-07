@@ -1744,6 +1744,31 @@ paths:
           description: Stats
         "503":
           description: The cache is asleep or unreachable
+  /caches/history/sample:
+    post:
+      operationId: sampleCacheStats
+      summary: Record a stat sample for every cache now
+      responses:
+        "200":
+          description: Number sampled
+  /caches/{cache}/history:
+    parameters:
+      - name: cache
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: hours
+        in: query
+        schema:
+          type: integer
+          default: 24
+    get:
+      operationId: getCacheHistory
+      summary: Sampled memory/key/client history for a cache
+      responses:
+        "200":
+          description: Samples, oldest first
   /caches/{cache}/keys/value:
     parameters:
       - name: cache

@@ -99,6 +99,8 @@ stratus database-activity siren-db
 stratus database-extensions siren-db
 stratus cache-stats siren-cache
 stratus cache-keys siren-cache --pattern 'user:*'
+stratus cache-history siren-cache --hours 24
+stratus cache-sample
 stratus cache-key-get siren-cache user:1
 stratus cache-key-delete siren-cache user:1
 stratus cache-flush siren-cache

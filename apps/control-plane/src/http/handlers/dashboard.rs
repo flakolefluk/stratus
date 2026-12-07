@@ -414,6 +414,9 @@ pub async fn cache_detail(Params(cache): Params<String>, Query(query): Query<Cac
                 Ok(target) => target.keys(&cache, &pattern, 50).await.unwrap_or_default(),
                 Err(_) => Vec::new(),
             };
+            let history = crate::services::cache_history::history(&cache, 24)
+                .await
+                .unwrap_or_else(|_| serde_json::json!({ "samples": [] }));
             let value = match query.key.as_deref().filter(|key| !key.is_empty()) {
                 Some(key) => match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
                     Ok(target) => target.value(&cache, key).await.ok(),
@@ -427,7 +430,7 @@ pub async fn cache_detail(Params(cache): Params<String>, Query(query): Query<Cac
             };
             inertia::render(
                 "Caches/Show",
-                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants, stats => stats, keys => keys, pattern => pattern, value => value },
+                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants, stats => stats, keys => keys, pattern => pattern, value => value, history => history },
             )
             .into_response()
         }

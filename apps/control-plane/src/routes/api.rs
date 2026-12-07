@@ -203,6 +203,8 @@ pub fn routes(route: &mut Router) {
     route.post("/caches/{cache}/flush", caches::flush);
     route.patch("/caches/{cache}", caches::update);
     route.delete("/caches/{cache}", caches::destroy);
+    route.post("/caches/history/sample", caches::sample);
+    route.get("/caches/{cache}/history", caches::history);
     route.get("/caches/{cache}/keys", caches::keys);
     route.get("/caches/{cache}/keys/value", caches::value);
     route.delete("/caches/{cache}/keys", caches::delete_key);

@@ -331,6 +331,32 @@ pub async fn keys(Params(cache): Params<String>, Query(query): Query<KeysQuery>)
     }
 }
 
+#[laravel::query]
+pub struct CacheHistoryQuery {
+    #[default = 24]
+    #[validate(min_value(1), max_value(720))]
+    hours: u32,
+}
+
+pub async fn history(Params(cache): Params<String>, Query(query): Query<CacheHistoryQuery>) -> Response {
+    if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::View).await {
+        return response;
+    }
+
+    match crate::services::cache_history::history(&cache, query.hours).await {
+        Ok(history) => Json(history).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Sample every managed cache now.
+pub async fn sample() -> Response {
+    match crate::services::cache_history::sample().await {
+        Ok(sampled) => Json(json!({ "sampled": sampled })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
 pub async fn value(Params(cache): Params<String>, Query(query): Query<KeyQuery>) -> Response {
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::View).await {
         return response;

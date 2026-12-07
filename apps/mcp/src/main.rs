@@ -1003,6 +1003,23 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "get_cache_history",
+            "description": "Sampled memory/key/client history for a cache.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "cache": { "type": "string" },
+                    "hours": { "type": "integer", "default": 24 }
+                },
+                "required": ["cache"]
+            }
+        },
+        {
+            "name": "sample_cache_stats",
+            "description": "Record a stat sample for every cache now.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
             "name": "delete_cache_key",
             "description": "Delete one key from a cache.",
             "inputSchema": {
@@ -3419,6 +3436,16 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "get_cache_history" => {
+            let cache = required_string(&arguments, "cache")?;
+            let hours = arguments.get("hours").and_then(Value::as_u64).unwrap_or(24);
+            let history: Value = api.get(&format!("/caches/{cache}/history?hours={hours}")).await?;
+            pretty(history)
+        }
+        "sample_cache_stats" => {
+            let result: Value = api.post("/caches/history/sample", &json!({})).await?;
+            pretty(result)
+        }
         "delete_cache_key" => {
             let cache = required_string(&arguments, "cache")?;
             let key = required_string(&arguments, "key")?;
@@ -3620,6 +3647,8 @@ mod tests {
             "pause_cache",
             "list_cache_keys",
             "delete_cache_key",
+            "get_cache_history",
+            "sample_cache_stats",
             "get_cache_key",
             "resume_cache",
             "create_backup",

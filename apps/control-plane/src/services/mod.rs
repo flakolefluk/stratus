@@ -4,6 +4,7 @@ pub mod audit;
 pub mod autoscale;
 pub mod backups;
 pub mod build;
+pub mod cache_history;
 pub mod certificates;
 pub mod cluster;
 pub mod commands;

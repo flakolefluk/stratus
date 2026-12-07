@@ -6,6 +6,36 @@ type Resource = {
     status: Record<string, any> | null;
 };
 
+type Sample = { keys: number; memory_bytes: number; connected_clients: number; sampled_at: string };
+
+function CacheSparkline({ samples }: { samples: Sample[] }) {
+    if (samples.length === 0) {
+        return <p className="mt-2 text-sm text-neutral-500">No samples yet; sampling runs every five minutes.</p>;
+    }
+
+    const max = Math.max(...samples.map((sample) => sample.keys), 1);
+    const width = 600;
+    const height = 80;
+    const points = samples
+        .map((sample, index) => {
+            const x = samples.length === 1 ? 0 : (index / (samples.length - 1)) * width;
+            const y = height - (sample.keys / max) * height;
+            return `${x},${y}`;
+        })
+        .join(' ');
+
+    return (
+        <div className="mt-2">
+            <svg viewBox={`0 0 ${width} ${height}`} className="h-24 w-full">
+                <polyline fill="none" stroke="currentColor" strokeWidth="2" points={points} />
+            </svg>
+            <p className="text-xs text-neutral-500">
+                peak {max} key(s) · {samples.length} sample(s) in the last 24h
+            </p>
+        </div>
+    );
+}
+
 export default function CacheShow({
     resource,
     grants,
@@ -14,6 +44,7 @@ export default function CacheShow({
     keys,
     pattern,
     value,
+    history,
     csrf_token,
 }: {
     resource: Resource;
@@ -27,6 +58,7 @@ export default function CacheShow({
         truncated: boolean;
         value: string;
     } | null;
+    history: { samples: Sample[] };
     stats: {
         memory_human: string | null;
         keys: number;
@@ -192,6 +224,11 @@ export default function CacheShow({
                         Flush cache
                     </button>
                 </form>
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Keys (24h)</h2>
+                <CacheSparkline samples={history.samples} />
             </section>
 
             <section className="mt-10">

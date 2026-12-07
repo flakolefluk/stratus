@@ -754,6 +754,14 @@ enum Command {
     },
     /// Show a key's type, TTL, and value preview.
     CacheKeyGet { cache: String, key: String },
+    /// Show sampled memory/key history for a cache.
+    CacheHistory {
+        cache: String,
+        #[arg(long, default_value_t = 24)]
+        hours: u32,
+    },
+    /// Record a stat sample for every cache now.
+    CacheSample,
     /// Delete one key from a cache.
     CacheKeyDelete { cache: String, key: String },
     /// Delete all keys in a cache.
@@ -3816,6 +3824,43 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     result["exists"]
                 );
                 println!("{}", result["value"].as_str().unwrap_or_default());
+            }
+        }
+        Command::CacheHistory { cache, hours } => {
+            let history: serde_json::Value = client.get(&format!("/caches/{cache}/history?hours={hours}")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&history)?);
+            } else {
+                println!(
+                    "{cache}: {} sample(s)",
+                    history["samples"].as_array().map(Vec::len).unwrap_or(0)
+                );
+                for sample in history["samples"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+                    .iter()
+                    .rev()
+                    .take(3)
+                {
+                    println!(
+                        "{} keys={} memory={} bytes clients={}",
+                        sample["sampled_at"].as_str().unwrap_or("-"),
+                        sample["keys"],
+                        sample["memory_bytes"],
+                        sample["connected_clients"]
+                    );
+                }
+            }
+        }
+        Command::CacheSample => {
+            let result: serde_json::Value = client.post("/caches/history/sample", &serde_json::json!({})).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{} cache stat sample(s) recorded", result["sampled"]);
             }
         }
         Command::CacheKeyDelete { cache, key } => {

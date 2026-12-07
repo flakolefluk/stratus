@@ -97,6 +97,7 @@ impl ValkeyTarget {
 
         Ok(serde_json::json!({
             "memory_human": field("used_memory_human"),
+            "memory_bytes": number("used_memory"),
             "keys": keys,
             "connected_clients": number("connected_clients"),
             "commands_processed": number("total_commands_processed"),
