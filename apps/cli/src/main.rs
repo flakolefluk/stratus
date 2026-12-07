@@ -855,6 +855,8 @@ enum Command {
         #[arg(long)]
         value: String,
     },
+    /// Show recent parameter changes for a database.
+    DatabaseParameterHistory { database: String },
     /// List active database queries with state and duration.
     DatabaseActivity { database: String },
     /// Terminate one active backend by PID.
@@ -4421,6 +4423,31 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("set {name} = {value} on {database}");
+            }
+        }
+        Command::DatabaseParameterHistory { database } => {
+            let result: serde_json::Value = client.get(&format!("/databases/{database}/parameters/history")).await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                let rows = result["changes"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|change| {
+                        vec![
+                            change["created_at"].as_str().unwrap_or("-").to_string(),
+                            change["actor"].as_str().unwrap_or("-").to_string(),
+                            format!(
+                                "{} = {}",
+                                change["metadata"]["parameter"].as_str().unwrap_or("-"),
+                                change["metadata"]["value"].as_str().unwrap_or("-")
+                            ),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                print_table(&["WHEN", "ACTOR", "CHANGE"], &rows);
             }
         }
         Command::DatabaseActivity { database } => {

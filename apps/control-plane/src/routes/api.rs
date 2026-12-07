@@ -214,6 +214,7 @@ pub fn routes(route: &mut Router) {
     route.post("/databases/{database}/maintenance", databases::maintenance);
     route.get("/databases/{database}/tables", databases::tables);
     route.get("/databases/{database}/parameters", databases::parameters);
+    route.get("/databases/{database}/parameters/history", databases::parameter_history);
     route.put("/databases/{database}/parameters/{name}", databases::set_parameter);
     route.get("/databases/{database}/activity", databases::activity);
     route.post("/databases/{database}/activity/{pid}/terminate", databases::terminate);

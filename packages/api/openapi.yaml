@@ -1832,6 +1832,27 @@ paths:
       responses:
         "200":
           description: Parameters with name, setting, unit, source, pending_restart, and requires_restart
+  /databases/{database}/parameters/history:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: databaseParameterHistory
+      summary: Recent parameter changes recorded for a database
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Audit entries with actor, parameter/value metadata, and timestamp
   /databases/{database}/parameters/{name}:
     parameters:
       - name: database

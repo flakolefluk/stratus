@@ -1,7 +1,7 @@
 //! Append-only audit trail for state-changing actions.
 
 use laravel::model::create;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tracing::warn;
 
 use crate::models::AuditLog;
@@ -34,4 +34,30 @@ pub async fn record(action: &str, subject_type: &str, subject_id: &str, metadata
     if let Err(error) = result {
         warn!(%action, %subject_type, %subject_id, %error, "failed to write audit log");
     }
+}
+
+/// Recent audit entries for one action and subject, newest first.
+pub async fn history(action: &str, subject_id: &str, limit: u64) -> Vec<Value> {
+    let logs = AuditLog::query()
+        .filter(AuditLog::action.eq(action.to_string()))
+        .filter(AuditLog::subject_id.eq(subject_id.to_string()))
+        .order_by(AuditLog::id.desc())
+        .limit(limit)
+        .get()
+        .await
+        .unwrap_or_default();
+
+    logs.into_iter()
+        .map(|log| {
+            json!({
+                "actor": log.actor,
+                "metadata": log
+                    .metadata
+                    .as_deref()
+                    .and_then(|metadata| serde_json::from_str::<Value>(metadata).ok())
+                    .unwrap_or(Value::Null),
+                "created_at": log.created_at,
+            })
+        })
+        .collect()
 }

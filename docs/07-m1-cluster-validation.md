@@ -1817,6 +1817,15 @@ and 16MB (dashboard form, 302) showed `12288`/`16384 kB` with source
 CLI and MCP set and read values, and the audit table recorded each change. The
 database was deleted; no pods, PVCs, or CronJobs remain.
 
+Parameter history is exposed at `GET /api/databases/{db}/parameters/history`
+(`limit` default 20, max 100), reading `database.parameter_set` audit entries
+newest first with actor, parameter/value metadata, and timestamp. The database
+page lists the last ten changes under the parameters table; CLI
+`database-parameter-history`; MCP `database_parameter_history`. Verified on a
+fresh `param-probe`: the endpoint returned the four earlier entries, a new
+`maintenance_work_mem = 128MB` change appeared first in the API, CLI, MCP, and
+dashboard props, and the database was then deleted (0 pods, 0 PVCs).
+
 ## Deployment log search
 
 `GET /api/deployments/{id}/logs/search?q=&limit=&context=` performs a

@@ -1212,6 +1212,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "database_parameter_history",
+            "description": "Show recent PostgreSQL parameter changes for a database.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "database": { "type": "string" },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
+                },
+                "required": ["database"]
+            }
+        },
+        {
             "name": "set_database_parameter",
             "description": "Set an allowlisted PostgreSQL setting (some require a restart).",
             "inputSchema": {
@@ -4111,6 +4123,14 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result: Value = api.get(&format!("/databases/{database}/parameters")).await?;
             pretty(result)
         }
+        "database_parameter_history" => {
+            let database = required_string(&arguments, "database")?;
+            let limit = arguments.get("limit").and_then(Value::as_u64).unwrap_or(20);
+            let result: Value = api
+                .get(&format!("/databases/{database}/parameters/history?limit={limit}"))
+                .await?;
+            pretty(result)
+        }
         "set_database_parameter" => {
             let database = required_string(&arguments, "database")?;
             let name = required_string(&arguments, "name")?;
@@ -4433,6 +4453,7 @@ mod tests {
             "database_slow_queries",
             "database_parameters",
             "set_database_parameter",
+            "database_parameter_history",
             "reset_database_slow_queries",
             "terminate_database_query",
             "flush_cache",

@@ -480,9 +480,10 @@ pub async fn database_detail(Params(database): Params<String>) -> Response {
                 Ok(target) => target.parameters(&database).await.unwrap_or_default(),
                 Err(_) => Vec::new(),
             };
+            let parameter_changes = crate::services::audit::history("database.parameter_set", &database, 10).await;
             inertia::render(
                 "Databases/Show",
-                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants, users => users, can_manage_users => can_manage_users, stats => stats, tables => tables, extensions => extensions, activity => activity, slow_queries => slow_queries, parameters => parameters },
+                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants, users => users, can_manage_users => can_manage_users, stats => stats, tables => tables, extensions => extensions, activity => activity, slow_queries => slow_queries, parameters => parameters, parameter_changes => parameter_changes },
             )
             .into_response()
         }

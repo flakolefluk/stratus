@@ -18,6 +18,7 @@ export default function DatabaseShow({
     activity,
     slow_queries,
     parameters,
+    parameter_changes,
     csrf_token,
 }: {
     resource: Resource;
@@ -71,6 +72,11 @@ export default function DatabaseShow({
         privileges: string;
         url: string;
         created_at: string | null;
+    }[];
+    parameter_changes: {
+        actor: string;
+        metadata: { parameter?: string; value?: string } | null;
+        created_at: string;
     }[];
     can_manage_users: boolean;
     grants: {
@@ -349,6 +355,32 @@ export default function DatabaseShow({
                     </table>
                 )}
             </section>
+
+            {parameter_changes.length > 0 ? (
+                <section className="mt-10">
+                    <h2 className="text-xl font-semibold">Recent parameter changes</h2>
+                    <table className="mt-3 w-full text-left text-sm">
+                        <thead className="text-neutral-500">
+                            <tr>
+                                <th className="py-2">When</th>
+                                <th>Actor</th>
+                                <th>Change</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {parameter_changes.map((change, index) => (
+                                <tr key={index} className="border-b">
+                                    <td className="py-2 text-xs">{change.created_at}</td>
+                                    <td className="text-xs">{change.actor}</td>
+                                    <td className="font-mono text-xs">
+                                        {change.metadata?.parameter ?? '-'} = {change.metadata?.value ?? '-'}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </section>
+            ) : null}
 
             {can_manage_users ? (
                 <section className="mt-10">

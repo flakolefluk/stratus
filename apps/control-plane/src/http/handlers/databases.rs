@@ -633,6 +633,34 @@ pub async fn parameters(Params(database): Params<String>) -> Response {
     }
 }
 
+#[laravel::query]
+pub struct ParameterHistoryQuery {
+    #[default = 20]
+    #[validate(min_value(1), max_value(100))]
+    limit: u32,
+}
+
+/// Recent `ALTER SYSTEM` changes recorded for a database.
+pub async fn parameter_history(
+    Params(database): Params<String>,
+    Query(query): Query<ParameterHistoryQuery>,
+) -> Response {
+    if let Err(response) = crate::services::access::require_resource(
+        "Database",
+        "databases",
+        &database,
+        crate::services::access::Access::View,
+    )
+    .await
+    {
+        return response;
+    }
+
+    let changes = crate::services::audit::history("database.parameter_set", &database, query.limit as u64).await;
+
+    Json(json!({ "database": database, "changes": changes })).into_response()
+}
+
 /// Apply one allowlisted PostgreSQL setting.
 pub async fn set_parameter(
     Params((database, name)): Params<(String, String)>,
