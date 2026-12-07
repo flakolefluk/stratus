@@ -5,12 +5,24 @@ type Deployment = {
     logs?: string | null;
 };
 
+type LogSearch = {
+    query: string;
+    total_lines: number;
+    match_count: number;
+    truncated: boolean;
+    matches: { line: number; text: string }[];
+};
+
 export default function DeploymentLogs({
     deployment,
     logs,
+    query,
+    search,
 }: {
     deployment: Deployment;
     logs: string | null;
+    query?: string | null;
+    search?: LogSearch | null;
 }) {
     return (
         <main className="mx-auto max-w-4xl p-8">
@@ -32,6 +44,47 @@ export default function DeploymentLogs({
             </p>
 
             {logs ? (
+                <form method="get" action={`/deployments/${deployment.id}/logs`} className="mt-4 flex items-end gap-3">
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Search logs</span>
+                        <input
+                            type="text"
+                            name="q"
+                            defaultValue={query ?? ''}
+                            placeholder="error, package name, …"
+                            className="mt-1 rounded border px-3 py-2"
+                        />
+                    </label>
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        Search
+                    </button>
+                    {query ? (
+                        <a className="text-sm underline" href={`/deployments/${deployment.id}/logs`}>
+                            Clear
+                        </a>
+                    ) : null}
+                </form>
+            ) : null}
+
+            {search ? (
+                <>
+                    <p className="mt-4 text-sm text-neutral-500">
+                        {search.match_count} match{search.match_count === 1 ? '' : 'es'} for “{search.query}” in{' '}
+                        {search.total_lines} lines{search.truncated ? ' (showing the first 500)' : ''}
+                    </p>
+                    {search.matches.length === 0 ? (
+                        <p className="mt-3 rounded-lg border border-dashed p-6 text-neutral-500">
+                            No matching lines.
+                        </p>
+                    ) : (
+                        <pre className="mt-3 overflow-x-auto rounded-lg bg-neutral-950 p-4 text-xs leading-5 text-neutral-100">
+                            {search.matches
+                                .map((match) => `${String(match.line).padStart(5, ' ')}  ${match.text}`)
+                                .join('\n')}
+                        </pre>
+                    )}
+                </>
+            ) : logs ? (
                 <pre className="mt-6 overflow-x-auto rounded-lg bg-neutral-950 p-4 text-xs leading-5 text-neutral-100">
                     {logs}
                 </pre>

@@ -257,8 +257,15 @@ enum Command {
     DomainCertificateIssue { domain: String },
     /// Show a deployment.
     Deployment { deployment: i64 },
-    /// Print build logs for a deployment.
-    DeploymentLogs { deployment: i64 },
+    /// Print build logs for a deployment, optionally filtering by text.
+    DeploymentLogs {
+        deployment: i64,
+        /// Case-insensitive text to find in the logs.
+        #[arg(long)]
+        grep: Option<String>,
+        #[arg(long, default_value_t = 500)]
+        limit: u32,
+    },
     /// Cancel a queued or running deployment.
     DeploymentCancel { deployment: i64 },
     /// Compare two deployments' image, digest, and commit.
@@ -2640,8 +2647,41 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 }
             }
         }
-        Command::DeploymentLogs { deployment } => {
-            print!("{}", client.get_text(&format!("/deployments/{deployment}/logs")).await?);
+        Command::DeploymentLogs {
+            deployment,
+            grep,
+            limit,
+        } => {
+            if let Some(grep) = grep.filter(|grep| !grep.trim().is_empty()) {
+                let path = format!(
+                    "/deployments/{deployment}/logs/search?q={}&limit={limit}",
+                    url_encode(grep.trim())
+                );
+                let result: serde_json::Value = client.get(&path).await?;
+                if cli.json {
+                    println!("{}", serde_json::to_string_pretty(&result)?);
+                } else {
+                    for m in result["matches"].as_array().cloned().unwrap_or_default() {
+                        println!(
+                            "{:>5}  {}",
+                            m["line"].as_i64().unwrap_or(0),
+                            m["text"].as_str().unwrap_or_default()
+                        );
+                    }
+                    println!(
+                        "{} matches in {} lines{}",
+                        result["match_count"].as_i64().unwrap_or(0),
+                        result["total_lines"].as_i64().unwrap_or(0),
+                        if result["truncated"].as_bool().unwrap_or(false) {
+                            " (truncated)"
+                        } else {
+                            ""
+                        }
+                    );
+                }
+            } else {
+                print!("{}", client.get_text(&format!("/deployments/{deployment}/logs")).await?);
+            }
         }
         Command::DeployCompare { from, to } => {
             let diff: serde_json::Value = client.get(&format!("/deployments/compare?from={from}&to={to}")).await?;

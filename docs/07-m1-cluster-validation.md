@@ -1758,6 +1758,23 @@ certificate-bearing hosts, `tls=missing` returned only `127.0.0.1`,
 `application=siren&tls=missing` returned `127.0.0.1`, and the page/CLI/MCP
 matched.
 
+## Deployment log search
+
+`GET /api/deployments/{id}/logs/search?q=&limit=` performs a case-insensitive
+line search over stored build logs and returns `query`, `total_lines`,
+`match_count`, `truncated`, and `matches` (`line`, `text`), with a default limit
+of 500 and a maximum of 2000. Missing `q` is 422; a deployment without logs is
+404. The deployment log page has a search form that renders numbered matches
+and a count, with Clear to return to the full log; CLI `deployment-logs <id>
+--grep <text> --limit <n>`; MCP `search_deployment_logs`.
+
+Verified on deployment 91. With seeded multi-line logs, `q=error&limit=2`
+returned `match_count: 3`, `total_lines: 7`, `truncated: true`, and lines 4-5;
+`q=SIREN` matched case-insensitively, `q=zzz` returned zero matches, and a
+missing `q` returned 422. The dashboard page props carried the same search
+result, and CLI plus MCP printed the matching line. The original 27-byte log
+was restored afterward.
+
 ## Route table pagination
 
 `GET /api/routes` accepts `page` (default 1) and `per_page` (default 50, max

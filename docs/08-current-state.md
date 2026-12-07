@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **238 loops** (46-238 in the third run; 200-238 this session). PITR, per-domain TLS,
+> Snapshot after **239 loops** (46-239 in the third run; 200-239 this session). PITR, per-domain TLS,
 > scoped views, full dashboard CRUD, idle database/cache sleep, persistent
 > caches, automated certificates (local CA or cert-manager), access grants,
 > usage metering/quotas/CSV/alerts, zero-downtime rollouts with automatic
@@ -32,8 +32,8 @@
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
   response caching, TLS termination, and Basic-auth enforcement. The
   `stratus-wake-proxy:local` image is imported into the kind node.
-- Tests: **168** total (domain 37, control plane 62, operator 23, gateway 36,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **176 tools**.
+- Tests: **171** total (domain 37, control plane 65, operator 23, gateway 36,
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **177 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -70,11 +70,11 @@
   organization/audit authorization), a dashboard import preview/confirm flow,
   route-table filters, scheduled task run-now, failed-job purge, slow-query
   reset, bucket copy/move UI, notification CSV export, route certificate removal,
-  and route table pagination. Final verification: prod/staging/HTTPS **200**,
-  API **401/200**, `/api/health` **200**, all tests **168/168**, zero Jobs and
-  managed test resources, tree clean.
+  route table pagination, and deployment log search. Final verification:
+  prod/staging/HTTPS **200**, API **401/200**, `/api/health` **200**, all tests
+  **171/171**, zero Jobs and managed test resources, tree clean.
 - **Loop 238 complete; no in-flight work.** Latest commit is `2da5fd5`. Tests
-  **168**, MCP **176 tools**, tree clean. Resume by reading this file, then `kubectl get pods`, host
+  **168**, MCP **177 tools**, tree clean. Resume by reading this file, then `kubectl get pods`, host
   processes, port-forwards (55432, 56379, 18084, 18443), and disk before loop
   238. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -309,6 +309,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Notification CSV export: `GET /applications/{app}/notifications/export` applies the delivery filters and returns a CSV attachment; dashboard Export CSV link
 - Route TLS removal: `DELETE /routes/{host}/certificate` (write) drops the host certificate and rolls the gateway without deleting the route/domain; dashboard Remove TLS button, CLI `routes-remove-tls`, MCP `remove_route_certificate`
 - Route pagination: `GET /routes?page=&per_page=` returns `total/page/per_page/pages` (invalid values fall back to 1/50); dashboard Previous/Next keeps filters, CLI `--page/--per-page`, MCP `list_routes` fields
+- Deployment log search: `GET /deployments/{id}/logs/search?q=&limit=` returns numbered matches, match/total line counts, and a truncation flag; deployment log page search form, CLI `deployment-logs --grep`, MCP `search_deployment_logs`
 - Application import: `POST /applications/import` validates the export manifest, applies quotas, creates the app from its config, recreates Database/Cache/Queue CRs under the prefix, rewrites env resource links and URL hosts, and recreates environments paused with prefixed slugs/hosts and redacted env keys removed, and imports free custom domains as pending rows added to the environment hosts (conflicts are reported), and recreates buckets when the manifest carries credentials (an export with `include_secrets=true`); app deletion now removes bucket rows and credential Secrets. `POST /applications/import/preview` dry-runs the plan and reports every app/env/resource/bucket collision without writing. CLI `app-import` (`--dry-run`), MCP `import_application` (`dry_run`); the dashboard `/applications/import` page previews the plan and conflicts before confirming
 - Bucket update/rotation: `PATCH /buckets/{bucket}` updates endpoint/region/bucket name/path style and rotates credentials as a pair, rewriting the `<name>-env` Secret; bucket page form, CLI `bucket-update`, MCP `update_bucket`. Import now also creates credential-less buckets (counted as `pending_bucket_credentials`) so keys can be added later with the same update path
 - Domain DNS verification: the environment Domains list has a Verify DNS button posting to `/domains/{hostname}/verify`, which sets `verified`/`pending` from a resolver check and returns to the environment
@@ -477,7 +478,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
   audit, metrics, ship, deploy
 
 **MCP**
-- 176 tools + resources + prompts (organizations, applications, environments, previews,
+- 177 tools + resources + prompts (organizations, applications, environments, previews,
   deployments, logs, resources, backups, releases, env vars/secrets, status,
   queue/database/cache updates, preview pruning, retry, metrics, audit)
 
@@ -806,10 +807,10 @@ control plane, and operator are current.
 
 1. **Application export including previews** — add preview branch metadata to the manifest.
 2. **Database parameter editor** — safe allowlist of Postgres settings with restart handling.
-3. **Deployment log search** — filter stored build logs by text.
-4. **Environment variable diff** — compare two environments side by side.
-5. **Route wake/health probe** — show last gateway request or wake time per route.
-6. **Queue worker autoscaling hints** — surface backlog vs worker count.
+3. **Environment variable diff** — compare two environments side by side.
+4. **Route wake/health probe** — show last gateway request or wake time per route.
+5. **Queue worker autoscaling hints** — surface backlog vs worker count.
+6. **Deployment log context** — include N lines around each search match.
 7. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 ## Key files

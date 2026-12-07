@@ -3043,6 +3043,36 @@ paths:
       responses:
         "200":
           description: Prune report
+  /deployments/{deployment}/logs/search:
+    parameters:
+      - name: deployment
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: searchDeploymentLogs
+      summary: Search a deployment's stored build logs
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2000
+            default: 500
+      responses:
+        "200":
+          description: Matching lines with numbers, total matches, line count, and truncation flag
+        "404":
+          description: No build logs for this deployment
+        "422":
+          description: Missing search text
   /deployments/{deployment}/logs:
     parameters:
       - name: deployment

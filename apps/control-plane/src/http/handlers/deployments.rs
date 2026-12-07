@@ -76,13 +76,88 @@ pub async fn show_json(deployment: Deployment) -> Response {
     Json(deployment).into_response()
 }
 
-pub async fn logs_page(deployment: Deployment) -> Response {
+#[laravel::query]
+pub struct LogSearchQuery {
+    /// Case-insensitive text to find in the build logs.
+    q: Option<String>,
+    #[default = 500]
+    #[validate(min_value(1), max_value(2000))]
+    limit: u32,
+}
+
+/// Case-insensitive line search returning `(line number, text)` pairs, the
+/// total match count, and whether the limit truncated the result.
+pub(crate) fn search_lines(logs: &str, query: &str, limit: usize) -> (Vec<(usize, String)>, usize, bool) {
+    let needle = query.to_lowercase();
+    let mut matches = Vec::new();
+    let mut total = 0;
+
+    for (index, line) in logs.lines().enumerate() {
+        if line.to_lowercase().contains(&needle) {
+            total += 1;
+            if matches.len() < limit {
+                matches.push((index + 1, line.to_string()));
+            }
+        }
+    }
+
+    let truncated = total > matches.len();
+
+    (matches, total, truncated)
+}
+
+fn search_json(logs: &str, query: &str, limit: usize) -> serde_json::Value {
+    let (matches, total, truncated) = search_lines(logs, query, limit);
+    let entries: Vec<serde_json::Value> = matches
+        .into_iter()
+        .map(|(line, text)| serde_json::json!({ "line": line, "text": text }))
+        .collect();
+
+    serde_json::json!({
+        "query": query,
+        "total_lines": logs.lines().count(),
+        "match_count": total,
+        "truncated": truncated,
+        "matches": entries,
+    })
+}
+
+pub async fn logs_page(deployment: Deployment, Query(query): Query<LogSearchQuery>) -> Response {
     if let Err(response) = authorize(&deployment, Access::View).await {
         return response;
     }
     let logs = deployment.logs.clone().filter(|logs| !logs.trim().is_empty());
+    let needle = query.q.as_deref().map(str::trim).filter(|value| !value.is_empty());
+    let result = needle
+        .zip(logs.as_deref())
+        .map(|(needle, logs)| search_json(logs, needle, query.limit as usize));
 
-    inertia::render("Deployments/Logs", props! { deployment => deployment, logs => logs }).into_response()
+    inertia::render(
+        "Deployments/Logs",
+        props! {
+            deployment => deployment,
+            logs => logs,
+            query => needle,
+            search => result
+        },
+    )
+    .into_response()
+}
+
+/// Search stored build logs with line numbers.
+pub async fn search_logs(deployment: Deployment, Query(query): Query<LogSearchQuery>) -> Response {
+    if let Err(response) = authorize(&deployment, Access::View).await {
+        return response;
+    }
+    let limit = query.limit as usize;
+    let Some(query) = query.q.as_deref().map(str::trim).filter(|value| !value.is_empty()) else {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "q is required").into_response();
+    };
+    let Some(logs) = deployment.logs.as_deref().filter(|logs| !logs.trim().is_empty()) else {
+        return (StatusCode::NOT_FOUND, "no build logs for this deployment").into_response();
+    };
+
+    Json(search_json(logs, query, limit)).into_response()
 }
 
 /// Download the stored build logs as a text file.
@@ -221,5 +296,40 @@ pub async fn prune(Valid(form): Valid<PruneDeployments>) -> Response {
     match deployment_retention::prune(days, dry_run).await {
         Ok(result) => Json(result).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn searches_logs_case_insensitively_with_line_numbers() {
+        let logs = "Compiling app\nerror: missing field\nFinished\nERROR: failed";
+        let (matches, total, truncated) = search_lines(logs, "error", 10);
+
+        assert_eq!(total, 2);
+        assert!(!truncated);
+        assert_eq!(matches[0], (2, "error: missing field".to_string()));
+        assert_eq!(matches[1], (4, "ERROR: failed".to_string()));
+    }
+
+    #[test]
+    fn limits_search_results_and_reports_truncation() {
+        let logs = "hit\nhit\nhit";
+        let (matches, total, truncated) = search_lines(logs, "hit", 2);
+
+        assert_eq!(matches.len(), 2);
+        assert_eq!(total, 3);
+        assert!(truncated);
+    }
+
+    #[test]
+    fn search_without_matches_returns_empty() {
+        let (matches, total, truncated) = search_lines("nothing here", "error", 10);
+
+        assert!(matches.is_empty());
+        assert_eq!(total, 0);
+        assert!(!truncated);
     }
 }

@@ -1332,6 +1332,19 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "search_deployment_logs",
+            "description": "Search a deployment's stored build logs and return matching lines with numbers.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "deployment": { "type": "integer" },
+                    "query": { "type": "string" },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 2000 }
+                },
+                "required": ["deployment", "query"]
+            }
+        },
+        {
             "name": "rollback_environment",
             "description": "Roll an environment back to its last succeeded image, or to a specific release.",
             "inputSchema": {
@@ -2770,6 +2783,16 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         "get_deployment_logs" => {
             let deployment = required_i64(&arguments, "deployment")?;
             api.get_text(&format!("/deployments/{deployment}/logs")).await?
+        }
+        "search_deployment_logs" => {
+            let deployment = required_i64(&arguments, "deployment")?;
+            let query = required_string(&arguments, "query")?;
+            let mut path = format!("/deployments/{deployment}/logs/search?q={}", url_encode(query.trim()));
+            if let Some(limit) = arguments.get("limit").and_then(Value::as_u64) {
+                path.push_str(&format!("&limit={limit}"));
+            }
+            let result: Value = api.get(&path).await?;
+            pretty(result)
         }
         "rollback_environment" => {
             let environment = required_string(&arguments, "environment")?;
@@ -4349,6 +4372,7 @@ mod tests {
             "get_application_overview",
             "get_organization_overview",
             "get_deployment_logs",
+            "search_deployment_logs",
             "list_environment_pods",
             "get_database",
             "get_cache",

@@ -274,6 +274,7 @@ pub fn routes(route: &mut Router) {
     route.get("/deployments/compare", deployments::compare);
     route.get("/deployments/{deployment}", deployments::show_json);
     route.get("/deployments/{deployment}/logs", deployments::logs);
+    route.get("/deployments/{deployment}/logs/search", deployments::search_logs);
     route.post("/deployments/{deployment}/cancel", deployments::cancel);
     route.post("/deployments/{deployment}/approve", deploy::approve);
     route.post("/deployments/{deployment}/reject", deploy::reject);
