@@ -95,6 +95,85 @@ pub struct DeliveryQuery {
     limit: u32,
 }
 
+/// Download recent delivery attempts for the organization's webhooks as CSV.
+pub async fn deliveries_export(organization: Organization) -> Response {
+    if let Err(response) = access::require_membership(organization.id).await {
+        return response;
+    }
+    let subscriptions = match AuditSubscription::query()
+        .filter(AuditSubscription::organization_id.eq(organization.id))
+        .get()
+        .await
+    {
+        Ok(subscriptions) => subscriptions,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+    let ids = subscriptions
+        .iter()
+        .map(|subscription| subscription.id.to_string())
+        .collect::<Vec<_>>();
+    if ids.is_empty() {
+        return crate::services::exports::csv_download(
+            "webhook,event,status,events,error,created_at\n".to_string(),
+            &format!("{}-audit-deliveries.csv", organization.slug),
+        );
+    }
+
+    let logs = match AuditLog::query()
+        .filter(AuditLog::subject_type.eq("audit_subscription"))
+        .filter(AuditLog::subject_id.is_in(ids.clone()))
+        .filter(AuditLog::action.is_in(vec![
+            "audit.subscription_delivered".to_string(),
+            "audit.subscription_failed".to_string(),
+        ]))
+        .order_by(AuditLog::id.desc())
+        .limit(500)
+        .get()
+        .await
+    {
+        Ok(logs) => logs,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    let mut csv = String::from("webhook,event,status,events,error,created_at\n");
+    for log in logs {
+        let metadata = log
+            .metadata
+            .as_deref()
+            .and_then(|metadata| serde_json::from_str::<Value>(metadata).ok())
+            .unwrap_or(Value::Null);
+        let event = if log.action == "audit.subscription_delivered" {
+            "delivered"
+        } else {
+            "failed"
+        };
+        let url = subscriptions
+            .iter()
+            .find(|subscription| subscription.id.to_string() == log.subject_id)
+            .map(|subscription| subscription.url.as_str())
+            .unwrap_or_default();
+        csv.push_str(&format!(
+            "{},{},{},{},{},{}\n",
+            crate::services::exports::csv_field(url),
+            event,
+            metadata
+                .get("status")
+                .and_then(Value::as_u64)
+                .map(|status| status.to_string())
+                .unwrap_or_default(),
+            metadata
+                .get("events")
+                .and_then(Value::as_u64)
+                .map(|events| events.to_string())
+                .unwrap_or_default(),
+            crate::services::exports::csv_field(metadata.get("error").and_then(Value::as_str).unwrap_or_default()),
+            crate::services::exports::csv_field(&log.created_at.to_string()),
+        ));
+    }
+
+    crate::services::exports::csv_download(csv, &format!("{}-audit-deliveries.csv", organization.slug))
+}
+
 /// Recent delivery attempts for one subscription, newest first.
 pub async fn deliveries(
     organization: Organization,

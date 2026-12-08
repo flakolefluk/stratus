@@ -37,6 +37,31 @@ pub async fn index_json() -> laravel::Result<Json<Vec<User>>> {
     Ok(Json(User::query().order_by(User::name.asc()).get().await?))
 }
 
+/// Download the user directory as CSV.
+pub async fn export() -> Response {
+    if let Err(response) = access::require_platform_admin().await {
+        return response;
+    }
+    let users = match User::query().order_by(User::name.asc()).get().await {
+        Ok(users) => users,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    let mut csv = String::from("id,name,email,two_factor_enabled,created_at\n");
+    for user in users {
+        csv.push_str(&format!(
+            "{},{},{},{},{}\n",
+            user.id,
+            crate::services::exports::csv_field(&user.name),
+            crate::services::exports::csv_field(&user.email),
+            user.two_factor_enabled,
+            crate::services::exports::csv_field(&user.created_at.to_string()),
+        ));
+    }
+
+    crate::services::exports::csv_download(csv, "users.csv")
+}
+
 pub async fn store(Valid(form): Valid<CreateUser>) -> laravel::Result<Response> {
     if let Err(response) = access::require_platform_admin().await {
         return Err(laravel::abort_with(response.status(), "administrator access required"));

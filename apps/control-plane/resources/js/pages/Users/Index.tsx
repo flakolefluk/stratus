@@ -18,6 +18,9 @@ export default function UsersIndex({
                 Applications
             </a>
             <h1 className="mt-4 text-3xl font-semibold">Users</h1>
+            <a className="mt-1 inline-block text-sm underline" href="/users/export">
+                Download users CSV
+            </a>
             <p className="mt-1 text-sm text-neutral-500">
                 Dashboard users can log in with email and password and are added to organizations from the
                 organization page.

@@ -33,6 +33,33 @@ pub async fn index(Params(database): Params<String>) -> Response {
     }
 }
 
+/// Download a database's backups as CSV.
+pub async fn export(Params(database): Params<String>) -> Response {
+    if let Err(response) = access::require_resource("Database", "databases", &database, Access::View).await {
+        return response;
+    }
+    let target = match BackupTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    let backups = match target.list(&database).await {
+        Ok(backups) => backups,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    let mut csv = String::from("name,status,started_at\n");
+    for backup in backups {
+        csv.push_str(&format!(
+            "{},{},{}\n",
+            crate::services::exports::csv_field(backup["name"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(backup["status"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(backup["started_at"].as_str().unwrap_or_default()),
+        ));
+    }
+
+    crate::services::exports::csv_download(csv, &format!("{database}-backups.csv"))
+}
+
 pub async fn store(Params(database): Params<String>) -> Response {
     if let Err(response) = access::require_resource("Database", "databases", &database, Access::Write).await {
         return response;

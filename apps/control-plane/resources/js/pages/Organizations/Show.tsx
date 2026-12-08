@@ -479,7 +479,15 @@ export default function OrganizationShow({
 
                 {audit_deliveries.length > 0 ? (
                     <div className="mt-6">
-                        <h3 className="text-sm font-semibold">Recent deliveries</h3>
+                        <div className="flex items-center justify-between">
+                            <h3 className="text-sm font-semibold">Recent deliveries</h3>
+                            <a
+                                className="text-sm underline"
+                                href={`/organizations/${organization.slug}/audit-deliveries/export`}
+                            >
+                                Download CSV
+                            </a>
+                        </div>
                         <table className="mt-2 w-full text-left text-sm">
                             <thead className="text-neutral-500">
                                 <tr>
@@ -664,6 +672,12 @@ export default function OrganizationShow({
             {can_invite ? (
                 <section className="mt-10">
                     <h2 className="text-xl font-semibold">Invitations</h2>
+                    <a
+                        className="mt-1 inline-block text-sm underline"
+                        href={`/organizations/${organization.slug}/invitations/export`}
+                    >
+                        Download invitations CSV
+                    </a>
                     <form
                         method="post"
                         action={`/organizations/${organization.slug}/invitations`}

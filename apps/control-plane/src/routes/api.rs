@@ -32,6 +32,7 @@ pub fn routes(route: &mut Router) {
     route.post("/routes/{host}/issue", routes::issue_certificate);
     route.delete("/routes/{host}/certificate", routes::remove_certificate);
     route.get("/scheduled-runs", scheduled_runs::index_json);
+    route.get("/scheduled-runs/export", scheduled_runs::export);
     route.get(
         "/scheduled-runs/retention-preview",
         scheduled_runs::retention_preview_json,
@@ -64,6 +65,7 @@ pub fn routes(route: &mut Router) {
     route.delete("/organizations/{organization}", organizations::destroy);
 
     route.get("/users", users::index_json);
+    route.get("/users/export", users::export);
     route.post("/users", users::store);
     route.get("/users/{user}", users::show);
     route.patch("/users/{user}", users::update);
@@ -74,6 +76,7 @@ pub fn routes(route: &mut Router) {
         memberships::export_members,
     );
     route.get("/organizations/{organization}/invitations", invitations::index_json);
+    route.get("/organizations/{organization}/invitations/export", invitations::export);
     route.get(
         "/organizations/{organization}/audit-subscriptions",
         audit_subscriptions::index,
@@ -93,6 +96,10 @@ pub fn routes(route: &mut Router) {
     route.get(
         "/organizations/{organization}/audit-subscriptions/{subscription}/deliveries",
         audit_subscriptions::deliveries,
+    );
+    route.get(
+        "/organizations/{organization}/audit-deliveries/export",
+        audit_subscriptions::deliveries_export,
     );
     route.post(
         "/organizations/{organization}/audit-subscriptions/{subscription}/test",
@@ -322,6 +329,7 @@ pub fn routes(route: &mut Router) {
     route.post("/databases/{database}/restore-to-time", databases::restore_to_time);
     route.post("/backups/alert", backups::alert);
     route.get("/databases/{database}/backups", backups::index);
+    route.get("/databases/{database}/backups/export", backups::export);
     route.post("/databases/{database}/backups", backups::store);
     route.post("/databases/{database}/backups/cleanup", backups::cleanup);
     route.delete("/databases/{database}/backups/{backup}", backups::destroy);

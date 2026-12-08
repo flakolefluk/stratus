@@ -48,6 +48,43 @@ async fn find_valid(token: &str) -> laravel::Result<Option<Invitation>> {
     Ok(invitation.filter(|invitation| invitation.accepted_at.is_none()))
 }
 
+/// Download pending invitations for an organization as CSV.
+pub async fn export(organization: Organization) -> Response {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return response;
+    }
+    let invitations = match Invitation::query()
+        .filter(Invitation::organization_id.eq(organization.id))
+        .order_by(Invitation::id.desc())
+        .get()
+        .await
+    {
+        Ok(invitations) => invitations,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    let mut csv = String::from("email,role,expires_at,accepted_at,created_at\n");
+    for invitation in invitations {
+        if invitation.accepted_at.is_some() {
+            continue;
+        }
+        csv.push_str(&format!(
+            "{},{},{},{},{}\n",
+            crate::services::exports::csv_field(&invitation.email),
+            crate::services::exports::csv_field(&invitation.role),
+            crate::services::exports::csv_field(&invitation.expires_at.to_string()),
+            invitation
+                .accepted_at
+                .as_ref()
+                .map(|accepted| crate::services::exports::csv_field(&accepted.to_string()))
+                .unwrap_or_default(),
+            crate::services::exports::csv_field(&invitation.created_at.to_string()),
+        ));
+    }
+
+    crate::services::exports::csv_download(csv, &format!("{}-invitations.csv", organization.slug))
+}
+
 pub async fn index_json(organization: Organization) -> laravel::Result<Response> {
     if let Err(response) = access::authorize(organization.id, Role::Admin).await {
         return Ok(response);

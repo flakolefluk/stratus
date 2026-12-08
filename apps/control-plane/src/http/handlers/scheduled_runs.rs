@@ -245,6 +245,39 @@ pub async fn retention_preview(days: u32) -> Result<Value, String> {
     }))
 }
 
+/// Download recent scheduled task runs as CSV.
+pub async fn export() -> Response {
+    if let Err(response) = access::require_platform_admin().await {
+        return response;
+    }
+    let runs = match ScheduledTaskRun::query()
+        .order_by(ScheduledTaskRun::id.desc())
+        .limit(500)
+        .get()
+        .await
+    {
+        Ok(runs) => runs,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    let mut csv = String::from("task,status,started_at,finished_at,error\n");
+    for run in runs {
+        csv.push_str(&format!(
+            "{},{},{},{},{}\n",
+            crate::services::exports::csv_field(&run.task),
+            crate::services::exports::csv_field(&run.status),
+            crate::services::exports::csv_field(&run.started_at.to_string()),
+            run.finished_at
+                .as_ref()
+                .map(|finished| crate::services::exports::csv_field(&finished.to_string()))
+                .unwrap_or_default(),
+            crate::services::exports::csv_field(run.error.as_deref().unwrap_or_default()),
+        ));
+    }
+
+    crate::services::exports::csv_download(csv, "scheduled-runs.csv")
+}
+
 /// Dry-run retention counts as JSON.
 pub async fn retention_preview_json(Query(query): Query<RetentionPreviewQuery>) -> Response {
     if let Err(response) = access::require_platform_admin().await {

@@ -36,6 +36,7 @@ pub fn routes(route: &mut Router) {
         route.post("/routes/{host}/issue", routes::issue_certificate_web);
         route.post("/routes/{host}/certificate/remove", routes::remove_certificate_web);
         route.get("/schedules", scheduled_runs::page);
+        route.get("/schedules/export", scheduled_runs::export);
         route.post("/schedules/{task}/run", scheduled_runs::run_web);
         route.post("/schedules/prune-samples", scheduled_runs::prune_samples_web);
         route.get("/organizations", dashboard::organizations);
@@ -74,6 +75,10 @@ pub fn routes(route: &mut Router) {
             "/organizations/{organization}/audit-subscriptions/{subscription}/dispatch",
             audit_subscriptions::dispatch_web,
         );
+        route.get(
+            "/organizations/{organization}/audit-deliveries/export",
+            audit_subscriptions::deliveries_export,
+        );
         route.post(
             "/organizations/{organization}/audit-subscriptions/{subscription}/redeliver",
             audit_subscriptions::redeliver_web,
@@ -103,6 +108,7 @@ pub fn routes(route: &mut Router) {
         route.post("/profile/password", users::change_password_web);
         route.post("/profile/two-factor", users::toggle_two_factor_web);
         route.get("/users", users::index_page);
+        route.get("/users/export", users::export);
         route.get("/tokens", tokens::index_page);
         route.get("/tokens/export", tokens::export_tokens);
         route.post("/tokens", tokens::store_web);
@@ -152,6 +158,8 @@ pub fn routes(route: &mut Router) {
             databases::slow_queries_export,
         );
         route.get("/databases/{database}/backups", dashboard::database_backups);
+        route.get("/databases/{database}/backups/export", backups::export);
+        route.get("/organizations/{organization}/invitations/export", invitations::export);
         route.post("/databases/{database}/pause", dashboard::pause_database);
         route.post("/databases/{database}/restart", databases::restart_web);
         route.post("/databases/{database}/promote-replica", databases::promote_replica_web);

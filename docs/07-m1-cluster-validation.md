@@ -4692,3 +4692,17 @@ its page.
 
 Verified live: the environment CSV returned Siren's PR #7, production, and
 staging rows; the organization CSV returned `Local`.
+
+## Operational CSVs (loops 343-345)
+
+Database backups, pending invitations, scheduled task runs, users, and audit
+webhook deliveries export as CSV from the web and API, each linked from its
+page.
+
+Verified live:
+
+- Backups exported the header for a throwaway database (no backup Jobs).
+- A throwaway invitation appeared with email, role, expiry, and created time.
+- Scheduled runs returned recent task history rows.
+- Users returned Alice and Bob; deliveries returned the header (none pending).
+- Test database, invitation, and audit rows were deleted.

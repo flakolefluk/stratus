@@ -22,6 +22,12 @@ export default function DatabaseBackups({
             </a>
 
             <h1 className="mt-4 text-3xl font-semibold">{database} backups</h1>
+            <a
+                className="mt-1 inline-block text-sm underline"
+                href={`/databases/${database}/backups/export`}
+            >
+                Download backups CSV
+            </a>
             <p className="mt-1 text-sm text-neutral-500">
                 On-demand and scheduled dumps stored on the backups volume.
             </p>
