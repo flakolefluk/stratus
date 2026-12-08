@@ -139,6 +139,12 @@ export default function EnvironmentShow({
                 : 1),
         0,
     );
+    const pendingDetails = Object.entries(pending ?? {}).flatMap(([section, value]) => {
+        if ((section === 'env' || section === 'secrets') && value && typeof value === 'object') {
+            return Object.keys(value).map((key) => (section === 'secrets' ? `${key} (secret)` : key));
+        }
+        return [section];
+    });
     const effective = { ...variables };
     for (const [key, value] of Object.entries(pendingEnv)) {
         if (value === null) {
@@ -1267,7 +1273,8 @@ export default function EnvironmentShow({
                     <div className="mt-2 flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                         <span>
                             {pendingCount} staged change{pendingCount === 1 ? '' : 's'} — applied on
-                            the next deploy.
+                            the next deploy
+                            {pendingDetails.length > 0 ? `: ${pendingDetails.join(', ')}` : ''}.
                         </span>
                         <form
                             method="post"

@@ -5573,3 +5573,16 @@ Verified:
 - `make yaml` accepts the document; control-plane tests stay **162**, total
   **281**
 
+## Staged-change details (loop 390)
+
+The staged banner showed only a count. It now lists what is waiting — variable
+and secret keys, or the name of each other section:
+`1 staged change — applied on the next deploy: healthPeriodSeconds.` The values
+stay masked for sensitive keys.
+
+Verified by staging `health_period_seconds=9` on staging, loading the
+environment page with a logged-in session (prop present, page 200), then
+discarding the change; the TypeScript check and production build pass.
+
+Control-plane tests are **162**, total **281**.
+
