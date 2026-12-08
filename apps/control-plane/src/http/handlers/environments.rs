@@ -772,22 +772,24 @@ pub async fn update(environment: Environment, Valid(form): Valid<UpdateEnvironme
     }
 }
 
-/// JSON merge-patch body for an env map. Provided keys are set; keys that
-/// exist today but are absent from `next` are set to null, which makes the
-/// merge patch delete them instead of silently keeping them.
-fn env_merge_patch(current: &BTreeMap<String, String>, next: &BTreeMap<String, String>) -> serde_json::Value {
-    let mut patch = serde_json::Map::new();
-    for (key, value) in next {
-        patch.insert(key.clone(), serde_json::json!(value));
-    }
-    for key in current.keys() {
-        if !next.contains_key(key) {
-            patch.insert(key.clone(), serde_json::Value::Null);
-        }
-    }
-
-    serde_json::Value::Object(patch)
-}
+/// Spec keys that only take effect with a new rollout, so a change waits for
+/// the next deploy. Everything else applies immediately.
+const STAGED_KEYS: &[&str] = &[
+    "resources",
+    "scheduler",
+    "schedulerCommand",
+    "deployCommand",
+    "postDeployCommand",
+    "awakeStartUtc",
+    "awakeEndUtc",
+    "healthPath",
+    "healthInitialDelaySeconds",
+    "healthPeriodSeconds",
+    "cpuRequest",
+    "cpuLimit",
+    "memoryRequest",
+    "memoryLimit",
+];
 
 async fn update_environment(
     mut environment: Environment,
@@ -986,14 +988,48 @@ async fn update_environment(
         let target = EnvironmentTarget::connect(namespace())
             .await
             .map_err(|error| ResponseError::Cluster(error.to_string()))?;
+        let applied_spec = target.spec(&environment.slug).await.unwrap_or_else(|_| json!({}));
+
         if let Some(env) = &form.env {
             let current = target.variables(&environment.slug).await.unwrap_or_default();
-            spec["env"] = env_merge_patch(&current, env);
+            let mut changes = env
+                .iter()
+                .map(|(key, value)| (key.clone(), Some(value.clone())))
+                .collect::<BTreeMap<_, _>>();
+            for key in current.keys() {
+                changes.entry(key.clone()).or_insert(None);
+            }
+            crate::services::config_staging::stage_env(&environment, &current, &changes)
+                .await
+                .map_err(ResponseError::Cluster)?;
+            if let Some(object) = spec.as_object_mut() {
+                object.remove("env");
+            }
         }
-        target
-            .update(&environment.slug, spec)
-            .await
-            .map_err(ResponseError::Cluster)?;
+
+        // Settings that need new pods are staged until the next deploy;
+        // operational and edge switches still apply immediately.
+        let mut immediate = serde_json::Map::new();
+        let mut staged = serde_json::Map::new();
+        for (key, value) in spec.as_object().cloned().unwrap_or_default() {
+            if STAGED_KEYS.contains(&key.as_str()) {
+                staged.insert(key, value);
+            } else {
+                immediate.insert(key, value);
+            }
+        }
+
+        if !staged.is_empty() {
+            crate::services::config_staging::stage_spec(&environment, &applied_spec, &staged)
+                .await
+                .map_err(ResponseError::Cluster)?;
+        }
+        if !immediate.is_empty() {
+            target
+                .update(&environment.slug, serde_json::Value::Object(immediate))
+                .await
+                .map_err(ResponseError::Cluster)?;
+        }
     }
 
     if let Some(secrets) = &form.secrets {
@@ -2535,25 +2571,5 @@ mod tests {
 
         assert_eq!(diff["same_count"], 2);
         assert_eq!(diff["differences"], 0);
-    }
-
-    #[test]
-    fn env_patch_deletes_keys_that_are_gone() {
-        let current = map(&[("KEEP", "1"), ("DROP", "2")]);
-        let next = map(&[("KEEP", "1"), ("ADD", "3")]);
-        let patch = env_merge_patch(&current, &next);
-
-        assert_eq!(patch["KEEP"], "1");
-        assert_eq!(patch["ADD"], "3");
-        assert_eq!(patch["DROP"], serde_json::Value::Null);
-    }
-
-    #[test]
-    fn env_patch_replaces_a_whole_map() {
-        let current = map(&[("A", "1"), ("B", "2")]);
-        let patch = env_merge_patch(&current, &BTreeMap::new());
-
-        assert_eq!(patch["A"], serde_json::Value::Null);
-        assert_eq!(patch["B"], serde_json::Value::Null);
     }
 }

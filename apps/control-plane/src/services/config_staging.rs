@@ -92,14 +92,23 @@ pub fn summary(pending: &Value) -> Value {
     let mut total = 0;
     let mut changes = Vec::new();
     for (section, patch) in pending.as_object().into_iter().flatten() {
-        let count = patch.as_object().map(serde_json::Map::len).unwrap_or(0);
+        let count = match patch {
+            Value::Object(map) => map.len(),
+            _ => 1,
+        };
         total += count;
-        if count > 0 {
-            changes.push(json!({ "section": section, "changes": count }));
-        }
+        changes.push(json!({ "section": section, "changes": count }));
     }
 
     json!({ "total": total, "changed": total > 0, "sections": changes })
+}
+
+/// A fresh row: callers may hold a model whose `settings` predates another
+/// staging write in the same request.
+async fn reload(environment: &Environment) -> Result<Environment, String> {
+    Environment::find_or_fail(environment.id)
+        .await
+        .map_err(|error| error.to_string())
 }
 
 async fn save(environment: &Environment, pending: Value) -> Result<(), String> {
@@ -125,14 +134,51 @@ pub async fn stage_env(
     applied: &BTreeMap<String, String>,
     changes: &BTreeMap<String, Option<String>>,
 ) -> Result<Value, String> {
-    let pending = stage(pending(environment), applied, changes);
-    save(environment, pending.clone()).await?;
+    let environment = reload(environment).await?;
+    let pending = stage(pending(&environment), applied, changes);
+    save(&environment, pending.clone()).await?;
+
+    Ok(pending)
+}
+
+/// Merge a spec-level patch into pending, dropping values that already match
+/// the applied spec so "change then revert" leaves nothing behind.
+pub fn merge_spec(pending: Value, applied_spec: &Value, patch: &Map<String, Value>) -> Value {
+    let mut object = pending.as_object().cloned().unwrap_or_default();
+
+    for (key, value) in patch {
+        let unchanged = if value.is_null() {
+            applied_spec.get(key).is_none()
+        } else {
+            applied_spec.get(key) == Some(value)
+        };
+
+        if unchanged {
+            object.remove(key);
+        } else {
+            object.insert(key.clone(), value.clone());
+        }
+    }
+
+    Value::Object(object)
+}
+
+/// Stage a spec-level merge patch (resources, commands, probes, sizing).
+pub async fn stage_spec(
+    environment: &Environment,
+    applied_spec: &Value,
+    patch: &Map<String, Value>,
+) -> Result<Value, String> {
+    let environment = reload(environment).await?;
+    let pending = merge_spec(pending(&environment), applied_spec, patch);
+    save(&environment, pending.clone()).await?;
 
     Ok(pending)
 }
 
 pub async fn clear(environment: &Environment) -> Result<(), String> {
-    save(environment, json!({})).await
+    let environment = reload(environment).await?;
+    save(&environment, json!({})).await
 }
 
 /// Clear the patch only if it still matches what a deployment applied, so an
@@ -156,8 +202,8 @@ pub async fn clear_if_applied(slug: &str, applied: &Value) -> Result<(), String>
 
 #[cfg(test)]
 mod tests {
-    use super::{effective_env, stage, summary};
-    use serde_json::json;
+    use super::{effective_env, merge_spec, stage, summary};
+    use serde_json::{Value, json};
     use std::collections::BTreeMap;
 
     fn applied() -> BTreeMap<String, String> {
@@ -221,14 +267,48 @@ mod tests {
     }
 
     #[test]
+    fn stages_spec_keys_and_drops_no_ops() {
+        let applied = json!({ "healthPath": "/up", "cpuLimit": "1" });
+        let patch = serde_json::Map::from_iter([
+            ("healthPath".to_string(), json!("/health")),
+            ("cpuLimit".to_string(), json!("1")),
+            ("memoryLimit".to_string(), json!("512Mi")),
+            ("deployCommand".to_string(), Value::Null),
+        ]);
+
+        assert_eq!(
+            merge_spec(json!({}), &applied, &patch),
+            json!({ "healthPath": "/health", "memoryLimit": "512Mi" })
+        );
+    }
+
+    #[test]
+    fn reverting_a_spec_value_clears_it() {
+        let applied = json!({ "healthPath": "/up" });
+        let patch = serde_json::Map::from_iter([("healthPath".to_string(), json!("/up"))]);
+
+        assert_eq!(
+            merge_spec(json!({ "healthPath": "/health" }), &applied, &patch),
+            json!({})
+        );
+    }
+
+    #[test]
     fn summarizes_pending_sections() {
         assert_eq!(
             summary(&json!({})),
             json!({ "total": 0, "changed": false, "sections": [] })
         );
         assert_eq!(
-            summary(&json!({ "env": { "A": "1", "B": null } })),
-            json!({ "total": 2, "changed": true, "sections": [{ "section": "env", "changes": 2 }] })
+            summary(&json!({ "env": { "A": "1", "B": null }, "healthPeriodSeconds": 5 })),
+            json!({
+                "total": 3,
+                "changed": true,
+                "sections": [
+                    { "section": "env", "changes": 2 },
+                    { "section": "healthPeriodSeconds", "changes": 1 },
+                ],
+            })
         );
     }
 }

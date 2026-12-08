@@ -6,9 +6,9 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **373 loops** (46-373 in the third run; 297-373 across the
+> Snapshot after **374 loops** (46-374 in the third run; 297-374 across the
 > last passes). This session resumed from the 350-loop compaction handoff and
-> shipped loops **351-373**, ending at **~280k context / 2,700 messages**.
+> shipped loops **351-374**, ending at **~310k context / 2,800 messages**.
 > Code head **dd62f78** is pushed to `git@github.com:flakolefluk/stratus.git`
 > and CI is green (run **48157313451**). Two **docs-only** commits (the
 > image-prune gotcha and this handoff) are local and ride along with the next
@@ -18,7 +18,7 @@
 > (ADR-0006). See `docs/09-session-performance.md` for the performance
 > findings and rules.
 
-**What v0.1 has today:** scoped views, staged variables, an environment doctor, rate-limited public deploy hooks, gateway cache purge by host/tag/URL, complete managed Reverb (provisioning, cleanup, unique hosts, Pusher variables, allowed origins, export/import, preview parity), full dashboard CRUD, idle database/cache
+**What v0.1 has today:** scoped views, staged configuration (variables, resources, commands, probes, sizing), an environment doctor, rate-limited public deploy hooks, gateway cache purge by host/tag/URL, complete managed Reverb (provisioning, cleanup, unique hosts, Pusher variables, allowed origins, export/import, preview parity), full dashboard CRUD, idle database/cache
 sleep, persistent caches, automated certificates (local CA or cert-manager),
 access grants, usage metering/quotas/CSV/alerts, zero-downtime rollouts with
 automatic rollback, scheduled backup drills, deploy commands, external S3
@@ -55,7 +55,7 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 373)
+### Pass checkpoint (loop 374)
 
 - **No in-flight work.** Code head `dd62f78` is pushed; two docs-only commits
   (image-prune gotcha, this handoff) are local and batched for the next code
@@ -63,8 +63,9 @@ OpenAPI.
 - **Tests 260/260** (domain 37, control plane 143, operator 24, gateway 46,
   CLI 2, MCP 4, wake proxy 4), MCP **225 tools**, **disk ~5 GB host /
   4 GB VM free**, **6 pods at rest** (production/PR 7 wake transiently),
-  **0 Jobs**, **deployment 183 succeeded** (staged-config test); deployment
-  **182** is the failed deploy-hook build (BuildKit stopped).
+  **0 Jobs**, **deployments 183 and 184 succeeded** (prebuilt-image staging
+  tests); deployment **182** is the failed deploy-hook build (BuildKit
+  stopped).
 - **Siren 0.2.0 is live:** staging and `staging-reverb` (1/1) run
   `host.docker.internal:5050/siren:manual-180` (laravel-rust 0.2.0; the Reverb
   crate source is identical to 0.1.4). Production and PR 7 still use the
@@ -393,6 +394,12 @@ OpenAPI.
   canary Deployment was removed, staging rolled to `siren:linux` (**200**),
   then deployment 144 restored the built Siren image.
 
+- **Loop 374 shipped:** staged rollout settings. `resources`, scheduler
+  commands, deploy commands, awake windows, health probes, and CPU/memory
+  sizing now wait for deploy; scaling and edge switches (replicas, autoscaling,
+  scale-to-zero, approval, CIDRs, rate limits, HTTPS, headers) still apply
+  immediately. Verified: force_https applied while health/sizing stayed pending;
+  deployment **184** applied them and cleared the patch.
 - **Loop 373 shipped:** staged environment variables. Edits land in
   `settings.pending` (a merge patch), the API exposes `effective`/`pending`/
   `summary`, `GET|DELETE /environments/{env}/pending` shows and discards them,
@@ -528,15 +535,15 @@ OpenAPI.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-373)**.
+5. Pick one candidate from **Next loop candidates (post-374)**.
 
-### New session bootstrap (loop 374+)
+### New session bootstrap (loop 375+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-373)**.
+> results, and continue the loop from **Next loop candidates (post-374)**.
 > The full Siren build is done; staging runs the BuildKit image. The remaining
 > candidates are environment-blocked, so report if that changes.
 
@@ -607,12 +614,12 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 373 complete; no in-flight work.** Tests **260**, MCP **225 tools**,
+- **Loop 374 complete; no in-flight work.** Tests **260**, MCP **225 tools**,
   disk **~9 GB host / 8 GB VM free**, tree clean. `main` is at `dd62f78`
   (pushed); the gotcha, handoff and inventory commits are local docs-only
   commits. **Rebuild
   `/tmp/stratus-operator` from source before restarting it** — the running
-  binary predates the loop-355 canary fields. Start loop **374** in a
+  binary predates the loop-355 canary fields. Start loop **375** in a
   **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
@@ -1596,13 +1603,13 @@ control plane, and operator are current.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-373)
+### Next loop candidates (post-374)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
 
-1. **Staged resources/commands/compute** — variables are staged (loop 373);
-   the rest still applies immediately. Same merge patch, more sections.
+1. **Staged secrets and domains** — rollout settings are staged (loops
+   373-374); secret edits and domain changes still apply immediately.
 2. **Secrets encryption at rest** — env vars are plaintext in the CR spec and
    `settings` JSON; needs a key strategy shared with the operator.
 3. **Shared `ReverbCluster` CRD** — blocked until `laravel-rust-reverb` gains

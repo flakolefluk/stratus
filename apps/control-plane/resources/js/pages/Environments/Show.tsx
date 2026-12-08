@@ -123,6 +123,14 @@ export default function EnvironmentShow({
     csrf_token: string;
 }) {
     const pendingEnv = pending?.env ?? {};
+    const pendingCount = Object.values(pending ?? {}).reduce(
+        (total, section) =>
+            total +
+            (section && typeof section === 'object' && !Array.isArray(section)
+                ? Object.keys(section).length
+                : 1),
+        0,
+    );
     const effective = { ...variables };
     for (const [key, value] of Object.entries(pendingEnv)) {
         if (value === null) {
@@ -1219,12 +1227,11 @@ export default function EnvironmentShow({
                         Compare with another environment
                     </a>
                 </div>
-                {Object.keys(pendingEnv).length > 0 && (
+                {pendingCount > 0 && (
                     <div className="mt-2 flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                         <span>
-                            {Object.keys(pendingEnv).length} staged change
-                            {Object.keys(pendingEnv).length === 1 ? '' : 's'} — applied on the next
-                            deploy.
+                            {pendingCount} staged change{pendingCount === 1 ? '' : 's'} — applied on
+                            the next deploy.
                         </span>
                         <form
                             method="post"

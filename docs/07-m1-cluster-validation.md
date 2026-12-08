@@ -5225,3 +5225,27 @@ Verified live with a prebuilt throwaway image:
 This covers variables; resources, commands, and compute still apply
 immediately (next loop). Control-plane tests are **143**, total **260**.
 
+## Staged configuration: rollout settings (loop 374)
+
+Loop 373 staged variables; the rest of the environment spec still applied
+immediately. Settings that only take effect with new pods now stage too:
+`resources`, `scheduler`/`schedulerCommand`, `deployCommand`,
+`postDeployCommand`, awake windows, health probes, and CPU/memory sizing.
+Operational and edge switches keep applying now: scaling
+(`replicas`, autoscaling, schedule window), scale-to-zero, sleep timeout,
+approval gate, CIDRs, rate limits, HTTPS, security headers, host, and branch.
+
+The pending patch is the same merge patch; values equal to the applied spec are
+dropped, and the deploy still applies image + config in one CR patch.
+
+Verified live with a prebuilt image:
+
+- PATCH `{health_period_seconds: 5, resources: ["demo-db"], force_https: true}`
+  left `forceHttps=true` on the CR immediately while `healthPeriodSeconds` and
+  `resources` waited as pending (`summary.total = 2`)
+- deployment **184** applied both: CR showed `healthPeriodSeconds=5` and
+  `resources=["demo-db"]`, and the pending patch cleared
+- the throwaway app, environment, and image were deleted
+
+Control-plane tests are **143**, total **260**.
+

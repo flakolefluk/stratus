@@ -103,7 +103,7 @@ make check-heavy   # control plane + operator
 | Build service | BuildKit builds and deploys the full Siren app → Zot (npm + cargo, ~14 min cold) | Remote builders |
 | Operator | Reconciles Environment, Reverb, Database, Cache, Queue, Preview | App/build path, backups |
 | Gateway | Host routing, CR routes, wake, HTTP + WebSocket proxy, response cache with per-host, per-tag, and per-URL purge, TLS termination | WAF/cache rules |
-| Staged config | Variable edits wait for the next deploy; deploy applies image + config in one patch, discard available | Staged resources/commands/compute |
+| Staged config | Variables, resources, commands, probes, and sizing wait for the next deploy; scaling and edge switches apply now; deploy applies image + config in one patch, discard available | Staged secrets/domain changes |
 | Environment doctor | Spec-level blockers/warnings/info from the runtime rules, dashboard/CLI/MCP | App introspection (e.g. verifying `trust_proxies` in code) |
 | Deploy hooks | Per-environment public webhook with rotate/revoke, rate limiting, CLI/MCP/dashboard | Commit-pinned hooks (needs a git source) |
 | Deploy orchestrator | `DeployJob` drives BuildKit or prebuilt images through the operator; built images roll out and health-check, and use the plan deploy command | — |
