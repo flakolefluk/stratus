@@ -53,6 +53,16 @@ pub struct DomainVerifiedMail {
     pub hostname: String,
 }
 
+/// Custom domain still pending alert.
+#[derive(Mailable)]
+#[mail(subject = "Domain still pending: {hostname}", view = "mail.domain-pending")]
+pub struct DomainPendingMail {
+    pub application: String,
+    pub environment: String,
+    pub hostname: String,
+    pub days: i64,
+}
+
 /// Dashboard two-step verification code.
 #[derive(Mailable)]
 #[mail(subject = "Your Stratus verification code", view = "mail.login-code")]

@@ -148,6 +148,14 @@ pub async fn domain_verification_scheduled() -> laravel::Result<()> {
     Ok(())
 }
 
+pub async fn domain_pending_alerts_scheduled() -> laravel::Result<()> {
+    crate::services::domain_verification::send_stalled_alerts()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+
+    Ok(())
+}
+
 pub async fn token_expiry_alerts_scheduled() -> laravel::Result<()> {
     crate::services::token_expiry::send_alerts()
         .await

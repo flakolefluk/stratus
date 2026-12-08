@@ -1,0 +1,10 @@
+{% extends "laravel::mail.message" %}
+
+{% block content %}
+    <h1>Domain still pending</h1>
+    <p>
+        <strong>{{ hostname }}</strong> has been pending for {{ days }} day(s) and
+        does not resolve yet. Point its DNS at the gateway, then verify it from
+        the environment page or wait for the daily check.
+    </p>
+{% endblock %}

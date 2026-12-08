@@ -50,6 +50,14 @@ pub async fn approval_reminders() -> laravel::Result<()> {
     track("approval_reminders", super::maintenance::approval_reminders_scheduled()).await
 }
 
+pub async fn domain_pending_alerts() -> laravel::Result<()> {
+    track(
+        "domain_pending_alerts",
+        super::maintenance::domain_pending_alerts_scheduled(),
+    )
+    .await
+}
+
 pub async fn domain_verification() -> laravel::Result<()> {
     track(
         "domain_verification",

@@ -4567,3 +4567,16 @@ Verified live:
   localhost" email and audited `notified: true`; the second audited
   `notified: false` and sent nothing.
 - The domain, email setting, and audit rows were cleaned up.
+
+## Stalled-domain alerts (loop 328)
+
+A daily 05:45 task emails the application alert address when a pending domain
+has been waiting longer than `STRATUS_DOMAIN_PENDING_ALERT_DAYS` (default 7). It
+audits `domain.verification_stalled` and dedupes weekly per host.
+
+Verified live with a pending domain ten days old:
+
+- The first run logged one "Domain still pending" email and the audit row with
+  environment/days metadata.
+- The second run sent nothing (weekly dedupe).
+- The domain, email setting, and audit row were removed.
