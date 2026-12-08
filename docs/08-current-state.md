@@ -1418,11 +1418,15 @@ control plane, and operator are current.
 
 ### Next loop candidates (post-353)
 
-1. **Canary auto-promote** — the analysis has the data; optionally promote a
+1. **Unique build tags** — manual BuildKit deploys always tag the image
+   `manual`, so rebuilding an app produces the same image string and the
+   Deployment does not roll out (the node keeps the old digest). Tag each build
+   with the deployment id (or deploy by digest); found during loop 351.
+2. **Canary auto-promote** — the analysis has the data; optionally promote a
    canary after a healthy window with enough traffic (manual promote today).
-2. **Multi-node/HA validation** — blocked on a multi-node cluster (a second
+3. **Multi-node/HA validation** — blocked on a multi-node cluster (a second
    kind node needs ~9 GB of its own).
-3. **Shared Reverb presence** — needs Redis-backed presence in the Reverb
+4. **Shared Reverb presence** — needs Redis-backed presence in the Reverb
    crate; sticky routing works on one pod.
 
 Session/harness improvements are tracked separately in
