@@ -4197,3 +4197,21 @@ Verified live:
   `cache.updated`/`.upsized` by the system actor, `queue.created`).
 - Test CRs and cache samples were deleted; prod/staging/PR 7/HTTPS stayed
   **200**, API **401/200**.
+
+## Database-user credential audit (loop 300)
+
+Creating, rotating, and deleting a database user now records
+`database.user_created` (with privileges), `database.user_rotated`, and
+`database.user_deleted` under the database subject. Metadata contains only the
+user name; the password URL is never logged.
+
+Verified live on a throwaway Postgres database:
+
+- Create returned **200** and audited `{ "user": "audit_user_300",
+  "privileges": "read-write" }`.
+- Rotate returned **200** and audited only `{ "user": "audit_user_300" }` (a
+  first cut accidentally logged the whole user object with its URL; that row
+  was deleted and the handler fixed before the final check).
+- Delete returned **204** and audited the user name.
+- The database and its audit rows were removed; prod/staging/PR 7/HTTPS
+  stayed **200**, API **401/200**.

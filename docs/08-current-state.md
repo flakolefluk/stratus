@@ -6,9 +6,9 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **299 loops** (46-299 in the third run; 275-299 across the
+> Snapshot after **300 loops** (46-300 in the third run; 275-300 across the
 > last two sessions). The 296-loop pass ended at **617k context** and was
-> compacted; this pass resumed from that handoff and shipped loops 297-299.
+> compacted; this pass resumed from that handoff and has shipped loops 297-300.
 > See `docs/09-session-performance.md` for the performance findings and rules.
 
 **What v0.1 has today:** scoped views, full dashboard CRUD, idle database/cache
@@ -40,13 +40,14 @@ retries, cache memory auto-upsize, certificate expiry alerts, environment health
 alerts (with recovery notifications), daily scheduled replica scaling,
 idempotent application, deploy, and managed-resource creation, distinct
 create/update audit events for managed resources, 30-day idempotency-key
-retention, system-actor attribution for scheduled and deploy work, and
-per-resource activity timelines on the database/cache/queue pages.
+retention, system-actor attribution for scheduled and deploy work,
+per-resource activity timelines on the database/cache/queue pages, and audit
+events for database-user credential changes.
 
-### Pass checkpoint (loop 299)
+### Pass checkpoint (loop 300)
 
-- **No in-flight work.** Latest code commit `ad98d37` (system actors + resource
-  timelines); the handoff commit follows it. Tree clean.
+- **No in-flight work.** Latest code commit `PENDING` (database-user audit);
+  the handoff commit follows it. Tree clean.
 - **Tests 205/205** (domain 37, control plane 97, operator 24, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **213 tools**, **disk 11 GB free**,
   **8 pods at steady state** (prod/PR 7 wake transiently during URL checks),
@@ -133,6 +134,10 @@ per-resource activity timelines on the database/cache/queue pages.
   `system:deploy`, so audit filters separate automation from people. The
   database, cache, and queue pages render the last 20 audit entries for that
   resource (when, actor, action, detail).
+- **Loop 300 shipped:** database-user credentials are audited:
+  `database.user_created` (with privileges), `database.user_rotated`, and
+  `database.user_deleted`. Metadata carries only the user name, never the
+  password or URL.
 
 **Resume checklist**
 
@@ -144,15 +149,15 @@ per-resource activity timelines on the database/cache/queue pages.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-299)**.
+5. Pick one candidate from **Next loop candidates (post-300)**.
 
-### New session bootstrap (loop 300+)
+### New session bootstrap (loop 301+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-299)**.
+> results, and continue the loop from **Next loop candidates (post-300)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -219,9 +224,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 299 complete; no in-flight work.** Latest code commit is `ad98d37`.
+- **Loop 300 complete; no in-flight work.** Latest code commit is `PENDING`.
   Tests **205**, MCP **213 tools**, disk **11 GB** free, tree clean. Start loop
-  300 in a **fresh session** using the bootstrap above, then read this file,
+  301 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -278,8 +283,9 @@ retries, cache memory auto-upsize, certificate expiry alerts, environment health
 alerts (with recovery notifications), daily scheduled replica scaling,
 idempotent application, deploy, and managed-resource creation, distinct
 create/update audit events for managed resources, 30-day idempotency-key
-retention, system-actor attribution for scheduled and deploy work, and
-per-resource activity timelines on the database/cache/queue pages.
+retention, system-actor attribution for scheduled and deploy work,
+per-resource activity timelines on the database/cache/queue pages, and audit
+events for database-user credential changes.
   `STRATUS_DASHBOARD_PASSWORD` remains a legacy full-access fallback.
 - **Disk trap:** stale `CARGO_TARGET_DIR` dirs (`.../opencode/loop*`) can reach
   1-2 GB each; delete them after copying a binary.
@@ -1086,8 +1092,9 @@ retries, cache memory auto-upsize, certificate expiry alerts, environment health
 alerts (with recovery notifications), daily scheduled replica scaling,
 idempotent application, deploy, and managed-resource creation, distinct
 create/update audit events for managed resources, 30-day idempotency-key
-retention, system-actor attribution for scheduled and deploy work, and
-per-resource activity timelines on the database/cache/queue pages.
+retention, system-actor attribution for scheduled and deploy work,
+per-resource activity timelines on the database/cache/queue pages, and audit
+events for database-user credential changes.
 
 The run stopped at 45 per request; the project is clean and the binaries,
 control plane, and operator are current.
@@ -1107,12 +1114,12 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-299)
+### Next loop candidates (post-300)
 
-1. **Audit database-user credentials** — create, rotate, and delete currently
-   write no audit events; record them so credential changes are traceable.
-2. **Resource activity CSV export** — download the timeline shown on the
+1. **Resource activity CSV export** — download the timeline shown on the
    database/cache/queue pages for offline review.
+2. **Audit webhook manual redelivery** — let an admin re-send a stored audit
+   webhook event that failed or was paused, instead of waiting for a new one.
 3. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
    for the Rust base image, so keep it here until the image is available.
 4. **Multi-node/HA validation** — blocked on a multi-node cluster.
