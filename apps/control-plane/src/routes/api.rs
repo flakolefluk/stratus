@@ -66,6 +66,10 @@ pub fn routes(route: &mut Router) {
     route.patch("/users/{user}", users::update);
     route.delete("/users/{user}", users::destroy);
     route.get("/organizations/{organization}/members", memberships::index_json);
+    route.get(
+        "/organizations/{organization}/members/export",
+        memberships::export_members,
+    );
     route.get("/organizations/{organization}/invitations", invitations::index_json);
     route.get(
         "/organizations/{organization}/audit-subscriptions",
@@ -219,6 +223,10 @@ pub fn routes(route: &mut Router) {
     route.get(
         "/environments/{environment}/members",
         environment_members::index_members,
+    );
+    route.get(
+        "/environments/{environment}/members/export",
+        environment_members::export_members,
     );
     route.post("/environments/{environment}/members", environment_members::store_member);
     route.delete(

@@ -48,6 +48,37 @@ pub async fn index_json(organization: Organization) -> laravel::Result<Json<Vec<
     Ok(Json(rows))
 }
 
+/// Download organization members as CSV.
+pub async fn export_members(organization: Organization) -> laravel::Result<Response> {
+    if let Err(response) = access::require_membership(organization.id).await {
+        return Ok(response);
+    }
+
+    let memberships = Membership::query()
+        .filter(Membership::organization_id.eq(organization.id))
+        .get()
+        .await?;
+    let mut csv = String::from("user_id,name,email,role\n");
+    for membership in memberships {
+        let user = crate::models::User::query()
+            .filter(crate::models::User::id.eq(membership.user_id))
+            .first()
+            .await?;
+        csv.push_str(&format!(
+            "{},{},{},{}\n",
+            membership.user_id,
+            crate::services::exports::csv_field(user.as_ref().map(|user| user.name.as_str()).unwrap_or_default()),
+            crate::services::exports::csv_field(user.as_ref().map(|user| user.email.as_str()).unwrap_or_default()),
+            crate::services::exports::csv_field(&membership.role),
+        ));
+    }
+
+    Ok(crate::services::exports::csv_download(
+        csv,
+        &format!("{}-members.csv", organization.slug),
+    ))
+}
+
 /// Add a member from the dashboard, then return to the organization.
 pub async fn store_web(organization: Organization, Valid(form): Valid<AddMember>) -> laravel::Result<Response> {
     let slug = organization.slug.clone();

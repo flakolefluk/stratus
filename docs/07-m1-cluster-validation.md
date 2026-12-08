@@ -4619,3 +4619,14 @@ Verified live: `subject_id=siren*` returned `siren`, `siren-imp`, `siren-mcp`,
 
 Verified live for `staging.siren.local`: both returned the header and
 `route.alert_state_cleared` rows.
+
+## Member list CSVs (loop 334)
+
+Environment and organization member lists download as CSV
+(`/environments/{environment}/members/export`,
+`/organizations/{organization}/members/export`) with user id, name, email, and
+role.
+
+Verified live: the organization export returned Alice (owner) and Bob (member);
+the environment export returned the header (no explicit grants). Both set
+attachment filenames.

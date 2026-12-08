@@ -40,6 +40,10 @@ pub fn routes(route: &mut Router) {
         route.get("/organizations", dashboard::organizations);
         route.get("/organizations/{organization}", dashboard::organization_detail);
         route.get(
+            "/organizations/{organization}/members/export",
+            memberships::export_members,
+        );
+        route.get(
             "/organizations/{organization}/activity.csv",
             dashboard::organization_activity_csv,
         );
@@ -236,6 +240,10 @@ pub fn routes(route: &mut Router) {
         route.post("/previews/{preview}/database/refresh", previews::refresh_database_web);
 
         route.get("/environments/{environment}", environments::show);
+        route.get(
+            "/environments/{environment}/members/export",
+            environment_members::export_members,
+        );
         route.get(
             "/environments/{environment}/health-history/export",
             environments::health_export,

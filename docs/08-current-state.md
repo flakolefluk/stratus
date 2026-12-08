@@ -6,9 +6,9 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **333 loops** (46-333 in the third run; 275-333 across the
+> Snapshot after **334 loops** (46-334 in the third run; 275-334 across the
 > last two sessions). The 296-loop pass ended at **617k context** and was
-> compacted; this pass resumed from that handoff and has shipped loops 297-333.
+> compacted; this pass resumed from that handoff and has shipped loops 297-334.
 > See `docs/09-session-performance.md` for the performance findings and rules.
 
 **What v0.1 has today:** scoped views, full dashboard CRUD, idle database/cache
@@ -55,11 +55,12 @@ audit log pagination, wildcard audit filters, slow-query/key CSV exports, and
 timeline-to-audit-log links, automatic domain verification, domain lifecycle
 audit, org resolution for domain events, verification emails, stalled-domain
 alerts, domain check timestamps, OpenAPI coverage for the new exports, and a
-route-table CSV, wildcard subject filters, and host activity from the CLI/MCP.
+route-table CSV, wildcard subject filters, host activity from the CLI/MCP, and
+member-list CSVs.
 
-### Pass checkpoint (loop 333)
+### Pass checkpoint (loop 334)
 
-- **No in-flight work.** Latest code commit `2263928` (host activity CLI/MCP);
+- **No in-flight work.** Latest code commit `PENDING` (member CSVs);
   the handoff commit follows it. Tree clean.
 - **Tests 205/205** (domain 37, control plane 97, operator 24, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk 11 GB free**,
@@ -263,6 +264,8 @@ route-table CSV, wildcard subject filters, and host activity from the CLI/MCP.
   `subject_type` and `subject_id` too (`siren*`, `env*`).
 - **Loop 333 shipped:** `resource-activity host <host>` and the MCP
   `export_resource_activity` `host` enum fetch a gateway host's audit CSV.
+- **Loop 334 shipped:** environment and organization member lists export as CSV
+  (`.../members/export`) with download links on both pages.
 
 **Resume checklist**
 
@@ -274,15 +277,15 @@ route-table CSV, wildcard subject filters, and host activity from the CLI/MCP.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-333)**.
+5. Pick one candidate from **Next loop candidates (post-334)**.
 
-### New session bootstrap (loop 334+)
+### New session bootstrap (loop 335+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-333)**.
+> results, and continue the loop from **Next loop candidates (post-334)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -351,9 +354,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 333 complete; no in-flight work.** Latest code commit is `2263928`.
+- **Loop 334 complete; no in-flight work.** Latest code commit is `PENDING`.
   Tests **205**, MCP **216 tools**, disk **11 GB** free, tree clean. Start loop
-  334 in a **fresh session** using the bootstrap above, then read this file,
+  335 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -425,7 +428,8 @@ audit log pagination, wildcard audit filters, slow-query/key CSV exports, and
 timeline-to-audit-log links, automatic domain verification, domain lifecycle
 audit, org resolution for domain events, verification emails, stalled-domain
 alerts, domain check timestamps, OpenAPI coverage for the new exports, and a
-route-table CSV, wildcard subject filters, and host activity from the CLI/MCP.
+route-table CSV, wildcard subject filters, host activity from the CLI/MCP, and
+member-list CSVs.
   `STRATUS_DASHBOARD_PASSWORD` remains a legacy full-access fallback.
 - **Disk trap:** stale `CARGO_TARGET_DIR` dirs (`.../opencode/loop*`) can reach
   1-2 GB each; delete them after copying a binary.
@@ -1130,7 +1134,8 @@ audit log pagination, wildcard audit filters, slow-query/key CSV exports, and
 timeline-to-audit-log links, automatic domain verification, domain lifecycle
 audit, org resolution for domain events, verification emails, stalled-domain
 alerts, domain check timestamps, OpenAPI coverage for the new exports, and a
-route-table CSV, wildcard subject filters, and host activity from the CLI/MCP.
+route-table CSV, wildcard subject filters, host activity from the CLI/MCP, and
+member-list CSVs.
 - Use throwaway CRs/environments and delete them afterward.
 
 **End of loop**
@@ -1256,7 +1261,8 @@ audit log pagination, wildcard audit filters, slow-query/key CSV exports, and
 timeline-to-audit-log links, automatic domain verification, domain lifecycle
 audit, org resolution for domain events, verification emails, stalled-domain
 alerts, domain check timestamps, OpenAPI coverage for the new exports, and a
-route-table CSV, wildcard subject filters, and host activity from the CLI/MCP.
+route-table CSV, wildcard subject filters, host activity from the CLI/MCP, and
+member-list CSVs.
 
 The run stopped at 45 per request; the project is clean and the binaries,
 control plane, and operator are current.
@@ -1276,10 +1282,10 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-333)
+### Next loop candidates (post-334)
 
-1. **Member list CSVs** — export environment and organization members.
-2. **Token inventory CSV** — export token name, scopes, user, expiry, last use.
+1. **Token inventory CSV** — export token name, scopes, user, expiry, last use.
+2. **Deployment list CSV** — export one environment's deployment history.
 3. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
    for the Rust base image, so keep it here until the image is available.
 4. **Multi-node/HA validation** — blocked on a multi-node cluster.

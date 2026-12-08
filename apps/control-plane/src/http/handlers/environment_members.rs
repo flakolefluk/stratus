@@ -50,6 +50,39 @@ pub async fn index_members(environment: Environment) -> Response {
     Json(rows(members, users)).into_response()
 }
 
+/// Download explicit environment member grants as CSV.
+pub async fn export_members(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment_members(&environment).await {
+        return response;
+    }
+    let members = match EnvironmentMember::query()
+        .filter(EnvironmentMember::environment_id.eq(environment.id))
+        .get()
+        .await
+    {
+        Ok(members) => members,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+    let users = match User::query().get().await {
+        Ok(users) => users,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    let mut csv = String::from("user_id,name,email,role\n");
+    for member in members {
+        let user = users.iter().find(|user| user.id == member.user_id);
+        csv.push_str(&format!(
+            "{},{},{},{}\n",
+            member.user_id,
+            crate::services::exports::csv_field(user.map(|user| user.name.as_str()).unwrap_or_default()),
+            crate::services::exports::csv_field(user.map(|user| user.email.as_str()).unwrap_or_default()),
+            crate::services::exports::csv_field(&member.role),
+        ));
+    }
+
+    crate::services::exports::csv_download(csv, &format!("{}-members.csv", environment.slug))
+}
+
 /// Grant or update access to one environment.
 pub async fn store_member(environment: Environment, Valid(form): Valid<AddEnvironmentMember>) -> Response {
     if let Err(response) = access::require_environment_members(&environment).await {

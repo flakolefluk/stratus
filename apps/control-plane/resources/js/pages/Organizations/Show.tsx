@@ -571,6 +571,12 @@ export default function OrganizationShow({
 
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Members</h2>
+                <a
+                    className="mt-1 inline-block text-sm underline"
+                    href={`/organizations/${organization.slug}/members/export`}
+                >
+                    Download members CSV
+                </a>
                 <form
                     method="post"
                     action={`/organizations/${organization.slug}/members`}
