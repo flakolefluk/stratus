@@ -101,7 +101,7 @@ Stream stalls:
 grep -c 'Event stream stalled' ~/.local/share/opencode/log/opencode.log
 ```
 
-### Pass after compaction (loops 297-345)
+### Pass after compaction (loops 297-346)
 
 A fresh session resumed from the 617k checkpoint, ran the resume checks, and
 shipped loops 297-303 (managed-resource idempotency, resource audit lifecycle

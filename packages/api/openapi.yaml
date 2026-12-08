@@ -4486,6 +4486,157 @@ paths:
         "200":
           description: CSV attachment with key, type, ttl_seconds
 
+  /applications/export:
+    get:
+      operationId: exportApplications
+      summary: Download the caller's applications as CSV
+      responses:
+        "200":
+          description: CSV attachment with name, slug, organization, region, runtime, branch, repository
+  /applications/{application}/environments/export:
+    parameters:
+      - $ref: "#/components/parameters/ApplicationSlug"
+    get:
+      operationId: exportEnvironments
+      summary: Download one application's environments as CSV
+      responses:
+        "200":
+          description: CSV attachment with name, slug, branch, status, created_at
+  /organizations/export:
+    get:
+      operationId: exportOrganizations
+      summary: Download the caller's organizations as CSV
+      responses:
+        "200":
+          description: CSV attachment with name, slug, audit_retention_days, created_at
+  /organizations/{organization}/invitations/export:
+    parameters:
+      - name: organization
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: exportInvitations
+      summary: Download pending organization invitations as CSV
+      responses:
+        "200":
+          description: CSV attachment with email, role, expiry, and creation time
+  /organizations/{organization}/audit-deliveries/export:
+    parameters:
+      - name: organization
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: exportAuditDeliveries
+      summary: Download recent audit webhook deliveries as CSV
+      responses:
+        "200":
+          description: CSV attachment with webhook, event, status, events, error, created_at
+  /organizations/{organization}/members/export:
+    parameters:
+      - name: organization
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: exportOrganizationMembers
+      summary: Download organization members as CSV
+      responses:
+        "200":
+          description: CSV attachment with user id, name, email, role
+  /environments/{environment}/members/export:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: exportEnvironmentMembers
+      summary: Download explicit environment grants as CSV
+      responses:
+        "200":
+          description: CSV attachment with user id, name, email, role
+  /environments/{environment}/deployments/export:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: exportDeployments
+      summary: Download an environment's deployment history as CSV
+      responses:
+        "200":
+          description: CSV attachment with id, status, commit, image, timestamps, duration
+  /users/export:
+    get:
+      operationId: exportUsers
+      summary: Download the user directory as CSV
+      responses:
+        "200":
+          description: CSV attachment with id, name, email, two-factor, created_at
+  /tokens/export:
+    get:
+      operationId: exportTokens
+      summary: Download the API token inventory as CSV
+      responses:
+        "200":
+          description: CSV attachment with name, scopes, user, expiry, last use, stale
+  /databases/{database}/backups/export:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: exportBackups
+      summary: Download a database's backups as CSV
+      responses:
+        "200":
+          description: CSV attachment with name, status, started_at
+  /applications/{application}/buckets/export:
+    parameters:
+      - $ref: "#/components/parameters/ApplicationSlug"
+    get:
+      operationId: exportBuckets
+      summary: Download an application's attached buckets as CSV
+      responses:
+        "200":
+          description: CSV attachment with name, endpoint, region, bucket name, path style, created_at
+  /routes/export:
+    get:
+      operationId: exportRoutes
+      summary: Download the filtered route table as CSV
+      parameters:
+        - name: application
+          in: query
+          schema:
+            type: string
+        - name: state
+          in: query
+          schema:
+            type: string
+        - name: tls
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: CSV attachment with host, application, environment, state, traffic
+  /certificates/export:
+    get:
+      operationId: exportCertificates
+      summary: Download routed hosts' certificate state as CSV
+      responses:
+        "200":
+          description: CSV attachment with host, issuer, expiry, days remaining, state
+  /scheduled-runs/export:
+    get:
+      operationId: exportScheduledRuns
+      summary: Download scheduled task run history as CSV
+      responses:
+        "200":
+          description: CSV attachment with task, status, timestamps, error
+
 components:
   securitySchemes:
     bearerAuth:

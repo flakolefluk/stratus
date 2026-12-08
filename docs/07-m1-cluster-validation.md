@@ -4706,3 +4706,9 @@ Verified live:
 - Scheduled runs returned recent task history rows.
 - Users returned Alice and Bob; deliveries returned the header (none pending).
 - Test database, invitation, and audit rows were deleted.
+
+## OpenAPI inventory exports (loop 346)
+
+OpenAPI now documents the application/environment/organization lists, member,
+invitation, delivery, deployment, user, token, backup, bucket, route,
+certificate, and scheduled-run CSVs. `ruby YAML.load_file` parses the spec.
