@@ -1132,6 +1132,8 @@ paths:
       responses:
         "200":
           description: Reverb state
+        "409":
+          description: The requested host is already used by another Reverb resource
     delete:
       operationId: disableEnvironmentReverb
       summary: Delete the environment's Reverb resource and remove its variables

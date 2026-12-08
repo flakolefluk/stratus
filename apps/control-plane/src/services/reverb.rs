@@ -53,6 +53,54 @@ pub fn clone_host(slug: &str) -> String {
     format!("ws.{slug}.{}", base_domain().trim_start_matches('.'))
 }
 
+/// The Reverb CR that already claims `host`, ignoring `name` itself.
+pub fn host_claimant<'a>(reverbs: &'a [Value], name: &str, host: &str) -> Option<&'a str> {
+    reverbs.iter().find_map(|reverb| {
+        let other = reverb.get("name").and_then(Value::as_str)?;
+        if other == name {
+            return None;
+        }
+        let hosts = reverb.pointer("/spec/hosts")?.as_array()?;
+
+        hosts.iter().any(|value| value.as_str() == Some(host)).then_some(other)
+    })
+}
+
+/// Pick the WebSocket host for an attach.
+///
+/// An explicit host must be free. Without one, the short `ws.<base>` host is
+/// used when free; otherwise the environment-scoped `ws.<env>.<base>` keeps
+/// multiple applications from colliding.
+pub fn choose_host(
+    requested: Option<String>,
+    reverbs: &[Value],
+    name: &str,
+    environment: &str,
+) -> Result<String, String> {
+    if let Some(host) = requested {
+        return match host_claimant(reverbs, name, &host) {
+            Some(owner) => Err(conflict_message(&host, owner)),
+            None => Ok(host),
+        };
+    }
+
+    let host = default_host();
+    if host_claimant(reverbs, name, &host).is_some() {
+        Ok(clone_host(environment))
+    } else {
+        Ok(host)
+    }
+}
+
+fn conflict_message(host: &str, owner: &str) -> String {
+    format!("host `{host}` is already used by Reverb `{owner}`")
+}
+
+/// True when an attach error is a host conflict rather than a cluster error.
+pub fn is_conflict(error: &str) -> bool {
+    error.contains("is already used by Reverb")
+}
+
 /// True for variables owned by managed Reverb.
 pub fn is_managed_key(key: &str) -> bool {
     key == "BROADCAST_CONNECTION" || key.starts_with("REVERB_") || key.starts_with("VITE_REVERB_")
@@ -192,13 +240,14 @@ pub async fn attach(environment: &str, input: AttachInput) -> Result<Value, Stri
     let binary = reverb_binary(&spec, application);
     let (app_id, app_key, app_secret) = credentials(&spec);
 
-    let host = input.host.unwrap_or_else(default_host);
     let replicas = input.replicas.unwrap_or(1).clamp(1, 10);
     let name = reverb_name(environment);
 
     let resources = ResourceTarget::connect(namespace())
         .await
         .map_err(|error| error.to_string())?;
+    let reverbs = resources.list_all("Reverb", "reverbs").await?;
+    let host = choose_host(input.host, &reverbs, &name, environment)?;
 
     resources
         .apply(
@@ -313,7 +362,9 @@ pub async fn status(environment: &str) -> Result<Value, String> {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{default_host, environment_variables, orphan_reverbs, reverb_binary, reverb_name, strip_managed_env};
+    use super::{
+        choose_host, default_host, environment_variables, orphan_reverbs, reverb_binary, reverb_name, strip_managed_env,
+    };
     use serde_json::json;
 
     #[test]
@@ -371,6 +422,33 @@ mod tests {
 
         assert_eq!(strip_managed_env(&mut spec), 3);
         assert_eq!(spec["env"], json!({ "KEEP": "1", "REVERBISH": "keep" }));
+    }
+
+    #[test]
+    fn reuses_its_own_host_but_rejects_another_claim() {
+        let reverbs = vec![
+            json!({ "name": "staging-reverb", "spec": { "hosts": ["ws.siren.local"] } }),
+            json!({ "name": "other-reverb", "spec": { "hosts": ["ws.other.local"] } }),
+        ];
+
+        assert_eq!(
+            choose_host(Some("ws.siren.local".into()), &reverbs, "staging-reverb", "staging"),
+            Ok("ws.siren.local".to_string())
+        );
+        assert_eq!(
+            choose_host(Some("ws.other.local".into()), &reverbs, "staging-reverb", "staging"),
+            Err("host `ws.other.local` is already used by Reverb `other-reverb`".to_string())
+        );
+    }
+
+    #[test]
+    fn falls_back_to_an_environment_host_when_the_short_host_is_taken() {
+        let reverbs = vec![json!({ "name": "staging-reverb", "spec": { "hosts": [default_host()] } })];
+
+        assert_eq!(
+            choose_host(None, &reverbs, "other-reverb", "other"),
+            Ok(super::clone_host("other"))
+        );
     }
 
     #[test]

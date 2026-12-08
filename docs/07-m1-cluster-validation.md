@@ -4946,3 +4946,16 @@ stayed; cloning `staging` to `staging-clone` produced
 `staging-clone-reverb` with a new key and `ws.staging-clone.siren.local`
 (health OK) while staging's key was unchanged; deleting the clone removed its
 CR and pods. Control-plane tests are **117** (total **229**), MCP **220 tools**.
+
+## Unique Reverb hosts (loop 361)
+
+Two environments could claim the same WebSocket host: the default was always
+`ws.<base domain>`. `attach` now lists the existing `Reverb` CRs, keeps an
+explicit host only when it is free (otherwise **409** with the claimant), and
+falls back to the environment-scoped `ws.<env>.<base>` when the short host is
+taken. Re-attaching keeps the environment's own host.
+
+Verified live: staging kept `ws.siren.local`; a clone (`host-test`) got **409**
+when asked for `ws.siren.local`; after `--disable`, `--enable` without a host
+picked `ws.host-test.siren.local` (health OK). Deleting the clone removed its
+CR and pods. Control-plane tests are **119** (total **231**).

@@ -41,6 +41,7 @@ pub async fn attach(environment: Environment, Valid(form): Valid<EnableReverb>) 
 
     match reverb::attach(&environment.slug, input).await {
         Ok(status) => Json(status).into_response(),
+        Err(error) if reverb::is_conflict(&error) => (StatusCode::CONFLICT, error).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
@@ -100,7 +101,12 @@ pub async fn update_web(environment: Environment, Valid(form): Valid<ReverbActio
     };
 
     if let Err(error) = result {
-        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+        let status = if reverb::is_conflict(&error) {
+            StatusCode::CONFLICT
+        } else {
+            StatusCode::SERVICE_UNAVAILABLE
+        };
+        return (status, error).into_response();
     }
 
     Redirect::to(format!("/environments/{}", environment.slug)).into_response()
