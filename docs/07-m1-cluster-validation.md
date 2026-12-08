@@ -4450,3 +4450,17 @@ expiry alerts) through `AuditTimeline`, with a CSV download at
 Verified live for `staging.siren.local`: the page props reported the selected
 host and the synthetic `route.certificate_issued` event plus alert-state rows;
 the CSV returned both. The synthetic row was deleted.
+
+## Deployment approval reminders (loop 316)
+
+A daily 08:30 task emails the application's alert address for deployments that
+have waited longer than `STRATUS_APPROVAL_REMINDER_HOURS` (default 12) with
+`approved_at` empty and status `queued`. It audits
+`deployment.approval_reminder` and dedupes per deployment for 24 hours.
+
+Verified live with a synthetic queued deployment two days old:
+
+- The first run logged one "needs approval" email and the audit row with
+  application/environment metadata.
+- The second run sent nothing (24-hour dedupe).
+- The deployment and its audit row were deleted, and the alert email cleared.
