@@ -8,15 +8,15 @@
 
 > Snapshot after **394 loops** (46-394 in the third run; 297-394 across the
 > last passes). This session resumed from the 350-loop compaction handoff and
-> shipped loops **351-394**, ending at **~800k context / 4,700 messages**.
-> Code head **dd62f78** is pushed to `git@github.com:flakolefluk/stratus.git`
-> and CI is green (run **48157313451**). Two **docs-only** commits (the
-> image-prune gotcha and this handoff) are local and ride along with the next
-> code push.
-> Managed Reverb, public deploy hooks, and gateway cache purge are live. The
-> remaining candidates are environment-blocked or larger architecture work
-> (ADR-0006). See `docs/09-session-performance.md` for the performance
-> findings and rules.
+> shipped loops **351-394**, ending at **~575k context / 2,791 messages**.
+> Code head **0f6b505** is pushed to `git@github.com:flakolefluk/stratus.git`;
+> CI is green on **48187302777** (loops 369-384), **48188518327** (385-387),
+> and **48189855237** (388-394, in progress at handoff). One tiny local commit
+> (the `make yaml` node_modules fix) rides with the next push.
+> Staged configuration, masked secrets, org secrets, log drains, Slack, PR
+> comments, the doctor, `/docs`, and the TypeScript client are live. Remaining
+> work is external adapters, bundled MySQL/object storage, SSO, importers, and
+> environment-blocked HA. See `docs/09-session-performance.md` for the rules.
 
 **What v0.1 has today:** scoped views, staged configuration (variables, resources, commands, probes, sizing), immutable releases with config snapshots, config-aware rollback, and config diffs, masked variable values, staged secrets that never touch the database, log drains, secret promotion out of the spec, organization-wide secrets, masked release snapshots, a `/docs` API reference, `.stratus` CLI defaults, preview PR comments, an environment doctor, Slack notifications, rate-limited public deploy hooks, gateway cache purge by host/tag/URL, complete managed Reverb (provisioning, cleanup, unique hosts, Pusher variables, allowed origins, export/import, preview parity), full dashboard CRUD, idle database/cache
 sleep, persistent caches, automated certificates (local CA or cert-manager),
@@ -57,15 +57,24 @@ OpenAPI.
 
 ### Pass checkpoint (loop 394)
 
-- **No in-flight work.** Code head `dd62f78` is pushed; two docs-only commits
-  (image-prune gotcha, this handoff) are local and batched for the next code
-  push. Tree clean. Pushes are batched per milestone.
+- **No in-flight work.** Code head `0f6b505` is pushed; one local commit
+  (the `make yaml` node_modules fix) rides with the next push. Tree clean.
+  Pushes are batched per milestone.
 - **Tests 282/282** (domain 37, control plane 162, operator 25, gateway 46,
-  CLI 4, MCP 4, wake proxy 4), MCP **229 tools**, **disk ~5 GB host /
-  4 GB VM free**, **6 pods at rest** (production/PR 7 wake transiently),
-  **0 Jobs**, **deployments 183, 184, 185, 186, 188 succeeded** (prebuilt-image
-  staging/snapshot tests; 187 is the stale-row bug found and fixed in 375);
-  deployment **182** is the failed deploy-hook build (BuildKit stopped).
+  CLI 4, MCP 4, wake proxy 4), MCP **229 tools**, **disk ~13 GB host /
+  4.9 GB Docker VM free**, **7 pods** (prod woke during the last check),
+  **0 Jobs**, **deployments 183-188 and 192-194 succeeded** (prebuilt-image
+  staging/snapshot/secret tests; 187 is the stale-row bug fixed in 375);
+  deployments **182** and **191** failed their builds (BuildKit stopped).
+- **Session shipped 44 loops (351-394).** Highlights: full Siren BuildKit
+  build, managed Reverb, deploy hooks, cache purge by host/tag/URL, staged
+  configuration with masked per-release snapshots and config-aware rollback,
+  masked/promoted secrets, org secrets, log drains, Slack, PR comments, the
+  doctor, `/docs`, the TypeScript client, `.stratus` CLI defaults.
+- **Queue/hook state:** staging deploy hook enabled (rotation/revocation
+  tested); deploy-hook rate limit defaults to 10/minute.
+- **`make yaml`** now ignores `node_modules` (the TypeScript client install
+  otherwise broke the check locally).
 - **Siren 0.2.0 is live:** staging and `staging-reverb` (1/1) run
   `host.docker.internal:5050/siren:manual-180` (laravel-rust 0.2.0; the Reverb
   crate source is identical to 0.1.4). Production and PR 7 still use the
@@ -77,9 +86,9 @@ OpenAPI.
 - **Published + CI green:** origin is
   `git@github.com:flakolefluk/stratus.git`; the first push exposed the
   toolchain ref, an operator compile break, 123 + 8 clippy warnings, and a
-  YAML-job quoting bug. All fixed. Latest runs: `48144599430` (Realtime/
-  preview), `48151283978` (Reverb parity), `48152979663` (deploy hooks),
-  **`48157313451` (cache purge)**.
+  YAML-job quoting bug. All fixed. Latest runs: `48157313451` (cache purge),
+  `48187302777` (369-384), `48188518327` (385-387), **`48189855237`
+  (388-394)**.
 - **Siren moved** to the `laravel-rust` repo root; `/tmp/siren-build-src` was
   re-synced and the docs paths updated.
 - **Managed Reverb (loop 359):** `staging-reverb` is now created by the control
