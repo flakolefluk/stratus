@@ -6,9 +6,9 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **316 loops** (46-316 in the third run; 275-316 across the
+> Snapshot after **317 loops** (46-317 in the third run; 275-317 across the
 > last two sessions). The 296-loop pass ended at **617k context** and was
-> compacted; this pass resumed from that handoff and has shipped loops 297-316.
+> compacted; this pass resumed from that handoff and has shipped loops 297-317.
 > See `docs/09-session-performance.md` for the performance findings and rules.
 
 **What v0.1 has today:** scoped views, full dashboard CRUD, idle database/cache
@@ -49,11 +49,12 @@ account activity trail, per-organization audit retention, actor filters on
 audit webhooks, an organization-wide activity timeline, inline webhook
 editing, API token expiry reminders, and organization activity from the CLI
 and MCP, token-expiry and token-staleness visibility on the tokens page, and
-per-host route activity, and deployment approval reminders.
+per-host route activity, deployment approval reminders, and a waiting-time
+badge for unapproved deployments.
 
-### Pass checkpoint (loop 316)
+### Pass checkpoint (loop 317)
 
-- **No in-flight work.** Latest code commit `d62041a` (deployment approval reminders);
+- **No in-flight work.** Latest code commit `PENDING` (deployment waiting badge);
   the handoff commit follows it. Tree clean.
 - **Tests 205/205** (domain 37, control plane 97, operator 24, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk 11 GB free**,
@@ -210,6 +211,8 @@ per-host route activity, and deployment approval reminders.
   when a deployment has waited for approval longer than
   `STRATUS_APPROVAL_REMINDER_HOURS` (default 12), audits
   `deployment.approval_reminder`, and dedupes per deployment for 24 hours.
+- **Loop 317 shipped:** the environment deployments list shows an amber
+  "waiting Nh" badge on queued deployments that still need approval.
 
 **Resume checklist**
 
@@ -221,15 +224,15 @@ per-host route activity, and deployment approval reminders.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-316)**.
+5. Pick one candidate from **Next loop candidates (post-317)**.
 
-### New session bootstrap (loop 317+)
+### New session bootstrap (loop 318+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-316)**.
+> results, and continue the loop from **Next loop candidates (post-317)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -297,9 +300,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 316 complete; no in-flight work.** Latest code commit is `d62041a`.
+- **Loop 317 complete; no in-flight work.** Latest code commit is `PENDING`.
   Tests **205**, MCP **216 tools**, disk **11 GB** free, tree clean. Start loop
-  317 in a **fresh session** using the bootstrap above, then read this file,
+  318 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -365,7 +368,8 @@ account activity trail, per-organization audit retention, actor filters on
 audit webhooks, an organization-wide activity timeline, inline webhook
 editing, API token expiry reminders, and organization activity from the CLI
 and MCP, token-expiry and token-staleness visibility on the tokens page, and
-per-host route activity, and deployment approval reminders.
+per-host route activity, deployment approval reminders, and a waiting-time
+badge for unapproved deployments.
   `STRATUS_DASHBOARD_PASSWORD` remains a legacy full-access fallback.
 - **Disk trap:** stale `CARGO_TARGET_DIR` dirs (`.../opencode/loop*`) can reach
   1-2 GB each; delete them after copying a binary.
@@ -1064,7 +1068,8 @@ user-visible slice, verifies it live on kind, updates docs, and cleans up.
 - Add or update tests where the slice has unit-testable logic.
 - Build the actual binary (`cargo build`), not only `cargo test`.
 - Verify against the live cluster: curl, kubectl, CLI, and MCP, token-expiry and token-staleness visibility on the tokens page, and
-per-host route activity, and deployment approval reminders.
+per-host route activity, deployment approval reminders, and a waiting-time
+badge for unapproved deployments.
 - Use throwaway CRs/environments and delete them afterward.
 
 **End of loop**
@@ -1184,7 +1189,8 @@ account activity trail, per-organization audit retention, actor filters on
 audit webhooks, an organization-wide activity timeline, inline webhook
 editing, API token expiry reminders, and organization activity from the CLI
 and MCP, token-expiry and token-staleness visibility on the tokens page, and
-per-host route activity, and deployment approval reminders.
+per-host route activity, deployment approval reminders, and a waiting-time
+badge for unapproved deployments.
 
 The run stopped at 45 per request; the project is clean and the binaries,
 control plane, and operator are current.
@@ -1204,12 +1210,11 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-316)
+### Next loop candidates (post-317)
 
-1. **Audit timeline window selector** — let resource/organization pages show
+1. **Environment health CSV** — download readiness samples for one environment.
+2. **Audit timeline window selector** — let resource/organization pages show
    more than the last 20 events.
-2. **Approval age in the deployments list** — highlight queued deployments
-   waiting for approval with their age and approver.
 3. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
    for the Rust base image, so keep it here until the image is available.
 4. **Multi-node/HA validation** — blocked on a multi-node cluster.

@@ -4464,3 +4464,12 @@ Verified live with a synthetic queued deployment two days old:
   application/environment metadata.
 - The second run sent nothing (24-hour dedupe).
 - The deployment and its audit row were deleted, and the alert email cleared.
+
+## Deployment waiting badge (loop 317)
+
+Queued deployments without `approved_at` show an amber "waiting Nh" badge in
+the environment deployments list, computed from `created_at`.
+
+Verified live with a synthetic queued deployment five hours old: the page props
+reported status `queued` and `approved_at: null`, and the built bundle contains
+the badge. The row was deleted.

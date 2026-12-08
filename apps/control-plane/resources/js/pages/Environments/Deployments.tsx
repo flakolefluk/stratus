@@ -131,7 +131,14 @@ export default function EnvironmentDeployments({
                         {deployments.map((deployment) => (
                             <tr key={deployment.id}>
                                 <td className="border-b py-2 font-mono text-xs">#{deployment.id}</td>
-                                <td className="border-b py-2">{deployment.status}</td>
+                                <td className="border-b py-2">
+                                    {deployment.status}
+                                    {deployment.status === 'queued' && !deployment.approved_at ? (
+                                        <span className="ml-2 rounded bg-amber-100 px-1 text-[10px] font-medium uppercase text-amber-800">
+                                            waiting {Math.max(0, Math.floor((Date.now() - Date.parse(deployment.created_at)) / 3_600_000))}h
+                                        </span>
+                                    ) : null}
+                                </td>
                                 <td className="border-b py-2 font-mono text-xs">
                                     {deployment.image ?? '—'}
                                 </td>
