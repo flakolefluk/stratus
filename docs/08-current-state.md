@@ -52,7 +52,7 @@ OpenAPI.
 
 ### Pass checkpoint (loop 357)
 
-- **No in-flight work.** Latest code commit `PENDING` (runtime deploy default);
+- **No in-flight work.** Latest code commit `3ddb390` (runtime deploy default);
   the handoff commit follows it. Tree clean.
 - **Tests 221/221** (domain 37, control plane 109, operator 24, gateway 41,
   CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk ~7.5 GB host /
