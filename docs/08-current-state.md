@@ -1153,8 +1153,8 @@ control plane, and operator are current.
 
 1. **Per-organization audit retention** — let an organization shorten its
    audit window instead of only `STRATUS_AUDIT_RETENTION_DAYS`.
-2. **Self-service account activity** — the signed-in user's audit trail with
-   CSV download on `/profile`.
+2. **Audit subscription actor filtering** — subscriptions match actions only;
+   add actor patterns so orgs can exclude `system:*` automation.
 3. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
    for the Rust base image, so keep it here until the image is available.
 4. **Multi-node/HA validation** — blocked on a multi-node cluster.
