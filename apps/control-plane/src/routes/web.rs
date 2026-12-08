@@ -310,6 +310,10 @@ pub fn routes(route: &mut Router) {
             "/environments/{environment}/pending/discard",
             environments::discard_pending_web,
         );
+        route.post(
+            "/environments/{environment}/secrets/promote",
+            environments::promote_secrets_web,
+        );
         route.get(
             "/environments/{environment}/variables/export",
             environments::export_variables,

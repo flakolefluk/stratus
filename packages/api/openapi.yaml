@@ -4354,6 +4354,15 @@ paths:
           description: Environment not found
         "422":
           description: Missing comparison environment
+  /environments/{environment}/secrets/promote:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    post:
+      operationId: promoteEnvironmentSecrets
+      summary: Move sensitive variables from the spec into the environment Secret
+      responses:
+        "200":
+          description: Promoted key names; applied on the next deploy
   /environments/{environment}/secrets:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"

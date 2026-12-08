@@ -188,6 +188,7 @@ pub async fn index_json(
 fn doctor_report(
     spec: &serde_json::Value,
     variables: &BTreeMap<String, String>,
+    secret_keys: &[String],
     reverb_enabled: bool,
 ) -> serde_json::Value {
     let resources = spec
@@ -204,6 +205,7 @@ fn doctor_report(
     let replicas = spec.get("replicas").and_then(serde_json::Value::as_u64).unwrap_or(1) as u32;
     let facts = crate::services::doctor::EnvironmentFacts {
         env: variables,
+        secret_keys,
         replicas,
         resources,
         reverb_enabled,
@@ -242,7 +244,11 @@ pub async fn doctor(environment: Environment) -> Response {
         .ok()
         .and_then(|status| status.get("enabled").and_then(serde_json::Value::as_bool))
         .unwrap_or(false);
-    let report = doctor_report(&spec, &variables, reverb_enabled);
+    let secret_keys = match EnvironmentSecrets::connect(namespace()).await {
+        Ok(store) => store.keys(&environment.slug).await.unwrap_or_default(),
+        Err(_) => Vec::new(),
+    };
+    let report = doctor_report(&spec, &variables, &secret_keys, reverb_enabled);
 
     Json(json!({ "environment": environment.slug, "doctor": report })).into_response()
 }
@@ -379,9 +385,14 @@ pub async fn show(environment: Environment, Query(query): Query<VariablesQuery>)
         )
         .await;
     }
+    let secret_keys = match EnvironmentSecrets::connect(namespace()).await {
+        Ok(store) => store.keys(&environment.slug).await.unwrap_or_default(),
+        Err(_) => Vec::new(),
+    };
     let doctor = doctor_report(
         &spec,
         &applied_variables,
+        &secret_keys,
         reverb
             .get("enabled")
             .and_then(serde_json::Value::as_bool)
@@ -1779,6 +1790,82 @@ pub async fn discard_pending(environment: Environment) -> Response {
     .await;
 
     Json(json!({ "environment": environment.slug, "discarded": true })).into_response()
+}
+
+/// Move sensitive spec values into the environment's Kubernetes Secret.
+pub async fn promote_secrets(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Manage).await {
+        return response;
+    }
+
+    let applied = match applied_variables(&environment).await {
+        Ok(applied) => applied,
+        Err(response) => return response,
+    };
+    let secrets = applied
+        .iter()
+        .filter(|(key, _)| crate::services::application_export::sensitive_key(key))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect::<BTreeMap<_, _>>();
+
+    if secrets.is_empty() {
+        return Json(json!({
+            "environment": environment.slug,
+            "promoted": [],
+            "pending": false,
+        }))
+        .into_response();
+    }
+
+    let store = match EnvironmentSecrets::connect(namespace()).await {
+        Ok(store) => store,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    if let Err(error) = store.apply(&environment.slug, &secrets).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    // Stage the removal from the spec and mark the keys as Secret-backed; do
+    // not go through `stage_variables`, which would treat the null as a
+    // request to delete the Secret value we just wrote.
+    let changes = crate::services::config_staging::promote_changes(&applied);
+    if let Err(error) = crate::services::config_staging::stage_env(&environment, &applied, &changes).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+    let names = changes
+        .keys()
+        .map(|key| (key.clone(), true))
+        .collect::<BTreeMap<_, _>>();
+    if let Err(error) = crate::services::config_staging::stage_secret_keys(&environment, &names).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    let promoted = secrets.keys().cloned().collect::<Vec<_>>();
+    audit::record(
+        "environment.secrets_promoted",
+        "environment",
+        &environment.slug,
+        json!({ "keys": promoted }),
+    )
+    .await;
+
+    Json(json!({
+        "environment": environment.slug,
+        "promoted": promoted,
+        "pending": true,
+    }))
+    .into_response()
+}
+
+pub async fn promote_secrets_web(environment: Environment) -> Response {
+    let slug = environment.slug.clone();
+    let response = promote_secrets(environment).await;
+
+    if response.status().is_success() {
+        Redirect::to(format!("/environments/{slug}")).into_response()
+    } else {
+        response
+    }
 }
 
 pub async fn discard_pending_web(environment: Environment) -> Response {

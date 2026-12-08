@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 380**. Statuses below were checked against the tree
+> Snapshot at **loop 381**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -59,7 +59,7 @@ between you and that sentence.
 | 6 | Runtime operator | **Done** | Multi-cluster; `App`/`Build` CRD path is unused by the deploy flow |
 | 7 | Gateway | **Partial** | WAF/edge rules, edge integrations (explicitly integrate-don't-build); response cache purges by host, tag, or URL |
 | 8 | Scheduler | **Partial** | Capture the app's `schedule:list`; verify wake-on-schedule end to end |
-| 9 | Secrets | **Partial** | Masked + reveal-audited; staged secret values live in the K8s Secret, not the database. Remaining: plaintext CR env for non-staged values, no sealed box/KMS, no org secrets |
+| 9 | Secrets | **Partial** | Masked + reveal-audited; staged values live in the K8s Secret, and the doctor flags plus one action promotes spec secrets. Remaining: no sealed box/KMS, no org-wide secret store |
 | 10 | Domains/TLS | **Done** | Public ACME proof, external-dns, automated wildcard |
 | 11 | Postgres | **Done** | HA validation, PITR drill on a real multi-node cluster |
 | 12 | MySQL | **Missing** | External adapter first (v0.2), bundled operator later |

@@ -2432,6 +2432,15 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "promote_environment_secrets",
+            "description": "Move sensitive variables from the environment spec into its Kubernetes Secret (applied on the next deploy).",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
             "name": "environment_doctor",
             "description": "Check an environment's configuration against the laravel-rust runtime rules.",
             "inputSchema": {
@@ -4010,6 +4019,13 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let key = required_string(&arguments, "key")?;
             let result = api
                 .delete(&format!("/environments/{environment}/variables/{key}"))
+                .await?;
+            pretty(result)
+        }
+        "promote_environment_secrets" => {
+            let environment = required_string(&arguments, "environment")?;
+            let result: Value = api
+                .post(&format!("/environments/{environment}/secrets/promote"), &json!({}))
                 .await?;
             pretty(result)
         }

@@ -117,6 +117,15 @@ pub fn split_changes(
     (secrets, plain)
 }
 
+/// Changes that move every sensitive spec value into the Secret.
+pub fn promote_changes(variables: &BTreeMap<String, String>) -> BTreeMap<String, Option<String>> {
+    variables
+        .keys()
+        .filter(|key| crate::services::application_export::sensitive_key(key))
+        .map(|key| (key.clone(), None))
+        .collect()
+}
+
 /// Names of secret keys whose new values are already in the Secret and will be
 /// picked up by the next rollout (values never enter the database).
 pub fn pending_secrets(pending: &Value) -> BTreeSet<String> {
@@ -353,6 +362,18 @@ mod tests {
     fn removes_a_no_op_removal() {
         let patch = stage(json!({}), &applied(), &BTreeMap::from([("MISSING".to_string(), None)]));
         assert_eq!(patch, json!({}));
+    }
+
+    #[test]
+    fn promotes_only_sensitive_values() {
+        let variables = BTreeMap::from([
+            ("APP_KEY".to_string(), "base64:x".to_string()),
+            ("APP_ENV".to_string(), "production".to_string()),
+        ]);
+        let changes = super::promote_changes(&variables);
+
+        assert_eq!(changes.keys().cloned().collect::<Vec<_>>(), vec!["APP_KEY"]);
+        assert_eq!(changes.get("APP_KEY"), Some(&None));
     }
 
     #[test]

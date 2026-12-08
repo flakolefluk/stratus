@@ -127,6 +127,7 @@ export default function EnvironmentShow({
     csrf_token: string;
 }) {
     const pendingEnv = pending?.env ?? {};
+    const secretInSpec = doctor.checks.some((check) => check.id === 'secret_in_spec');
     const pendingSecrets = new Set(
         Object.keys(((pending as { secrets?: Record<string, boolean> })?.secrets) ?? {}),
     );
@@ -1231,6 +1232,17 @@ export default function EnvironmentShow({
                 <div className="flex items-center justify-between">
                     <h2 className="text-xl font-semibold">Environment variables</h2>
                     <div className="flex items-center gap-4">
+                        {secretInSpec && (
+                            <form
+                                method="post"
+                                action={`/environments/${environment.slug}/secrets/promote`}
+                            >
+                                <input type="hidden" name="_token" value={csrf_token} />
+                                <button type="submit" className="text-sm underline">
+                                    Move sensitive values to secrets
+                                </button>
+                            </form>
+                        )}
                         {can_reveal && (
                             <a
                                 className="text-sm underline"

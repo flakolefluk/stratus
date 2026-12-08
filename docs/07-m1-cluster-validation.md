@@ -5385,3 +5385,28 @@ Verified live with a local sink:
 
 Control-plane tests are **155**, total **272**.
 
+## Promote spec secrets into the Secret (loop 381)
+
+Apps created with `env.APP_KEY` (and any other sensitive key) kept the value in
+the plaintext CR spec. The doctor now warns with `secret_in_spec`, and
+`POST /environments/{env}/secrets/promote` (CLI `secrets-promote`, MCP
+`promote_environment_secrets`) moves those values into the environment's
+Kubernetes Secret and stages `env[KEY] = null` so the next deploy drops the CR
+copy.
+
+The doctor's `missing_app_key` check now also accepts an `APP_KEY` that lives in
+the Secret, so promotion does not turn into a false blocker.
+
+Verified live on a throwaway app:
+
+- created with `env.APP_KEY=base64:cr-key`; doctor warned `secret_in_spec`
+- `secrets-promote` wrote the Secret and staged
+  `{"secrets":{"APP_KEY":true},"env":{"APP_KEY":null}}`
+- deployment **193** removed the CR copy, the pod still served the key from the
+  Secret, and the doctor returned **ok**
+- staging reports the warning for its six spec-resident keys (actionable, not
+  applied automatically)
+- the throwaway app, environment, Secret, and image were deleted
+
+Control-plane tests are **158**, total **275**.
+

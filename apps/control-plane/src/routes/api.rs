@@ -242,6 +242,10 @@ pub fn routes(route: &mut Router) {
         environments::destroy_variable,
     );
     route.get("/environments/{environment}/secrets", environments::index_secrets);
+    route.post(
+        "/environments/{environment}/secrets/promote",
+        environments::promote_secrets,
+    );
     route.put("/environments/{environment}/secrets", environments::update_secrets);
     route.delete(
         "/environments/{environment}/secrets/{key}",

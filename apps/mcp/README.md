@@ -74,6 +74,7 @@ Tools:
 - `autoscale_queues`
 - `get_reverb` / `enable_reverb` (host, replicas, allowed origins) / `disable_reverb` / `prune_reverbs`
 - `environment_doctor`
+- `promote_environment_secrets`
 - `purge_environment_cache` (`tag` or `path` purges one tag/URL instead of the host)
 - `get_deploy_hook` / `rotate_deploy_hook` / `revoke_deploy_hook`
 - `protect_environment` / `unprotect_environment`

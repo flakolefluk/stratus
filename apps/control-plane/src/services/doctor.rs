@@ -21,6 +21,8 @@ pub struct Check {
 /// The spec-derived inputs a report needs.
 pub struct EnvironmentFacts<'a> {
     pub env: &'a BTreeMap<String, String>,
+    /// Keys that live in the environment's Kubernetes Secret.
+    pub secret_keys: &'a [String],
     pub replicas: u32,
     pub resources: Vec<String>,
     pub reverb_enabled: bool,
@@ -78,7 +80,8 @@ pub fn diagnose(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
         ));
     }
 
-    if facts.value("APP_KEY").is_none() {
+    let app_key = facts.value("APP_KEY").is_some() || facts.secret_keys.iter().any(|key| key == "APP_KEY");
+    if !app_key {
         blockers.push(check(
             "missing_app_key",
             "blocker",
@@ -110,6 +113,23 @@ pub fn diagnose(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
             "database_queue_replicas",
             "warning",
             "QUEUE_CONNECTION=database with more than one replica; jobs may be picked up twice. Use Redis.",
+        ));
+    }
+
+    let sensitive = facts
+        .env
+        .keys()
+        .filter(|key| crate::services::application_export::sensitive_key(key))
+        .cloned()
+        .collect::<Vec<_>>();
+    if !sensitive.is_empty() {
+        warnings.push(check(
+            "secret_in_spec",
+            "warning",
+            format!(
+                "{} stored in the environment spec; move it to a secret so it stays out of the CR.",
+                sensitive.join(", ")
+            ),
         ));
     }
 
@@ -161,6 +181,7 @@ mod tests {
     fn facts<'a>(env: &'a std::collections::BTreeMap<String, String>) -> EnvironmentFacts<'a> {
         EnvironmentFacts {
             env,
+            secret_keys: &[],
             replicas: 1,
             resources: Vec::new(),
             reverb_enabled: false,
@@ -180,8 +201,39 @@ mod tests {
         ]);
         let checks = diagnose(&facts(&env));
 
-        assert_eq!(ids(&checks), vec!["trust_proxies"]);
-        assert_eq!(status(&checks), "ok");
+        assert_eq!(ids(&checks), vec!["secret_in_spec", "trust_proxies"]);
+        assert_eq!(status(&checks), "warnings");
+    }
+
+    #[test]
+    fn warns_about_sensitive_values_in_the_spec() {
+        let env = std::collections::BTreeMap::from([
+            ("APP_ENV".to_string(), "production".to_string()),
+            ("APP_KEY".to_string(), "base64:key".to_string()),
+            ("FILESYSTEM_DISK".to_string(), "s3".to_string()),
+        ]);
+        let checks = diagnose(&facts(&env));
+
+        let check = checks
+            .iter()
+            .find(|check| check.id == "secret_in_spec")
+            .expect("warning");
+        assert!(check.message.contains("APP_KEY"));
+        assert_eq!(status(&checks), "warnings");
+    }
+
+    #[test]
+    fn an_app_key_in_the_secret_counts() {
+        let env = std::collections::BTreeMap::from([
+            ("APP_ENV".to_string(), "production".to_string()),
+            ("FILESYSTEM_DISK".to_string(), "s3".to_string()),
+        ]);
+        let keys = vec!["APP_KEY".to_string()];
+        let mut facts = facts(&env);
+        facts.secret_keys = &keys;
+        let checks = diagnose(&facts);
+
+        assert!(!ids(&checks).contains(&"missing_app_key"));
     }
 
     #[test]
@@ -225,7 +277,12 @@ mod tests {
 
         assert_eq!(
             ids(&checks),
-            vec!["server_host", "database_queue_replicas", "trust_proxies"]
+            vec![
+                "server_host",
+                "database_queue_replicas",
+                "secret_in_spec",
+                "trust_proxies"
+            ]
         );
         assert_eq!(status(&checks), "warnings");
     }

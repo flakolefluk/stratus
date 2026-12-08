@@ -332,6 +332,8 @@ enum Command {
     SchedulerRun { environment: String },
     /// Check an environment's configuration against the runtime rules.
     Doctor { environment: String },
+    /// Move sensitive variables from the environment spec into its Secret.
+    SecretsPromote { environment: String },
     /// Purge the gateway's cached responses for an environment.
     PurgeCache {
         environment: String,
@@ -3366,6 +3368,25 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("restarting {environment}");
+            }
+        }
+        Command::SecretsPromote { environment } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/environments/{environment}/secrets/promote"),
+                    &serde_json::json!({}),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                let count = result["promoted"].as_array().map(Vec::len).unwrap_or(0);
+                if count == 0 {
+                    println!("{environment}: no sensitive values in the spec");
+                } else {
+                    println!("{environment}: promoted {count} key(s); applied on the next deploy");
+                }
             }
         }
         Command::Doctor { environment } => {
