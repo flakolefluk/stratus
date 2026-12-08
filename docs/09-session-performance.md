@@ -101,7 +101,7 @@ Stream stalls:
 grep -c 'Event stream stalled' ~/.local/share/opencode/log/opencode.log
 ```
 
-### Pass after compaction (loops 297-317)
+### Pass after compaction (loops 297-318)
 
 A fresh session resumed from the 617k checkpoint, ran the resume checks, and
 shipped loops 297-303 (managed-resource idempotency, resource audit lifecycle
@@ -111,8 +111,9 @@ CLI/MCP activity export, audit-webhook redelivery, application-change audit,
 profile activity, per-organization audit retention, audit actor filters, the
 organization activity timeline, inline webhook editing, token expiry reminders,
 organization activity CLI/MCP, token-expiry visibility, token-staleness badges,
-per-host route activity, approval reminders, and the deployment waiting badge)
-with tests **205/205**, MCP **216 tools**, and **11 GB** free. Loop target dirs are removed at the end of each loop, per the
+per-host route activity, approval reminders, the deployment waiting badge, and
+environment CSV exports) with tests **205/205**, MCP **216 tools**, and
+**11 GB** free. Loop target dirs are removed at the end of each loop, per the
 disk rule.
 
 ### Pass 275-296 (same day)

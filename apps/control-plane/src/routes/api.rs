@@ -162,6 +162,11 @@ pub fn routes(route: &mut Router) {
         "/environments/{environment}/health-history",
         environments::health_history,
     );
+    route.get(
+        "/environments/{environment}/health-history/export",
+        environments::health_export,
+    );
+    route.get("/environments/{environment}/events/export", environments::events_export);
     route.post("/environments/{environment}/restart", environments::restart);
     route.post("/environments/{environment}/scheduler/run", environments::run_scheduler);
     route.post("/environments/{environment}/pause", environments::pause);

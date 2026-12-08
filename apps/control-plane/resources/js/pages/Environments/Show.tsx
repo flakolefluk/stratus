@@ -100,6 +100,12 @@ export default function EnvironmentShow({
                 Applications
             </a>
             <h1 className="mt-4 text-3xl font-semibold">{environment.name}</h1>
+            <a
+                className="mt-1 inline-block text-sm underline"
+                href={`/environments/${environment.slug}/health-history/export?hours=24`}
+            >
+                Download health CSV
+            </a>
             <p className="mt-1 text-neutral-500">
                 {environment.slug} · {environment.branch} · {environment.status}
                 {health.uptime_percent !== null

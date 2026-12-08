@@ -29,6 +29,12 @@ export default function EnvironmentEvents({
             <p className="mt-1 text-sm text-neutral-500">
                 Kubernetes events involving the environment, its Deployments, and pods.
             </p>
+            <a
+                className="mt-2 inline-block text-sm underline"
+                href={`/environments/${environment.slug}/events/export?limit=${limit}`}
+            >
+                Download events CSV
+            </a>
             <table className="mt-6 w-full text-left text-sm">
                 <thead className="text-neutral-500">
                     <tr>

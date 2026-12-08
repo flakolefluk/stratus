@@ -4473,3 +4473,18 @@ the environment deployments list, computed from `created_at`.
 Verified live with a synthetic queued deployment five hours old: the page props
 reported status `queued` and `approved_at: null`, and the built bundle contains
 the badge. The row was deleted.
+
+## Environment CSV exports (loop 318)
+
+Readiness samples and Kubernetes events download as CSV from
+`/environments/{environment}/health-history/export?hours=N` and
+`/environments/{environment}/events/export?limit=N` (web and API), with links on
+the environment and events pages.
+
+Verified live:
+
+- Two synthetic readiness samples produced `sampled_at,ready` rows with an
+  attachment filename.
+- A synthetic Kubernetes event (`staging-test` deployment) appeared in the
+  events CSV with type, reason, message, count, and last-seen columns.
+- Samples and the event were deleted.

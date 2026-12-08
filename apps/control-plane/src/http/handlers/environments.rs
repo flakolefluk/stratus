@@ -1606,6 +1606,51 @@ pub async fn health_history(environment: Environment, Query(query): Query<Health
     }
 }
 
+/// Download readiness samples for one environment as CSV.
+pub async fn health_export(environment: Environment, Query(query): Query<HealthQuery>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
+    match crate::services::environment_health::history_csv(&environment.slug, query.hours).await {
+        Ok(csv) => crate::services::exports::csv_download(csv, &format!("{}-health.csv", environment.slug)),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Download Kubernetes events for one environment as CSV.
+pub async fn events_export(environment: Environment, Query(query): Query<EventQuery>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+    let target = match EnvironmentEvents::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    let events = match target.list(&environment.slug, query.limit as usize).await {
+        Ok(events) => events,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    let mut csv = String::from("name,type,reason,message,count,involved_kind,involved_name,first_seen,last_seen\n");
+    for event in events {
+        csv.push_str(&format!(
+            "{},{},{},{},{},{},{},{},{}\n",
+            crate::services::exports::csv_field(event["name"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(event["type"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(event["reason"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(event["message"].as_str().unwrap_or_default()),
+            event["count"].as_u64().unwrap_or(0),
+            crate::services::exports::csv_field(event["involved_kind"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(event["involved_name"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(event["first_seen"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(event["last_seen"].as_str().unwrap_or_default()),
+        ));
+    }
+
+    crate::services::exports::csv_download(csv, &format!("{}-events.csv", environment.slug))
+}
+
 /// Sample every environment's readiness now.
 pub async fn sample_health() -> Response {
     match crate::services::environment_health::sample().await {

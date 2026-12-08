@@ -223,6 +223,29 @@ pub async fn send_alerts() -> Result<usize, String> {
     Ok(sent)
 }
 
+/// CSV of readiness samples for one environment, oldest first.
+pub async fn history_csv(environment: &str, hours: u32) -> Result<String, String> {
+    let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(hours).hours()).into();
+    let samples = EnvironmentHealthSample::query()
+        .filter(EnvironmentHealthSample::environment.eq(environment.to_string()))
+        .filter(EnvironmentHealthSample::sampled_at.gt(cutoff))
+        .order_by(EnvironmentHealthSample::sampled_at.asc())
+        .get()
+        .await
+        .map_err(|error| error.to_string())?;
+
+    let mut csv = String::from("sampled_at,ready\n");
+    for sample in samples {
+        csv.push_str(&format!(
+            "{},{}\n",
+            crate::services::exports::csv_field(&sample.sampled_at.to_string()),
+            sample.ready
+        ));
+    }
+
+    Ok(csv)
+}
+
 /// Readiness history and uptime percentage for one environment.
 pub async fn history(environment: &str, hours: u32) -> Result<Value, String> {
     let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(hours).hours()).into();
