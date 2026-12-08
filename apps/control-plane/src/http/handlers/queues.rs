@@ -114,7 +114,7 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateQueue>
     }
 
     match target.apply("Queue", "queues", &form.name, spec).await {
-        Ok(()) => Redirect::to(&format!("/applications/{slug}/resources")).into_response(),
+        Ok(()) => Redirect::to(format!("/applications/{slug}/resources")).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
@@ -296,7 +296,7 @@ pub async fn update_web(Params(queue): Params<String>, Valid(form): Valid<Update
     let response = update(Params(queue.clone()), Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/queues/{queue}")).into_response()
+        Redirect::to(format!("/queues/{queue}")).into_response()
     } else {
         response
     }
@@ -358,7 +358,7 @@ pub async fn pause_web(Params(queue): Params<String>) -> Response {
     let response = pause(Params(queue.clone())).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/queues/{queue}")).into_response()
+        Redirect::to(format!("/queues/{queue}")).into_response()
     } else {
         response
     }
@@ -369,7 +369,7 @@ pub async fn resume_web(Params(queue): Params<String>) -> Response {
     let response = resume(Params(queue.clone())).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/queues/{queue}")).into_response()
+        Redirect::to(format!("/queues/{queue}")).into_response()
     } else {
         response
     }
@@ -576,7 +576,7 @@ pub async fn clear_alert_state_web(
     .await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/queues/{queue}")).into_response()
+        Redirect::to(format!("/queues/{queue}")).into_response()
     } else {
         response
     }
@@ -625,7 +625,7 @@ pub async fn purge_web(Params(queue): Params<String>) -> Response {
     }
 
     match purge_queue(&queue).await {
-        Ok(_) => Redirect::to(&format!("/queues/{queue}")).into_response(),
+        Ok(_) => Redirect::to(format!("/queues/{queue}")).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
@@ -773,7 +773,7 @@ pub async fn destroy_web(Params(queue): Params<String>) -> Response {
     let response = destroy(Params(queue)).await;
 
     match (response.status().is_success(), application) {
-        (true, Some(application)) => Redirect::to(&format!("/applications/{application}/resources")).into_response(),
+        (true, Some(application)) => Redirect::to(format!("/applications/{application}/resources")).into_response(),
         (true, None) => Redirect::to("/").into_response(),
         _ => response,
     }

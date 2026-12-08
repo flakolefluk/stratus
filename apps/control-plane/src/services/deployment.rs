@@ -36,7 +36,7 @@ pub fn duration_summary(durations: &[i64]) -> serde_json::Value {
     let count = sorted.len();
     let total: i64 = sorted.iter().sum();
     let p95_index = ((count as f64 * 0.95).ceil() as usize).saturating_sub(1).min(count - 1);
-    let p50 = if count % 2 == 0 {
+    let p50 = if count.is_multiple_of(2) {
         (sorted[count / 2 - 1] + sorted[count / 2]) / 2
     } else {
         sorted[count / 2]
@@ -297,6 +297,7 @@ impl DeployTarget for OperatorDeployTarget {
             spec: Some(JobSpec {
                 backoff_limit: Some(0),
                 template: PodTemplateSpec {
+                    metadata: Default::default(),
                     spec: Some(PodSpec {
                         restart_policy: Some("Never".to_string()),
                         containers: vec![Container {
@@ -309,7 +310,6 @@ impl DeployTarget for OperatorDeployTarget {
                         }],
                         ..Default::default()
                     }),
-                    ..Default::default()
                 },
                 ..Default::default()
             }),
@@ -557,7 +557,6 @@ impl DeployTarget for OperatorDeployTarget {
                         }],
                         ..Default::default()
                     }),
-                    ..Default::default()
                 },
                 ..Default::default()
             }),

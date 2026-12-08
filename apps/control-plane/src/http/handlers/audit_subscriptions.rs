@@ -517,7 +517,7 @@ pub async fn toggle_web(
     )
     .await;
 
-    Ok(Redirect::to(&format!("/organizations/{}", organization.slug)).into_response())
+    Ok(Redirect::to(format!("/organizations/{}", organization.slug)).into_response())
 }
 
 pub async fn store_web(

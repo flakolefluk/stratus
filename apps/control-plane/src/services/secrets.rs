@@ -31,14 +31,14 @@ impl EnvironmentSecrets {
         let secrets: Api<Secret> = Api::namespaced(self.client.clone(), &self.namespace);
 
         if secrets
-            .get_opt(&name)
+            .get_opt(name)
             .await
             .map_err(|error| error.to_string())?
             .is_some()
         {
             secrets
                 .patch(
-                    &name,
+                    name,
                     &PatchParams::default(),
                     &Patch::Merge(json!({ "stringData": values })),
                 )

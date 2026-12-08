@@ -73,7 +73,7 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateCache>
     }
 
     match create(&application, form).await {
-        Ok(_) => Redirect::to(&format!("/applications/{slug}/resources")).into_response(),
+        Ok(_) => Redirect::to(format!("/applications/{slug}/resources")).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
@@ -243,7 +243,7 @@ pub async fn update_web(Params(cache): Params<String>, Valid(form): Valid<Update
     let response = update(Params(cache.clone()), Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/caches/{cache}")).into_response()
+        Redirect::to(format!("/caches/{cache}")).into_response()
     } else {
         response
     }
@@ -265,7 +265,7 @@ pub async fn destroy_web(Params(cache): Params<String>) -> Response {
     let response = destroy(Params(cache)).await;
 
     match (response.status().is_success(), application) {
-        (true, Some(application)) => Redirect::to(&format!("/applications/{application}/resources")).into_response(),
+        (true, Some(application)) => Redirect::to(format!("/applications/{application}/resources")).into_response(),
         (true, None) => Redirect::to("/").into_response(),
         _ => response,
     }
@@ -416,7 +416,7 @@ pub async fn delete_pattern_web(Params(cache): Params<String>, Valid(form): Vali
     let response = delete_pattern(Params(cache.clone()), Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/caches/{cache}")).into_response()
+        Redirect::to(format!("/caches/{cache}")).into_response()
     } else {
         response
     }
@@ -481,7 +481,7 @@ pub async fn auto_upsize_web(Params(cache): Params<String>, Valid(form): Valid<A
     let response = auto_upsize(Params(cache.clone()), Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/caches/{cache}")).into_response()
+        Redirect::to(format!("/caches/{cache}")).into_response()
     } else {
         response
     }
@@ -574,7 +574,7 @@ pub async fn delete_key_web(Params(cache): Params<String>, Valid(form): Valid<De
     };
 
     match target.delete_key(&cache, form.key.trim()).await {
-        Ok(_) => Redirect::to(&format!("/caches/{cache}")).into_response(),
+        Ok(_) => Redirect::to(format!("/caches/{cache}")).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
@@ -599,7 +599,7 @@ pub async fn flush_web(Params(cache): Params<String>) -> Response {
     let response = flush(Params(cache.clone())).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/caches/{cache}")).into_response()
+        Redirect::to(format!("/caches/{cache}")).into_response()
     } else {
         response
     }
@@ -629,7 +629,7 @@ pub async fn restart_web(Params(cache): Params<String>) -> Response {
     let response = restart(Params(cache.clone())).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/caches/{cache}")).into_response()
+        Redirect::to(format!("/caches/{cache}")).into_response()
     } else {
         response
     }

@@ -56,7 +56,7 @@ pub async fn store_web(environment: Environment, Valid(form): Valid<DeployReques
     let slug = environment.slug.clone();
 
     match deploy(environment, form, None).await {
-        Ok(_) => Redirect::to(&format!("/environments/{slug}")).into_response(),
+        Ok(_) => Redirect::to(format!("/environments/{slug}")).into_response(),
         Err(response) => response,
     }
 }
@@ -112,7 +112,7 @@ pub async fn rollback_web(environment: Environment, Valid(form): Valid<RollbackR
     let response = rollback(environment, Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }

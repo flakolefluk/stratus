@@ -24,7 +24,7 @@ fn namespace() -> String {
     std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
 }
 
-async fn target(environment: &Environment) -> Result<EnvironmentTarget, Response> {
+async fn target(_environment: &Environment) -> Result<EnvironmentTarget, Response> {
     EnvironmentTarget::connect(namespace())
         .await
         .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response())
@@ -212,7 +212,7 @@ pub async fn start_web(environment: Environment, Valid(form): Valid<StartCanary>
     let response = start(environment, Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }
@@ -223,7 +223,7 @@ pub async fn promote_web(environment: Environment) -> Response {
     let response = promote(environment).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }
@@ -234,7 +234,7 @@ pub async fn abort_web(environment: Environment) -> Response {
     let response = abort(environment).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }

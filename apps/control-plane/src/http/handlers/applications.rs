@@ -17,7 +17,6 @@ use crate::services::environments::EnvironmentTarget;
 use crate::services::notifications;
 use crate::services::quotas;
 use crate::services::resources::ResourceTarget;
-use crate::services::secrets::EnvironmentSecrets;
 
 use super::users::resolve_user;
 
@@ -89,7 +88,7 @@ pub async fn move_web(mut application: Application, Valid(form): Valid<MoveAppli
         return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
     }
 
-    Redirect::to(&format!("/applications/{}", application.slug)).into_response()
+    Redirect::to(format!("/applications/{}", application.slug)).into_response()
 }
 
 /// Download the application audit timeline as CSV.
@@ -257,7 +256,7 @@ pub async fn retry_notification_web(Params(delivery): Params<i64>) -> Response {
     let response = retry_notification(Params(delivery)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/applications/{application}")).into_response()
+        Redirect::to(format!("/applications/{application}")).into_response()
     } else {
         response
     }
@@ -463,7 +462,7 @@ pub async fn test_notification_web(application: Application) -> Response {
     let response = test_notification(application).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/applications/{slug}")).into_response()
+        Redirect::to(format!("/applications/{slug}")).into_response()
     } else {
         response
     }
@@ -769,7 +768,7 @@ pub async fn store_member_web(application: Application, Valid(form): Valid<AddAp
     let response = store_member(application, Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/applications/{slug}")).into_response()
+        Redirect::to(format!("/applications/{slug}")).into_response()
     } else {
         response
     }
@@ -781,7 +780,7 @@ pub async fn destroy_member_web(application: Application, Params((_, member)): P
     let response = destroy_member(application, Params((String::new(), member))).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/applications/{slug}")).into_response()
+        Redirect::to(format!("/applications/{slug}")).into_response()
     } else {
         response
     }
@@ -895,7 +894,7 @@ pub async fn test_route_alert_web(application: Application) -> Response {
     let response = test_route_alert(application).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/applications/{slug}")).into_response()
+        Redirect::to(format!("/applications/{slug}")).into_response()
     } else {
         response
     }
@@ -942,7 +941,7 @@ pub async fn settings_web(application: Application, Valid(form): Valid<Applicati
     .await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/applications/{slug}")).into_response()
+        Redirect::to(format!("/applications/{slug}")).into_response()
     } else {
         response
     }
@@ -1210,15 +1209,14 @@ async fn rollback_import(
         .filter(Bucket::application_id.eq(application.id))
         .get()
         .await
+        && let Ok(client) = kube::Client::try_default().await
     {
-        if let Ok(client) = kube::Client::try_default().await {
-            let secrets: Api<Secret> = Api::namespaced(client, &namespace());
-            for bucket in buckets {
-                let _ = secrets
-                    .delete(&format!("{}-env", bucket.name), &Default::default())
-                    .await;
-                let _ = bucket.delete().await;
-            }
+        let secrets: Api<Secret> = Api::namespaced(client, &namespace());
+        for bucket in buckets {
+            let _ = secrets
+                .delete(&format!("{}-env", bucket.name), &Default::default())
+                .await;
+            let _ = bucket.delete().await;
         }
     }
     let _ = application.clone().delete().await;
@@ -1374,7 +1372,7 @@ pub async fn import_execute_web(Valid(form): Valid<WebImport>) -> Response {
     .await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/applications/{slug}")).into_response()
+        Redirect::to(format!("/applications/{slug}")).into_response()
     } else {
         response
     }

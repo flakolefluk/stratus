@@ -1,12 +1,8 @@
 use std::collections::BTreeMap;
 
 use laravel::prelude::*;
-use laravel::validation::Sometimes;
 
-use crate::models::{
-    Application, CacheStatSample, Deployment, Environment, EnvironmentHealthSample, Preview, QueueDepthSample,
-    RouteTrafficSample,
-};
+use crate::models::{Application, Deployment, Environment, Preview};
 
 pub async fn index() -> Response {
     let applications = match Application::query().get().await {

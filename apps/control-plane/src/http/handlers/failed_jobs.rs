@@ -166,7 +166,7 @@ pub async fn retry_all_web(environment: Environment, Valid(form): Valid<RetryAll
     let response = retry_all(environment, Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }
@@ -223,7 +223,7 @@ pub async fn purge_web(environment: Environment, Valid(form): Valid<PurgeFailed>
     let response = purge(environment, Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }
@@ -282,7 +282,7 @@ pub async fn retry_web(environment: Environment, Params((slug, job)): Params<(St
     let response = retry(environment, Params((slug.clone(), job))).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }
@@ -296,7 +296,7 @@ pub async fn forget_web(
     let response = forget(environment, Params((slug.clone(), job)), Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }

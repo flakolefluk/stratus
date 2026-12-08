@@ -211,7 +211,7 @@ pub async fn reconcile_environment(environment: Arc<Environment>, ctx: Arc<Conte
                 "progressing"
             } else if failed {
                 "failed"
-            } else if updated >= desired as i32 && available >= desired as i32 && unavailable == 0 {
+            } else if updated >= desired && available >= desired && unavailable == 0 {
                 "complete"
             } else {
                 "progressing"
@@ -413,9 +413,8 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
     let desired_replicas = database.spec.read_replicas.unwrap_or(0).min(5);
     let promotion = database.spec.promoted_replica.filter(|index| *index < desired_replicas);
 
-    let replicas = if database.spec.paused || promotion.is_some() {
-        0
-    } else if auto_sleep.is_some() && is_asleep(current.as_ref()) {
+    let asleep = auto_sleep.is_some() && is_asleep(current.as_ref());
+    let replicas = if database.spec.paused || promotion.is_some() || asleep {
         0
     } else {
         1
@@ -530,13 +529,11 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
     // Keep the primary Service on the old primary while the replica catches
     // up, then repoint `<name>` at the promoted pod.
     let mut service = database_service_for(&database);
-    if promoted_ready {
-        if let Some(spec) = service.spec.as_mut() {
-            spec.selector = Some(std::collections::BTreeMap::from([
-                ("stratus.dev/database".to_string(), name.clone()),
-                ("stratus.dev/promoted".to_string(), "true".to_string()),
-            ]));
-        }
+    if promoted_ready && let Some(spec) = service.spec.as_mut() {
+        spec.selector = Some(std::collections::BTreeMap::from([
+            ("stratus.dev/database".to_string(), name.clone()),
+            ("stratus.dev/promoted".to_string(), "true".to_string()),
+        ]));
     }
     services.patch(&name, &params, &Patch::Apply(service)).await?;
 
@@ -684,13 +681,8 @@ pub async fn reconcile_cache(cache: Arc<Cache>, ctx: Arc<Context>) -> Result<Act
     let deployments: Api<Deployment> = Api::namespaced(ctx.client.clone(), &namespace);
     let auto_sleep = cache_auto_sleep(&cache);
     let current = deployments.get_opt(&name).await?;
-    let replicas = if cache.spec.paused {
-        0
-    } else if auto_sleep.is_some() && is_asleep(current.as_ref()) {
-        0
-    } else {
-        1
-    };
+    let asleep = auto_sleep.is_some() && is_asleep(current.as_ref());
+    let replicas = if cache.spec.paused || asleep { 0 } else { 1 };
     deployments
         .patch(
             &name,

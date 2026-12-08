@@ -1,5 +1,5 @@
-use laravel::inertia::{self, Page, props};
-use laravel::model::{create, update};
+use laravel::inertia::{self, props};
+use laravel::model::update;
 use laravel::prelude::*;
 
 use crate::http::handlers::pagination::PageQuery;
@@ -416,7 +416,7 @@ pub async fn cancel_web(deployment: Deployment) -> Response {
     let response = cancel(deployment).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/deployments/{id}")).into_response()
+        Redirect::to(format!("/deployments/{id}")).into_response()
     } else {
         response
     }

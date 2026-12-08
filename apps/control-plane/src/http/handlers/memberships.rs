@@ -85,7 +85,7 @@ pub async fn store_web(organization: Organization, Valid(form): Valid<AddMember>
     let response = store(organization, Valid(form)).await?;
 
     if response.status().is_success() {
-        Ok(Redirect::to(&format!("/organizations/{slug}")).into_response())
+        Ok(Redirect::to(format!("/organizations/{slug}")).into_response())
     } else {
         Ok(response)
     }
@@ -153,7 +153,7 @@ pub async fn update_web(
     let response = update(organization, Params(params), Valid(form)).await?;
 
     if response.status().is_success() {
-        Ok(Redirect::to(&format!("/organizations/{slug}")).into_response())
+        Ok(Redirect::to(format!("/organizations/{slug}")).into_response())
     } else {
         Ok(response)
     }
@@ -211,7 +211,7 @@ pub async fn destroy_web(
     let response = destroy(organization, Params(params)).await?;
 
     if response.status().is_success() {
-        Ok(Redirect::to(&format!("/organizations/{slug}")).into_response())
+        Ok(Redirect::to(format!("/organizations/{slug}")).into_response())
     } else {
         Ok(response)
     }

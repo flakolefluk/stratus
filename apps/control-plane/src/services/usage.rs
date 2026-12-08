@@ -14,6 +14,9 @@ use serde_json::Value;
 use crate::models::{Application, Organization, UsageRecord};
 use crate::services::resources::ResourceTarget;
 
+type UsageTotals = BTreeMap<(String, String), f64>;
+type ApplicationUsageTotals = BTreeMap<i64, (String, UsageTotals)>;
+
 fn namespace() -> String {
     std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
 }
@@ -239,8 +242,8 @@ pub async fn report(
         .await
         .map_err(|error| error.to_string())?;
 
-    let mut totals: BTreeMap<(String, String), f64> = BTreeMap::new();
-    let mut applications: BTreeMap<i64, (String, BTreeMap<(String, String), f64>)> = BTreeMap::new();
+    let mut totals: UsageTotals = BTreeMap::new();
+    let mut applications: ApplicationUsageTotals = BTreeMap::new();
     let mut counted = 0;
 
     for record in records {

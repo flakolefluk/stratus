@@ -1,4 +1,4 @@
-use laravel::inertia::{self, Page, props};
+use laravel::inertia::{self, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde_json::json;

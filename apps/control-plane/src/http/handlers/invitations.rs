@@ -131,7 +131,7 @@ pub async fn store_web(organization: Organization, Valid(form): Valid<CreateInvi
     let slug = organization.slug.clone();
 
     match create_invitation(&organization, form).await {
-        Ok((_, token)) => Ok(Redirect::to(&format!("/organizations/{slug}?invite={token}")).into_response()),
+        Ok((_, token)) => Ok(Redirect::to(format!("/organizations/{slug}?invite={token}")).into_response()),
         Err((status, message)) => Ok((status, message).into_response()),
     }
 }
@@ -272,7 +272,7 @@ pub async fn destroy_web(
     let response = destroy(organization, Params((slug.clone(), invitation))).await?;
 
     if response.status().is_success() {
-        Ok(Redirect::to(&format!("/organizations/{slug}")).into_response())
+        Ok(Redirect::to(format!("/organizations/{slug}")).into_response())
     } else {
         Ok(response)
     }
@@ -394,7 +394,7 @@ pub async fn resend_web(
 
     let slug = organization.slug.clone();
     match regenerate(&organization, &invitation).await {
-        Ok((_, token)) => Ok(Redirect::to(&format!("/organizations/{slug}?invite={token}")).into_response()),
+        Ok((_, token)) => Ok(Redirect::to(format!("/organizations/{slug}?invite={token}")).into_response()),
         Err((status, message)) => Ok((status, message).into_response()),
     }
 }

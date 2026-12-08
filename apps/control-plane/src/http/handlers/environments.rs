@@ -585,7 +585,7 @@ pub async fn store_web(application: Application, Valid(form): Valid<StoreEnviron
     let slug = application.slug.clone();
 
     match create_environment(application, form).await {
-        Ok(_) => Ok(Redirect::to(&format!("/applications/{slug}"))),
+        Ok(_) => Ok(Redirect::to(format!("/applications/{slug}"))),
         Err(ResponseError::Database(error)) => Err(error),
         Err(ResponseError::Cluster(error)) => Err(laravel::abort_with(StatusCode::SERVICE_UNAVAILABLE, error)),
         Err(ResponseError::Conflict(error)) => Err(laravel::abort_with(StatusCode::CONFLICT, error)),
@@ -628,7 +628,7 @@ pub async fn update_resources_web(environment: Environment, Valid(form): Valid<U
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
 
-    Redirect::to(&format!("/environments/{}", environment.slug)).into_response()
+    Redirect::to(format!("/environments/{}", environment.slug)).into_response()
 }
 
 /// Update from the dashboard, then return to the environment page.
@@ -664,7 +664,7 @@ pub async fn update_cidrs_web(environment: Environment, Valid(form): Valid<Updat
     };
 
     match target.update(&environment.slug, spec).await {
-        Ok(_) => Redirect::to(&format!("/environments/{}", environment.slug)).into_response(),
+        Ok(_) => Redirect::to(format!("/environments/{}", environment.slug)).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
@@ -674,7 +674,7 @@ pub async fn update_web(environment: Environment, Valid(form): Valid<UpdateEnvir
     let response = update(environment, Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }
@@ -949,7 +949,7 @@ pub async fn clone_web(environment: Environment, Valid(form): Valid<CloneEnviron
     }
 
     match crate::models::Application::find_or_fail(application_id).await {
-        Ok(application) => Redirect::to(&format!("/applications/{}", application.slug)).into_response(),
+        Ok(application) => Redirect::to(format!("/applications/{}", application.slug)).into_response(),
         Err(_) => Redirect::to("/").into_response(),
     }
 }
@@ -1333,7 +1333,7 @@ pub async fn import_variables_web(environment: Environment, Valid(form): Valid<I
     let response = import_variables(environment, Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }
@@ -1407,7 +1407,7 @@ pub async fn add_variable_web(environment: Environment, Valid(form): Valid<AddVa
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
 
-    Redirect::to(&format!("/environments/{}", environment.slug)).into_response()
+    Redirect::to(format!("/environments/{}", environment.slug)).into_response()
 }
 
 /// Remove one variable from the dashboard.
@@ -1425,7 +1425,7 @@ pub async fn destroy_variable_web(environment: Environment, Params(KeyParams { k
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
 
-    Redirect::to(&format!("/environments/{}", environment.slug)).into_response()
+    Redirect::to(format!("/environments/{}", environment.slug)).into_response()
 }
 
 pub async fn destroy_variable(environment: Environment, Params(params): Params<KeyParams>) -> Response {
@@ -1786,7 +1786,7 @@ pub async fn run_scheduler_web(environment: Environment) -> Response {
     let response = run_scheduler(environment).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }
@@ -1802,7 +1802,7 @@ pub async fn destroy_web(environment: Environment) -> Response {
     }
 
     match crate::models::Application::find_or_fail(application_id).await {
-        Ok(application) => Redirect::to(&format!("/applications/{}", application.slug)).into_response(),
+        Ok(application) => Redirect::to(format!("/applications/{}", application.slug)).into_response(),
         Err(_) => Redirect::to("/").into_response(),
     }
 }
@@ -1979,7 +1979,7 @@ pub async fn protect_web(environment: Environment, Valid(form): Valid<ProtectEnv
     let response = protect(environment, Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }
@@ -1990,7 +1990,7 @@ pub async fn unprotect_web(environment: Environment) -> Response {
     let response = unprotect(environment).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }
@@ -2123,7 +2123,7 @@ pub async fn pause_web(environment: Environment) -> Response {
     let response = pause(environment).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }
@@ -2134,7 +2134,7 @@ pub async fn resume_web(environment: Environment) -> Response {
     let response = resume(environment).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }
@@ -2185,7 +2185,7 @@ pub async fn lock_web(environment: Environment) -> Response {
     let response = lock(environment).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }
@@ -2196,7 +2196,7 @@ pub async fn unlock_web(environment: Environment) -> Response {
     let response = unlock(environment).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }

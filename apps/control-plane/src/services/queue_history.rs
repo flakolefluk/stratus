@@ -30,7 +30,7 @@ pub async fn sample() -> Result<usize, String> {
     let target = ResourceTarget::connect(namespace())
         .await
         .map_err(|error| error.to_string())?;
-    let mut environments = EnvironmentTarget::connect(namespace())
+    let environments = EnvironmentTarget::connect(namespace())
         .await
         .map_err(|error| error.to_string())?;
     let queues = target.list_all("Queue", "queues").await?;

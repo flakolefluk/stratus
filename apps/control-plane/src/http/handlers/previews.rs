@@ -123,7 +123,7 @@ pub async fn store_web(application: Application, Valid(form): Valid<StorePreview
     let slug = application.slug.clone();
 
     match create_preview(application, form).await {
-        Ok(_) => Redirect::to(&format!("/applications/{slug}")).into_response(),
+        Ok(_) => Redirect::to(format!("/applications/{slug}")).into_response(),
         Err(ResponseError::Database(error)) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
         Err(ResponseError::Cluster(error)) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
         Err(ResponseError::Conflict(error)) => (StatusCode::CONFLICT, error).into_response(),
@@ -139,7 +139,7 @@ pub async fn destroy_web(preview: Preview) -> Response {
     let slug = application.slug.clone();
 
     match delete_preview(&application, preview).await {
-        Ok(()) => Redirect::to(&format!("/applications/{slug}")).into_response(),
+        Ok(()) => Redirect::to(format!("/applications/{slug}")).into_response(),
         Err(ResponseError::Database(error)) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
         Err(ResponseError::Cluster(error)) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
         Err(ResponseError::Conflict(error)) => (StatusCode::CONFLICT, error).into_response(),
@@ -404,7 +404,7 @@ pub async fn refresh_database_web(preview: Preview) -> Response {
     let response = refresh_database(preview).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/previews/{id}")).into_response()
+        Redirect::to(format!("/previews/{id}")).into_response()
     } else {
         response
     }

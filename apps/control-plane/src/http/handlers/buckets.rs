@@ -382,7 +382,7 @@ pub async fn update_web(bucket: Bucket, Valid(form): Valid<UpdateBucket>) -> Res
     let response = update(bucket, Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/buckets/{name}")).into_response()
+        Redirect::to(format!("/buckets/{name}")).into_response()
     } else {
         response
     }
@@ -418,7 +418,7 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateBucket
     let response = store(application, laravel::axum::http::HeaderMap::new(), Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/applications/{slug}/resources")).into_response()
+        Redirect::to(format!("/applications/{slug}/resources")).into_response()
     } else {
         response
     }
@@ -430,7 +430,7 @@ pub async fn destroy_web(bucket: Bucket) -> Response {
 
     match (response.status().is_success(), application) {
         (true, Some(application)) => {
-            Redirect::to(&format!("/applications/{}/resources", application.slug)).into_response()
+            Redirect::to(format!("/applications/{}/resources", application.slug)).into_response()
         }
         _ => response,
     }
@@ -616,7 +616,7 @@ pub async fn delete_prefix_web(bucket: Bucket, Valid(form): Valid<DeletePrefix>)
     let response = delete_prefix(bucket, Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/buckets/{name}")).into_response()
+        Redirect::to(format!("/buckets/{name}")).into_response()
     } else {
         response
     }
@@ -678,7 +678,7 @@ pub async fn copy_object_web(bucket: Bucket, Valid(form): Valid<CopyObject>) -> 
     let response = copy_object(bucket, Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/buckets/{name}")).into_response()
+        Redirect::to(format!("/buckets/{name}")).into_response()
     } else {
         response
     }
@@ -709,7 +709,7 @@ pub async fn put_object_web(bucket: Bucket, Valid(form): Valid<PutObject>) -> Re
     let response = put_object(bucket, Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/buckets/{slug}")).into_response()
+        Redirect::to(format!("/buckets/{slug}")).into_response()
     } else {
         response
     }
@@ -720,7 +720,7 @@ pub async fn delete_object_web(bucket: Bucket, Query(query): Query<DeleteObjectQ
     let response = delete_object(bucket, Query(query)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/buckets/{slug}")).into_response()
+        Redirect::to(format!("/buckets/{slug}")).into_response()
     } else {
         response
     }

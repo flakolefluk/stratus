@@ -102,10 +102,10 @@ async fn ensure_ca(client: &Client) -> Result<(String, String), String> {
     let secrets: Api<Secret> = Api::namespaced(client.clone(), &namespace());
     let name = ca_secret_name();
 
-    if let Some(secret) = secrets.get_opt(&name).await.map_err(|error| error.to_string())? {
-        if let (Some(certificate), Some(key)) = (decode(&secret, "ca.crt"), decode(&secret, "ca.key")) {
-            return Ok((certificate, key));
-        }
+    if let Some(secret) = secrets.get_opt(&name).await.map_err(|error| error.to_string())?
+        && let (Some(certificate), Some(key)) = (decode(&secret, "ca.crt"), decode(&secret, "ca.key"))
+    {
+        return Ok((certificate, key));
     }
 
     let key = KeyPair::generate().map_err(|error| error.to_string())?;

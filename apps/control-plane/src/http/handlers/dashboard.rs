@@ -22,7 +22,7 @@ pub async fn restore_backup(Params((database, backup)): Params<(String, String)>
     };
 
     match target.restore(&database, &backup, None).await {
-        Ok(_) => Redirect::to(&format!("/databases/{database}/backups")).into_response(),
+        Ok(_) => Redirect::to(format!("/databases/{database}/backups")).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
@@ -194,7 +194,7 @@ pub async fn restart_environment(environment: crate::models::Environment) -> Res
     };
 
     match target.restart(&environment.slug).await {
-        Ok(()) => Redirect::to(&format!("/environments/{}", environment.slug)).into_response(),
+        Ok(()) => Redirect::to(format!("/environments/{}", environment.slug)).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
@@ -205,7 +205,7 @@ pub async fn retry_deployment(deployment: crate::models::Deployment) -> Response
     let response = crate::http::handlers::deploy::retry(deployment).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/deployments/{id}")).into_response()
+        Redirect::to(format!("/deployments/{id}")).into_response()
     } else {
         response
     }
@@ -234,7 +234,7 @@ async fn set_paused(kind: &str, plural: &str, name: String, paused: bool) -> Res
         .update(kind, plural, &name, serde_json::json!({ "paused": paused }))
         .await
     {
-        Ok(_) => Redirect::to(&format!("/applications/{application}/resources")).into_response(),
+        Ok(_) => Redirect::to(format!("/applications/{application}/resources")).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
@@ -765,7 +765,7 @@ pub async fn update_quotas(organization: Organization, Valid(form): Valid<Update
     })
     .await?;
 
-    Ok(Redirect::to(&format!("/organizations/{}", organization.slug)).into_response())
+    Ok(Redirect::to(format!("/organizations/{}", organization.slug)).into_response())
 }
 
 /// One organization with its members, quotas, and applications.

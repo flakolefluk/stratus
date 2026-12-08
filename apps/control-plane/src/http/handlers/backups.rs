@@ -139,7 +139,7 @@ pub async fn verify_web(Params((database, backup)): Params<(String, String)>) ->
     let response = verify(Params((database.clone(), backup))).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/databases/{database}/backups")).into_response()
+        Redirect::to(format!("/databases/{database}/backups")).into_response()
     } else {
         response
     }
@@ -201,7 +201,7 @@ pub async fn destroy_web(Params((database, backup)): Params<(String, String)>) -
     let response = destroy(Params((database.clone(), backup))).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/databases/{database}/backups")).into_response()
+        Redirect::to(format!("/databases/{database}/backups")).into_response()
     } else {
         response
     }
@@ -349,7 +349,7 @@ pub async fn clone_web(
     let response = clone(Params((database.clone(), backup)), Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/databases/{database}/backups")).into_response()
+        Redirect::to(format!("/databases/{database}/backups")).into_response()
     } else {
         response
     }
@@ -398,7 +398,7 @@ pub async fn upload_web(
     let response = upload(Params((database.clone(), backup)), Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/databases/{database}/backups")).into_response()
+        Redirect::to(format!("/databases/{database}/backups")).into_response()
     } else {
         response
     }

@@ -101,7 +101,7 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateDataba
     }
 
     match create(&application, form).await {
-        Ok(_) => Redirect::to(&format!("/applications/{slug}/resources")).into_response(),
+        Ok(_) => Redirect::to(format!("/applications/{slug}/resources")).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
@@ -236,18 +236,16 @@ pub async fn update(Params(database): Params<String>, Valid(form): Valid<UpdateD
         return (StatusCode::UNPROCESSABLE_ENTITY, "no fields to update").into_response();
     }
 
-    if let Some(read_replicas) = spec.get("readReplicas").and_then(Value::as_u64) {
-        if let Ok(Some(current)) = target.get("Database", "databases", &database).await {
-            if let Some(promoted) = current.pointer("/spec/promotedReplica").and_then(Value::as_u64) {
-                if read_replicas <= promoted {
-                    return (
-                        StatusCode::UNPROCESSABLE_ENTITY,
-                        "readReplicas must stay above the promoted replica index",
-                    )
-                        .into_response();
-                }
-            }
-        }
+    if let Some(read_replicas) = spec.get("readReplicas").and_then(Value::as_u64)
+        && let Ok(Some(current)) = target.get("Database", "databases", &database).await
+        && let Some(promoted) = current.pointer("/spec/promotedReplica").and_then(Value::as_u64)
+        && read_replicas <= promoted
+    {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "readReplicas must stay above the promoted replica index",
+        )
+            .into_response();
     }
 
     match target.update("Database", "databases", &database, spec).await {
@@ -308,7 +306,7 @@ pub async fn update_web(Params(database): Params<String>, Valid(form): Valid<Upd
     let response = update(Params(database.clone()), Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/databases/{database}")).into_response()
+        Redirect::to(format!("/databases/{database}")).into_response()
     } else {
         response
     }
@@ -432,7 +430,7 @@ pub async fn update_extensions_web(Params(database): Params<String>, Valid(form)
         .update("Database", "databases", &database, json!({ "extensions": extensions }))
         .await
     {
-        Ok(Some(_)) => Redirect::to(&format!("/databases/{database}")).into_response(),
+        Ok(Some(_)) => Redirect::to(format!("/databases/{database}")).into_response(),
         Ok(None) => (StatusCode::NOT_FOUND, "database not found").into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
@@ -461,7 +459,7 @@ pub async fn destroy_web(Params(database): Params<String>) -> Response {
     let response = destroy(Params(database)).await;
 
     match (response.status().is_success(), application) {
-        (true, Some(application)) => Redirect::to(&format!("/applications/{application}/resources")).into_response(),
+        (true, Some(application)) => Redirect::to(format!("/applications/{application}/resources")).into_response(),
         (true, None) => Redirect::to("/").into_response(),
         _ => response,
     }
@@ -751,7 +749,7 @@ pub async fn set_parameter_web(
     let response = set_parameter(Params((database.clone(), name)), Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/databases/{database}")).into_response()
+        Redirect::to(format!("/databases/{database}")).into_response()
     } else {
         response
     }
@@ -762,7 +760,7 @@ pub async fn maintenance_web(Params(database): Params<String>, Valid(form): Vali
     let response = maintenance(Params(database.clone()), Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/databases/{database}")).into_response()
+        Redirect::to(format!("/databases/{database}")).into_response()
     } else {
         response
     }
@@ -854,7 +852,7 @@ pub async fn reset_slow_queries_web(
     let response = reset_slow_queries(Params(database.clone()), Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/databases/{database}")).into_response()
+        Redirect::to(format!("/databases/{database}")).into_response()
     } else {
         response
     }
@@ -909,7 +907,7 @@ pub async fn terminate_web(
     let response = terminate(Params((database.clone(), pid)), Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/databases/{database}")).into_response()
+        Redirect::to(format!("/databases/{database}")).into_response()
     } else {
         response
     }
@@ -1117,7 +1115,7 @@ pub async fn promote_replica_web(Params(database): Params<String>, Valid(form): 
     let response = promote_replica(Params(database.clone()), Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/databases/{database}")).into_response()
+        Redirect::to(format!("/databases/{database}")).into_response()
     } else {
         response
     }
@@ -1127,7 +1125,7 @@ pub async fn restart_web(Params(database): Params<String>) -> Response {
     let response = restart(Params(database.clone())).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/databases/{database}")).into_response()
+        Redirect::to(format!("/databases/{database}")).into_response()
     } else {
         response
     }

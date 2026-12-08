@@ -101,7 +101,7 @@ pub async fn store_web(environment: Environment, Valid(form): Valid<StoreCommand
     let response = store(environment, Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }
@@ -134,7 +134,7 @@ pub async fn destroy_web(environment: Environment, Params((_, name)): Params<(St
     let response = destroy(environment, Params((slug.clone(), name))).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }

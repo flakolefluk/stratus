@@ -205,14 +205,11 @@ pub async fn rotate_web(mut token: ApiToken) -> laravel::Result<Response> {
         return Err(laravel::abort_with(response.status(), "administrator access required"));
     }
     let (plaintext, token_hash) = tokens::generate();
-    if let Err(error) = update!(token {
+    update!(token {
         token_hash,
         last_used_at: None,
     })
-    .await
-    {
-        return Err(error);
-    }
+    .await?;
 
     audit::record("token.rotated", "api_token", &token.id.to_string(), json!({})).await;
 

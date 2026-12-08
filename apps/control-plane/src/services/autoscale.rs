@@ -49,7 +49,7 @@ pub async fn apply(dry_run: bool) -> Result<Vec<Change>, String> {
     let target = ResourceTarget::connect(namespace())
         .await
         .map_err(|error| error.to_string())?;
-    let mut environments = EnvironmentTarget::connect(namespace())
+    let environments = EnvironmentTarget::connect(namespace())
         .await
         .map_err(|error| error.to_string())?;
 
@@ -133,7 +133,7 @@ pub async fn hint(name: &str) -> Result<Value, String> {
     let current = spec["desiredWorkers"].as_u64().map(|value| value as u32).unwrap_or(max);
     let paused = spec["paused"].as_bool().unwrap_or(false);
 
-    let mut environments = EnvironmentTarget::connect(namespace())
+    let environments = EnvironmentTarget::connect(namespace())
         .await
         .map_err(|error| error.to_string())?;
     let environment_spec = environments.spec(&environment).await.unwrap_or(Value::Null);

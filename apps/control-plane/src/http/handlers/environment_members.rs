@@ -182,7 +182,7 @@ pub async fn store_member_web(environment: Environment, Valid(form): Valid<AddEn
     let response = store_member(environment, Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }
@@ -193,7 +193,7 @@ pub async fn destroy_member_web(environment: Environment, Params((_, member)): P
     let response = destroy_member(environment, Params((String::new(), member))).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }

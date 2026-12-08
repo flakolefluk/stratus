@@ -1,5 +1,4 @@
-use laravel::model::{create, model};
-use laravel::prelude::*;
+use laravel::model::model;
 use laravel::time::Timestamp;
 
 /// One execution of a scheduled maintenance task.

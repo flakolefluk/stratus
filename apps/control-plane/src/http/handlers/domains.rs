@@ -98,7 +98,7 @@ pub async fn issue_certificate_web(domain: Domain) -> Response {
     let response = issue_certificate(domain).await;
 
     match (response.status().is_success(), environment) {
-        (true, Some(environment)) => Redirect::to(&format!("/environments/{}", environment.slug)).into_response(),
+        (true, Some(environment)) => Redirect::to(format!("/environments/{}", environment.slug)).into_response(),
         _ => response,
     }
 }
@@ -190,7 +190,7 @@ pub async fn verify_web(domain: Domain) -> Response {
     let response = verify(domain).await;
 
     match (response.status().is_success(), environment) {
-        (true, Some(environment)) => Redirect::to(&format!("/environments/{}", environment.slug)).into_response(),
+        (true, Some(environment)) => Redirect::to(format!("/environments/{}", environment.slug)).into_response(),
         _ => response,
     }
 }
@@ -242,7 +242,7 @@ pub async fn store_web(environment: Environment, Valid(form): Valid<StoreDomain>
     let response = store(environment, Valid(form)).await;
 
     if response.status().is_success() {
-        Redirect::to(&format!("/environments/{slug}")).into_response()
+        Redirect::to(format!("/environments/{slug}")).into_response()
     } else {
         response
     }
@@ -254,7 +254,7 @@ pub async fn destroy_web(domain: Domain) -> Response {
     let response = destroy(domain).await;
 
     match (response.status().is_success(), environment) {
-        (true, Some(environment)) => Redirect::to(&format!("/environments/{}", environment.slug)).into_response(),
+        (true, Some(environment)) => Redirect::to(format!("/environments/{}", environment.slug)).into_response(),
         _ => response,
     }
 }

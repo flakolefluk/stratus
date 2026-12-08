@@ -59,6 +59,9 @@ pub fn environment_for_preview(preview: &Preview, base: Option<&Environment>) ->
         deploy_command: None,
         post_deploy_command: None,
         canary_weight: None,
+        canary_auto_promote: None,
+        canary_start_requests: None,
+        canary_start_5xx: None,
         paused: false,
         deploy_locked: false,
         require_approval: false,
@@ -304,9 +307,7 @@ pub fn deployment_for(environment: &Environment) -> Deployment {
                 rolling_update: Some(RollingUpdateDeployment {
                     max_unavailable: Some(IntOrString::Int(0)),
                     max_surge: Some(IntOrString::Int(1)),
-                    ..Default::default()
                 }),
-                ..Default::default()
             }),
             min_ready_seconds: Some(5),
             progress_deadline_seconds: Some(300),
@@ -1494,6 +1495,8 @@ pub fn database_replica_pvc_for(database: &Database, index: u32) -> PersistentVo
 /// only repairs ownership, so restarts resume streaming instead of re-cloning.
 /// With `promote`, the standby signal is removed and the pod starts as a
 /// primary, continuing the primary's WAL archive on `<name>-wal`.
+/// Convenience wrapper for a replica Deployment without promotion.
+#[allow(dead_code)]
 pub fn database_replica_deployment_for(database: &Database, index: u32) -> Deployment {
     database_replica_deployment_for_with_promotion(database, index, false)
 }
@@ -2158,7 +2161,7 @@ mod tests {
                 branch: "main".to_string(),
                 replicas: 2,
                 image: Some("registry.stratus-system.svc:5000/siren:abc123".to_string()),
-                command: vec!["./siren".to_string(), "reverb:start".to_string()],
+                command: vec!["/usr/local/bin/siren".to_string(), "reverb:start".to_string()],
                 env: BTreeMap::from([("APP_ENV".to_string(), "production".to_string())]),
                 resources: vec!["siren-db".to_string()],
                 scheduler: false,
@@ -2166,6 +2169,9 @@ mod tests {
                 deploy_command: None,
                 post_deploy_command: None,
                 canary_weight: None,
+                canary_auto_promote: None,
+                canary_start_requests: None,
+                canary_start_5xx: None,
                 paused: false,
                 deploy_locked: false,
                 require_approval: false,
@@ -2220,7 +2226,7 @@ mod tests {
         assert_eq!(container.ports.as_ref().unwrap()[0].container_port, 8080);
         assert_eq!(
             container.command.as_ref().unwrap(),
-            &["./siren".to_string(), "reverb:start".to_string()]
+            &["/usr/local/bin/siren".to_string(), "reverb:start".to_string()]
         );
         assert!(container.readiness_probe.as_ref().unwrap().tcp_socket.is_some());
         assert_eq!(container.env.as_ref().unwrap()[0].name, "APP_ENV".to_string());
@@ -2266,7 +2272,7 @@ mod tests {
             "siren-reverb",
             ReverbSpec {
                 image: "siren:linux".to_string(),
-                command: vec!["./siren".to_string(), "reverb:start".to_string()],
+                command: vec!["/usr/local/bin/siren".to_string(), "reverb:start".to_string()],
                 port: 8080,
                 replicas: 1,
                 env: BTreeMap::from([("REVERB_APP_KEY".to_string(), "key".to_string())]),
@@ -2283,7 +2289,7 @@ mod tests {
         assert_eq!(container.image.as_deref(), Some("siren:linux"));
         assert_eq!(
             container.command.as_ref().unwrap(),
-            &["./siren".to_string(), "reverb:start".to_string()]
+            &["/usr/local/bin/siren".to_string(), "reverb:start".to_string()]
         );
         assert_eq!(container.ports.as_ref().unwrap()[0].container_port, 8080);
         assert!(deployment.metadata.owner_references.is_some());
@@ -2443,7 +2449,7 @@ mod tests {
     fn scheduler_builds_a_cronjob_for_the_environment() {
         let mut environment = environment();
         environment.spec.scheduler = true;
-        environment.spec.scheduler_command = vec!["./siren".to_string(), "schedule:run".to_string()];
+        environment.spec.scheduler_command = vec!["/usr/local/bin/siren".to_string(), "schedule:run".to_string()];
 
         let cronjob = scheduler_cronjob_for(&environment);
         let spec = cronjob.spec.unwrap();
@@ -2455,7 +2461,7 @@ mod tests {
         assert_eq!(spec.concurrency_policy.as_deref(), Some("Forbid"));
         assert_eq!(
             container.command.as_ref().unwrap(),
-            &["./siren".to_string(), "schedule:run".to_string()]
+            &["/usr/local/bin/siren".to_string(), "schedule:run".to_string()]
         );
         assert!(cronjob.metadata.owner_references.is_some());
     }
@@ -2543,7 +2549,7 @@ mod tests {
                 paused: false,
                 alert_depth: None,
                 keep_awake: true,
-                command: vec!["./siren".to_string(), "queue:work".to_string()],
+                command: vec!["/usr/local/bin/siren".to_string(), "queue:work".to_string()],
             },
         );
         queue.metadata.namespace = Some("default".to_string());
@@ -2837,7 +2843,7 @@ mod tests {
                 paused: false,
                 alert_depth: None,
                 keep_awake: true,
-                command: vec!["./siren".to_string(), "queue:work".to_string()],
+                command: vec!["/usr/local/bin/siren".to_string(), "queue:work".to_string()],
             },
         );
         queue.metadata.uid = Some("queue-uid".to_string());
@@ -2854,7 +2860,7 @@ mod tests {
         );
         assert_eq!(
             container.command.as_ref().unwrap(),
-            &["./siren".to_string(), "queue:work".to_string()]
+            &["/usr/local/bin/siren".to_string(), "queue:work".to_string()]
         );
         assert!(
             container.env_from.as_ref().unwrap().iter().any(|source| source
