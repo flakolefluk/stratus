@@ -180,4 +180,6 @@ Operational gotchas:
   findings, diagnostics, standing rules, harness improvements.
 - `docs/10-feature-gap-inventory.md` — status-verified list of everything
   planned but pending, and the distance to v0.1/v0.3/v1.0.
+- `docs/11-github-previews.md` — wiring GitHub/GitLab webhooks, preview
+  environment variables, and PR comments.
 - `docs/adr/` — decisions, including ADR-0005 (control plane in Laravel Rust).

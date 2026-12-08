@@ -5621,3 +5621,12 @@ Verified:
 - CLI tests cover the counter (4 tests)
 - totals: control plane **162**, CLI **4**, total **282**
 
+## Preview webhook guide (loop 394)
+
+The preview and PR-comment wiring lived only in the loop log. `docs/11` now
+documents the webhook endpoints and authentication, the application/repository
+match, every preview environment variable with its default, the event matrix,
+and a local-sink verification recipe.
+
+No code changed; totals stay at **282** tests.
+
