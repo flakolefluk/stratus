@@ -347,6 +347,9 @@ enum Command {
         /// Reverb replicas when enabling.
         #[arg(long)]
         replicas: Option<u32>,
+        /// Comma-separated browser origins when enabling.
+        #[arg(long)]
+        allowed_origins: Option<String>,
     },
     /// Show readiness samples and uptime for an environment.
     EnvHealth {
@@ -3353,6 +3356,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             disable,
             host,
             replicas,
+            allowed_origins,
         } => {
             let result: serde_json::Value = if disable {
                 client.delete(&format!("/environments/{environment}/reverb")).await?;
@@ -3364,6 +3368,9 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 }
                 if let Some(replicas) = replicas {
                     body["replicas"] = serde_json::json!(replicas);
+                }
+                if let Some(origins) = allowed_origins {
+                    body["allowed_origins"] = serde_json::json!(origins);
                 }
                 client
                     .post(&format!("/environments/{environment}/reverb"), &body)

@@ -29,6 +29,12 @@ const REVERB_KEYS: &[&str] = &[
     "VITE_REVERB_HOST",
     "VITE_REVERB_PORT",
     "VITE_REVERB_SCHEME",
+    "PUSHER_APP_ID",
+    "PUSHER_APP_KEY",
+    "PUSHER_APP_SECRET",
+    "PUSHER_HOST",
+    "PUSHER_PORT",
+    "PUSHER_SCHEME",
 ];
 
 fn namespace() -> String {
@@ -103,7 +109,10 @@ pub fn is_conflict(error: &str) -> bool {
 
 /// True for variables owned by managed Reverb.
 pub fn is_managed_key(key: &str) -> bool {
-    key == "BROADCAST_CONNECTION" || key.starts_with("REVERB_") || key.starts_with("VITE_REVERB_")
+    key == "BROADCAST_CONNECTION"
+        || key.starts_with("REVERB_")
+        || key.starts_with("VITE_REVERB_")
+        || key.starts_with("PUSHER_")
 }
 
 /// Remove every managed Reverb variable from an environment spec.
@@ -200,13 +209,53 @@ fn credentials(spec: &Value) -> (String, String, String) {
     (app_id, app_key, app_secret)
 }
 
+/// Parse a comma-separated allowed-origin list.
+///
+/// Reverb compares the `Origin` header's host, so full URLs are normalized to
+/// their host (`https://app.example.com:443` -> `app.example.com`). Bare hosts
+/// and wildcard host patterns (`*.example.com`) pass through unchanged.
+pub fn parse_origins(value: &str) -> Vec<String> {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|origin| !origin.is_empty())
+        .map(normalize_origin)
+        .collect()
+}
+
+fn normalize_origin(origin: &str) -> String {
+    if origin == "*" {
+        return origin.to_string();
+    }
+
+    let host_port = origin.split_once("://").map_or(origin, |(_, rest)| rest);
+    let host_port = host_port.split('/').next().unwrap_or(host_port);
+    if let Some(rest) = host_port.strip_prefix('[')
+        && let Some((host, _)) = rest.split_once(']')
+    {
+        return format!("[{host}]");
+    }
+
+    host_port
+        .split(':')
+        .next()
+        .filter(|host| !host.is_empty())
+        .unwrap_or(host_port)
+        .to_string()
+}
+
 /// Variables the app needs to broadcast through its managed Reverb server.
-pub fn environment_variables(host: &str, app_key: &str) -> BTreeMap<String, String> {
+///
+/// Matches Laravel Cloud by injecting both the `REVERB_*` (Laravel) and
+/// `PUSHER_*` (Pusher SDK) names.
+pub fn environment_variables(host: &str, app_id: &str, app_key: &str, app_secret: &str) -> BTreeMap<String, String> {
     let gateway = format!("stratus-gateway.{}.svc.cluster.local", namespace());
 
     BTreeMap::from([
         ("BROADCAST_CONNECTION".to_string(), "reverb".to_string()),
+        ("REVERB_APP_ID".to_string(), app_id.to_string()),
         ("REVERB_APP_KEY".to_string(), app_key.to_string()),
+        ("REVERB_APP_SECRET".to_string(), app_secret.to_string()),
         ("REVERB_HOST".to_string(), gateway.clone()),
         ("REVERB_PORT".to_string(), "80".to_string()),
         ("REVERB_SCHEME".to_string(), "http".to_string()),
@@ -214,6 +263,12 @@ pub fn environment_variables(host: &str, app_key: &str) -> BTreeMap<String, Stri
         ("VITE_REVERB_HOST".to_string(), host.to_string()),
         ("VITE_REVERB_PORT".to_string(), "80".to_string()),
         ("VITE_REVERB_SCHEME".to_string(), "http".to_string()),
+        ("PUSHER_APP_ID".to_string(), app_id.to_string()),
+        ("PUSHER_APP_KEY".to_string(), app_key.to_string()),
+        ("PUSHER_APP_SECRET".to_string(), app_secret.to_string()),
+        ("PUSHER_HOST".to_string(), gateway),
+        ("PUSHER_PORT".to_string(), "80".to_string()),
+        ("PUSHER_SCHEME".to_string(), "http".to_string()),
     ])
 }
 
@@ -222,6 +277,8 @@ pub struct AttachInput {
     /// Public WebSocket host. Defaults to `ws.<base domain>`.
     pub host: Option<String>,
     pub replicas: Option<u32>,
+    /// Browser origins allowed to connect. Unset allows every origin.
+    pub allowed_origins: Option<Vec<String>>,
 }
 
 /// Create or update the environment's `Reverb` CR and inject its variables.
@@ -249,6 +306,23 @@ pub async fn attach(environment: &str, input: AttachInput) -> Result<Value, Stri
     let reverbs = resources.list_all("Reverb", "reverbs").await?;
     let host = choose_host(input.host, &reverbs, &name, environment)?;
 
+    let origins = input
+        .allowed_origins
+        .as_ref()
+        .map(|origins| parse_origins(&origins.join(",")))
+        .filter(|origins| !origins.is_empty());
+    let mut reverb_env = json!({
+        "APP_ENV": "production",
+        "REVERB_APP_ID": app_id,
+        "REVERB_APP_KEY": app_key,
+        "REVERB_APP_SECRET": app_secret,
+        "REVERB_SERVER_HOST": "0.0.0.0",
+        "REVERB_SERVER_PORT": REVERB_PORT.to_string(),
+    });
+    if let Some(origins) = &origins {
+        reverb_env["REVERB_APP_ALLOWED_ORIGINS"] = json!(origins.join(","));
+    }
+
     resources
         .apply(
             "Reverb",
@@ -259,23 +333,18 @@ pub async fn attach(environment: &str, input: AttachInput) -> Result<Value, Stri
                 "command": [binary, "reverb:start"],
                 "port": REVERB_PORT,
                 "replicas": replicas,
-                "env": {
-                    "APP_ENV": "production",
-                    "REVERB_APP_ID": app_id,
-                    "REVERB_APP_KEY": app_key,
-                    "REVERB_APP_SECRET": app_secret,
-                    "REVERB_SERVER_HOST": "0.0.0.0",
-                    "REVERB_SERVER_PORT": REVERB_PORT.to_string(),
-                },
+                "env": reverb_env,
                 "hosts": [host],
             }),
         )
         .await?;
 
-    let mut variables = environment_variables(&host, &app_key);
-    variables.insert("REVERB_APP_ID".to_string(), app_id);
-    variables.insert("REVERB_APP_SECRET".to_string(), app_secret);
-    target.set_variables(environment, &variables).await?;
+    target
+        .set_variables(
+            environment,
+            &environment_variables(&host, &app_id, &app_key, &app_secret),
+        )
+        .await?;
 
     status(environment).await
 }
@@ -349,6 +418,11 @@ pub async fn status(environment: &str) -> Result<Value, String> {
         "name": name,
         "hosts": spec.get("hosts").cloned().unwrap_or_else(|| json!([])),
         "replicas": spec.get("replicas").cloned().unwrap_or(Value::Null),
+        "allowed_origins": spec
+            .pointer("/env/REVERB_APP_ALLOWED_ORIGINS")
+            .and_then(Value::as_str)
+            .map(parse_origins)
+            .unwrap_or_default(),
         "ready_replicas": status
             .get("readyReplicas")
             .cloned()
@@ -394,13 +468,47 @@ mod tests {
 
     #[test]
     fn injects_the_reverb_variables_and_the_websocket_host() {
-        let variables = environment_variables("ws.siren.local", "key_123");
+        let variables = environment_variables("ws.siren.local", "10001", "key_123", "secret_123");
 
         assert_eq!(variables["BROADCAST_CONNECTION"], "reverb");
+        assert_eq!(variables["REVERB_APP_ID"], "10001");
         assert_eq!(variables["REVERB_APP_KEY"], "key_123");
+        assert_eq!(variables["REVERB_APP_SECRET"], "secret_123");
         assert_eq!(variables["VITE_REVERB_APP_KEY"], "key_123");
         assert_eq!(variables["VITE_REVERB_HOST"], "ws.siren.local");
         assert_eq!(variables["REVERB_SCHEME"], "http");
+
+        assert_eq!(variables["PUSHER_APP_ID"], "10001");
+        assert_eq!(variables["PUSHER_APP_KEY"], "key_123");
+        assert_eq!(variables["PUSHER_APP_SECRET"], "secret_123");
+        assert_eq!(variables["PUSHER_SCHEME"], "http");
+    }
+
+    #[test]
+    fn parses_a_comma_separated_origin_list() {
+        assert_eq!(
+            super::parse_origins(" https://app.example.com, http://localhost:18084 ,, "),
+            vec!["app.example.com".to_string(), "localhost".to_string()]
+        );
+        assert_eq!(
+            super::parse_origins("*.example.com, *"),
+            vec!["*.example.com".to_string(), "*".to_string()]
+        );
+        assert!(super::parse_origins("  ").is_empty());
+    }
+
+    #[test]
+    fn strips_pusher_variables_from_a_clone() {
+        let mut spec = json!({
+            "env": {
+                "KEEP": "1",
+                "PUSHER_APP_KEY": "key",
+                "PUSHER_HOST": "gateway",
+            }
+        });
+
+        assert_eq!(strip_managed_env(&mut spec), 2);
+        assert_eq!(spec["env"], json!({ "KEEP": "1" }));
     }
 
     #[test]

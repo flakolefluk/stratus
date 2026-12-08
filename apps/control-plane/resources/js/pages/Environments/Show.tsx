@@ -93,6 +93,7 @@ export default function EnvironmentShow({
         hosts?: string[];
         replicas?: number;
         ready_replicas?: number;
+        allowed_origins?: string[];
         url?: string | null;
     };
     failed_jobs: {
@@ -940,6 +941,16 @@ export default function EnvironmentShow({
                                     max={10}
                                     defaultValue={1}
                                     className="mt-1 w-24 rounded border px-3 py-2 font-mono"
+                                />
+                            </label>
+                            <label className="text-sm">
+                                <span className="block text-neutral-500">
+                                    Allowed origins (optional)
+                                </span>
+                                <input
+                                    name="allowed_origins"
+                                    placeholder="https://app.example.com"
+                                    className="mt-1 w-72 rounded border px-3 py-2 font-mono"
                                 />
                             </label>
                         </>

@@ -5004,3 +5004,27 @@ to `/applications/import/preview` and checking the Inertia props.
 Reverb now covers provisioning, disable/destroy cleanup, hourly orphan sweep,
 clone provisioning, unique-host selection, export/import, and preview parity
 across the API, CLI, MCP, and dashboard.
+
+## Reverb parity: Pusher variables and allowed origins (loop 366)
+
+Research against Laravel Cloud's managed WebSockets showed three parity items:
+inject `PUSHER_*` alongside `REVERB_*` for non-Laravel SDKs, support allowed
+origins, and decide the cluster-vs-per-environment topology. The first two are
+implemented; the topology is recorded in
+`docs/adr/0006-managed-reverb-topology.md`.
+
+Enable now also sets `REVERB_APP_ALLOWED_ORIGINS` on the `Reverb` CR. Values are
+normalized to the `Origin` host Reverb compares (`https://app.example.com:443`
+becomes `app.example.com`; `*.example.com` and `*` pass through). The API, CLI
+(`--allowed-origins`), MCP, and dashboard expose it.
+
+Verified live on staging with `127.0.0.1,staging.siren.local`:
+
+- Origin `http://evil.test` -> `pusher:error` 4009 `Origin not allowed`
+- Origin `http://127.0.0.1:18084` -> `pusher:connection_established`
+- Origin `http://staging.siren.local` -> `pusher:connection_established`
+- staging **200**, `ws.siren.local` `/up` OK
+- The app environment now carries `PUSHER_APP_ID/KEY/SECRET`,
+  `PUSHER_HOST/PORT/SCHEME` alongside the `REVERB_*` variables.
+
+Control-plane tests are **122** (total **234**).

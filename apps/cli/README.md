@@ -211,7 +211,8 @@ stratus rollback <environment>
 stratus rollback <environment> --release 42
 stratus restart <environment>
 stratus reverb <environment>
-stratus reverb <environment> --enable --host ws.example.com --replicas 2
+stratus reverb <environment> --enable --host ws.example.com --replicas 2 \
+  --allowed-origins app.example.com,*.example.com
 stratus reverb <environment> --disable
 stratus reverb-prune
 stratus scheduler-run <environment>

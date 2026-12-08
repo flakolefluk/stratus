@@ -1129,6 +1129,9 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 10
+                allowed_origins:
+                  type: string
+                  description: Comma-separated browser origins; normalized to the Origin host
       responses:
         "200":
           description: Reverb state

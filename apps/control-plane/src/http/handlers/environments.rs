@@ -1045,6 +1045,7 @@ async fn clone_environment(source: Environment, form: CloneEnvironment) -> Resul
             crate::services::reverb::AttachInput {
                 host: Some(crate::services::reverb::clone_host(&environment.slug)),
                 replicas: Some(replicas),
+                allowed_origins: None,
             },
         )
         .await

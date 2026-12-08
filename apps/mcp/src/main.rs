@@ -2450,7 +2450,8 @@ fn tools() -> Value {
                 "properties": {
                     "environment": { "type": "string" },
                     "host": { "type": "string" },
-                    "replicas": { "type": "integer", "minimum": 1, "maximum": 10 }
+                    "replicas": { "type": "integer", "minimum": 1, "maximum": 10 },
+                    "allowed_origins": { "type": "string" }
                 },
                 "required": ["environment"]
             }
@@ -3970,6 +3971,9 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             }
             if let Some(replicas) = arguments.get("replicas").and_then(Value::as_i64) {
                 body["replicas"] = json!(replicas);
+            }
+            if let Some(origins) = arguments.get("allowed_origins").and_then(Value::as_str) {
+                body["allowed_origins"] = json!(origins);
             }
             let result: Value = api.post(&format!("/environments/{environment}/reverb"), &body).await?;
             pretty(result)

@@ -2140,6 +2140,7 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
             let input = crate::services::reverb::AttachInput {
                 host: reverb.hosts.first().cloned(),
                 replicas: Some(reverb.replicas),
+                allowed_origins: None,
             };
             let attached = match crate::services::reverb::attach(&new_slug, input).await {
                 Err(error) if crate::services::reverb::is_conflict(&error) => {
@@ -2148,6 +2149,7 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
                         crate::services::reverb::AttachInput {
                             host: None,
                             replicas: Some(reverb.replicas),
+                            allowed_origins: None,
                         },
                     )
                     .await

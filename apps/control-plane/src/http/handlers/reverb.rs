@@ -14,6 +14,9 @@ pub struct EnableReverb {
     host: Option<String>,
     #[validate(min_value(1), max_value(10))]
     replicas: Option<u32>,
+    /// Comma-separated browser origins permitted to connect.
+    #[validate(max_length(2048))]
+    allowed_origins: Option<String>,
 }
 
 /// Current managed Reverb state for an environment.
@@ -37,6 +40,7 @@ pub async fn attach(environment: Environment, Valid(form): Valid<EnableReverb>) 
     let input = AttachInput {
         host: form.host.filter(|host| !host.trim().is_empty()),
         replicas: form.replicas,
+        allowed_origins: form.allowed_origins.map(|origins| reverb::parse_origins(&origins)),
     };
 
     match reverb::attach(&environment.slug, input).await {
@@ -67,6 +71,8 @@ pub struct ReverbAction {
     host: Option<String>,
     #[validate(min_value(1), max_value(10))]
     replicas: Option<u32>,
+    #[validate(max_length(2048))]
+    allowed_origins: Option<String>,
 }
 
 /// Delete Reverb CRs whose environment no longer exists.
@@ -95,6 +101,7 @@ pub async fn update_web(environment: Environment, Valid(form): Valid<ReverbActio
             AttachInput {
                 host: form.host.filter(|host| !host.trim().is_empty()),
                 replicas: form.replicas,
+                allowed_origins: form.allowed_origins.map(|origins| reverb::parse_origins(&origins)),
             },
         )
         .await
