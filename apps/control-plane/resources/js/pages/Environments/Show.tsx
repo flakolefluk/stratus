@@ -26,6 +26,7 @@ type Domain = {
     id: number;
     hostname: string;
     status: string;
+    updated_at?: string;
 };
 
 type EnvironmentMember = {
@@ -771,6 +772,11 @@ export default function EnvironmentShow({
                             <span className="font-mono">
                                 {domain.hostname}
                                 <span className="ml-2 font-sans text-neutral-500">{domain.status}</span>
+                                {domain.updated_at ? (
+                                    <span className="ml-2 font-sans text-xs text-neutral-400">
+                                        checked {domain.updated_at}
+                                    </span>
+                                ) : null}
                                 {certificate ? (
                                     certificate.state === 'missing' ? (
                                         <span className="ml-2 font-sans text-xs text-neutral-500">

@@ -4580,3 +4580,10 @@ Verified live with a pending domain ten days old:
   environment/days metadata.
 - The second run sent nothing (weekly dedupe).
 - The domain, email setting, and audit row were removed.
+
+## Domain check timestamps (loop 329)
+
+The environment domains list shows "checked <updated_at>" for each domain.
+
+Verified live: a throwaway `localhost` domain appeared with its status and an
+`updated_at` in the page props. The domain and its audit rows were deleted.

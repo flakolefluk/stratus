@@ -6,9 +6,9 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **328 loops** (46-328 in the third run; 275-328 across the
+> Snapshot after **329 loops** (46-329 in the third run; 275-329 across the
 > last two sessions). The 296-loop pass ended at **617k context** and was
-> compacted; this pass resumed from that handoff and has shipped loops 297-328.
+> compacted; this pass resumed from that handoff and has shipped loops 297-329.
 > See `docs/09-session-performance.md` for the performance findings and rules.
 
 **What v0.1 has today:** scoped views, full dashboard CRUD, idle database/cache
@@ -53,12 +53,12 @@ per-host route activity, deployment approval reminders, and a waiting-time
 badge for unapproved deployments, environment health/event CSV exports, and
 audit log pagination, wildcard audit filters, slow-query/key CSV exports, and
 timeline-to-audit-log links, automatic domain verification, domain lifecycle
-audit, org resolution for domain events, verification emails, and stalled-domain
-alerts.
+audit, org resolution for domain events, verification emails, stalled-domain
+alerts, and domain check timestamps.
 
-### Pass checkpoint (loop 328)
+### Pass checkpoint (loop 329)
 
-- **No in-flight work.** Latest code commit `18c74b4` (stalled-domain alerts);
+- **No in-flight work.** Latest code commit `PENDING` (domain check timestamps);
   the handoff commit follows it. Tree clean.
 - **Tests 205/205** (domain 37, control plane 97, operator 24, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk 11 GB free**,
@@ -250,6 +250,8 @@ alerts.
   when a pending domain has not resolved for
   `STRATUS_DOMAIN_PENDING_ALERT_DAYS` (default 7), audits
   `domain.verification_stalled`, and dedupes weekly per host.
+- **Loop 329 shipped:** the environment domains list shows when each domain was
+  last checked (`updated_at`).
 
 **Resume checklist**
 
@@ -261,15 +263,15 @@ alerts.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-328)**.
+5. Pick one candidate from **Next loop candidates (post-329)**.
 
-### New session bootstrap (loop 329+)
+### New session bootstrap (loop 330+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-328)**.
+> results, and continue the loop from **Next loop candidates (post-329)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -338,9 +340,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 328 complete; no in-flight work.** Latest code commit is `18c74b4`.
+- **Loop 329 complete; no in-flight work.** Latest code commit is `PENDING`.
   Tests **205**, MCP **216 tools**, disk **11 GB** free, tree clean. Start loop
-  329 in a **fresh session** using the bootstrap above, then read this file,
+  330 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -410,8 +412,8 @@ per-host route activity, deployment approval reminders, and a waiting-time
 badge for unapproved deployments, environment health/event CSV exports, and
 audit log pagination, wildcard audit filters, slow-query/key CSV exports, and
 timeline-to-audit-log links, automatic domain verification, domain lifecycle
-audit, org resolution for domain events, verification emails, and stalled-domain
-alerts.
+audit, org resolution for domain events, verification emails, stalled-domain
+alerts, and domain check timestamps.
   `STRATUS_DASHBOARD_PASSWORD` remains a legacy full-access fallback.
 - **Disk trap:** stale `CARGO_TARGET_DIR` dirs (`.../opencode/loop*`) can reach
   1-2 GB each; delete them after copying a binary.
@@ -1114,8 +1116,8 @@ per-host route activity, deployment approval reminders, and a waiting-time
 badge for unapproved deployments, environment health/event CSV exports, and
 audit log pagination, wildcard audit filters, slow-query/key CSV exports, and
 timeline-to-audit-log links, automatic domain verification, domain lifecycle
-audit, org resolution for domain events, verification emails, and stalled-domain
-alerts.
+audit, org resolution for domain events, verification emails, stalled-domain
+alerts, and domain check timestamps.
 - Use throwaway CRs/environments and delete them afterward.
 
 **End of loop**
@@ -1239,8 +1241,8 @@ per-host route activity, deployment approval reminders, and a waiting-time
 badge for unapproved deployments, environment health/event CSV exports, and
 audit log pagination, wildcard audit filters, slow-query/key CSV exports, and
 timeline-to-audit-log links, automatic domain verification, domain lifecycle
-audit, org resolution for domain events, verification emails, and stalled-domain
-alerts.
+audit, org resolution for domain events, verification emails, stalled-domain
+alerts, and domain check timestamps.
 
 The run stopped at 45 per request; the project is clean and the binaries,
 control plane, and operator are current.
@@ -1260,10 +1262,11 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-328)
+### Next loop candidates (post-329)
 
-1. **Domain list verification timestamps** — show when a domain was last
-   checked or verified on the environment page.
+1. **OpenAPI coverage for the recent exports** — document the activity,
+   health, event, slow-query, and key CSV endpoints plus the new organization
+   field.
 2. **Audit timeline window selector** — let resource/organization pages show
    more than the last 20 events.
 3. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
