@@ -14,6 +14,8 @@ export default function AuditIndex({
     subject_type,
     subject_id,
     days,
+    before_id,
+    next_before,
 }: {
     events: Event[];
     action: string;
@@ -21,6 +23,8 @@ export default function AuditIndex({
     subject_type: string;
     subject_id: string;
     days: number;
+    before_id: number | null;
+    next_before: number | null;
 }) {
     return (
         <main className="mx-auto max-w-5xl p-8">
@@ -30,7 +34,7 @@ export default function AuditIndex({
 
             <h1 className="mt-4 text-3xl font-semibold">Audit log</h1>
             <p className="mt-1 text-sm text-neutral-500">
-                The 200 most recent events, newest first.
+                {before_id ? 'Older events, newest first.' : 'The 200 most recent events, newest first.'}
             </p>
 
             <form method="get" action="/audit" className="mt-6 flex items-end gap-3">
@@ -100,7 +104,27 @@ export default function AuditIndex({
                     No events match.
                 </p>
             ) : (
-                <table className="mt-6 w-full text-left text-sm">
+                <>
+                <div className="mt-4 flex items-center gap-4 text-sm">
+                {before_id ? (
+                    <a
+                        className="underline"
+                        href={`/audit?action=${encodeURIComponent(action)}&actor=${encodeURIComponent(actor)}&subject_type=${encodeURIComponent(subject_type)}&subject_id=${encodeURIComponent(subject_id)}${days ? `&days=${days}` : ''}`}
+                    >
+                        Back to newest
+                    </a>
+                ) : null}
+                {next_before ? (
+                    <a
+                        className="underline"
+                        href={`/audit?action=${encodeURIComponent(action)}&actor=${encodeURIComponent(actor)}&subject_type=${encodeURIComponent(subject_type)}&subject_id=${encodeURIComponent(subject_id)}${days ? `&days=${days}` : ''}&before_id=${next_before}`}
+                    >
+                        Older events
+                    </a>
+                ) : null}
+            </div>
+
+            <table className="mt-6 w-full text-left text-sm">
                     <thead>
                         <tr>
                             <th className="border-b py-2">When</th>
@@ -124,6 +148,7 @@ export default function AuditIndex({
                         ))}
                     </tbody>
                 </table>
+                </>
             )}
         </main>
     );

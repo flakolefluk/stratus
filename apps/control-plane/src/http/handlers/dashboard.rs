@@ -270,6 +270,7 @@ pub struct AuditPageQuery {
     subject_type: Option<String>,
     subject_id: Option<String>,
     days: Option<u32>,
+    before_id: Option<i64>,
 }
 
 /// Recent audit events with optional action/actor filters.
@@ -295,8 +296,14 @@ pub async fn audit(Query(query): Query<AuditPageQuery>) -> laravel::Result<Page>
         let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days).days()).into();
         events = events.filter(AuditLog::created_at.ge(cutoff));
     }
+    if let Some(before_id) = query.before_id.filter(|id| *id > 0) {
+        events = events.filter(AuditLog::id.lt(before_id));
+    }
 
     let events = events.get().await?;
+    let next_before = (events.len() >= 200)
+        .then(|| events.last().map(|event| event.id))
+        .flatten();
 
     Ok(inertia::render(
         "Audit/Index",
@@ -307,6 +314,8 @@ pub async fn audit(Query(query): Query<AuditPageQuery>) -> laravel::Result<Page>
             subject_type => query.subject_type.unwrap_or_default(),
             subject_id => query.subject_id.unwrap_or_default(),
             days => query.days.unwrap_or_default(),
+            before_id => query.before_id,
+            next_before => next_before,
         },
     ))
 }

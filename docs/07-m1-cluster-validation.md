@@ -4488,3 +4488,12 @@ Verified live:
 - A synthetic Kubernetes event (`staging-test` deployment) appeared in the
   events CSV with type, reason, message, count, and last-seen columns.
 - Samples and the event were deleted.
+
+## Audit log pagination (loop 319)
+
+The audit page shows 200 events per page with "Older events" (`before_id`) and
+"Back to newest" links, preserving action/actor/subject/day filters.
+
+Verified live with 210 synthetic rows: the first page reported 200 events and
+`next_before` 1156; the second page started at id 1155 (all older). The
+synthetic rows were deleted.
