@@ -4017,6 +4017,35 @@ paths:
           description: Delivery summary (`delivered` count)
         "502":
           description: The webhook did not accept the events
+  /organizations/{organization}/secrets:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationSlug"
+    get:
+      operationId: listOrganizationSecrets
+      summary: List the organization-wide secrets injected into every environment
+      responses:
+        "200":
+          description: Secret key names
+    put:
+      operationId: setOrganizationSecrets
+      summary: Set organization-wide secrets
+      responses:
+        "200":
+          description: Secret key names
+  /organizations/{organization}/secrets/{key}:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationSlug"
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: removeOrganizationSecret
+      summary: Remove one organization-wide secret
+      responses:
+        "200":
+          description: Secret key names
   /organizations/{organization}/members:
     parameters:
       - name: organization
@@ -4818,6 +4847,12 @@ components:
   parameters:
     ApplicationSlug:
       name: application
+      in: path
+      required: true
+      schema:
+        type: string
+    OrganizationSlug:
+      name: organization
       in: path
       required: true
       schema:

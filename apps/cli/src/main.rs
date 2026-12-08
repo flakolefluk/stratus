@@ -334,6 +334,16 @@ enum Command {
     Doctor { environment: String },
     /// Move sensitive variables from the environment spec into its Secret.
     SecretsPromote { environment: String },
+    /// Organization-wide secrets injected into every environment.
+    OrgSecrets { organization: String },
+    /// Set an organization secret.
+    OrgSecretSet {
+        organization: String,
+        key: String,
+        value: String,
+    },
+    /// Remove an organization secret.
+    OrgSecretDelete { organization: String, key: String },
     /// Purge the gateway's cached responses for an environment.
     PurgeCache {
         environment: String,
@@ -3368,6 +3378,58 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("restarting {environment}");
+            }
+        }
+        Command::OrgSecrets { organization } => {
+            let result: serde_json::Value = client.get(&format!("/organizations/{organization}/secrets")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                let keys = result["keys"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|key| key.as_str())
+                    .collect::<Vec<_>>();
+                if keys.is_empty() {
+                    println!("{organization}: no organization secrets");
+                } else {
+                    for key in keys {
+                        println!("{key}");
+                    }
+                }
+            }
+        }
+        Command::OrgSecretSet {
+            organization,
+            key,
+            value,
+        } => {
+            let mut secrets = serde_json::Map::new();
+            secrets.insert(key.clone(), serde_json::json!(value));
+            let result: serde_json::Value = client
+                .put(
+                    &format!("/organizations/{organization}/secrets"),
+                    &serde_json::json!({ "secrets": secrets }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{organization}: {key} set");
+            }
+        }
+        Command::OrgSecretDelete { organization, key } => {
+            let result: serde_json::Value = client
+                .delete_json(&format!("/organizations/{organization}/secrets/{key}"))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{organization}: {key} removed");
             }
         }
         Command::SecretsPromote { environment } => {

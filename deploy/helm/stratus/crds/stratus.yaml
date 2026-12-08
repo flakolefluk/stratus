@@ -93,6 +93,9 @@ spec:
               properties:
                 application:
                   type: string
+                organization:
+                  type: string
+                  description: Organization slug whose shared secret is injected
                 branch:
                   type: string
                 replicas:

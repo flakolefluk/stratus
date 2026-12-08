@@ -41,6 +41,9 @@ pub struct AppStatus {
 #[serde(rename_all = "camelCase")]
 pub struct EnvironmentSpec {
     pub application: String,
+    /// Organization slug whose shared secret is injected (lowest priority).
+    #[serde(default)]
+    pub organization: Option<String>,
     pub branch: String,
     #[serde(default = "default_replicas")]
     pub replicas: u32,

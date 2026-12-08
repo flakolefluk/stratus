@@ -5410,3 +5410,31 @@ Verified live on a throwaway app:
 
 Control-plane tests are **158**, total **275**.
 
+## Organization-wide secrets (loop 382)
+
+App-level secrets existed, but nothing shared across an organization's
+environments. Environments now carry `spec.organization`; the operator injects
+`org-<slug>-secrets` as the lowest-priority `envFrom` source, then managed
+resource secrets, then the environment's own secret (explicit `env` still
+wins). That also fixed the old order, where resource secrets overrode the
+environment secret, contradicting the documented precedence.
+
+`GET/PUT /organizations/{org}/secrets` and `DELETE .../secrets/{key}` manage the
+Secret (values never enter the database); CLI `org-secrets`, `org-secret-set`,
+`org-secret-delete`, MCP `list_org_secrets`/`set_org_secret`/`unset_org_secret`
+follow.
+
+Verified live with the throwaway echo app:
+
+- `PUT` org secret `ORG_GREETING=hello-org`; a new environment received
+  `spec.organization=local` and served `org=hello-org` with nothing defined on
+  the environment
+- updating the org secret and restarting the deployment served `hello-org-2`
+- adding an environment secret with the same key served `env-wins`, confirming
+  precedence
+- the CRD (`organization` field) was applied to the cluster before the env was
+  created; the throwaway app, environment, and org secret were deleted
+
+Control-plane tests are **158**, operator **25**, total **276**, MCP **229
+tools**.
+

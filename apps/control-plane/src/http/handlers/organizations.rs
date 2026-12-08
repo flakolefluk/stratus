@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::Sometimes;
@@ -6,6 +8,120 @@ use crate::http::handlers::pagination::PageQuery;
 use crate::models::{Application, Deployment, Environment, Organization, Preview};
 use crate::services::applications;
 use crate::services::resources::ResourceTarget;
+use crate::services::secrets::{self, EnvironmentSecrets};
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct OrganizationSecrets {
+    secrets: BTreeMap<String, String>,
+}
+
+#[derive(serde::Deserialize)]
+pub struct KeyParams {
+    key: String,
+}
+
+fn org_secret_response(organization: &Organization, keys: Vec<String>) -> Response {
+    Json(serde_json::json!({
+        "organization": organization.slug,
+        "keys": keys,
+    }))
+    .into_response()
+}
+
+/// Shared variable names every environment in the organization receives.
+pub async fn index_secrets(organization: Organization) -> Response {
+    if let Err(response) =
+        crate::services::access::authorize(organization.id, crate::services::access::Role::Admin).await
+    {
+        return response;
+    }
+
+    let store = match EnvironmentSecrets::connect(namespace()).await {
+        Ok(store) => store,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    let name = secrets::org_secret_name(&organization.slug);
+
+    match store.keys_named(&name).await {
+        Ok(keys) => org_secret_response(&organization, keys),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn update_secrets(organization: Organization, Valid(form): Valid<OrganizationSecrets>) -> Response {
+    if let Err(response) =
+        crate::services::access::authorize(organization.id, crate::services::access::Role::Admin).await
+    {
+        return response;
+    }
+
+    if let Some((key, reason)) = form
+        .secrets
+        .keys()
+        .find_map(|key| crate::services::environments::invalid_variable_key(key).map(|reason| (key, reason)))
+    {
+        return (StatusCode::UNPROCESSABLE_ENTITY, format!("`{key}`: {reason}")).into_response();
+    }
+
+    let store = match EnvironmentSecrets::connect(namespace()).await {
+        Ok(store) => store,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    let name = secrets::org_secret_name(&organization.slug);
+
+    if let Err(error) = store.apply_named(&name, &form.secrets).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    crate::services::audit::record(
+        "organization.secrets_updated",
+        "organization",
+        &organization.slug,
+        serde_json::json!({ "keys": form.secrets.keys().collect::<Vec<_>>() }),
+    )
+    .await;
+
+    match store.keys_named(&name).await {
+        Ok(keys) => org_secret_response(&organization, keys),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn destroy_secret(organization: Organization, Params(params): Params<KeyParams>) -> Response {
+    if let Err(response) =
+        crate::services::access::authorize(organization.id, crate::services::access::Role::Admin).await
+    {
+        return response;
+    }
+
+    if let Some(reason) = crate::services::environments::invalid_variable_key(&params.key) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, reason).into_response();
+    }
+
+    let store = match EnvironmentSecrets::connect(namespace()).await {
+        Ok(store) => store,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    let name = secrets::org_secret_name(&organization.slug);
+
+    if let Err(error) = store.remove_named(&name, &params.key).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    crate::services::audit::record(
+        "organization.secret_removed",
+        "organization",
+        &organization.slug,
+        serde_json::json!({ "key": params.key }),
+    )
+    .await;
+
+    match store.keys_named(&name).await {
+        Ok(keys) => org_secret_response(&organization, keys),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
 
 #[laravel::input]
 #[validate(anyone)]

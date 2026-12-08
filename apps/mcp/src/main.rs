@@ -2432,6 +2432,40 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_org_secrets",
+            "description": "List the organization-wide secrets injected into every environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "organization": { "type": "string" } },
+                "required": ["organization"]
+            }
+        },
+        {
+            "name": "set_org_secret",
+            "description": "Set an organization-wide secret (applied to new or restarted pods).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "key": { "type": "string" },
+                    "value": { "type": "string" }
+                },
+                "required": ["organization", "key", "value"]
+            }
+        },
+        {
+            "name": "unset_org_secret",
+            "description": "Remove an organization-wide secret.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "key": { "type": "string" }
+                },
+                "required": ["organization", "key"]
+            }
+        },
+        {
             "name": "promote_environment_secrets",
             "description": "Move sensitive variables from the environment spec into its Kubernetes Secret (applied on the next deploy).",
             "inputSchema": {
@@ -4019,6 +4053,33 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let key = required_string(&arguments, "key")?;
             let result = api
                 .delete(&format!("/environments/{environment}/variables/{key}"))
+                .await?;
+            pretty(result)
+        }
+        "list_org_secrets" => {
+            let organization = required_string(&arguments, "organization")?;
+            let result: Value = api.get(&format!("/organizations/{organization}/secrets")).await?;
+            pretty(result)
+        }
+        "set_org_secret" => {
+            let organization = required_string(&arguments, "organization")?;
+            let key = required_string(&arguments, "key")?;
+            let value = required_string(&arguments, "value")?;
+            let mut secrets = serde_json::Map::new();
+            secrets.insert(key, Value::String(value));
+            let result: Value = api
+                .put(
+                    &format!("/organizations/{organization}/secrets"),
+                    &json!({ "secrets": secrets }),
+                )
+                .await?;
+            pretty(result)
+        }
+        "unset_org_secret" => {
+            let organization = required_string(&arguments, "organization")?;
+            let key = required_string(&arguments, "key")?;
+            let result: Value = api
+                .delete(&format!("/organizations/{organization}/secrets/{key}"))
                 .await?;
             pretty(result)
         }

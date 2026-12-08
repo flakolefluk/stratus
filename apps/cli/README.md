@@ -212,6 +212,9 @@ stratus rollback <environment> --release 42
 stratus restart <environment>
 stratus doctor <environment>
 stratus secrets-promote <environment>
+stratus org-secrets <organization>
+stratus org-secret-set <organization> <key> <value>
+stratus org-secret-delete <organization> <key>
 stratus purge-cache <environment> [--tag <cache-tag> | --path <url-path>]
 stratus deploy-hook <environment>
 stratus deploy-hook <environment> --rotate

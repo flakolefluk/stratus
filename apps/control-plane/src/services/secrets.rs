@@ -9,6 +9,11 @@ use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use kube::api::{Api, Patch, PatchParams};
 use serde_json::json;
 
+/// Secret that holds an organization's shared variables.
+pub fn org_secret_name(organization: &str) -> String {
+    format!("org-{organization}-secrets")
+}
+
 pub struct EnvironmentSecrets {
     client: kube::Client,
     namespace: String,
@@ -91,12 +96,12 @@ impl EnvironmentSecrets {
     /// Secret keys, never values.
     /// Secret values for copying a clone. Requires cluster read access.
     pub async fn values(&self, environment: &str) -> Result<BTreeMap<String, String>, String> {
+        self.values_named(&format!("{environment}-secrets")).await
+    }
+
+    pub async fn values_named(&self, name: &str) -> Result<BTreeMap<String, String>, String> {
         let secrets: Api<Secret> = Api::namespaced(self.client.clone(), &self.namespace);
-        let Some(secret) = secrets
-            .get_opt(&format!("{environment}-secrets"))
-            .await
-            .map_err(|error| error.to_string())?
-        else {
+        let Some(secret) = secrets.get_opt(name).await.map_err(|error| error.to_string())? else {
             return Ok(BTreeMap::new());
         };
 
@@ -109,10 +114,13 @@ impl EnvironmentSecrets {
     }
 
     pub async fn keys(&self, environment: &str) -> Result<Vec<String>, String> {
-        let secrets: Api<Secret> = Api::namespaced(self.client.clone(), &self.namespace);
-        let name = format!("{environment}-secrets");
+        self.keys_named(&format!("{environment}-secrets")).await
+    }
 
-        let Some(secret) = secrets.get_opt(&name).await.map_err(|error| error.to_string())? else {
+    pub async fn keys_named(&self, name: &str) -> Result<Vec<String>, String> {
+        let secrets: Api<Secret> = Api::namespaced(self.client.clone(), &self.namespace);
+
+        let Some(secret) = secrets.get_opt(name).await.map_err(|error| error.to_string())? else {
             return Ok(Vec::new());
         };
 
@@ -127,8 +135,11 @@ impl EnvironmentSecrets {
 
     /// Remove one key. A JSON merge patch deletes keys set to `null`.
     pub async fn remove(&self, environment: &str, key: &str) -> Result<(), String> {
+        self.remove_named(&format!("{environment}-secrets"), key).await
+    }
+
+    pub async fn remove_named(&self, name: &str, key: &str) -> Result<(), String> {
         let secrets: Api<Secret> = Api::namespaced(self.client.clone(), &self.namespace);
-        let name = format!("{environment}-secrets");
 
         if secrets
             .get_opt(&name)

@@ -48,6 +48,7 @@ pub fn environment_for_preview(preview: &Preview, base: Option<&Environment>) ->
 
     let mut spec = base.map(|base| base.spec.clone()).unwrap_or_else(|| EnvironmentSpec {
         application: preview.spec.application.clone(),
+        organization: None,
         branch: preview.spec.branch.clone(),
         replicas: 1,
         image: None,
@@ -609,14 +610,20 @@ pub fn reverb_service_for(reverb: &Reverb) -> Service {
     }
 }
 
+/// Secret sources in increasing priority: organization (lowest), managed
+/// resources, then the environment's own secret. Explicit `env` always wins.
 fn env_from_for(environment: &Environment) -> Option<Vec<EnvFromSource>> {
-    let mut refs = vec![EnvFromSource {
-        secret_ref: Some(SecretEnvSource {
-            name: format!("{}-secrets", environment.name_any()),
-            optional: Some(true),
-        }),
-        ..Default::default()
-    }];
+    let mut refs = Vec::new();
+
+    if let Some(organization) = environment.spec.organization.as_deref().filter(|slug| !slug.is_empty()) {
+        refs.push(EnvFromSource {
+            secret_ref: Some(SecretEnvSource {
+                name: format!("org-{organization}-secrets"),
+                optional: Some(true),
+            }),
+            ..Default::default()
+        });
+    }
 
     for resource in &environment.spec.resources {
         refs.push(EnvFromSource {
@@ -627,6 +634,14 @@ fn env_from_for(environment: &Environment) -> Option<Vec<EnvFromSource>> {
             ..Default::default()
         });
     }
+
+    refs.push(EnvFromSource {
+        secret_ref: Some(SecretEnvSource {
+            name: format!("{}-secrets", environment.name_any()),
+            optional: Some(true),
+        }),
+        ..Default::default()
+    });
 
     Some(refs)
 }
@@ -2148,6 +2163,55 @@ pub fn wake_proxy_role_binding(namespace: &str) -> RoleBinding {
     }
 }
 
+pub fn autoscaler_for(environment: &Environment) -> k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler {
+    use k8s_openapi::api::autoscaling::v2::{
+        CrossVersionObjectReference, HorizontalPodAutoscaler, HorizontalPodAutoscalerSpec, MetricSpec, MetricTarget,
+        ResourceMetricSource,
+    };
+
+    let name = environment.name_any();
+    let namespace = environment.namespace().unwrap_or_else(|| "default".to_string());
+    let max = environment
+        .spec
+        .max_replicas
+        .unwrap_or(environment.spec.replicas.max(2));
+    let min = environment.spec.min_replicas.unwrap_or(1).min(max);
+    let cpu = environment.spec.target_cpu_percent.unwrap_or(70).clamp(1, 100);
+
+    HorizontalPodAutoscaler {
+        metadata: ObjectMeta {
+            name: Some(format!("{name}-hpa")),
+            namespace: Some(namespace),
+            labels: Some(labels(environment)),
+            owner_references: environment.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(HorizontalPodAutoscalerSpec {
+            scale_target_ref: CrossVersionObjectReference {
+                api_version: Some("apps/v1".to_string()),
+                kind: "Deployment".to_string(),
+                name,
+            },
+            min_replicas: Some(min as i32),
+            max_replicas: max as i32,
+            metrics: Some(vec![MetricSpec {
+                type_: "Resource".to_string(),
+                resource: Some(ResourceMetricSource {
+                    name: "cpu".to_string(),
+                    target: MetricTarget {
+                        type_: "Utilization".to_string(),
+                        average_utilization: Some(cpu as i32),
+                        ..Default::default()
+                    },
+                }),
+                ..Default::default()
+            }]),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2158,6 +2222,7 @@ mod tests {
             "production",
             EnvironmentSpec {
                 application: "siren".to_string(),
+                organization: None,
                 branch: "main".to_string(),
                 replicas: 2,
                 image: Some("registry.stratus-system.svc:5000/siren:abc123".to_string()),
@@ -2238,6 +2303,27 @@ mod tests {
                 == Some("siren-db-env"))
         );
         assert!(deployment.metadata.owner_references.is_some());
+    }
+
+    #[test]
+    fn injects_org_resources_then_env_secrets_in_priority_order() {
+        let mut environment = environment();
+        environment.spec.organization = Some("acme".to_string());
+
+        let refs = env_from_for(&environment).expect("env_from");
+        let names = refs
+            .iter()
+            .filter_map(|source| source.secret_ref.as_ref().map(|secret| secret.name.clone()))
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            names,
+            vec![
+                "org-acme-secrets".to_string(),
+                "siren-db-env".to_string(),
+                "production-secrets".to_string(),
+            ]
+        );
     }
 
     #[test]
@@ -3056,54 +3142,5 @@ mod tests {
         assert!(within_awake_window(23 * 60, 22 * 60, 6 * 60));
         assert!(within_awake_window(5 * 60, 22 * 60, 6 * 60));
         assert!(!within_awake_window(12 * 60, 22 * 60, 6 * 60));
-    }
-}
-
-pub fn autoscaler_for(environment: &Environment) -> k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler {
-    use k8s_openapi::api::autoscaling::v2::{
-        CrossVersionObjectReference, HorizontalPodAutoscaler, HorizontalPodAutoscalerSpec, MetricSpec, MetricTarget,
-        ResourceMetricSource,
-    };
-
-    let name = environment.name_any();
-    let namespace = environment.namespace().unwrap_or_else(|| "default".to_string());
-    let max = environment
-        .spec
-        .max_replicas
-        .unwrap_or(environment.spec.replicas.max(2));
-    let min = environment.spec.min_replicas.unwrap_or(1).min(max);
-    let cpu = environment.spec.target_cpu_percent.unwrap_or(70).clamp(1, 100);
-
-    HorizontalPodAutoscaler {
-        metadata: ObjectMeta {
-            name: Some(format!("{name}-hpa")),
-            namespace: Some(namespace),
-            labels: Some(labels(environment)),
-            owner_references: environment.controller_owner_ref(&()).map(|owner| vec![owner]),
-            ..Default::default()
-        },
-        spec: Some(HorizontalPodAutoscalerSpec {
-            scale_target_ref: CrossVersionObjectReference {
-                api_version: Some("apps/v1".to_string()),
-                kind: "Deployment".to_string(),
-                name,
-            },
-            min_replicas: Some(min as i32),
-            max_replicas: max as i32,
-            metrics: Some(vec![MetricSpec {
-                type_: "Resource".to_string(),
-                resource: Some(ResourceMetricSource {
-                    name: "cpu".to_string(),
-                    target: MetricTarget {
-                        type_: "Utilization".to_string(),
-                        average_utilization: Some(cpu as i32),
-                        ..Default::default()
-                    },
-                }),
-                ..Default::default()
-            }]),
-            ..Default::default()
-        }),
-        ..Default::default()
     }
 }

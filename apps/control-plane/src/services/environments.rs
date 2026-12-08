@@ -36,6 +36,8 @@ pub struct EnvironmentTarget {
 pub struct EnvironmentInput<'a> {
     pub name: &'a str,
     pub application: &'a str,
+    /// Organization slug whose shared secret is injected.
+    pub organization: Option<&'a str>,
     pub branch: &'a str,
     pub host: &'a str,
     pub image: Option<&'a str>,
@@ -85,6 +87,9 @@ impl EnvironmentTarget {
             "scaleToZero": false,
         });
 
+        if let Some(organization) = input.organization {
+            spec["organization"] = json!(organization);
+        }
         if let Some(image) = input.image {
             spec["image"] = json!(image);
         }

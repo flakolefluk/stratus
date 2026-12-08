@@ -2430,6 +2430,9 @@ async fn create_environment(application: Application, form: StoreEnvironment) ->
     let target = EnvironmentTarget::connect(namespace())
         .await
         .map_err(|error| ResponseError::Cluster(error.to_string()))?;
+    let organization = crate::models::Organization::find_or_fail(application.organization_id)
+        .await
+        .map_err(ResponseError::Database)?;
 
     if let Some(secrets) = &form.secrets
         && !secrets.is_empty()
@@ -2447,6 +2450,7 @@ async fn create_environment(application: Application, form: StoreEnvironment) ->
         .apply(EnvironmentInput {
             name: &environment.slug,
             application: &application.slug,
+            organization: Some(&organization.slug),
             branch: &environment.branch,
             host: &host,
             image: image.as_deref(),
