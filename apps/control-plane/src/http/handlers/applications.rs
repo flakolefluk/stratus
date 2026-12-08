@@ -197,9 +197,19 @@ pub async fn show(application: Application) -> laravel::Result<Page> {
     let has_notifications_secret = application.notifications_secret.is_some();
     let activity = crate::services::audit::subject_history("application", &application.slug, 20).await;
 
+    let pending = environments
+        .iter()
+        .filter_map(|environment| {
+            let pending = crate::services::config_staging::pending(environment);
+            let summary = crate::services::config_staging::summary(&pending);
+            let total = summary["total"].as_i64().unwrap_or(0);
+            (total > 0).then(|| (environment.slug.clone(), serde_json::json!(total)))
+        })
+        .collect::<serde_json::Map<String, serde_json::Value>>();
+
     Ok(inertia::render(
         "Applications/Show",
-        props! { application => application, environments => environments, previews => previews, organizations => organizations, members => members, deliveries => deliveries, has_notifications_secret => has_notifications_secret, activity => activity },
+        props! { application => application, environments => environments, previews => previews, organizations => organizations, members => members, deliveries => deliveries, has_notifications_secret => has_notifications_secret, activity => activity, pending => pending },
     ))
 }
 

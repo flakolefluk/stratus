@@ -63,6 +63,7 @@ export default function ApplicationShow({
     deliveries,
     has_notifications_secret,
     activity,
+    pending,
     csrf_token,
 }: {
     application: Application;
@@ -73,6 +74,7 @@ export default function ApplicationShow({
     deliveries: Delivery[];
     has_notifications_secret: boolean;
     activity: AuditEntry[];
+    pending: Record<string, number>;
     csrf_token: string;
 }) {
     return (
@@ -494,6 +496,9 @@ export default function ApplicationShow({
                                     <p className="text-neutral-500">
                                         {environment.slug} · {environment.branch} ·{' '}
                                         {environment.status}
+                                        {pending[environment.slug]
+                                            ? ` · ${pending[environment.slug]} staged`
+                                            : ''}
                                     </p>
                                 </div>
                                 <a

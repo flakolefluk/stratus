@@ -5518,3 +5518,17 @@ Verified live:
 
 CLI tests are **3**, total **281**.
 
+## Staged-change badge on the application page (loop 387)
+
+Staged configuration was only visible inside an environment. The application
+page now shows `<n> staged` next to each environment whose pending patch is
+non-empty, so a stack with changes waiting for a deploy is visible at a glance.
+
+Verified through a logged-in session:
+
+- staging reported `"pending":{"staging":1}` after staging a health change
+- `DELETE /environments/staging/pending` returned `"pending":{}` again
+- staging was left with no pending changes
+
+Control-plane tests are **162**, total **281**.
+
