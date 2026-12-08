@@ -74,6 +74,14 @@ pub async fn store(environment: Environment, Valid(form): Valid<StoreDomain>) ->
         tracing::warn!(%error, hostname = %domain.hostname, "certificate issuance failed");
     }
 
+    crate::services::audit::record(
+        "domain.created",
+        "domain",
+        &domain.hostname,
+        serde_json::json!({ "environment": environment.slug, "kind": "custom" }),
+    )
+    .await;
+
     Json(domain).into_response()
 }
 
@@ -145,6 +153,16 @@ pub async fn verify(mut domain: Domain) -> Response {
         return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
     }
 
+    if resolved {
+        crate::services::audit::record(
+            "domain.verified",
+            "domain",
+            &domain.hostname,
+            serde_json::json!({ "automatic": false }),
+        )
+        .await;
+    }
+
     Json(domain).into_response()
 }
 
@@ -187,6 +205,8 @@ pub async fn destroy(domain: Domain) -> Response {
     if let Err(error) = certificates::remove(&hostname).await {
         tracing::warn!(%error, hostname = %hostname, "certificate removal failed");
     }
+
+    crate::services::audit::record("domain.deleted", "domain", &hostname, serde_json::json!({})).await;
 
     StatusCode::NO_CONTENT.into_response()
 }

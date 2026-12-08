@@ -6,9 +6,9 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **324 loops** (46-324 in the third run; 275-324 across the
+> Snapshot after **325 loops** (46-325 in the third run; 275-325 across the
 > last two sessions). The 296-loop pass ended at **617k context** and was
-> compacted; this pass resumed from that handoff and has shipped loops 297-324.
+> compacted; this pass resumed from that handoff and has shipped loops 297-325.
 > See `docs/09-session-performance.md` for the performance findings and rules.
 
 **What v0.1 has today:** scoped views, full dashboard CRUD, idle database/cache
@@ -52,11 +52,12 @@ and MCP, token-expiry and token-staleness visibility on the tokens page, and
 per-host route activity, deployment approval reminders, and a waiting-time
 badge for unapproved deployments, environment health/event CSV exports, and
 audit log pagination, wildcard audit filters, slow-query/key CSV exports, and
-timeline-to-audit-log links, and automatic domain verification.
+timeline-to-audit-log links, automatic domain verification, and domain
+lifecycle audit.
 
-### Pass checkpoint (loop 324)
+### Pass checkpoint (loop 325)
 
-- **No in-flight work.** Latest code commit `a7fe1fa` (automatic domain verification);
+- **No in-flight work.** Latest code commit `PENDING` (domain lifecycle audit);
   the handoff commit follows it. Tree clean.
 - **Tests 205/205** (domain 37, control plane 97, operator 24, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk 11 GB free**,
@@ -235,6 +236,8 @@ timeline-to-audit-log links, and automatic domain verification.
 - **Loop 324 shipped:** a daily 05:30 task re-checks pending custom domains,
   marks the ones that now resolve as verified, and audits `domain.verified`
   under `system:domain_verification`.
+- **Loop 325 shipped:** custom domains audit their lifecycle: `domain.created`,
+  `domain.verified` (manual, `automatic: false`), and `domain.deleted`.
 
 **Resume checklist**
 
@@ -246,15 +249,15 @@ timeline-to-audit-log links, and automatic domain verification.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-324)**.
+5. Pick one candidate from **Next loop candidates (post-325)**.
 
-### New session bootstrap (loop 325+)
+### New session bootstrap (loop 326+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-324)**.
+> results, and continue the loop from **Next loop candidates (post-325)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -323,9 +326,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 324 complete; no in-flight work.** Latest code commit is `a7fe1fa`.
+- **Loop 325 complete; no in-flight work.** Latest code commit is `PENDING`.
   Tests **205**, MCP **216 tools**, disk **11 GB** free, tree clean. Start loop
-  325 in a **fresh session** using the bootstrap above, then read this file,
+  326 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -394,7 +397,8 @@ and MCP, token-expiry and token-staleness visibility on the tokens page, and
 per-host route activity, deployment approval reminders, and a waiting-time
 badge for unapproved deployments, environment health/event CSV exports, and
 audit log pagination, wildcard audit filters, slow-query/key CSV exports, and
-timeline-to-audit-log links, and automatic domain verification.
+timeline-to-audit-log links, automatic domain verification, and domain
+lifecycle audit.
   `STRATUS_DASHBOARD_PASSWORD` remains a legacy full-access fallback.
 - **Disk trap:** stale `CARGO_TARGET_DIR` dirs (`.../opencode/loop*`) can reach
   1-2 GB each; delete them after copying a binary.
@@ -1096,7 +1100,8 @@ user-visible slice, verifies it live on kind, updates docs, and cleans up.
 per-host route activity, deployment approval reminders, and a waiting-time
 badge for unapproved deployments, environment health/event CSV exports, and
 audit log pagination, wildcard audit filters, slow-query/key CSV exports, and
-timeline-to-audit-log links, and automatic domain verification.
+timeline-to-audit-log links, automatic domain verification, and domain
+lifecycle audit.
 - Use throwaway CRs/environments and delete them afterward.
 
 **End of loop**
@@ -1219,7 +1224,8 @@ and MCP, token-expiry and token-staleness visibility on the tokens page, and
 per-host route activity, deployment approval reminders, and a waiting-time
 badge for unapproved deployments, environment health/event CSV exports, and
 audit log pagination, wildcard audit filters, slow-query/key CSV exports, and
-timeline-to-audit-log links, and automatic domain verification.
+timeline-to-audit-log links, automatic domain verification, and domain
+lifecycle audit.
 
 The run stopped at 45 per request; the project is clean and the binaries,
 control plane, and operator are current.
@@ -1239,10 +1245,11 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-324)
+### Next loop candidates (post-325)
 
-1. **Audit domain lifecycle** — record domain create/delete and manual
-   verification (automatic verification already audits).
+1. **Resolve domain events to their organization** — the audit webhook
+   resolver has no `domain` subject arm, so `domain.*` events miss org
+   timelines and subscriptions.
 2. **Audit timeline window selector** — let resource/organization pages show
    more than the last 20 events.
 3. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked

@@ -4540,3 +4540,12 @@ A daily 05:30 task resolves every pending custom domain, marks resolvable ones
 Verified live with two synthetic pending domains: `localhost` became verified
 with the audit row, while `does-not-exist.invalid` stayed pending. Both rows and
 the audit entry were deleted.
+
+## Domain lifecycle audit (loop 325)
+
+Custom domains record `domain.created` (environment and kind),
+`domain.verified` (manual, `automatic: false`), and `domain.deleted`.
+
+Verified live with a throwaway `localhost` domain: create, manual verify
+(`verified`), and delete produced the three audit rows. The domain and rows were
+deleted.
