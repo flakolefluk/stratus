@@ -4176,3 +4176,24 @@ Verified live:
 - `/schedules?preview_days=30` rendered the new task and retention row.
 - Test CRs and keys were removed; prod/staging/PR 7/HTTPS stayed **200**, API
   **401/200**.
+
+## System audit actors and resource activity timelines (loop 299)
+
+Scheduled tasks run inside `audit::with_actor("system:<task>")`, and deploy
+jobs inside `system:deploy`, so background writes no longer look like API
+calls. The database, cache, and queue dashboard pages now render the last 20
+audit rows for that resource through `audit::subject_history` (matching subject
+types case-insensitively), with when, actor, action, and metadata.
+
+Verified live:
+
+- Running `cache_auto_upsize` with three high-memory samples upscaled
+  `audit-cache-299` from 256 MB to 384 MB and recorded
+  `cache.upsized` with actor **`system:cache_auto_upsize`**; the CR update it
+  performed was also audited under the same actor.
+- The `/databases/audit-db-299`, `/caches/audit-cache-299`, and
+  `/queues/audit-queue-299` props carried the expected timelines
+  (`database.created`/`.updated` by the user, `cache.created` by the user,
+  `cache.updated`/`.upsized` by the system actor, `queue.created`).
+- Test CRs and cache samples were deleted; prod/staging/PR 7/HTTPS stayed
+  **200**, API **401/200**.

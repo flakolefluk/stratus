@@ -1,3 +1,4 @@
+import AuditTimeline, { type AuditEntry } from "../../components/AuditTimeline";
 import ResourceGrants from "../../components/ResourceGrants";
 
 type Resource = {
@@ -19,6 +20,7 @@ export default function DatabaseShow({
     slow_queries,
     parameters,
     parameter_changes,
+    audit,
     csrf_token,
 }: {
     resource: Resource;
@@ -78,6 +80,7 @@ export default function DatabaseShow({
         metadata: { parameter?: string; value?: string } | null;
         created_at: string;
     }[];
+    audit: AuditEntry[];
     can_manage_users: boolean;
     grants: {
         id: number;
@@ -625,6 +628,7 @@ export default function DatabaseShow({
                     </button>
                 </form>
             </section>
+            <AuditTimeline entries={audit} />
             <ResourceGrants
                 kind="database"
                 name={resource.name}

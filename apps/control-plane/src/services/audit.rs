@@ -36,6 +36,36 @@ pub async fn record(action: &str, subject_type: &str, subject_id: &str, metadata
     }
 }
 
+/// Recent audit entries for one subject across actions, newest first. Subject
+/// types are compared case-insensitively because some call sites pass the CR
+/// kind ("Database") while others pass the lowercase noun.
+pub async fn subject_history(subject_type: &str, subject_id: &str, limit: u64) -> Vec<Value> {
+    let logs = AuditLog::query()
+        .filter(AuditLog::subject_id.eq(subject_id.to_string()))
+        .order_by(AuditLog::id.desc())
+        .limit(limit.saturating_mul(2))
+        .get()
+        .await
+        .unwrap_or_default();
+
+    logs.into_iter()
+        .filter(|log| log.subject_type.eq_ignore_ascii_case(subject_type))
+        .take(limit as usize)
+        .map(|log| {
+            json!({
+                "action": log.action,
+                "actor": log.actor,
+                "metadata": log
+                    .metadata
+                    .as_deref()
+                    .and_then(|metadata| serde_json::from_str::<Value>(metadata).ok())
+                    .unwrap_or(Value::Null),
+                "created_at": log.created_at,
+            })
+        })
+        .collect()
+}
+
 /// Recent audit entries for one action and subject, newest first.
 pub async fn history(action: &str, subject_id: &str, limit: u64) -> Vec<Value> {
     let logs = AuditLog::query()

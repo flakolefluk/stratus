@@ -14,7 +14,7 @@ where
     F: Future<Output = laravel::Result<()>>,
 {
     let started = laravel::now();
-    let result = future.await;
+    let result = crate::services::audit::with_actor(format!("system:{task}"), future).await;
     let finished = laravel::now();
     let (status, error) = match &result {
         Ok(()) => ("succeeded", None),

@@ -1,3 +1,4 @@
+import AuditTimeline, { type AuditEntry } from "../../components/AuditTimeline";
 import ResourceGrants from "../../components/ResourceGrants";
 
 type Resource = {
@@ -61,6 +62,7 @@ export default function QueueShow({
     alert_state,
     grants,
     can_manage_grants,
+    audit,
     csrf_token,
 }: {
     resource: Resource;
@@ -74,6 +76,7 @@ export default function QueueShow({
         user: { name: string; email: string } | null;
     }[];
     can_manage_grants: boolean;
+    audit: AuditEntry[];
     csrf_token: string;
 }) {
     const { spec, status } = resource;
@@ -247,6 +250,7 @@ export default function QueueShow({
                     </button>
                 </form>
             </section>
+            <AuditTimeline entries={audit} />
             <ResourceGrants
                 kind="queue"
                 name={resource.name}

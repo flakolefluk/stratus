@@ -492,9 +492,10 @@ pub async fn database_detail(Params(database): Params<String>) -> Response {
                 Err(_) => Vec::new(),
             };
             let parameter_changes = crate::services::audit::history("database.parameter_set", &database, 10).await;
+            let audit = crate::services::audit::subject_history("Database", &database, 20).await;
             inertia::render(
                 "Databases/Show",
-                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants, users => users, can_manage_users => can_manage_users, stats => stats, tables => tables, extensions => extensions, activity => activity, slow_queries => slow_queries, parameters => parameters, parameter_changes => parameter_changes },
+                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants, users => users, can_manage_users => can_manage_users, stats => stats, tables => tables, extensions => extensions, activity => activity, slow_queries => slow_queries, parameters => parameters, parameter_changes => parameter_changes, audit => audit },
             )
             .into_response()
         }
@@ -542,9 +543,10 @@ pub async fn cache_detail(Params(cache): Params<String>, Query(query): Query<Cac
                 Ok(target) => target.stats(&cache).await.ok(),
                 Err(_) => None,
             };
+            let audit = crate::services::audit::subject_history("Cache", &cache, 20).await;
             inertia::render(
                 "Caches/Show",
-                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants, stats => stats, keys => keys, pattern => pattern, value => value, history => history },
+                props! { resource => resource, grants => grants, can_manage_grants => can_manage_grants, stats => stats, keys => keys, pattern => pattern, value => value, history => history, audit => audit },
             )
             .into_response()
         }
@@ -578,9 +580,10 @@ pub async fn queue_detail(Params(queue): Params<String>) -> Response {
                 .ok()
                 .flatten()
                 .map(|state| serde_json::json!({ "alerted_at": state.alerted_at }));
+            let audit = crate::services::audit::subject_history("Queue", &queue, 20).await;
             inertia::render(
                 "Queues/Show",
-                props! { resource => resource, history => history, hint => hint, alert_state => alert_state, grants => grants, can_manage_grants => can_manage_grants },
+                props! { resource => resource, history => history, hint => hint, alert_state => alert_state, grants => grants, can_manage_grants => can_manage_grants, audit => audit },
             )
             .into_response()
         }

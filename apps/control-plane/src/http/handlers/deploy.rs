@@ -485,7 +485,7 @@ async fn start_deployment(
             store: &store,
         };
 
-        if let Err(error) = job.run().await {
+        if let Err(error) = crate::services::audit::with_actor("system:deploy".to_string(), job.run()).await {
             tracing::error!(%error, deployment_id, "deploy job failed");
         }
     });

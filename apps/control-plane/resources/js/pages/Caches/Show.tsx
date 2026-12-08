@@ -1,3 +1,4 @@
+import AuditTimeline, { type AuditEntry } from "../../components/AuditTimeline";
 import ResourceGrants from "../../components/ResourceGrants";
 
 type Resource = {
@@ -45,6 +46,7 @@ export default function CacheShow({
     pattern,
     value,
     history,
+    audit,
     csrf_token,
 }: {
     resource: Resource;
@@ -59,6 +61,7 @@ export default function CacheShow({
         value: string;
     } | null;
     history: { samples: Sample[] };
+    audit: AuditEntry[];
     stats: {
         memory_human: string | null;
         keys: number;
@@ -373,6 +376,7 @@ export default function CacheShow({
                 </form>
             </section>
 
+            <AuditTimeline entries={audit} />
             <ResourceGrants
                 kind="cache"
                 name={resource.name}

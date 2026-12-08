@@ -1,0 +1,47 @@
+export type AuditEntry = {
+    action: string;
+    actor: string;
+    metadata: Record<string, unknown> | null;
+    created_at: string;
+};
+
+function detail(entry: AuditEntry): string {
+    if (!entry.metadata) {
+        return '-';
+    }
+
+    const text = JSON.stringify(entry.metadata);
+    return text.length > 140 ? `${text.slice(0, 137)}...` : text;
+}
+
+export default function AuditTimeline({ entries }: { entries: AuditEntry[] }) {
+    return (
+        <section className="mt-10">
+            <h2 className="text-xl font-semibold">Activity</h2>
+            {entries.length === 0 ? (
+                <p className="mt-2 text-sm text-neutral-500">No audited changes yet.</p>
+            ) : (
+                <table className="mt-3 w-full text-left text-sm">
+                    <thead className="text-neutral-500">
+                        <tr>
+                            <th className="py-2">When</th>
+                            <th>Actor</th>
+                            <th>Action</th>
+                            <th>Detail</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {entries.map((entry, index) => (
+                            <tr key={index} className="border-b align-top">
+                                <td className="py-2 text-xs whitespace-nowrap">{entry.created_at}</td>
+                                <td className="text-xs whitespace-nowrap">{entry.actor}</td>
+                                <td className="font-mono text-xs">{entry.action}</td>
+                                <td className="break-all text-xs text-neutral-600">{detail(entry)}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            )}
+        </section>
+    );
+}
