@@ -4611,3 +4611,11 @@ and CSV export and translate to `LIKE prefix%`.
 
 Verified live: `subject_id=siren*` returned `siren`, `siren-imp`, `siren-mcp`,
 `siren.local`; `subject_type=env*` returned `environment`.
+
+## Host activity from the CLI and MCP (loop 333)
+
+`stratus resource-activity host <host>` and MCP `export_resource_activity` with
+`kind: "host"` download a gateway host's audit CSV.
+
+Verified live for `staging.siren.local`: both returned the header and
+`route.alert_state_cleared` rows.
