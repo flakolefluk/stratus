@@ -4781,7 +4781,12 @@ Siren app through the control plane: `npm ci && npm run build && cargo build
 - Verified live with `SERVER_HOST`/`SERVER_PORT` set on staging: deployment 104
   rolled out `host.docker.internal:5050/siren:manual` (digest `sha256:cadaf24b…`);
   `/siren`, `/`, and `/up` return **200**, and the `www.`→apex chain still works.
-- A follow-up cold rebuild to bake the ENV into the image hit `No space left on
-  device` (fresh BuildKit cache + ~5 GB of release artifacts at ~3.5 GB free).
-  It is recorded as the next candidate; the renderer fix itself is unit-tested
-  and active in the running control plane.
+- With ~8 GB of host headroom the full rebuild succeeded: `npm ci && npm run
+  build && cargo build --release` → manifest `sha256:3a26a305…`. The registry
+  config carries `SERVER_HOST=0.0.0.0` and `SERVER_PORT=8080`.
+- Restaged with the env vars removed from the CR: the pod logs `Server running
+  at http://0.0.0.0:8080` and `/siren`, `/`, and `/up` return **200**, proving
+  the generated image is self-contained.
+- Operational gotcha: containerd kept the old digest under the same tag, so the
+  first same-tag redeploy reused `cadaf24` (no ENV). An explicit `crictl pull`
+  fetched `3a26a305`; a same-tag rebuild needs that or an image digest.

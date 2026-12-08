@@ -52,18 +52,20 @@ OpenAPI.
 
 ### Pass checkpoint (loop 351)
 
-- **No in-flight work.** Latest code commit `fc6d1dc` (full Siren build +
-  bind-address fix); the handoff commit follows it. Tree clean.
+- **No in-flight work.** Latest code commit `PENDING` (verified full build);
+  the handoff commit follows it. Tree clean.
 - **Tests 209/209** (domain 37, control plane 97, operator 24, gateway 41,
-  CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk ~5 GB free**,
-  **8 pods at steady state** (staging runs the BuildKit image), **0 Jobs**,
-  **0 managed test resources**.
+  CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk ~3 GB free**,
+  **8 pods at steady state** (staging runs the rebuilt BuildKit image with no
+  bind env vars), **0 Jobs**, **0 managed test resources**.
 - **Live:** prod (Host `127.0.0.1`) / staging / PR 7 / HTTPS **200**, API
   **401/200**, `/api/health` **200**; `www.`→apex chains verified for staging
   over HTTP and HTTPS, and 308 locations for production.
 - **Staging runs `host.docker.internal:5050/siren:manual`**, built by the control
-  plane through BuildKit (npm + cargo, digest `sha256:cadaf24b…`), pulled from
-  Zot. Zot is running on `:5050`; `stratus-buildkit` is stopped after the loop.
+  plane through BuildKit (npm + cargo, manifest `sha256:3a26a305…`), pulled from
+  Zot. The Deployment has **no** `SERVER_HOST`/`SERVER_PORT` env; the image's
+  baked ENV makes it log `Server running at http://0.0.0.0:8080`. Zot is running
+  on `:5050`; `stratus-buildkit` is stopped after the loop.
 - **Gateway port-forwards** (18084/18443) were restarted after the gateway roll;
   restart them whenever they return `000`.
 - **Loop 275 shipped:** organization audit webhook subscriptions with
@@ -314,7 +316,13 @@ OpenAPI.
   the generated Dockerfile never set the bind address, so Laravel Rust listened
   on `127.0.0.1:8000` while the platform probes `0.0.0.0:8080`. The renderer
   now emits `ENV SERVER_HOST=0.0.0.0`, `ENV SERVER_PORT=<port>`, and a recursive
-  `chown`; staging runs the built image and serves **200**.
+  `chown`; staging runs the built image and serves **200**. The rebake
+  succeeded on the next pass: full `npm ci && npm run build && cargo build
+  --release` (manifest `sha256:3a26a305…`), image config verified to carry the
+  two ENV lines, then staged with the env vars removed. Found a second
+  operational gotcha: containerd keeps the old digest under the tag, so a
+  same-tag redeploy needs an explicit `crictl pull` (or an image hash) before
+  the new image is used.
 
 **Resume checklist**
 
@@ -408,7 +416,7 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
 - **Loop 351 complete; no in-flight work.** Latest code commit is `fc6d1dc`.
-  Tests **209**, MCP **216 tools**, disk **~5 GB** free, tree clean. Start loop
+  Tests **209**, MCP **216 tools**, disk **~3 GB** free, tree clean. Start loop
   352 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
@@ -1391,14 +1399,16 @@ control plane, and operator are current.
 
 ### Next loop candidates (post-351)
 
-1. **Rebuild the Siren image with the bind-address ENV** — the renderer fix is
-   in the control-plane binary and tested, but a cold Siren rebuild needs ~5 GB
-   of VM headroom; the last attempt hit `No space left on device`. Retry when
-   the kind node volume and Zot fit comfortably.
-2. **Multi-node/HA validation** — blocked on a multi-node cluster.
+1. **Env-var deletion via the API** — `PATCH /environments/{environment}` with
+   `env` merges into the CR env map, so removed keys stay. Replace the map
+   (`op: replace /spec/env`) and add a test.
+2. **Multi-node/HA validation** — blocked on a multi-node cluster (a second
+   kind node needs ~9 GB of its own).
 3. **Shared Reverb presence** — needs Redis-backed presence in the Reverb
    crate; sticky routing works on one pod.
-4. **Automated canary analysis/rollback** — manual promote/abort today.
+4. **Automated canary analysis/rollback** — manual promote/abort today; the
+   gateway already records canary requests and per-host status, so a scheduled
+   comparison + auto-promote/abort is implementable.
 
 Session/harness improvements are tracked separately in
 `docs/09-session-performance.md` (**Future improvements**): upgrade opencode,
