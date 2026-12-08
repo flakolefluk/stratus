@@ -144,6 +144,28 @@ pub async fn build(application: &Application, include_secrets: bool) -> Result<V
             .collect::<Vec<_>>();
         collections.insert(key.to_string(), json!(rows));
     }
+    let environment_slugs = exported_environments
+        .iter()
+        .filter_map(|environment| environment.get("slug").and_then(Value::as_str).map(ToString::to_string))
+        .collect::<std::collections::BTreeSet<_>>();
+    let reverbs = resources
+        .list_all("Reverb", "reverbs")
+        .await?
+        .into_iter()
+        .filter_map(|reverb| {
+            let name = reverb.get("name").and_then(Value::as_str)?;
+            let environment = name.strip_suffix("-reverb")?;
+            if !environment_slugs.contains(environment) {
+                return None;
+            }
+            Some(json!({
+                "environment": environment,
+                "hosts": reverb.pointer("/spec/hosts").cloned().unwrap_or_else(|| json!([])),
+                "replicas": reverb.pointer("/spec/replicas").cloned().unwrap_or_else(|| json!(1)),
+            }))
+        })
+        .collect::<Vec<_>>();
+
     let secrets: Api<Secret> = Api::namespaced(
         kube::Client::try_default().await.map_err(|error| error.to_string())?,
         &namespace(),
@@ -199,6 +221,7 @@ pub async fn build(application: &Application, include_secrets: bool) -> Result<V
         },
         "environments": exported_environments,
         "previews": previews,
+        "reverbs": reverbs,
         "resources": collections,
     }))
 }

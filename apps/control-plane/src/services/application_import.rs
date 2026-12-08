@@ -67,9 +67,46 @@ pub fn rewrite_env_links(spec: &mut Value, renames: &std::collections::BTreeMap<
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReverbPlan {
+    pub environment: String,
+    pub hosts: Vec<String>,
+    pub replicas: u32,
+}
+
+/// Managed Reverb entries from an export manifest.
+pub fn reverb_plans(manifest: &serde_json::Value) -> Vec<ReverbPlan> {
+    manifest
+        .get("reverbs")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|reverb| {
+            let environment = reverb
+                .get("environment")
+                .and_then(serde_json::Value::as_str)?
+                .to_string();
+            let hosts = reverb
+                .get("hosts")
+                .and_then(serde_json::Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(serde_json::Value::as_str)
+                .map(ToString::to_string)
+                .collect();
+
+            Some(ReverbPlan {
+                environment,
+                hosts,
+                replicas: reverb.get("replicas").and_then(serde_json::Value::as_u64).unwrap_or(1) as u32,
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::env_spec;
+    use super::{env_spec, reverb_plans};
     use serde_json::json;
 
     #[test]
@@ -132,5 +169,22 @@ mod tests {
         let (spec, redacted) = env_spec(serde_json::Value::Null, "host.test");
         assert_eq!(spec["hosts"], json!(["host.test"]));
         assert!(redacted.is_empty());
+    }
+
+    #[test]
+    fn reads_managed_reverb_entries_from_a_manifest() {
+        let manifest = json!({
+            "reverbs": [
+                { "environment": "staging", "hosts": ["ws.siren.local"], "replicas": 2 },
+                { "environment": "production", "hosts": [] }
+            ]
+        });
+        let plans = reverb_plans(&manifest);
+
+        assert_eq!(plans.len(), 2);
+        assert_eq!(plans[0].environment, "staging");
+        assert_eq!(plans[0].hosts, vec!["ws.siren.local".to_string()]);
+        assert_eq!(plans[0].replicas, 2);
+        assert_eq!(plans[1].replicas, 1);
     }
 }

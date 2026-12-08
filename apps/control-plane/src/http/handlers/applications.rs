@@ -1202,6 +1202,7 @@ async fn rollback_import(
         let _ = resources.delete(kind, plural, name).await;
     }
     for environment in environments {
+        let _ = crate::services::reverb::remove(&environment.slug).await;
         let _ = target.delete(&environment.slug).await;
         let _ = environment.clone().delete().await;
     }
@@ -1721,6 +1722,7 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
                 .map(|old_slug| (old_slug.to_string(), new_slug.clone()))
         })
         .collect::<std::collections::BTreeMap<_, _>>();
+    let reverb_plan = crate::services::application_import::reverb_plans(&form.manifest);
 
     let resources_target = match ResourceTarget::connect(namespace()).await {
         Ok(target) => target,
@@ -1852,6 +1854,7 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
     let mut skipped_domains = 0;
     let mut imported_buckets = 0;
     let mut pending_buckets = 0;
+    let mut imported_reverbs = 0;
     let mut skipped_buckets = 0;
     if let Some(objects) = form
         .manifest
@@ -2003,6 +2006,11 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
             .and_then(serde_json::Value::as_str)
             .unwrap_or(&new_slug)
             .to_string();
+        let old_slug = environment
+            .get("slug")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or(&new_slug)
+            .to_string();
         let branch = environment
             .get("spec")
             .and_then(|spec| spec.get("branch"))
@@ -2049,6 +2057,9 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
         let spec = environment.get("spec").cloned().unwrap_or(serde_json::Value::Null);
         let (mut spec, redacted) = crate::services::application_import::env_spec(spec, &host);
         crate::services::application_import::rewrite_env_links(&mut spec, &resource_renames);
+        // Reverb variables belong to the source server; the imported environment
+        // gets its own CR (with fresh credentials) below.
+        crate::services::reverb::strip_managed_env(&mut spec);
         spec["hosts"] = serde_json::json!(hosts);
         spec["application"] = serde_json::json!(slug);
         spec["branch"] = serde_json::json!(branch);
@@ -2098,6 +2109,33 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
             rollback_import(&target, &resources_target, &application, &created, &created_resources).await;
             return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
         }
+
+        if let Some(reverb) = reverb_plan.iter().find(|reverb| reverb.environment == old_slug) {
+            let input = crate::services::reverb::AttachInput {
+                host: reverb.hosts.first().cloned(),
+                replicas: Some(reverb.replicas),
+            };
+            let attached = match crate::services::reverb::attach(&new_slug, input).await {
+                Err(error) if crate::services::reverb::is_conflict(&error) => {
+                    crate::services::reverb::attach(
+                        &new_slug,
+                        crate::services::reverb::AttachInput {
+                            host: None,
+                            replicas: Some(reverb.replicas),
+                        },
+                    )
+                    .await
+                }
+                other => other,
+            };
+            if let Err(error) = attached {
+                let _ = record.delete().await;
+                rollback_import(&target, &resources_target, &application, &created, &created_resources).await;
+                return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+            }
+            imported_reverbs += 1;
+        }
+
         created.push(record);
     }
 
@@ -2110,6 +2148,7 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
             "imported_resources": imported_resources,
             "imported_domains": imported_domains,
             "imported_buckets": imported_buckets,
+            "imported_reverbs": imported_reverbs,
             "pending_bucket_credentials": pending_buckets,
             "skipped_domains": skipped_domains,
             "skipped_buckets": skipped_buckets,
@@ -2124,6 +2163,7 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
         "resources": imported_resources,
         "domains": imported_domains,
         "buckets": imported_buckets,
+        "reverbs": imported_reverbs,
         "pending_bucket_credentials": pending_buckets,
         "skipped": {
             "domains": skipped_domains,

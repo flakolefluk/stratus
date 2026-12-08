@@ -4959,3 +4959,18 @@ Verified live: staging kept `ws.siren.local`; a clone (`host-test`) got **409**
 when asked for `ws.siren.local`; after `--disable`, `--enable` without a host
 picked `ws.host-test.siren.local` (health OK). Deleting the clone removed its
 CR and pods. Control-plane tests are **119** (total **231**).
+
+## Reverb in application export/import (loop 362)
+
+The export now carries a top-level `reverbs` array (`environment`, `hosts`,
+`replicas`, never the secret), and import re-provisions managed Reverb for each
+matching environment. Imported specs have their `REVERB_*` /
+`BROADCAST_CONNECTION` variables stripped first, so the source credentials are
+never copied; the importer tries the exported host and falls back to a unique
+one on **409**. Application deletion also removes each environment's Reverb CR.
+
+Verified live: the Siren export listed `staging`/`ws.siren.local`; importing a
+minimal manifest created `reverb-import-staging-reverb` with a fresh key,
+`KEEP_ME` preserved, and `ws.reverb-import-staging.siren.local` (health OK,
+because the short host was taken). Deleting the imported application removed
+the CR and pods. Control-plane tests are **120** (total **232**).

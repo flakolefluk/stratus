@@ -34,6 +34,7 @@ pub async fn delete_cascade(application: Application) -> Result<(), String> {
 
     if let Ok(target) = EnvironmentTarget::connect(namespace()).await {
         for environment in &environments {
+            let _ = crate::services::reverb::remove(&environment.slug).await;
             target.delete(&environment.slug).await?;
 
             if let Ok(store) = EnvironmentSecrets::connect(namespace()).await {

@@ -217,7 +217,7 @@ pub fn environment_variables(host: &str, app_key: &str) -> BTreeMap<String, Stri
     ])
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct AttachInput {
     /// Public WebSocket host. Defaults to `ws.<base domain>`.
     pub host: Option<String>,
