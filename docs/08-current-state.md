@@ -52,7 +52,7 @@ OpenAPI.
 
 ### Pass checkpoint (loop 356)
 
-- **No in-flight work.** Latest code commit `PENDING` (Siren 0.2.0 redeploy
+- **No in-flight work.** Latest code commit `7c20a66` (Siren 0.2.0 redeploy
   record); the handoff commit follows it. Tree clean.
 - **Tests 218/218** (domain 37, control plane 106, operator 24, gateway 41,
   CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk ~4.9 GB host /
@@ -471,7 +471,7 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 356 complete; no in-flight work.** Latest code commit is `PENDING`.
+- **Loop 356 complete; no in-flight work.** Latest code commit is `7c20a66`.
   Tests **218**, MCP **216 tools**, disk **~4.9 GB host / 8.7 GB VM** free,
   tree clean, and `main` is pushed to
   `git@github.com:flakolefluk/stratus.git`. Start loop 357 in a **fresh
