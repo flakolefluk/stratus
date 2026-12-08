@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 372**. Statuses below were checked against the tree
+> Snapshot at **loop 373**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -53,7 +53,7 @@ between you and that sentence.
 |---|---|---|---|
 | 1 | Identity & RBAC | **Done** | v1.0: SSO (SAML/OIDC), custom roles, app/env scoping |
 | 2 | Source control | **Missing** | GitHub App/OAuth, repo+branch selection, framework detect, token broker, GitLab, Bitbucket |
-| 3 | App/env registry | **Done** | Staged config diff (settings still apply immediately; `stratus doctor` covers misconfiguration) |
+| 3 | App/env registry | **Done** | Staged config: variables done; resources, commands, and compute still apply immediately |
 | 4 | Deploy orchestrator | **Done** | Commit-pinned hooks (depends on source control + git builds) |
 | 5 | Build service | **Partial** | Git clone in an isolated build Job, remote builders, cache quota/GC, SBOM/cosign |
 | 6 | Runtime operator | **Done** | Multi-cluster; `App`/`Build` CRD path is unused by the deploy flow |
@@ -81,7 +81,7 @@ between you and that sentence.
 | Gap | Why it matters now |
 |---|---|
 | **Registry retention / GC** | Images are private and every build is ~1 GB. The prune incident already caused an outage. |
-| **Secrets at rest** | Plaintext in the CR and DB. Laravel Cloud encrypts; a self-hosted platform should too. |
+| **Secrets at rest** | Secret values live in a Kubernetes Secret; env values are plaintext in the CR. Laravel Cloud encrypts; a self-hosted platform should too. |
 | **Build isolation enforcement** | ADR-0003 calls it non-negotiable; today it is a rootless BuildKit pod, not a sandbox (no gVisor/Kata). |
 | **Log retention + drains** | Logs are searchable but never expire; no drain to external sinks. |
 | **Error tracking** | Docs/04 says "use GlitchTip/Sentry instead"; no integration. |

@@ -220,6 +220,8 @@ pub fn routes(route: &mut Router) {
     route.post("/environments/{environment}/protection", environments::protect);
     route.delete("/environments/{environment}/protection", environments::unprotect);
     route.get("/environments/{environment}/doctor", environments::doctor);
+    route.get("/environments/{environment}/pending", environments::pending_changes);
+    route.delete("/environments/{environment}/pending", environments::discard_pending);
     route.get("/environments/{environment}/variables", environments::index_variables);
     route.get(
         "/environments/{environment}/variables/export",

@@ -15,6 +15,7 @@ pub mod certificate_alerts;
 pub mod certificates;
 pub mod cluster;
 pub mod commands;
+pub mod config_staging;
 pub mod database_stats;
 pub mod database_users;
 pub mod deploy_hooks;

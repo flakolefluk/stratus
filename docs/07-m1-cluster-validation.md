@@ -5191,3 +5191,37 @@ Verified live:
 
 Control-plane tests are **137**, total **254**, MCP **225 tools**.
 
+## Staged configuration: variables (loop 373)
+
+`docs/00` §6.5 calls the deploy the commit point: a config change marks the
+environment as changed and the deploy applies it with the image. Variables
+were applied to the CR immediately, so the running environment could drift
+from the last deployment.
+
+Variable edits are now staged in `environments.settings.pending` (a JSON merge
+patch shaped for future settings): the applied CR keeps the old value, the API
+returns `variables` (applied), `effective` (what the next deploy applies),
+`pending`, and a `summary`; `GET/DELETE /environments/{env}/pending` exposes
+and discards the patch. Staging drops no-op edits, so "change then revert"
+leaves nothing pending.
+
+Deploy merges the patch with the image in a single CR patch, so the operator
+rolls out once and the release captures code and config together. Deploy
+commands run before the rollout, so the staged variables are passed into the
+command Job directly. The patch is cleared only if it still matches what was
+applied, so an edit made during the rollout is not lost.
+
+Verified live with a prebuilt throwaway image:
+
+- `GREETING=hello` applied; staging `GREETING=staged` left the CR and the pod at
+  `hello`, while `pending` showed the change
+- `stratus deploy --image pending-test:local` (deployment **183**) succeeded,
+  the CR and pod moved to `staged`, and the pending patch cleared
+- staging the applied value again produced no pending change
+- staging then `DELETE /pending` restored an empty patch and left the CR at
+  `staged`
+- the throwaway app, environment, and image were deleted
+
+This covers variables; resources, commands, and compute still apply
+immediately (next loop). Control-plane tests are **143**, total **260**.
+

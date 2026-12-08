@@ -359,6 +359,7 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
         .await
         .unwrap_or_else(|_| json!({ "enabled": false, "url": null }));
     let activity = audit::subject_history("environment", &environment.slug, 20).await;
+    let pending = crate::services::config_staging::pending(&environment);
     let doctor = doctor_report(
         &spec,
         &variables,
@@ -376,7 +377,7 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
 
     Ok(inertia::render(
         "Environments/Show",
-        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready, canary_analysis => canary_analysis, health => health, failed_jobs => failed_jobs, certificates => certificates, reverb => reverb, deploy_hook => deploy_hook, activity => activity, doctor => doctor },
+        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready, canary_analysis => canary_analysis, health => health, failed_jobs => failed_jobs, certificates => certificates, reverb => reverb, deploy_hook => deploy_hook, activity => activity, doctor => doctor, pending => pending },
     ))
 }
 
@@ -1150,6 +1151,27 @@ async fn clone_environment(source: Environment, form: CloneEnvironment) -> Resul
     Ok(environment)
 }
 
+async fn applied_variables(environment: &Environment) -> Result<BTreeMap<String, String>, Response> {
+    let target = EnvironmentTarget::connect(namespace())
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response())?;
+
+    target
+        .variables(&environment.slug)
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())
+}
+
+async fn stage_variables(
+    environment: &Environment,
+    applied: &BTreeMap<String, String>,
+    changes: &BTreeMap<String, Option<String>>,
+) -> Result<serde_json::Value, Response> {
+    crate::services::config_staging::stage_env(environment, applied, changes)
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())
+}
+
 pub async fn index_variables(environment: Environment) -> Response {
     if let Err(response) = access::require_environment(&environment, Access::View).await {
         return response;
@@ -1161,7 +1183,11 @@ pub async fn index_variables(environment: Environment) -> Response {
     };
 
     match target.variables(&environment.slug).await {
-        Ok(variables) => variables_response(&environment, variables),
+        Ok(variables) => variables_response(
+            &environment,
+            variables,
+            crate::services::config_staging::pending(&environment),
+        ),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
@@ -1179,18 +1205,23 @@ pub async fn update_variables(environment: Environment, Valid(form): Valid<Varia
         return (StatusCode::UNPROCESSABLE_ENTITY, format!("`{key}`: {reason}")).into_response();
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let applied = match applied_variables(&environment).await {
+        Ok(applied) => applied,
+        Err(response) => return response,
     };
 
-    if let Err(error) = target.set_variables(&environment.slug, &form.variables).await {
-        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    let mut changes = form
+        .variables
+        .iter()
+        .map(|(key, value)| (key.clone(), Some(value.clone())))
+        .collect::<BTreeMap<_, _>>();
+    for key in applied.keys() {
+        changes.entry(key.clone()).or_insert(None);
     }
 
-    match target.variables(&environment.slug).await {
-        Ok(variables) => variables_response(&environment, variables),
-        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    match stage_variables(&environment, &applied, &changes).await {
+        Ok(pending) => variables_response(&environment, applied, pending),
+        Err(response) => response,
     }
 }
 
@@ -1462,18 +1493,19 @@ pub async fn import_variables(environment: Environment, Valid(form): Valid<Impor
         return (StatusCode::UNPROCESSABLE_ENTITY, format!("`{key}`: {reason}")).into_response();
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let applied = match applied_variables(&environment).await {
+        Ok(applied) => applied,
+        Err(response) => return response,
     };
 
-    if let Err(error) = target.set_variables(&environment.slug, &variables).await {
-        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
-    }
+    let changes = variables
+        .into_iter()
+        .map(|(key, value)| (key, Some(value)))
+        .collect::<BTreeMap<_, _>>();
 
-    match target.variables(&environment.slug).await {
-        Ok(variables) => variables_response(&environment, variables),
-        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    match stage_variables(&environment, &applied, &changes).await {
+        Ok(pending) => variables_response(&environment, applied, pending),
+        Err(response) => response,
     }
 }
 
@@ -1496,16 +1528,14 @@ pub async fn add_variable_web(environment: Environment, Valid(form): Valid<AddVa
         return (StatusCode::UNPROCESSABLE_ENTITY, reason).into_response();
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let applied = match applied_variables(&environment).await {
+        Ok(applied) => applied,
+        Err(response) => return response,
     };
+    let changes = BTreeMap::from([(form.key, Some(form.value))]);
 
-    if let Err(error) = target
-        .set_variables(&environment.slug, &BTreeMap::from([(form.key, form.value)]))
-        .await
-    {
-        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    if let Err(response) = stage_variables(&environment, &applied, &changes).await {
+        return response;
     }
 
     Redirect::to(format!("/environments/{}", environment.slug)).into_response()
@@ -1517,13 +1547,14 @@ pub async fn destroy_variable_web(environment: Environment, Params(KeyParams { k
         return (StatusCode::UNPROCESSABLE_ENTITY, reason).into_response();
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let applied = match applied_variables(&environment).await {
+        Ok(applied) => applied,
+        Err(response) => return response,
     };
+    let changes = BTreeMap::from([(key, None)]);
 
-    if let Err(error) = target.remove_variable(&environment.slug, &key).await {
-        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    if let Err(response) = stage_variables(&environment, &applied, &changes).await {
+        return response;
     }
 
     Redirect::to(format!("/environments/{}", environment.slug)).into_response()
@@ -1539,27 +1570,79 @@ pub async fn destroy_variable(environment: Environment, Params(params): Params<K
         return (StatusCode::UNPROCESSABLE_ENTITY, reason).into_response();
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let applied = match applied_variables(&environment).await {
+        Ok(applied) => applied,
+        Err(response) => return response,
     };
+    let changes = BTreeMap::from([(key, None)]);
 
-    if let Err(error) = target.remove_variable(&environment.slug, &key).await {
-        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
-    }
-
-    match target.variables(&environment.slug).await {
-        Ok(variables) => variables_response(&environment, variables),
-        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    match stage_variables(&environment, &applied, &changes).await {
+        Ok(pending) => variables_response(&environment, applied, pending),
+        Err(response) => response,
     }
 }
 
-fn variables_response(environment: &Environment, variables: BTreeMap<String, String>) -> Response {
+fn variables_response(
+    environment: &Environment,
+    variables: BTreeMap<String, String>,
+    pending: serde_json::Value,
+) -> Response {
+    let effective = crate::services::config_staging::effective_env(&variables, &pending);
     Json(serde_json::json!({
         "environment": environment.slug,
         "variables": variables,
+        "effective": effective,
+        "pending": pending.get("env").cloned().unwrap_or_else(|| json!({})),
+        "summary": crate::services::config_staging::summary(&pending),
     }))
     .into_response()
+}
+
+/// Staged configuration waiting for the next deployment.
+pub async fn pending_changes(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
+    let pending = crate::services::config_staging::pending(&environment);
+    Json(json!({
+        "environment": environment.slug,
+        "pending": pending,
+        "summary": crate::services::config_staging::summary(&pending),
+    }))
+    .into_response()
+}
+
+/// Drop every staged change.
+pub async fn discard_pending(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
+    if let Err(error) = crate::services::config_staging::clear(&environment).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    audit::record(
+        "environment.pending_discarded",
+        "environment",
+        &environment.slug,
+        json!({}),
+    )
+    .await;
+
+    Json(json!({ "environment": environment.slug, "discarded": true })).into_response()
+}
+
+pub async fn discard_pending_web(environment: Environment) -> Response {
+    let slug = environment.slug.clone();
+    let response = discard_pending(environment).await;
+
+    if response.status().is_success() {
+        Redirect::to(format!("/environments/{slug}")).into_response()
+    } else {
+        response
+    }
 }
 
 #[laravel::input]

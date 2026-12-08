@@ -158,14 +158,22 @@ pub struct OperatorDeployTarget {
     client: kube::Client,
     namespace: String,
     environment: String,
+    /// Staged configuration applied together with the image (see
+    /// `services::config_staging`).
+    pending: serde_json::Value,
 }
 
 impl OperatorDeployTarget {
-    pub async fn connect(namespace: impl Into<String>, environment: impl Into<String>) -> Result<Self, kube::Error> {
+    pub async fn connect(
+        namespace: impl Into<String>,
+        environment: impl Into<String>,
+        pending: serde_json::Value,
+    ) -> Result<Self, kube::Error> {
         Ok(Self {
             client: kube::Client::try_default().await?,
             namespace: namespace.into(),
             environment: environment.into(),
+            pending,
         })
     }
 
@@ -238,7 +246,7 @@ impl DeployTarget for OperatorDeployTarget {
             return Ok(());
         };
 
-        let env = environment
+        let mut env = environment
             .data
             .pointer("/spec/env")
             .and_then(serde_json::Value::as_object)
@@ -254,6 +262,24 @@ impl DeployTarget for OperatorDeployTarget {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
+
+        // Deploy commands run before the rollout, so staged variables reach
+        // them here instead of through the spec.
+        if let Some(patch) = self.pending.get("env").and_then(serde_json::Value::as_object) {
+            for (key, value) in patch {
+                match value.as_str() {
+                    Some(value) => match env.iter_mut().find(|variable| variable.name == *key) {
+                        Some(variable) => variable.value = Some(value.to_string()),
+                        None => env.push(EnvVar {
+                            name: key.clone(),
+                            value: Some(value.to_string()),
+                            ..Default::default()
+                        }),
+                    },
+                    None => env.retain(|variable| variable.name != *key),
+                }
+            }
+        }
 
         let mut env_from = vec![EnvFromSource {
             secret_ref: Some(SecretEnvSource {
@@ -360,15 +386,23 @@ impl DeployTarget for OperatorDeployTarget {
         Ok(())
     }
 
+    /// Apply the image and the staged configuration in one patch, so the
+    /// operator rolls out once and the release captures code and config
+    /// together.
     async fn roll_out(&self, _plan: &BuildPlan, build: &BuildOutput) -> Result<(), String> {
+        let mut spec = self.pending.as_object().cloned().unwrap_or_default();
+        spec.insert("image".to_string(), json!(build.image));
+
         self.environments()
             .patch(
                 &self.environment,
                 &PatchParams::default(),
-                &Patch::Merge(json!({ "spec": { "image": build.image } })),
+                &Patch::Merge(json!({ "spec": spec })),
             )
             .await
             .map_err(|error| error.to_string())?;
+
+        crate::services::config_staging::clear_if_applied(&self.environment, &self.pending).await?;
 
         Ok(())
     }

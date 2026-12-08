@@ -521,7 +521,8 @@ async fn start_deployment(
     };
 
     let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
-    let target = OperatorDeployTarget::connect(namespace, environment.slug.clone())
+    let pending = crate::services::config_staging::pending(&environment);
+    let target = OperatorDeployTarget::connect(namespace, environment.slug.clone(), pending)
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
     let store = DatabaseDeploymentStore;

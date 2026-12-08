@@ -302,6 +302,10 @@ pub fn routes(route: &mut Router) {
             "/environments/{environment}/variables/{key}/delete",
             environments::destroy_variable_web,
         );
+        route.post(
+            "/environments/{environment}/pending/discard",
+            environments::discard_pending_web,
+        );
         route.get(
             "/environments/{environment}/variables/export",
             environments::export_variables,

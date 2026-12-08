@@ -1097,6 +1097,21 @@ paths:
       responses:
         "200":
           description: Restarting
+  /environments/{environment}/pending:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: getPendingChanges
+      summary: Staged configuration waiting for the next deploy
+      responses:
+        "200":
+          description: Pending merge patch and a summary
+    delete:
+      operationId: discardPendingChanges
+      summary: Drop every staged change
+      responses:
+        "200":
+          description: Pending changes discarded
   /environments/{environment}/doctor:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"

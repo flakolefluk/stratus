@@ -56,6 +56,7 @@ export default function EnvironmentShow({
     deploy_hook,
     activity,
     doctor,
+    pending,
     csrf_token,
 }: {
     environment: Environment;
@@ -118,8 +119,19 @@ export default function EnvironmentShow({
         counts: { blockers: number; warnings: number; info: number };
         checks: { id: string; severity: 'blocker' | 'warning' | 'info'; message: string }[];
     };
+    pending: { env?: Record<string, string | null> };
     csrf_token: string;
 }) {
+    const pendingEnv = pending?.env ?? {};
+    const effective = { ...variables };
+    for (const [key, value] of Object.entries(pendingEnv)) {
+        if (value === null) {
+            delete effective[key];
+        } else {
+            effective[key] = value;
+        }
+    }
+
     return (
         <main className="mx-auto max-w-3xl p-8">
             <a className="text-sm underline" href="/">
@@ -1207,14 +1219,39 @@ export default function EnvironmentShow({
                         Compare with another environment
                     </a>
                 </div>
-                {Object.keys(variables).length === 0 ? (
+                {Object.keys(pendingEnv).length > 0 && (
+                    <div className="mt-2 flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                        <span>
+                            {Object.keys(pendingEnv).length} staged change
+                            {Object.keys(pendingEnv).length === 1 ? '' : 's'} — applied on the next
+                            deploy.
+                        </span>
+                        <form
+                            method="post"
+                            action={`/environments/${environment.slug}/pending/discard`}
+                        >
+                            <input type="hidden" name="_token" value={csrf_token} />
+                            <button type="submit" className="text-xs underline">
+                                Discard
+                            </button>
+                        </form>
+                    </div>
+                )}
+                {Object.keys(effective).length === 0 ? (
                     <p className="mt-2 text-sm text-neutral-500">No variables set.</p>
                 ) : (
                     <table className="mt-2 w-full text-left text-sm">
                         <tbody>
-                            {Object.entries(variables).map(([key, value]) => (
+                            {Object.entries(effective).map(([key, value]) => (
                                 <tr key={key}>
-                                    <td className="border-b py-2 font-mono text-xs">{key}</td>
+                                    <td className="border-b py-2 font-mono text-xs">
+                                        {key}
+                                        {key in pendingEnv && (
+                                            <span className="ml-2 text-xs text-amber-700">
+                                                pending
+                                            </span>
+                                        )}
+                                    </td>
                                     <td className="border-b py-2 font-mono text-xs text-neutral-500">
                                         {value}
                                     </td>
