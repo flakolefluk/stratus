@@ -208,8 +208,19 @@ impl OperatorDeployTarget {
     }
 }
 
+/// The command to run before rollout. An explicit environment command wins;
+/// platform-built images fall back to the build plan's default, while prebuilt
+/// images must opt in because their binary layout is unknown.
+fn deploy_command(explicit: Option<&str>, plan: &BuildPlan, prebuilt: bool) -> Option<String> {
+    match explicit.map(str::trim).filter(|command| !command.is_empty()) {
+        Some(command) => Some(command.to_string()),
+        None if !prebuilt => Some(plan.deploy_command.clone()),
+        None => None,
+    }
+}
+
 impl DeployTarget for OperatorDeployTarget {
-    async fn run_commands(&self, _plan: &BuildPlan, build: &BuildOutput) -> Result<(), String> {
+    async fn run_commands(&self, plan: &BuildPlan, build: &BuildOutput) -> Result<(), String> {
         let Some(environment) = self
             .environments()
             .get_opt(&self.environment)
@@ -219,13 +230,11 @@ impl DeployTarget for OperatorDeployTarget {
             return Ok(());
         };
 
-        let command = environment
+        let explicit = environment
             .data
             .pointer("/spec/deployCommand")
-            .and_then(serde_json::Value::as_str)
-            .map(str::trim)
-            .filter(|command| !command.is_empty());
-        let Some(command) = command else {
+            .and_then(serde_json::Value::as_str);
+        let Some(command) = deploy_command(explicit, plan, build.digest == "prebuilt") else {
             return Ok(());
         };
 
@@ -613,7 +622,8 @@ impl DeployTarget for OperatorDeployTarget {
 
 #[cfg(test)]
 mod tests {
-    use super::{duration_bucket, duration_summary};
+    use super::{deploy_command, duration_bucket, duration_summary};
+    use crate::services::build::plan_for;
 
     #[test]
     fn labels_duration_buckets_at_boundaries() {
@@ -649,5 +659,36 @@ mod tests {
         assert_eq!(summary["average_seconds"], 6);
         assert_eq!(summary["p50_seconds"], 6);
         assert_eq!(summary["p95_seconds"], 7);
+    }
+
+    #[test]
+    fn deploy_command_prefers_the_environment() {
+        let plan = plan_for("siren", "dev", "siren", "registry.local");
+
+        assert_eq!(
+            deploy_command(Some(" ./app migrate "), &plan, false),
+            Some("./app migrate".to_string())
+        );
+    }
+
+    #[test]
+    fn built_images_use_the_plan_default() {
+        let plan = plan_for("siren", "dev", "siren", "registry.local");
+
+        assert_eq!(
+            deploy_command(None, &plan, false),
+            Some("/usr/local/bin/siren migrate --force".to_string())
+        );
+        assert_eq!(
+            deploy_command(Some("   "), &plan, false),
+            Some("/usr/local/bin/siren migrate --force".to_string())
+        );
+    }
+
+    #[test]
+    fn prebuilt_images_need_an_explicit_command() {
+        let plan = plan_for("siren", "dev", "siren", "registry.local");
+
+        assert_eq!(deploy_command(None, &plan, true), None);
     }
 }

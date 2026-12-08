@@ -64,6 +64,21 @@ impl BuildSpec {
     pub fn binary_path(&self) -> String {
         format!("{}/target/release/{}", self.workdir, self.binary)
     }
+
+    /// Where the generated image installs the binary.
+    pub fn install_path(&self) -> String {
+        format!("/usr/local/bin/{}", self.binary)
+    }
+
+    /// The default command run once before the new image takes traffic.
+    pub fn deploy_command(&self) -> String {
+        format!("{} migrate --force", self.install_path())
+    }
+
+    /// The default container entrypoint.
+    pub fn start_command(&self) -> String {
+        self.install_path()
+    }
 }
 
 /// Render a modern Dockerfile. Commands are joined into one `RUN` so the
@@ -124,6 +139,9 @@ mod tests {
 
         assert_eq!(spec.runtime.base_image(), "ghcr.io/stratus/rust:1.100-bookworm");
         assert_eq!(spec.binary_path(), "/workspace/target/release/siren");
+        assert_eq!(spec.install_path(), "/usr/local/bin/siren");
+        assert_eq!(spec.deploy_command(), "/usr/local/bin/siren migrate --force");
+        assert_eq!(spec.start_command(), "/usr/local/bin/siren");
         assert_eq!(spec.port, 8080);
         assert_eq!(
             spec.build_commands,

@@ -16,6 +16,8 @@ pub struct BuildPlan {
     pub binary: String,
     pub binary_path: String,
     pub dockerfile: String,
+    /// Default pre-rollout command for the generated image.
+    pub deploy_command: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,6 +85,7 @@ pub fn plan_for_with(
         binary: spec.binary.clone(),
         binary_path: spec.binary_path(),
         dockerfile,
+        deploy_command: spec.deploy_command(),
     }
 }
 
@@ -271,6 +274,7 @@ mod tests {
         assert_eq!(plan.image, "stratus-registry:5000/siren:abc123");
         assert_eq!(plan.binary, "siren");
         assert_eq!(plan.binary_path, "/workspace/target/release/siren");
+        assert_eq!(plan.deploy_command, "/usr/local/bin/siren migrate --force");
     }
 
     #[test]

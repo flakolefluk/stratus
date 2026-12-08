@@ -4884,3 +4884,21 @@ server behavior is unchanged; the release is a framework-wide version bump.
   `/usr/local/bin/siren reverb:start`. All 3 replicas rolled, and
   `GET /up` through the gateway returns `{"health":"OK"}`.
 - prod / staging / PR 7 / HTTPS all **200**.
+
+## Runtime deploy default and paths (loop 357)
+
+The generated image installs the binary at `/usr/local/bin/{binary}`, but the
+runtime spec and the Siren CRs used `./{binary}`. `BuildSpec` now exposes
+`install_path`, `deploy_command`, and `start_command`; `BuildPlan` carries the
+default `deploy_command`, and `DeployJob` uses it when the environment has no
+explicit command. Prebuilt images still require an explicit command because
+their layout is unknown (the Siren fixture's binary is at `/app/siren`).
+
+The runtime spec now says `/usr/local/bin/{binary}` for both deploy and start,
+and the build-plan API returns `deploy_command`
+(`/usr/local/bin/siren migrate --force`). Control-plane tests are **109**
+(total **221**). Staging keeps its explicit command for the prebuilt image.
+
+While doing this: the control plane has **no Reverb provisioning code**. The
+operator reconciles a `Reverb` CR and the gateway routes it, but `siren-reverb`
+was created manually. Managed Reverb attach/detach is the next M1 gap.

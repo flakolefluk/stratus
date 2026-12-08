@@ -34,12 +34,12 @@ build:
     CARGO_TERM_COLOR: never
 
 deploy:
-  default: "./{binary} migrate --force"
+  default: "/usr/local/bin/{binary} migrate --force"
   timeout_seconds: 900
   once_per_deploy: true
 
 start:
-  default: "./{binary}"
+  default: "/usr/local/bin/{binary}"
   env:
     SERVER_HOST: "0.0.0.0"
     SERVER_PORT: "8080"
