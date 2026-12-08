@@ -18,7 +18,7 @@ A self-hosted, open-source Laravel Cloud built in **Laravel Rust**. Environments
 - `services/gateway/` — Rust edge proxy (`axum`/`hyper`): host routing, TLS integration, wake proxy, cache, rate limits.
 - `services/resource-manager/` — Rust DB/cache lifecycle and backup jobs.
 - `packages/runtime-specs/` — YAML specs per runtime/framework (v0.1: `laravel-rust.yaml`).
-- `packages/api-client/` — generated Rust/TS clients from OpenAPI.
+- `packages/api-client/` — generated Rust/TS clients from OpenAPI (placeholder today).
 - `deploy/helm/` — primary install: Kubernetes chart + CRDs.
 - `deploy/install/` — one-command k3s installer.
 - `deploy/compose/` — local dev dependencies only (Postgres, Valkey, registry).
@@ -178,4 +178,6 @@ Operational gotchas:
   restart recipe, gotchas, candidates.
 - `docs/09-session-performance.md` — why long sessions slow down, measured
   findings, diagnostics, standing rules, harness improvements.
+- `docs/10-feature-gap-inventory.md` — status-verified list of everything
+  planned but pending, and the distance to v0.1/v0.3/v1.0.
 - `docs/adr/` — decisions, including ADR-0005 (control plane in Laravel Rust).

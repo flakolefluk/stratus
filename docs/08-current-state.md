@@ -1565,6 +1565,9 @@ control plane, and operator are current.
 
 ### Next loop candidates (post-368)
 
+> Full status-verified inventory and dependency order:
+> **`docs/10-feature-gap-inventory.md`**.
+
 1. **Shared `ReverbCluster` CRD** — Laravel Cloud's org-level cluster with
    per-application credentials and connection allocations; revisit when
    `laravel-rust-reverb` gains Redis-backed presence (ADR-0006).
