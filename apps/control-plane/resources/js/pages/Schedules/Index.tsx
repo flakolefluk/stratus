@@ -24,6 +24,7 @@ type Retention = {
     };
     metric_samples: { matched: number; tables: Record<string, number> };
     idempotency_keys: { matched: number };
+    organization_retention: { organization: string; days: number }[];
 };
 
 export default function SchedulesIndex({
@@ -116,6 +117,14 @@ export default function SchedulesIndex({
                             </tr>
                         </tbody>
                     </table>
+                    {retention.organization_retention.length > 0 ? (
+                        <p className="mt-3 text-xs text-neutral-500">
+                            Organization overrides:{' '}
+                            {retention.organization_retention
+                                .map((override) => `${override.organization} ${override.days}d`)
+                                .join(' · ')}
+                        </p>
+                    ) : null}
                 </section>
             ) : null}
 

@@ -4664,3 +4664,12 @@ remaining, and state, linked from the routes page.
 
 Verified live: `127.0.0.1` was `missing`; the three Siren hosts showed
 `stratus-ca`, 89 days remaining, `ok`, with an attachment filename.
+
+## Retention preview overrides (loop 339)
+
+The schedules retention dry-run now lists per-organization audit retention
+overrides as `organization_retention: [{ organization, days }]` and renders
+them under the preview table.
+
+Verified live: setting `local` to 30 days made the preview report
+`[{"organization":"local","days":30}]`; the override was cleared afterwards.

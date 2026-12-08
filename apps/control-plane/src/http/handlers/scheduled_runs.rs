@@ -202,6 +202,18 @@ pub async fn retention_preview(days: u32) -> Result<Value, String> {
     let deployments = crate::services::deployment_retention::prune(days, true).await?;
     let (previews, preview_rows) = crate::services::previews::prune(days, None, None, true).await?;
     let metrics = crate::services::metric_samples::prune(days, true).await?;
+    let organization_retention = crate::models::Organization::query()
+        .order_by(crate::models::Organization::slug.asc())
+        .get()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|organization| {
+            organization
+                .audit_retention_days
+                .map(|days| json!({ "organization": organization.slug, "days": days }))
+        })
+        .collect::<Vec<_>>();
     let idempotency_keys = crate::models::ResourceIdempotencyKey::query()
         .filter(crate::models::ResourceIdempotencyKey::created_at.lt(cutoff))
         .count()
@@ -229,6 +241,7 @@ pub async fn retention_preview(days: u32) -> Result<Value, String> {
             "tables": metrics["tables"].clone(),
         },
         "idempotency_keys": { "matched": idempotency_keys },
+        "organization_retention": organization_retention,
     }))
 }
 

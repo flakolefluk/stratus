@@ -6,9 +6,9 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **338 loops** (46-338 in the third run; 275-338 across the
+> Snapshot after **339 loops** (46-339 in the third run; 275-339 across the
 > last two sessions). The 296-loop pass ended at **617k context** and was
-> compacted; this pass resumed from that handoff and has shipped loops 297-338.
+> compacted; this pass resumed from that handoff and has shipped loops 297-339.
 > See `docs/09-session-performance.md` for the performance findings and rules.
 
 **What v0.1 has today:** scoped views, full dashboard CRUD, idle database/cache
@@ -57,11 +57,12 @@ audit, org resolution for domain events, verification emails, stalled-domain
 alerts, domain check timestamps, OpenAPI coverage for the new exports, and a
 route-table CSV, wildcard subject filters, host activity from the CLI/MCP, and
 member-list CSVs, a token inventory CSV, a deployment history CSV, and a bucket
-list CSV, and a certificate inventory CSV.
+list CSV, a certificate inventory CSV, and organization retention overrides in
+the retention preview.
 
-### Pass checkpoint (loop 338)
+### Pass checkpoint (loop 339)
 
-- **No in-flight work.** Latest code commit `fe260bb` (certificate inventory CSV);
+- **No in-flight work.** Latest code commit `PENDING` (retention preview overrides);
   the handoff commit follows it. Tree clean.
 - **Tests 205/205** (domain 37, control plane 97, operator 24, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk 11 GB free**,
@@ -278,6 +279,8 @@ list CSV, and a certificate inventory CSV.
   path style, and creation time.
 - **Loop 338 shipped:** the route table's certificate inventory exports as CSV
   (`/certificates/export`) with issuer, expiry, days remaining, and state.
+- **Loop 339 shipped:** the schedules retention preview lists per-organization
+  audit retention overrides (for example `local 30d`).
 
 **Resume checklist**
 
@@ -289,15 +292,15 @@ list CSV, and a certificate inventory CSV.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-338)**.
+5. Pick one candidate from **Next loop candidates (post-339)**.
 
-### New session bootstrap (loop 339+)
+### New session bootstrap (loop 340+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-338)**.
+> results, and continue the loop from **Next loop candidates (post-339)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -366,9 +369,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 338 complete; no in-flight work.** Latest code commit is `fe260bb`.
+- **Loop 339 complete; no in-flight work.** Latest code commit is `PENDING`.
   Tests **205**, MCP **216 tools**, disk **11 GB** free, tree clean. Start loop
-  339 in a **fresh session** using the bootstrap above, then read this file,
+  340 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -442,7 +445,8 @@ audit, org resolution for domain events, verification emails, stalled-domain
 alerts, domain check timestamps, OpenAPI coverage for the new exports, and a
 route-table CSV, wildcard subject filters, host activity from the CLI/MCP, and
 member-list CSVs, a token inventory CSV, a deployment history CSV, and a bucket
-list CSV, and a certificate inventory CSV.
+list CSV, a certificate inventory CSV, and organization retention overrides in
+the retention preview.
   `STRATUS_DASHBOARD_PASSWORD` remains a legacy full-access fallback.
 - **Disk trap:** stale `CARGO_TARGET_DIR` dirs (`.../opencode/loop*`) can reach
   1-2 GB each; delete them after copying a binary.
@@ -1149,7 +1153,8 @@ audit, org resolution for domain events, verification emails, stalled-domain
 alerts, domain check timestamps, OpenAPI coverage for the new exports, and a
 route-table CSV, wildcard subject filters, host activity from the CLI/MCP, and
 member-list CSVs, a token inventory CSV, a deployment history CSV, and a bucket
-list CSV, and a certificate inventory CSV.
+list CSV, a certificate inventory CSV, and organization retention overrides in
+the retention preview.
 - Use throwaway CRs/environments and delete them afterward.
 
 **End of loop**
@@ -1277,7 +1282,8 @@ audit, org resolution for domain events, verification emails, stalled-domain
 alerts, domain check timestamps, OpenAPI coverage for the new exports, and a
 route-table CSV, wildcard subject filters, host activity from the CLI/MCP, and
 member-list CSVs, a token inventory CSV, a deployment history CSV, and a bucket
-list CSV, and a certificate inventory CSV.
+list CSV, a certificate inventory CSV, and organization retention overrides in
+the retention preview.
 
 The run stopped at 45 per request; the project is clean and the binaries,
 control plane, and operator are current.
@@ -1297,13 +1303,14 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-338)
+### Next loop candidates (post-339)
 
-1. **Audit retention preview overrides** — list per-organization audit windows
-   in the schedules dry-run.
-2. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
+1. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
    for the Rust base image, so keep it here until the image is available.
-3. **Multi-node/HA validation** — blocked on a multi-node cluster.
+2. **Multi-node/HA validation** — blocked on a multi-node cluster.
+3. **Shared Reverb presence** — needs Redis-backed presence in the Reverb
+   crate; sticky routing works on one pod.
+4. **Automated canary analysis/rollback** — manual promote/abort today.
 
 Session/harness improvements are tracked separately in
 `docs/09-session-performance.md` (**Future improvements**): upgrade opencode,
