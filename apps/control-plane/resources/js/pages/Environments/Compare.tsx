@@ -24,6 +24,11 @@ export default function EnvironmentCompare({
         same_digest: boolean;
         same_commit: boolean;
         same_environment: boolean;
+        config: {
+            available: boolean;
+            same: boolean;
+            changes: { key: string; from: unknown; to: unknown }[];
+        };
     };
 }) {
     const rows = [
@@ -71,6 +76,33 @@ export default function EnvironmentCompare({
                     ))}
                 </tbody>
             </table>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Configuration</h2>
+                {!comparison.config.available ? (
+                    <p className="mt-2 text-sm text-neutral-500">
+                        One of these releases has no configuration snapshot; snapshots were
+                        added after these releases were created.
+                    </p>
+                ) : comparison.config.same ? (
+                    <p className="mt-2 text-sm text-neutral-500">No configuration changes.</p>
+                ) : (
+                    <ul className="mt-2 space-y-1 text-sm">
+                        {comparison.config.changes.map((change) => (
+                            <li key={change.key} className="flex flex-wrap gap-2">
+                                <span className="font-mono text-xs">{change.key}</span>
+                                <span className="font-mono text-xs text-neutral-500">
+                                    {change.from === null ? '(unset)' : JSON.stringify(change.from)}
+                                </span>
+                                <span className="text-neutral-400">→</span>
+                                <span className="font-mono text-xs">
+                                    {change.to === null ? '(unset)' : JSON.stringify(change.to)}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </section>
         </main>
     );
 }

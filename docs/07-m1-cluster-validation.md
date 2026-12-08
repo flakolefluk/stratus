@@ -5278,3 +5278,22 @@ Verified live with a prebuilt image:
 
 Control-plane tests are **143**, total **260**.
 
+## Configuration diff in deployment compare (loop 376)
+
+Releases snapshot their config (loop 375) but compare only showed image,
+digest, and commit, so "what changed in this release" was invisible when the
+image was the same (a config-only deploy).
+
+`GET /deployments/compare` now returns a `config` block: `available`, `same`,
+and a `changes` list with flattened `env.KEY` entries plus every other config
+key. Deployments from before snapshots report `available: false` rather than a
+misleading "no changes". The dashboard compare page renders the list.
+
+Verified live:
+
+- deployments 189 → 190 (same image): `env.APP_ENV` staging → production,
+  `env.NEW` unset → `"x"`, `healthPeriodSeconds` 3 → 7
+- the throwaway app, environment, and image were deleted
+
+Control-plane tests are **146**, total **263**.
+
