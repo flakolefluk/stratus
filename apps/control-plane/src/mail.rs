@@ -44,6 +44,15 @@ pub struct TokenExpiryMail {
     pub expires_at: String,
 }
 
+/// Custom domain verified alert.
+#[derive(Mailable)]
+#[mail(subject = "Domain verified: {hostname}", view = "mail.domain-verified")]
+pub struct DomainVerifiedMail {
+    pub application: String,
+    pub environment: String,
+    pub hostname: String,
+}
+
 /// Dashboard two-step verification code.
 #[derive(Mailable)]
 #[mail(subject = "Your Stratus verification code", view = "mail.login-code")]

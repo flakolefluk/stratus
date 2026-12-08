@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use sha2::Sha256;
 use tracing::warn;
 
-use crate::models::{Application, AuditLog, AuditSubscription, Bucket, Deployment, Environment, Organization};
+use crate::models::{Application, AuditLog, AuditSubscription, Bucket, Deployment, Domain, Environment, Organization};
 use crate::services::audit;
 use crate::services::resources::ResourceTarget;
 
@@ -36,6 +36,7 @@ pub(crate) struct Resolver {
     env_slug_by_id: HashMap<i64, String>,
     resource_app: HashMap<(String, String), String>,
     bucket_app: HashMap<String, i64>,
+    domain_app: HashMap<String, String>,
     dep_env: HashMap<i64, i64>,
     host_app: HashMap<String, String>,
 }
@@ -72,6 +73,14 @@ impl Resolver {
 
         for deployment in Deployment::query().get().await.map_err(|error| error.to_string())? {
             resolver.dep_env.insert(deployment.id, deployment.environment_id);
+        }
+
+        for domain in Domain::query().get().await.map_err(|error| error.to_string())? {
+            if let Some(environment) = resolver.env_slug_by_id.get(&domain.environment_id)
+                && let Some(application) = resolver.env_app.get(environment)
+            {
+                resolver.domain_app.insert(domain.hostname, application.clone());
+            }
         }
 
         // Managed resources are CRs; environment hosts also live on the CR.
@@ -135,9 +144,28 @@ impl Resolver {
                 .and_then(|id| self.dep_env.get(&id))
                 .and_then(|environment_id| self.env_slug_by_id.get(environment_id))
                 .and_then(environment_org),
+            "domain" => self.domain_app.get(subject_id).and_then(application_org),
             "host" => self.host_app.get(subject_id).and_then(application_org),
             _ => None,
         }
+    }
+
+    /// Organization for an audit event, falling back to metadata when the
+    /// subject row is gone (for example a deleted custom domain).
+    pub(crate) fn organization_for_event(&self, event: &AuditLog) -> Option<i64> {
+        if let Some(organization) = self.organization_for(&event.subject_type, &event.subject_id) {
+            return Some(organization);
+        }
+
+        let metadata = event
+            .metadata
+            .as_deref()
+            .and_then(|metadata| serde_json::from_str::<Value>(metadata).ok())?;
+        let environment = metadata.get("environment")?.as_str()?;
+
+        self.env_app
+            .get(environment)
+            .and_then(|application| self.app_org.get(application).copied())
     }
 
     fn organization_slug(&self, organization_id: i64) -> String {
@@ -301,8 +329,7 @@ async fn dispatch_one(mut subscription: AuditSubscription, resolver: &Resolver) 
         .filter(|event| {
             action_matches(&subscription.actions, &event.action)
                 && actor_matches(&subscription.actors, &event.actor)
-                && resolver.organization_for(&event.subject_type, &event.subject_id)
-                    == Some(subscription.organization_id)
+                && resolver.organization_for_event(event) == Some(subscription.organization_id)
         })
         .collect::<Vec<_>>();
 
@@ -444,7 +471,7 @@ pub async fn redeliver(
     let resolver = Resolver::load().await?;
     let belongs = |event: &AuditLog| {
         action_matches(&subscription.actions, &event.action)
-            && resolver.organization_for(&event.subject_type, &event.subject_id) == Some(subscription.organization_id)
+            && resolver.organization_for_event(event) == Some(subscription.organization_id)
     };
 
     let event = match event_id {
@@ -510,7 +537,7 @@ pub async fn organization_history(organization_id: i64, limit: u64) -> Result<Ve
 
     Ok(events
         .into_iter()
-        .filter(|event| resolver.organization_for(&event.subject_type, &event.subject_id) == Some(organization_id))
+        .filter(|event| resolver.organization_for_event(event) == Some(organization_id))
         .take(limit as usize)
         .map(|event| event_value(&event))
         .collect())
@@ -606,6 +633,9 @@ mod tests {
         resolver
             .host_app
             .insert("staging.siren.local".to_string(), "siren".to_string());
+        resolver
+            .domain_app
+            .insert("example.test".to_string(), "siren".to_string());
 
         assert_eq!(resolver.organization_for("organization", "local"), Some(7));
         assert_eq!(resolver.organization_for("application", "siren"), Some(7));
@@ -615,6 +645,7 @@ mod tests {
         assert_eq!(resolver.organization_for("bucket", "uploads"), Some(7));
         assert_eq!(resolver.organization_for("deployment", "99"), Some(7));
         assert_eq!(resolver.organization_for("host", "staging.siren.local"), Some(7));
+        assert_eq!(resolver.organization_for("domain", "example.test"), Some(7));
         assert_eq!(resolver.organization_for("api_token", "1"), None);
         assert_eq!(resolver.organization_for("environment", "missing"), None);
     }

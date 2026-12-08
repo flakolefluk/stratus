@@ -1,0 +1,9 @@
+{% extends "laravel::mail.message" %}
+
+{% block content %}
+    <h1>Domain verified</h1>
+    <p>
+        <strong>{{ hostname }}</strong> now resolves and is attached to
+        {{ environment }} ({{ application }}).
+    </p>
+{% endblock %}

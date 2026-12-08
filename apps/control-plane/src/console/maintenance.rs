@@ -114,7 +114,7 @@ async fn prune_organization_retention() -> laravel::Result<()> {
         .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
     let mut ids = Vec::new();
     for event in events {
-        let Some(organization_id) = resolver.organization_for(&event.subject_type, &event.subject_id) else {
+        let Some(organization_id) = resolver.organization_for_event(&event) else {
             continue;
         };
         let Some(days) = windows.get(&organization_id) else {

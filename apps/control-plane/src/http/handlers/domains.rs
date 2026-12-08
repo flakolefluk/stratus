@@ -144,6 +144,7 @@ pub async fn verify(mut domain: Domain) -> Response {
         .map(|mut addresses| addresses.next().is_some())
         .unwrap_or(false);
     let status = if resolved { "verified" } else { "pending" };
+    let was_verified = domain.status == "verified";
 
     if let Err(error) = update!(domain {
         status: status.to_string()
@@ -154,11 +155,29 @@ pub async fn verify(mut domain: Domain) -> Response {
     }
 
     if resolved {
+        if !was_verified
+            && let Ok(environment) = Environment::find_or_fail(domain.environment_id).await
+            && let Ok(application) = crate::models::Application::find_or_fail(environment.application_id).await
+            && let Some(email) = application
+                .notifications_email
+                .as_deref()
+                .filter(|email| !email.trim().is_empty())
+            && let Err(error) = laravel::mail::to(email)
+                .send(crate::mail::DomainVerifiedMail {
+                    application: application.name.clone(),
+                    environment: environment.slug.clone(),
+                    hostname: domain.hostname.clone(),
+                })
+                .await
+        {
+            tracing::warn!(%error, hostname = %domain.hostname, "domain verified email failed");
+        }
+
         crate::services::audit::record(
             "domain.verified",
             "domain",
             &domain.hostname,
-            serde_json::json!({ "automatic": false }),
+            serde_json::json!({ "automatic": false, "notified": !was_verified }),
         )
         .await;
     }
@@ -206,7 +225,13 @@ pub async fn destroy(domain: Domain) -> Response {
         tracing::warn!(%error, hostname = %hostname, "certificate removal failed");
     }
 
-    crate::services::audit::record("domain.deleted", "domain", &hostname, serde_json::json!({})).await;
+    crate::services::audit::record(
+        "domain.deleted",
+        "domain",
+        &hostname,
+        serde_json::json!({ "environment": environment.slug }),
+    )
+    .await;
 
     StatusCode::NO_CONTENT.into_response()
 }

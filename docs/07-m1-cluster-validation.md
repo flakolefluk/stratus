@@ -4549,3 +4549,21 @@ Custom domains record `domain.created` (environment and kind),
 Verified live with a throwaway `localhost` domain: create, manual verify
 (`verified`), and delete produced the three audit rows. The domain and rows were
 deleted.
+
+## Domain org resolution and verified emails (loops 326-327)
+
+The audit webhook resolver maps `domain` subjects to their organization via the
+domain's environment, and falls back to `metadata.environment` when the domain
+row is gone, so `domain.deleted` still reaches org timelines/subscriptions. A
+verified domain (manual or automatic) emails the application alert address once
+per transition (`mail.domain-verified`); repeat manual verifications do not
+send again.
+
+Verified live:
+
+- After creating and deleting `localhost`, the organization CSV contained both
+  `domain.created` and `domain.deleted`.
+- With the alert email set, the first manual verify logged one "Domain verified:
+  localhost" email and audited `notified: true`; the second audited
+  `notified: false` and sent nothing.
+- The domain, email setting, and audit rows were cleaned up.
