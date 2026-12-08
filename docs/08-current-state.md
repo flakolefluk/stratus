@@ -7,8 +7,8 @@
 ## Compaction checkpoint
 
 > Snapshot after **296 loops** (46-296 in the third run; 275-296 in this fresh
-> session). Compaction completed in the previous pass (597k → 35k tokens);
-> this pass continues in a fresh session. See
+> session). This pass ends with a compaction request at **599k context**; the
+> next pass starts in a **fresh session** using the bootstrap below. See
 > `docs/09-session-performance.md` for the performance findings and rules.
 
 **What v0.1 has today:** scoped views, full dashboard CRUD, idle database/cache
@@ -37,7 +37,8 @@ deployment-duration CSV, self-service password reset by email, audit webhook
 delivery history, database user credential rotation, and optional email two-step
 verification, HMAC-signed notification webhooks with signature-preserving
 retries, cache memory auto-upsize, certificate expiry alerts, environment health
-alerts, daily scheduled replica scaling, idempotent deploy and application creation, and queue alert dedupe-window
+alerts (with recovery notifications), daily scheduled replica scaling,
+idempotent deploy and application creation, and queue alert dedupe-window
 management.
 
 ### Pass checkpoint (loop 296)
@@ -45,8 +46,9 @@ management.
 - **No in-flight work.** Latest code commit `5b8c3fa` (health recovery alerts);
   the handoff commit follows it. Tree clean.
 - **Tests 201/201** (domain 37, control plane 93, operator 24, gateway 37,
-  CLI 2, MCP 4, wake proxy 4), MCP **213 tools**, **disk 12 GB free**,
-  **8 pods at steady state**, **0 Jobs**, **0 managed test resources**.
+  CLI 2, MCP 4, wake proxy 4), MCP **213 tools**, **disk 11 GB free**,
+  **8 pods at steady state** (prod/PR 7 wake transiently during URL checks),
+  **0 Jobs**, **0 managed test resources**.
 - **Live:** prod/staging/PR 7/HTTPS **200**, API **401/200**, `/api/health`
   **200**.
 - **Loop 275 shipped:** organization audit webhook subscriptions with
@@ -79,31 +81,38 @@ management.
 - **Loop 281 shipped:** the deployment-duration CSV has a `duration_bucket`
   column (`under_5s`, `under_30s`, `under_2m`, `under_10m`, `over_10m`) from
   the same boundary function as the summary histogram, with boundary tests.
-- **Loop 285 shipped:** optional email two-step verification, HMAC-signed notification webhooks with signature-preserving
-retries, cache memory auto-upsize, certificate expiry alerts, environment health
-alerts, daily scheduled replica scaling, idempotent deploy and application creation, and queue alert dedupe-window
-management. Users toggle it on
-  `/profile`; sign-in then stores a pending session, emails a six-digit
-  `LoginCodeMail` code (10 minutes, app-key-hashed, five attempts), and shows
-  `/two-factor` with verify/resend/cancel. Disabling clears outstanding codes;
-  enable/disable are audited.
-- **Loop 284 shipped:** `POST /databases/{db}/users/{user}/rotate` (dashboard,
-  CLI `database-user-rotate --user`, MCP `rotate_database_user`) generates a
-  new password, runs `ALTER ROLE … PASSWORD`, rewrites the user Secret, and
-  audits `database_user.rotated`; the old role password stops working over
-  scram. Also fixed underscore role names producing invalid Secret names by
-  transliterating `_` to `-`.
-- **Loop 283 shipped:** each audit webhook now has
-  `GET .../deliveries` returning recent delivered/failed batches (status,
-  event count, error, time), shown on the organization page as Recent
-  deliveries in API/CLI/MCP.
-- **Loop 282 shipped:** self-service password reset by email. `/forgot-password`
-  mints a one-time 60-minute token (hash only), logs/enqueues
-  `PasswordResetMail`, and always reports the same outcome so accounts cannot
-  be enumerated; `/reset-password/{token}` validates the token, confirms the
-  new password, updates the bcrypt hash, deletes all reset tokens for the
-  email, audits `user.password_reset`, and returns to `/login?reset=1`. The
-  login page links to it and shows the success banner.
+- **Loop 282 shipped:** email password reset (`/forgot-password`, hashed
+  60-minute tokens, neutral copy, `PasswordResetMail`, `user.password_reset`).
+- **Loop 283 shipped:** audit webhook delivery history
+  (`GET .../deliveries`, org page Recent deliveries, CLI/MCP).
+- **Loop 284 shipped:** database user credential rotation
+  (`POST .../rotate`, Secret rewrite, scrubbed old password) plus the
+  underscore-role Secret-name fix.
+- **Loop 285 shipped:** optional email two-step verification
+  (`login_codes`, `/two-factor`, profile toggle, audited).
+- **Loop 286 shipped:** HMAC-signed application notification webhooks
+  (write-only secret; `X-Stratus-Signature`/`X-Stratus-Event`) plus the CLI
+  fix that stopped `app-update` clearing unset notification fields.
+- **Loop 287 shipped:** cache memory auto-upsize (three ≥90% samples → +50%,
+  max 8 GB; task/API/CLI/MCP, dashboard note, audit).
+- **Loop 288 shipped:** notification retries keep the original HMAC secret
+  (stored per delivery, never serialized).
+- **Loop 289 shipped:** certificate expiry alerts (daily 04:30, app
+  webhook/email, 24h dedupe, audited).
+- **Loop 290 shipped:** environment health alerts (five-minute task, three
+  unready samples, signed webhook/email, 1h dedupe, audited).
+- **Loop 291 shipped:** daily UTC scheduled replica scaling in the operator
+  (`scheduledReplicas` + window fields, CRD/API/dashboard/CLI/MCP).
+- **Loop 292 shipped:** idempotent deploys (`Idempotency-Key`, unique per
+  environment, replay-safe race handling).
+- **Loop 293 shipped:** queue alert dedupe-window visibility and per-queue/
+  clear-all actions (API/CLI/MCP/queue page, audited).
+- **Loop 294 shipped:** idempotent application creation (`Idempotency-Key`,
+  unique per organization, CLI `ship --idempotency-key`).
+- **Loop 295 shipped:** organization page pause/resume for audit webhooks
+  (audited, cursor preserved).
+- **Loop 296 shipped:** environment recovery alerts (`environment.healthy`,
+  `environment.recovered`) once a previously alerted environment is ready.
 
 **Resume checklist**
 
@@ -138,18 +147,21 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
-- Disk: **14 GB free** (stale loop target dirs and Docker builder cache pruned).
-- Scheduled maintenance runs at 03:00 (audit), 03:15 (deployment history), 03:30 (previews), 03:45
-  (certificate renewal), 04:00 (backup verification), 04:15 (backup alerts), every minute (queue
-  autoscale), every five minutes (abandoned deployments, queue depth sampling/alerts, environment health, and cache stats), hourly at :05 (usage
-  collection), 09:00 (usage digest), five minutes (audit webhook dispatch), and
-  01:00 (per-database `pg_basebackup`).
+- Disk: **11 GB free** (loop target dirs removed; Docker images/volumes remain).
+- Scheduled maintenance runs at 03:00 (audit), 03:15 (deployment history),
+  03:30 (previews), 03:45 (certificate renewal), 04:00 (backup verification),
+  04:15 (backup alerts), 04:30 (certificate expiry alerts), every minute (queue
+  autoscale), every five minutes (abandoned deployments, queue depth
+  sampling/alerts, environment health + alerts, cache stats, cache auto-upsize,
+  audit webhook dispatch), hourly at :05 (usage collection), 09:00 (usage
+  digest), and 01:00 (per-database `pg_basebackup`).
 - cert-manager v1.17.1 is installed in the `cert-manager` namespace with a
   `stratus-ca` ClusterIssuer; the control plane runs with
   `STRATUS_CERT_MANAGER_ISSUER=stratus-ca`.
 - Mail: the control plane runs with `MAIL_MAILER=log` locally, so invitation,
   deployment, approval, usage-alert, and digest emails appear in
-  `/tmp/stratus-control-plane.log`. Set `MAIL_MAILER=resend` and
+  `/tmp/stratus-control-plane.log` (the screen command redirects stdout there).
+  Set `MAIL_MAILER=resend` and
   `RESEND_API_KEY` to deliver them; `APP_URL` is used in email links.
 - **Resumed after compaction at loop 170.** Loops 170-200 shipped backup
   failure alerts, queue pause/resume/bounds/history/alerts/purge,
@@ -242,7 +254,8 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   carry the user, so org roles and membership-scoped views apply; users may
   enable email two-step verification, HMAC-signed notification webhooks with signature-preserving
 retries, cache memory auto-upsize, certificate expiry alerts, environment health
-alerts, daily scheduled replica scaling, idempotent deploy and application creation, and queue alert dedupe-window
+alerts (with recovery notifications), daily scheduled replica scaling,
+idempotent deploy and application creation, and queue alert dedupe-window
 management.
   `STRATUS_DASHBOARD_PASSWORD` remains a legacy full-access fallback.
 - **Disk trap:** stale `CARGO_TARGET_DIR` dirs (`.../opencode/loop*`) can reach
@@ -1046,7 +1059,8 @@ schedule status, environment metrics, cascade cleanup, scheduled audit/preview
 maintenance, gateway headers/request IDs/rate limits, preview branch refresh,
 organization force delete, token rotation, and domain verification, HMAC-signed notification webhooks with signature-preserving
 retries, cache memory auto-upsize, certificate expiry alerts, environment health
-alerts, daily scheduled replica scaling, idempotent deploy and application creation, and queue alert dedupe-window
+alerts (with recovery notifications), daily scheduled replica scaling,
+idempotent deploy and application creation, and queue alert dedupe-window
 management.
 
 The run stopped at 45 per request; the project is clean and the binaries,

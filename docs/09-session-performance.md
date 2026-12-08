@@ -101,6 +101,14 @@ Stream stalls:
 grep -c 'Event stream stalled' ~/.local/share/opencode/log/opencode.log
 ```
 
+### Pass 275-296 (same day)
+
+The next pass shipped 22 loops in one session (275-296), ending at **599k
+context** with tests **201/201**, MCP **213 tools**, and **11 GB** free. Loop
+target dirs were removed at the end of every loop; the handoff is
+`docs/08-current-state.md`. This is the first pass that stopped on request
+before the 750k rule, with the checkpoint written and committed.
+
 ## Fixes applied on 2026-12-07
 
 - Deleted the four stale `loop*` target dirs: **8.8 GB** reclaimed, disk
