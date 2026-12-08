@@ -542,8 +542,8 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
 - **Loop 365 complete; no in-flight work.** Tests **232**, MCP **220 tools**,
-  disk **~4.2 GB host / 4.7 GB VM free**, tree clean. Loop 365 is local until
-  the next milestone push.
+  disk **~9.1 GB host / 3.7 GB VM free**, tree clean. Loops 360-365 are pushed
+  and CI is green (run **48144599430**).
   **Rebuild `/tmp/stratus-operator` from source before restarting it** — the
   running binary predates the loop-355 canary fields. Start loop 361 in a
   **fresh session** using the bootstrap above, then read this file,
