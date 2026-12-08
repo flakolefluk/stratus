@@ -371,6 +371,45 @@ pub async fn releases(environment: Environment) -> laravel::Result<Json<Vec<serd
     ))
 }
 
+/// Download one environment's deployment history as CSV.
+pub async fn export_environment(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+    let deployments = match Deployment::query()
+        .filter(Deployment::environment_id.eq(environment.id))
+        .order_by(Deployment::id.desc())
+        .limit(500)
+        .get()
+        .await
+    {
+        Ok(deployments) => deployments,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    let mut csv = String::from("id,status,commit_sha,image,created_at,approved_at,duration_seconds\n");
+    for deployment in deployments {
+        csv.push_str(&format!(
+            "{},{},{},{},{},{},{}\n",
+            deployment.id,
+            crate::services::exports::csv_field(&deployment.status),
+            crate::services::exports::csv_field(&deployment.commit_sha),
+            crate::services::exports::csv_field(deployment.image.as_deref().unwrap_or_default()),
+            crate::services::exports::csv_field(&deployment.created_at.to_string()),
+            deployment
+                .approved_at
+                .as_ref()
+                .map(|approved| crate::services::exports::csv_field(&approved.to_string()))
+                .unwrap_or_default(),
+            crate::services::deployment::duration_seconds(&deployment)
+                .map(|seconds| seconds.to_string())
+                .unwrap_or_default(),
+        ));
+    }
+
+    crate::services::exports::csv_download(csv, &format!("{}-deployments.csv", environment.slug))
+}
+
 /// Cancel from the dashboard, then return to the deployment.
 pub async fn cancel_web(deployment: Deployment) -> Response {
     let id = deployment.id;

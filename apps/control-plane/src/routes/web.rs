@@ -307,6 +307,10 @@ pub fn routes(route: &mut Router) {
             dashboard::environment_deployments,
         );
         route.get(
+            "/environments/{environment}/deployments/export",
+            deployments::export_environment,
+        );
+        route.get(
             "/environments/{environment}/deployments/durations/export",
             deployments::durations_export,
         );

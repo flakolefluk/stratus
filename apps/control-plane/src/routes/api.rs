@@ -369,6 +369,10 @@ pub fn routes(route: &mut Router) {
 
     route.get("/environments/{environment}/deployments", deployments::index_json);
     route.get(
+        "/environments/{environment}/deployments/export",
+        deployments::export_environment,
+    );
+    route.get(
         "/environments/{environment}/deployments/durations",
         deployments::durations,
     );

@@ -4638,3 +4638,12 @@ last-used and idle days, and a stale flag, with a dashboard download link.
 
 Verified live: the CLI token and two Alice tokens returned with their scopes,
 last-used timestamps, and stale `false`.
+
+## Deployment history CSV (loop 336)
+
+`GET /environments/{environment}/deployments/export` returns id, status, commit,
+image, created/approved timestamps, and duration, with a download link on the
+deployments page.
+
+Verified live on staging: the CSV returned succeeded deployments with images and
+durations and an attachment filename.

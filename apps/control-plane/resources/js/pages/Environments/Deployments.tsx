@@ -47,6 +47,12 @@ export default function EnvironmentDeployments({
             </a>
 
             <h1 className="mt-4 text-3xl font-semibold">Deployments</h1>
+            <a
+                className="mt-1 inline-block text-sm underline"
+                href={`/environments/${environment.slug}/deployments/export`}
+            >
+                Download deployments CSV
+            </a>
             {duration_summary.count > 0 ? (
                 <p className="mt-1 text-sm text-neutral-500">
                     {duration_summary.count} deployment{duration_summary.count === 1 ? '' : 's'} with durations · avg{' '}
