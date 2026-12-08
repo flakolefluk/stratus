@@ -8,11 +8,15 @@
 
 > Snapshot after **368 loops** (46-368 in the third run; 297-368 across the
 > last passes). This session resumed from the 350-loop compaction handoff and
-> shipped loops 351-362. `main` is pushed to
-> `git@github.com:flakolefluk/stratus.git`. Managed Reverb is provisioned,
-> lifecycle-safe, host-unique, and carried through export/import; the remaining
-> candidates are environment-blocked. See
-> `docs/09-session-performance.md` for the performance findings and rules.
+> shipped loops **351-368**, ending at **~400k context / 2,197 messages**.
+> Code head **dd62f78** is pushed to `git@github.com:flakolefluk/stratus.git`
+> and CI is green (run **48157313451**). Two **docs-only** commits (the
+> image-prune gotcha and this handoff) are local and ride along with the next
+> code push.
+> Managed Reverb, public deploy hooks, and gateway cache purge are live. The
+> remaining candidates are environment-blocked or larger architecture work
+> (ADR-0006). See `docs/09-session-performance.md` for the performance
+> findings and rules.
 
 **What v0.1 has today:** scoped views, public deploy hooks, gateway cache purge, complete managed Reverb (provisioning, cleanup, unique hosts, Pusher variables, allowed origins, export/import, preview parity), full dashboard CRUD, idle database/cache
 sleep, persistent caches, automated certificates (local CA or cert-manager),
@@ -53,19 +57,28 @@ OpenAPI.
 
 ### Pass checkpoint (loop 368)
 
-- **No in-flight work.** The loop-362 commit follows this handoff. Tree clean.
-  Pushes are batched per milestone; docs ride along with the next code push.
+- **No in-flight work.** Code head `dd62f78` is pushed; two docs-only commits
+  (image-prune gotcha, this handoff) are local and batched for the next code
+  push. Tree clean. Pushes are batched per milestone.
 - **Tests 237/237** (domain 37, control plane 124, operator 24, gateway 42,
-  CLI 2, MCP 4, wake proxy 4), MCP **224 tools**, **disk ~3.8 GB host /
-  8.2 GB VM free**, **8 pods at steady state**, **0 Jobs**, **1 failed
-  deployment (182: deploy-hook test with BuildKit stopped)**.
-- **Siren 0.2.0 is live:** staging and Reverb run
+  CLI 2, MCP 4, wake proxy 4), MCP **224 tools**, **disk ~13 GB host /
+  12 GB VM free**, **6 pods at rest** (production/PR 7 wake transiently),
+  **0 Jobs**, **1 failed deployment (182: deploy-hook test with BuildKit
+  stopped)**.
+- **Siren 0.2.0 is live:** staging and `staging-reverb` (1/1) run
   `host.docker.internal:5050/siren:manual-180` (laravel-rust 0.2.0; the Reverb
-  crate source is identical to 0.1.4).
+  crate source is identical to 0.1.4). Production and PR 7 still use the
+  `siren:linux` tag, which was re-pointed to the same `manual-180` digest after
+  the image-prune incident.
+- **Deploy hook:** staging has an enabled hook
+  (`GET /api/environments/staging/deploy-hook`); rotate/revoke from the
+  dashboard, CLI (`stratus deploy-hook`), or MCP.
 - **Published + CI green:** origin is
   `git@github.com:flakolefluk/stratus.git`; the first push exposed the
   toolchain ref, an operator compile break, 123 + 8 clippy warnings, and a
-  YAML-job quoting bug. All fixed; CI run **48132020433** passes every job.
+  YAML-job quoting bug. All fixed. Latest runs: `48144599430` (Realtime/
+  preview), `48151283978` (Reverb parity), `48152979663` (deploy hooks),
+  **`48157313451` (cache purge)**.
 - **Siren moved** to the `laravel-rust` repo root; `/tmp/siren-build-src` was
   re-synced and the docs paths updated.
 - **Managed Reverb (loop 359):** `staging-reverb` is now created by the control
@@ -73,9 +86,10 @@ OpenAPI.
   a generated key/secret, and `ws.siren.local` returns `{"health":"OK"}`.
   Disable deletes the CR and removes the variables (host 404); re-enable mints
   a fresh secret and rolls both sides.
-- **Live:** prod (Host `127.0.0.1`) / staging / PR 7 / HTTPS **200**, API
-  **401/200**, `/api/health` **200**; `www.`→apex chains verified for staging
-  over HTTP and HTTPS, and 308 locations for production.
+- **Live (last check):** prod (Host `127.0.0.1`) / staging / PR 7 / HTTPS
+  **200**, `ws.siren.local` `/up` `{"health":"OK"}`, API **401/200**,
+  `/api/health` **200**. Production and PR 7 are scaled to zero and wake on
+  request; the first request after a wake can take a few seconds.
 - **Staging and Reverb run `host.docker.internal:5050/siren:manual-180`**,
   built by the control plane through BuildKit (npm + cargo). Staging's deploy
   command is `/usr/local/bin/siren migrate --force`; the Reverb CR command is
@@ -384,7 +398,10 @@ OpenAPI.
   that host's entries and also purges automatically when `spec.image` changes.
   Verified with a throwaway cacheable app: miss → hit → purge (`removed=1`) →
   miss. Gateway tests **42**, MCP **224 tools**. The gateway image was rebuilt
-  and imported.
+  and imported. While cleaning up, `crictl rmi --prune` removed `siren:linux`
+  while production/PR 7 were asleep, so wake failed with `ErrImagePull`; the
+  tag was re-pointed to the `manual-180` digest and both hosts returned 200.
+  The gotcha is documented below.
 - **Loop 367 shipped:** public deploy hooks (Laravel Cloud/Vercel/Coolify
   parity). Per-environment token, `GET/POST/DELETE
   /environments/{env}/deploy-hook`, public `POST /api/webhooks/deploy/{token}`,
@@ -559,10 +576,10 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
 - **Loop 368 complete; no in-flight work.** Tests **237**, MCP **224 tools**,
-  disk **~3.8 GB host / 8.2 GB VM free**, tree clean. Loop 368 is the head of
-  `main`; CI runs on push.
-  **Rebuild `/tmp/stratus-operator` from source before restarting it** — the
-  running binary predates the loop-355 canary fields. Start loop 361 in a
+  disk **~13 GB host / 12 GB VM free**, tree clean. `main` is at `dd62f78`
+  (pushed); the gotcha and handoff commits are local docs-only commits. **Rebuild
+  `/tmp/stratus-operator` from source before restarting it** — the running
+  binary predates the loop-355 canary fields. Start loop **369** in a
   **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does

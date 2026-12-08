@@ -104,8 +104,9 @@ grep -c 'Event stream stalled' ~/.local/share/opencode/log/opencode.log
 ### Pass after compaction (loops 297-368)
 
 A fresh session resumed from the 617k checkpoint and shipped **72 loops**
-(297-368) in one pass, ending at **~360k context** with tests **237/237**, MCP
-**224 tools**, and **~3 GB** free at the end of the last loop. Highlights: managed-resource idempotency,
+(297-368) in one pass, ending at **~400k context / 2,197 messages** with tests
+**237/237**, MCP **224 tools**, and **~13 GB host / 12 GB kind VM** free at the
+end of the last loop. Highlights: managed-resource idempotency,
 resource lifecycle audit and timelines, system audit actors, idempotency-key
 and per-organization retention, audit webhook actor filters/redelivery/history,
 token expiry and staleness alerts, domain verification (automatic, lifecycle,
@@ -118,8 +119,14 @@ control plane (npm + cargo → Zot → rollout); it surfaced a missing bind-addr
 ENV in the generated Dockerfile, now fixed and verified with the env vars
 removed. A full rebake (`sha256:3a26a305…`) runs on staging. Every loop was built,
 verified live on kind, documented, and committed; loop target dirs were removed
-each time. Remaining work is environment-blocked (see
-`docs/08-current-state.md`).
+each time. Loops 351-368 added the full Siren BuildKit build and runtime deploy
+defaults, managed Reverb (provisioning, lifecycle, unique hosts, Pusher
+variables, allowed origins, export/import, ADR-0006), public deploy hooks, and
+gateway cache purge. Pushes are now batched per milestone to conserve CI
+minutes. One incident: `crictl rmi --prune` removed `siren:linux` while
+production/PR 7 were scaled to zero, breaking wake; re-tagging the image from
+`siren:manual-180` restored it (documented in `docs/08`). Remaining work is
+environment-blocked or larger architecture work (see `docs/08-current-state.md`).
 
 ### Pass 275-296 (same day)
 
