@@ -57,7 +57,7 @@ audit, org resolution for domain events, and verification emails.
 
 ### Pass checkpoint (loop 327)
 
-- **No in-flight work.** Latest code commit `PENDING` (domain org resolution + verified email);
+- **No in-flight work.** Latest code commit `c4e191b` (domain org resolution + verified email);
   the handoff commit follows it. Tree clean.
 - **Tests 205/205** (domain 37, control plane 97, operator 24, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk 11 GB free**,
@@ -333,7 +333,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 327 complete; no in-flight work.** Latest code commit is `PENDING`.
+- **Loop 327 complete; no in-flight work.** Latest code commit is `c4e191b`.
   Tests **205**, MCP **216 tools**, disk **11 GB** free, tree clean. Start loop
   328 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
