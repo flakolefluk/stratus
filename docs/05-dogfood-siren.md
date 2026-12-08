@@ -1,6 +1,6 @@
 # Dogfood #1: deploying Siren (Laravel Rust)
 
-> Siren is a Laravel Rust status-page / incident-communications app at `../laravel-rust/siren`. It is a Phase 0 spike (31 tests, `laravel-rust 0.1.4` beta) whose remaining gate is **E7: cloud deploy + observe**. It is the ideal first real app for the platform: small enough to debug, demanding enough to force the right features early.
+> Siren is a Laravel Rust status-page / incident-communications app at `../laravel-rust/siren`. It is a Phase 0 spike (31 tests, `laravel-rust 0.2.0` beta) whose remaining gate is **E7: cloud deploy + observe**. It is the ideal first real app for the platform: small enough to debug, demanding enough to force the right features early.
 
 ---
 
@@ -21,7 +21,7 @@ Siren exercises almost every hard part of the platform in one app:
 | `./siren schedule:work` (or cron) | Scheduler + wake-on-schedule |
 | `/up` health endpoint | Startup/readiness/liveness probes |
 | Rust release build, 62 MB binary, 2m09s | Rust runtime spec, Cargo cache, build node disk |
-| Laravel Rust `0.1.4` beta | Version pinning and upgrade contract tests |
+| Laravel Rust `0.2.0` beta | Version pinning and upgrade contract tests |
 | Public page at `/siren`, console at `/app/...` | Multi-path routing and auth, no special platform work |
 
 It also gives us a real user: closing Siren's E7 gate is the platform's first success metric.

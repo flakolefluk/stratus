@@ -4863,3 +4863,24 @@ Verified live on staging:
   `image: siren:linux`.
 - Deployment 144 restored `host.docker.internal:5050/siren:manual`; staging
   returned **200** with no `SERVER_HOST`/`SERVER_PORT` env vars.
+
+## Siren 0.2.0 redeploy (loop 356)
+
+Siren moved to `laravel-rust 0.2.0`. The `laravel-rust-reverb` 0.2.0 crate is
+byte-identical to 0.1.4 (a `diff -ru` of the sources is empty), so the Reverb
+server behavior is unchanged; the release is a framework-wide version bump.
+
+- Full BuildKit build produced `host.docker.internal:5050/siren:manual-180`.
+  The 0.2.0 dependency tree needs ~12 GB of headroom; local caches were cleaned
+  first (`cajonvegano/.npm-cache`, `audio-dev/build`, knopman `.pnpm-store`,
+  `vendor`, and `web/dist`).
+- The deploy command `./siren migrate --force` failed: the generated image
+  installs the binary at `/usr/local/bin/siren`, not in `/workspace`. Staging's
+  deploy command is now `/usr/local/bin/siren migrate --force`.
+- Deployment 181 ran the migrations and rolled out `manual-180`; staging is
+  **200**.
+- The Reverb CR still pointed at `siren:linux` with `./siren reverb:start`; it
+  now uses `host.docker.internal:5050/siren:manual-180` with
+  `/usr/local/bin/siren reverb:start`. All 3 replicas rolled, and
+  `GET /up` through the gateway returns `{"health":"OK"}`.
+- prod / staging / PR 7 / HTTPS all **200**.

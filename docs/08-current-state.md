@@ -6,11 +6,11 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **350 loops** (46-350 in the third run; 297-350 in this pass).
-> The 296-loop pass ended at **617k context** and was compacted; this pass
-> resumed from that handoff and shipped loops 297-350, ending at **629k
-> context** with every unblocked candidate closed. Remaining work is blocked by
-> the local environment (see **Blocked by environment**). See
+> Snapshot after **356 loops** (46-356 in the third run; 297-356 across the
+> last passes). This session resumed from the 350-loop compaction handoff and
+> shipped loops 351-356. Remaining work is either environment-blocked or a
+> small platform follow-up (see **Next loop candidates**). The repo is now
+> pushed to `git@github.com:flakolefluk/stratus.git`. See
 > `docs/09-session-performance.md` for the performance findings and rules.
 
 **What v0.1 has today:** scoped views, full dashboard CRUD, idle database/cache
@@ -50,22 +50,27 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 355)
+### Pass checkpoint (loop 356)
 
-- **No in-flight work.** Latest code commit `1973038` (canary auto-promote);
-  the handoff commit follows it. Tree clean.
+- **No in-flight work.** Latest code commit `PENDING` (Siren 0.2.0 redeploy
+  record); the handoff commit follows it. Tree clean.
 - **Tests 218/218** (domain 37, control plane 106, operator 24, gateway 41,
-  CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk ~3 GB free**,
-  **8 pods at steady state** (staging runs the rebuilt BuildKit image with no
-  bind env vars), **0 Jobs**, **0 managed test resources**.
+  CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk ~4.9 GB host /
+  8.7 GB VM free**, **10 pods at steady state**, **0 Jobs**, **0 managed
+  test resources**.
+- **Siren 0.2.0 is live:** staging and Reverb run
+  `host.docker.internal:5050/siren:manual-180` (laravel-rust 0.2.0; the Reverb
+  crate source is identical to 0.1.4).**
 - **Live:** prod (Host `127.0.0.1`) / staging / PR 7 / HTTPS **200**, API
   **401/200**, `/api/health` **200**; `www.`→apex chains verified for staging
   over HTTP and HTTPS, and 308 locations for production.
-- **Staging runs `host.docker.internal:5050/siren:manual`**, built by the control
-  plane through BuildKit (npm + cargo, manifest `sha256:3a26a305…`), pulled from
-  Zot. The Deployment has **no** `SERVER_HOST`/`SERVER_PORT` env; the image's
-  baked ENV makes it log `Server running at http://0.0.0.0:8080`. Zot is running
-  on `:5050`; `stratus-buildkit` is stopped after the loop.
+- **Staging and Reverb run `host.docker.internal:5050/siren:manual-180`**,
+  built by the control plane through BuildKit (npm + cargo). Staging's deploy
+  command is `/usr/local/bin/siren migrate --force`; the Reverb CR command is
+  `/usr/local/bin/siren reverb:start` (3/3 replicas). The Deployment has **no**
+  `SERVER_HOST`/`SERVER_PORT` env; the image's baked ENV makes it log
+  `Server running at http://0.0.0.0:8080`. Zot is running on `:5050`;
+  `stratus-buildkit` is stopped after the loop.
 - **Gateway port-forwards** (18084/18443) were restarted after the gateway roll;
   restart them whenever they return `000`.
 - **Loop 275 shipped:** organization audit webhook subscriptions with
@@ -362,6 +367,19 @@ OpenAPI.
   canary Deployment was removed, staging rolled to `siren:linux` (**200**),
   then deployment 144 restored the built Siren image.
 
+- **Loop 356 shipped:** Siren upgraded to `laravel-rust 0.2.0` (the
+  `laravel-rust-reverb` 0.2.0 source is byte-identical to 0.1.4) and redeployed
+  through the platform. The full BuildKit build produced `siren:manual-180`;
+  it needs ~12 GB of headroom, so local caches were cleaned first
+  (`cajonvegano/.npm-cache`, `audio-dev/build`, knopman `.pnpm-store`/vendor/
+  dist). Found a path mismatch: the generated image installs
+  `/usr/local/bin/{binary}` while the runtime spec and Reverb CR use
+  `./{binary}`. Staging's deploy command is now
+  `/usr/local/bin/siren migrate --force` (deployment 181 ran migrations and
+  rolled out) and the Reverb CR uses
+  `/usr/local/bin/siren reverb:start` (3/3, `/up` `{"health":"OK"}`).
+  Prod/PR 7/staging/HTTPS are **200**.
+
 **Resume checklist**
 
 1. Read this file, then `kubectl get pods`, `pgrep -fl stratus`, the four
@@ -374,15 +392,15 @@ OpenAPI.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-355)**.
+5. Pick one candidate from **Next loop candidates (post-356)**.
 
-### New session bootstrap (loop 356+)
+### New session bootstrap (loop 357+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-355)**.
+> results, and continue the loop from **Next loop candidates (post-356)**.
 > The full Siren build is done; staging runs the BuildKit image. The remaining
 > candidates are environment-blocked, so report if that changes.
 
@@ -453,9 +471,11 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 355 complete; no in-flight work.** Latest code commit is `1973038`.
-  Tests **218**, MCP **216 tools**, disk **~3 GB** free, tree clean. Start loop
-  356 in a **fresh session** using the bootstrap above, then read this file,
+- **Loop 356 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **218**, MCP **216 tools**, disk **~4.9 GB host / 8.7 GB VM** free,
+  tree clean, and `main` is pushed to
+  `git@github.com:flakolefluk/stratus.git`. Start loop 357 in a **fresh
+  session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -1434,11 +1454,16 @@ control plane, and operator are current.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-355)
+### Next loop candidates (post-356)
 
-1. **Multi-node/HA validation** — blocked on a multi-node cluster (a second
+1. **Align runtime/deploy command paths** — `deploy.default` and `start.default`
+   in `packages/runtime-specs/laravel-rust.yaml` use `./{binary}`, but the
+   generated image installs `/usr/local/bin/{binary}`. Apply the runtime spec's
+   deploy default when an environment has none, and use the absolute path in
+   the Reverb CR template. (Found during the 0.2.0 redeploy.)
+2. **Multi-node/HA validation** — blocked on a multi-node cluster (a second
    kind node needs ~9 GB of its own).
-2. **Shared Reverb presence** — needs Redis-backed presence in the Reverb
+3. **Shared Reverb presence** — needs Redis-backed presence in the Reverb
    crate; sticky routing works on one pod.
 
 Session/harness improvements are tracked separately in
