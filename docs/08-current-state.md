@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **363 loops** (46-363 in the third run; 297-363 across the
+> Snapshot after **364 loops** (46-364 in the third run; 297-364 across the
 > last passes). This session resumed from the 350-loop compaction handoff and
 > shipped loops 351-362. `main` is pushed to
 > `git@github.com:flakolefluk/stratus.git`. Managed Reverb is provisioned,
@@ -51,7 +51,7 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 363)
+### Pass checkpoint (loop 364)
 
 - **No in-flight work.** The loop-362 commit follows this handoff. Tree clean.
   Pushes are batched per milestone; docs ride along with the next code push.
@@ -379,6 +379,8 @@ OpenAPI.
   canary Deployment was removed, staging rolled to `siren:linux` (**200**),
   then deployment 144 restored the built Siren image.
 
+- **Loop 364 shipped:** `stratus app-import` reports Reverb counts in the dry
+  run and execute summaries. Verified with the Siren manifest.
 - **Loop 363 shipped:** import-preview parity for Reverb. The dry run lists the
   planned CR, host, `host_conflict`, replicas, and `exists`; a host conflict
   does not block the import because execution falls back. Verified on the
@@ -456,15 +458,15 @@ OpenAPI.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-363)**.
+5. Pick one candidate from **Next loop candidates (post-364)**.
 
-### New session bootstrap (loop 364+)
+### New session bootstrap (loop 365+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-363)**.
+> results, and continue the loop from **Next loop candidates (post-364)**.
 > The full Siren build is done; staging runs the BuildKit image. The remaining
 > candidates are environment-blocked, so report if that changes.
 
@@ -535,8 +537,8 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 363 complete; no in-flight work.** Tests **232**, MCP **220 tools**,
-  disk **~4.2 GB host / 4.7 GB VM free**, tree clean. Loops 362-363 are local
+- **Loop 364 complete; no in-flight work.** Tests **232**, MCP **220 tools**,
+  disk **~4.2 GB host / 4.7 GB VM free**, tree clean. Loops 362-364 are local
   until the next milestone push.
   **Rebuild `/tmp/stratus-operator` from source before restarting it** — the
   running binary predates the loop-355 canary fields. Start loop 361 in a
@@ -1523,7 +1525,7 @@ control plane, and operator are current.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-363)
+### Next loop candidates (post-364)
 
 1. **Multi-node/HA validation** — blocked on a multi-node cluster (a second
    kind node needs ~9 GB of its own).
@@ -1531,8 +1533,8 @@ control plane, and operator are current.
    crate; sticky routing works on one pod.
 3. **Per-application Reverb host prefix** — let an application own a
    `ws.<app>.<base>` namespace instead of the environment fallback.
-4. **Reverb in the CLI import/export UX** — surface the `reverbs` count in
-   `stratus import` output and the dashboard import result.
+4. **Dashboard import result parity** — show the Reverb count on the import
+   result page (the API/CLI already do).
 
 > Dev secrets were redacted from this file after the repo was published; the
 > real local values live only in `/tmp/start-cp.sh`.

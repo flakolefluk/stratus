@@ -4985,3 +4985,9 @@ path falls back to a unique host.
 Verified on the Siren manifest: the preview reported
 `reverb-import-staging-reverb`, host `ws.siren.local`, `host_conflict: true`,
 and `creatable: true`.
+
+### Import CLI summaries (loop 364)
+
+`stratus app-import` now reports the planned/imported Reverb count in both the
+dry-run line (`1 reverb(s)`) and the execute summary, matching the API's
+`reverbs` field.

@@ -3877,11 +3877,12 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else if dry_run {
                 println!(
-                    "creatable: {} · application {} exists={} · {} environment(s) · conflicts: {}",
+                    "creatable: {} · application {} exists={} · {} environment(s) · {} reverb(s) · conflicts: {}",
                     result["creatable"],
                     result["application"]["slug"].as_str().unwrap_or("?"),
                     result["application"]["exists"],
                     result["environments"].as_array().map(Vec::len).unwrap_or(0),
+                    result["reverbs"].as_array().map(Vec::len).unwrap_or(0),
                     result["conflicts"]
                         .as_array()
                         .map(|conflicts| conflicts
@@ -3897,12 +3898,13 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                     .map(|resources| resources.values().filter_map(serde_json::Value::as_u64).sum::<u64>())
                     .unwrap_or(0);
                 println!(
-                    "imported {} with {} paused environment(s), {} resource(s), {} bucket(s), {} domain(s); skipped {} domain/bucket conflict(s)",
+                    "imported {} with {} paused environment(s), {} resource(s), {} bucket(s), {} domain(s), {} reverb(s); skipped {} domain/bucket conflict(s)",
                     result["application"]["slug"].as_str().unwrap_or("?"),
                     result["environments"].as_array().map(Vec::len).unwrap_or(0),
                     resources,
                     result["buckets"].as_u64().unwrap_or(0),
                     result["domains"].as_u64().unwrap_or(0),
+                    result["reverbs"].as_u64().unwrap_or(0),
                     result["skipped"]["domains"].as_u64().unwrap_or(0)
                         + result["skipped"]["buckets"].as_u64().unwrap_or(0),
                 );
