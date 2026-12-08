@@ -498,6 +498,43 @@ pub async fn redeliver(
     Ok(Some((status, event)))
 }
 
+/// Recent audit events belonging to one organization, newest first.
+pub async fn organization_history(organization_id: i64, limit: u64) -> Result<Vec<Value>, String> {
+    let resolver = Resolver::load().await?;
+    let events = AuditLog::query()
+        .order_by(AuditLog::id.desc())
+        .limit(MAX_BATCH)
+        .get()
+        .await
+        .map_err(|error| error.to_string())?;
+
+    Ok(events
+        .into_iter()
+        .filter(|event| resolver.organization_for(&event.subject_type, &event.subject_id) == Some(organization_id))
+        .take(limit as usize)
+        .map(|event| event_value(&event))
+        .collect())
+}
+
+/// CSV of recent audit events belonging to one organization.
+pub async fn organization_csv(organization_id: i64, limit: u64) -> Result<String, String> {
+    let events = organization_history(organization_id, limit).await?;
+    let mut csv = String::from("created_at,action,actor,subject_type,subject_id,metadata\n");
+    for event in events {
+        csv.push_str(&format!(
+            "{},{},{},{},{},{}\n",
+            crate::services::exports::csv_field(event["created_at"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(event["action"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(event["actor"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(event["subject_type"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(event["subject_id"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(&event["metadata"].to_string()),
+        ));
+    }
+
+    Ok(csv)
+}
+
 /// Record a subscription change in the audit trail.
 pub async fn record_change(action: &str, subscription: &AuditSubscription, organization: &Organization) {
     audit::record(

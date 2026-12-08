@@ -37,6 +37,10 @@ pub fn routes(route: &mut Router) {
         route.post("/schedules/prune-samples", scheduled_runs::prune_samples_web);
         route.get("/organizations", dashboard::organizations);
         route.get("/organizations/{organization}", dashboard::organization_detail);
+        route.get(
+            "/organizations/{organization}/activity.csv",
+            dashboard::organization_activity_csv,
+        );
         route.post("/organizations/{organization}/quotas", dashboard::update_quotas);
         route.post(
             "/organizations/{organization}/audit-subscriptions",

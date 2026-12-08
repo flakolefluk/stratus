@@ -748,6 +748,18 @@ pub async fn update_quotas(organization: Organization, Valid(form): Valid<Update
 }
 
 /// One organization with its members, quotas, and applications.
+/// Download the organization's audit stream as CSV.
+pub async fn organization_activity_csv(organization: Organization) -> Response {
+    if let Err(response) = crate::services::access::require_membership(organization.id).await {
+        return response;
+    }
+
+    match crate::services::audit_subscriptions::organization_csv(organization.id, 500).await {
+        Ok(csv) => crate::services::exports::csv_download(csv, &format!("{}-activity.csv", organization.slug)),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
 pub async fn organization_detail(
     organization: Organization,
     Query(query): Query<crate::http::handlers::invitations::InviteQuery>,
@@ -891,9 +903,13 @@ pub async fn organization_detail(
             .collect::<Vec<_>>()
     };
 
+    let activity = crate::services::audit_subscriptions::organization_history(organization.id, 20)
+        .await
+        .unwrap_or_default();
+
     Ok(inertia::render(
         "Organizations/Show",
-        props! { organization => organization, applications => applications, members => members, usage => usage, invitations => invitations, can_invite => can_invite, invitation_url => invitation_url, exports => exports, subscriptions => subscriptions, audit_deliveries => audit_deliveries, can_manage_subscriptions => can_manage_subscriptions },
+        props! { organization => organization, applications => applications, members => members, usage => usage, invitations => invitations, can_invite => can_invite, invitation_url => invitation_url, exports => exports, subscriptions => subscriptions, audit_deliveries => audit_deliveries, can_manage_subscriptions => can_manage_subscriptions, activity => activity },
     ))
 }
 

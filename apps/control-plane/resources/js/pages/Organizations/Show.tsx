@@ -1,3 +1,5 @@
+import AuditTimeline, { type AuditEntry } from '../../components/AuditTimeline';
+
 type Organization = {
     id: number;
     name: string;
@@ -87,6 +89,7 @@ export default function OrganizationShow({
     subscriptions,
     audit_deliveries,
     can_manage_subscriptions,
+    activity,
     csrf_token,
 }: {
     organization: Organization;
@@ -107,6 +110,7 @@ export default function OrganizationShow({
     subscriptions: Subscription[];
     audit_deliveries: Delivery[];
     can_manage_subscriptions: boolean;
+    activity: AuditEntry[];
     csrf_token: string;
 }) {
     return (
@@ -698,6 +702,8 @@ export default function OrganizationShow({
                     ))}
                 </ul>
             </section>
+
+            <AuditTimeline entries={activity} csvHref={`/organizations/${organization.slug}/activity.csv`} showSubject />
         </main>
     );
 }

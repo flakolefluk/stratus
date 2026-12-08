@@ -4368,3 +4368,18 @@ Verified live with a local hook:
 - CLI `audit-subscription-create --actors ops@example.com` stored the filter;
   MCP `update_audit_subscription` changed it back to `*`.
 - Test subscriptions, cache, samples, hook, and audit rows were removed.
+
+## Organization activity timeline (loop 309)
+
+The organization page renders the organization-wide audit stream through the
+shared `AuditTimeline` (with subjects) and downloads it at
+`GET /organizations/{organization}/activity.csv` (web and API). Events are
+resolved to the organization with the same resolver used by audit webhooks, so
+application, environment, resource, bucket, deployment, and host subjects are
+all included.
+
+Verified live on `local`:
+
+- The CSV returned `application.updated`, `environment.recovered`, and
+  `deployment.queued` rows with an attachment filename.
+- The page props carried the same entries with subject types/ids.

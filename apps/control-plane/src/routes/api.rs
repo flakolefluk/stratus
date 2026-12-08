@@ -51,6 +51,10 @@ pub fn routes(route: &mut Router) {
     route.post("/organizations", organizations::store);
     route.get("/organizations/{organization}", organizations::show_json);
     route.get("/organizations/{organization}/overview", organizations::overview);
+    route.get(
+        "/organizations/{organization}/activity.csv",
+        crate::http::handlers::dashboard::organization_activity_csv,
+    );
     route.patch("/organizations/{organization}", organizations::update);
     route.delete("/organizations/{organization}", organizations::destroy);
 
