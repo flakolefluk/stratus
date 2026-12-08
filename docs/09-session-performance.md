@@ -103,24 +103,17 @@ grep -c 'Event stream stalled' ~/.local/share/opencode/log/opencode.log
 
 ### Pass after compaction (loops 297-349)
 
-A fresh session resumed from the 617k checkpoint, ran the resume checks, and
-shipped loops 297-303 (managed-resource idempotency, resource audit lifecycle
-+ idempotency-key retention, system audit actors + resource timelines,
-database-user audit events, resource/bucket/environment activity CSVs,
-CLI/MCP activity export, audit-webhook redelivery, application-change audit,
-profile activity, per-organization audit retention, audit actor filters, the
-organization activity timeline, inline webhook editing, token expiry reminders,
-organization activity CLI/MCP, token-expiry visibility, token-staleness badges,
-per-host route activity, approval reminders, the deployment waiting badge, and
-environment CSV exports, audit pagination, wildcard audit filters, and
-slow-query/key CSV exports, timeline audit links, and automatic domain
-verification, domain lifecycle audit, domain org resolution, and verification
-emails, stalled-domain alerts, domain check timestamps, and OpenAPI export
-coverage, the route-table CSV, wildcard subject filters, and host activity
-CLI/MCP, member-list CSVs, the token inventory CSV, and the deployment history
-CSV, the bucket list CSV, and the certificate inventory CSV) with tests
-**205/205**, MCP **216 tools**, and **11 GB** free. Loop target dirs are removed at the end of each loop, per the
-disk rule.
+A fresh session resumed from the 617k checkpoint and shipped **53 loops**
+(297-349) in one pass, ending at **629k context** with tests **205/205**, MCP
+**216 tools**, and **11 GB** free. Highlights: managed-resource idempotency,
+resource lifecycle audit and timelines, system audit actors, idempotency-key
+and per-organization retention, audit webhook actor filters/redelivery/history,
+token expiry and staleness alerts, domain verification (automatic, lifecycle,
+email, stalled, check times), deployment approval reminders, organization
+activity, and a broad CSV export surface with dashboard links and OpenAPI
+coverage. Every loop was built, verified live on kind, documented, and
+committed; loop target dirs were removed each time. Remaining work is
+environment-blocked (see `docs/08-current-state.md`).
 
 ### Pass 275-296 (same day)
 

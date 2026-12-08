@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-07**. Local kind validation environment.
+> Snapshot: **2026-12-08**. Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
@@ -8,7 +8,7 @@
 
 > Snapshot after **349 loops** (46-349 in the third run; 297-349 in this pass).
 > The 296-loop pass ended at **617k context** and was compacted; this pass
-> resumed from that handoff and shipped loops 297-349, ending at **616k
+> resumed from that handoff and shipped loops 297-349, ending at **629k
 > context** with every unblocked candidate closed. Remaining work is blocked by
 > the local environment (see **Blocked by environment**). See
 > `docs/09-session-performance.md` for the performance findings and rules.
@@ -40,30 +40,15 @@ delivery history, database user credential rotation, and optional email two-step
 verification, HMAC-signed notification webhooks with signature-preserving
 retries, cache memory auto-upsize, certificate expiry alerts, environment health
 alerts (with recovery notifications), daily scheduled replica scaling,
-idempotent application, deploy, and managed-resource creation, distinct
-create/update audit events for managed resources, 30-day idempotency-key
-retention, system-actor attribution for scheduled and deploy work,
-per-resource activity timelines on the database/cache/queue pages, and audit
-events for database-user credential changes, and downloadable resource activity
-CSVs on every resource page, including environments, from the CLI and MCP, and
-manual audit-webhook redelivery, application-change audit, a self-service
-account activity trail, per-organization audit retention, actor filters on
-audit webhooks, an organization-wide activity timeline, inline webhook
-editing, API token expiry reminders, and organization activity from the CLI
-and MCP, token-expiry and token-staleness visibility on the tokens page, and
-per-host route activity, deployment approval reminders, and a waiting-time
-badge for unapproved deployments, environment health/event CSV exports, and
-audit log pagination, wildcard audit filters, slow-query/key CSV exports, and
-timeline-to-audit-log links, automatic domain verification, domain lifecycle
-audit, org resolution for domain events, verification emails, stalled-domain
-alerts, domain check timestamps, OpenAPI coverage for the new exports, and a
-route-table CSV, wildcard subject filters, host activity from the CLI/MCP, and
-member-list CSVs, a token inventory CSV, a deployment history CSV, and a bucket
-list CSV, a certificate inventory CSV, and organization retention overrides in
-the retention preview, application and environment inventories, and an
-organization list CSV, backup/invitation/run/users/delivery CSVs, OpenAPI for every export, and
-redeliveries in delivery history, a queue alert-state CSV, and a full release
-hygiene pass.
+idempotent application/deploy/managed-resource creation, 30-day
+idempotency-key retention, per-organization audit retention, system-actor
+attribution, resource/application/environment/organization audit timelines,
+audit webhook actor filters, manual redelivery and delivery history, token
+expiry/staleness alerts, automatic/lifecycle/email/stalled domain verification,
+deployment approval reminders, and a broad CSV export surface (activity, health,
+events, routes, certificates, members, tokens, deployments, backups, buckets,
+users, invitations, runs, deliveries, slow queries, cache keys) documented in
+OpenAPI.
 
 ### Pass checkpoint (loop 349)
 
@@ -316,7 +301,9 @@ hygiene pass.
 **Resume checklist**
 
 1. Read this file, then `kubectl get pods`, `pgrep -fl stratus`, the four
-   port-forwards, and `df -h /`.
+   port-forwards (55432, 56379, 18084, 18443), and `df -h /`. If the gateway
+   URLs return `000`, restart the 18084/18443 forwards; they can drop between
+   sessions.
 2. Confirm `/tmp/stratus-{control-plane,operator,cli,mcp}` and
    `/tmp/stratus-token` exist; rebuild any that are missing.
 3. Start the control plane from `apps/control-plane` under
@@ -332,9 +319,11 @@ Start a fresh session in this directory and send exactly this:
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
 > results, and continue the loop from **Next loop candidates (post-349)**.
+> Every remaining candidate is environment-blocked; if that is still true,
+> report it and stop rather than inventing low-value work.
 
 Do not carry this session forward. Everything needed is in the three files
-above; a fresh session starts at ~10k tokens instead of 6.6k messages.
+above; a fresh session starts at ~10k tokens instead of thousands of messages.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
