@@ -4,6 +4,7 @@ type Token = {
     scopes: string;
     last_used_at: string | null;
     expires_at: string | null;
+    days_remaining: number | null;
     user: string | null;
 };
 
@@ -42,6 +43,21 @@ export default function TokensIndex({
                                 scopes <span className="font-mono">{token.scopes}</span>
                                 {token.user ? ` · ${token.user}` : ''}
                                 {token.expires_at ? ` · expires ${token.expires_at}` : ''}
+                                {token.days_remaining !== null ? (
+                                    <span
+                                        className={
+                                            token.days_remaining <= 7
+                                                ? 'ml-2 rounded bg-amber-100 px-1 text-[10px] font-medium uppercase text-amber-800'
+                                                : 'ml-2 text-xs text-neutral-500'
+                                        }
+                                    >
+                                        {token.days_remaining < 0
+                                            ? 'expired'
+                                            : token.days_remaining === 0
+                                              ? 'expires today'
+                                              : `${token.days_remaining} day(s) left`}
+                                    </span>
+                                ) : null}
                             </p>
                             <p className="text-xs text-neutral-500">
                                 last used {token.last_used_at ?? 'never'}

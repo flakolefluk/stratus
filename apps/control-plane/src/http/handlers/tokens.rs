@@ -86,11 +86,16 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
                     "scopes": token.scopes,
                     "last_used_at": token.last_used_at,
                     "expires_at": token.expires_at,
+                    "days_remaining": days_remaining(token.expires_at.as_ref()),
                     "created_at": token.created_at,
                 })
             })
             .collect(),
     ))
+}
+
+fn days_remaining(expires_at: Option<&laravel::time::Timestamp>) -> Option<i64> {
+    expires_at.map(|expires_at| (expires_at.as_second() - laravel::now().timestamp().as_second()) / 86_400)
 }
 
 async fn render(created_token: Option<String>) -> laravel::Result<laravel::inertia::Page> {
@@ -112,6 +117,7 @@ async fn render(created_token: Option<String>) -> laravel::Result<laravel::inert
                 "scopes": token.scopes,
                 "last_used_at": token.last_used_at,
                 "expires_at": token.expires_at,
+                "days_remaining": days_remaining(token.expires_at.as_ref()),
                 "user": user,
             })
         })

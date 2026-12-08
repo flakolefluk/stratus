@@ -4420,3 +4420,12 @@ text. MCP now exposes **216 tools**.
 
 Verified live on `local`: the CLI printed the header and an
 `environment.recovered` row; the MCP tool returned the same lines.
+
+## Token expiry visibility (loop 313)
+
+The tokens page shows `days_remaining` for each expiring token with an amber
+badge at seven days or fewer, plus "expires today" and "expired"; the tokens
+JSON API carries the same value.
+
+Verified live with two throwaway tokens: the page props reported `-2` for an
+expired token and `3` for one expiring in three days. Both rows were deleted.
