@@ -404,7 +404,26 @@ impl DeployTarget for OperatorDeployTarget {
     /// operator rolls out once and the release captures code and config
     /// together.
     async fn roll_out(&self, _plan: &BuildPlan, build: &BuildOutput) -> Result<serde_json::Value, String> {
-        let mut spec = self.pending.as_object().cloned().unwrap_or_default();
+        // Only configuration keys belong in the spec patch; staged secret
+        // names are markers for the Secret, not spec fields.
+        let mut spec = serde_json::Map::new();
+        for key in crate::services::config_staging::CONFIG_KEYS {
+            if let Some(value) = self.pending.get(*key) {
+                spec.insert((*key).to_string(), value.clone());
+            }
+        }
+        if let Some(secrets) = self.pending.get("secrets").and_then(serde_json::Value::as_object) {
+            let mut env = spec
+                .get("env")
+                .and_then(serde_json::Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            for key in secrets.keys() {
+                // Drop the CR copy so the Secret value (already written) wins.
+                env.insert(key.clone(), serde_json::Value::Null);
+            }
+            spec.insert("env".to_string(), serde_json::Value::Object(env));
+        }
         spec.insert("image".to_string(), json!(build.image));
 
         let environment = self

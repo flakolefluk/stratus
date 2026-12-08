@@ -127,6 +127,9 @@ export default function EnvironmentShow({
     csrf_token: string;
 }) {
     const pendingEnv = pending?.env ?? {};
+    const pendingSecrets = new Set(
+        Object.keys(((pending as { secrets?: Record<string, boolean> })?.secrets) ?? {}),
+    );
     const pendingCount = Object.values(pending ?? {}).reduce(
         (total, section) =>
             total +
@@ -1274,7 +1277,7 @@ export default function EnvironmentShow({
                                 <tr key={key}>
                                     <td className="border-b py-2 font-mono text-xs">
                                         {key}
-                                        {key in pendingEnv && (
+                                        {(key in pendingEnv || pendingSecrets.has(key)) && (
                                             <span className="ml-2 text-xs text-amber-700">
                                                 pending
                                             </span>

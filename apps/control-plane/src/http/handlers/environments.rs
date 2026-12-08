@@ -1253,9 +1253,40 @@ async fn stage_variables(
     applied: &BTreeMap<String, String>,
     changes: &BTreeMap<String, Option<String>>,
 ) -> Result<serde_json::Value, Response> {
-    crate::services::config_staging::stage_env(environment, applied, changes)
+    let (secrets, plain) = crate::services::config_staging::split_changes(changes);
+    let unavailable = |error: String| (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+
+    if !secrets.is_empty() {
+        let store = EnvironmentSecrets::connect(namespace())
+            .await
+            .map_err(|error| unavailable(error.to_string()))?;
+
+        let mut values = BTreeMap::new();
+        let mut names = BTreeMap::new();
+        for (key, change) in &secrets {
+            match change {
+                Some(value) => {
+                    values.insert(key.clone(), value.clone());
+                }
+                None => {
+                    store.remove(&environment.slug, key).await.map_err(unavailable)?;
+                }
+            }
+            names.insert(key.clone(), true);
+        }
+
+        if !values.is_empty() {
+            store.apply(&environment.slug, &values).await.map_err(unavailable)?;
+        }
+
+        crate::services::config_staging::stage_secret_keys(environment, &names)
+            .await
+            .map_err(unavailable)?;
+    }
+
+    crate::services::config_staging::stage_env(environment, applied, &plain)
         .await
-        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())
+        .map_err(unavailable)
 }
 
 pub async fn index_variables(environment: Environment, Query(query): Query<VariablesQuery>) -> Response {
@@ -1707,6 +1738,9 @@ fn variables_response(
         "summary": crate::services::config_staging::summary(&pending),
         "revealed": reveal,
         "masked_keys": masked,
+        "pending_secrets": crate::services::config_staging::pending_secrets(&pending)
+            .into_iter()
+            .collect::<Vec<_>>(),
     }))
     .into_response()
 }

@@ -5340,3 +5340,25 @@ Verified on staging:
 
 Control-plane tests are **149**, total **266**.
 
+## Staged secrets stay out of the database (loop 379)
+
+Staging stored the whole pending patch in `environments.settings`, so editing
+`APP_KEY` or a password wrote the secret into Postgres. Sensitive keys now take
+a different path: the value goes straight into the environment's Kubernetes
+Secret, the database stores only `pending.secrets: { KEY: true }`, and the
+deploy drops the CR copy (`env[KEY] = null`) so the Secret value wins when the
+pods restart. Plain variables keep using the staged spec patch.
+
+Verified live with a throwaway app that echoes `APP_SECRET`:
+
+- created with `env.APP_SECRET=cr-v1` and Secret `APP_SECRET=secret-v1`; pod
+  served `cr-v1` (explicit env beats `envFrom`)
+- staging `APP_SECRET=staged-v2` wrote the Secret and stored only the name:
+  `settings = {"pending":{"secrets":{"APP_SECRET":true}}}`, `pending` empty,
+  `pending_secrets: ["APP_SECRET"]`; CR and pod still `cr-v1`
+- deployment **192** removed the CR copy, the pod served `staged-v2`, and the
+  pending marker cleared
+- the throwaway app, environment, and image were deleted
+
+Control-plane tests are **151**, total **268**.
+

@@ -6,9 +6,9 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **378 loops** (46-378 in the third run; 297-378 across the
+> Snapshot after **379 loops** (46-379 in the third run; 297-379 across the
 > last passes). This session resumed from the 350-loop compaction handoff and
-> shipped loops **351-378**, ending at **~430k context / 3,200 messages**.
+> shipped loops **351-379**, ending at **~460k context / 3,300 messages**.
 > Code head **dd62f78** is pushed to `git@github.com:flakolefluk/stratus.git`
 > and CI is green (run **48157313451**). Two **docs-only** commits (the
 > image-prune gotcha and this handoff) are local and ride along with the next
@@ -18,7 +18,7 @@
 > (ADR-0006). See `docs/09-session-performance.md` for the performance
 > findings and rules.
 
-**What v0.1 has today:** scoped views, staged configuration (variables, resources, commands, probes, sizing), immutable releases with config snapshots, config-aware rollback, and config diffs, masked variable values, an environment doctor, Slack notifications, rate-limited public deploy hooks, gateway cache purge by host/tag/URL, complete managed Reverb (provisioning, cleanup, unique hosts, Pusher variables, allowed origins, export/import, preview parity), full dashboard CRUD, idle database/cache
+**What v0.1 has today:** scoped views, staged configuration (variables, resources, commands, probes, sizing), immutable releases with config snapshots, config-aware rollback, and config diffs, masked variable values, staged secrets that never touch the database, an environment doctor, Slack notifications, rate-limited public deploy hooks, gateway cache purge by host/tag/URL, complete managed Reverb (provisioning, cleanup, unique hosts, Pusher variables, allowed origins, export/import, preview parity), full dashboard CRUD, idle database/cache
 sleep, persistent caches, automated certificates (local CA or cert-manager),
 access grants, usage metering/quotas/CSV/alerts, zero-downtime rollouts with
 automatic rollback, scheduled backup drills, deploy commands, external S3
@@ -55,12 +55,12 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 378)
+### Pass checkpoint (loop 379)
 
 - **No in-flight work.** Code head `dd62f78` is pushed; two docs-only commits
   (image-prune gotcha, this handoff) are local and batched for the next code
   push. Tree clean. Pushes are batched per milestone.
-- **Tests 266/266** (domain 37, control plane 149, operator 24, gateway 46,
+- **Tests 268/268** (domain 37, control plane 151, operator 24, gateway 46,
   CLI 2, MCP 4, wake proxy 4), MCP **225 tools**, **disk ~5 GB host /
   4 GB VM free**, **6 pods at rest** (production/PR 7 wake transiently),
   **0 Jobs**, **deployments 183, 184, 185, 186, 188 succeeded** (prebuilt-image
@@ -394,6 +394,11 @@ OpenAPI.
   canary Deployment was removed, staging rolled to `siren:linux` (**200**),
   then deployment 144 restored the built Siren image.
 
+- **Loop 379 shipped:** staged secrets stay out of the database. Sensitive
+  edits write the Kubernetes Secret immediately, store only
+  `pending.secrets: {KEY: true}`, and the deploy drops the CR copy so the
+  Secret wins. Verified: pod moved `cr-v1` → `staged-v2` on deploy 192 with no
+  secret value in Postgres. Tests **268**.
 - **Loop 378 shipped:** masked environment variables. Sensitive keys return
   `••••••••` with a `masked_keys` list (including staged pending values);
   revealing needs manage access and is audited. Verified on staging across API,
@@ -554,15 +559,15 @@ OpenAPI.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-378)**.
+5. Pick one candidate from **Next loop candidates (post-379)**.
 
-### New session bootstrap (loop 379+)
+### New session bootstrap (loop 380+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-378)**.
+> results, and continue the loop from **Next loop candidates (post-379)**.
 > The full Siren build is done; staging runs the BuildKit image. The remaining
 > candidates are environment-blocked, so report if that changes.
 
@@ -633,12 +638,12 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 378 complete; no in-flight work.** Tests **266**, MCP **225 tools**,
+- **Loop 379 complete; no in-flight work.** Tests **268**, MCP **225 tools**,
   disk **~9 GB host / 8 GB VM free**, tree clean. `main` is at `dd62f78`
   (pushed); the gotcha, handoff and inventory commits are local docs-only
   commits. **Rebuild
   `/tmp/stratus-operator` from source before restarting it** — the running
-  binary predates the loop-355 canary fields. Start loop **379** in a
+  binary predates the loop-355 canary fields. Start loop **380** in a
   **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
@@ -1622,7 +1627,7 @@ control plane, and operator are current.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-378)
+### Next loop candidates (post-379)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.

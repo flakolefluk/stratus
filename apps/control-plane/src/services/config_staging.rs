@@ -6,7 +6,7 @@
 //! under `pending`, shaped like a JSON merge patch over the CR spec, so the
 //! same helper can carry other settings later.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use laravel::model::update;
 use serde_json::{Map, Value, json};
@@ -97,6 +97,68 @@ pub fn stage(pending: Value, applied: &BTreeMap<String, String>, changes: &BTree
     }
 
     Value::Object(patch)
+}
+
+/// Split changes into sensitive and plain keys.
+pub fn split_changes(
+    changes: &BTreeMap<String, Option<String>>,
+) -> (BTreeMap<String, Option<String>>, BTreeMap<String, Option<String>>) {
+    let mut secrets = BTreeMap::new();
+    let mut plain = BTreeMap::new();
+
+    for (key, change) in changes {
+        if crate::services::application_export::sensitive_key(key) {
+            secrets.insert(key.clone(), change.clone());
+        } else {
+            plain.insert(key.clone(), change.clone());
+        }
+    }
+
+    (secrets, plain)
+}
+
+/// Names of secret keys whose new values are already in the Secret and will be
+/// picked up by the next rollout (values never enter the database).
+pub fn pending_secrets(pending: &Value) -> BTreeSet<String> {
+    pending
+        .get("secrets")
+        .and_then(Value::as_object)
+        .map(|secrets| secrets.keys().cloned().collect())
+        .unwrap_or_default()
+}
+
+/// Mark secret keys as staged; only names are stored.
+pub fn stage_secrets(pending: Value, keys: &BTreeMap<String, bool>) -> Value {
+    let mut object = pending.as_object().cloned().unwrap_or_default();
+    let mut secrets = object
+        .get("secrets")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+
+    for (key, staged) in keys {
+        if *staged {
+            secrets.insert(key.clone(), json!(true));
+        } else {
+            secrets.remove(key);
+        }
+    }
+
+    if secrets.is_empty() {
+        object.remove("secrets");
+    } else {
+        object.insert("secrets".to_string(), Value::Object(secrets));
+    }
+
+    Value::Object(object)
+}
+
+pub async fn stage_secret_keys(environment: &Environment, keys: &BTreeMap<String, bool>) -> Result<Value, String> {
+    let environment = reload(environment).await?;
+    let pending = stage_secrets(pending(&environment), keys);
+    save(&environment, pending.clone()).await?;
+
+    Ok(pending)
 }
 
 /// Applied variables with pending edits applied, for display.
@@ -240,7 +302,7 @@ pub async fn clear_if_applied(slug: &str, applied: &Value) -> Result<(), String>
 
 #[cfg(test)]
 mod tests {
-    use super::{effective_env, merge_spec, stage, summary};
+    use super::{effective_env, merge_spec, split_changes, stage, stage_secrets, summary};
     use serde_json::{Value, json};
     use std::collections::BTreeMap;
 
@@ -291,6 +353,37 @@ mod tests {
     fn removes_a_no_op_removal() {
         let patch = stage(json!({}), &applied(), &BTreeMap::from([("MISSING".to_string(), None)]));
         assert_eq!(patch, json!({}));
+    }
+
+    #[test]
+    fn splits_sensitive_changes() {
+        let changes = BTreeMap::from([
+            ("APP_KEY".to_string(), Some("base64:x".to_string())),
+            ("APP_ENV".to_string(), Some("staging".to_string())),
+            ("DB_PASSWORD".to_string(), None),
+        ]);
+        let (secrets, plain) = split_changes(&changes);
+
+        assert_eq!(
+            secrets.keys().cloned().collect::<Vec<_>>(),
+            vec!["APP_KEY", "DB_PASSWORD"]
+        );
+        assert_eq!(plain.keys().cloned().collect::<Vec<_>>(), vec!["APP_ENV"]);
+    }
+
+    #[test]
+    fn stages_secret_names_without_values() {
+        let pending = stage_secrets(
+            json!({ "env": { "APP_ENV": "staging" } }),
+            &BTreeMap::from([("APP_KEY".to_string(), true)]),
+        );
+        assert_eq!(
+            pending,
+            json!({ "env": { "APP_ENV": "staging" }, "secrets": { "APP_KEY": true } })
+        );
+
+        let cleared = stage_secrets(pending, &BTreeMap::from([("APP_KEY".to_string(), false)]));
+        assert_eq!(cleared, json!({ "env": { "APP_ENV": "staging" } }));
     }
 
     #[test]
