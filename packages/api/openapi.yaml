@@ -1576,6 +1576,13 @@ paths:
                 items:
                   $ref: "#/components/schemas/Bucket"
     post:
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          description: Replays return the original bucket instead of creating another.
+          schema:
+            type: string
+            maxLength: 255
       operationId: createBucket
       summary: Attach an external S3-compatible bucket
       requestBody:
@@ -1931,6 +1938,13 @@ paths:
                 items:
                   $ref: "#/components/schemas/ManagedResource"
     post:
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          description: Replays return the original database instead of creating another.
+          schema:
+            type: string
+            maxLength: 255
       operationId: createDatabase
       summary: Create a managed database
       requestBody:
@@ -2811,6 +2825,13 @@ paths:
                 items:
                   $ref: "#/components/schemas/ManagedResource"
     post:
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          description: Replays return the original cache instead of creating another.
+          schema:
+            type: string
+            maxLength: 255
       operationId: createCache
       summary: Create a managed cache
       requestBody:
@@ -2942,6 +2963,13 @@ paths:
                 items:
                   $ref: "#/components/schemas/ManagedResource"
     post:
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          description: Replays return the original queue worker instead of creating another.
+          schema:
+            type: string
+            maxLength: 255
       operationId: createQueue
       summary: Create a queue worker
       requestBody:

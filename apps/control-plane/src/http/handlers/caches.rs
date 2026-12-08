@@ -78,11 +78,27 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateCache>
     }
 }
 
-pub async fn store(application: Application, Valid(form): Valid<CreateCache>) -> Response {
+pub async fn store(
+    application: Application,
+    headers: laravel::axum::http::HeaderMap,
+    Valid(form): Valid<CreateCache>,
+) -> Response {
     if let Err(response) =
         crate::services::access::require_application(&application, crate::services::access::Access::Write).await
     {
         return response;
+    }
+
+    let key = crate::services::idempotency::key(&headers);
+    if let Some(key) = key.as_deref() {
+        match crate::services::idempotency::lookup(application.id, key, "cache").await {
+            Ok(crate::services::idempotency::Lookup::Hit(body)) => return Json(body).into_response(),
+            Ok(crate::services::idempotency::Lookup::Conflict(message)) => {
+                return (StatusCode::CONFLICT, message).into_response();
+            }
+            Ok(crate::services::idempotency::Lookup::Miss) => {}
+            Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+        }
     }
 
     if let Err(error) = quotas::enforce_resources(&application, "Cache").await {
@@ -92,8 +108,17 @@ pub async fn store(application: Application, Valid(form): Valid<CreateCache>) ->
         return (StatusCode::CONFLICT, error).into_response();
     }
 
+    let name = form.name.clone();
     match create(&application, form).await {
-        Ok(cache) => Json(cache).into_response(),
+        Ok(cache) => {
+            if let Some(key) = key.as_deref()
+                && let Err(error) =
+                    crate::services::idempotency::remember(application.id, key, "cache", &name, &cache).await
+            {
+                return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+            }
+            Json(cache).into_response()
+        }
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }

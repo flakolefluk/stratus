@@ -897,6 +897,9 @@ enum Command {
         /// Number of streaming read replicas (0–5).
         #[arg(long)]
         read_replicas: Option<u32>,
+        /// Reuse the same database on retries with this key.
+        #[arg(long)]
+        idempotency_key: Option<String>,
     },
     /// Delete a managed database.
     DatabaseDelete { database: String },
@@ -1141,6 +1144,9 @@ enum Command {
         secret_access_key: String,
         #[arg(long)]
         path_style: bool,
+        /// Reuse the same bucket on retries with this key.
+        #[arg(long)]
+        idempotency_key: Option<String>,
     },
     /// Detach an object storage bucket.
     BucketDelete { bucket: String },
@@ -1265,6 +1271,9 @@ enum Command {
         /// Scale to zero after this many idle seconds (0 disables).
         #[arg(long)]
         sleep_after_seconds: Option<u64>,
+        /// Reuse the same cache on retries with this key.
+        #[arg(long)]
+        idempotency_key: Option<String>,
     },
     /// Delete a managed cache.
     CacheDelete { cache: String },
@@ -1316,6 +1325,9 @@ enum Command {
         /// Worker command, split on whitespace.
         #[arg(long, default_value = "./app queue:work")]
         command: String,
+        /// Reuse the same queue worker on retries with this key.
+        #[arg(long)]
+        idempotency_key: Option<String>,
     },
     /// Delete a queue worker.
     QueueDelete { queue: String },
@@ -4861,9 +4873,10 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             sleep_after_seconds,
             pool_size,
             read_replicas,
+            idempotency_key,
         } => {
             let database: Resource = client
-                .post(
+                .post_with_key(
                     &format!("/applications/{application}/databases"),
                     &CreateDatabase {
                         name,
@@ -4876,6 +4889,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         pool_size,
                         read_replicas,
                     },
+                    idempotency_key.as_deref(),
                 )
                 .await?;
 
@@ -5772,9 +5786,10 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             access_key_id,
             secret_access_key,
             path_style,
+            idempotency_key,
         } => {
             let bucket: serde_json::Value = client
-                .post(
+                .post_with_key(
                     &format!("/applications/{application}/buckets"),
                     &serde_json::json!({
                         "name": name,
@@ -5785,6 +5800,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         "secret_access_key": secret_access_key,
                         "path_style": path_style,
                     }),
+                    idempotency_key.as_deref(),
                 )
                 .await?;
 
@@ -6080,9 +6096,10 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             size_mb,
             eviction_policy,
             sleep_after_seconds,
+            idempotency_key,
         } => {
             let cache: Resource = client
-                .post(
+                .post_with_key(
                     &format!("/applications/{application}/caches"),
                     &CreateCache {
                         name,
@@ -6090,6 +6107,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         eviction_policy,
                         sleep_after_seconds,
                     },
+                    idempotency_key.as_deref(),
                 )
                 .await?;
 
@@ -6216,9 +6234,10 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             fifo,
             keep_awake,
             command,
+            idempotency_key,
         } => {
             let queue: Resource = client
-                .post(
+                .post_with_key(
                     &format!("/applications/{application}/queues"),
                     &CreateQueue {
                         name,
@@ -6231,6 +6250,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         keep_awake,
                         command: command.split_whitespace().map(ToString::to_string).collect(),
                     },
+                    idempotency_key.as_deref(),
                 )
                 .await?;
 

@@ -4128,3 +4128,27 @@ Verified live on staging:
 - The unhealthy pass in the same run was deduped (0 sent), proving recovery is
   not blocked by the alert window.
 - Synthetic samples were deleted and the webhook URL cleared.
+
+## Idempotent managed-resource creation (loop 297)
+
+`POST /applications/{app}/{databases,caches,queues,buckets}` accepts an
+`Idempotency-Key` header. A successful creation stores the response in
+`resource_idempotency_keys`; a retry with the same key and kind replays that
+body with `idempotent_replay: true` before quota checks run, so a retry cannot
+fail on a quota the first request consumed. Reusing a key for a different
+resource kind returns **409**. Bucket retries never rewrite the `<name>-env`
+Secret or insert a second row; a concurrent same-name race also replays when
+the key matches.
+
+Verified live against the running control plane:
+
+- Database, cache, queue, and bucket: first call **200**, retry **200** with
+  `idempotent_replay: true`; exactly one CR (or one bucket row) existed.
+- A retry with a *different* name and the same key returned the original name,
+  proving the stored response (not `apply`) answered the call.
+- Reusing a database key for a cache returned **409** ("already used to create
+  a database"); the failed cache creation stored no key.
+- CLI `database-create --idempotency-key` and MCP `create_database` with
+  `idempotency_key` both replayed the original resource.
+- Test databases, cache, queue, bucket, Secret, and all `loop297%` key rows
+  were deleted; prod/staging/PR 7/HTTPS stayed **200**, API **401/200**.

@@ -24,6 +24,7 @@ pub mod environments;
 pub mod events;
 pub mod exports;
 pub mod failed_jobs;
+pub mod idempotency;
 pub mod logs;
 pub mod metric_samples;
 pub mod notifications;

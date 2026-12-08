@@ -167,7 +167,7 @@ stratus env-members <environment> / env-member-add / env-member-remove
 stratus resource-grants <kind> <name> / resource-grant-add / resource-grant-remove
 stratus database-backup-verify <database> <backup>
 stratus env-update <environment> --deploy-command '...'
-stratus buckets <application> / bucket-create / bucket-delete
+stratus buckets <application> / bucket-create [--idempotency-key KEY] / bucket-delete
 stratus database-create <app> --name <db> --pool-size 10 --read-replicas 1
 stratus logs <environment> [--grep text] [--since-seconds N] [--type app] [--tail 200]
 stratus usage-export [--days 7] [--output file.csv]
@@ -212,20 +212,20 @@ stratus domain-remove <hostname>
 stratus app-update <application> --repository owner/repo --branch main
 stratus app-delete <application> --confirm
 stratus databases <application>
-stratus database-create <application> --name siren-db --storage-gb 1 --extension vector --read-replicas 1
+stratus database-create <application> --name siren-db --storage-gb 1 --extension vector --read-replicas 1 [--idempotency-key KEY]
 stratus database-backup siren-db
 stratus database-backups siren-db
 stratus database-restore siren-db <backup> --confirm
 stratus database-backup-delete siren-db <backup>
 stratus database-delete <database>
 stratus queues <application>
-stratus queue-create <application> --name siren-worker --environment staging --min-workers 1 --max-workers 3 --alert-depth 100
+stratus queue-create <application> --name siren-worker --environment staging --min-workers 1 --max-workers 3 --alert-depth 100 [--idempotency-key KEY]
 stratus queue-delete <queue>
 stratus metrics
 stratus audit --limit 50
 stratus deployment-cancel <id>
 stratus caches <application>
-stratus cache-create <application> --name siren-cache --size-mb 256
+stratus cache-create <application> --name siren-cache --size-mb 256 [--idempotency-key KEY]
 stratus cache-delete <cache>
 stratus metrics
 stratus deploy <environment> [--image IMAGE] [--no-wait] [--idempotency-key KEY]

@@ -119,11 +119,27 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateQueue>
     }
 }
 
-pub async fn store(application: Application, Valid(form): Valid<CreateQueue>) -> Response {
+pub async fn store(
+    application: Application,
+    headers: laravel::axum::http::HeaderMap,
+    Valid(form): Valid<CreateQueue>,
+) -> Response {
     if let Err(response) =
         crate::services::access::require_application(&application, crate::services::access::Access::Write).await
     {
         return response;
+    }
+
+    let key = crate::services::idempotency::key(&headers);
+    if let Some(key) = key.as_deref() {
+        match crate::services::idempotency::lookup(application.id, key, "queue").await {
+            Ok(crate::services::idempotency::Lookup::Hit(body)) => return Json(body).into_response(),
+            Ok(crate::services::idempotency::Lookup::Conflict(message)) => {
+                return (StatusCode::CONFLICT, message).into_response();
+            }
+            Ok(crate::services::idempotency::Lookup::Miss) => {}
+            Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+        }
     }
 
     if let Err(error) = quotas::enforce_resources(&application, "Queue").await {
@@ -155,10 +171,19 @@ pub async fn store(application: Application, Valid(form): Valid<CreateQueue>) ->
         spec["alertDepth"] = json!(alert_depth);
     }
 
-    match target.apply("Queue", "queues", &form.name, spec.clone()).await {
-        Ok(()) => Json(json!({ "name": form.name, "spec": spec, "status": Value::Null })).into_response(),
-        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    if let Err(error) = target.apply("Queue", "queues", &form.name, spec.clone()).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
+
+    let body = json!({ "name": form.name, "spec": spec, "status": Value::Null });
+    if let Some(key) = key.as_deref() {
+        match crate::services::idempotency::remember(application.id, key, "queue", &form.name, &body).await {
+            Ok(Some(replayed)) => return Json(replayed).into_response(),
+            Ok(None) => {}
+            Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+        }
+    }
+    Json(body).into_response()
 }
 
 pub async fn show(Params(queue): Params<String>) -> Response {

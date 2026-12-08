@@ -101,6 +101,13 @@ Stream stalls:
 grep -c 'Event stream stalled' ~/.local/share/opencode/log/opencode.log
 ```
 
+### Pass after compaction (loop 297)
+
+A fresh session resumed from the 617k checkpoint, ran the resume checks, and
+shipped loop 297 (managed-resource idempotency) with tests **204/204**, MCP
+**213 tools**, and **11 GB** free. The loop target dir is removed at the end of
+the loop, per the disk rule.
+
 ### Pass 275-296 (same day)
 
 The next pass shipped 22 loops in one session (275-296), ending at **617k

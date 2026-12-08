@@ -23,7 +23,7 @@ Tools:
 - `update_environment` (`environment`, optional `branch`, `image`, `host`,
   `replicas`, `scale_to_zero`, `sleep_timeout_seconds`, `env`, `secrets`,
   `scheduler`, `scheduler_command`)
-- `list_databases` / `create_database` / `delete_database`
+- `list_databases` / `create_database` (optional `idempotency_key`) / `delete_database`
 - `list_caches` / `create_cache` / `delete_cache`
 - `list_queues` / `create_queue` / `delete_queue`
 - `create_backup` / `list_backups` / `delete_backup`

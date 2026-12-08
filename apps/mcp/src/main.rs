@@ -660,7 +660,8 @@ fn tools() -> Value {
                     "backup_schedule": { "type": "string" },
                     "sleep_after_seconds": { "type": "integer", "description": "Scale to zero after this many idle seconds; 0 disables." },
                     "pool_size": { "type": "integer", "description": "Enable PgBouncer with this server-pool size." },
-                    "read_replicas": { "type": "integer", "description": "Streaming read replicas (0-5) exposed via <name>-replica." }
+                    "read_replicas": { "type": "integer", "description": "Streaming read replicas (0-5) exposed via <name>-replica." },
+                    "idempotency_key": { "type": "string", "description": "Reuse the same database on retries." }
                 },
                 "required": ["application", "name"]
             }
@@ -893,7 +894,8 @@ fn tools() -> Value {
                     "region": { "type": "string", "default": "us-east-1" },
                     "access_key_id": { "type": "string" },
                     "secret_access_key": { "type": "string" },
-                    "path_style": { "type": "boolean" }
+                    "path_style": { "type": "boolean" },
+                    "idempotency_key": { "type": "string", "description": "Reuse the same bucket on retries." }
                 },
                 "required": ["application", "name", "endpoint", "bucket_name", "access_key_id", "secret_access_key"]
             }
@@ -1062,7 +1064,8 @@ fn tools() -> Value {
                     "size_mb": { "type": "integer", "default": 256 },
                     "eviction_policy": { "type": "string", "default": "allkeys-lru" },
                     "sleep_after_seconds": { "type": "integer", "description": "Scale to zero after this many idle seconds; 0 disables." },
-                    "pool_size": { "type": "integer", "description": "Enable PgBouncer with this server-pool size." }
+                    "pool_size": { "type": "integer", "description": "Enable PgBouncer with this server-pool size." },
+                    "idempotency_key": { "type": "string", "description": "Reuse the same cache on retries." }
                 },
                 "required": ["application", "name"]
             }
@@ -1917,7 +1920,8 @@ fn tools() -> Value {
                     "max_workers": { "type": "integer", "default": 1 },
                     "fifo": { "type": "boolean" },
                     "keep_awake": { "type": "boolean" },
-                    "command": { "type": "array", "items": { "type": "string" } }
+                    "command": { "type": "array", "items": { "type": "string" } },
+                    "idempotency_key": { "type": "string", "description": "Reuse the same queue worker on retries." }
                 },
                 "required": ["application", "name", "environment"]
             }
@@ -3542,7 +3546,10 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                     body[field] = value.clone();
                 }
             }
-            let queue: Value = api.post(&format!("/applications/{application}/queues"), &body).await?;
+            let key = arguments.get("idempotency_key").and_then(Value::as_str);
+            let queue: Value = api
+                .post_with_key(&format!("/applications/{application}/queues"), &body, key)
+                .await?;
             pretty(queue)
         }
         "get_queue_depth" => {
@@ -4175,8 +4182,9 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                     body[field] = value.clone();
                 }
             }
+            let key = arguments.get("idempotency_key").and_then(Value::as_str);
             let database: Value = api
-                .post(&format!("/applications/{application}/databases"), &body)
+                .post_with_key(&format!("/applications/{application}/databases"), &body, key)
                 .await?;
             pretty(database)
         }
@@ -4359,7 +4367,10 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                     body[field] = value.clone();
                 }
             }
-            let bucket: Value = api.post(&format!("/applications/{application}/buckets"), &body).await?;
+            let key = arguments.get("idempotency_key").and_then(Value::as_str);
+            let bucket: Value = api
+                .post_with_key(&format!("/applications/{application}/buckets"), &body, key)
+                .await?;
             pretty(bucket)
         }
         "delete_bucket" => {
@@ -4518,7 +4529,10 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                     body[field] = value.clone();
                 }
             }
-            let cache: Value = api.post(&format!("/applications/{application}/caches"), &body).await?;
+            let key = arguments.get("idempotency_key").and_then(Value::as_str);
+            let cache: Value = api
+                .post_with_key(&format!("/applications/{application}/caches"), &body, key)
+                .await?;
             pretty(cache)
         }
         "get_cache" => {

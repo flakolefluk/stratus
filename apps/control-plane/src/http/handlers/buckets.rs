@@ -91,9 +91,25 @@ pub async fn show(bucket: Bucket) -> Response {
     Json(bucket).into_response()
 }
 
-pub async fn store(application: Application, Valid(form): Valid<CreateBucket>) -> Response {
+pub async fn store(
+    application: Application,
+    headers: laravel::axum::http::HeaderMap,
+    Valid(form): Valid<CreateBucket>,
+) -> Response {
     if let Err(response) = access::require_application(&application, Access::Write).await {
         return response;
+    }
+
+    let key = crate::services::idempotency::key(&headers);
+    if let Some(key) = key.as_deref() {
+        match crate::services::idempotency::lookup(application.id, key, "bucket").await {
+            Ok(crate::services::idempotency::Lookup::Hit(body)) => return Json(body).into_response(),
+            Ok(crate::services::idempotency::Lookup::Conflict(message)) => {
+                return (StatusCode::CONFLICT, message).into_response();
+            }
+            Ok(crate::services::idempotency::Lookup::Miss) => {}
+            Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+        }
     }
 
     if let Ok(Some(_)) = Bucket::query().filter(Bucket::name.eq(form.name.clone())).first().await {
@@ -129,6 +145,17 @@ pub async fn store(application: Application, Valid(form): Valid<CreateBucket>) -
     .await
     {
         Ok(bucket) => bucket,
+        Err(error) if laravel::db::is_unique_violation(&error) => {
+            // A concurrent request may have attached the same bucket first.
+            if let Some(key) = key.as_deref()
+                && let Ok(crate::services::idempotency::Lookup::Hit(body)) =
+                    crate::services::idempotency::lookup(application.id, key, "bucket").await
+            {
+                return Json(body).into_response();
+            }
+            // The Secret belongs to the request that won the name.
+            return (StatusCode::CONFLICT, "bucket name is already used").into_response();
+        }
         Err(error) => {
             let _ = secrets.delete(&format!("{}-env", form.name), &Default::default()).await;
             return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
@@ -143,7 +170,15 @@ pub async fn store(application: Application, Valid(form): Valid<CreateBucket>) -
     )
     .await;
 
-    Json(bucket).into_response()
+    let body = serde_json::to_value(&bucket).unwrap_or(serde_json::Value::Null);
+    if let Some(key) = key.as_deref()
+        && let Err(error) =
+            crate::services::idempotency::remember(application.id, key, "bucket", &bucket.name, &body).await
+    {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    Json(body).into_response()
 }
 
 #[laravel::input]
@@ -335,7 +370,7 @@ pub async fn destroy(bucket: Bucket) -> Response {
 
 pub async fn store_web(application: Application, Valid(form): Valid<CreateBucket>) -> Response {
     let slug = application.slug.clone();
-    let response = store(application, Valid(form)).await;
+    let response = store(application, laravel::axum::http::HeaderMap::new(), Valid(form)).await;
 
     if response.status().is_success() {
         Redirect::to(&format!("/applications/{slug}/resources")).into_response()

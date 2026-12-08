@@ -6,9 +6,9 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **296 loops** (46-296 in the third run; 275-296 in this fresh
-> session). This pass ends with a compaction request at **617k context**; the
-> next pass starts in a **fresh session** using the bootstrap below. See
+> Snapshot after **297 loops** (46-297 in the third run; 275-297 across the
+> last two sessions). The 296-loop pass ended at **617k context** and was
+> compacted; this pass resumed from that handoff and shipped loop 297. See
 > `docs/09-session-performance.md` for the performance findings and rules.
 
 **What v0.1 has today:** scoped views, full dashboard CRUD, idle database/cache
@@ -38,14 +38,14 @@ delivery history, database user credential rotation, and optional email two-step
 verification, HMAC-signed notification webhooks with signature-preserving
 retries, cache memory auto-upsize, certificate expiry alerts, environment health
 alerts (with recovery notifications), daily scheduled replica scaling,
-idempotent deploy and application creation, and queue alert dedupe-window
-management.
+idempotent application, deploy, and managed-resource creation, and queue alert
+dedupe-window management.
 
-### Pass checkpoint (loop 296)
+### Pass checkpoint (loop 297)
 
-- **No in-flight work.** Latest code commit `5b8c3fa` (health recovery alerts);
-  the handoff commit follows it. Tree clean.
-- **Tests 201/201** (domain 37, control plane 93, operator 24, gateway 37,
+- **No in-flight work.** Latest code commit `PENDING` (managed-resource
+  idempotency); the handoff commit follows it. Tree clean.
+- **Tests 204/204** (domain 37, control plane 96, operator 24, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **213 tools**, **disk 11 GB free**,
   **8 pods at steady state** (prod/PR 7 wake transiently during URL checks),
   **0 Jobs**, **0 managed test resources**.
@@ -113,6 +113,12 @@ management.
   (audited, cursor preserved).
 - **Loop 296 shipped:** environment recovery alerts (`environment.healthy`,
   `environment.recovered`) once a previously alerted environment is ready.
+- **Loop 297 shipped:** `Idempotency-Key` for managed-resource creation
+  (`POST /applications/{app}/{databases,caches,queues,buckets}`). A retry
+  replays the original body with `idempotent_replay: true`, skips quota
+  checks, and never re-attaches a bucket; a key reused for a different
+  resource kind returns 409. CLI `--idempotency-key` and MCP
+  `idempotency_key` on all four create commands/tools.
 
 **Resume checklist**
 
@@ -124,15 +130,15 @@ management.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-296)**.
+5. Pick one candidate from **Next loop candidates (post-297)**.
 
-### New session bootstrap (loop 297+)
+### New session bootstrap (loop 298+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-296)**.
+> results, and continue the loop from **Next loop candidates (post-297)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -142,7 +148,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   response caching, TLS termination, Basic-auth enforcement, gzip compression,
   and per-host request/5xx/wake metrics. The `stratus-wake-proxy:local` image is
   imported into the kind node.
-- Tests: **201** total (domain 37, control plane 93, operator 24, gateway 37,
+- Tests: **204** total (domain 37, control plane 96, operator 24, gateway 37,
   CLI 2, MCP 4, wake proxy 4). MCP exposes **213 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
@@ -198,9 +204,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 296 complete; no in-flight work.** Latest code commit is `5b8c3fa`.
-  Tests **201**, MCP **213 tools**, disk **11 GB** free, tree clean. Start loop
-  297 in a **fresh session** using the bootstrap above, then read this file,
+- **Loop 297 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **204**, MCP **213 tools**, disk **11 GB** free, tree clean. Start loop
+  298 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -255,8 +261,8 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   enable email two-step verification, HMAC-signed notification webhooks with signature-preserving
 retries, cache memory auto-upsize, certificate expiry alerts, environment health
 alerts (with recovery notifications), daily scheduled replica scaling,
-idempotent deploy and application creation, and queue alert dedupe-window
-management.
+idempotent application, deploy, and managed-resource creation, and queue alert
+dedupe-window management.
   `STRATUS_DASHBOARD_PASSWORD` remains a legacy full-access fallback.
 - **Disk trap:** stale `CARGO_TARGET_DIR` dirs (`.../opencode/loop*`) can reach
   1-2 GB each; delete them after copying a binary.
@@ -1060,8 +1066,8 @@ maintenance, gateway headers/request IDs/rate limits, preview branch refresh,
 organization force delete, token rotation, and domain verification, HMAC-signed notification webhooks with signature-preserving
 retries, cache memory auto-upsize, certificate expiry alerts, environment health
 alerts (with recovery notifications), daily scheduled replica scaling,
-idempotent deploy and application creation, and queue alert dedupe-window
-management.
+idempotent application, deploy, and managed-resource creation, and queue alert
+dedupe-window management.
 
 The run stopped at 45 per request; the project is clean and the binaries,
 control plane, and operator are current.
@@ -1081,13 +1087,16 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-296)
+### Next loop candidates (post-297)
 
-1. **Idempotency keys for managed resources** — extend the pattern to database,
-   cache, queue, and bucket creation.
-2. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
+1. **Audit managed-resource lifecycle** — record `database.*`, `cache.*`, and
+   `queue.*` create/update/delete events (buckets already audit) so the audit
+   log and webhook subscriptions cover every resource, not just buckets.
+2. **Idempotency-key retention** — prune rows older than 30 days in the daily
+   audit retention task so the new table does not grow forever.
+3. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
    for the Rust base image, so keep it here until the image is available.
-3. **Multi-node/HA validation** — blocked on a multi-node cluster.
+4. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 Session/harness improvements are tracked separately in
 `docs/09-session-performance.md` (**Future improvements**): upgrade opencode,
