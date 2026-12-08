@@ -4842,3 +4842,24 @@ was too tight for a full Rust rebuild; the full build was verified in loop 351):
 - `/up` returned `ok` from the dummy image, and the deployment succeeded;
 - deploy 143 restored `host.docker.internal:5050/siren:manual` (the real built
   Siren) and staging returned **200**.
+
+## Canary auto-promote (loop 355)
+
+`POST /environments/{env}/canary` accepts `auto_promote`. The start handler
+snapshots the host's current canary counters into the CR
+(`canaryStartRequests` / `canaryStart5xx`), so the analysis only counts traffic
+from this canary run, and the minute `canary_analysis` task promotes a healthy
+canary after `STRATUS_CANARY_PROMOTE_REQUESTS` (default 100) requests.
+
+Verified live on staging:
+
+- Started `siren:linux` with `auto_promote` (the snapshot recorded the earlier
+  test's 132 requests / 26 errors, so they were ignored).
+- 105 canary requests returned **200**; the analysis read 105 canary requests,
+  0 errors, `healthy`.
+- `POST /api/scheduled-runs/canary_analysis/run` promoted `siren:linux`:
+  staging's image changed, the canary fields cleared, the canary Deployment
+  was removed, and `canary.promoted` was audited with `automated: true` and
+  `image: siren:linux`.
+- Deployment 144 restored `host.docker.internal:5050/siren:manual`; staging
+  returned **200** with no `SERVER_HOST`/`SERVER_PORT` env vars.

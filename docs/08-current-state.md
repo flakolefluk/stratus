@@ -50,12 +50,12 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 354)
+### Pass checkpoint (loop 355)
 
-- **No in-flight work.** Latest code commit `dd2c6bb` (unique build tags);
+- **No in-flight work.** Latest code commit `PENDING` (canary auto-promote);
   the handoff commit follows it. Tree clean.
-- **Tests 216/216** (domain 37, control plane 104, operator 24, gateway 41,
-  CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk ~2 GB free**,
+- **Tests 218/218** (domain 37, control plane 106, operator 24, gateway 41,
+  CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk ~3 GB free**,
   **8 pods at steady state** (staging runs the rebuilt BuildKit image with no
   bind env vars), **0 Jobs**, **0 managed test resources**.
 - **Live:** prod (Host `127.0.0.1`) / staging / PR 7 / HTTPS **200**, API
@@ -350,6 +350,17 @@ OpenAPI.
   deployment 142 pushed `siren:manual-142`, the CR and Deployment took the new
   tag, the rollout succeeded, and `/up` returned `ok`; deployment 143 restored
   the real built Siren image (200).
+- **Loop 355 shipped:** canary auto-promote. `POST /environments/{env}/canary`
+  takes `auto_promote`; the start handler snapshots the host's canary counters
+  (`canaryStartRequests`/`canaryStart5xx`) so the analysis only sees this run,
+  and the minute task promotes a healthy canary once it has
+  `STRATUS_CANARY_PROMOTE_REQUESTS` (default 100) requests. Promotion sets the
+  environment image, clears the canary fields, and audits `canary.promoted`
+  with `automated: true`. The dashboard has an auto-promote checkbox and
+  status line; the CRD now carries the canary start counters. Verified live
+  with `siren:linux`: 105 canary requests (0 errors) → task promoted it, the
+  canary Deployment was removed, staging rolled to `siren:linux` (**200**),
+  then deployment 144 restored the built Siren image.
 
 **Resume checklist**
 
@@ -363,15 +374,15 @@ OpenAPI.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-354)**.
+5. Pick one candidate from **Next loop candidates (post-355)**.
 
-### New session bootstrap (loop 355+)
+### New session bootstrap (loop 356+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-354)**.
+> results, and continue the loop from **Next loop candidates (post-355)**.
 > The full Siren build is done; staging runs the BuildKit image. The remaining
 > candidates are environment-blocked, so report if that changes.
 
@@ -442,9 +453,9 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 354 complete; no in-flight work.** Latest code commit is `dd2c6bb`.
-  Tests **216**, MCP **216 tools**, disk **~2 GB** free, tree clean. Start loop
-  355 in a **fresh session** using the bootstrap above, then read this file,
+- **Loop 355 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **218**, MCP **216 tools**, disk **~3 GB** free, tree clean. Start loop
+  356 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -1422,15 +1433,12 @@ control plane, and operator are current.
    verified with a local CA ClusterIssuer; a public ACME issuer still needs a
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
-4. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-354)
+### Next loop candidates (post-355)
 
-1. **Canary auto-promote** — the analysis has the data; optionally promote a
-   canary after a healthy window with enough traffic (manual promote today).
-2. **Multi-node/HA validation** — blocked on a multi-node cluster (a second
+1. **Multi-node/HA validation** — blocked on a multi-node cluster (a second
    kind node needs ~9 GB of its own).
-3. **Shared Reverb presence** — needs Redis-backed presence in the Reverb
+2. **Shared Reverb presence** — needs Redis-backed presence in the Reverb
    crate; sticky routing works on one pod.
 
 Session/harness improvements are tracked separately in

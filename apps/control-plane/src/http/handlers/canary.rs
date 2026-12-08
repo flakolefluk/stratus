@@ -16,6 +16,8 @@ pub struct StartCanary {
     /// Percentage of ordinary traffic sent to the canary (0-100).
     #[validate(max_value(100))]
     weight: Option<u32>,
+    /// Promote the canary automatically once it has enough healthy traffic.
+    auto_promote: Option<bool>,
 }
 
 fn namespace() -> String {
@@ -33,6 +35,7 @@ fn status(spec: &Value) -> Value {
         "image": spec.get("canaryImage").and_then(Value::as_str),
         "replicas": spec.get("canaryReplicas").and_then(Value::as_u64).unwrap_or(1),
         "weight": spec.get("canaryWeight").and_then(Value::as_u64).unwrap_or(0),
+        "auto_promote": spec.get("canaryAutoPromote").and_then(Value::as_bool).unwrap_or(false),
         "active": spec.get("canaryImage").and_then(Value::as_str).is_some(),
     })
 }
@@ -74,10 +77,28 @@ pub async fn start(environment: Environment, Valid(form): Valid<StartCanary>) ->
         Err(response) => return response,
     };
 
+    let auto_promote = form.auto_promote.unwrap_or(false);
+    // Snapshot the host's canary counters so the analysis only sees this run.
+    let (start_requests, start_5xx) = match target
+        .spec(&environment.slug)
+        .await
+        .ok()
+        .and_then(|spec| spec.get("hosts")?.as_array()?.first()?.as_str().map(str::to_string))
+    {
+        Some(host) => crate::services::route_traffic::current()
+            .await
+            .get(&host)
+            .map(|traffic| (traffic.canary_requests, traffic.canary_5xx))
+            .unwrap_or((0, 0)),
+        None => (0, 0),
+    };
     let spec = json!({
         "canaryImage": form.image.trim(),
         "canaryReplicas": form.replicas.unwrap_or(1),
         "canaryWeight": form.weight.unwrap_or(0),
+        "canaryAutoPromote": auto_promote,
+        "canaryStartRequests": start_requests,
+        "canaryStart5xx": start_5xx,
     });
 
     if let Err(error) = target.update(&environment.slug, spec.clone()).await {
@@ -88,7 +109,12 @@ pub async fn start(environment: Environment, Valid(form): Valid<StartCanary>) ->
         "canary.started",
         "environment",
         &environment.slug,
-        json!({ "image": form.image, "replicas": form.replicas.unwrap_or(1), "weight": form.weight.unwrap_or(0) }),
+        json!({
+            "image": form.image,
+            "replicas": form.replicas.unwrap_or(1),
+            "weight": form.weight.unwrap_or(0),
+            "auto_promote": auto_promote,
+        }),
     )
     .await;
 
@@ -123,7 +149,15 @@ pub async fn promote(environment: Environment) -> Response {
     if let Err(error) = target
         .update(
             &environment.slug,
-            json!({ "image": image, "canaryImage": null, "canaryReplicas": null, "canaryWeight": null }),
+            json!({
+                "image": image,
+                "canaryImage": null,
+                "canaryReplicas": null,
+                "canaryWeight": null,
+                "canaryAutoPromote": null,
+                "canaryStartRequests": null,
+                "canaryStart5xx": null,
+            }),
         )
         .await
     {
@@ -154,7 +188,14 @@ pub async fn abort(environment: Environment) -> Response {
     if let Err(error) = target
         .update(
             &environment.slug,
-            json!({ "canaryImage": null, "canaryReplicas": null, "canaryWeight": null }),
+            json!({
+                "canaryImage": null,
+                "canaryReplicas": null,
+                "canaryWeight": null,
+                "canaryAutoPromote": null,
+                "canaryStartRequests": null,
+                "canaryStart5xx": null,
+            }),
         )
         .await
     {

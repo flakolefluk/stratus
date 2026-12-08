@@ -125,6 +125,14 @@ pub struct EnvironmentSpec {
     /// Percentage of non-header traffic sent to the canary (0-100).
     #[serde(default)]
     pub canary_weight: Option<u32>,
+    /// Promote the canary automatically after enough healthy traffic.
+    #[serde(default)]
+    pub canary_auto_promote: Option<bool>,
+    /// Gateway canary counters when this canary started.
+    #[serde(default)]
+    pub canary_start_requests: Option<u64>,
+    #[serde(default)]
+    pub canary_start_5xx: Option<u64>,
     /// Scale the workload to zero and answer with a paused page until resumed.
     #[serde(default)]
     pub paused: bool,

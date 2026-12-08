@@ -856,6 +856,9 @@ paths:
                   minimum: 0
                   maximum: 100
                   description: Percentage of ordinary traffic sent to the canary
+                auto_promote:
+                  type: boolean
+                  description: Promote after enough healthy canary traffic
       responses:
         "200":
           description: Canary started

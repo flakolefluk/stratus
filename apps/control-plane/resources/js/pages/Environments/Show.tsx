@@ -188,6 +188,11 @@ export default function EnvironmentShow({
                             Reach it with <code className="font-mono">x-stratus-canary: 1</code> or
                             the <code className="font-mono">stratus-canary=1</code> cookie.
                         </p>
+                        {spec.canaryAutoPromote ? (
+                            <p className="mt-1 text-neutral-600">
+                                Auto-promote is on: a healthy canary is promoted after enough traffic.
+                            </p>
+                        ) : null}
                         {canary_analysis ? (
                             <p className="mt-2 text-neutral-700">
                                 Health: <span className="font-medium">{canary_analysis.verdict.replaceAll('_', ' ')}</span>{' '}
@@ -250,6 +255,10 @@ export default function EnvironmentShow({
                                 defaultValue={0}
                                 className="mt-1 w-24 rounded border px-3 py-2"
                             />
+                        </label>
+                        <label className="flex items-center gap-2 pb-2 text-sm">
+                            <input type="checkbox" name="auto_promote" value="true" />
+                            Auto-promote when healthy
                         </label>
                         <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
                             Start canary

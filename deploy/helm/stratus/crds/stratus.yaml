@@ -183,6 +183,15 @@ spec:
                   type: integer
                   minimum: 0
                   maximum: 100
+                canaryAutoPromote:
+                  type: boolean
+                  default: false
+                canaryStartRequests:
+                  type: integer
+                  minimum: 0
+                canaryStart5xx:
+                  type: integer
+                  minimum: 0
                 paused:
                   type: boolean
                   default: false

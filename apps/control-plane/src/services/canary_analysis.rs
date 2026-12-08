@@ -25,6 +25,14 @@ pub fn min_requests() -> u64 {
         .unwrap_or(20)
 }
 
+/// Healthy canary requests required before an automatic promotion.
+pub fn promote_requests() -> u64 {
+    std::env::var("STRATUS_CANARY_PROMOTE_REQUESTS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(100)
+}
+
 /// Error rate above which a canary is considered regressing.
 pub fn max_error_rate() -> f64 {
     std::env::var("STRATUS_CANARY_MAX_ERROR_RATE")
@@ -43,10 +51,27 @@ fn rate(errors: u64, requests: u64) -> f64 {
 
 /// Evaluate one host's gateway counters.
 pub fn evaluate(host: &str, traffic: &HostTraffic, min_requests: u64, max_error_rate: f64) -> Value {
-    let canary_requests = traffic.canary_requests;
-    let canary_5xx = traffic.canary_5xx;
-    let baseline_requests = traffic.requests.saturating_sub(canary_requests);
-    let baseline_5xx = traffic.errors_5xx.saturating_sub(canary_5xx);
+    evaluate_counts(
+        host,
+        traffic.canary_requests,
+        traffic.canary_5xx,
+        traffic.requests.saturating_sub(traffic.canary_requests),
+        traffic.errors_5xx.saturating_sub(traffic.canary_5xx),
+        min_requests,
+        max_error_rate,
+    )
+}
+
+/// Evaluate explicit canary and baseline counts.
+pub fn evaluate_counts(
+    host: &str,
+    canary_requests: u64,
+    canary_5xx: u64,
+    baseline_requests: u64,
+    baseline_5xx: u64,
+    min_requests: u64,
+    max_error_rate: f64,
+) -> Value {
     let canary_rate = rate(canary_5xx, canary_requests);
     let baseline_rate = rate(baseline_5xx, baseline_requests);
 
@@ -80,23 +105,57 @@ pub fn evaluate(host: &str, traffic: &HostTraffic, min_requests: u64, max_error_
 }
 
 /// Analyze an environment spec against one traffic snapshot.
+///
+/// Counters are cumulative in the gateway, so the snapshot taken when the
+/// canary started (`canaryStartRequests` / `canaryStart5xx`) is subtracted.
 pub fn analysis_for(spec: &Value, traffic: &HashMap<String, HostTraffic>) -> Option<Value> {
     spec.get("canaryImage").and_then(Value::as_str)?;
     let host = spec.get("hosts")?.as_array()?.first()?.as_str()?;
     let stats = traffic.get(host)?;
+    let start_requests = spec.get("canaryStartRequests").and_then(Value::as_u64).unwrap_or(0);
+    let start_5xx = spec.get("canaryStart5xx").and_then(Value::as_u64).unwrap_or(0);
 
-    Some(evaluate(host, stats, min_requests(), max_error_rate()))
+    Some(evaluate_counts(
+        host,
+        stats.canary_requests.saturating_sub(start_requests),
+        stats.canary_5xx.saturating_sub(start_5xx),
+        stats.requests.saturating_sub(stats.canary_requests),
+        stats.errors_5xx.saturating_sub(stats.canary_5xx),
+        min_requests(),
+        max_error_rate(),
+    ))
 }
 
-/// Abort every canary whose error rate is above the threshold.
+/// The image to promote when the canary is healthy and opt-in auto-promote is
+/// enabled with at least `min_requests` canary requests.
+pub fn should_promote(spec: &Value, analysis: &Value, min_requests: u64) -> Option<String> {
+    if !spec.get("canaryAutoPromote").and_then(Value::as_bool).unwrap_or(false) {
+        return None;
+    }
+    if analysis.get("verdict").and_then(Value::as_str) != Some("healthy") {
+        return None;
+    }
+    if analysis
+        .pointer("/canary/requests")
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
+        < min_requests
+    {
+        return None;
+    }
+
+    spec.get("canaryImage").and_then(Value::as_str).map(ToString::to_string)
+}
+
+/// Abort regressing canaries and promote healthy opt-in ones.
 ///
-/// Returns the number of canaries that were rolled back.
+/// Returns the number of canaries that were aborted or promoted.
 pub async fn run() -> Result<usize, String> {
     let target = EnvironmentTarget::connect(namespace())
         .await
         .map_err(|error| error.to_string())?;
     let traffic = route_traffic::current().await;
-    let mut aborted = 0;
+    let mut actions = 0;
 
     for environment in Environment::query().get().await.map_err(|error| error.to_string())? {
         let Ok(spec) = target.spec(&environment.slug).await else {
@@ -105,28 +164,61 @@ pub async fn run() -> Result<usize, String> {
         let Some(analysis) = analysis_for(&spec, &traffic) else {
             continue;
         };
-        if analysis.get("verdict").and_then(Value::as_str) != Some("regressing") {
+        let verdict = analysis.get("verdict").and_then(Value::as_str);
+        if verdict == Some("regressing") {
+            target
+                .update(
+                    &environment.slug,
+                    json!({
+                        "canaryImage": null,
+                        "canaryReplicas": null,
+                        "canaryWeight": null,
+                        "canaryAutoPromote": null,
+                        "canaryStartRequests": null,
+                        "canaryStart5xx": null,
+                    }),
+                )
+                .await?;
+
+            audit::record(
+                "canary.aborted",
+                "environment",
+                &environment.slug,
+                json!({ "automated": true, "analysis": analysis }),
+            )
+            .await;
+            actions += 1;
             continue;
         }
 
-        target
-            .update(
-                &environment.slug,
-                json!({ "canaryImage": null, "canaryReplicas": null, "canaryWeight": null }),
-            )
-            .await?;
+        if let Some(image) = should_promote(&spec, &analysis, promote_requests()) {
+            target
+                .update(
+                    &environment.slug,
+                    json!({
+                        "image": image,
+                        "canaryImage": null,
+                        "canaryReplicas": null,
+                        "canaryWeight": null,
+                        "canaryAutoPromote": null,
+                        "canaryStartRequests": null,
+                        "canaryStart5xx": null,
+                    }),
+                )
+                .await?;
 
-        audit::record(
-            "canary.aborted",
-            "environment",
-            &environment.slug,
-            json!({ "automated": true, "analysis": analysis }),
-        )
-        .await;
-        aborted += 1;
+            audit::record(
+                "canary.promoted",
+                "environment",
+                &environment.slug,
+                json!({ "automated": true, "image": image, "analysis": analysis }),
+            )
+            .await;
+            actions += 1;
+        }
     }
 
-    Ok(aborted)
+    Ok(actions)
 }
 
 #[cfg(test)]
@@ -167,6 +259,38 @@ mod tests {
 
         assert_eq!(analysis["verdict"], "healthy");
         assert_eq!(analysis["baseline"]["requests"], 150);
+    }
+
+    #[test]
+    fn analysis_ignores_traffic_from_earlier_canaries() {
+        let spec = json!({
+            "canaryImage": "siren:next",
+            "hosts": ["app.local"],
+            "canaryStartRequests": 100,
+            "canaryStart5xx": 26,
+        });
+        let mut map = HashMap::new();
+        map.insert("app.local".to_string(), traffic(200, 26, 132, 26));
+        let analysis = analysis_for(&spec, &map).unwrap();
+
+        assert_eq!(analysis["canary"]["requests"], 32);
+        assert_eq!(analysis["canary"]["errors_5xx"], 0);
+        assert_eq!(analysis["verdict"], "healthy");
+    }
+
+    #[test]
+    fn auto_promote_needs_the_opt_in_and_enough_healthy_traffic() {
+        let healthy = evaluate("app.local", &traffic(200, 0, 120, 0), 20, 0.10);
+        let spec = json!({ "canaryImage": "siren:next", "canaryAutoPromote": true });
+
+        assert_eq!(should_promote(&spec, &healthy, 100), Some("siren:next".to_string()));
+        assert_eq!(should_promote(&spec, &healthy, 200), None);
+        assert_eq!(
+            should_promote(&json!({ "canaryImage": "siren:next" }), &healthy, 100),
+            None
+        );
+        let regressing = evaluate("app.local", &traffic(200, 20, 120, 20), 20, 0.10);
+        assert_eq!(should_promote(&spec, &regressing, 100), None);
     }
 
     #[test]
