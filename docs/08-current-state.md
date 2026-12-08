@@ -561,6 +561,47 @@ variable to leave the dashboard open in local development.
 - Tokens default to `read,write`; `read` tokens get **403** on writes and token
   management. `stratus auth --scope read` creates a read-only token.
 
+## BuildKit full build setup
+
+Zot and rootless BuildKit are not part of the kube cluster; start them on demand.
+`buildctl` is installed at `/opt/homebrew/bin/buildctl`.
+
+```sh
+cat > /tmp/buildkitd.toml <<'TOML'
+[registry."host.docker.internal:5050"]
+  http = true
+  insecure = true
+TOML
+
+docker run -d --name stratus-zot -p 5050:5000 ghcr.io/project-zot/zot:latest
+docker run -d --name stratus-buildkit --privileged -p 127.0.0.1:1234:1234 \
+  -v /tmp/buildkitd.toml:/etc/buildkit/buildkitd.toml:ro moby/buildkit:rootless \
+  --addr tcp://0.0.0.0:1234 --config /etc/buildkit/buildkitd.toml \
+  --oci-worker-no-process-sandbox
+
+# Rust + Node base image (1.16 GB), pushed to Zot
+docker build -t localhost:5050/stratus/rust:1.100-bookworm deploy/images/rust
+docker push localhost:5050/stratus/rust:1.100-bookworm
+docker rmi localhost:5050/stratus/rust:1.100-bookworm   # free the local copy
+
+# lean source copy (the repo's target/node_modules are huge)
+rsync -a --exclude target --exclude node_modules --exclude .git \
+  ../laravel-rust/siren/ /tmp/siren-build-src/
+```
+
+Start the control plane with:
+
+```sh
+STRATUS_BUILDKIT_ADDR=tcp://127.0.0.1:1234 \
+STRATUS_SOURCE_ROOT=/tmp/siren-build-src \
+STRATUS_BUILD_BASE_IMAGE=host.docker.internal:5050/stratus/rust:1.100-bookworm
+```
+
+Then `POST /api/environments/staging/deploy` with `{}` builds, pushes to Zot,
+and rolls the environment. A cold build needs ~5 GB of VM headroom and ~14 min;
+the kind node volume (~9 GB) and Zot (~2 GB) leave little slack on this machine.
+Staging's env carries `SERVER_HOST=0.0.0.0` and `SERVER_PORT=8080` from loop 351.
+
 ## Restart recipe
 
 ```sh
