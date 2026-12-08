@@ -52,7 +52,7 @@ OpenAPI.
 
 ### Pass checkpoint (loop 351)
 
-- **No in-flight work.** Latest code commit `PENDING` (verified full build);
+- **No in-flight work.** Latest code commit `5acc6eb` (verified full build);
   the handoff commit follows it. Tree clean.
 - **Tests 209/209** (domain 37, control plane 97, operator 24, gateway 41,
   CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk ~3 GB free**,
