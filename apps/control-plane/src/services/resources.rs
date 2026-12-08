@@ -68,6 +68,8 @@ impl ResourceTarget {
     }
 
     pub async fn apply(&self, kind: &str, plural: &str, name: &str, spec: Value) -> Result<(), String> {
+        let api = self.api(kind, plural);
+        let existed = api.get_opt(name).await.map_err(|error| error.to_string())?.is_some();
         let body = json!({
             "apiVersion": "stratus.dev/v1alpha1",
             "kind": kind,
@@ -78,16 +80,15 @@ impl ResourceTarget {
             "spec": spec.clone(),
         });
 
-        self.api(kind, plural)
-            .patch(
-                name,
-                &PatchParams::apply("stratus-control-plane").force(),
-                &Patch::Apply(body),
-            )
-            .await
-            .map_err(|error| error.to_string())?;
+        api.patch(
+            name,
+            &PatchParams::apply("stratus-control-plane").force(),
+            &Patch::Apply(body),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
 
-        audit::record(&format!("{}.upserted", kind.to_lowercase()), kind, name, spec).await;
+        audit::record(&apply_action(kind, existed), kind, name, spec).await;
 
         Ok(())
     }
@@ -146,5 +147,25 @@ impl ResourceTarget {
         audit::record(&format!("{}.deleted", kind.to_lowercase()), kind, name, json!({})).await;
 
         Ok(())
+    }
+}
+
+/// Audit action for an apply: creation when the CR was absent, update when it
+/// already existed. Idempotent re-applies are updates, not events.
+fn apply_action(kind: &str, existed: bool) -> String {
+    let suffix = if existed { "updated" } else { "created" };
+    format!("{}.{suffix}", kind.to_lowercase())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::apply_action;
+
+    #[test]
+    fn apply_actions_distinguish_create_from_update() {
+        assert_eq!(apply_action("Database", false), "database.created");
+        assert_eq!(apply_action("Database", true), "database.updated");
+        assert_eq!(apply_action("Cache", false), "cache.created");
+        assert_eq!(apply_action("Queue", true), "queue.updated");
     }
 }

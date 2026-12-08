@@ -23,6 +23,7 @@ type Retention = {
         }[];
     };
     metric_samples: { matched: number; tables: Record<string, number> };
+    idempotency_keys: { matched: number };
 };
 
 export default function SchedulesIndex({
@@ -98,6 +99,11 @@ export default function SchedulesIndex({
                                               .join(', ')
                                         : 'none in this window'}
                                 </td>
+                            </tr>
+                            <tr>
+                                <td className="py-2">Idempotency keys</td>
+                                <td>{retention.idempotency_keys.matched} key(s)</td>
+                                <td className="text-xs text-neutral-500">older than {retention.days} days</td>
                             </tr>
                             <tr>
                                 <td className="py-2">Metric samples</td>

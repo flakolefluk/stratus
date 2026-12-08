@@ -176,11 +176,28 @@ pub async fn update(Params(cache): Params<String>, Valid(form): Valid<UpdateCach
         return (StatusCode::UNPROCESSABLE_ENTITY, "no fields to update").into_response();
     }
 
-    match target.update("Cache", "caches", &cache, spec).await {
-        Ok(Some(cache)) => Json(cache).into_response(),
+    match target.update("Cache", "caches", &cache, spec.clone()).await {
+        Ok(Some(cache)) => {
+            crate::services::audit::record(
+                "cache.updated",
+                "cache",
+                &cache_value_name(&cache).unwrap_or_default(),
+                json!({ "changes": spec }),
+            )
+            .await;
+            Json(cache).into_response()
+        }
         Ok(None) => (StatusCode::NOT_FOUND, "cache not found").into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
+}
+
+fn cache_value_name(cache: &Value) -> Option<String> {
+    cache
+        .get("metadata")
+        .and_then(|metadata| metadata.get("name"))
+        .and_then(Value::as_str)
+        .map(ToString::to_string)
 }
 
 pub async fn pause(Params(cache): Params<String>) -> Response {

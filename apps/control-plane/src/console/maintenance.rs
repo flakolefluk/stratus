@@ -4,7 +4,7 @@ use laravel::console::{Console, command};
 use laravel::model::update;
 use laravel::prelude::*;
 
-use crate::models::{AuditLog, Deployment, Organization};
+use crate::models::{AuditLog, Deployment, ResourceIdempotencyKey};
 use crate::services::{autoscale, backups::BackupTarget, certificates, previews, resources::ResourceTarget, usage};
 
 fn retention_days() -> u32 {
@@ -12,6 +12,13 @@ fn retention_days() -> u32 {
         .ok()
         .and_then(|value| value.parse::<u32>().ok())
         .unwrap_or(90)
+}
+
+fn idempotency_retention_days() -> u32 {
+    std::env::var("STRATUS_IDEMPOTENCY_RETENTION_DAYS")
+        .ok()
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(30)
 }
 
 fn preview_ttl_days() -> u32 {
@@ -64,6 +71,51 @@ pub async fn prune_audit_scheduled() -> laravel::Result<()> {
 
     AuditLog::query()
         .filter(AuditLog::created_at.lt(cutoff(days)))
+        .delete()
+        .await?;
+
+    Ok(())
+}
+
+/// Prune idempotency keys older than the retention window.
+#[command("maintenance:prune-idempotency")]
+pub async fn prune_idempotency(
+    /// Days to keep; defaults to STRATUS_IDEMPOTENCY_RETENTION_DAYS or 30.
+    #[arg(long)]
+    older_than_days: Option<u32>,
+    #[arg(long)] dry_run: bool,
+    console: &mut Console,
+) -> laravel::Result<()> {
+    let days = older_than_days.unwrap_or_else(idempotency_retention_days);
+
+    if dry_run {
+        let matched = ResourceIdempotencyKey::query()
+            .filter(ResourceIdempotencyKey::created_at.lt(cutoff(days)))
+            .count()
+            .await?;
+        console.info(format!("{matched} idempotency key(s) would be deleted"));
+
+        return Ok(());
+    }
+
+    let deleted = ResourceIdempotencyKey::query()
+        .filter(ResourceIdempotencyKey::created_at.lt(cutoff(days)))
+        .delete()
+        .await?;
+    console.info(format!("{deleted} idempotency key(s) deleted"));
+
+    Ok(())
+}
+
+pub async fn prune_idempotency_scheduled() -> laravel::Result<()> {
+    let days = idempotency_retention_days();
+
+    if days == 0 {
+        return Ok(());
+    }
+
+    ResourceIdempotencyKey::query()
+        .filter(ResourceIdempotencyKey::created_at.lt(cutoff(days)))
         .delete()
         .await?;
 

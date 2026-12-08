@@ -19,6 +19,7 @@ pub const TASKS: &[(&str, &str)] = &[
     ("environment_health_alerts", "Environment health alerts"),
     ("exports", "Usage/audit exports"),
     ("prune_audit", "Audit retention"),
+    ("prune_idempotency", "Idempotency key retention"),
     ("prune_deployments", "Deployment history retention"),
     ("prune_previews", "Preview cleanup"),
     ("queue_alerts", "Queue backlog alerts"),
@@ -113,6 +114,7 @@ pub async fn run(Params(task): Params<String>, Valid(form): Valid<RunTask>) -> R
         "environment_health_alerts" => tracking::environment_health_alerts().await,
         "exports" => tracking::export_csvs().await,
         "prune_audit" => tracking::prune_audit().await,
+        "prune_idempotency" => tracking::prune_idempotency().await,
         "prune_deployments" => tracking::prune_deployments().await,
         "prune_previews" => tracking::prune_previews().await,
         "queue_alerts" => tracking::queue_alerts().await,
@@ -192,6 +194,11 @@ pub async fn retention_preview(days: u32) -> Result<Value, String> {
     let deployments = crate::services::deployment_retention::prune(days, true).await?;
     let (previews, preview_rows) = crate::services::previews::prune(days, None, None, true).await?;
     let metrics = crate::services::metric_samples::prune(days, true).await?;
+    let idempotency_keys = crate::models::ResourceIdempotencyKey::query()
+        .filter(crate::models::ResourceIdempotencyKey::created_at.lt(cutoff))
+        .count()
+        .await
+        .map_err(|error| error.to_string())?;
 
     let deployment_matches = deployments["matched"].as_u64().unwrap_or(0);
     let kept_latest = deployments["kept_latest"].as_u64().unwrap_or(0);
@@ -213,6 +220,7 @@ pub async fn retention_preview(days: u32) -> Result<Value, String> {
             "matched": metrics["matched"].as_u64().unwrap_or(0),
             "tables": metrics["tables"].clone(),
         },
+        "idempotency_keys": { "matched": idempotency_keys },
     }))
 }
 

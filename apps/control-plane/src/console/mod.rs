@@ -10,6 +10,7 @@ pub mod tracking;
 #[laravel::schedule::tasks]
 fn schedule(schedule: &mut laravel::schedule::Schedule) {
     schedule.call(tracking::prune_audit).daily_at("03:00");
+    schedule.call(tracking::prune_idempotency).daily_at("03:05");
     schedule.call(tracking::prune_previews).daily_at("03:30");
     schedule.call(tracking::prune_deployments).daily_at("03:15");
     schedule.call(tracking::renew_certificates).daily_at("03:45");

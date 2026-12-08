@@ -133,6 +133,7 @@ stratus bucket-presign my-bucket path/to/file.txt --expires 600
 stratus bucket-presign-upload my-bucket big.tar --expires 600 --content-type application/gzip
 stratus schedules
 stratus schedules-run queue_history --confirm
+stratus schedules-run prune_idempotency --confirm
 stratus app-export siren --output siren.json
 stratus app-import --organization-id 1 --file siren.json --slug siren-copy --prefix copy- --confirm
 stratus app-import --organization-id 1 --file siren.json --slug siren-copy --prefix copy- --dry-run

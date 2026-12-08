@@ -4152,3 +4152,27 @@ Verified live against the running control plane:
   `idempotency_key` both replayed the original resource.
 - Test databases, cache, queue, bucket, Secret, and all `loop297%` key rows
   were deleted; prod/staging/PR 7/HTTPS stayed **200**, API **401/200**.
+
+## Managed-resource audit lifecycle and key retention (loop 298)
+
+`ResourceTarget::apply` now checks whether the CR exists and records
+`<kind>.created` or `<kind>.updated` (previously a single `<kind>.upserted`),
+so audit filters and webhook subscriptions can target creation specifically.
+`update` and `delete` already emitted `.updated`/`.deleted`. A new
+`maintenance:prune-idempotency` task deletes `resource_idempotency_keys` rows
+older than `STRATUS_IDEMPOTENCY_RETENTION_DAYS` (default 30) at 03:05, appears
+in `TASKS`, can be run through `POST /scheduled-runs/{task}/run`, and is counted
+in the retention preview.
+
+Verified live:
+
+- Creating, updating, and deleting a database produced exactly one each of
+  `database.created`, `database.updated`, `database.deleted`.
+- Re-applying an existing queue with a new idempotency key produced
+  `queue.created` then `queue.updated` (not a second `created`).
+- `maintenance:prune-idempotency --dry-run` reported **2**; the retention
+  preview (`days=30`) reported the same; running the scheduled task returned
+  `succeeded` and deleted both 31/40-day-old rows while keeping the fresh row.
+- `/schedules?preview_days=30` rendered the new task and retention row.
+- Test CRs and keys were removed; prod/staging/PR 7/HTTPS stayed **200**, API
+  **401/200**.

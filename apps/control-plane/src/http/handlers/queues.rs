@@ -252,11 +252,28 @@ pub async fn update(Params(queue): Params<String>, Valid(form): Valid<UpdateQueu
         return (StatusCode::UNPROCESSABLE_ENTITY, "no fields to update").into_response();
     }
 
-    match target.update("Queue", "queues", &queue, spec).await {
-        Ok(Some(queue)) => Json(queue).into_response(),
+    match target.update("Queue", "queues", &queue, spec.clone()).await {
+        Ok(Some(queue)) => {
+            crate::services::audit::record(
+                "queue.updated",
+                "queue",
+                &queue_value_name(&queue).unwrap_or_default(),
+                json!({ "changes": spec }),
+            )
+            .await;
+            Json(queue).into_response()
+        }
         Ok(None) => (StatusCode::NOT_FOUND, "queue not found").into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
+}
+
+fn queue_value_name(queue: &Value) -> Option<String> {
+    queue
+        .get("metadata")
+        .and_then(|metadata| metadata.get("name"))
+        .and_then(Value::as_str)
+        .map(ToString::to_string)
 }
 
 #[laravel::input]

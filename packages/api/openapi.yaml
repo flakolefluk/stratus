@@ -226,7 +226,7 @@ paths:
             default: 30
       responses:
         "200":
-          description: Audit, deployment, preview, and metric-sample counts
+          description: Audit, idempotency-key, deployment, preview, and metric-sample counts
         "403":
           description: Requires a platform administrator
 
