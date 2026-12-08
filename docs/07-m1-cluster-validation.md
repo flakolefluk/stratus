@@ -4603,3 +4603,11 @@ domain status, requests, 5xx, last request) with a dashboard download link.
 
 Verified live: the endpoint returned the three real hosts with TLS `ok`/`missing`
 and an attachment filename.
+
+## Wildcard subject filters (loop 332)
+
+Audit `subject_type` and `subject_id` now accept a trailing `*` on the page, API,
+and CSV export and translate to `LIKE prefix%`.
+
+Verified live: `subject_id=siren*` returned `siren`, `siren-imp`, `siren-mcp`,
+`siren.local`; `subject_type=env*` returned `environment`.

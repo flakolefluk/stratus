@@ -293,10 +293,16 @@ pub async fn audit(Query(query): Query<AuditPageQuery>) -> laravel::Result<Page>
         };
     }
     if let Some(subject_type) = query.subject_type.clone().filter(|value| !value.is_empty()) {
-        events = events.filter(AuditLog::subject_type.eq(subject_type));
+        events = match subject_type.strip_suffix('*') {
+            Some(prefix) => events.filter(AuditLog::subject_type.like(format!("{prefix}%"))),
+            None => events.filter(AuditLog::subject_type.eq(subject_type)),
+        };
     }
     if let Some(subject_id) = query.subject_id.clone().filter(|value| !value.is_empty()) {
-        events = events.filter(AuditLog::subject_id.eq(subject_id));
+        events = match subject_id.strip_suffix('*') {
+            Some(prefix) => events.filter(AuditLog::subject_id.like(format!("{prefix}%"))),
+            None => events.filter(AuditLog::subject_id.eq(subject_id)),
+        };
     }
     if let Some(days) = query.days.filter(|days| *days > 0) {
         let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days).days()).into();

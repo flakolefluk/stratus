@@ -4068,7 +4068,8 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 "queue" => format!("/queues/{name}/activity.csv"),
                 "bucket" => format!("/buckets/{name}/activity.csv"),
                 "environment" => format!("/environments/{name}/activity.csv"),
-                _ => anyhow::bail!("kind must be database, cache, queue, bucket, or environment"),
+                "host" => format!("/routes/{name}/activity.csv"),
+                _ => anyhow::bail!("kind must be database, cache, queue, bucket, environment, or host"),
             };
             let body = client.get_text(&path).await?;
 

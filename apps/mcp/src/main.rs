@@ -1978,7 +1978,7 @@ fn tools() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "kind": { "type": "string", "enum": ["database", "cache", "queue", "bucket", "environment"] },
+                    "kind": { "type": "string", "enum": ["database", "cache", "queue", "bucket", "environment", "host"] },
                     "name": { "type": "string" }
                 },
                 "required": ["kind", "name"]
@@ -3610,7 +3610,8 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "queue" => format!("/queues/{name}/activity.csv"),
                 "bucket" => format!("/buckets/{name}/activity.csv"),
                 "environment" => format!("/environments/{name}/activity.csv"),
-                _ => return Err("kind must be database, cache, queue, bucket, or environment".to_string()),
+                "host" => format!("/routes/{name}/activity.csv"),
+                _ => return Err("kind must be database, cache, queue, bucket, environment, or host".to_string()),
             };
             api.get_text(&path).await?
         }

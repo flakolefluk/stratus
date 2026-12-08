@@ -64,7 +64,7 @@ export default function AuditIndex({
                         type="text"
                         name="subject_type"
                         defaultValue={subject_type}
-                        placeholder="environment"
+                        placeholder="environment or domain*"
                         className="mt-1 rounded border px-3 py-2"
                     />
                 </label>
@@ -74,7 +74,7 @@ export default function AuditIndex({
                         type="text"
                         name="subject_id"
                         defaultValue={subject_id}
-                        placeholder="staging"
+                        placeholder="staging or siren*"
                         className="mt-1 rounded border px-3 py-2"
                     />
                 </label>
