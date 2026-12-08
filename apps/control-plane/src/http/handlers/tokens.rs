@@ -141,6 +141,51 @@ async fn render(created_token: Option<String>) -> laravel::Result<laravel::inert
     ))
 }
 
+/// Download the token inventory as CSV.
+pub async fn export_tokens() -> Response {
+    if let Err(response) = access::require_platform_admin().await {
+        return response;
+    }
+    let tokens = match ApiToken::query().order_by(ApiToken::id.desc()).get().await {
+        Ok(tokens) => tokens,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+    let users = User::query().get().await.unwrap_or_default();
+
+    let mut csv = String::from("name,scopes,user,expires_at,days_remaining,last_used_at,days_since_used,stale\n");
+    for token in tokens {
+        let user = token
+            .user_id
+            .and_then(|id| users.iter().find(|user| user.id == id))
+            .map(|user| user.email.clone())
+            .unwrap_or_default();
+        let idle = days_since_used(&token);
+        csv.push_str(&format!(
+            "{},{},{},{},{},{},{},{}\n",
+            crate::services::exports::csv_field(&token.name),
+            crate::services::exports::csv_field(&token.scopes),
+            crate::services::exports::csv_field(&user),
+            token
+                .expires_at
+                .as_ref()
+                .map(|expires_at| crate::services::exports::csv_field(&expires_at.to_string()))
+                .unwrap_or_default(),
+            days_remaining(token.expires_at.as_ref())
+                .map(|days| days.to_string())
+                .unwrap_or_default(),
+            token
+                .last_used_at
+                .as_ref()
+                .map(|used| crate::services::exports::csv_field(&used.to_string()))
+                .unwrap_or_default(),
+            idle,
+            idle >= 30,
+        ));
+    }
+
+    crate::services::exports::csv_download(csv, "api-tokens.csv")
+}
+
 pub async fn index_page() -> laravel::Result<laravel::inertia::Page> {
     render(None).await
 }

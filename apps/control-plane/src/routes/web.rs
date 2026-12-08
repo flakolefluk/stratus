@@ -102,6 +102,7 @@ pub fn routes(route: &mut Router) {
         route.post("/profile/two-factor", users::toggle_two_factor_web);
         route.get("/users", users::index_page);
         route.get("/tokens", tokens::index_page);
+        route.get("/tokens/export", tokens::export_tokens);
         route.post("/tokens", tokens::store_web);
         route.post("/tokens/{api_token}/rotate", tokens::rotate_web);
         route.post("/tokens/{api_token}/delete", tokens::destroy_web);

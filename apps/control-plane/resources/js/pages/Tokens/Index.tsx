@@ -28,6 +28,9 @@ export default function TokensIndex({
             <p className="mt-1 text-sm text-neutral-500">
                 Tokens are shown once when created or rotated. Use them as a Bearer token.
             </p>
+            <a className="mt-2 inline-block text-sm underline" href="/tokens/export">
+                Download token inventory CSV
+            </a>
 
             {created_token && (
                 <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">

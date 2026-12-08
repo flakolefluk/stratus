@@ -4630,3 +4630,11 @@ role.
 Verified live: the organization export returned Alice (owner) and Bob (member);
 the environment export returned the header (no explicit grants). Both set
 attachment filenames.
+
+## Token inventory CSV (loop 335)
+
+`GET /tokens/export` returns name, scopes, user, expiry and days remaining,
+last-used and idle days, and a stale flag, with a dashboard download link.
+
+Verified live: the CLI token and two Alice tokens returned with their scopes,
+last-used timestamps, and stale `false`.
