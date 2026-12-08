@@ -10,6 +10,8 @@ pub struct HostMetrics {
     pub last_seen: AtomicU64,
     pub last_wake_ms: AtomicU64,
     pub errors_5xx: AtomicU64,
+    pub canary_requests: AtomicU64,
+    pub canary_5xx: AtomicU64,
 }
 
 #[derive(Default)]
@@ -59,6 +61,16 @@ impl Metrics {
         stats.last_seen.store(now_unix, Ordering::Relaxed);
         if status >= 500 {
             stats.errors_5xx.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    /// Count a request that was routed to the environment's canary upstream.
+    pub fn record_canary(&self, host: &str, status: u16) {
+        let mut hosts = self.hosts.lock().expect("host metrics poisoned");
+        let stats = hosts.entry(host.to_string()).or_default();
+        stats.canary_requests.fetch_add(1, Ordering::Relaxed);
+        if status >= 500 {
+            stats.canary_5xx.fetch_add(1, Ordering::Relaxed);
         }
     }
 
@@ -152,7 +164,7 @@ impl Metrics {
              stratus_gateway_routes {routes}\n"
         ));
 
-        let mut hosts: Vec<(String, u64, u64, u64, u64)> = self
+        let mut hosts: Vec<(String, u64, u64, u64, u64, u64, u64)> = self
             .hosts
             .lock()
             .expect("host metrics poisoned")
@@ -164,6 +176,8 @@ impl Metrics {
                     stats.last_seen.load(Ordering::Relaxed),
                     stats.last_wake_ms.load(Ordering::Relaxed),
                     stats.errors_5xx.load(Ordering::Relaxed),
+                    stats.canary_requests.load(Ordering::Relaxed),
+                    stats.canary_5xx.load(Ordering::Relaxed),
                 )
             })
             .collect();
@@ -172,14 +186,14 @@ impl Metrics {
         if !hosts.is_empty() {
             text.push_str("# HELP stratus_gateway_host_requests_total Requests by routed host.\n");
             text.push_str("# TYPE stratus_gateway_host_requests_total counter\n");
-            for (host, requests, _, _, _) in &hosts {
+            for (host, requests, _, _, _, _, _) in &hosts {
                 text.push_str(&format!(
                     "stratus_gateway_host_requests_total{{host=\"{host}\"}} {requests}\n"
                 ));
             }
             text.push_str("# HELP stratus_gateway_host_last_request_seconds Unix time of the last request by host.\n");
             text.push_str("# TYPE stratus_gateway_host_last_request_seconds gauge\n");
-            for (host, _, last_seen, _, _) in &hosts {
+            for (host, _, last_seen, _, _, _, _) in &hosts {
                 text.push_str(&format!(
                     "stratus_gateway_host_last_request_seconds{{host=\"{host}\"}} {last_seen}\n"
                 ));
@@ -188,16 +202,32 @@ impl Metrics {
                 "# HELP stratus_gateway_last_wake_milliseconds Duration of the last scale-to-zero wake by host.\n",
             );
             text.push_str("# TYPE stratus_gateway_last_wake_milliseconds gauge\n");
-            for (host, _, _, wake_ms, _) in &hosts {
+            for (host, _, _, wake_ms, _, _, _) in &hosts {
                 text.push_str(&format!(
                     "stratus_gateway_last_wake_milliseconds{{host=\"{host}\"}} {wake_ms}\n"
                 ));
             }
             text.push_str("# HELP stratus_gateway_host_responses_5xx_total Responses with a 5xx status by host.\n");
             text.push_str("# TYPE stratus_gateway_host_responses_5xx_total counter\n");
-            for (host, _, _, _, errors) in &hosts {
+            for (host, _, _, _, errors, _, _) in &hosts {
                 text.push_str(&format!(
                     "stratus_gateway_host_responses_5xx_total{{host=\"{host}\"}} {errors}\n"
+                ));
+            }
+            text.push_str("# HELP stratus_gateway_host_canary_requests_total Canary-routed requests by host.\n");
+            text.push_str("# TYPE stratus_gateway_host_canary_requests_total counter\n");
+            for (host, _, _, _, _, canary_requests, _) in &hosts {
+                text.push_str(&format!(
+                    "stratus_gateway_host_canary_requests_total{{host=\"{host}\"}} {canary_requests}\n"
+                ));
+            }
+            text.push_str(
+                "# HELP stratus_gateway_host_canary_responses_5xx_total 5xx responses from a canary by host.\n",
+            );
+            text.push_str("# TYPE stratus_gateway_host_canary_responses_5xx_total counter\n");
+            for (host, _, _, _, _, _, canary_5xx) in &hosts {
+                text.push_str(&format!(
+                    "stratus_gateway_host_canary_responses_5xx_total{{host=\"{host}\"}} {canary_5xx}\n"
                 ));
             }
         }
@@ -241,7 +271,11 @@ mod tests {
         assert!(text.contains("stratus_gateway_host_responses_5xx_total{host=\"staging.siren.local\"} 1"));
 
         metrics.record_wake("staging.siren.local", 1234);
+        metrics.record_canary("staging.siren.local", 200);
+        metrics.record_canary("staging.siren.local", 503);
         let text = metrics.render(2);
         assert!(text.contains("stratus_gateway_last_wake_milliseconds{host=\"staging.siren.local\"} 1234"));
+        assert!(text.contains("stratus_gateway_host_canary_requests_total{host=\"staging.siren.local\"} 2"));
+        assert!(text.contains("stratus_gateway_host_canary_responses_5xx_total{host=\"staging.siren.local\"} 1"));
     }
 }

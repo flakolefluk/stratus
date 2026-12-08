@@ -830,10 +830,10 @@ paths:
       - $ref: "#/components/parameters/EnvironmentSlug"
     get:
       operationId: getCanary
-      summary: Show the canary image and readiness
+      summary: Show the canary image, readiness, and error-rate analysis
       responses:
         "200":
-          description: Canary status
+          description: Canary status plus canary vs baseline gateway error rates
     post:
       operationId: startCanary
       summary: Start a canary Deployment with a candidate image

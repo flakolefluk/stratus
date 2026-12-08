@@ -58,7 +58,10 @@ pub async fn show(environment: Environment) -> Response {
         .and_then(|status| status.get("canaryReadyReplicas").and_then(Value::as_u64))
         .unwrap_or(0);
 
-    Json(json!({ "canary": canary, "ready": ready })).into_response()
+    let traffic = crate::services::route_traffic::current().await;
+    let analysis = crate::services::canary_analysis::analysis_for(&spec, &traffic);
+
+    Json(json!({ "canary": canary, "ready": ready, "analysis": analysis })).into_response()
 }
 
 pub async fn start(environment: Environment, Valid(form): Valid<StartCanary>) -> Response {

@@ -118,6 +118,10 @@ pub async fn route_traffic() -> laravel::Result<()> {
     track("route_traffic", super::maintenance::route_traffic_sampled()).await
 }
 
+pub async fn canary_analysis() -> laravel::Result<()> {
+    track("canary_analysis", super::maintenance::canary_analysis_scheduled()).await
+}
+
 pub async fn route_alerts() -> laravel::Result<()> {
     track("route_alerts", super::maintenance::route_alerts_scheduled()).await
 }

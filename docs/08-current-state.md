@@ -50,11 +50,11 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 352)
+### Pass checkpoint (loop 353)
 
-- **No in-flight work.** Latest code commit `a58e2cc` (env deletion fix);
+- **No in-flight work.** Latest code commit `PENDING` (canary analysis);
   the handoff commit follows it. Tree clean.
-- **Tests 211/211** (domain 37, control plane 99, operator 24, gateway 41,
+- **Tests 215/215** (domain 37, control plane 103, operator 24, gateway 41,
   CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk ~3 GB free**,
   **8 pods at steady state** (staging runs the rebuilt BuildKit image with no
   bind env vars), **0 Jobs**, **0 managed test resources**.
@@ -330,6 +330,18 @@ OpenAPI.
   but missing from the new map; two unit tests cover it. Verified live: adding
   `TEST_UNSET=1` then PATCHing without it leaves 20 vars (`APP_URL`,
   `FEATURE_FLAG` intact), and the Deployment drops the key; staging **200**.
+- **Loop 353 shipped:** automatic canary analysis and rollback. The gateway now
+  attributes responses to the canary (`CanaryFlag` → per-host
+  `stratus_gateway_host_canary_requests_total` and
+  `..._canary_responses_5xx_total`), and the control plane compares the canary
+  error rate with the baseline. `GET /environments/{env}/canary` returns an
+  `analysis` block, the canary card shows it, and a minute task
+  (`canary_analysis`) aborts a canary whose rate exceeds
+  `STRATUS_CANARY_MAX_ERROR_RATE` (default 0.10) over
+  `STRATUS_CANARY_MIN_REQUESTS` (default 20), auditing `canary.aborted` with
+  `automated: true`. Verified live: 26 canary requests to a broken image gave
+  26 5xx → `regressing`; the task cleared the canary and removed its
+  Deployment, staging stayed **200**.
 
 **Resume checklist**
 
@@ -343,15 +355,15 @@ OpenAPI.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-352)**.
+5. Pick one candidate from **Next loop candidates (post-353)**.
 
-### New session bootstrap (loop 353+)
+### New session bootstrap (loop 354+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-352)**.
+> results, and continue the loop from **Next loop candidates (post-353)**.
 > The full Siren build is done; staging runs the BuildKit image. The remaining
 > candidates are environment-blocked, so report if that changes.
 
@@ -422,9 +434,9 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 352 complete; no in-flight work.** Latest code commit is `a58e2cc`.
-  Tests **211**, MCP **216 tools**, disk **~3 GB** free, tree clean. Start loop
-  353 in a **fresh session** using the bootstrap above, then read this file,
+- **Loop 353 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **215**, MCP **216 tools**, disk **~3 GB** free, tree clean. Start loop
+  354 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -1404,11 +1416,10 @@ control plane, and operator are current.
 3. **Multi-node / HA validation.** Single-node kind today.
 4. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-352)
+### Next loop candidates (post-353)
 
-1. **Automated canary analysis/rollback** — manual promote/abort today; the
-   gateway already records canary requests and per-host status, so a scheduled
-   comparison + auto-promote/abort is implementable.
+1. **Canary auto-promote** — the analysis has the data; optionally promote a
+   canary after a healthy window with enough traffic (manual promote today).
 2. **Multi-node/HA validation** — blocked on a multi-node cluster (a second
    kind node needs ~9 GB of its own).
 3. **Shared Reverb presence** — needs Redis-backed presence in the Reverb

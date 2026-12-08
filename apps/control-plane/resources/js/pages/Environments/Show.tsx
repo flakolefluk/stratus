@@ -48,6 +48,7 @@ export default function EnvironmentShow({
     spec,
     commands,
     canary_ready,
+    canary_analysis,
     health,
     failed_jobs,
     certificates,
@@ -71,6 +72,12 @@ export default function EnvironmentShow({
     spec: Record<string, any>;
     commands: Command[];
     canary_ready: number;
+    canary_analysis: {
+        verdict: string;
+        reason: string;
+        canary: { requests: number; errors_5xx: number; error_rate: number };
+        baseline: { requests: number; errors_5xx: number; error_rate: number };
+    } | null;
     health: { uptime_percent: number | null; samples: unknown[] };
     certificates: {
         hostname: string;
@@ -181,6 +188,15 @@ export default function EnvironmentShow({
                             Reach it with <code className="font-mono">x-stratus-canary: 1</code> or
                             the <code className="font-mono">stratus-canary=1</code> cookie.
                         </p>
+                        {canary_analysis ? (
+                            <p className="mt-2 text-neutral-700">
+                                Health: <span className="font-medium">{canary_analysis.verdict.replaceAll('_', ' ')}</span>{' '}
+                                ({canary_analysis.reason}) — {canary_analysis.canary.requests} canary requests,{' '}
+                                {(canary_analysis.canary.error_rate * 100).toFixed(1)}% 5xx vs{' '}
+                                {(canary_analysis.baseline.error_rate * 100).toFixed(1)}% baseline over{' '}
+                                {canary_analysis.baseline.requests} requests.
+                            </p>
+                        ) : null}
                         <div className="mt-3 flex gap-4">
                             <form method="post" action={`/environments/${environment.slug}/canary/promote`}>
                                 <input type="hidden" name="_token" value={csrf_token} />

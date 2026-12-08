@@ -21,6 +21,8 @@ pub struct HostTraffic {
     pub last_request_at: Option<String>,
     pub wake_ms: Option<u64>,
     pub errors_5xx: u64,
+    pub canary_requests: u64,
+    pub canary_5xx: u64,
 }
 
 fn namespace() -> String {
@@ -75,6 +77,10 @@ pub async fn current() -> HashMap<String, HostTraffic> {
             entry.wake_ms = Some(value);
         } else if metric.starts_with("stratus_gateway_host_responses_5xx_total") {
             entry.errors_5xx = value;
+        } else if metric.starts_with("stratus_gateway_host_canary_requests_total") {
+            entry.canary_requests = value;
+        } else if metric.starts_with("stratus_gateway_host_canary_responses_5xx_total") {
+            entry.canary_5xx = value;
         }
     }
 

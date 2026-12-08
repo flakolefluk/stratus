@@ -601,6 +601,12 @@ pub async fn route_traffic_sampled() -> laravel::Result<()> {
     Ok(())
 }
 
+pub async fn canary_analysis_scheduled() -> laravel::Result<()> {
+    let _ = crate::services::canary_analysis::run().await;
+
+    Ok(())
+}
+
 pub async fn route_alerts_scheduled() -> laravel::Result<()> {
     let _ = crate::services::route_alerts::send_alerts().await;
 

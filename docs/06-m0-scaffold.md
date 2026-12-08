@@ -130,4 +130,4 @@ per-domain certificates pass. Remaining:
 2. Full Siren BuildKit build once more disk is available.
 3. A publicly trusted ACME issuer (the cert-manager bridge ships; dev uses a local CA ClusterIssuer).
 4. Multi-node/HA validation (single-node kind today).
-5. Automatic canary analysis/rollback (manual promote/abort today).
+5. ~~Automatic canary analysis/rollback~~ (done: gateway per-canary counters, analysis on the canary card, and a minute task that aborts a regressing canary).

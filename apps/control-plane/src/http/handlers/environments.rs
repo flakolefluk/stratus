@@ -290,10 +290,16 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
     };
 
     let activity = audit::subject_history("environment", &environment.slug, 20).await;
+    let canary_analysis = if spec.get("canaryImage").and_then(serde_json::Value::as_str).is_some() {
+        let traffic = crate::services::route_traffic::current().await;
+        crate::services::canary_analysis::analysis_for(&spec, &traffic)
+    } else {
+        None
+    };
 
     Ok(inertia::render(
         "Environments/Show",
-        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready, health => health, failed_jobs => failed_jobs, certificates => certificates, activity => activity },
+        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready, canary_analysis => canary_analysis, health => health, failed_jobs => failed_jobs, certificates => certificates, activity => activity },
     ))
 }
 

@@ -4802,3 +4802,28 @@ Verified live on staging: adding `TEST_UNSET=1` raised the CR env to 21 keys;
 PATCHing the original 20-key map removed it (CR back to 20, `APP_URL` and
 `FEATURE_FLAG` intact) and the Deployment env no longer contains it. Staging
 stayed **200**. Control-plane tests are now **99**.
+
+## Automatic canary analysis and rollback (loop 353)
+
+The gateway now attributes a response to the canary: `route_request` sets a
+`CanaryFlag` when it selects the canary upstream, and the metrics middleware
+records per-host `stratus_gateway_host_canary_requests_total` and
+`stratus_gateway_host_canary_responses_5xx_total`.
+
+The control plane reads those counters through the gateway service proxy and
+compares the canary error rate with the baseline (total − canary). The canary
+API response and the environment page show the analysis; a minute scheduled
+task (`canary_analysis`) aborts a canary when it has at least
+`STRATUS_CANARY_MIN_REQUESTS` (20) requests and an error rate above
+`STRATUS_CANARY_MAX_ERROR_RATE` (0.10) and the baseline by 5 points.
+
+Verified live on staging:
+
+- Started a canary with `siren:missing` (the pod cannot pull), weight 0.
+- 26 requests with `x-stratus-canary: 1` returned **502**; the gateway counters
+  reported 26 canary requests / 26 canary 5xx.
+- `GET /api/environments/staging/canary` returned `verdict: regressing`
+  (canary 100%, baseline 0%), and the environment page rendered it.
+- `POST /api/scheduled-runs/canary_analysis/run` cleared the canary image,
+  removed its Deployment, audited `canary.aborted` with `automated: true` and
+  the metrics, and staging stayed **200**.

@@ -10,6 +10,7 @@ pub mod backups;
 pub mod build;
 pub mod cache_history;
 pub mod cache_upsize;
+pub mod canary_analysis;
 pub mod certificate_alerts;
 pub mod certificates;
 pub mod cluster;

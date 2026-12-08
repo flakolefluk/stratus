@@ -6,7 +6,7 @@
 mod tls;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -134,6 +134,11 @@ fn basic_auth_ok(headers: &HeaderMap, username: &str, password: &str) -> bool {
 
     constant_time_eq(user.as_bytes(), username.as_bytes()) & constant_time_eq(pass.as_bytes(), password.as_bytes())
 }
+
+/// Set by `route_request` when a request is routed to a canary upstream so the
+/// metrics middleware can attribute the response to the canary.
+#[derive(Clone)]
+struct CanaryFlag(Arc<AtomicBool>);
 
 /// Holds a host awake for the lifetime of a WebSocket connection, including
 /// the wake-up and handshake window.
@@ -315,12 +320,15 @@ async fn metrics_text(State(state): State<AppState>) -> String {
     state.metrics.render(state.routes.read().await.len())
 }
 
-async fn record_metrics(State(state): State<AppState>, request: Request, next: Next) -> Response {
+async fn record_metrics(State(state): State<AppState>, mut request: Request, next: Next) -> Response {
     let host = request
         .headers()
         .get(header::HOST)
         .and_then(|value| value.to_str().ok())
         .map(|host| host.split(':').next().unwrap_or(host).to_ascii_lowercase());
+    let canary = CanaryFlag(Arc::new(AtomicBool::new(false)));
+    request.extensions_mut().insert(canary.clone());
+
     let response = next.run(request).await;
     let status = response.status().as_u16();
     state.metrics.record_status(status);
@@ -330,6 +338,9 @@ async fn record_metrics(State(state): State<AppState>, request: Request, next: N
             .map(|elapsed| elapsed.as_secs())
             .unwrap_or_default();
         state.metrics.record_host(&host, now, status);
+        if canary.0.load(Ordering::Relaxed) {
+            state.metrics.record_canary(&host, status);
+        }
     }
     response
 }
@@ -485,6 +496,9 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
     let weighted = target.canary_weight > 0 && random_percent() < target.canary_weight;
     let canary_selected = target.canary_upstream.is_some() && (wants_canary(&parts.headers) || weighted);
     if canary_selected {
+        if let Some(flag) = parts.extensions.get::<CanaryFlag>() {
+            flag.0.store(true, Ordering::Relaxed);
+        }
         state.metrics.inc(&state.metrics.canary_requests);
         if let Some(upstream) = target.canary_upstream.clone() {
             target.upstream = upstream;
