@@ -1,6 +1,8 @@
 export type AuditEntry = {
     action: string;
     actor: string;
+    subject_type?: string;
+    subject_id?: string;
     metadata: Record<string, unknown> | null;
     created_at: string;
 };
@@ -14,7 +16,15 @@ function detail(entry: AuditEntry): string {
     return text.length > 140 ? `${text.slice(0, 137)}...` : text;
 }
 
-export default function AuditTimeline({ entries, csvHref }: { entries: AuditEntry[]; csvHref?: string }) {
+export default function AuditTimeline({
+    entries,
+    csvHref,
+    showSubject = false,
+}: {
+    entries: AuditEntry[];
+    csvHref?: string;
+    showSubject?: boolean;
+}) {
     return (
         <section className="mt-10">
             <div className="flex items-center justify-between">
@@ -43,6 +53,12 @@ export default function AuditTimeline({ entries, csvHref }: { entries: AuditEntr
                                 <td className="py-2 text-xs whitespace-nowrap">{entry.created_at}</td>
                                 <td className="text-xs whitespace-nowrap">{entry.actor}</td>
                                 <td className="font-mono text-xs">{entry.action}</td>
+                                {showSubject ? (
+                                    <td className="text-xs">
+                                        {entry.subject_type ? `${entry.subject_type}:` : ''}
+                                        {entry.subject_id ?? '-'}
+                                    </td>
+                                ) : null}
                                 <td className="break-all text-xs text-neutral-600">{detail(entry)}</td>
                             </tr>
                         ))}

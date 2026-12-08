@@ -1,3 +1,5 @@
+import AuditTimeline, { type AuditEntry } from '../../components/AuditTimeline';
+
 type Application = {
     id: number;
     name: string;
@@ -58,6 +60,7 @@ export default function ApplicationShow({
     members,
     deliveries,
     has_notifications_secret,
+    activity,
     csrf_token,
 }: {
     application: Application;
@@ -67,6 +70,7 @@ export default function ApplicationShow({
     members: ApplicationMember[];
     deliveries: Delivery[];
     has_notifications_secret: boolean;
+    activity: AuditEntry[];
     csrf_token: string;
 }) {
     return (
@@ -559,6 +563,7 @@ export default function ApplicationShow({
                     </ul>
                 )}
             </section>
+            <AuditTimeline entries={activity} csvHref={`/applications/${application.slug}/activity.csv`} />
         </main>
     );
 }

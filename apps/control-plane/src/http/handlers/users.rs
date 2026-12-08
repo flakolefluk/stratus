@@ -262,7 +262,22 @@ pub async fn profile_page(session: Session) -> Response {
         Err(_) => return Redirect::to("/login").into_response(),
     };
 
-    inertia::render("Profile", props! { user => user }).into_response()
+    let activity = crate::services::audit::actor_history(&user.email, 20).await;
+
+    inertia::render("Profile", props! { user => user, activity => activity }).into_response()
+}
+
+/// Download the signed-in user's audit trail as CSV.
+pub async fn profile_activity_csv(session: Session) -> Response {
+    let Some(id) = crate::http::handlers::auth::current_user_id(&session) else {
+        return (StatusCode::UNAUTHORIZED, "sign in to download your activity").into_response();
+    };
+    let Ok(user) = User::find_or_fail(id).await else {
+        return (StatusCode::NOT_FOUND, "user not found").into_response();
+    };
+
+    let csv = crate::services::audit::actor_csv(&user.email, 500).await;
+    crate::services::exports::csv_download(csv, &format!("user-{}-activity.csv", user.id))
 }
 
 pub async fn change_password_web(session: Session, Valid(form): Valid<ChangePassword>) -> laravel::Result<Response> {

@@ -5,6 +5,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::Sometimes;
+use serde_json::json;
 
 use crate::http::handlers::pagination::PageQuery;
 use crate::models::{
@@ -91,6 +92,16 @@ pub async fn move_web(mut application: Application, Valid(form): Valid<MoveAppli
     Redirect::to(&format!("/applications/{}", application.slug)).into_response()
 }
 
+/// Download the application audit timeline as CSV.
+pub async fn activity_csv(application: Application) -> Response {
+    if let Err(response) = access::require_application(&application, Access::View).await {
+        return response;
+    }
+
+    let csv = crate::services::audit::subject_csv("application", &application.slug, 500).await;
+    crate::services::exports::csv_download(csv, &format!("{}-activity.csv", application.slug))
+}
+
 pub async fn show(application: Application) -> laravel::Result<Page> {
     if let Err(response) = access::require_application(&application, Access::View).await {
         return Err(laravel::abort_with(
@@ -146,10 +157,11 @@ pub async fn show(application: Application) -> laravel::Result<Page> {
         .await?;
 
     let has_notifications_secret = application.notifications_secret.is_some();
+    let activity = crate::services::audit::subject_history("application", &application.slug, 20).await;
 
     Ok(inertia::render(
         "Applications/Show",
-        props! { application => application, environments => environments, previews => previews, organizations => organizations, members => members, deliveries => deliveries, has_notifications_secret => has_notifications_secret },
+        props! { application => application, environments => environments, previews => previews, organizations => organizations, members => members, deliveries => deliveries, has_notifications_secret => has_notifications_secret, activity => activity },
     ))
 }
 
@@ -928,6 +940,44 @@ pub async fn update(mut application: Application, Valid(form): Valid<UpdateAppli
         return response;
     }
 
+    let mut changes = serde_json::Map::new();
+    if let Some(repository) = &form.repository {
+        changes.insert("repository".to_string(), json!(repository));
+    }
+    if let Some(branch) = &form.branch {
+        changes.insert("branch".to_string(), json!(branch));
+    }
+    if let Sometimes::Present(url) = &form.notifications_url {
+        changes.insert("notifications_url".to_string(), json!(url));
+    }
+    if let Sometimes::Present(email) = &form.notifications_email {
+        changes.insert("notifications_email".to_string(), json!(email));
+    }
+    if let Sometimes::Present(secret) = &form.notifications_secret {
+        changes.insert(
+            "notifications_secret".to_string(),
+            json!(secret.as_deref().is_some_and(|secret| !secret.trim().is_empty())),
+        );
+    }
+    if let Sometimes::Present(value) = &form.traffic_alert_5xx {
+        changes.insert("traffic_alert_5xx".to_string(), json!(value));
+    }
+    if let Sometimes::Present(value) = &form.wake_alert_ms {
+        changes.insert("wake_alert_ms".to_string(), json!(value));
+    }
+    for (field, key) in [
+        (&form.root_directory, "root_directory"),
+        (&form.framework, "framework"),
+        (&form.build_commands, "build_commands"),
+    ] {
+        if let Sometimes::Present(value) = field {
+            changes.insert(key.to_string(), json!(value));
+        }
+    }
+    if let Sometimes::Present(Some(slug)) = &form.organization {
+        changes.insert("organization".to_string(), json!(slug));
+    }
+
     if let Some(repository) = form.repository
         && let Err(error) = update!(application {
             repository: Some(repository)
@@ -1035,6 +1085,16 @@ pub async fn update(mut application: Application, Valid(form): Valid<UpdateAppli
         {
             return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
         }
+    }
+
+    if !changes.is_empty() {
+        crate::services::audit::record(
+            "application.updated",
+            "application",
+            &application.slug,
+            json!({ "changes": changes }),
+        )
+        .await;
     }
 
     Json(application).into_response()

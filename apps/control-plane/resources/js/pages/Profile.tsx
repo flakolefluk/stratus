@@ -1,3 +1,5 @@
+import AuditTimeline, { type AuditEntry } from '../components/AuditTimeline';
+
 type User = {
     id: number;
     name: string;
@@ -5,7 +7,15 @@ type User = {
     two_factor_enabled: boolean;
 };
 
-export default function Profile({ user, csrf_token }: { user: User; csrf_token: string }) {
+export default function Profile({
+    user,
+    activity,
+    csrf_token,
+}: {
+    user: User;
+    activity: AuditEntry[];
+    csrf_token: string;
+}) {
     return (
         <main className="mx-auto max-w-xl p-8">
             <a className="text-sm underline" href="/">
@@ -77,6 +87,11 @@ export default function Profile({ user, csrf_token }: { user: User; csrf_token: 
                     </button>
                 </form>
             </section>
+            <AuditTimeline
+                entries={activity}
+                csvHref="/profile/activity.csv"
+                showSubject
+            />
         </main>
     );
 }

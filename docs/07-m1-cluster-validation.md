@@ -4306,3 +4306,26 @@ Verified live:
   `audit.subscription_redelivered` twice with organization `local`.
 - CLI and MCP calls both returned the same result.
 - Subscription, database, hook, and test audit rows were deleted.
+
+## Application audit and profile activity (loop 306)
+
+`PATCH /applications/{app}` now records one `application.updated` event with a
+`changes` object (secret values reduced to a boolean), and the application page
+shows its audit timeline with a CSV download. The signed-in user's `/profile`
+page lists their last 20 audit events (with subject) and downloads
+`/profile/activity.csv`.
+
+Also fixed the health mail template: `environment-health.html` had lost its
+`{% endblock %}` in loop 296, so every health-alert email failed to render.
+
+Verified live:
+
+- Setting and clearing `notifications_email` on `siren` produced two
+  `application.updated` rows with the expected `changes`, visible in the CSV
+  (`siren-activity.csv`) and the page props.
+- Logged in as a throwaway user; `/profile` showed its synthetic
+  `application.updated` entry with subject `application:siren`, and
+  `/profile/activity.csv` returned the matching row.
+- A synthetic environment with three unready samples sent one health alert;
+  the log shows the rendered email (`"... is unhealthy"`) and no template
+  error. The environment, samples, test user, and audit rows were deleted.

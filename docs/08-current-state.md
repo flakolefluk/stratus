@@ -6,9 +6,9 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **305 loops** (46-305 in the third run; 275-305 across the
+> Snapshot after **306 loops** (46-306 in the third run; 275-306 across the
 > last two sessions). The 296-loop pass ended at **617k context** and was
-> compacted; this pass resumed from that handoff and has shipped loops 297-305.
+> compacted; this pass resumed from that handoff and has shipped loops 297-306.
 > See `docs/09-session-performance.md` for the performance findings and rules.
 
 **What v0.1 has today:** scoped views, full dashboard CRUD, idle database/cache
@@ -44,11 +44,12 @@ retention, system-actor attribution for scheduled and deploy work,
 per-resource activity timelines on the database/cache/queue pages, and audit
 events for database-user credential changes, and downloadable resource activity
 CSVs on every resource page, including environments, from the CLI and MCP, and
-manual audit-webhook redelivery.
+manual audit-webhook redelivery, application-change audit, and a self-service
+account activity trail.
 
-### Pass checkpoint (loop 305)
+### Pass checkpoint (loop 306)
 
-- **No in-flight work.** Latest code commit `11b86df` (audit webhook redelivery);
+- **No in-flight work.** Latest code commit `PENDING` (application audit + profile activity);
   the handoff commit follows it. Tree clean.
 - **Tests 205/205** (domain 37, control plane 97, operator 24, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **215 tools**, **disk 11 GB free**,
@@ -160,6 +161,12 @@ manual audit-webhook redelivery.
   (**215 tools**). Also fixed the delivery resolver to match capitalized
   resource subject types (`Database`), so `database.*`, `cache.*`, and
   `queue.*` subscriptions actually receive those events.
+- **Loop 306 shipped:** application updates now record `application.updated`
+  with the changed fields (secrets reduced to a boolean), and the application
+  page shows its audit timeline with a CSV download. Fixed the environment
+  health mail template, which was missing `{% endblock %}` since loop 296 and
+  made every health-alert email fail; a live health alert now renders and logs
+  the message.
 
 **Resume checklist**
 
@@ -171,15 +178,15 @@ manual audit-webhook redelivery.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-305)**.
+5. Pick one candidate from **Next loop candidates (post-306)**.
 
-### New session bootstrap (loop 306+)
+### New session bootstrap (loop 307+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-305)**.
+> results, and continue the loop from **Next loop candidates (post-306)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -246,9 +253,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 305 complete; no in-flight work.** Latest code commit is `11b86df`.
+- **Loop 306 complete; no in-flight work.** Latest code commit is `PENDING`.
   Tests **205**, MCP **215 tools**, disk **11 GB** free, tree clean. Start loop
-  306 in a **fresh session** using the bootstrap above, then read this file,
+  307 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -309,7 +316,8 @@ retention, system-actor attribution for scheduled and deploy work,
 per-resource activity timelines on the database/cache/queue pages, and audit
 events for database-user credential changes, and downloadable resource activity
 CSVs on every resource page, including environments, from the CLI and MCP, and
-manual audit-webhook redelivery.
+manual audit-webhook redelivery, application-change audit, and a self-service
+account activity trail.
   `STRATUS_DASHBOARD_PASSWORD` remains a legacy full-access fallback.
 - **Disk trap:** stale `CARGO_TARGET_DIR` dirs (`.../opencode/loop*`) can reach
   1-2 GB each; delete them after copying a binary.
@@ -1120,7 +1128,8 @@ retention, system-actor attribution for scheduled and deploy work,
 per-resource activity timelines on the database/cache/queue pages, and audit
 events for database-user credential changes, and downloadable resource activity
 CSVs on every resource page, including environments, from the CLI and MCP, and
-manual audit-webhook redelivery.
+manual audit-webhook redelivery, application-change audit, and a self-service
+account activity trail.
 
 The run stopped at 45 per request; the project is clean and the binaries,
 control plane, and operator are current.
@@ -1140,13 +1149,12 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-305)
+### Next loop candidates (post-306)
 
-1. **Application change audit + timeline** — updates to settings, notifications,
-   and build config are not audited today; record `application.updated` and
-   show the timeline + CSV on the application page.
-2. **Per-organization audit retention** — let an organization set its own
-   retention window instead of only `STRATUS_AUDIT_RETENTION_DAYS`.
+1. **Per-organization audit retention** — let an organization shorten its
+   audit window instead of only `STRATUS_AUDIT_RETENTION_DAYS`.
+2. **Self-service account activity** — the signed-in user's audit trail with
+   CSV download on `/profile`.
 3. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
    for the Rust base image, so keep it here until the image is available.
 4. **Multi-node/HA validation** — blocked on a multi-node cluster.

@@ -66,6 +66,52 @@ pub async fn subject_history(subject_type: &str, subject_id: &str, limit: u64) -
         .collect()
 }
 
+/// Recent audit entries by one actor, newest first.
+pub async fn actor_history(actor: &str, limit: u64) -> Vec<Value> {
+    let logs = AuditLog::query()
+        .filter(AuditLog::actor.eq(actor.to_string()))
+        .order_by(AuditLog::id.desc())
+        .limit(limit)
+        .get()
+        .await
+        .unwrap_or_default();
+
+    logs.into_iter()
+        .map(|log| {
+            json!({
+                "action": log.action,
+                "actor": log.actor,
+                "subject_type": log.subject_type,
+                "subject_id": log.subject_id,
+                "metadata": log
+                    .metadata
+                    .as_deref()
+                    .and_then(|metadata| serde_json::from_str::<Value>(metadata).ok())
+                    .unwrap_or(Value::Null),
+                "created_at": log.created_at,
+            })
+        })
+        .collect()
+}
+
+/// CSV of recent audit entries by one actor, newest first.
+pub async fn actor_csv(actor: &str, limit: u64) -> String {
+    let entries = actor_history(actor, limit).await;
+    let mut csv = String::from("created_at,action,subject_type,subject_id,metadata\n");
+    for entry in entries {
+        csv.push_str(&format!(
+            "{},{},{},{},{}\n",
+            crate::services::exports::csv_field(entry["created_at"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(entry["action"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(entry["subject_type"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(entry["subject_id"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(&entry["metadata"].to_string()),
+        ));
+    }
+
+    csv
+}
+
 /// CSV of recent audit entries for one subject, newest first.
 pub async fn subject_csv(subject_type: &str, subject_id: &str, limit: u64) -> String {
     let entries = subject_history(subject_type, subject_id, limit).await;

@@ -83,6 +83,7 @@ pub fn routes(route: &mut Router) {
         route.get("/audit", dashboard::audit);
         route.get("/usage", usage::page);
         route.get("/profile", users::profile_page);
+        route.get("/profile/activity.csv", users::profile_activity_csv);
         route.post("/profile/password", users::change_password_web);
         route.post("/profile/two-factor", users::toggle_two_factor_web);
         route.get("/users", users::index_page);
@@ -189,6 +190,7 @@ pub fn routes(route: &mut Router) {
         );
         route.get("/applications/{application}/export", applications::export_web);
         route.get("/applications/{application}", applications::show);
+        route.get("/applications/{application}/activity.csv", applications::activity_csv);
         route.post("/applications/{application}/delete", applications::destroy_web);
         route.post("/applications/{application}/settings", applications::settings_web);
         route.post(
