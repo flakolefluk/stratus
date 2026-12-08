@@ -439,6 +439,23 @@ pub async fn update_extensions_web(Params(database): Params<String>, Valid(form)
 }
 
 /// Delete from the dashboard, then return to the resources page.
+/// Download the resource audit timeline as CSV.
+pub async fn activity_csv(Params(database): Params<String>) -> Response {
+    if let Err(response) = crate::services::access::require_resource(
+        "Database",
+        "databases",
+        &database,
+        crate::services::access::Access::View,
+    )
+    .await
+    {
+        return response;
+    }
+
+    let csv = crate::services::audit::subject_csv("Database", &database, 500).await;
+    crate::services::exports::csv_download(csv, &format!("{database}-activity.csv"))
+}
+
 pub async fn destroy_web(Params(database): Params<String>) -> Response {
     let application = resource_application("Database", "databases", &database).await;
     let response = destroy(Params(database)).await;

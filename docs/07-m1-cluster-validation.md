@@ -4215,3 +4215,21 @@ Verified live on a throwaway Postgres database:
 - Delete returned **204** and audited the user name.
 - The database and its audit rows were removed; prod/staging/PR 7/HTTPS
   stayed **200**, API **401/200**.
+
+## Resource activity CSV (loop 301)
+
+The audit timeline on the database, cache, and queue pages can be downloaded as
+CSV from the web and JSON API paths (`/{resources}/{name}/activity.csv`).
+Columns are `created_at,actor,action,metadata`, quoted with the shared
+`csv_field` helper; the response sets `text/csv` and an attachment filename.
+
+Verified live:
+
+- All three endpoints returned header + rows; metadata JSON was quoted and its
+  inner quotes doubled (`""storageGb"":2`).
+- Content type and `content-disposition: attachment; filename="<name>-activity.csv"`
+  were correct.
+- The built dashboard bundle includes the Activity header "Download CSV" link
+  for each page.
+- Test resources and their audit rows were deleted; prod/staging/PR 7/HTTPS
+  stayed **200**, API **401/200**.

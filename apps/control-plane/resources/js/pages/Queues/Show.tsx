@@ -250,7 +250,7 @@ export default function QueueShow({
                     </button>
                 </form>
             </section>
-            <AuditTimeline entries={audit} />
+            <AuditTimeline entries={audit} csvHref={`/queues/${resource.name}/activity.csv`} />
             <ResourceGrants
                 kind="queue"
                 name={resource.name}

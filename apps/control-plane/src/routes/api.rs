@@ -255,6 +255,7 @@ pub fn routes(route: &mut Router) {
     route.get("/applications/{application}/databases", databases::index_json);
     route.post("/applications/{application}/databases", databases::store);
     route.get("/databases/{database}", databases::show);
+    route.get("/databases/{database}/activity.csv", databases::activity_csv);
     route.get("/databases/{database}/stats", databases::stats);
     route.get("/databases/{database}/slow-queries", databases::slow_queries);
     route.post(
@@ -295,6 +296,7 @@ pub fn routes(route: &mut Router) {
     route.get("/applications/{application}/caches", caches::index_json);
     route.post("/applications/{application}/caches", caches::store);
     route.get("/caches/{cache}", caches::show);
+    route.get("/caches/{cache}/activity.csv", caches::activity_csv);
     route.get("/caches/{cache}/stats", caches::stats);
     route.post("/caches/{cache}/flush", caches::flush);
     route.post("/caches/{cache}/auto-upsize", caches::auto_upsize);
@@ -316,6 +318,7 @@ pub fn routes(route: &mut Router) {
     route.delete("/queues/alerts/states", queues::clear_all_alert_states);
     route.delete("/queues/alerts/states/{queue}", queues::clear_alert_state);
     route.get("/queues/{queue}", queues::show);
+    route.get("/queues/{queue}/activity.csv", queues::activity_csv);
     route.post("/queues/alerts", queues::alerts);
     route.post("/queues/history/sample", queues::sample);
     route.get("/queues/{queue}/history", queues::history);

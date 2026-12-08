@@ -628,7 +628,7 @@ export default function DatabaseShow({
                     </button>
                 </form>
             </section>
-            <AuditTimeline entries={audit} />
+            <AuditTimeline entries={audit} csvHref={`/databases/${resource.name}/activity.csv`} />
             <ResourceGrants
                 kind="database"
                 name={resource.name}

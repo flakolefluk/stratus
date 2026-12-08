@@ -725,6 +725,19 @@ async fn queue_depth(connection_name: &str, queue: &str) -> Result<usize, String
 }
 
 /// Delete from the dashboard, then return to the resources page.
+/// Download the resource audit timeline as CSV.
+pub async fn activity_csv(Params(queue): Params<String>) -> Response {
+    if let Err(response) =
+        crate::services::access::require_resource("Queue", "queues", &queue, crate::services::access::Access::View)
+            .await
+    {
+        return response;
+    }
+
+    let csv = crate::services::audit::subject_csv("Queue", &queue, 500).await;
+    crate::services::exports::csv_download(csv, &format!("{queue}-activity.csv"))
+}
+
 pub async fn destroy_web(Params(queue): Params<String>) -> Response {
     let application = resource_application("Queue", "queues", &queue).await;
     let response = destroy(Params(queue)).await;

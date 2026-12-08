@@ -29,6 +29,21 @@ pub fn csv_field(value: &str) -> String {
     }
 }
 
+/// Build a downloadable CSV response with an attachment filename.
+pub fn csv_download(csv: String, filename: &str) -> Response {
+    let mut response = csv.into_response();
+    let headers = response.headers_mut();
+    headers.insert("content-type", "text/csv; charset=utf-8".parse().expect("valid header"));
+    headers.insert(
+        "content-disposition",
+        format!("attachment; filename=\"{filename}\"")
+            .parse()
+            .expect("valid header"),
+    );
+
+    response
+}
+
 fn date_stamp() -> String {
     let now = laravel::now().to_string();
     now.get(..10).unwrap_or("export").to_string()

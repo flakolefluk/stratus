@@ -250,6 +250,16 @@ pub async fn update_web(Params(cache): Params<String>, Valid(form): Valid<Update
 }
 
 /// Delete from the dashboard, then return to the resources page.
+/// Download the resource audit timeline as CSV.
+pub async fn activity_csv(Params(cache): Params<String>) -> Response {
+    if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::View).await {
+        return response;
+    }
+
+    let csv = crate::services::audit::subject_csv("Cache", &cache, 500).await;
+    crate::services::exports::csv_download(csv, &format!("{cache}-activity.csv"))
+}
+
 pub async fn destroy_web(Params(cache): Params<String>) -> Response {
     let application = resource_application("Cache", "caches", &cache).await;
     let response = destroy(Params(cache)).await;

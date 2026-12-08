@@ -14,10 +14,17 @@ function detail(entry: AuditEntry): string {
     return text.length > 140 ? `${text.slice(0, 137)}...` : text;
 }
 
-export default function AuditTimeline({ entries }: { entries: AuditEntry[] }) {
+export default function AuditTimeline({ entries, csvHref }: { entries: AuditEntry[]; csvHref?: string }) {
     return (
         <section className="mt-10">
-            <h2 className="text-xl font-semibold">Activity</h2>
+            <div className="flex items-center justify-between">
+                <h2 className="text-xl font-semibold">Activity</h2>
+                {csvHref ? (
+                    <a className="text-sm underline" href={csvHref}>
+                        Download CSV
+                    </a>
+                ) : null}
+            </div>
             {entries.length === 0 ? (
                 <p className="mt-2 text-sm text-neutral-500">No audited changes yet.</p>
             ) : (

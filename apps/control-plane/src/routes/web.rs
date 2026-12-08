@@ -106,6 +106,7 @@ pub fn routes(route: &mut Router) {
         route.post("/buckets/{bucket}/objects/delete-prefix", buckets::delete_prefix_web);
         route.get("/buckets/{bucket}/objects/preview", buckets::preview_object_web);
         route.get("/databases/{database}", dashboard::database_detail);
+        route.get("/databases/{database}/activity.csv", databases::activity_csv);
         route.post("/databases/{database}/users", database_users::store_web);
         route.post("/databases/{database}/users/{user}/rotate", database_users::rotate_web);
         route.post("/databases/{database}/users/{user}/delete", database_users::destroy_web);
@@ -128,6 +129,7 @@ pub fn routes(route: &mut Router) {
         route.post("/databases/{database}/promote-replica", databases::promote_replica_web);
         route.post("/databases/{database}/resume", dashboard::resume_database);
         route.get("/caches/{cache}", dashboard::cache_detail);
+        route.get("/caches/{cache}/activity.csv", caches::activity_csv);
         route.post("/caches/{cache}/update", caches::update_web);
         route.post("/caches/{cache}/delete", caches::destroy_web);
         route.post("/caches/{cache}/flush", caches::flush_web);
@@ -138,6 +140,7 @@ pub fn routes(route: &mut Router) {
         route.post("/caches/{cache}/restart", caches::restart_web);
         route.post("/caches/{cache}/resume", dashboard::resume_cache);
         route.get("/queues/{queue}", dashboard::queue_detail);
+        route.get("/queues/{queue}/activity.csv", queues::activity_csv);
         route.get("/queues/{queue}/history/export", queues::export_history);
         route.post("/queues/{queue}/alert-state/clear", queues::clear_alert_state_web);
         route.post("/queues/{queue}/update", queues::update_web);

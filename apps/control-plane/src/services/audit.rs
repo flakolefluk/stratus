@@ -66,6 +66,23 @@ pub async fn subject_history(subject_type: &str, subject_id: &str, limit: u64) -
         .collect()
 }
 
+/// CSV of recent audit entries for one subject, newest first.
+pub async fn subject_csv(subject_type: &str, subject_id: &str, limit: u64) -> String {
+    let entries = subject_history(subject_type, subject_id, limit).await;
+    let mut csv = String::from("created_at,actor,action,metadata\n");
+    for entry in entries {
+        csv.push_str(&format!(
+            "{},{},{},{}\n",
+            crate::services::exports::csv_field(entry["created_at"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(entry["actor"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(entry["action"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(&entry["metadata"].to_string()),
+        ));
+    }
+
+    csv
+}
+
 /// Recent audit entries for one action and subject, newest first.
 pub async fn history(action: &str, subject_id: &str, limit: u64) -> Vec<Value> {
     let logs = AuditLog::query()
