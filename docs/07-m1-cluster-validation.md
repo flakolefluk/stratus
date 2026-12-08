@@ -5532,3 +5532,24 @@ Verified through a logged-in session:
 
 Control-plane tests are **162**, total **281**.
 
+## Pull-request comments for previews (loop 388)
+
+Previews were created from GitHub/GitLab webhooks, but the pull request never
+learned the URL. When `STRATUS_GITHUB_TOKEN` is set, the GitHub webhook now
+comments the preview URL on `opened`, `reopened`, and `ready_for_review`, and
+comments "Stratus preview removed." on close. `synchronize` does not comment, so
+pushes do not spam the thread. Comment failures are logged and never fail the
+webhook. `STRATUS_GITHUB_API` overrides the API base for tests.
+
+Verified against a local API sink:
+
+- a signed `pull_request opened` event returned `preview_created` for
+  `pr-77.siren.local` and the sink received
+  `POST /repos/flakolefluk/siren/issues/77/comments` with
+  `{"body":"Stratus preview: http://pr-77.siren.local:18084"}`
+- the `closed` event returned `preview_deleted` and posted
+  `{"body":"Stratus preview removed."}`
+- the preview CR, environment, and pods were gone afterwards; the temporary
+  `STRATUS_GITHUB_*` env vars were removed and the control plane restarted
+- control-plane tests stay **162**, total **281**
+

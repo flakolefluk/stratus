@@ -731,7 +731,7 @@ pub async fn gitlab_webhook(request: laravel::http::Request) -> Response {
         .into_response();
     };
 
-    match preview_event(application, action, number, branch).await {
+    match preview_event(application, action, number, branch, repository).await {
         Ok(body) => Json(body).into_response(),
         Err(ResponseError::Database(error)) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
         Err(ResponseError::Cluster(error)) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
@@ -783,7 +783,7 @@ async fn handle_pull_request(payload: serde_json::Value) -> Result<serde_json::V
         }));
     };
 
-    preview_event(application, action, number, branch).await
+    preview_event(application, action, number, branch, repository).await
 }
 
 async fn preview_event(
@@ -791,6 +791,7 @@ async fn preview_event(
     action: &str,
     number: i64,
     branch: String,
+    repository: &str,
 ) -> Result<serde_json::Value, ResponseError> {
     let host = webhook_host(&application, number);
     let environment = std::env::var("STRATUS_PREVIEW_BASE_ENV").ok();
@@ -820,6 +821,11 @@ async fn preview_event(
             )
             .await?;
 
+            if matches!(action, "opened" | "reopened" | "ready_for_review") {
+                let url = preview_url(&host);
+                comment(repository, number, format!("Stratus preview: {url}")).await;
+            }
+
             Ok(serde_json::json!({
                 "status": "preview_created",
                 "preview_id": preview.id,
@@ -828,6 +834,7 @@ async fn preview_event(
             }))
         }
         "closed" => {
+            comment(repository, number, "Stratus preview removed.".to_string()).await;
             let preview = Preview::query()
                 .filter(Preview::application_id.eq(application.id))
                 .filter(Preview::pull_request.eq(number))
@@ -870,6 +877,48 @@ fn verify_signature(secret: &str, header: &str, body: &[u8]) -> bool {
 
     mac.update(body);
     mac.verify_slice(&expected).is_ok()
+}
+
+/// Public URL for a preview host, for links back to the pull request.
+fn preview_url(host: &str) -> String {
+    let scheme = std::env::var("STRATUS_PREVIEW_URL_SCHEME").unwrap_or_else(|_| "https".to_string());
+
+    match std::env::var("STRATUS_PREVIEW_URL_PORT") {
+        Ok(port) => format!("{scheme}://{host}:{port}"),
+        Err(_) => format!("{scheme}://{host}"),
+    }
+}
+
+/// Post a comment on a pull request when `STRATUS_GITHUB_TOKEN` is set.
+///
+/// Failures are logged and swallowed: a webhook must not fail because GitHub
+/// is unreachable. `STRATUS_GITHUB_API` overrides the API base for tests.
+async fn comment(repository: &str, number: i64, body: String) {
+    let Some(token) = std::env::var("STRATUS_GITHUB_TOKEN")
+        .ok()
+        .filter(|token| !token.is_empty())
+    else {
+        return;
+    };
+
+    let base = std::env::var("STRATUS_GITHUB_API").unwrap_or_else(|_| "https://api.github.com".to_string());
+    let url = format!(
+        "{}/repos/{repository}/issues/{number}/comments",
+        base.trim_end_matches('/')
+    );
+
+    match laravel::http::client::post(url)
+        .header("authorization", format!("Bearer {token}"))
+        .header("accept", "application/vnd.github+json")
+        .header("user-agent", "stratus")
+        .json(serde_json::json!({ "body": body }))
+        .timeout(5.seconds())
+        .await
+    {
+        Ok(response) if response.status().is_success() => {}
+        Ok(response) => tracing::warn!(status = %response.status(), "github comment failed"),
+        Err(error) => tracing::warn!(%error, "github comment failed"),
+    }
 }
 
 fn webhook_host(application: &Application, pull_request: i64) -> String {
