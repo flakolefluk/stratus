@@ -52,7 +52,7 @@ OpenAPI.
 
 ### Pass checkpoint (loop 352)
 
-- **No in-flight work.** Latest code commit `PENDING` (env deletion fix);
+- **No in-flight work.** Latest code commit `a58e2cc` (env deletion fix);
   the handoff commit follows it. Tree clean.
 - **Tests 211/211** (domain 37, control plane 99, operator 24, gateway 41,
   CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk ~3 GB free**,
@@ -422,7 +422,7 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 352 complete; no in-flight work.** Latest code commit is `PENDING`.
+- **Loop 352 complete; no in-flight work.** Latest code commit is `a58e2cc`.
   Tests **211**, MCP **216 tools**, disk **~3 GB** free, tree clean. Start loop
   353 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
