@@ -589,6 +589,9 @@ enum Command {
         /// Percent of a quota that triggers an alert (0-100).
         #[arg(long)]
         usage_alert_threshold: Option<i32>,
+        /// Audit retention in days (cannot exceed the platform window).
+        #[arg(long)]
+        audit_retention_days: Option<i32>,
     },
     /// Delete an empty organization.
     OrgDelete {
@@ -1823,21 +1826,38 @@ struct StoreOrganization {
 
 #[derive(Debug, Serialize)]
 struct UpdateOrganization {
+    #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     slug: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     max_applications: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     max_environments: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     max_databases: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     max_caches: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     max_queues: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     max_previews: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     max_compute_seconds: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     max_database_gib_seconds: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     max_cache_mib_seconds: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     max_queue_worker_seconds: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     notification_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     notification_email: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     usage_alert_threshold: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    audit_retention_days: Option<i32>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -4159,6 +4179,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             notification_url,
             notification_email,
             usage_alert_threshold,
+            audit_retention_days,
         } => {
             let organization: Organization = client
                 .patch(
@@ -4179,6 +4200,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                         notification_url,
                         notification_email,
                         usage_alert_threshold,
+                        audit_retention_days,
                     },
                 )
                 .await?;

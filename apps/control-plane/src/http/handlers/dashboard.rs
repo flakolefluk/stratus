@@ -609,6 +609,8 @@ pub struct UpdateQuotas {
     notification_email: Option<String>,
     usage_alert_threshold: Option<String>,
     export_bucket: Option<String>,
+    /// Blank clears the organization override (platform default).
+    audit_retention_days: Option<String>,
 }
 
 /// Update an organization's quotas from the dashboard (blank = unlimited).
@@ -696,6 +698,23 @@ pub async fn update_quotas(organization: Organization, Valid(form): Valid<Update
         },
     };
 
+    let audit_retention_days = match form.audit_retention_days.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(raw) => match raw.parse::<u32>() {
+            Ok(value) if value >= 1 && value <= crate::console::maintenance::retention_days() => Some(value as i32),
+            _ => {
+                return Ok((
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    format!(
+                        "audit retention must be 1-{} days",
+                        crate::console::maintenance::retention_days()
+                    ),
+                )
+                    .into_response());
+            }
+        },
+    };
+
     let mut organization = organization;
     update!(organization {
         max_applications: max_applications.unwrap_or(None),
@@ -721,6 +740,7 @@ pub async fn update_quotas(organization: Organization, Valid(form): Valid<Update
             .export_bucket
             .map(|bucket| bucket.trim().to_string())
             .filter(|bucket| !bucket.is_empty()),
+        audit_retention_days,
     })
     .await?;
 

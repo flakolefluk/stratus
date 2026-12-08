@@ -27,6 +27,8 @@ pub struct Organization {
     pub usage_alert_threshold: i32,
     /// Bucket CR that receives this organization's daily usage CSV.
     pub export_bucket: Option<String>,
+    /// Organization-specific audit retention; must not exceed the platform window.
+    pub audit_retention_days: Option<i32>,
     pub usage_alerted_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

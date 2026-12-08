@@ -69,6 +69,7 @@ pub struct UpdateOrganization {
     usage_alert_threshold: Sometimes<i32>,
     #[validate(max_length(63))]
     export_bucket: Sometimes<Option<String>>,
+    audit_retention_days: Sometimes<Option<i32>>,
 }
 
 pub async fn index_json(Query(page): Query<PageQuery>) -> laravel::Result<Json<Vec<Organization>>> {
@@ -300,6 +301,19 @@ pub async fn update(mut organization: Organization, Valid(form): Valid<UpdateOrg
     set_limit!(max_database_gib_seconds, form.max_database_gib_seconds);
     set_limit!(max_cache_mib_seconds, form.max_cache_mib_seconds);
     set_limit!(max_queue_worker_seconds, form.max_queue_worker_seconds);
+    if let Sometimes::Present(Some(days)) = &form.audit_retention_days {
+        if *days < 1 || *days > crate::console::maintenance::retention_days() as i32 {
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!(
+                    "audit retention must be 1-{} days",
+                    crate::console::maintenance::retention_days()
+                ),
+            )
+                .into_response();
+        }
+    }
+    set_limit!(audit_retention_days, form.audit_retention_days);
 
     if let Sometimes::Present(url) = form.notification_url {
         let url = url.map(|url| url.trim().to_string()).filter(|url| !url.is_empty());

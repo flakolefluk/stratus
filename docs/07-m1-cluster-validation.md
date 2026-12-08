@@ -4329,3 +4329,25 @@ Verified live:
 - A synthetic environment with three unready samples sent one health alert;
   the log shows the rendered email (`"... is unhealthy"`) and no template
   error. The environment, samples, test user, and audit rows were deleted.
+
+## Per-organization audit retention (loop 307)
+
+Organizations can set `audit_retention_days` (1 to the platform window) through
+the quotas form, `PATCH /organizations/{org}`, CLI `org-update
+--audit-retention-days`, and MCP `update_organization`. The daily audit prune
+now loads organizations with a custom window, resolves each old event to its
+owning organization (case-insensitive subject matching), and deletes it past
+that organization's cutoff.
+
+Also fixed CLI `org-update`: unset fields were serialized as `null` and cleared
+quotas/notifications; they are now omitted.
+
+Verified live:
+
+- `audit_retention_days: 200` returned **422** ("must be 1-90 days"); `30`
+  returned **200**. A 40-day and a 5-day synthetic `application` event for
+  `siren` were pruned, leaving only the 5-day event.
+- The quotas form set `45` (302) and cleared it (302), leaving other quotas and
+  the usage alert threshold unchanged.
+- CLI `org-update local --audit-retention-days 50` set 50 and kept the alert
+  threshold at 80; MCP set 60; the setting was cleared afterwards.

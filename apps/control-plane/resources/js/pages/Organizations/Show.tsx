@@ -16,6 +16,7 @@ type Organization = {
     notification_email: string | null;
     usage_alert_threshold: number;
     export_bucket?: string | null;
+    audit_retention_days?: number | null;
 };
 
 type Member = {
@@ -214,6 +215,23 @@ export default function OrganizationShow({
                             name="notification_email"
                             defaultValue={organization.notification_email ?? ''}
                             placeholder="ops@example.com"
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="col-span-3 text-sm">
+                        <span className="block text-neutral-500">
+                            Audit retention (days; blank = platform default)
+                        </span>
+                        <input
+                            type="number"
+                            name="audit_retention_days"
+                            min={1}
+                            defaultValue={
+                                organization.audit_retention_days === null ||
+                                organization.audit_retention_days === undefined
+                                    ? ''
+                                    : String(organization.audit_retention_days)
+                            }
                             className="mt-1 w-full rounded border px-3 py-2"
                         />
                     </label>

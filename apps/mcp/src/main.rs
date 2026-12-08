@@ -426,7 +426,8 @@ fn tools() -> Value {
                     "max_queue_worker_seconds": { "type": "integer" },
                     "notification_url": { "type": "string" },
                     "notification_email": { "type": "string" },
-                    "usage_alert_threshold": { "type": "integer", "minimum": 0, "maximum": 100 }
+                    "usage_alert_threshold": { "type": "integer", "minimum": 0, "maximum": 100 },
+                    "audit_retention_days": { "type": "integer", "description": "Audit retention in days; cannot exceed the platform window." }
                 },
                 "required": ["organization"]
             }
@@ -3074,6 +3075,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "notification_url",
                 "notification_email",
                 "usage_alert_threshold",
+                "audit_retention_days",
             ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();

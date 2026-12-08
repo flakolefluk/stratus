@@ -27,7 +27,7 @@ fn namespace() -> String {
 
 /// Audit subjects resolved to their owning organization and application.
 #[derive(Default)]
-struct Resolver {
+pub(crate) struct Resolver {
     org_id_by_slug: HashMap<String, i64>,
     org_slug_by_id: HashMap<i64, String>,
     app_org: HashMap<String, i64>,
@@ -41,7 +41,7 @@ struct Resolver {
 }
 
 impl Resolver {
-    async fn load() -> Result<Self, String> {
+    pub(crate) async fn load() -> Result<Self, String> {
         let mut resolver = Self::default();
 
         for organization in Organization::query().get().await.map_err(|error| error.to_string())? {
@@ -111,7 +111,7 @@ impl Resolver {
     }
 
     /// Owning organization for an audit subject, when it belongs to one.
-    fn organization_for(&self, subject_type: &str, subject_id: &str) -> Option<i64> {
+    pub(crate) fn organization_for(&self, subject_type: &str, subject_id: &str) -> Option<i64> {
         let subject_type = subject_type.to_ascii_lowercase();
         let application_org = |application: &String| self.app_org.get(application).copied();
         let environment_org = |environment: &String| self.env_app.get(environment).and_then(application_org);

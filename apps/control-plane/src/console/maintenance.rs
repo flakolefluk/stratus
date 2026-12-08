@@ -4,10 +4,10 @@ use laravel::console::{Console, command};
 use laravel::model::update;
 use laravel::prelude::*;
 
-use crate::models::{AuditLog, Deployment, ResourceIdempotencyKey};
+use crate::models::{AuditLog, Deployment, Organization, ResourceIdempotencyKey};
 use crate::services::{autoscale, backups::BackupTarget, certificates, previews, resources::ResourceTarget, usage};
 
-fn retention_days() -> u32 {
+pub fn retention_days() -> u32 {
     std::env::var("STRATUS_AUDIT_RETENTION_DAYS")
         .ok()
         .and_then(|value| value.parse::<u32>().ok())
@@ -73,6 +73,61 @@ pub async fn prune_audit_scheduled() -> laravel::Result<()> {
         .filter(AuditLog::created_at.lt(cutoff(days)))
         .delete()
         .await?;
+
+    prune_organization_retention().await?;
+
+    Ok(())
+}
+
+/// Organizations may shorten their audit window; delete their events older
+/// than the organization's own cutoff (never longer than the platform window).
+async fn prune_organization_retention() -> laravel::Result<()> {
+    let organizations = Organization::query().get().await?;
+    let windows = organizations
+        .iter()
+        .filter_map(|organization| {
+            organization
+                .audit_retention_days
+                .and_then(|days| u32::try_from(days).ok())
+                .filter(|days| *days > 0)
+                .map(|days| (organization.id, days))
+        })
+        .collect::<std::collections::BTreeMap<_, _>>();
+
+    if windows.is_empty() {
+        return Ok(());
+    }
+    let Some(min_days) = windows.values().min().copied() else {
+        return Ok(());
+    };
+
+    let events = AuditLog::query()
+        .filter(AuditLog::created_at.lt(cutoff(min_days)))
+        .get()
+        .await?;
+    if events.is_empty() {
+        return Ok(());
+    }
+
+    let resolver = crate::services::audit_subscriptions::Resolver::load()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+    let mut ids = Vec::new();
+    for event in events {
+        let Some(organization_id) = resolver.organization_for(&event.subject_type, &event.subject_id) else {
+            continue;
+        };
+        let Some(days) = windows.get(&organization_id) else {
+            continue;
+        };
+        if event.created_at < cutoff(*days) {
+            ids.push(event.id);
+        }
+    }
+
+    if !ids.is_empty() {
+        AuditLog::query().filter(AuditLog::id.is_in(ids)).delete().await?;
+    }
 
     Ok(())
 }

@@ -101,15 +101,15 @@ Stream stalls:
 grep -c 'Event stream stalled' ~/.local/share/opencode/log/opencode.log
 ```
 
-### Pass after compaction (loops 297-306)
+### Pass after compaction (loops 297-307)
 
 A fresh session resumed from the 617k checkpoint, ran the resume checks, and
 shipped loops 297-303 (managed-resource idempotency, resource audit lifecycle
 + idempotency-key retention, system audit actors + resource timelines,
 database-user audit events, resource/bucket/environment activity CSVs,
 CLI/MCP activity export, audit-webhook redelivery, application-change audit,
-and profile activity) with tests **205/205**, MCP **215 tools**, and
-**11 GB** free. Loop target dirs are removed at the end of each loop, per the
+profile activity, and per-organization audit retention) with tests
+**205/205**, MCP **215 tools**, and **11 GB** free. Loop target dirs are removed at the end of each loop, per the
 disk rule.
 
 ### Pass 275-296 (same day)
