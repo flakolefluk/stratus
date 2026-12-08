@@ -114,6 +114,7 @@ pub fn routes(route: &mut Router) {
             "/resources/{kind}/{name}/grants/{grant}/delete",
             resource_grants::destroy_web,
         );
+        route.get("/applications/{application}/buckets/export", buckets::export);
         route.get("/buckets/{bucket}", dashboard::bucket_detail);
         route.get("/buckets/{bucket}/activity.csv", buckets::activity_csv);
         route.post("/buckets/{bucket}/objects", buckets::put_object_web);

@@ -93,6 +93,37 @@ pub async fn activity_csv(bucket: Bucket) -> Response {
     crate::services::exports::csv_download(csv, &format!("{}-activity.csv", bucket.name))
 }
 
+/// Download an application's attached buckets as CSV.
+pub async fn export(application: Application) -> Response {
+    if let Err(response) = access::require_application(&application, Access::View).await {
+        return response;
+    }
+    let buckets = match Bucket::query()
+        .filter(Bucket::application_id.eq(application.id))
+        .order_by(Bucket::name.asc())
+        .get()
+        .await
+    {
+        Ok(buckets) => buckets,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    let mut csv = String::from("name,endpoint,region,bucket_name,path_style,created_at\n");
+    for bucket in buckets {
+        csv.push_str(&format!(
+            "{},{},{},{},{},{}\n",
+            crate::services::exports::csv_field(&bucket.name),
+            crate::services::exports::csv_field(&bucket.endpoint),
+            crate::services::exports::csv_field(&bucket.region),
+            crate::services::exports::csv_field(&bucket.bucket_name),
+            bucket.path_style,
+            crate::services::exports::csv_field(&bucket.created_at.to_string()),
+        ));
+    }
+
+    crate::services::exports::csv_download(csv, &format!("{}-buckets.csv", application.slug))
+}
+
 pub async fn show(bucket: Bucket) -> Response {
     let application = match owner(&bucket).await {
         Ok(application) => application,

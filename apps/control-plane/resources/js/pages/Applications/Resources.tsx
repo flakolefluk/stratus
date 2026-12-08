@@ -269,6 +269,12 @@ export default function ApplicationResources({
 
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Object storage buckets</h2>
+                <a
+                    className="mt-1 inline-block text-sm underline"
+                    href={`/applications/${application.slug}/buckets/export`}
+                >
+                    Download buckets CSV
+                </a>
                 <p className="mt-1 text-sm text-neutral-500">
                     External S3-compatible buckets. Create one, then link it to an
                     environment with <span className="font-mono">env-update --resource &lt;name&gt;</span>.

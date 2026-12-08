@@ -265,6 +265,7 @@ pub fn routes(route: &mut Router) {
 
     route.get("/applications/{application}/buckets", buckets::index_json);
     route.post("/applications/{application}/buckets", buckets::store);
+    route.get("/applications/{application}/buckets/export", buckets::export);
     route.get("/buckets/{bucket}", buckets::show);
     route.get("/buckets/{bucket}/activity.csv", buckets::activity_csv);
     route.get("/buckets/{bucket}/objects", buckets::objects);

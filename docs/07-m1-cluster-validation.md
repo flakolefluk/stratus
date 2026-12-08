@@ -4647,3 +4647,12 @@ deployments page.
 
 Verified live on staging: the CSV returned succeeded deployments with images and
 durations and an attachment filename.
+
+## Bucket list CSV (loop 337)
+
+`GET /applications/{application}/buckets/export` lists attached buckets from the
+database (no S3 call) with endpoint, region, bucket name, path style, and
+creation time, linked from the resources page.
+
+Verified live with a throwaway bucket: the CSV returned its row and an attachment
+filename. The bucket and its audit rows were deleted.
