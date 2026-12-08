@@ -144,6 +144,7 @@ pub fn routes(route: &mut Router) {
     route.get("/applications/{application}/environments", environments::index_json);
     route.post("/applications/{application}/environments", environments::store);
     route.delete("/environments/{environment}", environments::destroy);
+    route.get("/environments/{environment}/activity.csv", environments::activity_csv);
     route.patch("/environments/{environment}", environments::update);
     route.post("/environments/{environment}/clone", environments::clone);
     route.post("/environments/health/sample", environments::sample_health);

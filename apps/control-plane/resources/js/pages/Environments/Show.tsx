@@ -1,3 +1,5 @@
+import AuditTimeline, { type AuditEntry } from '../../components/AuditTimeline';
+
 type Command = {
     name: string;
     command?: string | null;
@@ -48,6 +50,7 @@ export default function EnvironmentShow({
     health,
     failed_jobs,
     certificates,
+    activity,
     csrf_token,
 }: {
     environment: Environment;
@@ -88,6 +91,7 @@ export default function EnvironmentShow({
             failed_at?: string;
         }[];
     };
+    activity: AuditEntry[];
     csrf_token: string;
 }) {
     return (
@@ -1193,6 +1197,8 @@ export default function EnvironmentShow({
                     {spec.paused ? 'Resume environment' : 'Pause environment'}
                 </button>
             </form>
+
+            <AuditTimeline entries={activity} csvHref={`/environments/${environment.slug}/activity.csv`} />
         </main>
     );
 }

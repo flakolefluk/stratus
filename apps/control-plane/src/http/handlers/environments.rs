@@ -289,9 +289,11 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
         None => json!({ "available": false, "total": 0, "jobs": [] }),
     };
 
+    let activity = audit::subject_history("environment", &environment.slug, 20).await;
+
     Ok(inertia::render(
         "Environments/Show",
-        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready, health => health, failed_jobs => failed_jobs, certificates => certificates },
+        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready, health => health, failed_jobs => failed_jobs, certificates => certificates, activity => activity },
     ))
 }
 
@@ -300,6 +302,16 @@ pub struct EventQuery {
     #[default = 100]
     #[validate(min_value(1), max_value(500))]
     limit: u32,
+}
+
+/// Download the environment audit timeline as CSV.
+pub async fn activity_csv(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
+    let csv = audit::subject_csv("environment", &environment.slug, 500).await;
+    crate::services::exports::csv_download(csv, &format!("{}-activity.csv", environment.slug))
 }
 
 /// Recent Kubernetes events involving this environment's objects.

@@ -4248,3 +4248,18 @@ Verified live with a throwaway bucket:
   `content-disposition: attachment; filename="audit-bucket-302-activity.csv"`.
 - The page props carried the same two entries.
 - The bucket, its `<name>-env` Secret, and its audit rows were deleted.
+
+## Environment activity timeline (loop 303)
+
+The environment page renders its last 20 audit entries through the shared
+`AuditTimeline` and offers `GET /environments/{environment}/activity.csv` on
+the web and JSON API. It covers deploy, update, health, recovery, and command
+events recorded under the environment slug.
+
+Verified live on `staging`:
+
+- The CSV returned the header plus `environment.recovered`,
+  `deployment.queued`, and `environment.updated` rows, with
+  `content-disposition: attachment; filename="staging-activity.csv"`.
+- The page props carried the same entries and the built bundle includes the
+  download link.
