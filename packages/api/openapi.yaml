@@ -1107,9 +1107,16 @@ paths:
         schema:
           type: string
           maxLength: 64
+      - name: path
+        in: query
+        required: false
+        description: Purge only this URL path and query. Mutually exclusive with `tag`.
+        schema:
+          type: string
+          maxLength: 512
     post:
       operationId: purgeEnvironmentCache
-      summary: Purge the gateway's cached responses for an environment, or one tag
+      summary: Purge the gateway's cached responses for an environment, one tag, or one URL
       responses:
         "200":
           description: Purge requested

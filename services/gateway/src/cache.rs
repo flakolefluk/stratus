@@ -171,6 +171,25 @@ impl ResponseCache {
         keys.len()
     }
 
+    /// Drop one URL for `host`, including its canary variant.
+    ///
+    /// `purged` counts stored entries, so a URL that was never cached removes
+    /// nothing instead of reporting the variants it looked for.
+    pub fn purge_path(&self, host: &str, path_and_query: &str) -> usize {
+        let key = format!("GET {host}{path_and_query}");
+        let canary = format!("{key} canary");
+        let keys = [key.clone(), canary].to_vec();
+
+        let mut inner = self.inner.lock().expect("cache lock poisoned");
+        let removed = keys
+            .iter()
+            .filter(|candidate| inner.entries.contains_key(*candidate))
+            .count();
+        drop_keys(&mut inner, &keys);
+
+        removed
+    }
+
     pub fn len(&self) -> usize {
         self.inner.lock().expect("cache lock poisoned").entries.len()
     }
@@ -501,5 +520,26 @@ mod tests {
 
         assert_eq!(cache.purge_tag("a.example.com", "sitemap"), 0);
         assert_eq!(cache.purge_tag("a.example.com.evil", "blog"), 0);
+    }
+
+    #[test]
+    fn purges_one_url_and_its_canary_variant() {
+        let cache = ResponseCache::new(8192, Duration::from_secs(300));
+        let now = Instant::now();
+        let insert = |key: &str| {
+            cache.insert(key, 200, Vec::new(), b"body".to_vec(), Duration::from_secs(60), now);
+        };
+        insert("GET a.example.com/page?x=1");
+        insert("GET a.example.com/page?x=1 canary");
+        insert("GET a.example.com/page?x=2");
+        insert("GET b.example.com/page?x=1");
+
+        assert_eq!(cache.purge_path("a.example.com", "/page?x=1"), 2);
+        assert!(cache.get("GET a.example.com/page?x=1", now).is_none());
+        assert!(cache.get("GET a.example.com/page?x=1 canary", now).is_none());
+        assert!(cache.get("GET a.example.com/page?x=2", now).is_some());
+        assert!(cache.get("GET b.example.com/page?x=1", now).is_some());
+
+        assert_eq!(cache.purge_path("a.example.com", "/page?x=1"), 0);
     }
 }

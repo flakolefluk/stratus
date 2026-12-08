@@ -5140,3 +5140,27 @@ Verified live against a paused throwaway environment:
 Control-plane tests are **130**, total **242**, MCP **224 tools**. The migration
 is `2027_01_22_000000_add_rate_limit_to_deploy_hooks`.
 
+## Cache purge by URL (loop 371)
+
+Tags handle "purge everything that mentions the sitemap", but a page that
+forgot its tag still needed a host-wide flush. `POST
+/environments/{env}/purge-cache?path=/blog?page=2` stamps
+`stratus.dev/cache-purge-path` and `stratus.dev/cache-purge-path-at`, and the
+gateway removes exactly that key (plus its canary variant) on each host.
+`tag` and `path` are mutually exclusive (**422**); a path must start with `/`,
+stay under 512 characters, and contain no whitespace.
+
+Verified live with a throwaway app:
+
+- `/page-a`, `/page-a?x=1`, `/page-b` all `miss` → `hit`
+- `purge-cache --path '/page-a?x=1'` → log `gateway cache path purged
+  host="path-test.local" path="/page-a?x=1" removed=1`; that URL went `miss`
+  while `/page-a` and `/page-b` stayed `hit`
+- MCP `purge_environment_cache {path: "/page-b"}` → `/page-b` `miss`
+- full purge afterwards still cleared the host (`removed=3`), so the full
+  marker keeps precedence over tag/path markers
+- **422** for `path=sitemap`, `tag=a&path=/b`, and a path with a space
+- the throwaway app, environment, image, and CRs were deleted
+
+Gateway tests are **46**, total **248**, MCP **224 tools**.
+

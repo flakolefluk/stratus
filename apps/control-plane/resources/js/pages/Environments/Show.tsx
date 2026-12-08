@@ -985,6 +985,15 @@ export default function EnvironmentShow({
                             className="w-56 rounded-lg border px-3 py-2 font-mono text-sm"
                         />
                     </label>
+                    <label className="flex flex-col gap-1 text-sm">
+                        <span className="font-medium">or path</span>
+                        <input
+                            type="text"
+                            name="path"
+                            placeholder="optional, e.g. /blog?page=2"
+                            className="w-64 rounded-lg border px-3 py-2 font-mono text-sm"
+                        />
+                    </label>
                     <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
                         Purge cache
                     </button>

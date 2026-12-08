@@ -2430,12 +2430,13 @@ fn tools() -> Value {
         },
         {
             "name": "purge_environment_cache",
-            "description": "Purge the gateway's cached responses for an environment, or only one cache tag.",
+            "description": "Purge the gateway's cached responses for an environment, one cache tag, or one URL path.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "environment": { "type": "string" },
-                    "tag": { "type": "string", "description": "Purge only responses carrying this Cache-Tag." }
+                    "tag": { "type": "string", "description": "Purge only responses carrying this Cache-Tag." },
+                    "path": { "type": "string", "description": "Purge only this URL path and query, e.g. /blog?page=2." }
                 },
                 "required": ["environment"]
             }
@@ -3995,13 +3996,17 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         }
         "purge_environment_cache" => {
             let environment = required_string(&arguments, "environment")?;
-            let path = match arguments.get("tag").and_then(Value::as_str) {
-                Some(tag) if !tag.is_empty() => {
-                    format!("/environments/{environment}/purge-cache?tag={tag}")
-                }
-                _ => format!("/environments/{environment}/purge-cache"),
+            let query = match (
+                arguments.get("tag").and_then(Value::as_str),
+                arguments.get("path").and_then(Value::as_str),
+            ) {
+                (Some(tag), _) if !tag.is_empty() => format!("?tag={}", url_encode(tag)),
+                (None, Some(path)) if !path.is_empty() => format!("?path={}", url_encode(path)),
+                _ => String::new(),
             };
-            let result: Value = api.post(&path, &json!({})).await?;
+            let result: Value = api
+                .post(&format!("/environments/{environment}/purge-cache{query}"), &json!({}))
+                .await?;
             pretty(result)
         }
         "get_deploy_hook" => {

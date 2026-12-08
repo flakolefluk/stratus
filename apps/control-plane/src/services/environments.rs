@@ -12,6 +12,12 @@ use serde_json::json;
 
 use crate::services::audit;
 
+/// A URL that can be purged: absolute path, optional query, no whitespace or
+/// control characters (annotation values and log fields both carry it).
+pub fn valid_cache_path(path: &str) -> bool {
+    path.starts_with('/') && path.len() <= 512 && !path.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
 /// Cache tags travel through an annotation value and a log field, so keep them
 /// to characters that are safe in both.
 pub fn valid_cache_tag(tag: &str) -> bool {
@@ -240,12 +246,22 @@ impl EnvironmentTarget {
     ///
     /// The gateway watches the annotation and purges each host on change; the
     /// random suffix guarantees a change even for two purges in the same tick.
-    /// Purge the host's cache, or only the entries carrying `tag`.
-    pub async fn purge_cache(&self, name: &str, tag: Option<&str>) -> Result<(), String> {
+    /// Purge the host's cache, one tag, or one URL.
+    pub async fn purge_cache(&self, name: &str, tag: Option<&str>, path: Option<&str>) -> Result<(), String> {
         let stamp = format!("{}-{}", laravel::now(), rand::random::<u64>());
-        let annotations = match tag {
-            Some(tag) => json!({ "stratus.dev/cache-purge-tag": format!("{tag}@{stamp}") }),
-            None => json!({ "stratus.dev/cache-purged-at": stamp }),
+        let (annotations, details) = match (tag, path) {
+            (Some(tag), _) => (
+                json!({ "stratus.dev/cache-purge-tag": format!("{tag}@{stamp}") }),
+                json!({ "tag": tag }),
+            ),
+            (None, Some(path)) => (
+                json!({
+                    "stratus.dev/cache-purge-path": path,
+                    "stratus.dev/cache-purge-path-at": stamp,
+                }),
+                json!({ "path": path }),
+            ),
+            (None, None) => (json!({ "stratus.dev/cache-purged-at": stamp }), json!({})),
         };
 
         self.environments()
@@ -257,10 +273,6 @@ impl EnvironmentTarget {
             .await
             .map_err(|error| error.to_string())?;
 
-        let details = match tag {
-            Some(tag) => json!({ "tag": tag }),
-            None => json!({}),
-        };
         audit::record("environment.cache_purged", "environment", name, details).await;
 
         Ok(())
@@ -454,6 +466,17 @@ mod tests {
 
         assert_eq!(variables.get("APP_ENV").map(String::as_str), Some("production"));
         assert!(!variables.contains_key("COUNT"));
+    }
+
+    #[test]
+    fn validates_cache_paths() {
+        assert!(valid_cache_path("/sitemap"));
+        assert!(valid_cache_path("/blog/post-1?x=2"));
+        assert!(!valid_cache_path("sitemap"));
+        assert!(!valid_cache_path(""));
+        assert!(!valid_cache_path("/has space"));
+        assert!(!valid_cache_path("/line\nbreak"));
+        assert!(!valid_cache_path(&format!("/{}", "x".repeat(512))));
     }
 
     #[test]

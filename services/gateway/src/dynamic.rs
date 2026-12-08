@@ -10,9 +10,16 @@ use tracing::{info, warn};
 
 use crate::ResponseCache;
 
-/// `(image, purge marker, tag purge marker, hosts)`; a change in the first
-/// three purges cache, a change in `hosts` retires the old host names.
-type EnvironmentVersion = (Option<String>, Option<String>, Option<String>, Vec<String>);
+/// What the purge watcher remembers between polls.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct EnvironmentVersion {
+    image: Option<String>,
+    purge: Option<String>,
+    purge_tag: Option<String>,
+    purge_path: Option<String>,
+    purge_path_at: Option<String>,
+    hosts: Vec<String>,
+}
 
 /// Split a `tag@stamp` purge marker into its tag; a bare marker yields none.
 pub fn tagged_purge(marker: Option<&str>) -> Option<&str> {
@@ -45,6 +52,10 @@ pub struct EnvironmentRoutes {
     pub purge: Option<String>,
     /// `stratus.dev/cache-purge-tag` (`tag@stamp`); a change purges that tag.
     pub purge_tag: Option<String>,
+    /// `stratus.dev/cache-purge-path`; the URL to purge.
+    pub purge_path: Option<String>,
+    /// `stratus.dev/cache-purge-path-at`; a change purges `purge_path`.
+    pub purge_path_at: Option<String>,
 }
 
 /// One Reverb server's hosts and Service port.
@@ -263,6 +274,18 @@ pub async fn watch_routes(
                             .as_ref()
                             .and_then(|annotations| annotations.get("stratus.dev/cache-purge-tag"))
                             .cloned();
+                        let purge_path = object
+                            .metadata
+                            .annotations
+                            .as_ref()
+                            .and_then(|annotations| annotations.get("stratus.dev/cache-purge-path"))
+                            .cloned();
+                        let purge_path_at = object
+                            .metadata
+                            .annotations
+                            .as_ref()
+                            .and_then(|annotations| annotations.get("stratus.dev/cache-purge-path-at"))
+                            .cloned();
 
                         Some(EnvironmentRoutes {
                             name,
@@ -282,34 +305,50 @@ pub async fn watch_routes(
                             image,
                             purge,
                             purge_tag,
+                            purge_path,
+                            purge_path_at,
                         })
                     })
                     .collect();
 
                 // Purge a host's cached responses when its image, purge marker
-                // or hosts change; purge one tag when only the tag marker
-                // changes. The first poll only records versions.
+                // or hosts change; a tag or path marker purges just that tag or
+                // URL. The first poll only records versions.
                 let current = items.iter().map(|item| item.name.as_str()).collect::<HashSet<_>>();
                 for item in &items {
-                    let version = (
-                        item.image.clone(),
-                        item.purge.clone(),
-                        item.purge_tag.clone(),
-                        item.hosts.clone(),
-                    );
+                    let version = EnvironmentVersion {
+                        image: item.image.clone(),
+                        purge: item.purge.clone(),
+                        purge_tag: item.purge_tag.clone(),
+                        purge_path: item.purge_path.clone(),
+                        purge_path_at: item.purge_path_at.clone(),
+                        hosts: item.hosts.clone(),
+                    };
                     if let Some(previous) = versions.get(&item.name)
                         && *previous != version
                     {
-                        let full = previous.0 != version.0 || previous.1 != version.1 || previous.3 != version.3;
+                        let full = previous.image != version.image
+                            || previous.purge != version.purge
+                            || previous.hosts != version.hosts;
                         if full {
                             for host in &item.hosts {
                                 let removed = cache.purge_host(host);
                                 info!(host, removed, "gateway cache purged");
                             }
-                        } else if let Some(tag) = tagged_purge(item.purge_tag.as_deref()) {
+                        } else if previous.purge_tag != version.purge_tag {
+                            if let Some(tag) = tagged_purge(item.purge_tag.as_deref()) {
+                                for host in &item.hosts {
+                                    let removed = cache.purge_tag(host, tag);
+                                    info!(host, tag, removed, "gateway cache tag purged");
+                                }
+                            }
+                        } else if (previous.purge_path != version.purge_path
+                            || previous.purge_path_at != version.purge_path_at)
+                            && let Some(path) = item.purge_path.as_deref().filter(|path| path.starts_with('/'))
+                        {
                             for host in &item.hosts {
-                                let removed = cache.purge_tag(host, tag);
-                                info!(host, tag, removed, "gateway cache tag purged");
+                                let removed = cache.purge_path(host, path);
+                                info!(host, path, removed, "gateway cache path purged");
                             }
                         }
                     }
@@ -321,8 +360,8 @@ pub async fn watch_routes(
                     .cloned()
                     .collect::<Vec<_>>();
                 for name in gone {
-                    if let Some((_, _, _, hosts)) = versions.remove(&name) {
-                        for host in hosts {
+                    if let Some(version) = versions.remove(&name) {
+                        for host in version.hosts {
                             cache.purge_host(&host);
                         }
                     }
@@ -421,6 +460,8 @@ mod tests {
             image: None,
             purge: None,
             purge_tag: None,
+            purge_path: None,
+            purge_path_at: None,
         }]);
 
         assert_eq!(routes.len(), 2);
@@ -452,6 +493,8 @@ mod tests {
             image: None,
             purge: None,
             purge_tag: None,
+            purge_path: None,
+            purge_path_at: None,
         }]);
 
         let target = routes.resolve("siren.local").expect("route");

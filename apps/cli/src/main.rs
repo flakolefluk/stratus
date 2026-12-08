@@ -336,6 +336,9 @@ enum Command {
         /// Purge only responses carrying this cache tag.
         #[arg(long)]
         tag: Option<String>,
+        /// Purge only this URL path, for example `/sitemap` or `/blog?page=2`.
+        #[arg(long)]
+        path: Option<String>,
     },
     /// Show, rotate, or revoke an environment's public deploy hook.
     DeployHook {
@@ -3358,17 +3361,25 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("restarting {environment}");
             }
         }
-        Command::PurgeCache { environment, tag } => {
-            let path = match &tag {
-                Some(tag) => format!("/environments/{environment}/purge-cache?tag={tag}"),
-                None => format!("/environments/{environment}/purge-cache"),
+        Command::PurgeCache { environment, tag, path } => {
+            let query = match (&tag, &path) {
+                (Some(tag), _) => format!("?tag={}", url_encode(tag)),
+                (None, Some(path)) => format!("?path={}", url_encode(path)),
+                (None, None) => String::new(),
             };
-            let result: serde_json::Value = client.post(&path, &serde_json::json!({})).await?;
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/environments/{environment}/purge-cache{query}"),
+                    &serde_json::json!({}),
+                )
+                .await?;
 
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else if let Some(tag) = &tag {
                 println!("{environment}: cache purge for tag {tag} requested");
+            } else if let Some(path) = &path {
+                println!("{environment}: cache purge for {path} requested");
             } else {
                 println!("{environment}: cache purge requested");
             }

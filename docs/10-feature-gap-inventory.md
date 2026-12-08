@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 370**. Statuses below were checked against the tree
+> Snapshot at **loop 371**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -57,7 +57,7 @@ between you and that sentence.
 | 4 | Deploy orchestrator | **Done** | Commit-pinned hooks (depends on source control + git builds) |
 | 5 | Build service | **Partial** | Git clone in an isolated build Job, remote builders, cache quota/GC, SBOM/cosign |
 | 6 | Runtime operator | **Done** | Multi-cluster; `App`/`Build` CRD path is unused by the deploy flow |
-| 7 | Gateway | **Partial** | WAF/edge rules, edge integrations (explicitly integrate-don't-build); response cache has per-host and per-tag purge |
+| 7 | Gateway | **Partial** | WAF/edge rules, edge integrations (explicitly integrate-don't-build); response cache purges by host, tag, or URL |
 | 8 | Scheduler | **Partial** | Capture the app's `schedule:list`; verify wake-on-schedule end to end |
 | 9 | Secrets | **Partial** | Env vars live **plaintext** in the CR spec and `settings` JSON — no libsodium sealed box, no KMS, no org-level secrets |
 | 10 | Domains/TLS | **Done** | Public ACME proof, external-dns, automated wildcard |

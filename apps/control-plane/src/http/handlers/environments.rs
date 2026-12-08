@@ -12,7 +12,7 @@ use crate::models::{Application, Deployment, Domain, Environment, EnvironmentMem
 use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::commands::CommandTarget;
-use crate::services::environments::{EnvironmentInput, EnvironmentTarget, valid_cache_tag};
+use crate::services::environments::{EnvironmentInput, EnvironmentTarget, valid_cache_path, valid_cache_tag};
 use crate::services::events::EnvironmentEvents;
 use crate::services::logs::PodLogs;
 use crate::services::quotas;
@@ -1766,6 +1766,8 @@ pub async fn restart(environment: Environment) -> Response {
 pub struct PurgeCacheQuery {
     /// Purge only entries carrying this tag instead of the whole host.
     tag: Option<String>,
+    /// Purge one URL (path and query) instead of the whole host.
+    path: Option<String>,
 }
 
 #[laravel::input]
@@ -1773,11 +1775,21 @@ pub struct PurgeCacheQuery {
 pub struct PurgeCacheForm {
     #[validate(max_length(64))]
     tag: Option<String>,
+    #[validate(max_length(512))]
+    path: Option<String>,
 }
 
-async fn request_purge(environment: Environment, tag: Option<&str>) -> Response {
+async fn request_purge(environment: Environment, tag: Option<&str>, path: Option<&str>) -> Response {
     if let Err(response) = access::require_environment(&environment, Access::Write).await {
         return response;
+    }
+
+    if tag.is_some() && path.is_some() {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "pass either a tag or a path, not both",
+        )
+            .into_response();
     }
 
     if let Some(tag) = tag
@@ -1790,13 +1802,29 @@ async fn request_purge(environment: Environment, tag: Option<&str>) -> Response 
             .into_response();
     }
 
+    if let Some(path) = path
+        && !valid_cache_path(path)
+    {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "path must start with '/', stay under 512 characters, and contain no whitespace",
+        )
+            .into_response();
+    }
+
     let target = match EnvironmentTarget::connect(namespace()).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
 
-    match target.purge_cache(&environment.slug, tag).await {
-        Ok(()) => Json(json!({ "purged": true, "environment": environment.slug, "tag": tag })).into_response(),
+    match target.purge_cache(&environment.slug, tag, path).await {
+        Ok(()) => Json(json!({
+            "purged": true,
+            "environment": environment.slug,
+            "tag": tag,
+            "path": path,
+        }))
+        .into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
@@ -1804,13 +1832,15 @@ async fn request_purge(environment: Environment, tag: Option<&str>) -> Response 
 /// Purge the gateway's cached responses for an environment.
 pub async fn purge_cache(environment: Environment, Query(query): Query<PurgeCacheQuery>) -> Response {
     let tag = query.tag.as_deref().map(str::trim).filter(|tag| !tag.is_empty());
-    request_purge(environment, tag).await
+    let path = query.path.as_deref().map(str::trim).filter(|path| !path.is_empty());
+    request_purge(environment, tag, path).await
 }
 
 pub async fn purge_cache_web(environment: Environment, Valid(form): Valid<PurgeCacheForm>) -> Response {
     let tag = form.tag.as_deref().map(str::trim).filter(|tag| !tag.is_empty());
+    let path = form.path.as_deref().map(str::trim).filter(|path| !path.is_empty());
     let slug = environment.slug.clone();
-    let response = request_purge(environment, tag).await;
+    let response = request_purge(environment, tag, path).await;
 
     if response.status().is_success() {
         Redirect::to(format!("/environments/{slug}")).into_response()
