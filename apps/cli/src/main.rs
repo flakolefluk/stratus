@@ -10,9 +10,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Parser)]
 #[command(name = "stratus", version, about)]
 struct Cli {
-    /// Control-plane API URL.
-    #[arg(long, env = "STRATUS_API_URL", default_value = "http://127.0.0.1:8000")]
-    api_url: String,
+    /// Control-plane API URL (defaults to `.stratus` then 127.0.0.1:8000).
+    #[arg(long, env = "STRATUS_API_URL")]
+    api_url: Option<String>,
 
     /// API token. Prefer STRATUS_TOKEN in CI.
     #[arg(long, env = "STRATUS_TOKEN", hide_env_values = true)]
@@ -24,6 +24,56 @@ struct Cli {
 
     #[command(subcommand)]
     command: Command,
+}
+
+/// Defaults from a `.stratus` file in the repo (searched upwards).
+#[derive(Debug, Default, Clone)]
+struct RepoConfig {
+    env: Option<String>,
+    api_url: Option<String>,
+}
+
+impl RepoConfig {
+    fn load() -> Self {
+        let mut directory = std::env::current_dir().ok();
+
+        for _ in 0..6 {
+            let Some(current) = directory else { break };
+            if let Ok(content) = std::fs::read_to_string(current.join(".stratus")) {
+                return Self::parse(&content);
+            }
+            directory = current.parent().map(std::path::Path::to_path_buf);
+        }
+
+        Self::default()
+    }
+
+    fn parse(content: &str) -> Self {
+        let mut config = Self::default();
+
+        for line in content.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
+            let value = value.trim().trim_matches('"').trim_matches('\'').to_string();
+            if value.is_empty() {
+                continue;
+            }
+
+            match key.trim() {
+                "env" | "environment" => config.env = Some(value),
+                "api_url" => config.api_url = Some(value),
+                _ => {}
+            }
+        }
+
+        config
+    }
 }
 
 #[derive(Debug, Subcommand)]
@@ -279,7 +329,8 @@ enum Command {
     },
     /// Deploy an environment.
     Deploy {
-        environment: String,
+        /// Environment slug; falls back to `env` in `.stratus`.
+        environment: Option<String>,
         /// Deploy an existing image instead of building one.
         #[arg(long)]
         image: Option<String>,
@@ -464,7 +515,8 @@ enum Command {
     },
     /// Stream logs for an environment.
     Logs {
-        environment: String,
+        /// Environment slug; falls back to `env` in `.stratus`.
+        environment: Option<String>,
         #[arg(long, default_value = "app")]
         r#type: String,
         #[arg(long, default_value_t = 200)]
@@ -866,7 +918,8 @@ enum Command {
     EnvDelete { environment: String },
     /// List an environment's non-secret variables.
     EnvVars {
-        environment: String,
+        /// Environment slug; falls back to `env` in `.stratus`.
+        environment: Option<String>,
         /// Show real values for sensitive keys (needs manage access).
         #[arg(long)]
         reveal: bool,
@@ -2199,9 +2252,15 @@ struct DeployResponse {
 #[tokio::main]
 async fn main() -> ExitCode {
     let cli = Cli::parse();
-    let client = Client::new(cli.api_url.clone(), cli.token.clone());
+    let config = RepoConfig::load();
+    let api_url = cli
+        .api_url
+        .clone()
+        .or_else(|| config.api_url.clone())
+        .unwrap_or_else(|| "http://127.0.0.1:8000".to_string());
+    let client = Client::new(api_url, cli.token.clone());
 
-    match run(cli, client).await {
+    match run(cli, client, &config).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("error: {error:#}");
@@ -2210,7 +2269,7 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
+async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()> {
     match cli.command {
         Command::Search { query } => {
             let result: serde_json::Value = client.get(&format!("/search?q={}", url_encode(&query))).await?;
@@ -3200,6 +3259,10 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             no_wait,
             idempotency_key,
         } => {
+            let environment = match environment.or_else(|| config.env.clone()) {
+                Some(environment) => environment,
+                None => anyhow::bail!("pass <environment> or set `env = <slug>` in .stratus"),
+            };
             let response: DeployResponse = client
                 .post_with_key(
                     &format!("/environments/{environment}/deploy"),
@@ -3862,6 +3925,10 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             since_seconds,
             follow,
         } => {
+            let environment = match environment.or_else(|| config.env.clone()) {
+                Some(environment) => environment,
+                None => anyhow::bail!("pass <environment> or set `env = <slug>` in .stratus"),
+            };
             let mut path = format!("/environments/{environment}/logs?tail={tail}&container={type}");
             if let Some(grep) = grep {
                 path.push_str(&format!("&grep={}", urlencode(&grep)));
@@ -4985,6 +5052,10 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             }
         }
         Command::EnvVars { environment, reveal } => {
+            let environment = match environment.or_else(|| config.env.clone()) {
+                Some(environment) => environment,
+                None => anyhow::bail!("pass <environment> or set `env = <slug>` in .stratus"),
+            };
             let query = if reveal { "?reveal=true" } else { "" };
             let response: EnvironmentVariables = client
                 .get(&format!("/environments/{environment}/variables{query}"))
@@ -7441,6 +7512,15 @@ fn urlencode(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_repo_config() {
+        let config =
+            RepoConfig::parse("# defaults\n\nenv = staging\napi_url = \"http://127.0.0.1:9000\"\nignored = x\n");
+
+        assert_eq!(config.env.as_deref(), Some("staging"));
+        assert_eq!(config.api_url.as_deref(), Some("http://127.0.0.1:9000"));
+    }
 
     #[test]
     fn terminal_states_are_recognized() {

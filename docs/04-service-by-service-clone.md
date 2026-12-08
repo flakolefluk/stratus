@@ -452,7 +452,7 @@ These are the behaviors users feel. Get them right even if the internals differ.
 | **Scale-to-zero** | queues don't wake the app; scheduled tasks do; health checks answered while asleep |
 | **Filesystem** | ephemeral; 512 MB per GB RAM; `/workspace`; port 8080 (PHP) or `PORT` (others, bind `::`) |
 | **API** | JSON:API; 202 + queued deployment; idempotency keys; token scopes |
-| **CLI** | `.cloud`/`.stratus` repo config; JSON output; destructive commands require `--force` in CI |
+| **CLI** | `.stratus` repo config ships (`env`, `api_url`); JSON output; destructive commands require `--force` in CI |
 
 ---
 

@@ -9,6 +9,10 @@ cargo run --manifest-path apps/cli/Cargo.toml -- --help
 Implemented:
 
 ```sh
+# Optional `.stratus` in your repo:
+#   env = staging
+#   api_url = http://127.0.0.1:8000
+
 stratus status
 stratus auth --name cli
 stratus ship --name Siren --slug siren --region local \

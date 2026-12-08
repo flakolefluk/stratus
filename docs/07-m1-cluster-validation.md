@@ -5494,3 +5494,27 @@ Verified live:
 
 Control-plane tests are **162**, total **280**.
 
+## CLI repo defaults (loop 386)
+
+`docs/04` promised a `.stratus` repo config; the CLI required flags for
+everything. `stratus deploy`, `logs`, and `env-vars` now accept the environment
+from a `.stratus` file searched upwards from the working directory, and
+`api_url` in that file replaces the default control-plane URL:
+
+```
+env = staging
+api_url = http://127.0.0.1:8000
+```
+
+Explicit arguments and `STRATUS_*` environment variables still win.
+
+Verified live:
+
+- from a directory with `.stratus`, `STRATUS_TOKEN=… stratus env-vars` listed
+  staging without `--api-url` or an environment argument
+- from `/tmp` (no config) the same command failed with
+  `pass <environment> or set env = <slug> in .stratus`
+- CLI tests cover the parser
+
+CLI tests are **3**, total **281**.
+
