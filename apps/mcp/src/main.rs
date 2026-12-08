@@ -1293,6 +1293,15 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "export_organization_activity",
+            "description": "Download an organization's audit stream as CSV.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "organization": { "type": "string" } },
+                "required": ["organization"]
+            }
+        },
+        {
             "name": "redeliver_audit_subscription",
             "description": "Re-send the newest matching audit event (or one event) to a subscription.",
             "inputSchema": {
@@ -4782,6 +4791,11 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "export_organization_activity" => {
+            let organization = required_string(&arguments, "organization")?;
+            api.get_text(&format!("/organizations/{}/activity.csv", url_encode(&organization)))
+                .await?
+        }
         "redeliver_audit_subscription" => {
             let organization = required_string(&arguments, "organization")?;
             let subscription = required_i64(&arguments, "subscription")?;
@@ -5146,6 +5160,7 @@ mod tests {
             "clear_all_route_alert_states",
             "export_route_traffic",
             "export_resource_activity",
+            "export_organization_activity",
             "redeliver_audit_subscription",
             "list_route_wakes",
             "remove_route_certificate",

@@ -4411,3 +4411,12 @@ Verified live with a throwaway token expiring in three days:
   "days": 3 }`.
 - The second run sent nothing (24-hour dedupe).
 - The token and its audit row were deleted.
+
+## Organization activity from the CLI and MCP (loop 312)
+
+`stratus org-activity <organization> [--output file]` downloads the
+organization CSV stream, and MCP `export_organization_activity` returns it as
+text. MCP now exposes **216 tools**.
+
+Verified live on `local`: the CLI printed the header and an
+`environment.recovered` row; the MCP tool returned the same lines.

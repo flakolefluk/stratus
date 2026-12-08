@@ -505,6 +505,13 @@ enum Command {
         #[arg(long)]
         output: Option<String>,
     },
+    /// Download an organization's audit stream as CSV.
+    OrgActivity {
+        organization: String,
+        /// Write to this file instead of stdout.
+        #[arg(long)]
+        output: Option<String>,
+    },
     /// Dry-run or delete audit events older than N days.
     AuditPrune {
         #[arg(long)]
@@ -4064,6 +4071,23 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 _ => anyhow::bail!("kind must be database, cache, queue, bucket, or environment"),
             };
             let body = client.get_text(&path).await?;
+
+            match output {
+                Some(file) => {
+                    std::fs::write(&file, &body).map_err(|error| anyhow::anyhow!("writing {file}: {error}"))?;
+                    if cli.json {
+                        println!("{}", serde_json::json!({ "output": file, "bytes": body.len() }));
+                    } else {
+                        println!("wrote {file} ({} bytes)", body.len());
+                    }
+                }
+                None => print!("{body}"),
+            }
+        }
+        Command::OrgActivity { organization, output } => {
+            let body = client
+                .get_text(&format!("/organizations/{organization}/activity.csv"))
+                .await?;
 
             match output {
                 Some(file) => {

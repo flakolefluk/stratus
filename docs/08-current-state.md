@@ -6,9 +6,9 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **311 loops** (46-311 in the third run; 275-311 across the
+> Snapshot after **312 loops** (46-312 in the third run; 275-312 across the
 > last two sessions). The 296-loop pass ended at **617k context** and was
-> compacted; this pass resumed from that handoff and has shipped loops 297-311.
+> compacted; this pass resumed from that handoff and has shipped loops 297-312.
 > See `docs/09-session-performance.md` for the performance findings and rules.
 
 **What v0.1 has today:** scoped views, full dashboard CRUD, idle database/cache
@@ -47,14 +47,15 @@ CSVs on every resource page, including environments, from the CLI and MCP, and
 manual audit-webhook redelivery, application-change audit, a self-service
 account activity trail, per-organization audit retention, actor filters on
 audit webhooks, an organization-wide activity timeline, inline webhook
-editing, and API token expiry reminders.
+editing, API token expiry reminders, and organization activity from the CLI
+and MCP.
 
-### Pass checkpoint (loop 311)
+### Pass checkpoint (loop 312)
 
-- **No in-flight work.** Latest code commit `c1b6278` (token expiry reminders);
+- **No in-flight work.** Latest code commit `PENDING` (organization activity CLI/MCP);
   the handoff commit follows it. Tree clean.
 - **Tests 205/205** (domain 37, control plane 97, operator 24, gateway 37,
-  CLI 2, MCP 4, wake proxy 4), MCP **215 tools**, **disk 11 GB free**,
+  CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk 11 GB free**,
   **8 pods at steady state** (prod/PR 7 wake transiently during URL checks),
   **0 Jobs**, **0 managed test resources**.
 - **Live:** prod/staging/PR 7/HTTPS **200**, API **401/200**, `/api/health`
@@ -191,6 +192,9 @@ editing, and API token expiry reminders.
   expiring within `STRATUS_TOKEN_EXPIRY_ALERT_DAYS` (default 7), audits
   `token.expiry_alert`, and dedupes per token for 24 hours. The task is listed
   on the schedules page and can be run on demand.
+- **Loop 312 shipped:** `stratus org-activity <organization>` and MCP
+  `export_organization_activity` expose the organization CSV stream; MCP now
+  has **216 tools**.
 
 **Resume checklist**
 
@@ -202,15 +206,15 @@ editing, and API token expiry reminders.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-311)**.
+5. Pick one candidate from **Next loop candidates (post-312)**.
 
-### New session bootstrap (loop 312+)
+### New session bootstrap (loop 313+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-311)**.
+> results, and continue the loop from **Next loop candidates (post-312)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -221,7 +225,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   and per-host request/5xx/wake metrics. The `stratus-wake-proxy:local` image is
   imported into the kind node.
 - Tests: **205** total (domain 37, control plane 97, operator 24, gateway 37,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **215 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **216 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -278,9 +282,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 311 complete; no in-flight work.** Latest code commit is `c1b6278`.
-  Tests **205**, MCP **215 tools**, disk **11 GB** free, tree clean. Start loop
-  312 in a **fresh session** using the bootstrap above, then read this file,
+- **Loop 312 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **205**, MCP **216 tools**, disk **11 GB** free, tree clean. Start loop
+  313 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -344,7 +348,8 @@ CSVs on every resource page, including environments, from the CLI and MCP, and
 manual audit-webhook redelivery, application-change audit, a self-service
 account activity trail, per-organization audit retention, actor filters on
 audit webhooks, an organization-wide activity timeline, inline webhook
-editing, and API token expiry reminders.
+editing, API token expiry reminders, and organization activity from the CLI
+and MCP.
   `STRATUS_DASHBOARD_PASSWORD` remains a legacy full-access fallback.
 - **Disk trap:** stale `CARGO_TARGET_DIR` dirs (`.../opencode/loop*`) can reach
   1-2 GB each; delete them after copying a binary.
@@ -1159,7 +1164,8 @@ CSVs on every resource page, including environments, from the CLI and MCP, and
 manual audit-webhook redelivery, application-change audit, a self-service
 account activity trail, per-organization audit retention, actor filters on
 audit webhooks, an organization-wide activity timeline, inline webhook
-editing, and API token expiry reminders.
+editing, API token expiry reminders, and organization activity from the CLI
+and MCP.
 
 The run stopped at 45 per request; the project is clean and the binaries,
 control plane, and operator are current.
@@ -1179,12 +1185,12 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-311)
+### Next loop candidates (post-312)
 
-1. **Organization activity from CLI/MCP** — expose the organization stream as
-   a CSV command and MCP tool.
-2. **Expiring-token visibility** — highlight tokens close to expiry on the
+1. **Expiring-token visibility** — highlight tokens close to expiry on the
    tokens page with days remaining.
+2. **Audit timeline window selector** — let the resource/organization pages
+   show more than the last 20 events.
 3. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
    for the Rust base image, so keep it here until the image is available.
 4. **Multi-node/HA validation** — blocked on a multi-node cluster.
