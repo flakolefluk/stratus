@@ -5297,3 +5297,23 @@ Verified live:
 
 Control-plane tests are **146**, total **263**.
 
+## Slack notifications (loop 377)
+
+Deployment notifications went to an HMAC-signed webhook or email; Slack
+incoming webhooks expect `{"text": ...}`, so they were not directly usable.
+Applications now take a Slack webhook URL; deployment events post a one-line
+summary (`app/env: deployment succeeded`) and the test endpoint posts a sample.
+Slack deliveries are recorded in the delivery log with retries like every other
+channel, and the HMAC secret is not applied to them.
+
+Verified live with a local HTTP sink:
+
+- PATCH the Slack URL, `POST /applications/{app}/notifications/test` →
+  `{"text":"This is a Stratus notification test."}`
+- a deploy of an environment with no image failed the build and posted
+  `{"text":"slack-test/slack-env: deployment build_failed"}`
+- the delivery log shows both as `delivered`
+- the throwaway application, environment, and sink were removed
+
+Control-plane tests are **147**, total **264**.
+

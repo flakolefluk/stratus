@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 376**. Statuses below were checked against the tree
+> Snapshot at **loop 377**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -67,7 +67,7 @@ between you and that sentence.
 | 14 | Object storage | **Partial** | Bundled MinIO/SeaweedFS; R2 works via S3 compatibility |
 | 15 | Managed queues | **Done** | SQS adapter, richer failed-job triage |
 | 16 | WebSockets | **Partial** | Shared cluster + Redis presence (ADR-0006 defers it) |
-| 17 | Observability | **Partial** | Tracing, log retention, log drains, error tracking (GlitchTip/Sentry) |
+| 17 | Observability | **Partial** | Tracing, log retention, log drains, error tracking (GlitchTip/Sentry); email, HMAC webhook, and Slack notifications are done |
 | 18 | Metering | **Done** | Prometheus/OpenCost exports (post-1.0), storage/bandwidth rollups |
 | 19 | CLI / SDK / MCP | **Partial** | `packages/api-client` is a README — no generated Rust/TS SDK; repo config file; `ship` semantics |
 | 20 | Previews | **Partial** | PR comments back to GitHub; replication policies per resource type |

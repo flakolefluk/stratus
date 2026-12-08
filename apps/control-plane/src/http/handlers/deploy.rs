@@ -562,6 +562,7 @@ async fn start_deployment(
     let notifications_url = application.notifications_url.clone();
     let notifications_secret = application.notifications_secret.clone();
     let notifications_email = application.notifications_email.clone();
+    let notifications_slack = application.notifications_slack_url.clone();
 
     laravel::task::spawn(async move {
         let job = DeployJob {
@@ -571,6 +572,7 @@ async fn start_deployment(
             notifications_url: notifications_url.as_deref(),
             notifications_secret: notifications_secret.as_deref(),
             notifications_email: notifications_email.as_deref(),
+            notifications_slack: notifications_slack.as_deref(),
             previous_image: previous_image.as_deref(),
             previous_config: previous_config.as_ref(),
             plan: &plan,

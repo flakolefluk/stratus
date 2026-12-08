@@ -18,6 +18,8 @@ pub struct Application {
     pub notifications_url: Option<String>,
     /// Optional deployment notification email.
     pub notifications_email: Option<String>,
+    /// Optional Slack incoming-webhook URL for deployment notifications.
+    pub notifications_slack_url: Option<String>,
     /// Optional HMAC secret for notification webhooks; never serialized.
     #[serde(skip)]
     pub notifications_secret: Option<String>,

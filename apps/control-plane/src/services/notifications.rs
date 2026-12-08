@@ -14,6 +14,7 @@ const MAX_ATTEMPTS: i32 = 3;
 pub async fn deployment(
     url: Option<&str>,
     secret: Option<&str>,
+    slack: Option<&str>,
     application: &str,
     environment: &str,
     payload: serde_json::Value,
@@ -25,6 +26,31 @@ pub async fn deployment(
     });
 
     event(url, secret, body).await;
+
+    if let Some(slack) = slack.map(str::trim).filter(|slack| !slack.is_empty()) {
+        let status = payload
+            .get("status")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("event");
+        slack_message(
+            slack,
+            application,
+            "deployment",
+            slack_text(application, environment, status),
+        )
+        .await;
+    }
+}
+
+/// One-line summary for a Slack message.
+fn slack_text(application: &str, environment: &str, status: &str) -> String {
+    format!("{application}/{environment}: deployment {status}")
+}
+
+/// Post a `{"text": ...}` message to Slack and record the attempt.
+async fn slack_message(url: &str, application: &str, event: &str, text: String) {
+    let body = json!({ "text": text });
+    deliver_body(Some(url), None, application, event, body.clone(), body).await;
 }
 
 /// POST a lifecycle event and record the delivery attempt.
@@ -45,8 +71,14 @@ pub async fn test(application: &crate::models::Application) -> Result<serde_json
         .map(str::trim)
         .filter(|email| !email.is_empty());
 
-    if webhook.is_none() && email.is_none() {
-        return Err("set a notification URL or email first".to_string());
+    let slack = application
+        .notifications_slack_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|url| !url.is_empty());
+
+    if webhook.is_none() && email.is_none() && slack.is_none() {
+        return Err("set a notification URL, email, or Slack webhook first".to_string());
     }
 
     let payload = json!({
@@ -59,6 +91,17 @@ pub async fn test(application: &crate::models::Application) -> Result<serde_json
     if let Some(url) = webhook {
         event(Some(url), application.notifications_secret.as_deref(), payload.clone()).await;
         delivered["webhook"] = json!(url);
+    }
+
+    if let Some(url) = slack {
+        slack_message(
+            url,
+            &application.slug,
+            "notification.test",
+            "This is a Stratus notification test.".to_string(),
+        )
+        .await;
+        delivered["slack"] = json!(url);
     }
 
     if let Some(email) = email {
@@ -104,8 +147,6 @@ fn signature(secret: &str, body: &[u8]) -> String {
 }
 
 async fn deliver(url: Option<&str>, secret: Option<&str>, payload: serde_json::Value) -> Option<i64> {
-    let url = url.filter(|url| !url.is_empty())?;
-
     let application = payload
         .get("application")
         .and_then(serde_json::Value::as_str)
@@ -116,7 +157,22 @@ async fn deliver(url: Option<&str>, secret: Option<&str>, payload: serde_json::V
         .and_then(serde_json::Value::as_str)
         .unwrap_or("unknown")
         .to_string();
-    let stored = payload.to_string();
+
+    deliver_body(url, secret, &application, &event, payload.clone(), payload).await
+}
+
+async fn deliver_body(
+    url: Option<&str>,
+    secret: Option<&str>,
+    application: &str,
+    event: &str,
+    stored_payload: serde_json::Value,
+    body: serde_json::Value,
+) -> Option<i64> {
+    let url = url.filter(|url| !url.is_empty())?;
+    let application = application.to_string();
+    let event = event.to_string();
+    let stored = stored_payload.to_string();
 
     let mut attempts = 0;
     let mut response_code = None;
@@ -125,7 +181,7 @@ async fn deliver(url: Option<&str>, secret: Option<&str>, payload: serde_json::V
     for attempt in 1..=MAX_ATTEMPTS {
         attempts = attempt;
 
-        let mut request = laravel::http::client::post(url).json(payload.clone());
+        let mut request = laravel::http::client::post(url).json(body.clone());
         if let Some(secret) = secret.filter(|secret| !secret.is_empty()) {
             request = request
                 .header("X-Stratus-Signature", signature(secret, stored.as_bytes()))
@@ -175,7 +231,7 @@ async fn deliver(url: Option<&str>, secret: Option<&str>, payload: serde_json::V
 
 #[cfg(test)]
 mod tests {
-    use super::signature;
+    use super::{signature, slack_text};
 
     #[test]
     fn signs_webhook_bodies_with_sha256() {
@@ -186,5 +242,13 @@ mod tests {
         assert_eq!(first, signature("secret", body));
         assert_ne!(first, signature("other", body));
         assert_ne!(first, signature("secret", b"{}"));
+    }
+
+    #[test]
+    fn formats_a_slack_summary() {
+        assert_eq!(
+            slack_text("siren", "staging", "succeeded"),
+            "siren/staging: deployment succeeded"
+        );
     }
 }

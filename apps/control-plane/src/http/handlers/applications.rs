@@ -614,6 +614,8 @@ pub struct UpdateApplication {
     notifications_url: Sometimes<Option<String>>,
     #[validate(max_length(255))]
     notifications_email: Sometimes<Option<String>>,
+    #[validate(max_length(2048))]
+    notifications_slack_url: Sometimes<Option<String>>,
     /// HMAC secret for notification webhooks; empty clears it.
     #[validate(max_length(255))]
     notifications_secret: Sometimes<Option<String>>,
@@ -811,6 +813,8 @@ pub struct ApplicationSettings {
     notifications_url: Option<String>,
     #[validate(max_length(255))]
     notifications_email: Option<String>,
+    #[validate(max_length(2048))]
+    notifications_slack_url: Option<String>,
     #[validate(max_length(255))]
     notifications_secret: Option<String>,
     clear_notifications_secret: Option<bool>,
@@ -918,6 +922,9 @@ pub async fn settings_web(application: Application, Valid(form): Valid<Applicati
             branch: form.branch,
             notifications_url: Sometimes::Present(form.notifications_url.filter(|url| !url.trim().is_empty())),
             notifications_email: Sometimes::Present(form.notifications_email.filter(|email| !email.trim().is_empty())),
+            notifications_slack_url: Sometimes::Present(
+                form.notifications_slack_url.filter(|url| !url.trim().is_empty()),
+            ),
             notifications_secret: if form.clear_notifications_secret.unwrap_or(false) {
                 Sometimes::Present(None)
             } else {
@@ -991,6 +998,9 @@ pub async fn update(mut application: Application, Valid(form): Valid<UpdateAppli
     if let Sometimes::Present(email) = &form.notifications_email {
         changes.insert("notifications_email".to_string(), json!(email));
     }
+    if let Sometimes::Present(url) = &form.notifications_slack_url {
+        changes.insert("notifications_slack_url".to_string(), json!(url));
+    }
     if let Sometimes::Present(secret) = &form.notifications_secret {
         changes.insert(
             "notifications_secret".to_string(),
@@ -1035,6 +1045,18 @@ pub async fn update(mut application: Application, Valid(form): Valid<UpdateAppli
         let url = url.map(|url| url.trim().to_string()).filter(|url| !url.is_empty());
 
         if let Err(error) = update!(application { notifications_url: url }).await {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    }
+
+    if let Sometimes::Present(url) = form.notifications_slack_url {
+        let url = url.map(|url| url.trim().to_string()).filter(|url| !url.is_empty());
+
+        if let Err(error) = update!(application {
+            notifications_slack_url: url
+        })
+        .await
+        {
             return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
         }
     }

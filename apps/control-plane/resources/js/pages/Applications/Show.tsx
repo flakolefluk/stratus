@@ -9,6 +9,7 @@ type Application = {
     branch: string;
     repository?: string | null;
     notifications_url?: string | null;
+    notifications_slack_url?: string | null;
     traffic_alert_5xx?: number | null;
     wake_alert_ms?: number | null;
     notifications_email?: string | null;
@@ -231,6 +232,17 @@ export default function ApplicationShow({
                         name="notifications_url"
                         defaultValue={application.notifications_url ?? ''}
                         placeholder="https://hooks.example.com/deployments"
+                        className="mt-1 w-full rounded border px-3 py-2"
+                    />
+                </label>
+                <label className="col-span-2 text-sm">
+                    <span className="block text-neutral-500">
+                        Slack webhook URL (optional)
+                    </span>
+                    <input
+                        name="notifications_slack_url"
+                        defaultValue={application.notifications_slack_url ?? ''}
+                        placeholder="https://hooks.slack.com/services/..."
                         className="mt-1 w-full rounded border px-3 py-2"
                     />
                 </label>

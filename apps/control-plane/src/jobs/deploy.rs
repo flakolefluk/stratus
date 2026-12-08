@@ -54,6 +54,7 @@ pub struct DeployJob<'a, B, T, S> {
     pub notifications_url: Option<&'a str>,
     pub notifications_secret: Option<&'a str>,
     pub notifications_email: Option<&'a str>,
+    pub notifications_slack: Option<&'a str>,
     pub previous_image: Option<&'a str>,
     pub previous_config: Option<&'a serde_json::Value>,
     pub plan: &'a BuildPlan,
@@ -192,6 +193,7 @@ where
         crate::services::notifications::deployment(
             self.notifications_url,
             self.notifications_secret,
+            self.notifications_slack,
             self.application,
             self.environment,
             serde_json::json!({
@@ -368,6 +370,7 @@ mod tests {
             notifications_url: None,
             notifications_secret: None,
             notifications_email: None,
+            notifications_slack: None,
             previous_image: Some("siren:previous"),
             previous_config: None,
             plan,
@@ -431,6 +434,7 @@ mod tests {
             notifications_url: None,
             notifications_secret: None,
             notifications_email: None,
+            notifications_slack: None,
             previous_image: None,
             previous_config: None,
             plan: &plan,
