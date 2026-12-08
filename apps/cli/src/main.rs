@@ -330,6 +330,16 @@ enum Command {
     Restart { environment: String },
     /// Run the environment's scheduler command once as a Job.
     SchedulerRun { environment: String },
+    /// Show, rotate, or revoke an environment's public deploy hook.
+    DeployHook {
+        environment: String,
+        /// Create the hook or replace its token.
+        #[arg(long)]
+        rotate: bool,
+        /// Delete the hook.
+        #[arg(long)]
+        revoke: bool,
+    },
     /// Delete Reverb resources whose environment no longer exists.
     ReverbPrune,
     /// Show, enable, or disable managed Reverb for an environment.
@@ -3339,6 +3349,37 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("restarting {environment}");
+            }
+        }
+        Command::DeployHook {
+            environment,
+            rotate,
+            revoke,
+        } => {
+            let result: serde_json::Value = if revoke {
+                client
+                    .delete(&format!("/environments/{environment}/deploy-hook"))
+                    .await?;
+                client.get(&format!("/environments/{environment}/deploy-hook")).await?
+            } else if rotate {
+                client
+                    .post(
+                        &format!("/environments/{environment}/deploy-hook"),
+                        &serde_json::json!({}),
+                    )
+                    .await?
+            } else {
+                client.get(&format!("/environments/{environment}/deploy-hook")).await?
+            };
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else if result["enabled"].as_bool() == Some(true) {
+                println!("{}", result["url"].as_str().unwrap_or_default());
+            } else if revoke {
+                println!("{environment}: deploy hook revoked");
+            } else {
+                println!("{environment}: no deploy hook");
             }
         }
         Command::ReverbPrune => {

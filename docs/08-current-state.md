@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **366 loops** (46-366 in the third run; 297-366 across the
+> Snapshot after **367 loops** (46-367 in the third run; 297-367 across the
 > last passes). This session resumed from the 350-loop compaction handoff and
 > shipped loops 351-362. `main` is pushed to
 > `git@github.com:flakolefluk/stratus.git`. Managed Reverb is provisioned,
@@ -14,7 +14,7 @@
 > candidates are environment-blocked. See
 > `docs/09-session-performance.md` for the performance findings and rules.
 
-**What v0.1 has today:** scoped views, complete managed Reverb (provisioning, cleanup, unique hosts, Pusher variables, allowed origins, export/import, preview parity), full dashboard CRUD, idle database/cache
+**What v0.1 has today:** scoped views, public deploy hooks, complete managed Reverb (provisioning, cleanup, unique hosts, Pusher variables, allowed origins, export/import, preview parity), full dashboard CRUD, idle database/cache
 sleep, persistent caches, automated certificates (local CA or cert-manager),
 access grants, usage metering/quotas/CSV/alerts, zero-downtime rollouts with
 automatic rollback, scheduled backup drills, deploy commands, external S3
@@ -51,14 +51,14 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 366)
+### Pass checkpoint (loop 367)
 
 - **No in-flight work.** The loop-362 commit follows this handoff. Tree clean.
   Pushes are batched per milestone; docs ride along with the next code push.
-- **Tests 234/234** (domain 37, control plane 122, operator 24, gateway 41,
-  CLI 2, MCP 4, wake proxy 4), MCP **220 tools**, **disk ~6.8 GB host /
-  3.7 GB VM free**, **8 pods at steady state**, **0 Jobs**, **0 managed test
-  resources**.
+- **Tests 236/236** (domain 37, control plane 124, operator 24, gateway 41,
+  CLI 2, MCP 4, wake proxy 4), MCP **223 tools**, **disk ~6.8 GB host /
+  3.7 GB VM free**, **8 pods at steady state**, **0 Jobs**, **1 failed
+  deployment (182: deploy-hook test with BuildKit stopped)**.
 - **Siren 0.2.0 is live:** staging and Reverb run
   `host.docker.internal:5050/siren:manual-180` (laravel-rust 0.2.0; the Reverb
   crate source is identical to 0.1.4).
@@ -379,6 +379,12 @@ OpenAPI.
   canary Deployment was removed, staging rolled to `siren:linux` (**200**),
   then deployment 144 restored the built Siren image.
 
+- **Loop 367 shipped:** public deploy hooks (Laravel Cloud/Vercel/Coolify
+  parity). Per-environment token, `GET/POST/DELETE
+  /environments/{env}/deploy-hook`, public `POST /api/webhooks/deploy/{token}`,
+  CLI/MCP/dashboard, same deploy guards. Verified: bad token 404, valid token
+  queued deployment 182, revoke invalidates the URL. Tests **236**, MCP **223
+  tools**.
 - **Loop 366 shipped:** Laravel Cloud parity for Reverb. Inject `PUSHER_*`
   alongside `REVERB_*`, add optional allowed origins (normalized to the Origin
   host; API/CLI/MCP/dashboard), and record the per-environment topology
@@ -467,15 +473,15 @@ OpenAPI.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-366)**.
+5. Pick one candidate from **Next loop candidates (post-367)**.
 
-### New session bootstrap (loop 367+)
+### New session bootstrap (loop 368+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-366)**.
+> results, and continue the loop from **Next loop candidates (post-367)**.
 > The full Siren build is done; staging runs the BuildKit image. The remaining
 > candidates are environment-blocked, so report if that changes.
 
@@ -546,8 +552,8 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 366 complete; no in-flight work.** Tests **234**, MCP **220 tools**,
-  disk **~6.8 GB host / 3.7 GB VM free**, tree clean. Loop 366 is the head of
+- **Loop 367 complete; no in-flight work.** Tests **236**, MCP **223 tools**,
+  disk **~6.8 GB host / 3.7 GB VM free**, tree clean. Loop 367 is the head of
   `main`; CI runs on push.
   **Rebuild `/tmp/stratus-operator` from source before restarting it** — the
   running binary predates the loop-355 canary fields. Start loop 361 in a
@@ -1534,24 +1540,25 @@ control plane, and operator are current.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-366)
-
-A parity review against Laravel Cloud, Coolify, and Ploi is in ADR-0006. The
-remaining items are larger or environment-blocked:
+### Next loop candidates (post-367)
 
 1. **Shared `ReverbCluster` CRD** — Laravel Cloud's org-level cluster with
    per-application credentials and connection allocations; revisit when
-   `laravel-rust-reverb` gains Redis-backed presence.
+   `laravel-rust-reverb` gains Redis-backed presence (ADR-0006).
 2. **Multi-node/HA validation** — blocked on a multi-node cluster (a second
    kind node needs ~9 GB of its own).
-3. **Reverb connection/health test** — a button/API that opens a Pusher
-   handshake through the gateway and reports the result (the manual curl
-   handshake is documented in `docs/07`).
-4. **Allowed-origin presets** — pre-fill origins from the environment's hosts
-   and preview URL on enable.
+3. **Deploy-hook hardening** — rate limiting and commit-pinned hooks (needs a
+   git source; today the hook builds the configured branch).
+4. **Reverb connection/health test** — a button/API that opens a Pusher
+   handshake through the gateway and reports the result.
 
 > Dev secrets were redacted from this file after the repo was published; the
 > real local values live only in `/tmp/start-cp.sh`.
+>
+> **Migration gotcha:** after adding a migration, touch
+> `apps/control-plane/src/app.rs` before building. The `migrations!` macro
+> compiles the directory at build time and Cargo does not always re-expand it
+> when only a file is added, so `migrate --force` reports "0 migrations".
 Session/harness improvements are tracked separately in
 `docs/09-session-performance.md` (**Future improvements**): upgrade opencode,
 log rotation, periodic `VACUUM`, pruning finished sessions past ~500 MB, and

@@ -210,6 +210,9 @@ stratus auth --name reader --scope read --expires-in-days 30
 stratus rollback <environment>
 stratus rollback <environment> --release 42
 stratus restart <environment>
+stratus deploy-hook <environment>
+stratus deploy-hook <environment> --rotate
+stratus deploy-hook <environment> --revoke
 stratus reverb <environment>
 stratus reverb <environment> --enable --host ws.example.com --replicas 2 \
   --allowed-origins app.example.com,*.example.com

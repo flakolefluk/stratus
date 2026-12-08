@@ -2429,6 +2429,33 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "get_deploy_hook",
+            "description": "Show an environment's public deploy hook URL.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "rotate_deploy_hook",
+            "description": "Create or replace an environment's public deploy hook.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "revoke_deploy_hook",
+            "description": "Delete an environment's public deploy hook.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
             "name": "prune_reverbs",
             "description": "Delete Reverb resources whose environment no longer exists.",
             "inputSchema": { "type": "object", "properties": {} }
@@ -3952,6 +3979,23 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result = api
                 .delete(&format!("/environments/{environment}/variables/{key}"))
                 .await?;
+            pretty(result)
+        }
+        "get_deploy_hook" => {
+            let environment = required_string(&arguments, "environment")?;
+            let result: Value = api.get(&format!("/environments/{environment}/deploy-hook")).await?;
+            pretty(result)
+        }
+        "rotate_deploy_hook" => {
+            let environment = required_string(&arguments, "environment")?;
+            let result: Value = api
+                .post(&format!("/environments/{environment}/deploy-hook"), &json!({}))
+                .await?;
+            pretty(result)
+        }
+        "revoke_deploy_hook" => {
+            let environment = required_string(&arguments, "environment")?;
+            let result = api.delete(&format!("/environments/{environment}/deploy-hook")).await?;
             pretty(result)
         }
         "prune_reverbs" => {

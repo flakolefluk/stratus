@@ -2,9 +2,9 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     applications, audit_logs, audit_subscriptions, backups, buckets, build_plans, caches, canary, commands,
-    database_users, databases, deploy, deployments, domains, environment_members, environments, failed_jobs, health,
-    invitations, maintenance, memberships, metrics, organizations, previews, queues, resource_grants, reverb, routes,
-    scheduled_runs, search, tokens, usage, users,
+    database_users, databases, deploy, deploy_hooks, deployments, domains, environment_members, environments,
+    failed_jobs, health, invitations, maintenance, memberships, metrics, organizations, previews, queues,
+    resource_grants, reverb, routes, scheduled_runs, search, tokens, usage, users,
 };
 
 pub fn routes(route: &mut Router) {
@@ -197,6 +197,10 @@ pub fn routes(route: &mut Router) {
     route.get("/environments/{environment}/reverb", reverb::show);
     route.post("/environments/{environment}/reverb", reverb::attach);
     route.delete("/environments/{environment}/reverb", reverb::detach);
+    route.get("/environments/{environment}/deploy-hook", deploy_hooks::show);
+    route.post("/environments/{environment}/deploy-hook", deploy_hooks::rotate);
+    route.delete("/environments/{environment}/deploy-hook", deploy_hooks::revoke);
+    route.post("/webhooks/deploy/{token}", deploy::hook);
     route.post("/reverbs/prune", reverb::prune);
     route.get("/environments/{environment}/failed-jobs", failed_jobs::index_json);
     route.post(

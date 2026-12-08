@@ -17,6 +17,7 @@ pub mod cluster;
 pub mod commands;
 pub mod database_stats;
 pub mod database_users;
+pub mod deploy_hooks;
 pub mod deployment;
 pub mod deployment_compare;
 pub mod deployment_retention;

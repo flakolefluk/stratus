@@ -53,6 +53,7 @@ export default function EnvironmentShow({
     failed_jobs,
     certificates,
     reverb,
+    deploy_hook,
     activity,
     csrf_token,
 }: {
@@ -96,6 +97,7 @@ export default function EnvironmentShow({
         allowed_origins?: string[];
         url?: string | null;
     };
+    deploy_hook: { enabled: boolean; url?: string | null; created_at?: string };
     failed_jobs: {
         available: boolean;
         total: number;
@@ -959,6 +961,41 @@ export default function EnvironmentShow({
                         {reverb.enabled ? 'Disable Reverb' : 'Enable Reverb'}
                     </button>
                 </form>
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Deploy hook</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    A public URL that starts a deployment from CI. Treat it as a secret; rotate
+                    it if it leaks.
+                </p>
+                {deploy_hook.enabled ? (
+                    <input
+                        readOnly
+                        value={deploy_hook.url ?? ''}
+                        className="mt-2 w-full rounded border px-3 py-2 font-mono text-xs"
+                    />
+                ) : (
+                    <p className="mt-2 text-sm text-neutral-500">No deploy hook.</p>
+                )}
+                <div className="mt-3 flex flex-wrap gap-3">
+                    <form method="post" action={`/environments/${environment.slug}/deploy-hook`}>
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <input type="hidden" name="action" value={deploy_hook.enabled ? 'revoke' : 'rotate'} />
+                        <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                            {deploy_hook.enabled ? 'Revoke hook' : 'Create hook'}
+                        </button>
+                    </form>
+                    {deploy_hook.enabled ? (
+                        <form method="post" action={`/environments/${environment.slug}/deploy-hook`}>
+                            <input type="hidden" name="_token" value={csrf_token} />
+                            <input type="hidden" name="action" value="rotate" />
+                            <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                                Rotate token
+                            </button>
+                        </form>
+                    ) : null}
+                </div>
             </section>
 
             <section className="mt-10">

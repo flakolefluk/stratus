@@ -5028,3 +5028,28 @@ Verified live on staging with `127.0.0.1,staging.siren.local`:
   `PUSHER_HOST/PORT/SCHEME` alongside the `REVERB_*` variables.
 
 Control-plane tests are **122** (total **234**).
+
+## Public deploy hooks (loop 367)
+
+Laravel Cloud, Vercel, and Coolify all expose a URL that starts a deployment
+from CI. Each environment now has one:
+
+- `GET` / `POST` / `DELETE /environments/{environment}/deploy-hook` manage it.
+- `POST /api/webhooks/deploy/{token}` is public (excluded from API auth like the
+  Git webhooks) and uses the token as the credential.
+- The CLI (`stratus deploy-hook`), MCP (`get/rotate/revoke_deploy_hook`), and
+  the dashboard environment page surface it.
+
+The hook builds the environment's configured branch and runs the same guards as
+the authenticated deploy endpoint (paused, deploy-locked, deployment in
+progress, compute quota). Tokens are stored so the dashboard can show the URL;
+rotate if one leaks.
+
+Verified live: rotating returned a URL; a bad token returned **404**; the valid
+token queued deployment 182 (its build failed because BuildKit is stopped);
+revoking made the URL **404**; rotating again restored it and the dashboard
+shows the URL. Tests are **236** (control plane **124**), MCP **223 tools**.
+
+Gotcha: the `migrations!` macro compiles the directory at build time, but Cargo
+does not always re-expand it when only a file is added. Touch `src/app.rs` (or
+clean the crate) after adding a migration, then run `migrate --force`.

@@ -106,6 +106,39 @@ pub async fn store(
     }
 }
 
+#[derive(serde::Deserialize)]
+pub struct HookParams {
+    token: String,
+}
+
+/// Trigger a deployment through a public deploy hook.
+///
+/// The URL is excluded from API auth (`/api/webhooks/`), like the Git
+/// webhooks; the token is the credential. It runs the same guards as the
+/// authenticated endpoint and builds the environment's configured branch.
+pub async fn hook(Params(params): Params<HookParams>) -> Response {
+    let environment = match crate::services::deploy_hooks::environment_for_token(&params.token).await {
+        Ok(Some(environment)) => environment,
+        Ok(None) => return (StatusCode::NOT_FOUND, "unknown deploy hook").into_response(),
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    if let Err(response) = enforce_compute(&environment).await {
+        return response;
+    }
+    if let Err(response) = ensure_deployable(&environment).await {
+        return response;
+    }
+    if let Err(response) = ensure_idle(&environment).await {
+        return response;
+    }
+
+    match deploy(environment, DeployRequest { image: None }, None).await {
+        Ok(body) => Json(json!({ "hook": true, "deployment": body })).into_response(),
+        Err(response) => response,
+    }
+}
+
 /// Roll back from the dashboard, then return to the environment page.
 pub async fn rollback_web(environment: Environment, Valid(form): Valid<RollbackRequest>) -> Response {
     let slug = environment.slug.clone();

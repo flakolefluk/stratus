@@ -292,6 +292,9 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
     let reverb = crate::services::reverb::status(&environment.slug)
         .await
         .unwrap_or_else(|_| json!({ "enabled": false }));
+    let deploy_hook = crate::services::deploy_hooks::status(&environment)
+        .await
+        .unwrap_or_else(|_| json!({ "enabled": false, "url": null }));
     let activity = audit::subject_history("environment", &environment.slug, 20).await;
     let canary_analysis = if spec.get("canaryImage").and_then(serde_json::Value::as_str).is_some() {
         let traffic = crate::services::route_traffic::current().await;
@@ -302,7 +305,7 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
 
     Ok(inertia::render(
         "Environments/Show",
-        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready, canary_analysis => canary_analysis, health => health, failed_jobs => failed_jobs, certificates => certificates, reverb => reverb, activity => activity },
+        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready, canary_analysis => canary_analysis, health => health, failed_jobs => failed_jobs, certificates => certificates, reverb => reverb, deploy_hook => deploy_hook, activity => activity },
     ))
 }
 
@@ -1846,6 +1849,8 @@ pub async fn destroy(environment: Environment) -> Response {
     {
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
+
+    let _ = crate::services::deploy_hooks::delete_for(environment.id).await;
 
     if let Err(error) = environment.delete().await {
         return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();

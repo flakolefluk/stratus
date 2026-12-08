@@ -1097,6 +1097,43 @@ paths:
       responses:
         "200":
           description: Restarting
+  /environments/{environment}/deploy-hook:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: getDeployHook
+      summary: Show an environment's public deploy hook
+      responses:
+        "200":
+          description: Hook state
+    post:
+      operationId: rotateDeployHook
+      summary: Create or replace an environment's deploy hook
+      responses:
+        "200":
+          description: Hook state
+    delete:
+      operationId: revokeDeployHook
+      summary: Delete an environment's deploy hook
+      responses:
+        "200":
+          description: Hook state
+  /webhooks/deploy/{token}:
+    post:
+      operationId: triggerDeployHook
+      summary: Start a deployment through a public deploy hook
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deployment queued
+        "404":
+          description: Unknown hook token
   /reverbs/prune:
     post:
       operationId: pruneReverbs

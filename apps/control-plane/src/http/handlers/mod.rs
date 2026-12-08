@@ -12,6 +12,7 @@ pub mod dashboard;
 pub mod database_users;
 pub mod databases;
 pub mod deploy;
+pub mod deploy_hooks;
 pub mod deployments;
 pub mod domains;
 pub mod environment_members;
