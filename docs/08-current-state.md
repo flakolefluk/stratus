@@ -52,7 +52,7 @@ OpenAPI.
 
 ### Pass checkpoint (loop 351)
 
-- **No in-flight work.** Latest code commit `PENDING` (full Siren build +
+- **No in-flight work.** Latest code commit `fc6d1dc` (full Siren build +
   bind-address fix); the handoff commit follows it. Tree clean.
 - **Tests 209/209** (domain 37, control plane 97, operator 24, gateway 41,
   CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk ~2 GB free**,
@@ -407,7 +407,7 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 351 complete; no in-flight work.** Latest code commit is `PENDING`.
+- **Loop 351 complete; no in-flight work.** Latest code commit is `fc6d1dc`.
   Tests **209**, MCP **216 tools**, disk **~2 GB** free, tree clean. Start loop
   352 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
