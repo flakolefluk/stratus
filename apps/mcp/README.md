@@ -64,6 +64,7 @@ Tools:
 - `update_organization` `notification_url` (usage alerts)
 - `export_resource_activity` (`kind`, `name`) — CSV audit timeline for a database, cache, queue, bucket, or environment
 - `redeliver_audit_subscription` (`organization`, `subscription`, optional `event_id`) — re-send a matching audit event
+- `update_audit_subscription` accepts `actors` filters such as `system:*`
 - `list_audit_logs` `days` filter
 - `refresh_preview_database`; `delete_organization` with `force`
 - `verify_domain`

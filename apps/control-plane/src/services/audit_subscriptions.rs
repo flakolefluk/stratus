@@ -189,6 +189,39 @@ pub fn normalize_actions(input: Option<&str>) -> Result<String, String> {
     Ok(patterns.join(","))
 }
 
+/// Normalize a comma/space-separated actor filter to a canonical list.
+pub fn normalize_actors(input: Option<&str>) -> Result<String, String> {
+    let raw = input.unwrap_or("*");
+    let mut patterns: Vec<String> = Vec::new();
+
+    for part in raw.split([',', ' ', '\n', '\t']) {
+        let pattern = part.trim();
+        if pattern.is_empty() {
+            continue;
+        }
+
+        let wildcard_ok = pattern == "*" || (!pattern.contains('*') || pattern.ends_with('*'));
+        let characters_ok = pattern
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || "@._:-*".contains(character));
+        if !wildcard_ok || !characters_ok {
+            return Err(format!(
+                "invalid actor pattern `{pattern}`; use names like system:* or ops@example.com"
+            ));
+        }
+
+        if !patterns.iter().any(|existing| existing == pattern) {
+            patterns.push(pattern.to_string());
+        }
+    }
+
+    if patterns.is_empty() {
+        return Err("set at least one actor pattern".to_string());
+    }
+
+    Ok(patterns.join(","))
+}
+
 /// Whether `action` matches any comma-separated pattern (`*` and `prefix.*`).
 pub fn action_matches(patterns: &str, action: &str) -> bool {
     patterns.split(',').map(str::trim).any(|pattern| {
@@ -198,6 +231,11 @@ pub fn action_matches(patterns: &str, action: &str) -> bool {
                 .strip_suffix('*')
                 .is_some_and(|prefix| action.starts_with(prefix))
     })
+}
+
+/// Whether `actor` matches any comma-separated pattern (`*` and `prefix*`).
+pub fn actor_matches(patterns: &str, actor: &str) -> bool {
+    action_matches(patterns, actor)
 }
 
 fn signature(secret: &str, body: &[u8]) -> String {
@@ -262,6 +300,7 @@ async fn dispatch_one(mut subscription: AuditSubscription, resolver: &Resolver) 
         .iter()
         .filter(|event| {
             action_matches(&subscription.actions, &event.action)
+                && actor_matches(&subscription.actors, &event.actor)
                 && resolver.organization_for(&event.subject_type, &event.subject_id)
                     == Some(subscription.organization_id)
         })
@@ -469,6 +508,7 @@ pub async fn record_change(action: &str, subscription: &AuditSubscription, organ
             "organization": organization.slug,
             "url": subscription.url,
             "actions": subscription.actions,
+            "actors": subscription.actors,
             "active": subscription.active,
         }),
     )
@@ -493,6 +533,9 @@ mod tests {
         assert!(action_matches("deployment.*", "deployment."));
         assert!(!action_matches("deployment.*", "database.created"));
         assert!(action_matches("token.rotated", "token.rotated"));
+        assert!(actor_matches("system:*", "system:cache_auto_upsize"));
+        assert!(!actor_matches("system:*", "ops@example.com"));
+        assert!(actor_matches("ops@example.com", "ops@example.com"));
         assert!(!action_matches("token.rotated", "token.revoked"));
         assert!(action_matches("deployment.*, token.rotated", "token.rotated"));
     }

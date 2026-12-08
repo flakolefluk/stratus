@@ -196,6 +196,9 @@ enum Command {
         /// Comma-separated action filters such as deployment.* or token.rotated.
         #[arg(long, default_value = "*")]
         actions: String,
+        /// Comma-separated actor filters such as system:* or ops@example.com.
+        #[arg(long, default_value = "*")]
+        actors: String,
         /// Optional HMAC-SHA256 signing secret.
         #[arg(long)]
         secret: Option<String>,
@@ -208,6 +211,9 @@ enum Command {
         url: Option<String>,
         #[arg(long)]
         actions: Option<String>,
+        /// Comma-separated actor filters such as system:* or ops@example.com.
+        #[arg(long)]
+        actors: Option<String>,
         #[arg(long)]
         secret: Option<String>,
         /// Pause deliveries.
@@ -2736,9 +2742,10 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             organization,
             url,
             actions,
+            actors,
             secret,
         } => {
-            let mut body = serde_json::json!({ "url": url, "actions": actions });
+            let mut body = serde_json::json!({ "url": url, "actions": actions, "actors": actors });
             if let Some(secret) = secret {
                 body["secret"] = serde_json::Value::String(secret);
             }
@@ -2762,6 +2769,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             subscription,
             url,
             actions,
+            actors,
             secret,
             inactive,
             active,
@@ -2773,6 +2781,9 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             if let Some(actions) = actions {
                 body.insert("actions".to_string(), serde_json::Value::String(actions));
             }
+            if let Some(actors) = actors {
+                body.insert("actors".to_string(), serde_json::Value::String(actors));
+            }
             if let Some(secret) = secret {
                 body.insert("secret".to_string(), serde_json::Value::String(secret));
             }
@@ -2782,7 +2793,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 body.insert("active".to_string(), serde_json::Value::Bool(true));
             }
             if body.is_empty() {
-                anyhow::bail!("pass --url, --actions, --secret, --active, or --inactive");
+                anyhow::bail!("pass --url, --actions, --actors, --secret, --active, or --inactive");
             }
 
             let updated: serde_json::Value = client

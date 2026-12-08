@@ -46,6 +46,7 @@ type Subscription = {
     id: number;
     url: string;
     actions: string;
+    actors: string;
     active: boolean;
     has_secret: boolean;
     last_delivered_at: string | null;
@@ -284,6 +285,7 @@ export default function OrganizationShow({
                             <tr>
                                 <th className="py-2">Webhook</th>
                                 <th>Actions</th>
+                                <th>Actors</th>
                                 <th>State</th>
                                 <th>Last delivery</th>
                                 <th className="text-right">Controls</th>
@@ -301,6 +303,7 @@ export default function OrganizationShow({
                                         ) : null}
                                     </td>
                                     <td className="font-mono text-xs">{subscription.actions}</td>
+                                    <td className="font-mono text-xs">{subscription.actors}</td>
                                     <td>{subscription.active ? 'active' : 'paused'}</td>
                                     <td className="font-mono text-xs">
                                         {subscription.last_delivered_at ?? 'never'}
@@ -389,6 +392,16 @@ export default function OrganizationShow({
                                 type="text"
                                 name="actions"
                                 defaultValue="*"
+                                className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                            />
+                        </label>
+                        <label className="text-sm">
+                            <span className="block text-neutral-500">Actor filters</span>
+                            <input
+                                type="text"
+                                name="actors"
+                                defaultValue="*"
+                                placeholder="system:*"
                                 className="mt-1 w-full rounded border px-3 py-2 font-mono"
                             />
                         </label>

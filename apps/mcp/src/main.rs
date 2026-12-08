@@ -1220,6 +1220,7 @@ fn tools() -> Value {
                     "organization": { "type": "string" },
                     "url": { "type": "string" },
                     "actions": { "type": "string", "default": "*" },
+                    "actors": { "type": "string", "default": "*", "description": "Actor filters, for example system:*" },
                     "secret": { "type": "string" }
                 },
                 "required": ["organization", "url"]
@@ -1235,6 +1236,7 @@ fn tools() -> Value {
                     "subscription": { "type": "integer" },
                     "url": { "type": "string" },
                     "actions": { "type": "string" },
+                    "actors": { "type": "string" },
                     "secret": { "type": "string" },
                     "active": { "type": "boolean" }
                 },
@@ -4681,6 +4683,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let mut body = json!({
                 "url": required_string(&arguments, "url")?,
                 "actions": arguments.get("actions").and_then(Value::as_str).unwrap_or("*"),
+                "actors": arguments.get("actors").and_then(Value::as_str).unwrap_or("*"),
             });
             if let Some(secret) = arguments
                 .get("secret")
@@ -4701,7 +4704,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let organization = required_string(&arguments, "organization")?;
             let subscription = required_i64(&arguments, "subscription")?;
             let mut body = serde_json::Map::new();
-            for field in ["url", "actions", "secret"] {
+            for field in ["url", "actions", "actors", "secret"] {
                 if let Some(value) = arguments.get(field).and_then(Value::as_str) {
                     body.insert(field.to_string(), json!(value));
                 }
@@ -4710,7 +4713,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 body.insert("active".to_string(), json!(active));
             }
             if body.is_empty() {
-                return Err("pass url, actions, secret, or active".to_string());
+                return Err("pass url, actions, actors, secret, or active".to_string());
             }
             let result: Value = api
                 .patch(

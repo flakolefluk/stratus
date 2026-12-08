@@ -8,6 +8,8 @@ pub struct AuditSubscription {
     pub url: String,
     /// Comma-separated action patterns: exact names or prefixes ending in `*`.
     pub actions: String,
+    /// Comma-separated actor patterns: exact names or prefixes ending in `*`.
+    pub actors: String,
     pub secret: Option<String>,
     pub active: bool,
     /// Newest audit event already scanned for this subscription.

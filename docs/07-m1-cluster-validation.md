@@ -4351,3 +4351,20 @@ Verified live:
   the usage alert threshold unchanged.
 - CLI `org-update local --audit-retention-days 50` set 50 and kept the alert
   threshold at 80; MCP set 60; the setting was cleared afterwards.
+
+## Audit webhook actor filters (loop 308)
+
+Audit subscriptions now carry `actors` patterns (default `*`, prefix patterns
+such as `system:*`, or exact emails) alongside `actions`. Dispatch and
+redelivery require both to match. Exposed in the dashboard (column and form),
+API store/update, CLI `--actors`, and MCP.
+
+Verified live with a local hook:
+
+- An invalid actors value was rejected with **422**; `system:*` was accepted.
+- After a user `cache.updated`, a system `cache.updated`, and a system
+  `cache.upsized`, dispatch delivered exactly the two system events and
+  skipped the user event.
+- CLI `audit-subscription-create --actors ops@example.com` stored the filter;
+  MCP `update_audit_subscription` changed it back to `*`.
+- Test subscriptions, cache, samples, hook, and audit rows were removed.

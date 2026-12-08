@@ -138,6 +138,7 @@ stratus resource-activity environment staging
 stratus resource-activity database siren-db --output db-activity.csv
 stratus audit-subscription-redeliver local 1 --event-id 1234
 stratus org-update local --audit-retention-days 45
+stratus audit-subscription-create local --url https://hooks.example.com/audit --actions "cache.*" --actors "system:*"
 stratus app-export siren --output siren.json
 stratus app-import --organization-id 1 --file siren.json --slug siren-copy --prefix copy- --confirm
 stratus app-import --organization-id 1 --file siren.json --slug siren-copy --prefix copy- --dry-run
