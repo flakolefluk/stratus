@@ -1077,3 +1077,29 @@ pub async fn remove_org_secret(
 
     Redirect::to(format!("/organizations/{}", organization.slug)).into_response()
 }
+
+/// Browsable API reference rendered from the embedded OpenAPI document.
+pub async fn api_docs() -> Response {
+    let html = crate::services::api_docs::page(&crate::services::api_docs::document());
+
+    let mut response = html.into_response();
+    response.headers_mut().insert(
+        "content-type",
+        "text/html; charset=utf-8".parse().expect("valid header"),
+    );
+
+    response
+}
+
+/// The raw OpenAPI document, for clients and generators.
+pub async fn openapi() -> Response {
+    let mut response = crate::services::api_docs::SPEC.into_response();
+    let headers = response.headers_mut();
+    headers.insert("content-type", "application/yaml".parse().expect("valid header"));
+    headers.insert(
+        "content-disposition",
+        "inline; filename=\"openapi.yaml\"".parse().expect("valid header"),
+    );
+
+    response
+}

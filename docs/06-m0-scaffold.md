@@ -113,6 +113,7 @@ make check-heavy   # control plane + operator
 | Resources | Done: operator lifecycle, backups, PITR | More engines |
 | Observability | Done: metrics, logs, events, usage, email/HMAC/Slack notifications, log drains | Tracing, error tracking |
 | CLI/MCP | Done: full API surface | More prompts |
+| API docs | `/docs` reference rendered from the embedded OpenAPI, `/docs/openapi.yaml` for tools | Generated SDKs |
 
 ## Verify
 

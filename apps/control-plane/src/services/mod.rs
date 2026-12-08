@@ -1,4 +1,5 @@
 pub mod access;
+pub mod api_docs;
 pub mod application_export;
 pub mod application_import;
 pub mod applications;

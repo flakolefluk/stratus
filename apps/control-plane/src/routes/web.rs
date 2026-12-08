@@ -9,6 +9,8 @@ use crate::http::handlers::{
 use crate::http::middleware::require_dashboard_session;
 
 pub fn routes(route: &mut Router) {
+    route.get("/docs", dashboard::api_docs);
+    route.get("/docs/openapi.yaml", dashboard::openapi);
     route.get("/login", auth::show_login);
     route.post("/login", auth::login);
     route.get("/forgot-password", password_resets::show_forgot_password);

@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 383**. Statuses below were checked against the tree
+> Snapshot at **loop 385**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -85,7 +85,7 @@ between you and that sentence.
 | **Build isolation enforcement** | ADR-0003 calls it non-negotiable; today it is a rootless BuildKit pod, not a sandbox (no gVisor/Kata). |
 | **Log retention** | Logs are searchable but never expire; drains now ship them externally. |
 | **Error tracking** | Docs/04 says "use GlitchTip/Sentry instead"; no integration. |
-| **Generated SDKs** | OpenAPI has 221 paths; the client package is a placeholder. |
+| **Generated SDKs** | OpenAPI has 221 paths and `/docs` renders them; the client package is still a placeholder. |
 | **Helm OCI publish + upgrade path** | `make install` advertises `oci://ghcr.io/stratus/charts`; nothing publishes it, and migrations on upgrade are unproven. |
 | **Community files** | No `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`. |
 

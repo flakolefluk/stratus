@@ -5475,3 +5475,22 @@ Verified through a logged-in session:
 
 Control-plane tests are **160**, total **278**.
 
+## Browsable API reference (loop 385)
+
+The OpenAPI document existed but was only readable from the repo. `/docs` now
+renders it from the copy embedded in the control-plane binary: operations
+grouped by tag or first path segment, with methods, paths, and summaries, plus
+a link to `/docs/openapi.yaml` for generators and clients. No CDN or external
+asset is needed, so an air-gapped install still gets the reference.
+
+Embedding adds `serde_yaml` to the control plane; a test asserts the embedded
+document parses and exposes more than 200 operations.
+
+Verified live:
+
+- `/docs` → **200**, ~42 KB, sections `applications`, `audit-logs`, ... and the
+  cache purge operations
+- `/docs/openapi.yaml` → **200**, starts with `openapi: 3.1.0`
+
+Control-plane tests are **162**, total **280**.
+
