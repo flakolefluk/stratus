@@ -46,7 +46,7 @@ management.
 - **No in-flight work.** Latest code commit `5b8c3fa` (health recovery alerts);
   the handoff commit follows it. Tree clean.
 - **Tests 201/201** (domain 37, control plane 93, operator 24, gateway 37,
-  CLI 2, MCP 4, wake proxy 4), MCP **213 tools**, **disk 11 GB free**,
+  CLI 2, MCP 4, wake proxy 4), MCP **213 tools**, **disk 10 GB free**,
   **8 pods at steady state** (prod/PR 7 wake transiently during URL checks),
   **0 Jobs**, **0 managed test resources**.
 - **Live:** prod/staging/PR 7/HTTPS **200**, API **401/200**, `/api/health`
@@ -147,7 +147,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
-- Disk: **11 GB free** (loop target dirs removed; Docker images/volumes remain).
+- Disk: **10 GB free** (loop target dirs removed, our old test volume/images pruned, pip/pnpm caches cleared).
 - Scheduled maintenance runs at 03:00 (audit), 03:15 (deployment history),
   03:30 (previews), 03:45 (certificate renewal), 04:00 (backup verification),
   04:15 (backup alerts), 04:30 (certificate expiry alerts), every minute (queue
@@ -199,7 +199,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
 - **Loop 296 complete; no in-flight work.** Latest code commit is `5b8c3fa`.
-  Tests **201**, MCP **213 tools**, disk **11 GB** free, tree clean. Start loop
+  Tests **201**, MCP **213 tools**, disk **10 GB** free, tree clean. Start loop
   297 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
