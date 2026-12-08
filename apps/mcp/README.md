@@ -29,7 +29,7 @@ Tools:
 - `create_backup` / `list_backups` / `delete_backup`
 - `get_deployment` / `rollback_environment` / `cancel_deployment`
 - `list_releases` / `clone_environment`
-- `list_env_vars`
+- `list_env_vars` (`reveal` shows sensitive values; needs manage access)
 - `diff_env_vars` / `set_env_var` / `unset_env_var`
 - `list_env_secrets` / `set_env_secret` / `unset_env_secret`
 - `get_environment_status` / `update_queue`

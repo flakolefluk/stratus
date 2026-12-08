@@ -57,6 +57,8 @@ export default function EnvironmentShow({
     activity,
     doctor,
     pending,
+    can_reveal,
+    revealed,
     csrf_token,
 }: {
     environment: Environment;
@@ -120,6 +122,8 @@ export default function EnvironmentShow({
         checks: { id: string; severity: 'blocker' | 'warning' | 'info'; message: string }[];
     };
     pending: { env?: Record<string, string | null> };
+    can_reveal: boolean;
+    revealed: boolean;
     csrf_token: string;
 }) {
     const pendingEnv = pending?.env ?? {};
@@ -1223,9 +1227,26 @@ export default function EnvironmentShow({
             <section className="mt-10">
                 <div className="flex items-center justify-between">
                     <h2 className="text-xl font-semibold">Environment variables</h2>
-                    <a className="text-sm underline" href={`/environments/${environment.slug}/variables/diff`}>
-                        Compare with another environment
-                    </a>
+                    <div className="flex items-center gap-4">
+                        {can_reveal && (
+                            <a
+                                className="text-sm underline"
+                                href={
+                                    revealed
+                                        ? `/environments/${environment.slug}`
+                                        : `/environments/${environment.slug}?reveal=1`
+                                }
+                            >
+                                {revealed ? 'Hide sensitive values' : 'Reveal sensitive values'}
+                            </a>
+                        )}
+                        <a
+                            className="text-sm underline"
+                            href={`/environments/${environment.slug}/variables/diff`}
+                        >
+                            Compare with another environment
+                        </a>
+                    </div>
                 </div>
                 {pendingCount > 0 && (
                     <div className="mt-2 flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">

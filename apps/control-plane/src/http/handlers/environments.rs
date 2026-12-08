@@ -247,11 +247,20 @@ pub async fn doctor(environment: Environment) -> Response {
     Json(json!({ "environment": environment.slug, "doctor": report })).into_response()
 }
 
-pub async fn show(environment: Environment) -> laravel::Result<Page> {
+pub async fn show(environment: Environment, Query(query): Query<VariablesQuery>) -> laravel::Result<Page> {
     if let Err(response) = access::require_environment(&environment, Access::View).await {
         return Err(laravel::abort_with(
             response.status(),
             "you do not have access to this environment",
+        ));
+    }
+
+    let can_reveal = access::require_environment(&environment, Access::Manage).await.is_ok();
+    let reveal = query.reveal.unwrap_or(false) && can_reveal;
+    if query.reveal.unwrap_or(false) && !can_reveal {
+        return Err(laravel::abort_with(
+            StatusCode::FORBIDDEN,
+            "manage access is required to reveal values",
         ));
     }
 
@@ -262,10 +271,11 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
         .limit(10)
         .get()
         .await?;
-    let variables = match EnvironmentTarget::connect(namespace()).await {
+    let applied_variables = match EnvironmentTarget::connect(namespace()).await {
         Ok(target) => target.variables(&environment.slug).await.unwrap_or_default(),
         Err(_) => BTreeMap::new(),
     };
+    let variables = mask_variables(&applied_variables, reveal);
     let domains = Domain::query()
         .filter(Domain::environment_id.eq(environment.id))
         .order_by(Domain::hostname.asc())
@@ -359,10 +369,19 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
         .await
         .unwrap_or_else(|_| json!({ "enabled": false, "url": null }));
     let activity = audit::subject_history("environment", &environment.slug, 20).await;
-    let pending = crate::services::config_staging::pending(&environment);
+    let pending = mask_pending(&crate::services::config_staging::pending(&environment), reveal);
+    if reveal {
+        audit::record(
+            "environment.variables_revealed",
+            "environment",
+            &environment.slug,
+            json!({ "surface": "dashboard" }),
+        )
+        .await;
+    }
     let doctor = doctor_report(
         &spec,
-        &variables,
+        &applied_variables,
         reverb
             .get("enabled")
             .and_then(serde_json::Value::as_bool)
@@ -377,7 +396,7 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
 
     Ok(inertia::render(
         "Environments/Show",
-        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready, canary_analysis => canary_analysis, health => health, failed_jobs => failed_jobs, certificates => certificates, reverb => reverb, deploy_hook => deploy_hook, activity => activity, doctor => doctor, pending => pending },
+        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready, canary_analysis => canary_analysis, health => health, failed_jobs => failed_jobs, certificates => certificates, reverb => reverb, deploy_hook => deploy_hook, activity => activity, doctor => doctor, pending => pending, can_reveal => can_reveal, revealed => reveal },
     ))
 }
 
@@ -1168,6 +1187,56 @@ async fn clone_environment(source: Environment, form: CloneEnvironment) -> Resul
     Ok(environment)
 }
 
+#[laravel::query]
+pub struct VariablesQuery {
+    /// Show real values for sensitive keys; requires manage access.
+    reveal: Option<bool>,
+}
+
+const MASKED: &str = "••••••••";
+
+fn mask_variables(variables: &BTreeMap<String, String>, reveal: bool) -> BTreeMap<String, String> {
+    if reveal {
+        return variables.clone();
+    }
+
+    variables
+        .iter()
+        .map(|(key, value)| {
+            (
+                key.clone(),
+                if crate::services::application_export::sensitive_key(key) {
+                    MASKED.to_string()
+                } else {
+                    value.clone()
+                },
+            )
+        })
+        .collect()
+}
+
+fn mask_pending(pending: &serde_json::Value, reveal: bool) -> serde_json::Value {
+    let Some(env) = pending.get("env").and_then(serde_json::Value::as_object) else {
+        return json!({});
+    };
+
+    json!(
+        env.iter()
+            .map(|(key, value)| {
+                let value = match value {
+                    serde_json::Value::String(value)
+                        if !reveal && crate::services::application_export::sensitive_key(key) =>
+                    {
+                        json!(MASKED)
+                    }
+                    other => other.clone(),
+                };
+                (key.clone(), value)
+            })
+            .collect::<serde_json::Map<_, _>>()
+    )
+}
+
 async fn applied_variables(environment: &Environment) -> Result<BTreeMap<String, String>, Response> {
     let target = EnvironmentTarget::connect(namespace())
         .await
@@ -1189,9 +1258,14 @@ async fn stage_variables(
         .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())
 }
 
-pub async fn index_variables(environment: Environment) -> Response {
+pub async fn index_variables(environment: Environment, Query(query): Query<VariablesQuery>) -> Response {
     if let Err(response) = access::require_environment(&environment, Access::View).await {
         return response;
+    }
+
+    let reveal = query.reveal.unwrap_or(false);
+    if reveal && access::require_environment(&environment, Access::Manage).await.is_err() {
+        return (StatusCode::FORBIDDEN, "manage access is required to reveal values").into_response();
     }
 
     let target = match EnvironmentTarget::connect(namespace()).await {
@@ -1200,11 +1274,24 @@ pub async fn index_variables(environment: Environment) -> Response {
     };
 
     match target.variables(&environment.slug).await {
-        Ok(variables) => variables_response(
-            &environment,
-            variables,
-            crate::services::config_staging::pending(&environment),
-        ),
+        Ok(variables) => {
+            if reveal {
+                audit::record(
+                    "environment.variables_revealed",
+                    "environment",
+                    &environment.slug,
+                    json!({}),
+                )
+                .await;
+            }
+
+            variables_response(
+                &environment,
+                variables,
+                crate::services::config_staging::pending(&environment),
+                reveal,
+            )
+        }
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
@@ -1237,7 +1324,7 @@ pub async fn update_variables(environment: Environment, Valid(form): Valid<Varia
     }
 
     match stage_variables(&environment, &applied, &changes).await {
-        Ok(pending) => variables_response(&environment, applied, pending),
+        Ok(pending) => variables_response(&environment, applied, pending, false),
         Err(response) => response,
     }
 }
@@ -1521,7 +1608,7 @@ pub async fn import_variables(environment: Environment, Valid(form): Valid<Impor
         .collect::<BTreeMap<_, _>>();
 
     match stage_variables(&environment, &applied, &changes).await {
-        Ok(pending) => variables_response(&environment, applied, pending),
+        Ok(pending) => variables_response(&environment, applied, pending, false),
         Err(response) => response,
     }
 }
@@ -1594,7 +1681,7 @@ pub async fn destroy_variable(environment: Environment, Params(params): Params<K
     let changes = BTreeMap::from([(key, None)]);
 
     match stage_variables(&environment, &applied, &changes).await {
-        Ok(pending) => variables_response(&environment, applied, pending),
+        Ok(pending) => variables_response(&environment, applied, pending, false),
         Err(response) => response,
     }
 }
@@ -1603,14 +1690,23 @@ fn variables_response(
     environment: &Environment,
     variables: BTreeMap<String, String>,
     pending: serde_json::Value,
+    reveal: bool,
 ) -> Response {
     let effective = crate::services::config_staging::effective_env(&variables, &pending);
+    let masked = variables
+        .keys()
+        .filter(|key| crate::services::application_export::sensitive_key(key))
+        .cloned()
+        .collect::<Vec<_>>();
+
     Json(serde_json::json!({
         "environment": environment.slug,
-        "variables": variables,
-        "effective": effective,
-        "pending": pending.get("env").cloned().unwrap_or_else(|| json!({})),
+        "variables": mask_variables(&variables, reveal),
+        "effective": mask_variables(&effective, reveal),
+        "pending": mask_pending(&pending, reveal),
         "summary": crate::services::config_staging::summary(&pending),
+        "revealed": reveal,
+        "masked_keys": masked,
     }))
     .into_response()
 }
@@ -2543,6 +2639,26 @@ mod tests {
         assert_eq!(diff["differences"], 2);
         assert_eq!(diff["only_left"][0], "API_TOKEN");
         assert_eq!(diff["only_right"][0], "STRIPE_KEY");
+    }
+
+    #[test]
+    fn masks_sensitive_values_unless_revealed() {
+        let variables = map(&[("APP_KEY", "base64:secret"), ("APP_ENV", "production")]);
+
+        let masked = mask_variables(&variables, false);
+        assert_eq!(masked.get("APP_KEY").map(String::as_str), Some(MASKED));
+        assert_eq!(masked.get("APP_ENV").map(String::as_str), Some("production"));
+
+        assert_eq!(mask_variables(&variables, true), variables);
+    }
+
+    #[test]
+    fn masks_pending_sensitive_values() {
+        let pending = serde_json::json!({ "env": { "DB_PASSWORD": "hunter2", "APP_ENV": "staging" } });
+        let masked = mask_pending(&pending, false);
+
+        assert_eq!(masked["DB_PASSWORD"], MASKED);
+        assert_eq!(masked["APP_ENV"], "staging");
     }
 
     #[test]

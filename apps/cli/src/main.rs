@@ -853,7 +853,12 @@ enum Command {
     /// Delete an environment and its Kubernetes objects.
     EnvDelete { environment: String },
     /// List an environment's non-secret variables.
-    EnvVars { environment: String },
+    EnvVars {
+        environment: String,
+        /// Show real values for sensitive keys (needs manage access).
+        #[arg(long)]
+        reveal: bool,
+    },
     /// Compare non-secret variables with another environment.
     EnvVarsDiff {
         environment: String,
@@ -4896,8 +4901,11 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 );
             }
         }
-        Command::EnvVars { environment } => {
-            let response: EnvironmentVariables = client.get(&format!("/environments/{environment}/variables")).await?;
+        Command::EnvVars { environment, reveal } => {
+            let query = if reveal { "?reveal=true" } else { "" };
+            let response: EnvironmentVariables = client
+                .get(&format!("/environments/{environment}/variables{query}"))
+                .await?;
 
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&response)?);

@@ -5317,3 +5317,26 @@ Verified live with a local HTTP sink:
 
 Control-plane tests are **147**, total **264**.
 
+## Masked environment variables (loop 378)
+
+Every variable value was returned in the clear, so `APP_KEY`, Pusher/Reverb
+secrets, and database passwords were visible to anyone with view access (and in
+the dashboard HTML). Sensitive keys (`*_KEY`, `*SECRET*`, `*TOKEN*`,
+`*PASSWORD*`, `*PRIVATE*`, `*CREDENTIAL*`) now come back masked
+(`••••••••`) with a `masked_keys` list; pending staged values are masked too.
+
+Revealing requires **manage** access, is audited as
+`environment.variables_revealed`, and works through the API (`?reveal=true`),
+CLI (`env-vars --reveal`), MCP (`list_env_vars {reveal: true}`), and the
+dashboard link.
+
+Verified on staging:
+
+- default API: `APP_KEY: ••••••••`, `APP_ENV: production`, six masked keys
+  (APP_KEY, PUSHER_*, REVERB_*, VITE_REVERB_APP_KEY)
+- `?reveal=true` returned the real key and `revealed: true`
+- CLI and MCP masked by default and revealed on request
+- audit log rows `environment.variables_revealed` for each reveal
+
+Control-plane tests are **149**, total **266**.
+

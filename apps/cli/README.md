@@ -32,7 +32,7 @@ stratus releases <environment>
 stratus deploy-compare --from 91 --to 90
 stratus deployments-prune --older-than-days 30 [--dry-run]
 stratus env-clone <environment> --name Clone --slug clone --host clone.siren.local
-stratus env-vars <environment>
+stratus env-vars <environment> [--reveal]
 stratus env-set <environment> FEATURE_FLAG on
 stratus env-unset <environment> FEATURE_FLAG
 stratus env-secrets <environment>

@@ -4236,6 +4236,12 @@ paths:
   /environments/{environment}/variables:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
+      - name: reveal
+        in: query
+        required: false
+        description: Return real values for sensitive keys; requires manage access and is audited.
+        schema:
+          type: boolean
     get:
       operationId: listEnvironmentVariables
       summary: List an environment's non-secret variables

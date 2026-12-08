@@ -2362,10 +2362,13 @@ fn tools() -> Value {
         },
         {
             "name": "list_env_vars",
-            "description": "List an environment's non-secret variables.",
+            "description": "List an environment's variables; sensitive values are masked unless reveal is set.",
             "inputSchema": {
                 "type": "object",
-                "properties": { "environment": { "type": "string" } },
+                "properties": {
+                    "environment": { "type": "string" },
+                    "reveal": { "type": "boolean", "description": "Show real values for sensitive keys (needs manage access)." }
+                },
                 "required": ["environment"]
             }
         },
@@ -3968,7 +3971,14 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         }
         "list_env_vars" => {
             let environment = required_string(&arguments, "environment")?;
-            let variables: Value = api.get(&format!("/environments/{environment}/variables")).await?;
+            let query = if arguments.get("reveal").and_then(Value::as_bool).unwrap_or(false) {
+                "?reveal=true"
+            } else {
+                ""
+            };
+            let variables: Value = api
+                .get(&format!("/environments/{environment}/variables{query}"))
+                .await?;
             pretty(variables)
         }
         "diff_env_vars" => {
