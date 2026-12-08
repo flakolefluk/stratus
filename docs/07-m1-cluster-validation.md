@@ -4263,3 +4263,21 @@ Verified live on `staging`:
   `content-disposition: attachment; filename="staging-activity.csv"`.
 - The page props carried the same entries and the built bundle includes the
   download link.
+
+## Resource activity from the CLI and MCP (loop 304)
+
+The activity CSV endpoints are reachable outside the dashboard:
+
+- CLI: `stratus resource-activity <database|cache|queue|bucket|environment>
+  <name> [--output file]`.
+- MCP: `export_resource_activity` with `kind` and `name` returns the CSV text.
+- Tool count is now **214**.
+
+Verified live:
+
+- `stratus resource-activity environment staging` printed the header and
+  `environment.recovered`; `--output /tmp/act.csv` wrote 18.7 KB.
+- `stratus resource-activity database audit-db-304` printed
+  `database.created`.
+- The MCP tool over stdio returned the same CSV lines for that database.
+- The test database and its audit row were deleted.

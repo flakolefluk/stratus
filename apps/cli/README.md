@@ -134,6 +134,8 @@ stratus bucket-presign-upload my-bucket big.tar --expires 600 --content-type app
 stratus schedules
 stratus schedules-run queue_history --confirm
 stratus schedules-run prune_idempotency --confirm
+stratus resource-activity environment staging
+stratus resource-activity database siren-db --output db-activity.csv
 stratus app-export siren --output siren.json
 stratus app-import --organization-id 1 --file siren.json --slug siren-copy --prefix copy- --confirm
 stratus app-import --organization-id 1 --file siren.json --slug siren-copy --prefix copy- --dry-run

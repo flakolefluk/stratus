@@ -6,9 +6,9 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **303 loops** (46-303 in the third run; 275-303 across the
+> Snapshot after **304 loops** (46-304 in the third run; 275-304 across the
 > last two sessions). The 296-loop pass ended at **617k context** and was
-> compacted; this pass resumed from that handoff and has shipped loops 297-303.
+> compacted; this pass resumed from that handoff and has shipped loops 297-304.
 > See `docs/09-session-performance.md` for the performance findings and rules.
 
 **What v0.1 has today:** scoped views, full dashboard CRUD, idle database/cache
@@ -43,14 +43,14 @@ create/update audit events for managed resources, 30-day idempotency-key
 retention, system-actor attribution for scheduled and deploy work,
 per-resource activity timelines on the database/cache/queue pages, and audit
 events for database-user credential changes, and downloadable resource activity
-CSVs on every resource page, including environments.
+CSVs on every resource page, including environments, from the CLI and MCP.
 
-### Pass checkpoint (loop 303)
+### Pass checkpoint (loop 304)
 
-- **No in-flight work.** Latest code commit `03acf00` (environment activity timeline);
+- **No in-flight work.** Latest code commit `PENDING` (CLI/MCP activity export);
   the handoff commit follows it. Tree clean.
 - **Tests 205/205** (domain 37, control plane 97, operator 24, gateway 37,
-  CLI 2, MCP 4, wake proxy 4), MCP **213 tools**, **disk 11 GB free**,
+  CLI 2, MCP 4, wake proxy 4), MCP **214 tools**, **disk 11 GB free**,
   **8 pods at steady state** (prod/PR 7 wake transiently during URL checks),
   **0 Jobs**, **0 managed test resources**.
 - **Live:** prod/staging/PR 7/HTTPS **200**, API **401/200**, `/api/health`
@@ -149,6 +149,9 @@ CSVs on every resource page, including environments.
 - **Loop 303 shipped:** the environment page shows its last 20 audit entries
   (deploys, updates, health, recovery, commands) with a CSV download at
   `GET /environments/{environment}/activity.csv` (web and API).
+- **Loop 304 shipped:** `stratus resource-activity <kind> <name>` and MCP
+  `export_resource_activity` expose the same CSV for databases, caches, queues,
+  buckets, and environments; MCP now has **214 tools**.
 
 **Resume checklist**
 
@@ -160,15 +163,15 @@ CSVs on every resource page, including environments.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-303)**.
+5. Pick one candidate from **Next loop candidates (post-304)**.
 
-### New session bootstrap (loop 304+)
+### New session bootstrap (loop 305+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-303)**.
+> results, and continue the loop from **Next loop candidates (post-304)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -179,7 +182,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   and per-host request/5xx/wake metrics. The `stratus-wake-proxy:local` image is
   imported into the kind node.
 - Tests: **205** total (domain 37, control plane 97, operator 24, gateway 37,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **213 tools**.
+  CLI 2, MCP 4, wake proxy 4). MCP exposes **214 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -235,9 +238,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 303 complete; no in-flight work.** Latest code commit is `03acf00`.
-  Tests **205**, MCP **213 tools**, disk **11 GB** free, tree clean. Start loop
-  304 in a **fresh session** using the bootstrap above, then read this file,
+- **Loop 304 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **205**, MCP **214 tools**, disk **11 GB** free, tree clean. Start loop
+  305 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -297,7 +300,7 @@ create/update audit events for managed resources, 30-day idempotency-key
 retention, system-actor attribution for scheduled and deploy work,
 per-resource activity timelines on the database/cache/queue pages, and audit
 events for database-user credential changes, and downloadable resource activity
-CSVs on every resource page, including environments.
+CSVs on every resource page, including environments, from the CLI and MCP.
   `STRATUS_DASHBOARD_PASSWORD` remains a legacy full-access fallback.
 - **Disk trap:** stale `CARGO_TARGET_DIR` dirs (`.../opencode/loop*`) can reach
   1-2 GB each; delete them after copying a binary.
@@ -1107,7 +1110,7 @@ create/update audit events for managed resources, 30-day idempotency-key
 retention, system-actor attribution for scheduled and deploy work,
 per-resource activity timelines on the database/cache/queue pages, and audit
 events for database-user credential changes, and downloadable resource activity
-CSVs on every resource page, including environments.
+CSVs on every resource page, including environments, from the CLI and MCP.
 
 The run stopped at 45 per request; the project is clean and the binaries,
 control plane, and operator are current.
@@ -1127,15 +1130,17 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-303)
+### Next loop candidates (post-304)
 
-1. **Audit webhook manual redelivery** — let an admin re-send a stored audit
-   webhook event that failed or was paused, instead of waiting for a new one.
-2. **CLI/MCP resource activity** — expose the timeline/CSV through the CLI and
-   an MCP tool so non-dashboard users can read it.
-3. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
+1. **Application activity timeline** — applications audit update, import, and
+   notification events but have no timeline on their page.
+2. **Per-organization audit retention** — let an organization set its own
+   retention window instead of only `STRATUS_AUDIT_RETENTION_DAYS`.
+3. **Audit webhook manual redelivery** — re-send the newest matching event when
+   an endpoint was down and the automatic retry window was missed.
+4. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
    for the Rust base image, so keep it here until the image is available.
-4. **Multi-node/HA validation** — blocked on a multi-node cluster.
+5. **Multi-node/HA validation** — blocked on a multi-node cluster.
 
 Session/harness improvements are tracked separately in
 `docs/09-session-performance.md` (**Future improvements**): upgrade opencode,

@@ -2,7 +2,7 @@
 
 Rust MCP server over stdio, backed by the control-plane API.
 
-**213 tools.** Beyond the list below: deployment approvals, canaries (header
+**214 tools.** Beyond the list below: deployment approvals, canaries (header
 and weighted), maintenance/pause/deploy-lock, one-off commands, database users/stats/slow-queries/tables/activity/terminate/extensions/maintenance/restart/backup-clone, cache stats/history/flush/restart/key browsing/value preview/pattern delete, bucket object list/put/get/delete/preview/copy/prefix-delete, invitations (resend), usage digest/alerts, backup alerts, notification delivery filters, failed-job list/retry/forget, read replicas with promotion,
 post-deploy commands, queue pause/resume/purge, worker bounds, backlog history, and depth alerts, scheduler run-now, deployment-history and notification retry/test, instance sizing, and JSON resources for usage,
 organizations, buckets, events, logs, and organization audit webhook subscriptions
@@ -62,6 +62,7 @@ Tools:
 - `list_environment_events`
 - `update_environment` `awake_start_utc`/`awake_end_utc`
 - `update_organization` `notification_url` (usage alerts)
+- `export_resource_activity` (`kind`, `name`) — CSV audit timeline for a database, cache, queue, bucket, or environment
 - `list_audit_logs` `days` filter
 - `refresh_preview_database`; `delete_organization` with `force`
 - `verify_domain`

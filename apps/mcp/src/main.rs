@@ -1948,6 +1948,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "export_resource_activity",
+            "description": "Download one resource's audit timeline as CSV.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "kind": { "type": "string", "enum": ["database", "cache", "queue", "bucket", "environment"] },
+                    "name": { "type": "string" }
+                },
+                "required": ["kind", "name"]
+            }
+        },
+        {
             "name": "queue_scale_hint",
             "description": "Suggest a worker count from a queue's backlog and 24h history.",
             "inputSchema": {
@@ -3563,6 +3575,19 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             api.get_text(&format!("/queues/{queue}/history/export?hours={hours}"))
                 .await?
         }
+        "export_resource_activity" => {
+            let kind = required_string(&arguments, "kind")?;
+            let name = required_string(&arguments, "name")?;
+            let path = match kind.as_str() {
+                "database" => format!("/databases/{name}/activity.csv"),
+                "cache" => format!("/caches/{name}/activity.csv"),
+                "queue" => format!("/queues/{name}/activity.csv"),
+                "bucket" => format!("/buckets/{name}/activity.csv"),
+                "environment" => format!("/environments/{name}/activity.csv"),
+                _ => return Err("kind must be database, cache, queue, bucket, or environment".to_string()),
+            };
+            api.get_text(&path).await?
+        }
         "queue_scale_hint" => {
             let queue = required_string(&arguments, "queue")?;
             let hint: Value = api.get(&format!("/queues/{queue}/scale-hint")).await?;
@@ -5083,6 +5108,7 @@ mod tests {
             "clear_route_alert_state",
             "clear_all_route_alert_states",
             "export_route_traffic",
+            "export_resource_activity",
             "list_route_wakes",
             "remove_route_certificate",
             "list_audit_logs",

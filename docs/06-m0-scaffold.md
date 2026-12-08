@@ -72,7 +72,7 @@ make check-heavy   # control plane + operator
   `cache-delete`, `queues`, `queue-create`, `queue-delete`, `deploy`,
   `deployment`, `deployment-cancel`, `rollback`, `restart`, `domains`,
   `domain-add`, `domain-remove`, `app-update`, `app-delete`, `metrics`,
-  `audit`, `audit-subscriptions`, `audit-subscription-create`,
+  `audit`, `resource-activity`, `audit-subscriptions`, `audit-subscription-create`,
   `audit-subscription-update`, `audit-subscription-delete`,
   `audit-subscription-test`, `audit-subscription-dispatch`,
   `schedules-retention-preview`, `audit-subscription-deliveries`,

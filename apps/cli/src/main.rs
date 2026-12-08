@@ -482,6 +482,15 @@ enum Command {
         #[arg(long)]
         days: Option<u32>,
     },
+    /// Download one resource's audit timeline as CSV.
+    ResourceActivity {
+        /// database, cache, queue, bucket, or environment.
+        kind: String,
+        name: String,
+        /// Write to this file instead of stdout.
+        #[arg(long)]
+        output: Option<String>,
+    },
     /// Dry-run or delete audit events older than N days.
     AuditPrune {
         #[arg(long)]
@@ -3981,6 +3990,29 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::json!({ "output": output, "bytes": bytes.len() }));
             } else {
                 println!("wrote {} ({} bytes)", output, bytes.len());
+            }
+        }
+        Command::ResourceActivity { kind, name, output } => {
+            let path = match kind.as_str() {
+                "database" => format!("/databases/{name}/activity.csv"),
+                "cache" => format!("/caches/{name}/activity.csv"),
+                "queue" => format!("/queues/{name}/activity.csv"),
+                "bucket" => format!("/buckets/{name}/activity.csv"),
+                "environment" => format!("/environments/{name}/activity.csv"),
+                _ => anyhow::bail!("kind must be database, cache, queue, bucket, or environment"),
+            };
+            let body = client.get_text(&path).await?;
+
+            match output {
+                Some(file) => {
+                    std::fs::write(&file, &body).map_err(|error| anyhow::anyhow!("writing {file}: {error}"))?;
+                    if cli.json {
+                        println!("{}", serde_json::json!({ "output": file, "bytes": body.len() }));
+                    } else {
+                        println!("wrote {file} ({} bytes)", body.len());
+                    }
+                }
+                None => print!("{body}"),
             }
         }
         Command::AuditPrune { older_than_days, apply } => {
