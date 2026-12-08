@@ -386,6 +386,21 @@ pub async fn redeliver_web(
     }
 }
 
+pub async fn update_web(
+    organization: Organization,
+    Params(params): Params<(String, String)>,
+    Valid(form): Valid<UpdateAuditSubscription>,
+) -> laravel::Result<Response> {
+    let slug = organization.slug.clone();
+    let response = update(organization, Params(params), Valid(form)).await;
+
+    if response.status().is_success() {
+        Ok(Redirect::to(format!("/organizations/{slug}")).into_response())
+    } else {
+        Ok(response)
+    }
+}
+
 pub async fn toggle_web(
     organization: Organization,
     Params((_, subscription)): Params<(String, String)>,

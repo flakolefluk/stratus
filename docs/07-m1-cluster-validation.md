@@ -4383,3 +4383,16 @@ Verified live on `local`:
 - The CSV returned `application.updated`, `environment.recovered`, and
   `deployment.queued` rows with an attachment filename.
 - The page props carried the same entries with subject types/ids.
+
+## Inline audit webhook editing (loop 310)
+
+Each audit webhook row on the organization page has an inline form for its URL,
+action filters, and actor filters, posting to
+`POST /organizations/{org}/audit-subscriptions/{id}/update` (web) and reusing
+the API update validation.
+
+Verified live with a throwaway subscription:
+
+- Editing URL, actions (`cache.*,database.created`), and actors (`system:*`)
+  returned **302**; the API then reported the new values.
+- The subscription and its audit rows were deleted.

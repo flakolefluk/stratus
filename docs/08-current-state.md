@@ -6,9 +6,9 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **309 loops** (46-309 in the third run; 275-309 across the
+> Snapshot after **310 loops** (46-310 in the third run; 275-310 across the
 > last two sessions). The 296-loop pass ended at **617k context** and was
-> compacted; this pass resumed from that handoff and has shipped loops 297-309.
+> compacted; this pass resumed from that handoff and has shipped loops 297-310.
 > See `docs/09-session-performance.md` for the performance findings and rules.
 
 **What v0.1 has today:** scoped views, full dashboard CRUD, idle database/cache
@@ -46,11 +46,12 @@ events for database-user credential changes, and downloadable resource activity
 CSVs on every resource page, including environments, from the CLI and MCP, and
 manual audit-webhook redelivery, application-change audit, a self-service
 account activity trail, per-organization audit retention, actor filters on
-audit webhooks, and an organization-wide activity timeline.
+audit webhooks, an organization-wide activity timeline, and inline webhook
+editing.
 
-### Pass checkpoint (loop 309)
+### Pass checkpoint (loop 310)
 
-- **No in-flight work.** Latest code commit `915c90f` (organization activity timeline);
+- **No in-flight work.** Latest code commit `PENDING` (inline webhook editing);
   the handoff commit follows it. Tree clean.
 - **Tests 205/205** (domain 37, control plane 97, operator 24, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **215 tools**, **disk 11 GB free**,
@@ -183,6 +184,9 @@ audit webhooks, and an organization-wide activity timeline.
   audit stream (events resolved across its applications, environments,
   resources, buckets, deployments, and hosts) with subject labels and a CSV
   download at `GET /organizations/{organization}/activity.csv` (web and API).
+- **Loop 310 shipped:** each audit webhook row on the organization page has an
+  inline form to edit its URL, action filters, and actor filters (POST
+  `.../audit-subscriptions/{id}/update`), using the existing PATCH validation.
 
 **Resume checklist**
 
@@ -194,15 +198,15 @@ audit webhooks, and an organization-wide activity timeline.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-309)**.
+5. Pick one candidate from **Next loop candidates (post-310)**.
 
-### New session bootstrap (loop 310+)
+### New session bootstrap (loop 311+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-309)**.
+> results, and continue the loop from **Next loop candidates (post-310)**.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of 6.6k messages.
@@ -269,9 +273,9 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 309 complete; no in-flight work.** Latest code commit is `915c90f`.
+- **Loop 310 complete; no in-flight work.** Latest code commit is `PENDING`.
   Tests **205**, MCP **215 tools**, disk **11 GB** free, tree clean. Start loop
-  310 in a **fresh session** using the bootstrap above, then read this file,
+  311 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -334,7 +338,8 @@ events for database-user credential changes, and downloadable resource activity
 CSVs on every resource page, including environments, from the CLI and MCP, and
 manual audit-webhook redelivery, application-change audit, a self-service
 account activity trail, per-organization audit retention, actor filters on
-audit webhooks, and an organization-wide activity timeline.
+audit webhooks, an organization-wide activity timeline, and inline webhook
+editing.
   `STRATUS_DASHBOARD_PASSWORD` remains a legacy full-access fallback.
 - **Disk trap:** stale `CARGO_TARGET_DIR` dirs (`.../opencode/loop*`) can reach
   1-2 GB each; delete them after copying a binary.
@@ -1147,7 +1152,8 @@ events for database-user credential changes, and downloadable resource activity
 CSVs on every resource page, including environments, from the CLI and MCP, and
 manual audit-webhook redelivery, application-change audit, a self-service
 account activity trail, per-organization audit retention, actor filters on
-audit webhooks, and an organization-wide activity timeline.
+audit webhooks, an organization-wide activity timeline, and inline webhook
+editing.
 
 The run stopped at 45 per request; the project is clean and the binaries,
 control plane, and operator are current.
@@ -1167,12 +1173,12 @@ control plane, and operator are current.
 4. **Multi-node / HA validation.** Single-node kind today.
 5. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-309)
+### Next loop candidates (post-310)
 
-1. **Inline audit webhook editing** — the dashboard can create/delete/pause but
-   not edit URL, actions, or actors; add an edit form using the existing PATCH.
-2. **API token expiry reminders** — daily alert to organization admins before
-   a token expires, with dedupe and an audit entry.
+1. **API token expiry reminders** — daily alert to the token owner before a
+   token expires, with dedupe and an audit entry.
+2. **Organization activity from CLI/MCP** — expose the organization stream as
+   a CSV command and MCP tool.
 3. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
    for the Rust base image, so keep it here until the image is available.
 4. **Multi-node/HA validation** — blocked on a multi-node cluster.

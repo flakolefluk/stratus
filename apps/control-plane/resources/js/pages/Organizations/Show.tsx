@@ -1,3 +1,5 @@
+import { Fragment } from 'react';
+
 import AuditTimeline, { type AuditEntry } from '../../components/AuditTimeline';
 
 type Organization = {
@@ -297,7 +299,8 @@ export default function OrganizationShow({
                         </thead>
                         <tbody className="divide-y">
                             {subscriptions.map((subscription) => (
-                                <tr key={subscription.id}>
+                                <Fragment key={subscription.id}>
+                                <tr>
                                     <td className="max-w-[220px] truncate py-2 font-mono text-xs">
                                         {subscription.url}
                                         {subscription.has_secret ? (
@@ -366,6 +369,53 @@ export default function OrganizationShow({
                                         )}
                                     </td>
                                 </tr>
+                                {can_manage_subscriptions ? (
+                                    <tr>
+                                        <td colSpan={6} className="pb-4">
+                                            <form
+                                                method="post"
+                                                action={`/organizations/${organization.slug}/audit-subscriptions/${subscription.id}/update`}
+                                                className="grid grid-cols-4 items-end gap-2"
+                                            >
+                                                <input type="hidden" name="_token" value={csrf_token} />
+                                                <label className="text-xs">
+                                                    <span className="block text-neutral-500">URL</span>
+                                                    <input
+                                                        type="url"
+                                                        name="url"
+                                                        defaultValue={subscription.url}
+                                                        className="mt-1 w-full rounded border px-2 py-1 font-mono text-xs"
+                                                    />
+                                                </label>
+                                                <label className="text-xs">
+                                                    <span className="block text-neutral-500">Actions</span>
+                                                    <input
+                                                        type="text"
+                                                        name="actions"
+                                                        defaultValue={subscription.actions}
+                                                        className="mt-1 w-full rounded border px-2 py-1 font-mono text-xs"
+                                                    />
+                                                </label>
+                                                <label className="text-xs">
+                                                    <span className="block text-neutral-500">Actors</span>
+                                                    <input
+                                                        type="text"
+                                                        name="actors"
+                                                        defaultValue={subscription.actors}
+                                                        className="mt-1 w-full rounded border px-2 py-1 font-mono text-xs"
+                                                    />
+                                                </label>
+                                                <button
+                                                    type="submit"
+                                                    className="w-fit rounded-lg border px-3 py-1 text-xs font-medium"
+                                                >
+                                                    Save webhook
+                                                </button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                ) : null}
+                                </Fragment>
                             ))}
                         </tbody>
                     </table>
