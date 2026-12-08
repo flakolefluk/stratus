@@ -15,6 +15,37 @@ use crate::models::Environment;
 
 const PENDING: &str = "pending";
 
+/// Spec keys that a release captures and a rollback restores.
+pub const CONFIG_KEYS: &[&str] = &[
+    "env",
+    "resources",
+    "scheduler",
+    "schedulerCommand",
+    "deployCommand",
+    "postDeployCommand",
+    "awakeStartUtc",
+    "awakeEndUtc",
+    "healthPath",
+    "healthInitialDelaySeconds",
+    "healthPeriodSeconds",
+    "cpuRequest",
+    "cpuLimit",
+    "memoryRequest",
+    "memoryLimit",
+];
+
+/// The configuration subset of an applied spec, for a deployment snapshot.
+pub fn config_from_spec(spec: &Value) -> Value {
+    let mut config = Map::new();
+    for key in CONFIG_KEYS {
+        if let Some(value) = spec.get(*key) {
+            config.insert((*key).to_string(), value.clone());
+        }
+    }
+
+    Value::Object(config)
+}
+
 fn settings(environment: &Environment) -> Map<String, Value> {
     environment
         .settings
@@ -174,6 +205,13 @@ pub async fn stage_spec(
     save(&environment, pending.clone()).await?;
 
     Ok(pending)
+}
+
+/// Replace the pending patch wholesale, used by a rollback to restore a
+/// release's snapshot.
+pub async fn replace(environment: &Environment, pending: Value) -> Result<(), String> {
+    let environment = reload(environment).await?;
+    save(&environment, pending).await
 }
 
 pub async fn clear(environment: &Environment) -> Result<(), String> {

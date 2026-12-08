@@ -130,6 +130,20 @@ impl DeploymentStore for DatabaseDeploymentStore {
         Ok(())
     }
 
+    async fn set_config(&self, deployment_id: i64, config: &str) -> Result<(), String> {
+        let mut deployment = Deployment::find_or_fail(deployment_id)
+            .await
+            .map_err(|error| error.to_string())?;
+
+        update!(deployment {
+            config: Some(config.to_string())
+        })
+        .await
+        .map_err(|error| error.to_string())?;
+
+        Ok(())
+    }
+
     async fn status(&self, deployment_id: i64) -> Result<Option<String>, String> {
         match Deployment::find(deployment_id).await {
             Ok(Some(deployment)) => Ok(Some(deployment.status)),
@@ -389,11 +403,12 @@ impl DeployTarget for OperatorDeployTarget {
     /// Apply the image and the staged configuration in one patch, so the
     /// operator rolls out once and the release captures code and config
     /// together.
-    async fn roll_out(&self, _plan: &BuildPlan, build: &BuildOutput) -> Result<(), String> {
+    async fn roll_out(&self, _plan: &BuildPlan, build: &BuildOutput) -> Result<serde_json::Value, String> {
         let mut spec = self.pending.as_object().cloned().unwrap_or_default();
         spec.insert("image".to_string(), json!(build.image));
 
-        self.environments()
+        let environment = self
+            .environments()
             .patch(
                 &self.environment,
                 &PatchParams::default(),
@@ -404,7 +419,8 @@ impl DeployTarget for OperatorDeployTarget {
 
         crate::services::config_staging::clear_if_applied(&self.environment, &self.pending).await?;
 
-        Ok(())
+        let applied = environment.data.get("spec").cloned().unwrap_or_else(|| json!({}));
+        Ok(crate::services::config_staging::config_from_spec(&applied))
     }
 
     async fn wait_ready(&self, image: &str) -> Result<(), String> {
@@ -454,12 +470,18 @@ impl DeployTarget for OperatorDeployTarget {
         Err("deployment did not finish rolling out within 180 seconds".to_string())
     }
 
-    async fn rollback(&self, image: &str) -> Result<(), String> {
+    async fn rollback(&self, image: &str, config: Option<&serde_json::Value>) -> Result<(), String> {
+        let mut spec = config
+            .and_then(serde_json::Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        spec.insert("image".to_string(), json!(image));
+
         self.environments()
             .patch(
                 &self.environment,
                 &PatchParams::default(),
-                &Patch::Merge(json!({ "spec": { "image": image } })),
+                &Patch::Merge(json!({ "spec": spec })),
             )
             .await
             .map_err(|error| error.to_string())?;

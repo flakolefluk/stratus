@@ -5249,3 +5249,32 @@ Verified live with a prebuilt image:
 
 Control-plane tests are **143**, total **260**.
 
+## Deployment config snapshots and config-aware rollback (loop 375)
+
+A deployment captured code but not configuration, so rolling back swapped the
+image and left whatever env/resources were current. `docs/00` §6.5 calls the
+deployment immutable and reproducible, and `docs/05` §4 step 10 expects an env
+snapshot on rollback.
+
+`roll_out` now reads the applied spec back and the job stores the
+configuration subset (`env`, resources, commands, awake windows, probes, CPU
+and memory) on the deployment. Rollback restages that snapshot before
+deploying the release's image, and the automatic health-failure rollback
+restores the previous config too.
+
+Verified live with a prebuilt image:
+
+- deployment **185** snapshot: `{"scheduler":false,"healthPath":"/",
+  "healthPeriodSeconds":3}`
+- staging `health_period_seconds=7` and deploying **186** moved the CR to 7 and
+  snapshotted 7
+- rollback to release 185 (deployment **188**) restored the CR to 3,
+  snapshotted 3, and cleared the staged patch
+- the first rollback attempt exposed a stale-row bug: `start_deployment` read
+  the environment before the rollback staged the snapshot, so nothing applied
+  (deployment 187). `start_deployment` now reloads the row first; 187 is kept
+  as the failed attempt in the record.
+- the throwaway app, environment, and image were deleted
+
+Control-plane tests are **143**, total **260**.
+

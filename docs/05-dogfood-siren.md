@@ -264,7 +264,8 @@ This becomes the platform's flagship end-to-end test.
 7. Enable scale-to-zero on web; idle; first request wakes in ≤3 s (publish actual).
 8. Keep the worker awake; confirm workflows continue while web sleeps.
 9. Preview env for a PR; destroy on merge.
-10. Roll back to the previous release; verify migrations/env snapshot behavior.
+10. Roll back to the previous release; verify migrations/env snapshot behavior
+    (deployments now snapshot config and rollback restores it; loop 375).
 
 If this passes, the platform can credibly claim "Laravel Cloud's DX, on your own cloud" for Laravel Rust — and the same contract can extend to other runtimes later.
 

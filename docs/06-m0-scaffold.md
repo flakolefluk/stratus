@@ -106,7 +106,7 @@ make check-heavy   # control plane + operator
 | Staged config | Variables, resources, commands, probes, and sizing wait for the next deploy; scaling and edge switches apply now; deploy applies image + config in one patch, discard available | Staged secrets/domain changes |
 | Environment doctor | Spec-level blockers/warnings/info from the runtime rules, dashboard/CLI/MCP | App introspection (e.g. verifying `trust_proxies` in code) |
 | Deploy hooks | Per-environment public webhook with rotate/revoke, rate limiting, CLI/MCP/dashboard | Commit-pinned hooks (needs a git source) |
-| Deploy orchestrator | `DeployJob` drives BuildKit or prebuilt images through the operator; built images roll out and health-check, and use the plan deploy command | — |
+| Deploy orchestrator | `DeployJob` drives BuildKit or prebuilt images through the operator; built images roll out, health-check, use the plan deploy command, and snapshot the applied config so rollbacks restore it | — |
 | Reverb provisioning | Operator reconciles a `Reverb` CR and the gateway routes it; the control plane creates `<env>-reverb` on enable, removes it on disable/destroy, sweeps orphans hourly, provisions clones with unique hosts, and rejects host conflicts, injects `PUSHER_*`, supports allowed origins, and is carried through export/import (ADR-0006) | Shared presence/Redis scaling |
 | Auth/RBAC | Done: sessions, roles, grants, tokens | Multi-tenant SSO |
 | Resources | Done: operator lifecycle, backups, PITR | More engines |

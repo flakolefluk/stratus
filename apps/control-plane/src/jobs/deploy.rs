@@ -30,9 +30,11 @@ pub enum DeployError {
 /// Applies the release to the data plane and waits for it to be healthy.
 pub trait DeployTarget {
     async fn run_commands(&self, plan: &BuildPlan, build: &BuildOutput) -> Result<(), String>;
-    async fn roll_out(&self, plan: &BuildPlan, build: &BuildOutput) -> Result<(), String>;
+    /// Apply the image and staged config, returning the applied configuration
+    /// so the release can snapshot it.
+    async fn roll_out(&self, plan: &BuildPlan, build: &BuildOutput) -> Result<serde_json::Value, String>;
     async fn wait_ready(&self, image: &str) -> Result<(), String>;
-    async fn rollback(&self, image: &str) -> Result<(), String>;
+    async fn rollback(&self, image: &str, config: Option<&serde_json::Value>) -> Result<(), String>;
     async fn post_deploy(&self) -> Result<(), String>;
 }
 
@@ -41,6 +43,7 @@ pub trait DeploymentStore {
     async fn set_status(&self, deployment_id: i64, state: DeploymentState) -> Result<(), String>;
     async fn set_build(&self, deployment_id: i64, image: &str, digest: &str, logs: &str) -> Result<(), String>;
     async fn set_failure(&self, deployment_id: i64, reason: &str) -> Result<(), String>;
+    async fn set_config(&self, deployment_id: i64, config: &str) -> Result<(), String>;
     async fn status(&self, deployment_id: i64) -> Result<Option<String>, String>;
 }
 
@@ -52,6 +55,7 @@ pub struct DeployJob<'a, B, T, S> {
     pub notifications_secret: Option<&'a str>,
     pub notifications_email: Option<&'a str>,
     pub previous_image: Option<&'a str>,
+    pub previous_config: Option<&'a serde_json::Value>,
     pub plan: &'a BuildPlan,
     pub context: &'a Path,
     pub backend: &'a B,
@@ -109,14 +113,22 @@ where
             return Err(DeployError::Rollout(error));
         }
 
-        if let Err(error) = self.target.roll_out(self.plan, &build).await {
-            run.apply(DeployEvent::DeployCommandsFailed)?;
-            persist(self.store, self.deployment_id, &run).await?;
-            let _ = self.store.set_failure(self.deployment_id, &error).await;
-            self.notify("deployment.failed", "deploy_failed", None, Some(&error))
-                .await;
-            return Err(DeployError::Rollout(error));
-        }
+        let config = match self.target.roll_out(self.plan, &build).await {
+            Ok(config) => config,
+            Err(error) => {
+                run.apply(DeployEvent::DeployCommandsFailed)?;
+                persist(self.store, self.deployment_id, &run).await?;
+                let _ = self.store.set_failure(self.deployment_id, &error).await;
+                self.notify("deployment.failed", "deploy_failed", None, Some(&error))
+                    .await;
+                return Err(DeployError::Rollout(error));
+            }
+        };
+
+        self.store
+            .set_config(self.deployment_id, &config.to_string())
+            .await
+            .map_err(DeployError::Store)?;
 
         run.apply(DeployEvent::DeployCommandsSucceeded)?;
         persist(self.store, self.deployment_id, &run).await?;
@@ -127,7 +139,7 @@ where
 
             let mut reason = error.clone();
             if let Some(previous) = self.previous_image {
-                match self.target.rollback(previous).await {
+                match self.target.rollback(previous, self.previous_config).await {
                     Ok(()) => {
                         reason = format!("{error}; rolled back to {previous}");
                         self.notify("deployment.rolled_back", "rolled_back", Some(previous), Some(&error))
@@ -278,12 +290,12 @@ mod tests {
             Ok(())
         }
 
-        async fn roll_out(&self, _plan: &BuildPlan, _build: &BuildOutput) -> Result<(), String> {
+        async fn roll_out(&self, _plan: &BuildPlan, _build: &BuildOutput) -> Result<serde_json::Value, String> {
             self.calls.lock().unwrap().push("roll_out");
             if self.fail_rollout {
                 return Err("rollout failed".to_string());
             }
-            Ok(())
+            Ok(serde_json::json!({ "healthPath": "/up" }))
         }
 
         async fn wait_ready(&self, _image: &str) -> Result<(), String> {
@@ -294,7 +306,7 @@ mod tests {
             Ok(())
         }
 
-        async fn rollback(&self, _image: &str) -> Result<(), String> {
+        async fn rollback(&self, _image: &str, _config: Option<&serde_json::Value>) -> Result<(), String> {
             self.calls.lock().unwrap().push("rollback");
             Ok(())
         }
@@ -311,6 +323,7 @@ mod tests {
     #[derive(Default)]
     struct FakeStore {
         statuses: Mutex<Vec<DeploymentState>>,
+        configs: Mutex<Vec<String>>,
     }
 
     impl DeploymentStore for FakeStore {
@@ -320,6 +333,11 @@ mod tests {
         }
 
         async fn set_build(&self, _deployment_id: i64, _image: &str, _digest: &str, _logs: &str) -> Result<(), String> {
+            Ok(())
+        }
+
+        async fn set_config(&self, _deployment_id: i64, config: &str) -> Result<(), String> {
+            self.configs.lock().unwrap().push(config.to_string());
             Ok(())
         }
 
@@ -351,6 +369,7 @@ mod tests {
             notifications_secret: None,
             notifications_email: None,
             previous_image: Some("siren:previous"),
+            previous_config: None,
             plan,
             context,
             backend,
@@ -383,6 +402,10 @@ mod tests {
             ]
         );
         assert_eq!(backend.plans.lock().unwrap().len(), 1);
+        assert_eq!(
+            *store.configs.lock().unwrap(),
+            [serde_json::json!({ "healthPath": "/up" }).to_string()]
+        );
     }
 
     #[tokio::test]
@@ -409,6 +432,7 @@ mod tests {
             notifications_secret: None,
             notifications_email: None,
             previous_image: None,
+            previous_config: None,
             plan: &plan,
             context: &context,
             backend: &backend,

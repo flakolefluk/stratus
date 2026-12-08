@@ -12,6 +12,9 @@ pub struct Deployment {
     pub triggered_by: String,
     pub image: Option<String>,
     pub digest: Option<String>,
+    /// Configuration the release applied (env, resources, commands, probes,
+    /// sizing), so a rollback can restore it with the image.
+    pub config: Option<String>,
     pub failure_reason: Option<String>,
     #[serde(skip)]
     pub logs: Option<String>,

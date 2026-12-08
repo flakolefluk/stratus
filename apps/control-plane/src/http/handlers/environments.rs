@@ -772,25 +772,6 @@ pub async fn update(environment: Environment, Valid(form): Valid<UpdateEnvironme
     }
 }
 
-/// Spec keys that only take effect with a new rollout, so a change waits for
-/// the next deploy. Everything else applies immediately.
-const STAGED_KEYS: &[&str] = &[
-    "resources",
-    "scheduler",
-    "schedulerCommand",
-    "deployCommand",
-    "postDeployCommand",
-    "awakeStartUtc",
-    "awakeEndUtc",
-    "healthPath",
-    "healthInitialDelaySeconds",
-    "healthPeriodSeconds",
-    "cpuRequest",
-    "cpuLimit",
-    "memoryRequest",
-    "memoryLimit",
-];
-
 async fn update_environment(
     mut environment: Environment,
     form: UpdateEnvironment,
@@ -1012,7 +993,7 @@ async fn update_environment(
         let mut immediate = serde_json::Map::new();
         let mut staged = serde_json::Map::new();
         for (key, value) in spec.as_object().cloned().unwrap_or_default() {
-            if STAGED_KEYS.contains(&key.as_str()) {
+            if crate::services::config_staging::CONFIG_KEYS.contains(&key.as_str()) {
                 staged.insert(key, value);
             } else {
                 immediate.insert(key, value);

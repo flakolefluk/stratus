@@ -265,6 +265,17 @@ pub async fn rollback(environment: Environment, Valid(form): Valid<RollbackReque
     )
     .await;
 
+    // Restore the release's configuration alongside its image. Releases from
+    // before snapshots existed have none, so clear whatever is staged.
+    let snapshot = previous
+        .config
+        .as_deref()
+        .and_then(|config| serde_json::from_str::<serde_json::Value>(config).ok())
+        .unwrap_or_else(|| json!({}));
+    if let Err(error) = crate::services::config_staging::replace(&environment, snapshot).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
     match deploy(environment, DeployRequest { image }, None).await {
         Ok(body) => Json(body).into_response(),
         Err(response) => response,
@@ -481,6 +492,13 @@ async fn start_deployment(
     deployment_id: i64,
     image: Option<String>,
 ) -> Result<serde_json::Value, Response> {
+    // Reload the row: a rollback stages the release's config just before this
+    // call, and the release must capture it.
+    let environment = match Environment::find_or_fail(environment.id).await {
+        Ok(environment) => environment,
+        Err(error) => return Err((StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response()),
+    };
+
     audit::record(
         "deployment.queued",
         "environment",
@@ -526,15 +544,19 @@ async fn start_deployment(
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
     let store = DatabaseDeploymentStore;
-    let previous_image = Deployment::query()
+    let previous = Deployment::query()
         .filter(Deployment::environment_id.eq(environment.id))
         .filter(Deployment::status.eq("succeeded"))
         .order_by(Deployment::id.desc())
         .first()
         .await
         .ok()
-        .flatten()
-        .and_then(|deployment| deployment.image);
+        .flatten();
+    let previous_image = previous.as_ref().and_then(|deployment| deployment.image.clone());
+    let previous_config = previous
+        .as_ref()
+        .and_then(|deployment| deployment.config.as_deref())
+        .and_then(|config| serde_json::from_str::<serde_json::Value>(config).ok());
     let application_slug = application.slug.clone();
     let environment_slug = environment.slug.clone();
     let notifications_url = application.notifications_url.clone();
@@ -550,6 +572,7 @@ async fn start_deployment(
             notifications_secret: notifications_secret.as_deref(),
             notifications_email: notifications_email.as_deref(),
             previous_image: previous_image.as_deref(),
+            previous_config: previous_config.as_ref(),
             plan: &plan,
             context: &context,
             backend: &backend,
