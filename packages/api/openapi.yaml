@@ -4637,6 +4637,14 @@ paths:
         "200":
           description: CSV attachment with task, status, timestamps, error
 
+  /queues/alerts/states/export:
+    get:
+      operationId: exportQueueAlertStates
+      summary: Download queue backlog alert dedupe windows as CSV
+      responses:
+        "200":
+          description: CSV attachment with queue and alerted_at
+
 components:
   securitySchemes:
     bearerAuth:

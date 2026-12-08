@@ -4730,3 +4730,10 @@ event. The subscription, database, hook, and audit rows were removed.
 
 Verified live with a synthetic state row: the CSV returned `csv-queue-348` and
 the timestamp; the row was deleted.
+
+## Release hygiene (loop 349)
+
+Full `cargo fmt --check` and test pass across the workspace: domain 37, control
+plane 97, operator 24, gateway 37, CLI 2, MCP 4, wake proxy 4 — **205 tests**.
+README's gateway count was corrected from 34 to 37, and the queue alert-state
+export was added to OpenAPI.
