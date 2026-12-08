@@ -52,7 +52,7 @@ helm-lint:
 	$(HELM) lint deploy/helm/stratus
 
 yaml:
-	ruby -e 'require "yaml"; files = Dir.glob("{deploy/compose,deploy/dev/kind,deploy/helm/stratus/crds,packages}/**/*.{yaml,yml}") + ["deploy/helm/stratus/values.yaml"]; files.each { |f| YAML.load_file(f); puts "ok #{f}" }'
+	ruby -e 'require "yaml"; files = Dir.glob("{deploy/compose,deploy/dev/kind,deploy/helm/stratus/crds,packages}/**/*.{yaml,yml}").reject { |f| f.include?("node_modules") } + ["deploy/helm/stratus/values.yaml"]; files.each { |f| YAML.load_file(f); puts "ok #{f}" }'
 
 install:
 	@echo "curl -sfL https://get.k3s.io | sh -"
