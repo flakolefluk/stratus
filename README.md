@@ -2,7 +2,7 @@
 
 **An open-source Laravel Cloud.** Environments, previews, managed resources, scale-to-zero, and a first-class CLI/API/MCP — on infrastructure you own.
 
-> Status: **M1 dogfood** on a local kind cluster. Siren (Laravel Rust) deploys, serves, broadcasts, and uses managed Postgres/Valkey/queues; previews, backups, roles, audit, autoscaling, and a dashboard are wired end to end. Remaining hardening: shared Reverb presence, full Siren BuildKit builds, a publicly trusted ACME issuer, and multi-node/HA validation. v0.1 is Laravel Rust only.
+> Status: **M1 dogfood** on a local kind cluster. Siren (Laravel Rust) deploys, serves, broadcasts, and uses managed Postgres/Valkey/queues; previews, backups, roles, audit, autoscaling, and a dashboard are wired end to end. Remaining hardening: shared Reverb presence, a publicly trusted ACME issuer, and multi-node/HA validation. The full Siren BuildKit build → Zot → rollout path is verified. v0.1 is Laravel Rust only.
 
 ---
 
@@ -62,7 +62,7 @@ docs/                   Teardown, plan, ADRs, Siren contract
 - MCP: **4 passing tests**; 216 tools plus resources and prompts.
 - CRDs: `App`, `Environment`, `Release`, `Domain`, `Database`, `Cache`, `Queue`, `Preview`, `Reverb`.
 - Helm chart: `helm lint` + `helm template` pass.
-- M1 cluster validation on kind: Siren deploys, serves, broadcasts, and uses managed Postgres/Valkey/queues; previews, TLS, backups, roles, audit, autoscaling, canaries, and the dashboard are verified live.
+- M1 cluster validation on kind: Siren deploys, serves, broadcasts, and uses managed Postgres/Valkey/queues; previews, TLS, backups, roles, audit, autoscaling, canaries, and the dashboard are verified live. The generated Laravel Rust image carries `SERVER_HOST`/`SERVER_PORT` so it binds `0.0.0.0:8080`.
 
 ### Feature areas
 

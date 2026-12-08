@@ -100,10 +100,10 @@ make check-heavy   # control plane + operator
 
 | Area | Stub | M1/M2 |
 |---|---|---|
-| Build service | BuildKit backend runs live from the deploy API (smoke context) | Full Siren build → Zot |
+| Build service | BuildKit builds and deploys the full Siren app → Zot (npm + cargo, ~14 min cold) | Remote builders |
 | Operator | Reconciles Environment, Reverb, Database, Cache, Queue, Preview | App/build path, backups |
 | Gateway | Host routing, CR routes, wake, HTTP + WebSocket proxy, response cache, TLS termination | — |
-| Deploy orchestrator | `DeployJob` is wired to a DB store + operator target for prebuilt images | BuildKit path trigger |
+| Deploy orchestrator | `DeployJob` drives BuildKit or prebuilt images through the operator; built images roll out and health-check | — |
 | Auth/RBAC | Done: sessions, roles, grants, tokens | Multi-tenant SSO |
 | Resources | Done: operator lifecycle, backups, PITR | More engines |
 | Observability | Done: metrics, logs, events, usage | Tracing |

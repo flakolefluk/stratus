@@ -4758,3 +4758,30 @@ Verified live:
   `location: https://siren.local/siren`.
 - `www.unknown.local` → **404** (no route; no redirect).
 - Gateway tests **41** (was 37).
+
+## Full Siren BuildKit build (loop 351)
+
+Docker Hub pulls worked again. Installed `buildctl` 0.35.1 (`brew install
+buildkit`), ran a rootless `moby/buildkit` daemon (insecure Zot registry config)
+and `zot` on `:5050`, and built the Rust + Node base image from
+`deploy/images/rust` (pushed as `host.docker.internal:5050/stratus/rust:1.100-bookworm`).
+
+Then `POST /api/environments/staging/deploy` with no image built the complete
+Siren app through the control plane: `npm ci && npm run build && cargo build
+--release` → push `host.docker.internal:5050/siren:manual` (1.0 GB image).
+
+- Cold build ~14 min; node pulled the image in 18 s.
+- The first rollout failed readiness: the generated Dockerfile never set the
+  bind address, so Laravel Rust listened on `127.0.0.1:8000` while the platform
+  probes `0.0.0.0:8080`. The `siren:linux` fixture bakes those env vars; the
+  generated image did not.
+- Fix: `render_dockerfile_with_base` now emits `ENV SERVER_HOST=0.0.0.0`,
+  `ENV SERVER_PORT=<port>`, and `RUN chown -R 1000:1000 /workspace`; domain
+  tests assert all three. The control-plane binary was rebuilt and restarted.
+- Verified live with `SERVER_HOST`/`SERVER_PORT` set on staging: deployment 104
+  rolled out `host.docker.internal:5050/siren:manual` (digest `sha256:cadaf24b…`);
+  `/siren`, `/`, and `/up` return **200**, and the `www.`→apex chain still works.
+- A follow-up cold rebuild to bake the ENV into the image hit `No space left on
+  device` (fresh BuildKit cache + ~5 GB of release artifacts at ~3.5 GB free).
+  It is recorded as the next candidate; the renderer fix itself is unit-tested
+  and active in the running control plane.

@@ -104,6 +104,9 @@ pub fn render_dockerfile_with_base(spec: &BuildSpec, base_image: &str) -> String
         spec.binary
     ));
 
+    dockerfile.push_str("ENV SERVER_HOST=0.0.0.0\n");
+    dockerfile.push_str(&format!("ENV SERVER_PORT={}\n", spec.port));
+    dockerfile.push_str("RUN chown -R 1000:1000 /workspace\n");
     dockerfile.push_str("USER 1000:1000\n");
     dockerfile.push_str(&format!("EXPOSE {}\n", spec.port));
     dockerfile.push_str(&format!("CMD [\"/usr/local/bin/{}\"]\n", spec.binary));
@@ -137,6 +140,9 @@ mod tests {
         assert!(dockerfile.contains("target=/workspace/target"));
         assert!(dockerfile.contains("npm ci && npm run build && cargo build --release"));
         assert!(dockerfile.contains("cp /workspace/target/release/siren /usr/local/bin/siren"));
+        assert!(dockerfile.contains("ENV SERVER_HOST=0.0.0.0"));
+        assert!(dockerfile.contains("ENV SERVER_PORT=8080"));
+        assert!(dockerfile.contains("RUN chown -R 1000:1000 /workspace"));
         assert!(dockerfile.contains("USER 1000:1000"));
         assert!(dockerfile.contains("EXPOSE 8080"));
         assert!(dockerfile.contains("CMD [\"/usr/local/bin/siren\"]"));

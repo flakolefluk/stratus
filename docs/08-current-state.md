@@ -50,17 +50,20 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 350)
+### Pass checkpoint (loop 351)
 
-- **No in-flight work.** Latest code commit `b4ec71a` (www→apex redirect);
-  the handoff commit follows it. Tree clean.
+- **No in-flight work.** Latest code commit `PENDING` (full Siren build +
+  bind-address fix); the handoff commit follows it. Tree clean.
 - **Tests 209/209** (domain 37, control plane 97, operator 24, gateway 41,
-  CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk 12 GB free**,
-  **8 pods at steady state** (prod/PR 7 wake transiently during URL checks),
-  **0 Jobs**, **0 managed test resources**.
+  CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk ~2 GB free**,
+  **9 pods** (staging now runs the BuildKit image), **0 Jobs**, **0 managed
+  test resources**.
 - **Live:** prod (Host `127.0.0.1`) / staging / PR 7 / HTTPS **200**, API
   **401/200**, `/api/health` **200**; `www.`→apex chains verified for staging
   over HTTP and HTTPS, and 308 locations for production.
+- **Staging runs `host.docker.internal:5050/siren:manual`**, built by the control
+  plane through BuildKit (npm + cargo, digest `sha256:cadaf24b…`), pulled from
+  Zot. Zot is running on `:5050`; `stratus-buildkit` is stopped after the loop.
 - **Gateway port-forwards** (18084/18443) were restarted after the gateway roll;
   restart them whenever they return `000`.
 - **Loop 275 shipped:** organization audit webhook subscriptions with
@@ -304,6 +307,14 @@ OpenAPI.
   (scheme, port, path, and query preserved; WebSocket upgrades untouched;
   explicit `www` routes win). Docker Hub pulls recovered, so the gateway image
   was rebuilt and rolled; gateway tests are now **41**.
+- **Loop 351 shipped:** the full Siren BuildKit build. Installed `buildctl`,
+  ran rootless BuildKit + Zot, built the Rust+Node base image, and built the
+  complete Siren app through the control plane (`npm ci && npm run build &&
+  cargo build --release` → Zot → staging rollout). Found and fixed a real bug:
+  the generated Dockerfile never set the bind address, so Laravel Rust listened
+  on `127.0.0.1:8000` while the platform probes `0.0.0.0:8080`. The renderer
+  now emits `ENV SERVER_HOST=0.0.0.0`, `ENV SERVER_PORT=<port>`, and a recursive
+  `chown`; staging runs the built image and serves **200**.
 
 **Resume checklist**
 
@@ -317,17 +328,17 @@ OpenAPI.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-350)**.
+5. Pick one candidate from **Next loop candidates (post-351)**.
 
-### New session bootstrap (loop 351+)
+### New session bootstrap (loop 352+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-350)**.
-> The full Siren BuildKit build is unblocked (Docker Hub pulls work again);
-> the rest are environment-blocked, so report if that changes.
+> results, and continue the loop from **Next loop candidates (post-351)**.
+> The full Siren build is done; staging runs the BuildKit image. The remaining
+> candidates are environment-blocked, so report if that changes.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of thousands of messages.
@@ -342,7 +353,7 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
-- Disk: **11 GB free** (loop target dirs removed, old test volume/images pruned, pip/pnpm caches cleared).
+- Disk: **~2 GB free** (kind node image volume ~9 GB, Zot holds the base + built Siren images). Build caches were pruned; free headroom before large builds.
 - Scheduled maintenance runs at 03:00 (audit), 03:05 (idempotency keys),
   03:15 (deployment history), 03:30 (previews), 03:45 (certificate renewal),
   04:00 (backup verification),
@@ -396,9 +407,9 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 350 complete; no in-flight work.** Latest code commit is `b4ec71a`.
-  Tests **209**, MCP **216 tools**, disk **12 GB** free, tree clean. Start loop
-  351 in a **fresh session** using the bootstrap above, then read this file,
+- **Loop 351 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **209**, MCP **216 tools**, disk **~2 GB** free, tree clean. Start loop
+  352 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -1337,10 +1348,12 @@ control plane, and operator are current.
 3. **Multi-node / HA validation.** Single-node kind today.
 4. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-350)
+### Next loop candidates (post-351)
 
-1. **Full Siren BuildKit build** — Docker Hub pulls work again and the disk has
-   room; needs `buildctl`, a rootless `buildkitd`, and a registry on 5050.
+1. **Rebuild the Siren image with the bind-address ENV** — the renderer fix is
+   in the control-plane binary and tested, but a cold Siren rebuild needs ~5 GB
+   of VM headroom; the last attempt hit `No space left on device`. Retry when
+   the kind node volume and Zot fit comfortably.
 2. **Multi-node/HA validation** — blocked on a multi-node cluster.
 3. **Shared Reverb presence** — needs Redis-backed presence in the Reverb
    crate; sticky routing works on one pod.

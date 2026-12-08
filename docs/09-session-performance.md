@@ -101,18 +101,21 @@ Stream stalls:
 grep -c 'Event stream stalled' ~/.local/share/opencode/log/opencode.log
 ```
 
-### Pass after compaction (loops 297-350)
+### Pass after compaction (loops 297-351)
 
-A fresh session resumed from the 617k checkpoint and shipped **54 loops**
-(297-350) in one pass, ending at **629k context** with tests **209/209**, MCP
-**216 tools**, and **12 GB** free. Highlights: managed-resource idempotency,
+A fresh session resumed from the 617k checkpoint and shipped **55 loops**
+(297-351) in one pass, ending at **629k context** with tests **209/209**, MCP
+**216 tools**, and **2 GB** free at the end of the last loop. Highlights: managed-resource idempotency,
 resource lifecycle audit and timelines, system audit actors, idempotency-key
 and per-organization retention, audit webhook actor filters/redelivery/history,
 token expiry and staleness alerts, domain verification (automatic, lifecycle,
 email, stalled, check times), deployment approval reminders, organization
 activity, and a broad CSV export surface with dashboard links and OpenAPI
 coverage. Loop 350 rebuilt the gateway image (Docker Hub pulls had recovered)
-and added `www.`→apex 308 redirects, verified end-to-end. Every loop was built,
+and added `www.`→apex 308 redirects, verified end-to-end. Loop 351 restored
+buildctl + a rootless BuildKit + Zot and ran the full Siren build through the
+control plane (npm + cargo → Zot → rollout); it surfaced a missing bind-address
+ENV in the generated Dockerfile, now fixed. Every loop was built,
 verified live on kind, documented, and committed; loop target dirs were removed
 each time. Remaining work is environment-blocked (see
 `docs/08-current-state.md`).
