@@ -31,6 +31,9 @@ export default function OrganizationsIndex({
             </a>
 
             <h1 className="mt-4 text-3xl font-semibold">Organizations</h1>
+            <a className="mt-1 inline-block text-sm underline" href="/organizations/export">
+                Download organizations CSV
+            </a>
             <p className="mt-1 text-sm text-neutral-500">
                 Application counts and per-organization quotas.
             </p>

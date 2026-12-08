@@ -72,6 +72,39 @@ pub struct UpdateOrganization {
     audit_retention_days: Sometimes<Option<i32>>,
 }
 
+/// Download the caller's visible organizations as CSV.
+pub async fn export_organizations() -> Response {
+    let allowed = match crate::services::access::member_organization_ids().await {
+        Ok(allowed) => allowed,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+    let organizations = match Organization::query().order_by(Organization::name.asc()).get().await {
+        Ok(organizations) => organizations,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    let mut csv = String::from("name,slug,audit_retention_days,created_at\n");
+    for organization in organizations {
+        if let Some(allowed) = &allowed
+            && !allowed.contains(&organization.id)
+        {
+            continue;
+        }
+        csv.push_str(&format!(
+            "{},{},{},{}\n",
+            crate::services::exports::csv_field(&organization.name),
+            crate::services::exports::csv_field(&organization.slug),
+            organization
+                .audit_retention_days
+                .map(|days| days.to_string())
+                .unwrap_or_default(),
+            crate::services::exports::csv_field(&organization.created_at.to_string()),
+        ));
+    }
+
+    crate::services::exports::csv_download(csv, "organizations.csv")
+}
+
 pub async fn index_json(Query(page): Query<PageQuery>) -> laravel::Result<Json<Vec<Organization>>> {
     let allowed = crate::services::access::member_organization_ids()
         .await

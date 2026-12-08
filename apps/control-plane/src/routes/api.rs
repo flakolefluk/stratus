@@ -53,6 +53,7 @@ pub fn routes(route: &mut Router) {
 
     route.get("/organizations", organizations::index_json);
     route.post("/organizations", organizations::store);
+    route.get("/organizations/export", organizations::export_organizations);
     route.get("/organizations/{organization}", organizations::show_json);
     route.get("/organizations/{organization}/overview", organizations::overview);
     route.get(
@@ -160,6 +161,10 @@ pub fn routes(route: &mut Router) {
     );
 
     route.get("/applications/{application}/environments", environments::index_json);
+    route.get(
+        "/applications/{application}/environments/export",
+        environments::export_environments,
+    );
     route.post("/applications/{application}/environments", environments::store);
     route.delete("/environments/{environment}", environments::destroy);
     route.get("/environments/{environment}/activity.csv", environments::activity_csv);

@@ -409,6 +409,12 @@ export default function ApplicationShow({
 
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Environments</h2>
+                <a
+                    className="mt-1 inline-block text-sm underline"
+                    href={`/applications/${application.slug}/environments/export`}
+                >
+                    Download environments CSV
+                </a>
                 <form
                     method="post"
                     action={`/applications/${application.slug}/environments`}

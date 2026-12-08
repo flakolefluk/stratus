@@ -297,6 +297,36 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
     ))
 }
 
+/// Download one application's environments as CSV.
+pub async fn export_environments(application: Application) -> Response {
+    if let Err(response) = access::require_application(&application, Access::View).await {
+        return response;
+    }
+    let environments = match Environment::query()
+        .filter(Environment::application_id.eq(application.id))
+        .order_by(Environment::name.asc())
+        .get()
+        .await
+    {
+        Ok(environments) => environments,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    let mut csv = String::from("name,slug,branch,status,created_at\n");
+    for environment in environments {
+        csv.push_str(&format!(
+            "{},{},{},{},{}\n",
+            crate::services::exports::csv_field(&environment.name),
+            crate::services::exports::csv_field(&environment.slug),
+            crate::services::exports::csv_field(&environment.branch),
+            crate::services::exports::csv_field(&environment.status),
+            crate::services::exports::csv_field(&environment.created_at.to_string()),
+        ));
+    }
+
+    crate::services::exports::csv_download(csv, &format!("{}-environments.csv", application.slug))
+}
+
 #[laravel::query]
 pub struct EventQuery {
     #[default = 100]

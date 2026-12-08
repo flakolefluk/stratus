@@ -4682,3 +4682,13 @@ dashboard.
 
 Verified live: the CSV returned Siren's row with organization `local`, runtime
 `laravel-rust`, and repository `siren`.
+
+## Environment and organization inventory CSVs (loops 341-342)
+
+`GET /applications/{application}/environments/export` lists environments
+(name, slug, branch, status, created) and `GET /organizations/export` lists the
+caller's organizations (name, slug, audit retention, created), each linked from
+its page.
+
+Verified live: the environment CSV returned Siren's PR #7, production, and
+staging rows; the organization CSV returned `Local`.

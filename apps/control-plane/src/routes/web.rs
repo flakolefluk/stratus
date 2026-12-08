@@ -3,8 +3,8 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     applications, audit_subscriptions, auth, backups, buckets, caches, canary, commands, dashboard, database_users,
     databases, deploy, deployments, domains, environment_members, environments, failed_jobs, invitations, maintenance,
-    memberships, password_resets, previews, queues, resource_grants, routes, scheduled_runs, search, tokens,
-    two_factor, usage, users,
+    memberships, organizations, password_resets, previews, queues, resource_grants, routes, scheduled_runs, search,
+    tokens, two_factor, usage, users,
 };
 use crate::http::middleware::require_dashboard_session;
 
@@ -39,6 +39,7 @@ pub fn routes(route: &mut Router) {
         route.post("/schedules/{task}/run", scheduled_runs::run_web);
         route.post("/schedules/prune-samples", scheduled_runs::prune_samples_web);
         route.get("/organizations", dashboard::organizations);
+        route.get("/organizations/export", organizations::export_organizations);
         route.get("/organizations/{organization}", dashboard::organization_detail);
         route.get(
             "/organizations/{organization}/members/export",
@@ -213,6 +214,10 @@ pub fn routes(route: &mut Router) {
         route.get("/applications/{application}/export", applications::export_web);
         route.get("/applications/{application}", applications::show);
         route.get("/applications/{application}/activity.csv", applications::activity_csv);
+        route.get(
+            "/applications/{application}/environments/export",
+            environments::export_environments,
+        );
         route.get("/applications/export", applications::export_applications);
         route.post("/applications/{application}/delete", applications::destroy_web);
         route.post("/applications/{application}/settings", applications::settings_web);
