@@ -275,6 +275,10 @@ pub fn routes(route: &mut Router) {
     route.get("/databases/{database}/activity.csv", databases::activity_csv);
     route.get("/databases/{database}/stats", databases::stats);
     route.get("/databases/{database}/slow-queries", databases::slow_queries);
+    route.get(
+        "/databases/{database}/slow-queries/export",
+        databases::slow_queries_export,
+    );
     route.post(
         "/databases/{database}/slow-queries/reset",
         databases::reset_slow_queries,
@@ -322,6 +326,7 @@ pub fn routes(route: &mut Router) {
     route.post("/caches/history/sample", caches::sample);
     route.get("/caches/{cache}/history", caches::history);
     route.get("/caches/{cache}/keys", caches::keys);
+    route.get("/caches/{cache}/keys/export", caches::keys_export);
     route.get("/caches/{cache}/keys/value", caches::value);
     route.delete("/caches/{cache}/keys", caches::delete_key);
     route.post("/caches/{cache}/keys/delete-pattern", caches::delete_pattern);

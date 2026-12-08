@@ -138,12 +138,17 @@ pub fn routes(route: &mut Router) {
         route.post("/databases/{database}/extensions", databases::update_extensions_web);
         route.post("/databases/{database}/delete", databases::destroy_web);
         route.post("/databases/{database}/parameters/{name}", databases::set_parameter_web);
+        route.get(
+            "/databases/{database}/slow-queries/export",
+            databases::slow_queries_export,
+        );
         route.get("/databases/{database}/backups", dashboard::database_backups);
         route.post("/databases/{database}/pause", dashboard::pause_database);
         route.post("/databases/{database}/restart", databases::restart_web);
         route.post("/databases/{database}/promote-replica", databases::promote_replica_web);
         route.post("/databases/{database}/resume", dashboard::resume_database);
         route.get("/caches/{cache}", dashboard::cache_detail);
+        route.get("/caches/{cache}/keys/export", caches::keys_export);
         route.get("/caches/{cache}/activity.csv", caches::activity_csv);
         route.post("/caches/{cache}/update", caches::update_web);
         route.post("/caches/{cache}/delete", caches::destroy_web);

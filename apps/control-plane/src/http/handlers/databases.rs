@@ -939,6 +939,43 @@ pub async fn slow_queries(Params(database): Params<String>, Query(query): Query<
     }
 }
 
+/// Download the slow-query report as CSV.
+pub async fn slow_queries_export(Params(database): Params<String>, Query(query): Query<SlowQueryQuery>) -> Response {
+    if let Err(response) = crate::services::access::require_resource(
+        "Database",
+        "databases",
+        &database,
+        crate::services::access::Access::View,
+    )
+    .await
+    {
+        return response;
+    }
+
+    let target = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    let report = match target.slow_queries(&database, query.limit).await {
+        Ok(report) => report,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    let mut csv = String::from("query,calls,total_ms,mean_ms,rows\n");
+    for item in report["queries"].as_array().into_iter().flatten() {
+        csv.push_str(&format!(
+            "{},{},{},{},{}\n",
+            crate::services::exports::csv_field(item["query"].as_str().unwrap_or_default()),
+            item["calls"].as_u64().unwrap_or(0),
+            item["total_ms"].as_f64().unwrap_or(0.0),
+            item["mean_ms"].as_f64().unwrap_or(0.0),
+            item["rows"].as_u64().unwrap_or(0),
+        ));
+    }
+
+    crate::services::exports::csv_download(csv, &format!("{database}-slow-queries.csv"))
+}
+
 pub async fn restart(Params(database): Params<String>) -> Response {
     if let Err(response) = crate::services::access::require_resource(
         "Database",

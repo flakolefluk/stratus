@@ -494,6 +494,35 @@ pub async fn sample() -> Response {
     }
 }
 
+/// Download cached keys (pattern/limit) as CSV.
+pub async fn keys_export(Params(cache): Params<String>, Query(query): Query<KeysQuery>) -> Response {
+    if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::View).await {
+        return response;
+    }
+    let target = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    let pattern = query.pattern.unwrap_or_else(|| "*".to_string());
+    let limit = query.limit.unwrap_or(500);
+    let keys = match target.keys(&cache, &pattern, limit).await {
+        Ok(keys) => keys,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    let mut csv = String::from("key,type,ttl_seconds\n");
+    for key in keys {
+        csv.push_str(&format!(
+            "{},{},{}\n",
+            crate::services::exports::csv_field(key["key"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(key["type"].as_str().unwrap_or_default()),
+            key["ttl_seconds"].as_i64().unwrap_or(-1),
+        ));
+    }
+
+    crate::services::exports::csv_download(csv, &format!("{cache}-keys.csv"))
+}
+
 pub async fn value(Params(cache): Params<String>, Query(query): Query<KeyQuery>) -> Response {
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::View).await {
         return response;

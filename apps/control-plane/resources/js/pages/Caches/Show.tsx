@@ -241,6 +241,12 @@ export default function CacheShow({
 
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Keys</h2>
+                <a
+                    className="mt-1 inline-block text-sm underline"
+                    href={`/caches/${resource.name}/keys/export?pattern=${encodeURIComponent(pattern)}&limit=500`}
+                >
+                    Download keys CSV
+                </a>
                 {value ? (
                     <div className="mt-4 rounded border p-3">
                         <div className="flex items-center justify-between">

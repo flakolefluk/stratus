@@ -4510,3 +4510,17 @@ Verified live after a system cache up-size:
   `.upsized`, `.deleted`.
 - `/audit?actor=system:*` rendered only system actors.
 - The test cache, samples, and its audit rows were deleted.
+
+## Slow-query and cache-key CSV (loops 321-322)
+
+`GET /databases/{database}/slow-queries/export` and
+`GET /caches/{cache}/keys/export?pattern=*&limit=N` return CSV reports with
+download links on the database and cache pages.
+
+Verified live:
+
+- A ready Postgres database returned `query,calls,total_ms,mean_ms,rows` with
+  real `pg_stat_statements` rows and an attachment filename.
+- A ready cache with `csv:demo` and `csv:counter` returned both keys as
+  `string` with `-1` TTL.
+- The database, cache, and their audit rows were deleted.

@@ -192,6 +192,12 @@ export default function DatabaseShow({
 
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Slow queries</h2>
+                <a
+                    className="mt-1 inline-block text-sm underline"
+                    href={`/databases/${resource.name}/slow-queries/export?limit=20`}
+                >
+                    Download slow queries CSV
+                </a>
                 <p className="mt-1 text-sm text-neutral-500">
                     Top statements by total execution time (`pg_stat_statements`).
                 </p>
