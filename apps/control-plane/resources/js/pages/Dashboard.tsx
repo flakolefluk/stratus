@@ -14,6 +14,9 @@ export default function Dashboard({ applications }: { applications: Application[
             <header className="mb-8">
                 <p className="text-sm uppercase tracking-wide text-neutral-500">Stratus</p>
                 <h1 className="text-3xl font-semibold">Applications</h1>
+                <a className="mt-1 inline-block text-sm underline" href="/applications/export">
+                    Download applications CSV
+                </a>
                 <p className="mt-2 text-neutral-600">
                     Laravel Rust environments on your own Kubernetes cluster.
                 </p>

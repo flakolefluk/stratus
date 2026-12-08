@@ -10,6 +10,7 @@ use crate::http::handlers::{
 pub fn routes(route: &mut Router) {
     route.get("/applications", applications::index_json);
     route.post("/applications", applications::store);
+    route.get("/applications/export", applications::export_applications);
     route.post("/applications/import", applications::import);
     route.post("/applications/import/preview", applications::import_preview);
     route.get("/metrics", metrics::index);

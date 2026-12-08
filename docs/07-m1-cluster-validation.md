@@ -4673,3 +4673,12 @@ them under the preview table.
 
 Verified live: setting `local` to 30 days made the preview report
 `[{"organization":"local","days":30}]`; the override was cleared afterwards.
+
+## Application inventory CSV (loop 340)
+
+`GET /applications/export` returns the caller's visible applications with name,
+slug, organization, region, runtime, branch, and repository, linked from the
+dashboard.
+
+Verified live: the CSV returned Siren's row with organization `local`, runtime
+`laravel-rust`, and repository `siren`.

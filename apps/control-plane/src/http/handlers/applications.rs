@@ -102,6 +102,45 @@ pub async fn activity_csv(application: Application) -> Response {
     crate::services::exports::csv_download(csv, &format!("{}-activity.csv", application.slug))
 }
 
+/// Download the visible applications as CSV.
+pub async fn export_applications() -> Response {
+    let allowed = match access::member_organization_ids().await {
+        Ok(allowed) => allowed,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+    let applications = match Application::query().order_by(Application::name.asc()).get().await {
+        Ok(applications) => applications,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+    let organizations = Organization::query().get().await.unwrap_or_default();
+
+    let mut csv = String::from("name,slug,organization,region,runtime,branch,repository\n");
+    for application in applications {
+        if let Some(allowed) = &allowed
+            && !allowed.contains(&application.organization_id)
+        {
+            continue;
+        }
+        let organization = organizations
+            .iter()
+            .find(|organization| organization.id == application.organization_id)
+            .map(|organization| organization.slug.as_str())
+            .unwrap_or_default();
+        csv.push_str(&format!(
+            "{},{},{},{},{},{},{}\n",
+            crate::services::exports::csv_field(&application.name),
+            crate::services::exports::csv_field(&application.slug),
+            crate::services::exports::csv_field(organization),
+            crate::services::exports::csv_field(&application.region),
+            crate::services::exports::csv_field(&application.runtime),
+            crate::services::exports::csv_field(&application.branch),
+            crate::services::exports::csv_field(application.repository.as_deref().unwrap_or_default()),
+        ));
+    }
+
+    crate::services::exports::csv_download(csv, "applications.csv")
+}
+
 pub async fn show(application: Application) -> laravel::Result<Page> {
     if let Err(response) = access::require_application(&application, Access::View).await {
         return Err(laravel::abort_with(

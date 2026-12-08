@@ -213,6 +213,7 @@ pub fn routes(route: &mut Router) {
         route.get("/applications/{application}/export", applications::export_web);
         route.get("/applications/{application}", applications::show);
         route.get("/applications/{application}/activity.csv", applications::activity_csv);
+        route.get("/applications/export", applications::export_applications);
         route.post("/applications/{application}/delete", applications::destroy_web);
         route.post("/applications/{application}/settings", applications::settings_web);
         route.post(
