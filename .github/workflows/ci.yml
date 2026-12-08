@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: ruby -e 'require "yaml"; files = Dir.glob("{deploy/compose,deploy/dev/kind,deploy/helm/stratus/crds,packages}/**/*.{yaml,yml}") + ["deploy/helm/stratus/values.yaml"]; files.each { |f| YAML.load_file(f); puts "ok #{f}" }'
+      - run: ruby -e 'require "yaml"; files = Dir.glob("{deploy/compose,deploy/dev/kind,deploy/helm/stratus/crds,packages}/**/*.{yaml,yml}") + ["deploy/helm/stratus/values.yaml"]; files.each { |f| YAML.load_file(f); puts "ok " + f }'
 
   shell:
     name: Shell syntax

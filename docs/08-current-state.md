@@ -663,7 +663,7 @@ docker rmi localhost:5050/stratus/rust:1.100-bookworm   # free the local copy
 
 # lean source copy (the repo's target/node_modules are huge)
 rsync -a --exclude target --exclude node_modules --exclude .git \
-  ../laravel-rust/siren/ /tmp/siren-build-src/
+  ../laravel-rust/ /tmp/siren-build-src/
 ```
 
 Start the control plane with:

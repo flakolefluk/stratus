@@ -6,7 +6,7 @@ A self-hosted, open-source Laravel Cloud built in **Laravel Rust**. Environments
 
 - **Planning / M0.** No production code yet.
 - **v0.1 supports Laravel Rust applications only.** No PHP runtime in v0.1.
-- **Siren** (`../laravel-rust/siren`) is the first tenant app and the M1 acceptance target.
+- **Siren** (`../laravel-rust`) is the first tenant app and the M1 acceptance target.
 - Apache-2.0.
 
 ## Repository Layout

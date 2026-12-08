@@ -1,6 +1,6 @@
 # Dogfood #1: deploying Siren (Laravel Rust)
 
-> Siren is a Laravel Rust status-page / incident-communications app at `../laravel-rust/siren`. It is a Phase 0 spike (31 tests, `laravel-rust 0.2.0` beta) whose remaining gate is **E7: cloud deploy + observe**. It is the ideal first real app for the platform: small enough to debug, demanding enough to force the right features early.
+> Siren is a Laravel Rust status-page / incident-communications app at `../laravel-rust`. It is a Phase 0 spike (31 tests, `laravel-rust 0.2.0` beta) whose remaining gate is **E7: cloud deploy + observe**. It is the ideal first real app for the platform: small enough to debug, demanding enough to force the right features early.
 
 ---
 
@@ -248,7 +248,7 @@ This is a product requirement, not an optimization.
 
 This becomes the platform's flagship end-to-end test.
 
-1. Connect `../laravel-rust/siren` to a k3s target.
+1. Connect `../laravel-rust` to a k3s target.
 2. Create app + `production` environment; attach Postgres (pgvector) + Valkey + Reverb.
 3. Set env: `APP_ENV=production`, `APP_DEBUG=false`, `QUEUE_CONNECTION=redis`, `BROADCAST_CONNECTION=reverb`, `SEARCH_ENGINE=database`.
 4. Deploy: build Rust + assets, run `./siren migrate --force`, start web + worker.
