@@ -1097,6 +1097,15 @@ paths:
       responses:
         "200":
           description: Restarting
+  /environments/{environment}/doctor:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: environmentDoctor
+      summary: Check an environment's configuration against the laravel-rust runtime rules
+      responses:
+        "200":
+          description: Doctor report with blockers, warnings, and info checks
   /environments/{environment}/purge-cache:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"

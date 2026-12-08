@@ -229,7 +229,7 @@ This is a product requirement, not an optimization.
 
 ### 3.6 Doctor rules for Laravel Rust
 
-`stratus doctor` should detect:
+`stratus doctor` detects (implemented, loop 372):
 
 - `Cargo.toml` + `laravel-rust` dependency → Rust runtime.
 - Missing `trust_proxies` when behind the gateway (warning, L2).

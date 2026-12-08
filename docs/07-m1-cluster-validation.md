@@ -5164,3 +5164,30 @@ Verified live with a throwaway app:
 
 Gateway tests are **46**, total **248**, MCP **224 tools**.
 
+## Environment doctor (loop 372)
+
+`docs/05` §3.6 and the runtime spec listed doctor rules that had never been
+built. `GET /environments/{env}/doctor` now evaluates them from the environment
+spec only (no cluster or app introspection), so the environment page can render
+a report on every load.
+
+Blockers: `APP_DEBUG` on in a production-like env; missing `APP_KEY`;
+`SEARCH_ENGINE=database` with no Postgres resource. Warnings: `SERVER_HOST`
+not `0.0.0.0`; `QUEUE_CONNECTION=database` with more than one replica;
+`BROADCAST_CONNECTION=log` while Reverb is attached. Info: ephemeral
+filesystem and the `X-Forwarded-*` trust reminder.
+
+Surfaces: dashboard panel (severity badge and check list), `stratus doctor`
+(exits non-zero on blockers), MCP `environment_doctor`, OpenAPI.
+
+Verified live:
+
+- staging: status `ok`, two info checks
+- a throwaway environment with `APP_DEBUG=true`, no `APP_KEY`, and
+  `SEARCH_ENGINE=database` reported three blockers and the CLI exited **1**
+- `QUEUE_CONNECTION=database` with `replicas: 3` reported the warning and the
+  CLI exited **0**
+- MCP returned the same report; throwaway apps and environments were deleted
+
+Control-plane tests are **137**, total **254**, MCP **225 tools**.
+

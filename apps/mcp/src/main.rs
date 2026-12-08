@@ -2429,6 +2429,15 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "environment_doctor",
+            "description": "Check an environment's configuration against the laravel-rust runtime rules.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
             "name": "purge_environment_cache",
             "description": "Purge the gateway's cached responses for an environment, one cache tag, or one URL path.",
             "inputSchema": {
@@ -3992,6 +4001,11 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result = api
                 .delete(&format!("/environments/{environment}/variables/{key}"))
                 .await?;
+            pretty(result)
+        }
+        "environment_doctor" => {
+            let environment = required_string(&arguments, "environment")?;
+            let result: Value = api.get(&format!("/environments/{environment}/doctor")).await?;
             pretty(result)
         }
         "purge_environment_cache" => {

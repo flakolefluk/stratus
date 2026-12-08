@@ -55,6 +55,7 @@ export default function EnvironmentShow({
     reverb,
     deploy_hook,
     activity,
+    doctor,
     csrf_token,
 }: {
     environment: Environment;
@@ -112,6 +113,11 @@ export default function EnvironmentShow({
         }[];
     };
     activity: AuditEntry[];
+    doctor: {
+        status: 'ok' | 'warnings' | 'blockers';
+        counts: { blockers: number; warnings: number; info: number };
+        checks: { id: string; severity: 'blocker' | 'warning' | 'info'; message: string }[];
+    };
     csrf_token: string;
 }) {
     return (
@@ -961,6 +967,48 @@ export default function EnvironmentShow({
                         {reverb.enabled ? 'Disable Reverb' : 'Enable Reverb'}
                     </button>
                 </form>
+            </section>
+
+            <section className="mt-10">
+                <div className="flex items-baseline justify-between">
+                    <h2 className="text-xl font-semibold">Doctor</h2>
+                    <span
+                        className={
+                            doctor.status === 'blockers'
+                                ? 'rounded-full bg-red-100 px-3 py-1 text-xs font-medium text-red-800'
+                                : doctor.status === 'warnings'
+                                  ? 'rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-800'
+                                  : 'rounded-full bg-green-100 px-3 py-1 text-xs font-medium text-green-800'
+                        }
+                    >
+                        {doctor.counts.blockers} blockers · {doctor.counts.warnings} warnings
+                    </span>
+                </div>
+                <p className="mt-1 text-sm text-neutral-500">
+                    Configuration checks from the laravel-rust runtime rules.
+                </p>
+                <ul className="mt-3 space-y-2">
+                    {doctor.checks.map((check) => (
+                        <li key={check.id} className="flex gap-3 text-sm">
+                            <span
+                                className={
+                                    'w-16 shrink-0 font-mono text-xs uppercase ' +
+                                    (check.severity === 'blocker'
+                                        ? 'text-red-700'
+                                        : check.severity === 'warning'
+                                          ? 'text-amber-700'
+                                          : 'text-neutral-500')
+                                }
+                            >
+                                {check.severity}
+                            </span>
+                            <span>
+                                <span className="font-mono text-xs text-neutral-500">{check.id}</span> —{' '}
+                                {check.message}
+                            </span>
+                        </li>
+                    ))}
+                </ul>
             </section>
 
             <section className="mt-10">

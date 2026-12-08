@@ -184,6 +184,69 @@ pub async fn index_json(
     Ok(Json(environments))
 }
 
+/// Doctor report for an environment spec. Shared by the API and the page.
+fn doctor_report(
+    spec: &serde_json::Value,
+    variables: &BTreeMap<String, String>,
+    reverb_enabled: bool,
+) -> serde_json::Value {
+    let resources = spec
+        .get("resources")
+        .and_then(serde_json::Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    let replicas = spec.get("replicas").and_then(serde_json::Value::as_u64).unwrap_or(1) as u32;
+    let facts = crate::services::doctor::EnvironmentFacts {
+        env: variables,
+        replicas,
+        resources,
+        reverb_enabled,
+    };
+    let checks = crate::services::doctor::diagnose(&facts);
+    let count = |severity: &str| checks.iter().filter(|check| check.severity == severity).count();
+
+    json!({
+        "status": crate::services::doctor::status(&checks),
+        "counts": {
+            "blockers": count("blocker"),
+            "warnings": count("warning"),
+            "info": count("info"),
+        },
+        "checks": checks,
+    })
+}
+
+/// Configuration checks for an environment.
+pub async fn doctor(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    let spec = match target.spec(&environment.slug).await {
+        Ok(spec) => spec,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+    let variables = crate::services::environments::variables_from_spec(&spec);
+    let reverb_enabled = crate::services::reverb::status(&environment.slug)
+        .await
+        .ok()
+        .and_then(|status| status.get("enabled").and_then(serde_json::Value::as_bool))
+        .unwrap_or(false);
+    let report = doctor_report(&spec, &variables, reverb_enabled);
+
+    Json(json!({ "environment": environment.slug, "doctor": report })).into_response()
+}
+
 pub async fn show(environment: Environment) -> laravel::Result<Page> {
     if let Err(response) = access::require_environment(&environment, Access::View).await {
         return Err(laravel::abort_with(
@@ -296,6 +359,14 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
         .await
         .unwrap_or_else(|_| json!({ "enabled": false, "url": null }));
     let activity = audit::subject_history("environment", &environment.slug, 20).await;
+    let doctor = doctor_report(
+        &spec,
+        &variables,
+        reverb
+            .get("enabled")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false),
+    );
     let canary_analysis = if spec.get("canaryImage").and_then(serde_json::Value::as_str).is_some() {
         let traffic = crate::services::route_traffic::current().await;
         crate::services::canary_analysis::analysis_for(&spec, &traffic)
@@ -305,7 +376,7 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
 
     Ok(inertia::render(
         "Environments/Show",
-        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready, canary_analysis => canary_analysis, health => health, failed_jobs => failed_jobs, certificates => certificates, reverb => reverb, deploy_hook => deploy_hook, activity => activity },
+        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready, canary_analysis => canary_analysis, health => health, failed_jobs => failed_jobs, certificates => certificates, reverb => reverb, deploy_hook => deploy_hook, activity => activity, doctor => doctor },
     ))
 }
 

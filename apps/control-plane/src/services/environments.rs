@@ -427,7 +427,7 @@ impl EnvironmentTarget {
     }
 }
 
-fn variables_from_spec(spec: &serde_json::Value) -> BTreeMap<String, String> {
+pub fn variables_from_spec(spec: &serde_json::Value) -> BTreeMap<String, String> {
     spec.get("env")
         .and_then(serde_json::Value::as_object)
         .map(|env| {

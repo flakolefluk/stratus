@@ -21,6 +21,7 @@ pub mod deploy_hooks;
 pub mod deployment;
 pub mod deployment_compare;
 pub mod deployment_retention;
+pub mod doctor;
 pub mod domain_verification;
 pub mod env_file;
 pub mod environment_health;

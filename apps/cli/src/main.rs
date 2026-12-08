@@ -330,6 +330,8 @@ enum Command {
     Restart { environment: String },
     /// Run the environment's scheduler command once as a Job.
     SchedulerRun { environment: String },
+    /// Check an environment's configuration against the runtime rules.
+    Doctor { environment: String },
     /// Purge the gateway's cached responses for an environment.
     PurgeCache {
         environment: String,
@@ -3359,6 +3361,28 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("restarting {environment}");
+            }
+        }
+        Command::Doctor { environment } => {
+            let result: serde_json::Value = client.get(&format!("/environments/{environment}/doctor")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                let doctor = &result["doctor"];
+                for check in doctor["checks"].as_array().into_iter().flatten() {
+                    println!(
+                        "[{:7}] {}: {}",
+                        check["severity"].as_str().unwrap_or("?"),
+                        check["id"].as_str().unwrap_or("?"),
+                        check["message"].as_str().unwrap_or("")
+                    );
+                }
+                println!("{environment}: {}", doctor["status"].as_str().unwrap_or("unknown"));
+            }
+
+            if result["doctor"]["status"] == "blockers" {
+                anyhow::bail!("{environment} has blocking configuration issues");
             }
         }
         Command::PurgeCache { environment, tag, path } => {
