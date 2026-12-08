@@ -5586,3 +5586,22 @@ discarding the change; the TypeScript check and production build pass.
 
 Control-plane tests are **162**, total **281**.
 
+## Organization secrets on existing environments (loop 391)
+
+Organization secrets only applied to environments created after the feature.
+The three existing Siren environments (`staging`, `production`, `siren-pr-7`)
+were patched with `spec.organization: local`, so they now inherit the same
+secret source.
+
+Verified:
+
+- all three CRs report `organization=local`
+- staging rolled out (1/1 ready) and still serves **200** on
+  `staging.siren.local`
+- production and PR 7 stay at 0 replicas (scale to zero), so patching did not
+  wake them
+- no organization secrets are currently set, so behaviour is unchanged until
+  one is added
+
+Totals unchanged: control plane **162**, total **281**.
+
