@@ -101,7 +101,10 @@ async fn filtered(query: &AuditQuery) -> laravel::Result<Vec<AuditLog>> {
         .limit(query.limit as u64);
 
     if let Some(action) = &query.action {
-        audit = audit.filter(AuditLog::action.eq(action.clone()));
+        audit = match action.strip_suffix('*') {
+            Some(prefix) => audit.filter(AuditLog::action.like(format!("{prefix}%"))),
+            None => audit.filter(AuditLog::action.eq(action.clone())),
+        };
     }
     if let Some(subject_type) = &query.subject_type {
         audit = audit.filter(AuditLog::subject_type.eq(subject_type.clone()));
@@ -110,7 +113,10 @@ async fn filtered(query: &AuditQuery) -> laravel::Result<Vec<AuditLog>> {
         audit = audit.filter(AuditLog::subject_id.eq(subject_id.clone()));
     }
     if let Some(actor) = &query.actor {
-        audit = audit.filter(AuditLog::actor.eq(actor.clone()));
+        audit = match actor.strip_suffix('*') {
+            Some(prefix) => audit.filter(AuditLog::actor.like(format!("{prefix}%"))),
+            None => audit.filter(AuditLog::actor.eq(actor.clone())),
+        };
     }
     if let Some(before_id) = query.before_id {
         audit = audit.filter(AuditLog::id.lt(before_id));

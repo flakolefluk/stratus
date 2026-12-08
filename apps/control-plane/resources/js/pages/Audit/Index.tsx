@@ -44,7 +44,7 @@ export default function AuditIndex({
                         type="text"
                         name="action"
                         defaultValue={action}
-                        placeholder="deployment.succeeded"
+                        placeholder="deployment.succeeded or deployment.*"
                         className="mt-1 rounded border px-3 py-2"
                     />
                 </label>
@@ -54,6 +54,7 @@ export default function AuditIndex({
                         type="text"
                         name="actor"
                         defaultValue={actor}
+                        placeholder="system:*"
                         className="mt-1 rounded border px-3 py-2"
                     />
                 </label>

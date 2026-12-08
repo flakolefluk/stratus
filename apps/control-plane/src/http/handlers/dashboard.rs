@@ -281,10 +281,16 @@ pub async fn audit(Query(query): Query<AuditPageQuery>) -> laravel::Result<Page>
     let mut events = AuditLog::query().order_by(AuditLog::id.desc()).limit(200);
 
     if let Some(action) = query.action.clone().filter(|action| !action.is_empty()) {
-        events = events.filter(AuditLog::action.eq(action));
+        events = match action.strip_suffix('*') {
+            Some(prefix) => events.filter(AuditLog::action.like(format!("{prefix}%"))),
+            None => events.filter(AuditLog::action.eq(action)),
+        };
     }
     if let Some(actor) = query.actor.clone().filter(|actor| !actor.is_empty()) {
-        events = events.filter(AuditLog::actor.eq(actor));
+        events = match actor.strip_suffix('*') {
+            Some(prefix) => events.filter(AuditLog::actor.like(format!("{prefix}%"))),
+            None => events.filter(AuditLog::actor.eq(actor)),
+        };
     }
     if let Some(subject_type) = query.subject_type.clone().filter(|value| !value.is_empty()) {
         events = events.filter(AuditLog::subject_type.eq(subject_type));

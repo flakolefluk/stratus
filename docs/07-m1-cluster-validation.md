@@ -4497,3 +4497,16 @@ The audit page shows 200 events per page with "Older events" (`before_id`) and
 Verified live with 210 synthetic rows: the first page reported 200 events and
 `next_before` 1156; the second page started at id 1155 (all older). The
 synthetic rows were deleted.
+
+## Wildcard audit filters (loop 320)
+
+The audit page, JSON API, and CSV export accept a trailing `*` in `action` and
+`actor` (`cache.*`, `system:*`) and translate it to a `LIKE prefix%` filter.
+
+Verified live after a system cache up-size:
+
+- `GET /api/audit-logs?actor=system:*` returned only `system:cache_auto_upsize`.
+- `GET /api/audit-logs?action=cache.*` returned `cache.created`, `.updated`,
+  `.upsized`, `.deleted`.
+- `/audit?actor=system:*` rendered only system actors.
+- The test cache, samples, and its audit rows were deleted.
