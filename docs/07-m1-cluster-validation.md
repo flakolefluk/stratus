@@ -4587,3 +4587,10 @@ The environment domains list shows "checked <updated_at>" for each domain.
 
 Verified live: a throwaway `localhost` domain appeared with its status and an
 `updated_at` in the page props. The domain and its audit rows were deleted.
+
+## OpenAPI export coverage (loop 330)
+
+`packages/api/openapi.yaml` now documents the resource/organization/host
+activity CSVs, environment health and event exports, slow-query and cache-key
+exports, and the organization `audit_retention_days` field. `ruby
+YAML.load_file` parses the file.

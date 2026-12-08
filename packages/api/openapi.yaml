@@ -4308,6 +4308,184 @@ paths:
           description: Invalid signature
         "503":
           description: Webhook secret is not configured
+  /applications/{application}/activity.csv:
+    parameters:
+      - $ref: "#/components/parameters/ApplicationSlug"
+    get:
+      operationId: exportApplicationActivity
+      summary: Download an application's audit timeline as CSV
+      responses:
+        "200":
+          description: CSV attachment with created_at, actor, action, metadata
+  /databases/{database}/activity.csv:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: exportDatabaseActivity
+      summary: Download a database's audit timeline as CSV
+      responses:
+        "200":
+          description: CSV attachment with created_at, actor, action, metadata
+  /caches/{cache}/activity.csv:
+    parameters:
+      - name: cache
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: exportCacheActivity
+      summary: Download a cache's audit timeline as CSV
+      responses:
+        "200":
+          description: CSV attachment with created_at, actor, action, metadata
+  /queues/{queue}/activity.csv:
+    parameters:
+      - name: queue
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: exportQueueActivity
+      summary: Download a queue's audit timeline as CSV
+      responses:
+        "200":
+          description: CSV attachment with created_at, actor, action, metadata
+  /buckets/{bucket}/activity.csv:
+    parameters:
+      - name: bucket
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: exportBucketActivity
+      summary: Download a bucket's audit timeline as CSV
+      responses:
+        "200":
+          description: CSV attachment with created_at, actor, action, metadata
+  /environments/{environment}/activity.csv:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: exportEnvironmentActivity
+      summary: Download an environment's audit timeline as CSV
+      responses:
+        "200":
+          description: CSV attachment with created_at, actor, action, metadata
+  /organizations/{organization}/activity.csv:
+    parameters:
+      - name: organization
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: exportOrganizationActivity
+      summary: Download an organization's audit stream as CSV
+      responses:
+        "200":
+          description: CSV attachment with created_at, action, actor, subject, metadata
+  /routes/{host}/activity.csv:
+    parameters:
+      - name: host
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: exportHostActivity
+      summary: Download one gateway host's audit timeline as CSV
+      responses:
+        "200":
+          description: CSV attachment with created_at, actor, action, metadata
+  /environments/{environment}/health-history/export:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: exportEnvironmentHealth
+      summary: Download readiness samples for an environment as CSV
+      parameters:
+        - name: hours
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 720
+            default: 24
+      responses:
+        "200":
+          description: CSV attachment with sampled_at and ready
+  /environments/{environment}/events/export:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: exportEnvironmentEvents
+      summary: Download Kubernetes events for an environment as CSV
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: CSV attachment with event fields
+  /databases/{database}/slow-queries/export:
+    parameters:
+      - name: database
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: exportSlowQueries
+      summary: Download the slow-query report as CSV
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+      responses:
+        "200":
+          description: CSV attachment with query, calls, total_ms, mean_ms, rows
+  /caches/{cache}/keys/export:
+    parameters:
+      - name: cache
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: exportCacheKeys
+      summary: Download cached keys matching a pattern as CSV
+      parameters:
+        - name: pattern
+          in: query
+          schema:
+            type: string
+            default: "*"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 500
+      responses:
+        "200":
+          description: CSV attachment with key, type, ttl_seconds
+
 components:
   securitySchemes:
     bearerAuth:
@@ -4384,6 +4562,9 @@ components:
           type: integer
         max_previews:
           type: integer
+        audit_retention_days:
+          type: integer
+          description: Organization audit retention override (cannot exceed the platform window)
         max_compute_seconds:
           type: integer
           description: Rolling 30-day compute seconds cap
@@ -4419,6 +4600,9 @@ components:
           type: integer
         max_previews:
           type: integer
+        audit_retention_days:
+          type: integer
+          description: Organization audit retention override (cannot exceed the platform window)
         max_compute_seconds:
           type: integer
           description: Rolling 30-day compute seconds cap
@@ -4460,6 +4644,8 @@ components:
         max_cache_mib_seconds:
           type: [integer, "null"]
         max_queue_worker_seconds:
+          type: [integer, "null"]
+        audit_retention_days:
           type: [integer, "null"]
     Application:
       type: object
