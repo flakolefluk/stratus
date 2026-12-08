@@ -6,9 +6,9 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **391 loops** (46-391 in the third run; 297-391 across the
+> Snapshot after **393 loops** (46-393 in the third run; 297-393 across the
 > last passes). This session resumed from the 350-loop compaction handoff and
-> shipped loops **351-391**, ending at **~760k context / 4,500 messages**.
+> shipped loops **351-393**, ending at **~780k context / 4,600 messages**.
 > Code head **dd62f78** is pushed to `git@github.com:flakolefluk/stratus.git`
 > and CI is green (run **48157313451**). Two **docs-only** commits (the
 > image-prune gotcha and this handoff) are local and ride along with the next
@@ -55,13 +55,13 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 391)
+### Pass checkpoint (loop 393)
 
 - **No in-flight work.** Code head `dd62f78` is pushed; two docs-only commits
   (image-prune gotcha, this handoff) are local and batched for the next code
   push. Tree clean. Pushes are batched per milestone.
-- **Tests 281/281** (domain 37, control plane 162, operator 25, gateway 46,
-  CLI 3, MCP 4, wake proxy 4), MCP **229 tools**, **disk ~5 GB host /
+- **Tests 282/282** (domain 37, control plane 162, operator 25, gateway 46,
+  CLI 4, MCP 4, wake proxy 4), MCP **229 tools**, **disk ~5 GB host /
   4 GB VM free**, **6 pods at rest** (production/PR 7 wake transiently),
   **0 Jobs**, **deployments 183, 184, 185, 186, 188 succeeded** (prebuilt-image
   staging/snapshot tests; 187 is the stale-row bug found and fixed in 375);
@@ -394,6 +394,11 @@ OpenAPI.
   canary Deployment was removed, staging rolled to `siren:linux` (**200**),
   then deployment 144 restored the built Siren image.
 
+- **Loop 393 shipped:** `stratus envs` STAGED column, counted from
+  `settings.pending`. Verified 1 → 0 after discard. CLI tests **4**, total
+  **282**.
+- **Loop 392 shipped:** README refresh (test counts, 229 tools, staging,
+  drains, doctor, org secrets, TypeScript client, `/docs`).
 - **Loop 391 shipped:** organization secrets on existing environments.
   `staging`, `production`, and `siren-pr-7` carry `spec.organization=local`;
   staging rolled 1/1 and serves 200, the others stayed at 0 replicas. Tests
@@ -608,15 +613,15 @@ OpenAPI.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-391)**.
+5. Pick one candidate from **Next loop candidates (post-393)**.
 
-### New session bootstrap (loop 392+)
+### New session bootstrap (loop 394+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-391)**.
+> results, and continue the loop from **Next loop candidates (post-393)**.
 > The full Siren build is done; staging runs the BuildKit image. The remaining
 > candidates are environment-blocked, so report if that changes.
 
@@ -687,12 +692,12 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 391 complete; no in-flight work.** Tests **281**, MCP **229 tools**,
+- **Loop 393 complete; no in-flight work.** Tests **282**, MCP **229 tools**,
   disk **~9 GB host / 8 GB VM free**, tree clean. `main` is at `dd62f78`
   (pushed); the gotcha, handoff and inventory commits are local docs-only
   commits. **Rebuild
   `/tmp/stratus-operator` from source before restarting it** — the running
-  binary predates the loop-355 canary fields. Start loop **392** in a
+  binary predates the loop-355 canary fields. Start loop **394** in a
   **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
@@ -1676,7 +1681,7 @@ control plane, and operator are current.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-391)
+### Next loop candidates (post-393)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.

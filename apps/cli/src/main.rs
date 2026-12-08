@@ -2004,6 +2004,35 @@ struct Environment {
     slug: String,
     branch: String,
     status: String,
+    #[serde(default)]
+    settings: Option<String>,
+}
+
+impl Environment {
+    /// Staged configuration entries waiting for the next deploy.
+    fn staged(&self) -> i64 {
+        let Some(settings) = self
+            .settings
+            .as_deref()
+            .and_then(|settings| serde_json::from_str::<serde_json::Value>(settings).ok())
+        else {
+            return 0;
+        };
+
+        settings
+            .get("pending")
+            .and_then(serde_json::Value::as_object)
+            .map(|pending| {
+                pending
+                    .values()
+                    .map(|section| match section {
+                        serde_json::Value::Object(entries) => entries.len() as i64,
+                        _ => 1,
+                    })
+                    .sum()
+            })
+            .unwrap_or(0)
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -4692,11 +4721,12 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                             environment.slug.clone(),
                             environment.branch.clone(),
                             environment.status.clone(),
+                            environment.staged().to_string(),
                         ]
                     })
                     .collect::<Vec<_>>();
 
-                print_table(&["ID", "NAME", "SLUG", "BRANCH", "STATUS"], &rows);
+                print_table(&["ID", "NAME", "SLUG", "BRANCH", "STATUS", "STAGED"], &rows);
             }
         }
         Command::EnvCreate {
@@ -7512,6 +7542,28 @@ fn urlencode(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counts_staged_settings() {
+        let environment = Environment {
+            id: 1,
+            name: "Staging".to_string(),
+            slug: "staging".to_string(),
+            branch: "main".to_string(),
+            status: "active".to_string(),
+            settings: Some(
+                serde_json::json!({ "pending": { "env": { "A": "1", "B": null }, "healthPeriodSeconds": 7 } })
+                    .to_string(),
+            ),
+        };
+        assert_eq!(environment.staged(), 3);
+
+        let clean = Environment {
+            settings: Some("{}".to_string()),
+            ..environment
+        };
+        assert_eq!(clean.staged(), 0);
+    }
 
     #[test]
     fn parses_repo_config() {

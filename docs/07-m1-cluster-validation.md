@@ -5605,3 +5605,19 @@ Verified:
 
 Totals unchanged: control plane **162**, total **281**.
 
+## README refresh and CLI staged column (loops 392-393)
+
+The README's status section still quoted 109 control-plane tests, 41 gateway
+tests, and 216 MCP tools, and its feature list predated staging, drains,
+doctor, org secrets, the TypeScript client, and `/docs`. It now reflects
+**281 tests**, 229 tools, and those features.
+
+`stratus envs` also gained a `STAGED` column, counted from the environment's
+`settings.pending` patch, so the CLI matches the dashboard badge.
+
+Verified:
+
+- staging with a staged change shows `STAGED 1`; after discarding it shows `0`
+- CLI tests cover the counter (4 tests)
+- totals: control plane **162**, CLI **4**, total **282**
+
