@@ -688,6 +688,23 @@ pub async fn update(environment: Environment, Valid(form): Valid<UpdateEnvironme
     }
 }
 
+/// JSON merge-patch body for an env map. Provided keys are set; keys that
+/// exist today but are absent from `next` are set to null, which makes the
+/// merge patch delete them instead of silently keeping them.
+fn env_merge_patch(current: &BTreeMap<String, String>, next: &BTreeMap<String, String>) -> serde_json::Value {
+    let mut patch = serde_json::Map::new();
+    for (key, value) in next {
+        patch.insert(key.clone(), serde_json::json!(value));
+    }
+    for key in current.keys() {
+        if !next.contains_key(key) {
+            patch.insert(key.clone(), serde_json::Value::Null);
+        }
+    }
+
+    serde_json::Value::Object(patch)
+}
+
 async fn update_environment(
     mut environment: Environment,
     form: UpdateEnvironment,
@@ -885,6 +902,10 @@ async fn update_environment(
         let target = EnvironmentTarget::connect(namespace())
             .await
             .map_err(|error| ResponseError::Cluster(error.to_string()))?;
+        if let Some(env) = &form.env {
+            let current = target.variables(&environment.slug).await.unwrap_or_default();
+            spec["env"] = env_merge_patch(&current, env);
+        }
         target
             .update(&environment.slug, spec)
             .await
@@ -2219,6 +2240,26 @@ mod tests {
 
         assert_eq!(diff["same_count"], 2);
         assert_eq!(diff["differences"], 0);
+    }
+
+    #[test]
+    fn env_patch_deletes_keys_that_are_gone() {
+        let current = map(&[("KEEP", "1"), ("DROP", "2")]);
+        let next = map(&[("KEEP", "1"), ("ADD", "3")]);
+        let patch = env_merge_patch(&current, &next);
+
+        assert_eq!(patch["KEEP"], "1");
+        assert_eq!(patch["ADD"], "3");
+        assert_eq!(patch["DROP"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn env_patch_replaces_a_whole_map() {
+        let current = map(&[("A", "1"), ("B", "2")]);
+        let patch = env_merge_patch(&current, &BTreeMap::new());
+
+        assert_eq!(patch["A"], serde_json::Value::Null);
+        assert_eq!(patch["B"], serde_json::Value::Null);
     }
 }
 

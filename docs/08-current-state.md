@@ -50,11 +50,11 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 351)
+### Pass checkpoint (loop 352)
 
-- **No in-flight work.** Latest code commit `5acc6eb` (verified full build);
+- **No in-flight work.** Latest code commit `PENDING` (env deletion fix);
   the handoff commit follows it. Tree clean.
-- **Tests 209/209** (domain 37, control plane 97, operator 24, gateway 41,
+- **Tests 211/211** (domain 37, control plane 99, operator 24, gateway 41,
   CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk ~3 GB free**,
   **8 pods at steady state** (staging runs the rebuilt BuildKit image with no
   bind env vars), **0 Jobs**, **0 managed test resources**.
@@ -323,6 +323,13 @@ OpenAPI.
   operational gotcha: containerd keeps the old digest under the tag, so a
   same-tag redeploy needs an explicit `crictl pull` (or an image hash) before
   the new image is used.
+- **Loop 352 shipped:** removing an env var via the API finally works.
+  `PATCH /environments/{environment}` used a JSON merge patch, so keys absent
+  from the submitted map were silently kept. The handler now computes a
+  deletion-aware merge patch (`env_merge_patch`) that nulls keys present today
+  but missing from the new map; two unit tests cover it. Verified live: adding
+  `TEST_UNSET=1` then PATCHing without it leaves 20 vars (`APP_URL`,
+  `FEATURE_FLAG` intact), and the Deployment drops the key; staging **200**.
 
 **Resume checklist**
 
@@ -336,15 +343,15 @@ OpenAPI.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-351)**.
+5. Pick one candidate from **Next loop candidates (post-352)**.
 
-### New session bootstrap (loop 352+)
+### New session bootstrap (loop 353+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-351)**.
+> results, and continue the loop from **Next loop candidates (post-352)**.
 > The full Siren build is done; staging runs the BuildKit image. The remaining
 > candidates are environment-blocked, so report if that changes.
 
@@ -415,9 +422,9 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 351 complete; no in-flight work.** Latest code commit is `fc6d1dc`.
-  Tests **209**, MCP **216 tools**, disk **~3 GB** free, tree clean. Start loop
-  352 in a **fresh session** using the bootstrap above, then read this file,
+- **Loop 352 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **211**, MCP **216 tools**, disk **~3 GB** free, tree clean. Start loop
+  353 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -1397,18 +1404,15 @@ control plane, and operator are current.
 3. **Multi-node / HA validation.** Single-node kind today.
 4. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-351)
+### Next loop candidates (post-352)
 
-1. **Env-var deletion via the API** — `PATCH /environments/{environment}` with
-   `env` merges into the CR env map, so removed keys stay. Replace the map
-   (`op: replace /spec/env`) and add a test.
+1. **Automated canary analysis/rollback** — manual promote/abort today; the
+   gateway already records canary requests and per-host status, so a scheduled
+   comparison + auto-promote/abort is implementable.
 2. **Multi-node/HA validation** — blocked on a multi-node cluster (a second
    kind node needs ~9 GB of its own).
 3. **Shared Reverb presence** — needs Redis-backed presence in the Reverb
    crate; sticky routing works on one pod.
-4. **Automated canary analysis/rollback** — manual promote/abort today; the
-   gateway already records canary requests and per-host status, so a scheduled
-   comparison + auto-promote/abort is implementable.
 
 Session/harness improvements are tracked separately in
 `docs/09-session-performance.md` (**Future improvements**): upgrade opencode,

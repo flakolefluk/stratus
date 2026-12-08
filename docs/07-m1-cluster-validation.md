@@ -4790,3 +4790,15 @@ Siren app through the control plane: `npm ci && npm run build && cargo build
 - Operational gotcha: containerd kept the old digest under the same tag, so the
   first same-tag redeploy reused `cadaf24` (no ENV). An explicit `crictl pull`
   fetched `3a26a305`; a same-tag rebuild needs that or an image digest.
+
+## Env-var deletion via the API (loop 352)
+
+`PATCH /environments/{environment}` with an `env` map used a JSON merge patch,
+so a key removed from the submitted map stayed on the CR. The handler now
+computes a deletion-aware patch: keys that exist today but are absent from the
+new map are sent as `null` (merge-patch deletion).
+
+Verified live on staging: adding `TEST_UNSET=1` raised the CR env to 21 keys;
+PATCHing the original 20-key map removed it (CR back to 20, `APP_URL` and
+`FEATURE_FLAG` intact) and the Deployment env no longer contains it. Staging
+stayed **200**. Control-plane tests are now **99**.
