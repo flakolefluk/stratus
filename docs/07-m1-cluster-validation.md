@@ -5458,3 +5458,20 @@ Verified live:
 
 Control-plane tests are **160**, total **278**.
 
+## Organization secrets in the dashboard (loop 384)
+
+Loop 382 shipped organization secrets through the API/CLI/MCP only. The
+organization page now lists the key names, adds a `key`/`value` pair, and
+removes keys; values never leave the Secret. The page treats dashboard-password
+sessions like admins, the same way audit subscriptions do.
+
+Verified through a logged-in session:
+
+- the page props reported `can_manage_secrets: true`
+- adding `UI_TEST` returned 302 and the reloaded page showed
+  `"org_secrets":["UI_TEST"]`
+- removing it returned the page to `"org_secrets":[]`
+- the (empty) `org-local-secrets` Secret was deleted afterwards
+
+Control-plane tests are **160**, total **278**.
+

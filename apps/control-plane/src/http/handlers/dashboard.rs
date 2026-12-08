@@ -838,6 +838,18 @@ pub async fn organization_detail(
         Ok(Some(role)) if role.at_least(crate::services::access::Role::Admin)
     );
     let can_manage_subscriptions = access::current_user().is_none() || can_invite;
+    let can_manage_secrets = access::current_user().is_none() || can_invite;
+    let org_secrets = if can_manage_secrets {
+        match crate::services::secrets::EnvironmentSecrets::connect(namespace()).await {
+            Ok(store) => store
+                .keys_named(&crate::services::secrets::org_secret_name(&organization.slug))
+                .await
+                .unwrap_or_default(),
+            Err(_) => Vec::new(),
+        }
+    } else {
+        Vec::new()
+    };
     let subscriptions = AuditSubscription::query()
         .filter(AuditSubscription::organization_id.eq(organization.id))
         .order_by(AuditSubscription::id.asc())
@@ -930,7 +942,7 @@ pub async fn organization_detail(
 
     Ok(inertia::render(
         "Organizations/Show",
-        props! { organization => organization, applications => applications, members => members, usage => usage, invitations => invitations, can_invite => can_invite, invitation_url => invitation_url, exports => exports, subscriptions => subscriptions, audit_deliveries => audit_deliveries, can_manage_subscriptions => can_manage_subscriptions, activity => activity },
+        props! { org_secrets => org_secrets, can_manage_secrets => can_manage_secrets, organization => organization, applications => applications, members => members, usage => usage, invitations => invitations, can_invite => can_invite, invitation_url => invitation_url, exports => exports, subscriptions => subscriptions, audit_deliveries => audit_deliveries, can_manage_subscriptions => can_manage_subscriptions, activity => activity },
     ))
 }
 
@@ -980,4 +992,88 @@ pub async fn bucket_detail(
 /// One preview environment.
 pub async fn preview_detail(preview: Preview) -> Page {
     inertia::render("Previews/Show", props! { preview => preview })
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct OrgSecretForm {
+    #[validate(required, max_length(255))]
+    key: String,
+    #[validate(max_length(4096))]
+    value: String,
+}
+
+#[derive(serde::Deserialize)]
+pub struct OrgSecretKey {
+    key: String,
+}
+
+/// Add or replace one organization-wide secret from the dashboard.
+pub async fn add_org_secret(organization: crate::models::Organization, Valid(form): Valid<OrgSecretForm>) -> Response {
+    if let Err(response) =
+        crate::services::access::authorize(organization.id, crate::services::access::Role::Admin).await
+    {
+        return response;
+    }
+    if let Some(reason) = crate::services::environments::invalid_variable_key(&form.key) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, reason).into_response();
+    }
+
+    let store = match crate::services::secrets::EnvironmentSecrets::connect(namespace()).await {
+        Ok(store) => store,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    let values = std::collections::BTreeMap::from([(form.key.clone(), form.value)]);
+    if let Err(error) = store
+        .apply_named(&crate::services::secrets::org_secret_name(&organization.slug), &values)
+        .await
+    {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    crate::services::audit::record(
+        "organization.secret_set",
+        "organization",
+        &organization.slug,
+        serde_json::json!({ "key": form.key }),
+    )
+    .await;
+
+    Redirect::to(format!("/organizations/{}", organization.slug)).into_response()
+}
+
+/// Remove one organization-wide secret from the dashboard.
+pub async fn remove_org_secret(
+    organization: crate::models::Organization,
+    Params(OrgSecretKey { key }): Params<OrgSecretKey>,
+) -> Response {
+    if let Err(response) =
+        crate::services::access::authorize(organization.id, crate::services::access::Role::Admin).await
+    {
+        return response;
+    }
+    if let Some(reason) = crate::services::environments::invalid_variable_key(&key) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, reason).into_response();
+    }
+
+    let store = match crate::services::secrets::EnvironmentSecrets::connect(namespace()).await {
+        Ok(store) => store,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    if let Err(error) = store
+        .remove_named(&crate::services::secrets::org_secret_name(&organization.slug), &key)
+        .await
+    {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    crate::services::audit::record(
+        "organization.secret_removed",
+        "organization",
+        &organization.slug,
+        serde_json::json!({ "key": key }),
+    )
+    .await;
+
+    Redirect::to(format!("/organizations/{}", organization.slug)).into_response()
 }

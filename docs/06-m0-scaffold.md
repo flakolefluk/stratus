@@ -103,7 +103,7 @@ make check-heavy   # control plane + operator
 | Build service | BuildKit builds and deploys the full Siren app → Zot (npm + cargo, ~14 min cold) | Remote builders |
 | Operator | Reconciles Environment, Reverb, Database, Cache, Queue, Preview | App/build path, backups |
 | Gateway | Host routing, CR routes, wake, HTTP + WebSocket proxy, response cache with per-host, per-tag, and per-URL purge, TLS termination | WAF/cache rules |
-| Secrets | Organization-wide secrets injected into every environment (lowest priority); sensitive variable values masked by default; reveal needs manage access and is audited; staged secrets live in the Kubernetes Secret (only key names in the database); the doctor flags spec secrets and one action promotes them into the Secret | Org-wide secret store, sealed box/KMS |
+| Secrets | Organization-wide secrets injected into every environment (lowest priority) and managed from the org page; sensitive variable values masked by default; reveal needs manage access and is audited; staged secrets live in the Kubernetes Secret (only key names in the database); the doctor flags spec secrets and one action promotes them into the Secret | Org-wide secret store, sealed box/KMS |
 | Staged config | Variables, resources, commands, probes, and sizing wait for the next deploy; scaling and edge switches apply now; deploy applies image + config in one patch, discard available | Staged secrets/domain changes |
 | Environment doctor | Spec-level blockers/warnings/info from the runtime rules, dashboard/CLI/MCP | App introspection (e.g. verifying `trust_proxies` in code) |
 | Deploy hooks | Per-environment public webhook with rotate/revoke, rate limiting, CLI/MCP/dashboard | Commit-pinned hooks (needs a git source) |

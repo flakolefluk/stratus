@@ -51,6 +51,11 @@ pub fn routes(route: &mut Router) {
             dashboard::organization_activity_csv,
         );
         route.post("/organizations/{organization}/quotas", dashboard::update_quotas);
+        route.post("/organizations/{organization}/secrets/add", dashboard::add_org_secret);
+        route.post(
+            "/organizations/{organization}/secrets/{key}/delete",
+            dashboard::remove_org_secret,
+        );
         route.post(
             "/organizations/{organization}/audit-subscriptions",
             audit_subscriptions::store_web,

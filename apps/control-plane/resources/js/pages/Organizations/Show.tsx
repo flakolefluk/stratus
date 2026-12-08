@@ -92,6 +92,8 @@ export default function OrganizationShow({
     audit_deliveries,
     can_manage_subscriptions,
     activity,
+    org_secrets,
+    can_manage_secrets,
     csrf_token,
 }: {
     organization: Organization;
@@ -113,6 +115,8 @@ export default function OrganizationShow({
     audit_deliveries: Delivery[];
     can_manage_subscriptions: boolean;
     activity: AuditEntry[];
+    org_secrets: string[];
+    can_manage_secrets: boolean;
     csrf_token: string;
 }) {
     return (
@@ -573,6 +577,63 @@ export default function OrganizationShow({
                         ))}
                     </tbody>
                 </table>
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Organization secrets</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    Injected into every environment in this organization at the lowest priority;
+                    environment secrets and variables override them.
+                </p>
+                {org_secrets.length === 0 ? (
+                    <p className="mt-2 text-sm text-neutral-500">No organization secrets.</p>
+                ) : (
+                    <ul className="mt-3 space-y-1 text-sm">
+                        {org_secrets.map((key) => (
+                            <li key={key} className="flex items-center gap-3">
+                                <span className="font-mono text-xs">{key}</span>
+                                {can_manage_secrets && (
+                                    <form
+                                        method="post"
+                                        action={`/organizations/${organization.slug}/secrets/${key}/delete`}
+                                    >
+                                        <input type="hidden" name="_token" value={csrf_token} />
+                                        <button type="submit" className="text-xs underline">
+                                            Remove
+                                        </button>
+                                    </form>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {can_manage_secrets && (
+                    <form
+                        method="post"
+                        action={`/organizations/${organization.slug}/secrets/add`}
+                        className="mt-4 flex items-end gap-3"
+                    >
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <label className="text-sm">
+                            <span className="block text-neutral-500">Key</span>
+                            <input
+                                name="key"
+                                required
+                                className="mt-1 rounded border px-3 py-2 font-mono"
+                            />
+                        </label>
+                        <label className="text-sm">
+                            <span className="block text-neutral-500">Value</span>
+                            <input
+                                name="value"
+                                className="mt-1 rounded border px-3 py-2 font-mono"
+                            />
+                        </label>
+                        <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                            Save secret
+                        </button>
+                    </form>
+                )}
             </section>
 
             <section className="mt-10">
