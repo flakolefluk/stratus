@@ -103,8 +103,8 @@ grep -c 'Event stream stalled' ~/.local/share/opencode/log/opencode.log
 
 ### Pass after compaction (loops 297-368)
 
-A fresh session resumed from the 617k checkpoint and shipped **92 loops**
-(297-388) in one pass, ending at **~690k context / 4,200 messages** with tests
+A fresh session resumed from the 617k checkpoint and shipped **93 loops**
+(297-389) in one pass, ending at **~720k context / 4,300 messages** with tests
 **281/281**, MCP **229 tools**, and **~5 GB host / 4 GB kind VM** free at the
 end of the last loop. Highlights: managed-resource idempotency,
 resource lifecycle audit and timelines, system audit actors, idempotency-key

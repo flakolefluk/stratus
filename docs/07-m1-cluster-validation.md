@@ -5553,3 +5553,23 @@ Verified against a local API sink:
   `STRATUS_GITHUB_*` env vars were removed and the control plane restarted
 - control-plane tests stay **162**, total **281**
 
+## TypeScript client and OpenAPI cleanup (loop 389)
+
+`packages/api-client` was a README. Generating the TypeScript client exposed
+two invalid parts of the OpenAPI document — duplicate `paths` keys for
+`/routes/alerts/states` and `/buckets/{bucket}` — which strict parsers reject
+the same way `openapi-typescript` does. Both are merged, and
+`src/schema.d.ts` now generates cleanly from the 225-path document.
+
+The package adds a typed `createClient({ baseUrl, token })` wrapper and a
+`paths` export, with `npm run generate` / `npm run typecheck`.
+
+Verified:
+
+- `npm run generate` → `schema.d.ts` (327 KB) with no parser errors
+- `npm run typecheck` passes
+- `/docs` still renders (225 paths) after the spec fix and control-plane
+  rebuild
+- `make yaml` accepts the document; control-plane tests stay **162**, total
+  **281**
+

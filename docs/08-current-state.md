@@ -6,9 +6,9 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **388 loops** (46-388 in the third run; 297-388 across the
+> Snapshot after **389 loops** (46-389 in the third run; 297-389 across the
 > last passes). This session resumed from the 350-loop compaction handoff and
-> shipped loops **351-388**, ending at **~690k context / 4,200 messages**.
+> shipped loops **351-389**, ending at **~720k context / 4,300 messages**.
 > Code head **dd62f78** is pushed to `git@github.com:flakolefluk/stratus.git`
 > and CI is green (run **48157313451**). Two **docs-only** commits (the
 > image-prune gotcha and this handoff) are local and ride along with the next
@@ -55,7 +55,7 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 388)
+### Pass checkpoint (loop 389)
 
 - **No in-flight work.** Code head `dd62f78` is pushed; two docs-only commits
   (image-prune gotcha, this handoff) are local and batched for the next code
@@ -394,6 +394,10 @@ OpenAPI.
   canary Deployment was removed, staging rolled to `siren:linux` (**200**),
   then deployment 144 restored the built Siren image.
 
+- **Loop 389 shipped:** generated TypeScript client. `packages/api-client`
+  ships `schema.d.ts` (225 paths) plus `createClient`, `npm run generate`, and
+  `npm run typecheck`. Generating it exposed duplicate OpenAPI path keys
+  (`/routes/alerts/states`, `/buckets/{bucket}`), now merged. Tests **281**.
 - **Loop 388 shipped:** pull-request comments for previews. With
   `STRATUS_GITHUB_TOKEN`, opened/reopened/ready events comment the preview URL
   and close comments removal; `synchronize` stays quiet. Verified against a
@@ -597,15 +601,15 @@ OpenAPI.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-388)**.
+5. Pick one candidate from **Next loop candidates (post-389)**.
 
-### New session bootstrap (loop 389+)
+### New session bootstrap (loop 390+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-388)**.
+> results, and continue the loop from **Next loop candidates (post-389)**.
 > The full Siren build is done; staging runs the BuildKit image. The remaining
 > candidates are environment-blocked, so report if that changes.
 
@@ -676,12 +680,12 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 388 complete; no in-flight work.** Tests **281**, MCP **229 tools**,
+- **Loop 389 complete; no in-flight work.** Tests **281**, MCP **229 tools**,
   disk **~9 GB host / 8 GB VM free**, tree clean. `main` is at `dd62f78`
   (pushed); the gotcha, handoff and inventory commits are local docs-only
   commits. **Rebuild
   `/tmp/stratus-operator` from source before restarting it** — the running
-  binary predates the loop-355 canary fields. Start loop **389** in a
+  binary predates the loop-355 canary fields. Start loop **390** in a
   **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
@@ -1665,7 +1669,7 @@ control plane, and operator are current.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-388)
+### Next loop candidates (post-389)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.

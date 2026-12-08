@@ -89,6 +89,12 @@ paths:
         "422":
           description: No notification URL or email configured
   /routes/alerts/states:
+    get:
+      operationId: listRouteAlertStates
+      summary: Show current route alert dedupe windows
+      responses:
+        "200":
+          description: Alert state rows with host, kind, last_value, and alerted_at
     delete:
       operationId: clearAllRouteAlertStates
       summary: Clear every route alert dedupe window (admin, requires confirm)
@@ -128,13 +134,6 @@ paths:
           description: host and deleted count
         "422":
           description: confirm is required
-  /routes/alerts/states:
-    get:
-      operationId: listRouteAlertStates
-      summary: Show current route alert dedupe windows
-      responses:
-        "200":
-          description: Alert state rows with host, kind, last_value, and alerted_at
   /routes/alerts/history:
     get:
       operationId: listRouteAlerts
@@ -1784,6 +1783,32 @@ paths:
       responses:
         "204":
           description: Detached
+    patch:
+      operationId: updateBucket
+      summary: Update bucket settings or rotate credentials
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                endpoint:
+                  type: string
+                region:
+                  type: string
+                bucket_name:
+                  type: string
+                path_style:
+                  type: boolean
+                access_key_id:
+                  type: string
+                secret_access_key:
+                  type: string
+      responses:
+        "200":
+          description: Updated bucket
+        "422":
+          description: No fields, or only one of the two credential fields
   /buckets/{bucket}/objects/raw:
     parameters:
       - name: bucket
@@ -1972,39 +1997,6 @@ paths:
                 format: binary
         "502":
           description: The S3 endpoint failed
-  /buckets/{bucket}:
-    parameters:
-      - name: bucket
-        in: path
-        required: true
-        schema:
-          type: string
-    patch:
-      operationId: updateBucket
-      summary: Update bucket settings or rotate credentials
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                endpoint:
-                  type: string
-                region:
-                  type: string
-                bucket_name:
-                  type: string
-                path_style:
-                  type: boolean
-                access_key_id:
-                  type: string
-                secret_access_key:
-                  type: string
-      responses:
-        "200":
-          description: Updated bucket
-        "422":
-          description: No fields, or only one of the two credential fields
   /buckets/{bucket}/objects:
     parameters:
       - name: bucket
