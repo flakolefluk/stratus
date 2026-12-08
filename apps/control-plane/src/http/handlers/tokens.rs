@@ -80,6 +80,7 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
         tokens
             .into_iter()
             .map(|token| {
+                let idle_days = days_since_used(&token);
                 json!({
                     "id": token.id,
                     "name": token.name,
@@ -87,11 +88,19 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
                     "last_used_at": token.last_used_at,
                     "expires_at": token.expires_at,
                     "days_remaining": days_remaining(token.expires_at.as_ref()),
+                    "days_since_used": idle_days,
+                    "stale": idle_days >= 30,
                     "created_at": token.created_at,
                 })
             })
             .collect(),
     ))
+}
+
+fn days_since_used(token: &ApiToken) -> i64 {
+    let reference = token.last_used_at.as_ref().unwrap_or(&token.created_at);
+
+    (laravel::now().timestamp().as_second() - reference.as_second()) / 86_400
 }
 
 fn days_remaining(expires_at: Option<&laravel::time::Timestamp>) -> Option<i64> {
@@ -111,6 +120,7 @@ async fn render(created_token: Option<String>) -> laravel::Result<laravel::inert
                 .user_id
                 .and_then(|id| users.iter().find(|user| user.id == id))
                 .map(|user| user.email.clone());
+            let idle_days = days_since_used(&token);
             serde_json::json!({
                 "id": token.id,
                 "name": token.name,
@@ -118,6 +128,8 @@ async fn render(created_token: Option<String>) -> laravel::Result<laravel::inert
                 "last_used_at": token.last_used_at,
                 "expires_at": token.expires_at,
                 "days_remaining": days_remaining(token.expires_at.as_ref()),
+                "days_since_used": idle_days,
+                "stale": idle_days >= 30,
                 "user": user,
             })
         })

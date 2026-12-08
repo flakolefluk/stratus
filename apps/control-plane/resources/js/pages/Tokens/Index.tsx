@@ -5,6 +5,8 @@ type Token = {
     last_used_at: string | null;
     expires_at: string | null;
     days_remaining: number | null;
+    days_since_used: number;
+    stale: boolean;
     user: string | null;
 };
 
@@ -61,6 +63,11 @@ export default function TokensIndex({
                             </p>
                             <p className="text-xs text-neutral-500">
                                 last used {token.last_used_at ?? 'never'}
+                                {token.stale ? (
+                                    <span className="ml-2 rounded bg-amber-100 px-1 text-[10px] font-medium uppercase text-amber-800">
+                                        unused {token.days_since_used} day(s)
+                                    </span>
+                                ) : null}
                             </p>
                         </div>
                         <div className="flex items-center gap-3">

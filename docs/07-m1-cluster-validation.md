@@ -4429,3 +4429,13 @@ JSON API carries the same value.
 
 Verified live with two throwaway tokens: the page props reported `-2` for an
 expired token and `3` for one expiring in three days. Both rows were deleted.
+
+## Token staleness badges (loop 314)
+
+The tokens page flags tokens unused for 30+ days (or never used since creation)
+with an amber "unused N day(s)" badge; the tokens JSON API carries
+`days_since_used` and `stale`.
+
+Verified live: a token created 40 days ago with no use reported `stale: true`
+and 40 days; one used 5 days ago reported `stale: false` and 5 days. Both rows
+were deleted.
