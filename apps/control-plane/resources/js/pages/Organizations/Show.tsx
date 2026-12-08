@@ -508,13 +508,11 @@ export default function OrganizationShow({
                                             <td className="max-w-[220px] truncate font-mono text-xs">
                                                 {subscription?.url ?? `#${delivery.subscription_id ?? '-'}`}
                                             </td>
-                                            <td className="text-xs">
-                                                {delivery.event === 'delivered' ? 'delivered' : 'failed'}
-                                            </td>
+                                            <td className="text-xs">{delivery.event.replace('_', ' ')}</td>
                                             <td className="text-xs text-neutral-500">
-                                                {delivery.event === 'delivered'
-                                                    ? `${delivery.events ?? '-'} event(s) · HTTP ${delivery.status ?? '-'}`
-                                                    : `${delivery.error ?? `HTTP ${delivery.status ?? '-'}`}`}
+                                                {delivery.error
+                                                    ? delivery.error
+                                                    : `${delivery.events ?? '-'} event(s) · HTTP ${delivery.status ?? '-'}`}
                                             </td>
                                         </tr>
                                     );

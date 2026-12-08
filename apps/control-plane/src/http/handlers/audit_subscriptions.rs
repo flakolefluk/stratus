@@ -8,6 +8,15 @@ use crate::models::{AuditLog, AuditSubscription, Organization};
 use crate::services::access::{self, Role};
 use crate::services::audit_subscriptions;
 
+fn delivery_event(action: &str) -> &'static str {
+    match action {
+        "audit.subscription_delivered" => "delivered",
+        "audit.subscription_redelivered" => "redelivered",
+        "audit.subscription_redelivery_failed" => "redelivery_failed",
+        _ => "failed",
+    }
+}
+
 fn present(subscription: &AuditSubscription) -> Value {
     json!({
         "id": subscription.id,
@@ -125,6 +134,8 @@ pub async fn deliveries_export(organization: Organization) -> Response {
         .filter(AuditLog::action.is_in(vec![
             "audit.subscription_delivered".to_string(),
             "audit.subscription_failed".to_string(),
+            "audit.subscription_redelivered".to_string(),
+            "audit.subscription_redelivery_failed".to_string(),
         ]))
         .order_by(AuditLog::id.desc())
         .limit(500)
@@ -142,11 +153,7 @@ pub async fn deliveries_export(organization: Organization) -> Response {
             .as_deref()
             .and_then(|metadata| serde_json::from_str::<Value>(metadata).ok())
             .unwrap_or(Value::Null);
-        let event = if log.action == "audit.subscription_delivered" {
-            "delivered"
-        } else {
-            "failed"
-        };
+        let event = delivery_event(&log.action);
         let url = subscriptions
             .iter()
             .find(|subscription| subscription.id.to_string() == log.subject_id)
@@ -195,6 +202,8 @@ pub async fn deliveries(
     let actions = vec![
         "audit.subscription_delivered".to_string(),
         "audit.subscription_failed".to_string(),
+        "audit.subscription_redelivered".to_string(),
+        "audit.subscription_redelivery_failed".to_string(),
     ];
     let logs = match AuditLog::query()
         .filter(AuditLog::subject_type.eq("audit_subscription"))
@@ -219,7 +228,7 @@ pub async fn deliveries(
                     .unwrap_or(Value::Null);
                 json!({
                     "id": log.id,
-                    "event": if log.action == "audit.subscription_delivered" { "delivered" } else { "failed" },
+                    "event": delivery_event(&log.action),
                     "status": metadata.get("status").cloned().unwrap_or(Value::Null),
                     "events": metadata.get("events").cloned().unwrap_or(Value::Null),
                     "error": metadata.get("error").cloned().unwrap_or(Value::Null),

@@ -4712,3 +4712,13 @@ Verified live:
 OpenAPI now documents the application/environment/organization lists, member,
 invitation, delivery, deployment, user, token, backup, bucket, route,
 certificate, and scheduled-run CSVs. `ruby YAML.load_file` parses the spec.
+
+## Redeliveries in delivery history (loop 347)
+
+`audit.subscription_redelivered` and `audit.subscription_redelivery_failed` are
+included in the per-subscription delivery list and the organization delivery
+CSV, labelled `redelivered`/`redelivery failed`.
+
+Verified live with a local hook and a throwaway database event: redelivery
+returned 200, and both the list and CSV showed `redelivered`, HTTP 200, one
+event. The subscription, database, hook, and audit rows were removed.

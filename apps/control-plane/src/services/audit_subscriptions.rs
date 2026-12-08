@@ -518,6 +518,7 @@ pub async fn redeliver(
             "event_id": event.id,
             "action": event.action,
             "status": status,
+            "events": 1,
         }),
     )
     .await;
