@@ -19,21 +19,30 @@ function detail(entry: AuditEntry): string {
 export default function AuditTimeline({
     entries,
     csvHref,
+    auditHref,
     showSubject = false,
 }: {
     entries: AuditEntry[];
     csvHref?: string;
+    auditHref?: string;
     showSubject?: boolean;
 }) {
     return (
         <section className="mt-10">
             <div className="flex items-center justify-between">
                 <h2 className="text-xl font-semibold">Activity</h2>
-                {csvHref ? (
-                    <a className="text-sm underline" href={csvHref}>
-                        Download CSV
-                    </a>
-                ) : null}
+                <div className="flex gap-4">
+                    {auditHref ? (
+                        <a className="text-sm underline" href={auditHref}>
+                            Open in audit log
+                        </a>
+                    ) : null}
+                    {csvHref ? (
+                        <a className="text-sm underline" href={csvHref}>
+                            Download CSV
+                        </a>
+                    ) : null}
+                </div>
             </div>
             {entries.length === 0 ? (
                 <p className="mt-2 text-sm text-neutral-500">No audited changes yet.</p>

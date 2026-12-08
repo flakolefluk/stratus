@@ -4524,3 +4524,9 @@ Verified live:
 - A ready cache with `csv:demo` and `csv:counter` returned both keys as
   `string` with `-1` TTL.
 - The database, cache, and their audit rows were deleted.
+
+## Timeline links to the audit log (loop 323)
+
+Each resource activity timeline now shows "Open in audit log" with a
+`subject_id` filter next to its CSV download. The built bundle contains the
+link; no backend change.

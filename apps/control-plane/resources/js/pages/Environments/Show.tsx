@@ -1204,7 +1204,11 @@ export default function EnvironmentShow({
                 </button>
             </form>
 
-            <AuditTimeline entries={activity} csvHref={`/environments/${environment.slug}/activity.csv`} />
+            <AuditTimeline
+                entries={activity}
+                csvHref={`/environments/${environment.slug}/activity.csv`}
+                auditHref={`/audit?subject_id=${encodeURIComponent(environment.slug)}`}
+            />
         </main>
     );
 }

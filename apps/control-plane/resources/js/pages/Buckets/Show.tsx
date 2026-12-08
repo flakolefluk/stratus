@@ -450,7 +450,7 @@ export default function BucketShow({
                 ) : null}
             </section>
 
-            <AuditTimeline entries={audit} csvHref={`/buckets/${bucket.name}/activity.csv`} />
+            <AuditTimeline entries={audit} csvHref={`/buckets/${bucket.name}/activity.csv`} auditHref={`/audit?subject_id=${encodeURIComponent(bucket.name)}`} />
         </main>
     );
 }

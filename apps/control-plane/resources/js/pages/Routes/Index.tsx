@@ -409,6 +409,7 @@ export default function RoutesIndex({
                 <AuditTimeline
                     entries={host_activity}
                     csvHref={`/routes/${encodeURIComponent(selected_host)}/activity.csv`}
+                    auditHref={`/audit?subject_id=${encodeURIComponent(selected_host)}`}
                 />
             ) : null}
         </main>

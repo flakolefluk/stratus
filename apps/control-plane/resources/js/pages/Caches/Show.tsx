@@ -382,7 +382,7 @@ export default function CacheShow({
                 </form>
             </section>
 
-            <AuditTimeline entries={audit} csvHref={`/caches/${resource.name}/activity.csv`} />
+            <AuditTimeline entries={audit} csvHref={`/caches/${resource.name}/activity.csv`} auditHref={`/audit?subject_id=${encodeURIComponent(resource.name)}`} />
             <ResourceGrants
                 kind="cache"
                 name={resource.name}

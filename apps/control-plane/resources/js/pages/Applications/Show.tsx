@@ -563,7 +563,11 @@ export default function ApplicationShow({
                     </ul>
                 )}
             </section>
-            <AuditTimeline entries={activity} csvHref={`/applications/${application.slug}/activity.csv`} />
+            <AuditTimeline
+                entries={activity}
+                csvHref={`/applications/${application.slug}/activity.csv`}
+                auditHref={`/audit?subject_id=${encodeURIComponent(application.slug)}`}
+            />
         </main>
     );
 }
