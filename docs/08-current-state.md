@@ -61,7 +61,7 @@ list CSV.
 
 ### Pass checkpoint (loop 337)
 
-- **No in-flight work.** Latest code commit `PENDING` (bucket list CSV);
+- **No in-flight work.** Latest code commit `b85aa9a` (bucket list CSV);
   the handoff commit follows it. Tree clean.
 - **Tests 205/205** (domain 37, control plane 97, operator 24, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk 11 GB free**,
@@ -364,7 +364,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 337 complete; no in-flight work.** Latest code commit is `PENDING`.
+- **Loop 337 complete; no in-flight work.** Latest code commit is `b85aa9a`.
   Tests **205**, MCP **216 tools**, disk **11 GB** free, tree clean. Start loop
   338 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
