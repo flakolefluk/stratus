@@ -1290,6 +1290,19 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "redeliver_audit_subscription",
+            "description": "Re-send the newest matching audit event (or one event) to a subscription.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "subscription": { "type": "integer" },
+                    "event_id": { "type": "integer" }
+                },
+                "required": ["organization", "subscription"]
+            }
+        },
+        {
             "name": "send_usage_digest",
             "description": "Email the 30-day usage digest to organizations with a notification email.",
             "inputSchema": { "type": "object", "properties": {} }
@@ -4764,6 +4777,25 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "redeliver_audit_subscription" => {
+            let organization = required_string(&arguments, "organization")?;
+            let subscription = required_i64(&arguments, "subscription")?;
+            let mut body = json!({});
+            if let Some(event_id) = arguments.get("event_id") {
+                body["event_id"] = event_id.clone();
+            }
+            let result: Value = api
+                .post(
+                    &format!(
+                        "/organizations/{}/audit-subscriptions/{}/redeliver",
+                        url_encode(&organization),
+                        subscription
+                    ),
+                    &body,
+                )
+                .await?;
+            pretty(result)
+        }
         "send_usage_digest" => {
             let result: Value = api.post("/usage/digest", &json!({})).await?;
             pretty(result)
@@ -5109,6 +5141,7 @@ mod tests {
             "clear_all_route_alert_states",
             "export_route_traffic",
             "export_resource_activity",
+            "redeliver_audit_subscription",
             "list_route_wakes",
             "remove_route_certificate",
             "list_audit_logs",

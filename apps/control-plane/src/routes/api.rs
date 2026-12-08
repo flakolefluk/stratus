@@ -89,6 +89,10 @@ pub fn routes(route: &mut Router) {
         "/organizations/{organization}/audit-subscriptions/{subscription}/dispatch",
         audit_subscriptions::dispatch,
     );
+    route.post(
+        "/organizations/{organization}/audit-subscriptions/{subscription}/redeliver",
+        audit_subscriptions::redeliver,
+    );
     route.post("/organizations/{organization}/invitations", invitations::store);
     route.delete(
         "/organizations/{organization}/invitations/{invitation}",

@@ -307,6 +307,65 @@ pub async fn dispatch(organization: Organization, Params((_, subscription)): Par
     }
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct RedeliverAuditSubscription {
+    /// Specific audit event to re-send; defaults to the newest match.
+    event_id: Option<i64>,
+}
+
+pub async fn redeliver(
+    organization: Organization,
+    Params((_, subscription)): Params<(String, String)>,
+    Valid(form): Valid<RedeliverAuditSubscription>,
+) -> Response {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return response;
+    }
+
+    let id: i64 = match subscription.parse() {
+        Ok(id) => id,
+        Err(_) => return (StatusCode::NOT_FOUND, "subscription not found").into_response(),
+    };
+    let Some(subscription) = find(&organization, id).await else {
+        return (StatusCode::NOT_FOUND, "subscription not found").into_response();
+    };
+
+    match audit_subscriptions::redeliver(&subscription, &organization, form.event_id).await {
+        Ok(Some((status, event))) if (200..300).contains(&status) => Json(json!({
+            "id": id,
+            "event_id": event.id,
+            "action": event.action,
+            "status": status,
+            "delivered": true,
+            "redelivery": true,
+        }))
+        .into_response(),
+        Ok(Some((status, _))) => (StatusCode::BAD_GATEWAY, format!("webhook returned HTTP {status}")).into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "no matching audit event").into_response(),
+        Err(error) => (StatusCode::BAD_GATEWAY, error).into_response(),
+    }
+}
+
+pub async fn redeliver_web(
+    organization: Organization,
+    Params(params): Params<(String, String)>,
+) -> laravel::Result<Response> {
+    let slug = organization.slug.clone();
+    let response = redeliver(
+        organization,
+        Params(params),
+        Valid(RedeliverAuditSubscription { event_id: None }),
+    )
+    .await;
+
+    if response.status().is_success() {
+        Ok(Redirect::to(format!("/organizations/{slug}")).into_response())
+    } else {
+        Ok(response)
+    }
+}
+
 pub async fn toggle_web(
     organization: Organization,
     Params((_, subscription)): Params<(String, String)>,

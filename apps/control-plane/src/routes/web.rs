@@ -58,6 +58,10 @@ pub fn routes(route: &mut Router) {
             "/organizations/{organization}/audit-subscriptions/{subscription}/dispatch",
             audit_subscriptions::dispatch_web,
         );
+        route.post(
+            "/organizations/{organization}/audit-subscriptions/{subscription}/redeliver",
+            audit_subscriptions::redeliver_web,
+        );
         route.post("/organizations/{organization}/members", memberships::store_web);
         route.post("/organizations/{organization}/invitations", invitations::store_web);
         route.post(

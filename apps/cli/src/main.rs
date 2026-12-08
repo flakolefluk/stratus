@@ -230,6 +230,14 @@ enum Command {
     AuditSubscriptionTest { organization: String, subscription: i64 },
     /// Deliver pending audit events to a subscription now.
     AuditSubscriptionDispatch { organization: String, subscription: i64 },
+    /// Re-send the newest matching audit event to one subscription.
+    AuditSubscriptionRedeliver {
+        organization: String,
+        subscription: i64,
+        /// Re-send this audit event instead of the newest match.
+        #[arg(long)]
+        event_id: Option<i64>,
+    },
     /// List API tokens.
     Tokens,
     /// Rotate a token, returning the new plaintext once.
@@ -2863,6 +2871,29 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!(
                     "delivered {} audit event(s) for subscription {subscription}",
                     result["delivered"].as_u64().unwrap_or(0)
+                );
+            }
+        }
+        Command::AuditSubscriptionRedeliver {
+            organization,
+            subscription,
+            event_id,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/organizations/{organization}/audit-subscriptions/{subscription}/redeliver"),
+                    &serde_json::json!({ "event_id": event_id }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "redelivered event {} ({}) — HTTP {}",
+                    result["event_id"].as_i64().unwrap_or(0),
+                    result["action"].as_str().unwrap_or("-"),
+                    result["status"].as_u64().unwrap_or(0)
                 );
             }
         }

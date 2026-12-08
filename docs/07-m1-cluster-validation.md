@@ -4281,3 +4281,28 @@ Verified live:
   `database.created`.
 - The MCP tool over stdio returned the same CSV lines for that database.
 - The test database and its audit row were deleted.
+
+## Audit webhook redelivery (loop 305)
+
+`POST /organizations/{org}/audit-subscriptions/{id}/redeliver` re-sends the
+newest event matching the subscription's action filter (or a specific
+`event_id`) without moving the cursor. The payload adds `"redelivery": true`
+and the attempt is audited as `audit.subscription_redelivered` or
+`audit.subscription_redelivery_failed`. The dashboard has a Redeliver button;
+CLI `audit-subscription-redeliver` and MCP `redeliver_audit_subscription` do
+the same (MCP now 215 tools).
+
+Also fixed: the delivery resolver compared subject types exactly, while managed
+resources record `Database`/`Cache`/`Queue`; subscriptions filtered to
+`database.*` never matched. `organization_for` now lowercases the subject type,
+so those events resolve and deliver.
+
+Verified live:
+
+- Created a subscription for `database.*` pointing at a local hook and a
+  throwaway database; re-sending its `database.created` event by id returned
+  `200`, and the hook received `redelivery: true` with event 1108.
+- "Latest" redelivery (no event id) sent the same event; the audit log recorded
+  `audit.subscription_redelivered` twice with organization `local`.
+- CLI and MCP calls both returned the same result.
+- Subscription, database, hook, and test audit rows were deleted.

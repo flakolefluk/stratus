@@ -112,10 +112,11 @@ impl Resolver {
 
     /// Owning organization for an audit subject, when it belongs to one.
     fn organization_for(&self, subject_type: &str, subject_id: &str) -> Option<i64> {
+        let subject_type = subject_type.to_ascii_lowercase();
         let application_org = |application: &String| self.app_org.get(application).copied();
         let environment_org = |environment: &String| self.env_app.get(environment).and_then(application_org);
 
-        match subject_type {
+        match subject_type.as_str() {
             "organization" => self.org_id_by_slug.get(subject_id).copied(),
             "application" => application_org(&subject_id.to_string()),
             "environment" | "preview" => environment_org(&subject_id.to_string()),
@@ -392,6 +393,70 @@ pub async fn latest_audit_id() -> Result<i64, String> {
         .map_err(|error| error.to_string())?
         .map(|event| event.id)
         .unwrap_or(0))
+}
+
+/// Re-send the newest matching event (or one specific event) without moving the
+/// cursor. Returns `None` when no matching event exists.
+pub async fn redeliver(
+    subscription: &AuditSubscription,
+    organization: &Organization,
+    event_id: Option<i64>,
+) -> Result<Option<(u16, AuditLog)>, String> {
+    let resolver = Resolver::load().await?;
+    let belongs = |event: &AuditLog| {
+        action_matches(&subscription.actions, &event.action)
+            && resolver.organization_for(&event.subject_type, &event.subject_id) == Some(subscription.organization_id)
+    };
+
+    let event = match event_id {
+        Some(id) => AuditLog::query()
+            .filter(AuditLog::id.eq(id))
+            .first()
+            .await
+            .map_err(|error| error.to_string())?
+            .filter(|event| belongs(event)),
+        None => AuditLog::query()
+            .order_by(AuditLog::id.desc())
+            .limit(MAX_BATCH)
+            .get()
+            .await
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .find(|event| belongs(event)),
+    };
+    let Some(event) = event else {
+        return Ok(None);
+    };
+
+    let payload = json!({
+        "event": "audit.events",
+        "organization": organization.slug,
+        "subscription": subscription.id,
+        "count": 1,
+        "redelivery": true,
+        "events": [event_value(&event)],
+    });
+
+    let status = post(subscription, &payload).await?;
+    let delivered = (200..300).contains(&status);
+    audit::record(
+        if delivered {
+            "audit.subscription_redelivered"
+        } else {
+            "audit.subscription_redelivery_failed"
+        },
+        "audit_subscription",
+        &subscription.id.to_string(),
+        json!({
+            "organization": organization.slug,
+            "event_id": event.id,
+            "action": event.action,
+            "status": status,
+        }),
+    )
+    .await;
+
+    Ok(Some((status, event)))
 }
 
 /// Record a subscription change in the audit trail.

@@ -319,6 +319,15 @@ export default function OrganizationShow({
                                                 </form>
                                                 <form
                                                     method="post"
+                                                    action={`/organizations/${organization.slug}/audit-subscriptions/${subscription.id}/redeliver`}
+                                                >
+                                                    <input type="hidden" name="_token" value={csrf_token} />
+                                                    <button type="submit" className="underline">
+                                                        Redeliver
+                                                    </button>
+                                                </form>
+                                                <form
+                                                    method="post"
                                                     action={`/organizations/${organization.slug}/audit-subscriptions/${subscription.id}/delete`}
                                                 >
                                                     <input type="hidden" name="_token" value={csrf_token} />
