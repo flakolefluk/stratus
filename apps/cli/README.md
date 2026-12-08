@@ -210,7 +210,7 @@ stratus auth --name reader --scope read --expires-in-days 30
 stratus rollback <environment>
 stratus rollback <environment> --release 42
 stratus restart <environment>
-stratus purge-cache <environment>
+stratus purge-cache <environment> [--tag <cache-tag>]
 stratus deploy-hook <environment>
 stratus deploy-hook <environment> --rotate
 stratus deploy-hook <environment> --revoke

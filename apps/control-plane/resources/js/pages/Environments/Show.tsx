@@ -967,14 +967,24 @@ export default function EnvironmentShow({
                 <h2 className="text-xl font-semibold">Gateway cache</h2>
                 <p className="mt-1 text-sm text-neutral-500">
                     Clear cached public responses for this environment's hosts. Deploys purge
-                    them automatically.
+                    them automatically. Set a tag to clear only the responses your app marked
+                    with <code className="font-mono text-xs">Cache-Tag</code>.
                 </p>
                 <form
                     method="post"
                     action={`/environments/${environment.slug}/purge-cache`}
-                    className="mt-3"
+                    className="mt-3 flex flex-wrap items-end gap-3"
                 >
                     <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="flex flex-col gap-1 text-sm">
+                        <span className="font-medium">Cache tag</span>
+                        <input
+                            type="text"
+                            name="tag"
+                            placeholder="optional, e.g. sitemap"
+                            className="w-56 rounded-lg border px-3 py-2 font-mono text-sm"
+                        />
+                    </label>
                     <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
                         Purge cache
                     </button>

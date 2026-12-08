@@ -5079,3 +5079,38 @@ Verified live with a throwaway cacheable app:
 Gateway tests are **42**, total **237**, MCP **224 tools**. The gateway image
 was rebuilt and imported (`gateway:linux`); restart the 18084/18443
 port-forwards after the rollout.
+
+## Gateway cache tags (loop 369)
+
+Purging a whole host is too blunt for an app that renders a sitemap, a blog
+index, and individual pages: a deploy of one page should not cold-start the
+other 400. Apps can now tag responses (`Cache-Tag: sitemap`), and the purge
+endpoint takes an optional tag.
+
+The gateway indexes `Cache-Tag`/`Cache-Tags` on every cached response (comma or
+whitespace separated, deduped, 32 tags × 64 chars maximum) and
+`ResponseCache::purge_tag(host, tag)` removes only that host's matching
+entries. Tags are host-scoped, so two environments that both tag `sitemap`
+never purge each other.
+
+`POST /environments/{env}/purge-cache?tag=page-a` stamps
+`stratus.dev/cache-purge-tag` as `tag@stamp`; a tag-only change purges that tag
+instead of the host, while image or host changes still purge everything. CLI
+`stratus purge-cache --tag`, MCP `purge_environment_cache` with `tag`, and a
+dashboard tag field all use the same path. Tags are validated to
+`[A-Za-z0-9._:-]{1,64}` and rejected with **422** otherwise.
+
+Verified live with a throwaway tagged app:
+
+- `/page-a` and `/page-b` both `miss` → `hit`; untagged `/plain` cached too
+- tag purge `page-a`: log `gateway cache tag purged host="tag-test.local"
+  tag="page-a" removed=1`; `/page-a` `miss`, `/page-b` and `/plain` still `hit`
+- invalid tag (`has space`) → **422**
+- full purge → `removed=3`, both pages and the plain path `miss`
+- MCP `purge_environment_cache {tag: "page-b"}` → `removed=1`, next GET `miss`
+- the throwaway app, environment, image, and CRs were deleted
+
+Gateway tests are **45**, total **241**, MCP **224 tools**. The gateway image
+was rebuilt in Docker (a local macOS `cargo build --release` produces a Mach-O
+binary and crashloops with `Exec format error` inside the Linux container).
+

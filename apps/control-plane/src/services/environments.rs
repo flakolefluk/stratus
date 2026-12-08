@@ -12,6 +12,16 @@ use serde_json::json;
 
 use crate::services::audit;
 
+/// Cache tags travel through an annotation value and a log field, so keep them
+/// to characters that are safe in both.
+pub fn valid_cache_tag(tag: &str) -> bool {
+    !tag.is_empty()
+        && tag.len() <= 64
+        && tag
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'))
+}
+
 pub struct EnvironmentTarget {
     client: kube::Client,
     namespace: String,
@@ -230,22 +240,28 @@ impl EnvironmentTarget {
     ///
     /// The gateway watches the annotation and purges each host on change; the
     /// random suffix guarantees a change even for two purges in the same tick.
-    pub async fn purge_cache(&self, name: &str) -> Result<(), String> {
+    /// Purge the host's cache, or only the entries carrying `tag`.
+    pub async fn purge_cache(&self, name: &str, tag: Option<&str>) -> Result<(), String> {
         let stamp = format!("{}-{}", laravel::now(), rand::random::<u64>());
+        let annotations = match tag {
+            Some(tag) => json!({ "stratus.dev/cache-purge-tag": format!("{tag}@{stamp}") }),
+            None => json!({ "stratus.dev/cache-purged-at": stamp }),
+        };
+
         self.environments()
             .patch(
                 name,
                 &PatchParams::default(),
-                &Patch::Merge(json!({
-                    "metadata": {
-                        "annotations": { "stratus.dev/cache-purged-at": stamp }
-                    }
-                })),
+                &Patch::Merge(json!({ "metadata": { "annotations": annotations } })),
             )
             .await
             .map_err(|error| error.to_string())?;
 
-        audit::record("environment.cache_purged", "environment", name, json!({})).await;
+        let details = match tag {
+            Some(tag) => json!({ "tag": tag }),
+            None => json!({}),
+        };
+        audit::record("environment.cache_purged", "environment", name, details).await;
 
         Ok(())
     }
@@ -438,6 +454,16 @@ mod tests {
 
         assert_eq!(variables.get("APP_ENV").map(String::as_str), Some("production"));
         assert!(!variables.contains_key("COUNT"));
+    }
+
+    #[test]
+    fn validates_cache_tags() {
+        assert!(valid_cache_tag("sitemap"));
+        assert!(valid_cache_tag("blog:2024-12.v1_a"));
+        assert!(!valid_cache_tag(""));
+        assert!(!valid_cache_tag("has space"));
+        assert!(!valid_cache_tag("evil@tag"));
+        assert!(!valid_cache_tag(&"x".repeat(65)));
     }
 
     #[test]

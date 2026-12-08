@@ -2430,10 +2430,13 @@ fn tools() -> Value {
         },
         {
             "name": "purge_environment_cache",
-            "description": "Purge the gateway's cached responses for an environment.",
+            "description": "Purge the gateway's cached responses for an environment, or only one cache tag.",
             "inputSchema": {
                 "type": "object",
-                "properties": { "environment": { "type": "string" } },
+                "properties": {
+                    "environment": { "type": "string" },
+                    "tag": { "type": "string", "description": "Purge only responses carrying this Cache-Tag." }
+                },
                 "required": ["environment"]
             }
         },
@@ -3992,9 +3995,13 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         }
         "purge_environment_cache" => {
             let environment = required_string(&arguments, "environment")?;
-            let result: Value = api
-                .post(&format!("/environments/{environment}/purge-cache"), &json!({}))
-                .await?;
+            let path = match arguments.get("tag").and_then(Value::as_str) {
+                Some(tag) if !tag.is_empty() => {
+                    format!("/environments/{environment}/purge-cache?tag={tag}")
+                }
+                _ => format!("/environments/{environment}/purge-cache"),
+            };
+            let result: Value = api.post(&path, &json!({})).await?;
             pretty(result)
         }
         "get_deploy_hook" => {

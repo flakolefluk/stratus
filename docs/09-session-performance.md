@@ -103,9 +103,9 @@ grep -c 'Event stream stalled' ~/.local/share/opencode/log/opencode.log
 
 ### Pass after compaction (loops 297-368)
 
-A fresh session resumed from the 617k checkpoint and shipped **72 loops**
-(297-368) in one pass, ending at **~400k context / 2,197 messages** with tests
-**237/237**, MCP **224 tools**, and **~13 GB host / 12 GB kind VM** free at the
+A fresh session resumed from the 617k checkpoint and shipped **73 loops**
+(297-369) in one pass, ending at **~150k context / 2,300 messages** with tests
+**241/241**, MCP **224 tools**, and **~9 GB host / 8 GB kind VM** free at the
 end of the last loop. Highlights: managed-resource idempotency,
 resource lifecycle audit and timelines, system audit actors, idempotency-key
 and per-organization retention, audit webhook actor filters/redelivery/history,
@@ -122,7 +122,8 @@ verified live on kind, documented, and committed; loop target dirs were removed
 each time. Loops 351-368 added the full Siren BuildKit build and runtime deploy
 defaults, managed Reverb (provisioning, lifecycle, unique hosts, Pusher
 variables, allowed origins, export/import, ADR-0006), public deploy hooks, and
-gateway cache purge. Pushes are now batched per milestone to conserve CI
+gateway cache purge, per-tag cache purging, and a status-verified feature-gap
+inventory (`docs/10`). Pushes are now batched per milestone to conserve CI
 minutes. One incident: `crictl rmi --prune` removed `siren:linux` while
 production/PR 7 were scaled to zero, breaking wake; re-tagging the image from
 `siren:manual-180` restored it (documented in `docs/08`). Remaining work is

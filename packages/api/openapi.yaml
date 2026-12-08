@@ -1100,9 +1100,16 @@ paths:
   /environments/{environment}/purge-cache:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
+      - name: tag
+        in: query
+        required: false
+        description: Purge only responses carrying this `Cache-Tag`.
+        schema:
+          type: string
+          maxLength: 64
     post:
       operationId: purgeEnvironmentCache
-      summary: Purge the gateway's cached responses for an environment
+      summary: Purge the gateway's cached responses for an environment, or one tag
       responses:
         "200":
           description: Purge requested

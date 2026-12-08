@@ -12,7 +12,7 @@ use crate::models::{Application, Deployment, Domain, Environment, EnvironmentMem
 use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::commands::CommandTarget;
-use crate::services::environments::{EnvironmentInput, EnvironmentTarget};
+use crate::services::environments::{EnvironmentInput, EnvironmentTarget, valid_cache_tag};
 use crate::services::events::EnvironmentEvents;
 use crate::services::logs::PodLogs;
 use crate::services::quotas;
@@ -1762,10 +1762,32 @@ pub async fn restart(environment: Environment) -> Response {
     }
 }
 
-/// Purge the gateway's cached responses for an environment.
-pub async fn purge_cache(environment: Environment) -> Response {
+#[laravel::query]
+pub struct PurgeCacheQuery {
+    /// Purge only entries carrying this tag instead of the whole host.
+    tag: Option<String>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct PurgeCacheForm {
+    #[validate(max_length(64))]
+    tag: Option<String>,
+}
+
+async fn request_purge(environment: Environment, tag: Option<&str>) -> Response {
     if let Err(response) = access::require_environment(&environment, Access::Write).await {
         return response;
+    }
+
+    if let Some(tag) = tag
+        && !valid_cache_tag(tag)
+    {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "tag may contain only letters, digits, '-', '_', '.', ':' and must be 1-64 characters",
+        )
+            .into_response();
     }
 
     let target = match EnvironmentTarget::connect(namespace()).await {
@@ -1773,15 +1795,22 @@ pub async fn purge_cache(environment: Environment) -> Response {
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
 
-    match target.purge_cache(&environment.slug).await {
-        Ok(()) => Json(json!({ "purged": true, "environment": environment.slug })).into_response(),
+    match target.purge_cache(&environment.slug, tag).await {
+        Ok(()) => Json(json!({ "purged": true, "environment": environment.slug, "tag": tag })).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
 
-pub async fn purge_cache_web(environment: Environment) -> Response {
+/// Purge the gateway's cached responses for an environment.
+pub async fn purge_cache(environment: Environment, Query(query): Query<PurgeCacheQuery>) -> Response {
+    let tag = query.tag.as_deref().map(str::trim).filter(|tag| !tag.is_empty());
+    request_purge(environment, tag).await
+}
+
+pub async fn purge_cache_web(environment: Environment, Valid(form): Valid<PurgeCacheForm>) -> Response {
+    let tag = form.tag.as_deref().map(str::trim).filter(|tag| !tag.is_empty());
     let slug = environment.slug.clone();
-    let response = purge_cache(environment).await;
+    let response = request_purge(environment, tag).await;
 
     if response.status().is_success() {
         Redirect::to(format!("/environments/{slug}")).into_response()

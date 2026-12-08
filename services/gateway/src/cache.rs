@@ -24,6 +24,8 @@ struct Entry {
     stored: Instant,
     ttl: Duration,
     bytes: usize,
+    /// Values from `Cache-Tag`/`Cache-Tags`, used for tag purges.
+    tags: Vec<String>,
 }
 
 struct Inner {
@@ -99,6 +101,8 @@ impl ResponseCache {
             return;
         }
 
+        let tags = cache_tags(&headers);
+
         let mut inner = self.inner.lock().expect("cache lock poisoned");
 
         if let Some(previous) = inner.entries.remove(key) {
@@ -126,6 +130,7 @@ impl ResponseCache {
                 stored: now,
                 ttl,
                 bytes,
+                tags,
             },
         );
     }
@@ -144,13 +149,25 @@ impl ResponseCache {
             .cloned()
             .collect::<Vec<_>>();
 
-        for key in &keys {
-            if let Some(entry) = inner.entries.remove(key) {
-                inner.bytes = inner.bytes.saturating_sub(entry.bytes);
-            }
-            inner.order.retain(|candidate| candidate != key);
-        }
+        drop_keys(&mut inner, &keys);
+        keys.len()
+    }
 
+    /// Drop this host's responses carrying `tag`, returning how many were
+    /// removed. Tags are scoped to the host so two environments that both tag
+    /// `sitemap` never purge each other.
+    pub fn purge_tag(&self, host: &str, tag: &str) -> usize {
+        let prefix = format!("{host}/");
+        let mut inner = self.inner.lock().expect("cache lock poisoned");
+        let keys = inner
+            .entries
+            .iter()
+            .filter(|(key, _)| key.split_once(' ').is_some_and(|(_, rest)| rest.starts_with(&prefix)))
+            .filter(|(_, entry)| entry.tags.iter().any(|stored| stored == tag))
+            .map(|(key, _)| key.clone())
+            .collect::<Vec<_>>();
+
+        drop_keys(&mut inner, &keys);
         keys.len()
     }
 
@@ -161,6 +178,51 @@ impl ResponseCache {
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
+}
+
+/// Most tags a single response may carry; anything beyond is ignored.
+const MAX_TAGS: usize = 32;
+/// Longest tag the gateway indexes.
+const MAX_TAG_LEN: usize = 64;
+
+fn drop_keys(inner: &mut Inner, keys: &[String]) {
+    for key in keys {
+        if let Some(entry) = inner.entries.remove(key) {
+            inner.bytes = inner.bytes.saturating_sub(entry.bytes);
+        }
+        inner.order.retain(|candidate| candidate != key);
+    }
+}
+
+/// Values from `Cache-Tag`/`Cache-Tags` response headers.
+///
+/// Apps tag responses so a deploy can purge related pages without flushing the
+/// host. Values are comma or whitespace separated; empty and oversized tags are
+/// dropped, duplicates collapse.
+pub fn cache_tags(headers: &[(String, String)]) -> Vec<String> {
+    let mut tags: Vec<String> = Vec::new();
+
+    for (name, value) in headers {
+        if !name.eq_ignore_ascii_case("cache-tag") && !name.eq_ignore_ascii_case("cache-tags") {
+            continue;
+        }
+
+        for tag in value.split([',', ' ', '\t']) {
+            let tag = tag.trim();
+            if tag.is_empty() || tag.len() > MAX_TAG_LEN {
+                continue;
+            }
+            if tags.iter().any(|stored| stored == tag) {
+                continue;
+            }
+            if tags.len() >= MAX_TAGS {
+                return tags;
+            }
+            tags.push(tag.to_string());
+        }
+    }
+
+    tags
 }
 
 /// Only anonymous `GET` requests are candidates; credentials and cookies are
@@ -392,5 +454,52 @@ mod tests {
         assert_eq!(cache.len(), 1);
         assert!(cache.get("GET b.example.com/one", now).is_some());
         assert_eq!(cache.purge_host("a.example.com.evil"), 0);
+    }
+
+    #[test]
+    fn reads_cache_tags_from_both_headers() {
+        let tags = cache_tags(&[
+            ("Cache-Tag".into(), "page, sitemap".into()),
+            ("cache-tags".into(), "sitemap  blog\t".into()),
+            ("cache-control".into(), "public, max-age=60".into()),
+            ("Cache-Tag".into(), ", ,".into()),
+        ]);
+        assert_eq!(tags, vec!["page", "sitemap", "blog"]);
+
+        let oversized = "x".repeat(65);
+        assert!(cache_tags(&[("cache-tag".into(), oversized)]).is_empty());
+    }
+
+    #[test]
+    fn purges_a_tag_only_for_the_given_host() {
+        let cache = ResponseCache::new(8192, Duration::from_secs(300));
+        let now = Instant::now();
+        let insert = |host: &str, path: &str, tags: &[(&str, &str)]| {
+            let headers = tags
+                .iter()
+                .map(|(name, value)| ((*name).to_string(), (*value).to_string()))
+                .collect::<Vec<_>>();
+            cache.insert(
+                &format!("GET {host}{path}"),
+                200,
+                headers,
+                b"body".to_vec(),
+                Duration::from_secs(60),
+                now,
+            );
+        };
+        insert("a.example.com", "/one", &[("cache-tag", "sitemap")]);
+        insert("a.example.com", "/two", &[("cache-tag", "blog")]);
+        insert("a.example.com", "/three", &[]);
+        insert("b.example.com", "/one", &[("cache-tag", "sitemap")]);
+
+        assert_eq!(cache.purge_tag("a.example.com", "sitemap"), 1);
+        assert!(cache.get("GET a.example.com/one", now).is_none());
+        assert!(cache.get("GET a.example.com/two", now).is_some());
+        assert!(cache.get("GET a.example.com/three", now).is_some());
+        assert!(cache.get("GET b.example.com/one", now).is_some());
+
+        assert_eq!(cache.purge_tag("a.example.com", "sitemap"), 0);
+        assert_eq!(cache.purge_tag("a.example.com.evil", "blog"), 0);
     }
 }
