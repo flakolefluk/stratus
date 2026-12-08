@@ -5362,3 +5362,26 @@ Verified live with a throwaway app that echoes `APP_SECRET`:
 
 Control-plane tests are **151**, total **268**.
 
+## Log drains (loop 380)
+
+Logs only existed in the Kubernetes API, so a self-hosted install could not ship
+them anywhere. Applications now take a drain URL; a minute task pulls new lines
+per environment (`since_seconds` from a per-environment cursor) and POSTs
+`{"application","environment","lines"}`. Drains are pull-based, so the control
+plane holds no long-lived tail connections and a restart only delays a batch.
+
+Up to 500 lines per environment per run, a 900-second cap after an outage, and
+a 60-second first window. `POST /applications/{app}/log-drain/run` drains one
+application on demand. The cursor lives in `environments.settings.logDrainedAt`.
+
+Verified live with a local sink:
+
+- a throwaway app served requests and logged each one
+- `POST /log-drain/run` delivered 3 lines in one payload
+- a second run delivered 0 (cursor)
+- `schedule:run` executed `app::console::tracking::log_drains` (28 ms) and
+  delivered the next batch; the run is recorded as `log_drains`/`succeeded`
+- the throwaway app, environment, and sink were removed
+
+Control-plane tests are **155**, total **272**.
+

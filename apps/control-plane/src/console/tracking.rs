@@ -126,6 +126,10 @@ pub async fn route_alerts() -> laravel::Result<()> {
     track("route_alerts", super::maintenance::route_alerts_scheduled()).await
 }
 
+pub async fn log_drains() -> laravel::Result<()> {
+    track("log_drains", super::maintenance::log_drains_scheduled()).await
+}
+
 pub async fn prune_reverbs() -> laravel::Result<()> {
     track("prune_reverbs", super::maintenance::prune_reverbs_scheduled()).await
 }

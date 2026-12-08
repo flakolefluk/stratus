@@ -92,6 +92,51 @@ impl PodLogs {
         Ok(stream.compat())
     }
 
+    /// The most recent `max_lines` lines from every pod, since `since_seconds`
+    /// ago. Used by log drains, which need a bounded window per run.
+    pub async fn since(
+        &self,
+        environment: &str,
+        container: &str,
+        since_seconds: i64,
+        max_lines: i64,
+    ) -> Result<Vec<String>, String> {
+        let pods: Api<Pod> = Api::namespaced(self.client.clone(), &self.namespace);
+        let selector = format!("app.kubernetes.io/name={environment}");
+        let list = pods
+            .list(&ListParams::default().labels(&selector))
+            .await
+            .map_err(|error| error.to_string())?;
+
+        let mut lines = Vec::new();
+        for pod in list.items {
+            let Some(name) = pod.metadata.name else { continue };
+            let Ok(text) = pods
+                .logs(
+                    &name,
+                    &LogParams {
+                        container: Some(container.to_string()),
+                        since_seconds: Some(since_seconds),
+                        tail_lines: Some(max_lines),
+                        ..Default::default()
+                    },
+                )
+                .await
+            else {
+                continue;
+            };
+
+            lines.extend(
+                text.lines()
+                    .filter(|line| !line.trim().is_empty())
+                    .map(ToString::to_string),
+            );
+        }
+
+        let skip = lines.len().saturating_sub(max_lines as usize);
+        Ok(lines.split_off(skip))
+    }
+
     pub async fn tail(&self, environment: &str, container: &str, tail_lines: i64) -> Result<String, String> {
         self.tail_filtered(environment, container, tail_lines, None, None).await
     }

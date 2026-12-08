@@ -220,6 +220,10 @@ pub fn routes(route: &mut Router) {
             "/applications/{application}/notifications",
             applications::notifications_page,
         );
+        route.post(
+            "/applications/{application}/log-drain/run",
+            applications::run_log_drain_web,
+        );
         route.get("/applications/{application}/export", applications::export_web);
         route.get("/applications/{application}", applications::show);
         route.get("/applications/{application}/activity.csv", applications::activity_csv);

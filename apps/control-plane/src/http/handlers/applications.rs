@@ -616,6 +616,8 @@ pub struct UpdateApplication {
     notifications_email: Sometimes<Option<String>>,
     #[validate(max_length(2048))]
     notifications_slack_url: Sometimes<Option<String>>,
+    #[validate(max_length(2048))]
+    log_drain_url: Sometimes<Option<String>>,
     /// HMAC secret for notification webhooks; empty clears it.
     #[validate(max_length(255))]
     notifications_secret: Sometimes<Option<String>>,
@@ -815,6 +817,8 @@ pub struct ApplicationSettings {
     notifications_email: Option<String>,
     #[validate(max_length(2048))]
     notifications_slack_url: Option<String>,
+    #[validate(max_length(2048))]
+    log_drain_url: Option<String>,
     #[validate(max_length(255))]
     notifications_secret: Option<String>,
     clear_notifications_secret: Option<bool>,
@@ -925,6 +929,7 @@ pub async fn settings_web(application: Application, Valid(form): Valid<Applicati
             notifications_slack_url: Sometimes::Present(
                 form.notifications_slack_url.filter(|url| !url.trim().is_empty()),
             ),
+            log_drain_url: Sometimes::Present(form.log_drain_url.filter(|url| !url.trim().is_empty())),
             notifications_secret: if form.clear_notifications_secret.unwrap_or(false) {
                 Sometimes::Present(None)
             } else {
@@ -969,6 +974,37 @@ pub async fn destroy_web(application: Application) -> Response {
     }
 }
 
+/// Ship the application's buffered logs to its drain URL right now.
+pub async fn run_log_drain(application: Application) -> Response {
+    if let Err(response) = access::require_application(&application, Access::Manage).await {
+        return response;
+    }
+
+    if application
+        .log_drain_url
+        .as_deref()
+        .is_none_or(|url| url.trim().is_empty())
+    {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "set a log drain URL first").into_response();
+    }
+
+    match crate::services::log_drain::drain(&application).await {
+        Ok(lines) => Json(json!({ "application": application.slug, "lines": lines })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn run_log_drain_web(application: Application) -> Response {
+    let slug = application.slug.clone();
+    let response = run_log_drain(application).await;
+
+    if response.status().is_success() {
+        Redirect::to(format!("/applications/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
 pub async fn destroy(application: Application) -> Response {
     if let Err(response) = access::require_application(&application, Access::Manage).await {
         return response;
@@ -1000,6 +1036,9 @@ pub async fn update(mut application: Application, Valid(form): Valid<UpdateAppli
     }
     if let Sometimes::Present(url) = &form.notifications_slack_url {
         changes.insert("notifications_slack_url".to_string(), json!(url));
+    }
+    if let Sometimes::Present(url) = &form.log_drain_url {
+        changes.insert("log_drain_url".to_string(), json!(url));
     }
     if let Sometimes::Present(secret) = &form.notifications_secret {
         changes.insert(
@@ -1057,6 +1096,14 @@ pub async fn update(mut application: Application, Valid(form): Valid<UpdateAppli
         })
         .await
         {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    }
+
+    if let Sometimes::Present(url) = form.log_drain_url {
+        let url = url.map(|url| url.trim().to_string()).filter(|url| !url.is_empty());
+
+        if let Err(error) = update!(application { log_drain_url: url }).await {
             return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
         }
     }

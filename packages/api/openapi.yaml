@@ -541,6 +541,17 @@ paths:
       responses:
         "200":
           description: CSV attachment
+  /applications/{application}/log-drain/run:
+    parameters:
+      - $ref: "#/components/parameters/ApplicationSlug"
+    post:
+      operationId: runLogDrain
+      summary: Ship the application's new container log lines to its drain URL now
+      responses:
+        "200":
+          description: Number of lines delivered
+        "422":
+          description: No drain URL configured
   /applications/{application}/notifications:
     parameters:
       - $ref: "#/components/parameters/ApplicationSlug"

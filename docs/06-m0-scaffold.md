@@ -111,7 +111,7 @@ make check-heavy   # control plane + operator
 | Reverb provisioning | Operator reconciles a `Reverb` CR and the gateway routes it; the control plane creates `<env>-reverb` on enable, removes it on disable/destroy, sweeps orphans hourly, provisions clones with unique hosts, and rejects host conflicts, injects `PUSHER_*`, supports allowed origins, and is carried through export/import (ADR-0006) | Shared presence/Redis scaling |
 | Auth/RBAC | Done: sessions, roles, grants, tokens | Multi-tenant SSO |
 | Resources | Done: operator lifecycle, backups, PITR | More engines |
-| Observability | Done: metrics, logs, events, usage, email/HMAC/Slack notifications | Tracing, log drains |
+| Observability | Done: metrics, logs, events, usage, email/HMAC/Slack notifications, log drains | Tracing, error tracking |
 | CLI/MCP | Done: full API surface | More prompts |
 
 ## Verify

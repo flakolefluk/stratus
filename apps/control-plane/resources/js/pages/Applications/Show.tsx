@@ -10,6 +10,7 @@ type Application = {
     repository?: string | null;
     notifications_url?: string | null;
     notifications_slack_url?: string | null;
+    log_drain_url?: string | null;
     traffic_alert_5xx?: number | null;
     wake_alert_ms?: number | null;
     notifications_email?: string | null;
@@ -243,6 +244,15 @@ export default function ApplicationShow({
                         name="notifications_slack_url"
                         defaultValue={application.notifications_slack_url ?? ''}
                         placeholder="https://hooks.slack.com/services/..."
+                        className="mt-1 w-full rounded border px-3 py-2"
+                    />
+                </label>
+                <label className="col-span-2 text-sm">
+                    <span className="block text-neutral-500">Log drain URL (optional)</span>
+                    <input
+                        name="log_drain_url"
+                        defaultValue={application.log_drain_url ?? ''}
+                        placeholder="https://logs.example.com/ingest"
                         className="mt-1 w-full rounded border px-3 py-2"
                     />
                 </label>

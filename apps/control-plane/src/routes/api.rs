@@ -152,6 +152,7 @@ pub fn routes(route: &mut Router) {
         "/applications/{application}/members/{member}",
         applications::destroy_member,
     );
+    route.post("/applications/{application}/log-drain/run", applications::run_log_drain);
     route.get("/applications/{application}/notifications", applications::notifications);
     route.get(
         "/applications/{application}/notifications/export",

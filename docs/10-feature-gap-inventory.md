@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 379**. Statuses below were checked against the tree
+> Snapshot at **loop 380**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -67,7 +67,7 @@ between you and that sentence.
 | 14 | Object storage | **Partial** | Bundled MinIO/SeaweedFS; R2 works via S3 compatibility |
 | 15 | Managed queues | **Done** | SQS adapter, richer failed-job triage |
 | 16 | WebSockets | **Partial** | Shared cluster + Redis presence (ADR-0006 defers it) |
-| 17 | Observability | **Partial** | Tracing, log retention, log drains, error tracking (GlitchTip/Sentry); email, HMAC webhook, and Slack notifications are done |
+| 17 | Observability | **Partial** | Tracing, log retention, error tracking (GlitchTip/Sentry); notifications (email/HMAC/Slack) and log drains are done |
 | 18 | Metering | **Done** | Prometheus/OpenCost exports (post-1.0), storage/bandwidth rollups |
 | 19 | CLI / SDK / MCP | **Partial** | `packages/api-client` is a README — no generated Rust/TS SDK; repo config file; `ship` semantics |
 | 20 | Previews | **Partial** | PR comments back to GitHub; replication policies per resource type |
@@ -83,7 +83,7 @@ between you and that sentence.
 | **Registry retention / GC** | Images are private and every build is ~1 GB. The prune incident already caused an outage. |
 | **Secrets at rest** | Secret values live in a Kubernetes Secret; env values are plaintext in the CR. Laravel Cloud encrypts; a self-hosted platform should too. |
 | **Build isolation enforcement** | ADR-0003 calls it non-negotiable; today it is a rootless BuildKit pod, not a sandbox (no gVisor/Kata). |
-| **Log retention + drains** | Logs are searchable but never expire; no drain to external sinks. |
+| **Log retention** | Logs are searchable but never expire; drains now ship them externally. |
 | **Error tracking** | Docs/04 says "use GlitchTip/Sentry instead"; no integration. |
 | **Generated SDKs** | OpenAPI has 221 paths; the client package is a placeholder. |
 | **Helm OCI publish + upgrade path** | `make install` advertises `oci://ghcr.io/stratus/charts`; nothing publishes it, and migrations on upgrade are unproven. |

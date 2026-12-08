@@ -613,6 +613,12 @@ pub async fn route_alerts_scheduled() -> laravel::Result<()> {
     Ok(())
 }
 
+pub async fn log_drains_scheduled() -> laravel::Result<()> {
+    let _ = crate::services::log_drain::drain_all().await;
+
+    Ok(())
+}
+
 pub async fn prune_reverbs_scheduled() -> laravel::Result<()> {
     let _ = crate::services::reverb::prune_orphans().await;
 
