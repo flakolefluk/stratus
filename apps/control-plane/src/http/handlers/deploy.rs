@@ -117,26 +117,57 @@ pub struct HookParams {
 /// webhooks; the token is the credential. It runs the same guards as the
 /// authenticated endpoint and builds the environment's configured branch.
 pub async fn hook(Params(params): Params<HookParams>) -> Response {
-    let environment = match crate::services::deploy_hooks::environment_for_token(&params.token).await {
-        Ok(Some(environment)) => environment,
-        Ok(None) => return (StatusCode::NOT_FOUND, "unknown deploy hook").into_response(),
+    use crate::services::deploy_hooks::{HookConsumption, consume};
+
+    let (environment, limit, remaining) = match consume(&params.token).await {
+        Ok(HookConsumption::Allowed {
+            environment,
+            limit,
+            remaining,
+        }) => (*environment, limit, remaining),
+        Ok(HookConsumption::RateLimited { retry_after }) => {
+            let mut response = (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(json!({ "error": "deploy hook rate limit exceeded", "retry_after": retry_after })),
+            )
+                .into_response();
+            if let Ok(value) = retry_after.to_string().parse() {
+                response.headers_mut().insert("retry-after", value);
+            }
+            return response;
+        }
+        Ok(HookConsumption::Unknown) => return (StatusCode::NOT_FOUND, "unknown deploy hook").into_response(),
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
 
     if let Err(response) = enforce_compute(&environment).await {
-        return response;
+        return with_rate_headers(response, limit, remaining);
     }
     if let Err(response) = ensure_deployable(&environment).await {
-        return response;
+        return with_rate_headers(response, limit, remaining);
     }
     if let Err(response) = ensure_idle(&environment).await {
-        return response;
+        return with_rate_headers(response, limit, remaining);
     }
 
-    match deploy(environment, DeployRequest { image: None }, None).await {
+    let response = match deploy(environment, DeployRequest { image: None }, None).await {
         Ok(body) => Json(json!({ "hook": true, "deployment": body })).into_response(),
         Err(response) => response,
+    };
+
+    with_rate_headers(response, limit, remaining)
+}
+
+/// Tell the caller what is left of the hook's window, whatever the outcome.
+fn with_rate_headers(mut response: Response, limit: i64, remaining: i64) -> Response {
+    let headers = response.headers_mut();
+    for (name, value) in [("x-ratelimit-limit", limit), ("x-ratelimit-remaining", remaining)] {
+        if let Ok(value) = value.to_string().parse() {
+            headers.insert(name, value);
+        }
     }
+
+    response
 }
 
 /// Roll back from the dashboard, then return to the environment page.

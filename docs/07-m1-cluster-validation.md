@@ -5114,3 +5114,29 @@ Gateway tests are **45**, total **241**, MCP **224 tools**. The gateway image
 was rebuilt in Docker (a local macOS `cargo build --release` produces a Mach-O
 binary and crashloops with `Exec format error` inside the Linux container).
 
+## Deploy-hook rate limiting (loop 370)
+
+The deploy hook is public by design, which also made it an unbounded way to
+queue work. Each hook now carries a fixed one-minute window
+(`deploy_hooks.window_started_at` / `window_count`): the 11th request in a
+minute answers **429** with `Retry-After` and a JSON body, and every answer
+carries `x-ratelimit-limit` / `x-ratelimit-remaining` so CI can back off.
+
+The limit is 10/minute per hook, configurable with
+`STRATUS_DEPLOY_HOOK_RATE_LIMIT`. Requests with a valid token count even when a
+guard refuses them later (paused, quotas, deploy lock) — the point is to stop a
+runaway loop, not to reward failing calls. Unknown tokens still 404 before any
+accounting.
+
+Verified live against a paused throwaway environment:
+
+- status shows `rate_limit_per_minute: 10`
+- ten POSTs → **409** `environment is paused`, the eleventh → **429**
+  `retry-after: 59` with `{"error":"deploy hook rate limit exceeded"}`
+- the guard response carries `x-ratelimit-limit: 10`,
+  `x-ratelimit-remaining: 9`
+- the throwaway app and environment were deleted
+
+Control-plane tests are **130**, total **242**, MCP **224 tools**. The migration
+is `2027_01_22_000000_add_rate_limit_to_deploy_hooks`.
+

@@ -103,7 +103,7 @@ make check-heavy   # control plane + operator
 | Build service | BuildKit builds and deploys the full Siren app → Zot (npm + cargo, ~14 min cold) | Remote builders |
 | Operator | Reconciles Environment, Reverb, Database, Cache, Queue, Preview | App/build path, backups |
 | Gateway | Host routing, CR routes, wake, HTTP + WebSocket proxy, response cache with per-host and per-tag purge, TLS termination | WAF/cache rules |
-| Deploy hooks | Per-environment public webhook with rotate/revoke, CLI/MCP/dashboard | Commit-pinned hooks (needs a git source) |
+| Deploy hooks | Per-environment public webhook with rotate/revoke, rate limiting, CLI/MCP/dashboard | Commit-pinned hooks (needs a git source) |
 | Deploy orchestrator | `DeployJob` drives BuildKit or prebuilt images through the operator; built images roll out and health-check, and use the plan deploy command | — |
 | Reverb provisioning | Operator reconciles a `Reverb` CR and the gateway routes it; the control plane creates `<env>-reverb` on enable, removes it on disable/destroy, sweeps orphans hourly, provisions clones with unique hosts, and rejects host conflicts, injects `PUSHER_*`, supports allowed origins, and is carried through export/import (ADR-0006) | Shared presence/Redis scaling |
 | Auth/RBAC | Done: sessions, roles, grants, tokens | Multi-tenant SSO |

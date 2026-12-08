@@ -1150,6 +1150,12 @@ paths:
           description: Deployment queued
         "404":
           description: Unknown hook token
+        "429":
+          description: Rate limit exceeded; the hook allows 10 requests per minute by default
+          headers:
+            Retry-After:
+              schema:
+                type: integer
   /reverbs/prune:
     post:
       operationId: pruneReverbs
