@@ -55,7 +55,7 @@ audit log pagination, and wildcard audit filters.
 
 ### Pass checkpoint (loop 320)
 
-- **No in-flight work.** Latest code commit `PENDING` (wildcard audit filters);
+- **No in-flight work.** Latest code commit `0dfd18a` (wildcard audit filters);
   the handoff commit follows it. Tree clean.
 - **Tests 205/205** (domain 37, control plane 97, operator 24, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk 11 GB free**,
@@ -311,7 +311,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 320 complete; no in-flight work.** Latest code commit is `PENDING`.
+- **Loop 320 complete; no in-flight work.** Latest code commit is `0dfd18a`.
   Tests **205**, MCP **216 tools**, disk **11 GB** free, tree clean. Start loop
   321 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
