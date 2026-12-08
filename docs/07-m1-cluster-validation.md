@@ -4233,3 +4233,18 @@ Verified live:
   for each page.
 - Test resources and their audit rows were deleted; prod/staging/PR 7/HTTPS
   stayed **200**, API **401/200**.
+
+## Bucket activity timeline (loop 302)
+
+The bucket page now renders its last 20 audit entries (create/update/delete and
+object operations) through the shared `AuditTimeline`, with a CSV download at
+`GET /buckets/{bucket}/activity.csv` (web and API). Subject type `bucket`
+matches the events the bucket handlers already record.
+
+Verified live with a throwaway bucket:
+
+- Create and update produced `bucket.created` and `bucket.updated`; the CSV
+  returned both rows with quoted metadata and
+  `content-disposition: attachment; filename="audit-bucket-302-activity.csv"`.
+- The page props carried the same two entries.
+- The bucket, its `<name>-env` Secret, and its audit rows were deleted.

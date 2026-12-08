@@ -95,6 +95,7 @@ pub fn routes(route: &mut Router) {
             resource_grants::destroy_web,
         );
         route.get("/buckets/{bucket}", dashboard::bucket_detail);
+        route.get("/buckets/{bucket}/activity.csv", buckets::activity_csv);
         route.post("/buckets/{bucket}/objects", buckets::put_object_web);
         route.get("/buckets/{bucket}/objects/download", buckets::download_object);
         route.get("/buckets/{bucket}/objects/presign", buckets::presign_object_web);

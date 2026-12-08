@@ -79,6 +79,20 @@ pub async fn index_json(application: Application) -> Response {
     }
 }
 
+/// Download the bucket audit timeline as CSV.
+pub async fn activity_csv(bucket: Bucket) -> Response {
+    let application = match owner(&bucket).await {
+        Ok(application) => application,
+        Err(response) => return response,
+    };
+    if let Err(response) = access::require_application(&application, Access::View).await {
+        return response;
+    }
+
+    let csv = crate::services::audit::subject_csv("bucket", &bucket.name, 500).await;
+    crate::services::exports::csv_download(csv, &format!("{}-activity.csv", bucket.name))
+}
+
 pub async fn show(bucket: Bucket) -> Response {
     let application = match owner(&bucket).await {
         Ok(application) => application,

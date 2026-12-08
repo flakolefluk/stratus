@@ -912,9 +912,11 @@ pub async fn bucket_detail(
         Err(error) => (Vec::new(), None, Some(error)),
     };
 
+    let audit = crate::services::audit::subject_history("bucket", &bucket.name, 20).await;
+
     Ok(inertia::render(
         "Buckets/Show",
-        props! { bucket => bucket, application => application, objects => objects, prefix => prefix, next_token => next_token, error => error, credentials_ready => credentials_ready },
+        props! { bucket => bucket, application => application, objects => objects, prefix => prefix, next_token => next_token, error => error, credentials_ready => credentials_ready, audit => audit },
     ))
 }
 

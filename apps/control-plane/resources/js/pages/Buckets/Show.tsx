@@ -1,4 +1,5 @@
 import { useState, type ChangeEvent } from 'react';
+import AuditTimeline, { type AuditEntry } from '../../components/AuditTimeline';
 
 type Bucket = {
     id: number;
@@ -23,6 +24,7 @@ export default function BucketShow({
     next_token,
     error,
     credentials_ready,
+    audit,
     csrf_token,
 }: {
     bucket: Bucket;
@@ -32,6 +34,7 @@ export default function BucketShow({
     next_token: string | null;
     error: string | null;
     credentials_ready: boolean;
+    audit: AuditEntry[];
     csrf_token: string;
 }) {
     const [uploadState, setUploadState] = useState<string | null>(null);
@@ -446,6 +449,8 @@ export default function BucketShow({
                     <p className="mt-2 text-sm text-neutral-600">{uploadState}</p>
                 ) : null}
             </section>
+
+            <AuditTimeline entries={audit} csvHref={`/buckets/${bucket.name}/activity.csv`} />
         </main>
     );
 }
