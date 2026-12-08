@@ -46,6 +46,10 @@ pub async fn prune_idempotency() -> laravel::Result<()> {
     track("prune_idempotency", super::maintenance::prune_idempotency_scheduled()).await
 }
 
+pub async fn approval_reminders() -> laravel::Result<()> {
+    track("approval_reminders", super::maintenance::approval_reminders_scheduled()).await
+}
+
 pub async fn token_expiry_alerts() -> laravel::Result<()> {
     track(
         "token_expiry_alerts",

@@ -134,6 +134,8 @@ pub struct RouteQuery {
     state: Option<String>,
     /// `ok`, `due`, `expired`, or `missing`.
     tls: Option<String>,
+    /// Show this host's audit timeline.
+    host: Option<String>,
 }
 
 async fn filtered(query: &RouteQuery) -> Result<(Vec<Value>, usize), String> {
@@ -576,7 +578,28 @@ pub async fn sample() -> Response {
     }
 }
 
+/// Download one host's audit timeline as CSV.
+pub async fn host_activity_csv(Params(host): Params<String>) -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
+    let csv = crate::services::audit::subject_csv("host", &host, 500).await;
+    crate::services::exports::csv_download(csv, &format!("{host}-activity.csv"))
+}
+
 pub async fn page(Query(query): Query<RouteQuery>) -> Response {
+    let selected_host = query
+        .host
+        .as_deref()
+        .map(str::trim)
+        .filter(|host| !host.is_empty())
+        .map(ToString::to_string);
+    let host_activity = match selected_host.as_deref() {
+        Some(host) => crate::services::audit::subject_history("host", host, 20).await,
+        None => Vec::new(),
+    };
+
     match filtered(&query).await {
         Ok((routes, total)) => {
             let hosts = routes
@@ -631,7 +654,9 @@ pub async fn page(Query(query): Query<RouteQuery>) -> Response {
                     wakes => wakes,
                     alerts => alerts,
                     alert_states => alert_states,
-                    can_clear_alerts => can_clear_alerts
+                    can_clear_alerts => can_clear_alerts,
+                    selected_host => selected_host,
+                    host_activity => host_activity
                 },
             )
             .into_response()

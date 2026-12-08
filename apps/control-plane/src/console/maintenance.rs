@@ -132,6 +132,14 @@ async fn prune_organization_retention() -> laravel::Result<()> {
     Ok(())
 }
 
+pub async fn approval_reminders_scheduled() -> laravel::Result<()> {
+    crate::services::approval_reminders::send_reminders()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+
+    Ok(())
+}
+
 pub async fn token_expiry_alerts_scheduled() -> laravel::Result<()> {
     crate::services::token_expiry::send_alerts()
         .await

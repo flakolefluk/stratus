@@ -26,6 +26,7 @@ pub fn routes(route: &mut Router) {
     route.middleware(require_dashboard_session).group(|route| {
         route.get("/", dashboard::index);
         route.get("/routes", routes::page);
+        route.get("/routes/{host}/activity.csv", routes::host_activity_csv);
         route.post("/routes/alerts/states/clear-all", routes::clear_all_alert_states_web);
         route.post("/routes/alerts/states/{host}/clear", routes::clear_alert_state_web);
         route.get("/search", search::page);

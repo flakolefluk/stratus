@@ -43,6 +43,8 @@ function ago(timestamp?: string | null) {
     return `${Math.floor(seconds / 86400)}d ago`;
 }
 
+import AuditTimeline, { type AuditEntry } from '../../components/AuditTimeline';
+
 export default function RoutesIndex({
     routes,
     total,
@@ -57,6 +59,8 @@ export default function RoutesIndex({
     alerts,
     alert_states,
     can_clear_alerts,
+    selected_host,
+    host_activity,
     csrf_token,
 }: {
     routes: Route[];
@@ -91,6 +95,8 @@ export default function RoutesIndex({
         alerted_at?: string | null;
     }[];
     can_clear_alerts: boolean;
+    selected_host: string | null;
+    host_activity: AuditEntry[];
     csrf_token: string;
 }) {
     const pageLink = (target: number) => {
@@ -175,7 +181,15 @@ export default function RoutesIndex({
                     <tbody>
                         {routes.map((route) => (
                             <tr key={route.host}>
-                                <td className="border-b py-2 font-mono text-xs">{route.host}</td>
+                                <td className="border-b py-2 font-mono text-xs">
+                                    {route.host}
+                                    <a
+                                        className="ml-2 underline"
+                                        href={`/routes?host=${encodeURIComponent(route.host)}`}
+                                    >
+                                        Activity
+                                    </a>
+                                </td>
                                 <td className="border-b py-2">{route.application}</td>
                                 <td className="border-b py-2">
                                     <a className="underline" href={`/environments/${route.environment}`}>
@@ -391,6 +405,12 @@ export default function RoutesIndex({
                     )}
                 </div>
             </div>
+            {selected_host ? (
+                <AuditTimeline
+                    entries={host_activity}
+                    csvHref={`/routes/${encodeURIComponent(selected_host)}/activity.csv`}
+                />
+            ) : null}
         </main>
     );
 }

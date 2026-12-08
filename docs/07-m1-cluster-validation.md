@@ -4439,3 +4439,14 @@ with an amber "unused N day(s)" badge; the tokens JSON API carries
 Verified live: a token created 40 days ago with no use reported `stale: true`
 and 40 days; one used 5 days ago reported `stale: false` and 5 days. Both rows
 were deleted.
+
+## Per-host route activity (loop 315)
+
+Each row in the route table links to `/routes?host=<host>`, which renders the
+host's last 20 audit events (certificate issuance/removal, alert state clears,
+expiry alerts) through `AuditTimeline`, with a CSV download at
+`GET /routes/{host}/activity.csv` (web and API).
+
+Verified live for `staging.siren.local`: the page props reported the selected
+host and the synthetic `route.certificate_issued` event plus alert-state rows;
+the CSV returned both. The synthetic row was deleted.

@@ -15,6 +15,7 @@ pub fn routes(route: &mut Router) {
     route.get("/metrics", metrics::index);
     route.post("/metrics/prune", metrics::prune);
     route.get("/routes", routes::index_json);
+    route.get("/routes/{host}/activity.csv", routes::host_activity_csv);
     route.get("/search", search::index_json);
     route.get("/routes/traffic/export", routes::traffic_export);
     route.get("/routes/wakes", routes::wakes);
