@@ -55,9 +55,9 @@ OpenAPI.
 - **No in-flight work.** Latest code commit `fc6d1dc` (full Siren build +
   bind-address fix); the handoff commit follows it. Tree clean.
 - **Tests 209/209** (domain 37, control plane 97, operator 24, gateway 41,
-  CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk ~2 GB free**,
-  **9 pods** (staging now runs the BuildKit image), **0 Jobs**, **0 managed
-  test resources**.
+  CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk ~5 GB free**,
+  **8 pods at steady state** (staging runs the BuildKit image), **0 Jobs**,
+  **0 managed test resources**.
 - **Live:** prod (Host `127.0.0.1`) / staging / PR 7 / HTTPS **200**, API
   **401/200**, `/api/health` **200**; `www.`→apex chains verified for staging
   over HTTP and HTTPS, and 308 locations for production.
@@ -408,7 +408,7 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
 - **Loop 351 complete; no in-flight work.** Latest code commit is `fc6d1dc`.
-  Tests **209**, MCP **216 tools**, disk **~2 GB** free, tree clean. Start loop
+  Tests **209**, MCP **216 tools**, disk **~5 GB** free, tree clean. Start loop
   352 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
