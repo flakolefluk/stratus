@@ -475,6 +475,36 @@ pub async fn alert_states() -> Response {
     }
 }
 
+/// Download queue backlog alert dedupe windows as CSV.
+pub async fn export_alert_states() -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+    let states = match QueueAlertState::query()
+        .order_by(QueueAlertState::alerted_at.desc())
+        .get()
+        .await
+    {
+        Ok(states) => states,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    let mut csv = String::from("queue,alerted_at\n");
+    for state in states {
+        csv.push_str(&format!(
+            "{},{}\n",
+            crate::services::exports::csv_field(&state.queue),
+            state
+                .alerted_at
+                .as_ref()
+                .map(|alerted| crate::services::exports::csv_field(&alerted.to_string()))
+                .unwrap_or_default(),
+        ));
+    }
+
+    crate::services::exports::csv_download(csv, "queue-alert-states.csv")
+}
+
 /// Clear one queue's backlog alert dedupe window (admin).
 pub async fn clear_alert_state(Params(queue): Params<String>, Query(query): Query<QueueAlertStateQuery>) -> Response {
     if let Err(response) = crate::services::access::require_platform_admin().await {

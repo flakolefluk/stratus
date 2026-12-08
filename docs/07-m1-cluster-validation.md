@@ -4722,3 +4722,11 @@ CSV, labelled `redelivered`/`redelivery failed`.
 Verified live with a local hook and a throwaway database event: redelivery
 returned 200, and both the list and CSV showed `redelivered`, HTTP 200, one
 event. The subscription, database, hook, and audit rows were removed.
+
+## Queue alert-state CSV (loop 348)
+
+`GET /queues/alerts/states/export` returns queue backlog alert dedupe windows
+(queue, alerted_at), linked from the queue page.
+
+Verified live with a synthetic state row: the CSV returned `csv-queue-348` and
+the timestamp; the row was deleted.

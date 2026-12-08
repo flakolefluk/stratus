@@ -115,6 +115,9 @@ export default function QueueShow({
                 <dt className="text-neutral-500">Last backlog alert</dt>
                 <dd>
                     {alert_state?.alerted_at ?? 'never'}
+                    <a className="ml-3 underline" href="/queues/alerts/states/export">
+                        Download alert states CSV
+                    </a>
                     {alert_state ? (
                         <form
                             method="post"
