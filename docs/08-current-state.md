@@ -56,7 +56,7 @@ timeline-to-audit-log links, and automatic domain verification.
 
 ### Pass checkpoint (loop 324)
 
-- **No in-flight work.** Latest code commit `PENDING` (automatic domain verification);
+- **No in-flight work.** Latest code commit `a7fe1fa` (automatic domain verification);
   the handoff commit follows it. Tree clean.
 - **Tests 205/205** (domain 37, control plane 97, operator 24, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk 11 GB free**,
@@ -323,7 +323,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 324 complete; no in-flight work.** Latest code commit is `PENDING`.
+- **Loop 324 complete; no in-flight work.** Latest code commit is `a7fe1fa`.
   Tests **205**, MCP **216 tools**, disk **11 GB** free, tree clean. Start loop
   325 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
