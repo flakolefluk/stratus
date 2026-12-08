@@ -1590,12 +1590,38 @@ pub async fn import_preview(Valid(form): Valid<PreviewImport>) -> Response {
         }));
     }
 
+    let existing_reverbs = resources.list_all("Reverb", "reverbs").await.unwrap_or_default();
+    let mut reverbs = Vec::new();
+    for plan in crate::services::application_import::reverb_plans(&form.manifest) {
+        let new_slug = format!("{prefix}{}", plan.environment);
+        let name = crate::services::reverb::reverb_name(&new_slug);
+        let exists = existing_reverbs
+            .iter()
+            .any(|reverb| reverb.get("name").and_then(serde_json::Value::as_str) == Some(name.as_str()));
+        let host = plan.hosts.first().cloned();
+        let host_conflict = host
+            .as_deref()
+            .is_some_and(|host| crate::services::reverb::host_claimant(&existing_reverbs, &name, host).is_some());
+        if exists {
+            conflicts.push(format!("Reverb {name} exists"));
+        }
+        reverbs.push(serde_json::json!({
+            "environment": new_slug,
+            "name": name,
+            "host": host,
+            "host_conflict": host_conflict,
+            "replicas": plan.replicas,
+            "exists": exists,
+        }));
+    }
+
     Json(serde_json::json!({
         "application": { "slug": slug, "name": name, "exists": application_exists },
         "environments": environments,
         "skipped_previews": skipped_previews,
         "resources": planned_resources,
         "buckets": buckets,
+        "reverbs": reverbs,
         "conflicts": conflicts,
         "creatable": conflicts.is_empty(),
     }))

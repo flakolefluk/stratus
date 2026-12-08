@@ -4974,3 +4974,14 @@ minimal manifest created `reverb-import-staging-reverb` with a fresh key,
 `KEEP_ME` preserved, and `ws.reverb-import-staging.siren.local` (health OK,
 because the short host was taken). Deleting the imported application removed
 the CR and pods. Control-plane tests are **120** (total **232**).
+
+### Import preview parity (loop 363)
+
+The dry-run import preview now lists planned Reverb resources with their target
+environment, CR name, requested host, `host_conflict`, replicas, and `exists`.
+A conflicting host does not make the import non-creatable because the execute
+path falls back to a unique host.
+
+Verified on the Siren manifest: the preview reported
+`reverb-import-staging-reverb`, host `ws.siren.local`, `host_conflict: true`,
+and `creatable: true`.
