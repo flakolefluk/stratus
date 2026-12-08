@@ -4991,3 +4991,16 @@ and `creatable: true`.
 `stratus app-import` now reports the planned/imported Reverb count in both the
 dry-run line (`1 reverb(s)`) and the execute summary, matching the API's
 `reverbs` field.
+
+### Import preview dashboard parity (loop 365)
+
+The dashboard import preview now lists planned Reverb resources with their CR
+name, host, a "host in use → fallback" note, replicas, and existence, and the
+summary line includes the Reverb count. Verified by posting the Siren manifest
+to `/applications/import/preview` and checking the Inertia props.
+
+### Managed Reverb complete
+
+Reverb now covers provisioning, disable/destroy cleanup, hourly orphan sweep,
+clone provisioning, unique-host selection, export/import, and preview parity
+across the API, CLI, MCP, and dashboard.

@@ -6,6 +6,14 @@ type Plan = {
     skipped_previews?: string[];
     resources: Record<string, { old: string; name: string; exists: boolean }[]>;
     buckets: { old: string; name: string; exists: boolean; credentials: boolean }[];
+    reverbs?: {
+        environment: string;
+        name: string;
+        host: string | null;
+        host_conflict: boolean;
+        replicas: number;
+        exists: boolean;
+    }[];
     conflicts: string[];
     creatable: boolean;
 };
@@ -105,7 +113,7 @@ export default function ApplicationImport({
                     <h2 className="text-xl font-semibold">Preview</h2>
                     <p className={`mt-1 text-sm ${plan.creatable ? 'text-green-700' : 'text-red-700'}`}>
                         {plan.creatable
-                            ? `Creatable: ${plan.application.slug} · ${plan.environments.length} environment(s)`
+                            ? `Creatable: ${plan.application.slug} · ${plan.environments.length} environment(s) · ${plan.reverbs?.length ?? 0} reverb(s)`
                             : `Conflicts: ${plan.conflicts.join('; ')}`}
                     </p>
 
@@ -130,6 +138,34 @@ export default function ApplicationImport({
                                         <td className="border-b py-2 font-mono text-xs">{environment.slug}</td>
                                         <td className="border-b py-2 font-mono text-xs">{environment.host}</td>
                                         <td className="border-b py-2">{environment.exists ? 'yes' : 'no'}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    ) : null}
+
+                    {plan.reverbs && plan.reverbs.length > 0 ? (
+                        <table className="mt-6 w-full text-left text-sm">
+                            <thead className="text-neutral-500">
+                                <tr>
+                                    <th className="border-b py-2">Reverb</th>
+                                    <th className="border-b py-2">Host</th>
+                                    <th className="border-b py-2">Replicas</th>
+                                    <th className="border-b py-2">Exists</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {plan.reverbs.map((reverb) => (
+                                    <tr key={reverb.name}>
+                                        <td className="border-b py-2 font-mono text-xs">{reverb.name}</td>
+                                        <td className="border-b py-2 font-mono text-xs">
+                                            {reverb.host ?? 'auto'}
+                                            {reverb.host_conflict ? (
+                                                <span className="ml-2 text-amber-700">host in use → fallback</span>
+                                            ) : null}
+                                        </td>
+                                        <td className="border-b py-2">{reverb.replicas}</td>
+                                        <td className="border-b py-2">{reverb.exists ? 'yes' : 'no'}</td>
                                     </tr>
                                 ))}
                             </tbody>
