@@ -50,12 +50,12 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 353)
+### Pass checkpoint (loop 354)
 
-- **No in-flight work.** Latest code commit `561ba46` (canary analysis);
+- **No in-flight work.** Latest code commit `PENDING` (unique build tags);
   the handoff commit follows it. Tree clean.
-- **Tests 215/215** (domain 37, control plane 103, operator 24, gateway 41,
-  CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk ~3 GB free**,
+- **Tests 216/216** (domain 37, control plane 104, operator 24, gateway 41,
+  CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk ~2 GB free**,
   **8 pods at steady state** (staging runs the rebuilt BuildKit image with no
   bind env vars), **0 Jobs**, **0 managed test resources**.
 - **Live:** prod (Host `127.0.0.1`) / staging / PR 7 / HTTPS **200**, API
@@ -342,6 +342,14 @@ OpenAPI.
   `automated: true`. Verified live: 26 canary requests to a broken image gave
   26 5xx → `regressing`; the task cleared the canary and removed its
   Deployment, staging stayed **200**.
+- **Loop 354 shipped:** manual builds now tag the image `manual-<deployment
+  id>` instead of `manual`, so a rebuild changes the Deployment spec and rolls
+  out instead of reusing the node's cached digest. The deploy handler has a
+  small `build_tag` helper with a unit test. Verified through BuildKit with a
+  tiny Node dummy app (the disk was too tight for a full Rust rebuild):
+  deployment 142 pushed `siren:manual-142`, the CR and Deployment took the new
+  tag, the rollout succeeded, and `/up` returned `ok`; deployment 143 restored
+  the real built Siren image (200).
 
 **Resume checklist**
 
@@ -355,15 +363,15 @@ OpenAPI.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-353)**.
+5. Pick one candidate from **Next loop candidates (post-354)**.
 
-### New session bootstrap (loop 354+)
+### New session bootstrap (loop 355+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-353)**.
+> results, and continue the loop from **Next loop candidates (post-354)**.
 > The full Siren build is done; staging runs the BuildKit image. The remaining
 > candidates are environment-blocked, so report if that changes.
 
@@ -434,9 +442,9 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 353 complete; no in-flight work.** Latest code commit is `561ba46`.
-  Tests **215**, MCP **216 tools**, disk **~3 GB** free, tree clean. Start loop
-  354 in a **fresh session** using the bootstrap above, then read this file,
+- **Loop 354 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **216**, MCP **216 tools**, disk **~2 GB** free, tree clean. Start loop
+  355 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -1416,17 +1424,13 @@ control plane, and operator are current.
 3. **Multi-node / HA validation.** Single-node kind today.
 4. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-353)
+### Next loop candidates (post-354)
 
-1. **Unique build tags** — manual BuildKit deploys always tag the image
-   `manual`, so rebuilding an app produces the same image string and the
-   Deployment does not roll out (the node keeps the old digest). Tag each build
-   with the deployment id (or deploy by digest); found during loop 351.
-2. **Canary auto-promote** — the analysis has the data; optionally promote a
+1. **Canary auto-promote** — the analysis has the data; optionally promote a
    canary after a healthy window with enough traffic (manual promote today).
-3. **Multi-node/HA validation** — blocked on a multi-node cluster (a second
+2. **Multi-node/HA validation** — blocked on a multi-node cluster (a second
    kind node needs ~9 GB of its own).
-4. **Shared Reverb presence** — needs Redis-backed presence in the Reverb
+3. **Shared Reverb presence** — needs Redis-backed presence in the Reverb
    crate; sticky routing works on one pod.
 
 Session/harness improvements are tracked separately in

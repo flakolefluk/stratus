@@ -4827,3 +4827,18 @@ Verified live on staging:
 - `POST /api/scheduled-runs/canary_analysis/run` cleared the canary image,
   removed its Deployment, audited `canary.aborted` with `automated: true` and
   the metrics, and staging stayed **200**.
+
+## Unique build tags (loop 354)
+
+Every manual BuildKit deploy previously tagged the image `manual`, so a
+rebuild produced the same image string and the Deployment never rolled; the
+node kept the old digest. Manual builds now tag `manual-<deployment id>`.
+
+Verified through the same BuildKit path with a tiny Node dummy app (the disk
+was too tight for a full Rust rebuild; the full build was verified in loop 351):
+
+- deploy 142 pushed `host.docker.internal:5050/siren:manual-142`; the CR and
+  Deployment both took the new tag and a new ReplicaSet rolled out;
+- `/up` returned `ok` from the dummy image, and the deployment succeeded;
+- deploy 143 restored `host.docker.internal:5050/siren:manual` (the real built
+  Siren) and staging returned **200**.

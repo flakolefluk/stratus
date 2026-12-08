@@ -405,6 +405,12 @@ async fn deploy(
     start_deployment(application, environment, deployment_id, form.image).await
 }
 
+/// A unique image tag per manual build. Reusing one tag makes the Deployment
+/// spec identical after a rebuild, so the node keeps the cached digest.
+fn build_tag(deployment_id: i64) -> String {
+    format!("manual-{deployment_id}")
+}
+
 async fn start_deployment(
     application: Application,
     environment: Environment,
@@ -431,9 +437,10 @@ async fn start_deployment(
                 .collect::<Vec<_>>()
         })
     });
+    let tag = build_tag(deployment_id);
     let plan = plan_for_with(
         &application.slug,
-        "manual",
+        &tag,
         &application.slug,
         &registry,
         base_image.as_deref(),
@@ -611,5 +618,16 @@ pub async fn reject_web(Params(deployment): Params<String>) -> Response {
         Redirect::to("/").into_response()
     } else {
         response
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn manual_build_tags_are_unique_per_deployment() {
+        assert_eq!(build_tag(7), "manual-7");
+        assert_ne!(build_tag(7), build_tag(8));
     }
 }

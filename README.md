@@ -56,7 +56,7 @@ docs/                   Teardown, plan, ADRs, Siren contract
 - Domain crate: **37 passing tests** (`make test`).
 - Gateway: **41 passing tests** (routes, Environment + Reverb CR mapping, wake registry, WebSocket upgrade detection + handshake, Pusher event fan-out, sticky endpoint selection, rate limiting, response caching, `www.`→apex canonical redirects). TLS termination is configuration, verified live.
 - Wake proxy: **4 passing tests**; scales idle databases/caches to zero and wakes them on connect through a per-resource proxy.
-- Control plane: compiles, clippy-clean, 103 tests (slug, build plans, base/command overrides, BuildKit args/digest + fake buildctl, deploy job, webhook signatures, env variable validation, password comparison, token scopes/expiry, branch URLs).
+- Control plane: compiles, clippy-clean, 104 tests (slug, build plans, base/command overrides, BuildKit args/digest + fake buildctl, deploy job, webhook signatures, env variable validation, password comparison, token scopes/expiry, branch URLs).
 - Operator: compiles, clippy-clean, 24 tests; reconciles `Environment`, `Reverb`, `Preview`, `Database`, `Cache`, `Queue`, and scheduler CronJobs.
 - CLI: **2 passing tests**; real API calls for scoped auth/tokens, status, apps + notifications, envs, env clone, env vars/secrets, env status, previews + pruning/updates, logs, databases/caches/queues with updates, backup cleanup/cross-database restore, releases, deployments + retry, deployment comparison, rollback, restart, cancel, domains, filtered audit, audit webhook subscriptions, metrics, ship, delete, and deploy.
 - MCP: **4 passing tests**; 216 tools plus resources and prompts.
