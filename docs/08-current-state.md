@@ -651,8 +651,8 @@ Without entries, use curl with `Host:`.
 API auth is **enabled** (`STRATUS_AUTH_REQUIRED=true`). API routes require a
 bearer token; webhooks are excluded.
 
-The dashboard is gated by `STRATUS_DASHBOARD_PASSWORD` (currently
-`stratus-dev`). `/login` sets a session cookie; `/logout` clears it. Unset the
+The dashboard is gated by `STRATUS_DASHBOARD_PASSWORD`. The dev value lives in
+`/tmp/start-cp.sh` (not committed); a fresh value only forces a re-login. `/login` sets a session cookie; `/logout` clears it. Unset the
 variable to leave the dashboard open in local development.
 
 - Dev token: `/tmp/stratus-token` (contents `stratus_...`). If lost, recreate:
@@ -665,7 +665,8 @@ variable to leave the dashboard open in local development.
   - clear the table (`DELETE FROM api_tokens;`) and bootstrap a new token via
     `POST /api/tokens` while the table is empty.
 - CLI/MCP: `export STRATUS_TOKEN=$(cat /tmp/stratus-token)`.
-- Dashboard: `http://127.0.0.1:8000/login`, password `stratus-dev`.
+- Dashboard: `http://127.0.0.1:8000/login`, password from
+  `STRATUS_DASHBOARD_PASSWORD` (dev value in `/tmp/start-cp.sh`).
 - Tokens default to `read,write`; `read` tokens get **403** on writes and token
   management. `stratus auth --scope read` creates a read-only token.
 
@@ -721,10 +722,13 @@ kubectl port-forward svc/stratus-gateway 18084:80 &
 kubectl port-forward svc/stratus-gateway 18443:443 &   # optional, TLS
 
 # control plane (must run from the app directory for views/public assets)
+# Secret values are not committed. Reuse /tmp/start-cp.sh on the dev machine,
+# or pass fresh dev values; a new APP_KEY only invalidates encrypted
+# sessions/tokens.
 cd apps/control-plane
 APP_NAME=Stratus APP_ENV=production APP_DEBUG=false \
 APP_URL=http://127.0.0.1:8000 \
-APP_KEY='base64:qODy4XCSjd2MBpIf+uzjyUFZafcJgyOFSW5+jTx4rqQ=' \
+APP_KEY='<base64 app key — see /tmp/start-cp.sh; not committed>' \
 DATABASE_URL='postgres://postgres:postgres@127.0.0.1:55432/stratus' \
 REDIS_URL='redis://127.0.0.1:56379' \
 STRATUS_BASE_DOMAIN=siren.local STRATUS_DEFAULT_REGION=local \
@@ -736,8 +740,8 @@ STRATUS_TOKEN_EXPIRY_ALERT_DAYS=7 \
 STRATUS_APPROVAL_REMINDER_HOURS=12 \
 STRATUS_PREVIEW_TTL_DAYS=7 \
 STRATUS_QUEUE_REDIS_URL='redis://127.0.0.1:56379' \
-STRATUS_DASHBOARD_PASSWORD=stratus-dev \
-GITHUB_WEBHOOK_SECRET=testsecret GITLAB_WEBHOOK_SECRET=gitlabsecret \
+STRATUS_DASHBOARD_PASSWORD='<dashboard password — see /tmp/start-cp.sh>' \
+GITHUB_WEBHOOK_SECRET='<github secret>' GITLAB_WEBHOOK_SECRET='<gitlab secret>' \
 STRATUS_PREVIEW_HOST_SUFFIX=siren.local STRATUS_PREVIEW_URL_PORT=18084 \
 STRATUS_PREVIEW_URL_SCHEME=http STRATUS_PREVIEW_IMAGE=siren:linux \
 STRATUS_PREVIEW_BASE_ENV=production RUST_LOG=info \
@@ -1498,15 +1502,18 @@ control plane, and operator are current.
 
 ### Next loop candidates (post-359)
 
-1. **Redact dev secrets in `docs/08`** — the restart recipe carries the local
-   `APP_KEY`, `stratus-dev` dashboard password, and test webhook secrets; the
-   repo is public now.
-2. **Multi-node/HA validation** — blocked on a multi-node cluster (a second
+1. **Multi-node/HA validation** — blocked on a multi-node cluster (a second
    kind node needs ~9 GB of its own).
-3. **Shared Reverb presence** — needs Redis-backed presence in the Reverb
+2. **Shared Reverb presence** — needs Redis-backed presence in the Reverb
    crate; sticky routing works on one pod.
-4. **Flap detection for health alerts** — alert only after N consecutive
+3. **Flap detection for health alerts** — alert only after N consecutive
    failed samples, to avoid noisy single-sample pages.
+4. **Reusable Reverb host policy** — allow per-application default WS hosts
+   instead of the cluster-wide `ws.<base domain>`, so multiple apps can each
+   own a Reverb server.
+
+> Dev secrets were redacted from this file after the repo was published; the
+> real local values live only in `/tmp/start-cp.sh`.
 
 Session/harness improvements are tracked separately in
 `docs/09-session-performance.md` (**Future improvements**): upgrade opencode,
