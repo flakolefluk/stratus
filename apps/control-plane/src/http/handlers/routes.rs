@@ -196,6 +196,39 @@ pub async fn index_json(Query(query): Query<RouteQuery>) -> Response {
     }
 }
 
+/// Download every routed host's certificate state as CSV.
+pub async fn export_certificates() -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+    let routes = match rows().await {
+        Ok(routes) => routes,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    let mut csv = String::from("host,issuer,expires_at,days_remaining,state\n");
+    for route in routes {
+        let Some(host) = route["host"].as_str() else {
+            continue;
+        };
+        let certificate = crate::services::certificates::show(host).await.ok().flatten();
+        let summary = crate::services::certificates::summary(host, certificate.as_ref());
+        csv.push_str(&format!(
+            "{},{},{},{},{}\n",
+            crate::services::exports::csv_field(host),
+            crate::services::exports::csv_field(summary["issuer"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(summary["expires_at"].as_str().unwrap_or_default()),
+            summary["days_remaining"]
+                .as_i64()
+                .map(|days| days.to_string())
+                .unwrap_or_default(),
+            crate::services::exports::csv_field(summary["state"].as_str().unwrap_or_default()),
+        ));
+    }
+
+    crate::services::exports::csv_download(csv, "certificates.csv")
+}
+
 /// Download the route table matching the current filters as CSV.
 pub async fn export(mut query: Query<RouteQuery>) -> Response {
     query.page = 1;

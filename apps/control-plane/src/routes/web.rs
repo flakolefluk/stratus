@@ -27,6 +27,7 @@ pub fn routes(route: &mut Router) {
         route.get("/", dashboard::index);
         route.get("/routes", routes::page);
         route.get("/routes/export", routes::export);
+        route.get("/certificates/export", routes::export_certificates);
         route.get("/routes/{host}/activity.csv", routes::host_activity_csv);
         route.post("/routes/alerts/states/clear-all", routes::clear_all_alert_states_web);
         route.post("/routes/alerts/states/{host}/clear", routes::clear_alert_state_web);

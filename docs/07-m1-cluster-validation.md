@@ -4656,3 +4656,11 @@ creation time, linked from the resources page.
 
 Verified live with a throwaway bucket: the CSV returned its row and an attachment
 filename. The bucket and its audit rows were deleted.
+
+## Certificate inventory CSV (loop 338)
+
+`GET /certificates/export` lists every routed host with issuer, expiry, days
+remaining, and state, linked from the routes page.
+
+Verified live: `127.0.0.1` was `missing`; the three Siren hosts showed
+`stratus-ca`, 89 days remaining, `ok`, with an attachment filename.
