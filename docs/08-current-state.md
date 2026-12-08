@@ -1569,6 +1569,13 @@ control plane, and operator are current.
 > **Gateway rollout:** rebuild with `docker build -f services/gateway/Dockerfile
 > -t gateway:linux .`, import, `kubectl rollout restart deploy/stratus-gateway`,
 > then restart the 18084/18443 port-forwards (they drop).
+>
+> **Do not prune images that scaled-to-zero deployments need.** `crictl rmi
+> --prune` removed `siren:linux` while production and PR 7 were asleep, so
+> wake failed with `ErrImagePull`. Re-tag from an image already in the node:
+> `docker exec stratus-control-plane ctr -n k8s.io images tag
+> host.docker.internal:5050/siren:manual-180 docker.io/library/siren:linux`
+> (then request the host to wake it).
 Session/harness improvements are tracked separately in
 `docs/09-session-performance.md` (**Future improvements**): upgrade opencode,
 log rotation, periodic `VACUUM`, pruning finished sessions past ~500 MB, and
