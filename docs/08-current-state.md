@@ -53,7 +53,7 @@ OpenAPI.
 
 ### Pass checkpoint (loop 358)
 
-- **No in-flight work.** Latest code commit `PENDING` (compaction handoff);
+- **No in-flight work.** Latest code commit `6d1c32e` (compaction handoff);
   the handoff commit follows it. Tree clean; CI green.
 - **Tests 221/221** (domain 37, control plane 109, operator 24, gateway 41,
   CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk ~5.7 GB host /
@@ -498,7 +498,7 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 358 complete; no in-flight work.** Latest code commit is `PENDING`.
+- **Loop 358 complete; no in-flight work.** Latest code commit is `6d1c32e`.
   Tests **221**, MCP **216 tools**, disk **~5.7 GB host / 5.1 GB VM** free,
   tree clean, CI green, and `main` is pushed to
   `git@github.com:flakolefluk/stratus.git`. **Rebuild `/tmp/stratus-operator`
