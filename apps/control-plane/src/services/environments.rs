@@ -226,6 +226,30 @@ impl EnvironmentTarget {
         Ok(())
     }
 
+    /// Signal the gateway to drop cached responses for the environment's hosts.
+    ///
+    /// The gateway watches the annotation and purges each host on change; the
+    /// random suffix guarantees a change even for two purges in the same tick.
+    pub async fn purge_cache(&self, name: &str) -> Result<(), String> {
+        let stamp = format!("{}-{}", laravel::now(), rand::random::<u64>());
+        self.environments()
+            .patch(
+                name,
+                &PatchParams::default(),
+                &Patch::Merge(json!({
+                    "metadata": {
+                        "annotations": { "stratus.dev/cache-purged-at": stamp }
+                    }
+                })),
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+
+        audit::record("environment.cache_purged", "environment", name, json!({})).await;
+
+        Ok(())
+    }
+
     /// Rollout state of the environment's Deployment.
     pub async fn deployment_status(&self, name: &str) -> Result<serde_json::Value, String> {
         let deployments: Api<K8sDeployment> = Api::namespaced(self.client.clone(), &self.namespace);

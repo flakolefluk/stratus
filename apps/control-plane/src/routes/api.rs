@@ -199,6 +199,7 @@ pub fn routes(route: &mut Router) {
     route.delete("/environments/{environment}/reverb", reverb::detach);
     route.get("/environments/{environment}/deploy-hook", deploy_hooks::show);
     route.post("/environments/{environment}/deploy-hook", deploy_hooks::rotate);
+    route.post("/environments/{environment}/purge-cache", environments::purge_cache);
     route.delete("/environments/{environment}/deploy-hook", deploy_hooks::revoke);
     route.post("/webhooks/deploy/{token}", deploy::hook);
     route.post("/reverbs/prune", reverb::prune);

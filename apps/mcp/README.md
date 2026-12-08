@@ -73,6 +73,7 @@ Tools:
 - `restore_database_to_time`
 - `autoscale_queues`
 - `get_reverb` / `enable_reverb` (host, replicas, allowed origins) / `disable_reverb` / `prune_reverbs`
+- `purge_environment_cache`
 - `get_deploy_hook` / `rotate_deploy_hook` / `revoke_deploy_hook`
 - `protect_environment` / `unprotect_environment`
 - `list_users` / `create_user` (optional `password`) / `delete_user`

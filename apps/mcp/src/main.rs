@@ -2429,6 +2429,15 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "purge_environment_cache",
+            "description": "Purge the gateway's cached responses for an environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
             "name": "get_deploy_hook",
             "description": "Show an environment's public deploy hook URL.",
             "inputSchema": {
@@ -3978,6 +3987,13 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let key = required_string(&arguments, "key")?;
             let result = api
                 .delete(&format!("/environments/{environment}/variables/{key}"))
+                .await?;
+            pretty(result)
+        }
+        "purge_environment_cache" => {
+            let environment = required_string(&arguments, "environment")?;
+            let result: Value = api
+                .post(&format!("/environments/{environment}/purge-cache"), &json!({}))
                 .await?;
             pretty(result)
         }

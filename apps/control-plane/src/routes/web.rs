@@ -280,6 +280,7 @@ pub fn routes(route: &mut Router) {
         );
         route.post("/environments/{environment}/reverb", reverb::update_web);
         route.post("/environments/{environment}/deploy-hook", deploy_hooks::update_web);
+        route.post("/environments/{environment}/purge-cache", environments::purge_cache_web);
         route.post("/environments/{environment}/domains", domains::store_web);
         route.post(
             "/environments/{environment}/members",

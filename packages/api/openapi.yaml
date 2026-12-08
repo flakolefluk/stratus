@@ -1097,6 +1097,15 @@ paths:
       responses:
         "200":
           description: Restarting
+  /environments/{environment}/purge-cache:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    post:
+      operationId: purgeEnvironmentCache
+      summary: Purge the gateway's cached responses for an environment
+      responses:
+        "200":
+          description: Purge requested
   /environments/{environment}/deploy-hook:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"

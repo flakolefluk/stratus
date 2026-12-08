@@ -330,6 +330,8 @@ enum Command {
     Restart { environment: String },
     /// Run the environment's scheduler command once as a Job.
     SchedulerRun { environment: String },
+    /// Purge the gateway's cached responses for an environment.
+    PurgeCache { environment: String },
     /// Show, rotate, or revoke an environment's public deploy hook.
     DeployHook {
         environment: String,
@@ -3349,6 +3351,20 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("restarting {environment}");
+            }
+        }
+        Command::PurgeCache { environment } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/environments/{environment}/purge-cache"),
+                    &serde_json::json!({}),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{environment}: cache purge requested");
             }
         }
         Command::DeployHook {

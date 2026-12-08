@@ -58,10 +58,12 @@ struct AppState {
     metrics: Arc<Metrics>,
 }
 
+type SecretEntry = (Instant, Option<(String, String)>);
+
 /// Caches Basic-auth credentials read from Kubernetes Secrets.
 struct SecretCache {
     client: Option<kube::Client>,
-    entries: Mutex<HashMap<String, (Instant, Option<(String, String)>)>>,
+    entries: Mutex<HashMap<String, SecretEntry>>,
 }
 
 impl SecretCache {
@@ -179,10 +181,29 @@ async fn main() -> anyhow::Result<()> {
     let wake = Arc::new(WakeRegistry::with_default_idle());
     let scaled_down = Arc::new(Mutex::new(HashSet::new()));
 
+    let cache = Arc::new(ResponseCache::new(
+        std::env::var("GATEWAY_CACHE_BYTES")
+            .ok()
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap_or(64 * 1024 * 1024),
+        Duration::from_secs(
+            std::env::var("GATEWAY_CACHE_MAX_TTL_SECONDS")
+                .ok()
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or(300)
+                .max(1),
+        ),
+    ));
+
     let kube = kube::Client::try_default().await.ok();
     let kube = match kube {
         Some(client) => {
-            tokio::spawn(dynamic::watch_routes(client.clone(), routes.clone(), static_routes));
+            tokio::spawn(dynamic::watch_routes(
+                client.clone(),
+                routes.clone(),
+                static_routes,
+                cache.clone(),
+            ));
             tokio::spawn(idle_watcher(
                 routes.clone(),
                 wake.clone(),
@@ -227,7 +248,6 @@ async fn main() -> anyhow::Result<()> {
         .max(1);
     let secrets = Arc::new(SecretCache::new(kube.clone()));
     let metrics = Arc::new(Metrics::new());
-    let cache = Arc::new(ResponseCache::new(cache_bytes, Duration::from_secs(cache_ttl_seconds)));
     let static_ttl_seconds = std::env::var("GATEWAY_CACHE_STATIC_TTL_SECONDS")
         .ok()
         .and_then(|value| value.parse::<u64>().ok())

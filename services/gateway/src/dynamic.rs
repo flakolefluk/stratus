@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -7,10 +8,13 @@ use serde_json::Value;
 use tokio::sync::RwLock;
 use tracing::{info, warn};
 
+use crate::ResponseCache;
+
+type EnvironmentVersion = (Option<String>, Option<String>, Vec<String>);
 use crate::routes::{RouteTarget, Routes};
 
 /// One environment's hosts and the Service they point at.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct EnvironmentRoutes {
     pub name: String,
     pub namespace: String,
@@ -26,6 +30,10 @@ pub struct EnvironmentRoutes {
     pub allowed_cidrs: Vec<String>,
     pub rate_limit: Option<(f64, f64)>,
     pub force_https: bool,
+    /// The image the environment currently runs; a change purges its cache.
+    pub image: Option<String>,
+    /// `stratus.dev/cache-purged-at`; a change purges its cache.
+    pub purge: Option<String>,
 }
 
 /// One Reverb server's hosts and Service port.
@@ -122,9 +130,15 @@ fn resource(kind: &str, plural: &str) -> ApiResource {
     }
 }
 
-pub async fn watch_routes(client: Client, routes: Arc<RwLock<Routes>>, static_routes: Routes) {
+pub async fn watch_routes(
+    client: Client,
+    routes: Arc<RwLock<Routes>>,
+    static_routes: Routes,
+    cache: Arc<ResponseCache>,
+) {
     let environments: Api<DynamicObject> = Api::all_with(client.clone(), &resource("Environment", "environments"));
     let reverbs: Api<DynamicObject> = Api::all_with(client.clone(), &resource("Reverb", "reverbs"));
+    let mut versions: HashMap<String, EnvironmentVersion> = HashMap::new();
 
     loop {
         let mut next = static_routes.clone();
@@ -221,6 +235,18 @@ pub async fn watch_routes(client: Client, routes: Arc<RwLock<Routes>>, static_ro
                                 (rate, burst)
                             });
 
+                        let image = object
+                            .data
+                            .pointer("/spec/image")
+                            .and_then(Value::as_str)
+                            .map(ToString::to_string);
+                        let purge = object
+                            .metadata
+                            .annotations
+                            .as_ref()
+                            .and_then(|annotations| annotations.get("stratus.dev/cache-purged-at"))
+                            .cloned();
+
                         Some(EnvironmentRoutes {
                             name,
                             namespace,
@@ -236,9 +262,37 @@ pub async fn watch_routes(client: Client, routes: Arc<RwLock<Routes>>, static_ro
                             allowed_cidrs,
                             rate_limit,
                             force_https,
+                            image,
+                            purge,
                         })
                     })
                     .collect();
+
+                // Purge a host's cached responses when its image or purge
+                // marker changes. The first poll only records versions.
+                let current = items.iter().map(|item| item.name.as_str()).collect::<HashSet<_>>();
+                for item in &items {
+                    let version = (item.image.clone(), item.purge.clone(), item.hosts.clone());
+                    if versions.get(&item.name).is_some_and(|previous| *previous != version) {
+                        for host in &item.hosts {
+                            let removed = cache.purge_host(host);
+                            info!(host, removed, "gateway cache purged");
+                        }
+                    }
+                    versions.insert(item.name.clone(), version);
+                }
+                let gone = versions
+                    .keys()
+                    .filter(|name| !current.contains(name.as_str()))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                for name in gone {
+                    if let Some((_, _, hosts)) = versions.remove(&name) {
+                        for host in hosts {
+                            cache.purge_host(&host);
+                        }
+                    }
+                }
 
                 next.merge(routes_from_environments(&items));
             }
@@ -321,6 +375,8 @@ mod tests {
             allowed_cidrs: Vec::new(),
             rate_limit: None,
             force_https: false,
+            image: None,
+            purge: None,
         }]);
 
         assert_eq!(routes.len(), 2);
@@ -349,6 +405,8 @@ mod tests {
             allowed_cidrs: Vec::new(),
             rate_limit: None,
             force_https: false,
+            image: None,
+            purge: None,
         }]);
 
         let target = routes.resolve("siren.local").expect("route");

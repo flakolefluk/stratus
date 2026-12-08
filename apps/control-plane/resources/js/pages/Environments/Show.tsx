@@ -964,6 +964,24 @@ export default function EnvironmentShow({
             </section>
 
             <section className="mt-10">
+                <h2 className="text-xl font-semibold">Gateway cache</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    Clear cached public responses for this environment's hosts. Deploys purge
+                    them automatically.
+                </p>
+                <form
+                    method="post"
+                    action={`/environments/${environment.slug}/purge-cache`}
+                    className="mt-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        Purge cache
+                    </button>
+                </form>
+            </section>
+
+            <section className="mt-10">
                 <h2 className="text-xl font-semibold">Deploy hook</h2>
                 <p className="mt-1 text-sm text-neutral-500">
                     A public URL that starts a deployment from CI. Treat it as a secret; rotate

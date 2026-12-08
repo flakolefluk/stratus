@@ -130,8 +130,36 @@ impl ResponseCache {
         );
     }
 
+    /// Drop every stored response for `host`, returning how many were removed.
+    ///
+    /// Cache keys start with `METHOD host/path`, so the host is matched up to
+    /// its trailing slash; `a.example.com` never matches `a.example.com.evil`.
+    pub fn purge_host(&self, host: &str) -> usize {
+        let prefix = format!("{host}/");
+        let mut inner = self.inner.lock().expect("cache lock poisoned");
+        let keys = inner
+            .entries
+            .keys()
+            .filter(|key| key.split_once(' ').is_some_and(|(_, rest)| rest.starts_with(&prefix)))
+            .cloned()
+            .collect::<Vec<_>>();
+
+        for key in &keys {
+            if let Some(entry) = inner.entries.remove(key) {
+                inner.bytes = inner.bytes.saturating_sub(entry.bytes);
+            }
+            inner.order.retain(|candidate| candidate != key);
+        }
+
+        keys.len()
+    }
+
     pub fn len(&self) -> usize {
         self.inner.lock().expect("cache lock poisoned").entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 }
 
@@ -340,5 +368,29 @@ mod tests {
 
         cache.insert("ttl", 200, Vec::new(), b"small".to_vec(), Duration::ZERO, now);
         assert!(cache.get("ttl", now).is_none());
+    }
+
+    #[test]
+    fn purges_only_the_given_host() {
+        let cache = ResponseCache::new(4096, Duration::from_secs(300));
+        let now = Instant::now();
+        let insert = |host: &str, path: &str| {
+            cache.insert(
+                &format!("GET {host}{path}"),
+                200,
+                Vec::new(),
+                b"body".to_vec(),
+                Duration::from_secs(60),
+                now,
+            );
+        };
+        insert("a.example.com", "/one");
+        insert("a.example.com", "/two");
+        insert("b.example.com", "/one");
+
+        assert_eq!(cache.purge_host("a.example.com"), 2);
+        assert_eq!(cache.len(), 1);
+        assert!(cache.get("GET b.example.com/one", now).is_some());
+        assert_eq!(cache.purge_host("a.example.com.evil"), 0);
     }
 }

@@ -5053,3 +5053,29 @@ shows the URL. Tests are **236** (control plane **124**), MCP **223 tools**.
 Gotcha: the `migrations!` macro compiles the directory at build time, but Cargo
 does not always re-expand it when only a file is added. Touch `src/app.rs` (or
 clean the crate) after adding a migration, then run `migrate --force`.
+
+## Gateway cache purge (loop 368)
+
+The gateway cached public responses but had no way to clear them, so a deploy
+could serve stale HTML until the TTL. The control plane now exposes
+`POST /environments/{environment}/purge-cache` (CLI `stratus purge-cache`, MCP
+`purge_environment_cache`, dashboard button). It stamps
+`stratus.dev/cache-purged-at` on the Environment; the gateway watches that
+annotation and the `spec.image`, purging each host's entries when either
+changes, so deploys purge automatically too.
+
+`ResponseCache::purge_host` removes keys for one host only: `a.example.com`
+never matches `a.example.com.evil`.
+
+Verified live with a throwaway cacheable app:
+
+- first GET `x-cache: miss`, second `x-cache: hit`
+- annotating the Environment purged it: gateway log `removed=1`, next GET
+  `x-cache: miss`
+- staging's API purge path logged `removed=0` because its HTML sets session
+  cookies, so it is (correctly) not cached
+- the throwaway Environment and image were deleted; pods and disk were restored
+
+Gateway tests are **42**, total **237**, MCP **224 tools**. The gateway image
+was rebuilt and imported (`gateway:linux`); restart the 18084/18443
+port-forwards after the rollout.

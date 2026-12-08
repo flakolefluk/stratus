@@ -1762,6 +1762,34 @@ pub async fn restart(environment: Environment) -> Response {
     }
 }
 
+/// Purge the gateway's cached responses for an environment.
+pub async fn purge_cache(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    match target.purge_cache(&environment.slug).await {
+        Ok(()) => Json(json!({ "purged": true, "environment": environment.slug })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn purge_cache_web(environment: Environment) -> Response {
+    let slug = environment.slug.clone();
+    let response = purge_cache(environment).await;
+
+    if response.status().is_success() {
+        Redirect::to(format!("/environments/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
 /// Run the environment's schedule:run command as a one-off Job.
 pub async fn run_scheduler(environment: Environment) -> Response {
     if let Err(response) = access::require_environment(&environment, Access::Write).await {
