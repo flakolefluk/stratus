@@ -44,7 +44,7 @@ retention, and queue alert dedupe-window management.
 
 ### Pass checkpoint (loop 298)
 
-- **No in-flight work.** Latest code commit `PENDING` (resource audit + key
+- **No in-flight work.** Latest code commit `ac6d621` (resource audit + key
   retention); the handoff commit follows it. Tree clean.
 - **Tests 205/205** (domain 37, control plane 97, operator 24, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **213 tools**, **disk 11 GB free**,
@@ -213,7 +213,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 298 complete; no in-flight work.** Latest code commit is `PENDING`.
+- **Loop 298 complete; no in-flight work.** Latest code commit is `ac6d621`.
   Tests **205**, MCP **213 tools**, disk **11 GB** free, tree clean. Start loop
   299 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
