@@ -197,6 +197,7 @@ pub fn routes(route: &mut Router) {
     route.get("/environments/{environment}/reverb", reverb::show);
     route.post("/environments/{environment}/reverb", reverb::attach);
     route.delete("/environments/{environment}/reverb", reverb::detach);
+    route.post("/reverbs/prune", reverb::prune);
     route.get("/environments/{environment}/failed-jobs", failed_jobs::index_json);
     route.post(
         "/environments/{environment}/failed-jobs/retry-all",

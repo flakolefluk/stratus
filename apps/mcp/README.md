@@ -72,7 +72,7 @@ Tools:
 - `pause_database` / `resume_database` / `pause_cache` / `resume_cache`
 - `restore_database_to_time`
 - `autoscale_queues`
-- `get_reverb` / `enable_reverb` / `disable_reverb`
+- `get_reverb` / `enable_reverb` / `disable_reverb` / `prune_reverbs`
 - `protect_environment` / `unprotect_environment`
 - `list_users` / `create_user` (optional `password`) / `delete_user`
 - `list_members` / `add_member` / `remove_member`

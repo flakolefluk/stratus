@@ -2429,6 +2429,11 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "prune_reverbs",
+            "description": "Delete Reverb resources whose environment no longer exists.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
             "name": "get_reverb",
             "description": "Show managed Reverb state for an environment.",
             "inputSchema": {
@@ -3946,6 +3951,10 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result = api
                 .delete(&format!("/environments/{environment}/variables/{key}"))
                 .await?;
+            pretty(result)
+        }
+        "prune_reverbs" => {
+            let result: Value = api.post("/reverbs/prune", &json!({})).await?;
             pretty(result)
         }
         "get_reverb" => {

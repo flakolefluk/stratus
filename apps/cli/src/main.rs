@@ -330,6 +330,8 @@ enum Command {
     Restart { environment: String },
     /// Run the environment's scheduler command once as a Job.
     SchedulerRun { environment: String },
+    /// Delete Reverb resources whose environment no longer exists.
+    ReverbPrune,
     /// Show, enable, or disable managed Reverb for an environment.
     Reverb {
         environment: String,
@@ -3334,6 +3336,15 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("restarting {environment}");
+            }
+        }
+        Command::ReverbPrune => {
+            let result: serde_json::Value = client.post("/reverbs/prune", &serde_json::json!({})).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("removed {} orphaned Reverb resource(s)", result["removed"]);
             }
         }
         Command::Reverb {

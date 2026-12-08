@@ -4926,3 +4926,23 @@ environment page shows the state and an enable/disable form; the API exposes
 `enable_reverb` / `disable_reverb`.
 
 Tests are **227** (control plane 115, +6) and MCP exposes **219** tools.
+
+## Reverb lifecycle safety (loop 360)
+
+Managed Reverb now cleans up after itself. Deleting an environment removes its
+`<env>-reverb` CR (the CR is not owned by the Environment, so it used to leak).
+An hourly `prune_reverbs` task deletes any `<name>-reverb` whose environment no
+longer exists, and `POST /api/reverbs/prune` runs the same sweep on demand
+(platform admin; CLI `stratus reverb-prune`, MCP `prune_reverbs`).
+
+Cloning an environment copies the environment spec, so it used to copy the
+source `BROADCAST_CONNECTION`/`REVERB_*` variables and broadcast with the
+source credentials. The clone now strips those variables and provisions its own
+Reverb CR with fresh credentials and a per-slug host
+(`ws.<clone>.<base domain>`).
+
+Verified live: a planted `ghost-reverb` CR was pruned while `staging-reverb`
+stayed; cloning `staging` to `staging-clone` produced
+`staging-clone-reverb` with a new key and `ws.staging-clone.siren.local`
+(health OK) while staging's key was unchanged; deleting the clone removed its
+CR and pods. Control-plane tests are **117** (total **229**), MCP **220 tools**.

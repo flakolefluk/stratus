@@ -613,6 +613,12 @@ pub async fn route_alerts_scheduled() -> laravel::Result<()> {
     Ok(())
 }
 
+pub async fn prune_reverbs_scheduled() -> laravel::Result<()> {
+    let _ = crate::services::reverb::prune_orphans().await;
+
+    Ok(())
+}
+
 pub async fn environment_health_alerts_scheduled() -> laravel::Result<()> {
     let _ = crate::services::environment_health::send_alerts().await;
 

@@ -992,6 +992,14 @@ async fn clone_environment(source: Environment, form: CloneEnvironment) -> Resul
         .await
         .map_err(|error| ResponseError::Cluster(error.to_string()))?;
     let mut spec = target.spec(&source.slug).await.map_err(ResponseError::Cluster)?;
+    let reverb_replicas = match crate::services::reverb::status(&source.slug).await {
+        Ok(status) if status["enabled"].as_bool() == Some(true) => {
+            let replicas = status["replicas"].as_u64().unwrap_or(1) as u32;
+            crate::services::reverb::strip_managed_env(&mut spec);
+            Some(replicas)
+        }
+        _ => None,
+    };
 
     let host = form.host.unwrap_or_else(|| default_host(&form.slug));
     spec["hosts"] = serde_json::json!([host]);
@@ -1027,6 +1035,21 @@ async fn clone_environment(source: Environment, form: CloneEnvironment) -> Resul
     .await?;
 
     if let Err(error) = target.apply_spec(&environment.slug, spec).await {
+        let _ = environment.delete().await;
+        return Err(ResponseError::Cluster(error));
+    }
+
+    if let Some(replicas) = reverb_replicas
+        && let Err(error) = crate::services::reverb::attach(
+            &environment.slug,
+            crate::services::reverb::AttachInput {
+                host: Some(crate::services::reverb::clone_host(&environment.slug)),
+                replicas: Some(replicas),
+            },
+        )
+        .await
+    {
+        let _ = target.delete(&environment.slug).await;
         let _ = environment.delete().await;
         return Err(ResponseError::Cluster(error));
     }
@@ -1826,6 +1849,10 @@ pub async fn destroy(environment: Environment) -> Response {
     if let Err(error) = environment.delete().await {
         return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
     }
+
+    // The Reverb CR is not owned by the Environment, so delete it explicitly.
+    // The hourly orphan sweep catches anything left behind by a failed call.
+    let _ = crate::services::reverb::remove(&name).await;
 
     if let Ok(store) = EnvironmentSecrets::connect(namespace()).await {
         let _ = store.delete(&name).await;

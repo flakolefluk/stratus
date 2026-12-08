@@ -1,6 +1,7 @@
 //! Managed Reverb endpoints.
 
 use laravel::prelude::*;
+use serde_json::json;
 
 use crate::models::Environment;
 use crate::services::access::{self, Access};
@@ -65,6 +66,18 @@ pub struct ReverbAction {
     host: Option<String>,
     #[validate(min_value(1), max_value(10))]
     replicas: Option<u32>,
+}
+
+/// Delete Reverb CRs whose environment no longer exists.
+pub async fn prune() -> Response {
+    if let Err(response) = access::require_platform_admin().await {
+        return response;
+    }
+
+    match reverb::prune_orphans().await {
+        Ok(removed) => Json(json!({ "removed": removed })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
 }
 
 /// Enable or disable managed Reverb from the dashboard.

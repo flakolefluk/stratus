@@ -6,15 +6,15 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **359 loops** (46-359 in the third run; 297-359 across the
+> Snapshot after **360 loops** (46-360 in the third run; 297-360 across the
 > last passes). This session resumed from the 350-loop compaction handoff and
-> shipped loops 351-359. `main` is pushed to
-> `git@github.com:flakolefluk/stratus.git` and CI is green. Managed Reverb
-> provisioning now exists; the remaining candidates are environment-blocked or
-> small cleanups. See `docs/09-session-performance.md` for the performance
+> shipped loops 351-360. `main` is pushed to
+> `git@github.com:flakolefluk/stratus.git` and CI is green. Managed Reverb is
+> provisioned and lifecycle-safe; the remaining candidates are
+> environment-blocked. See `docs/09-session-performance.md` for the performance
 > findings and rules.
 
-**What v0.1 has today:** scoped views, managed Reverb provisioning, full dashboard CRUD, idle database/cache
+**What v0.1 has today:** scoped views, managed Reverb provisioning with lifecycle cleanup, full dashboard CRUD, idle database/cache
 sleep, persistent caches, automated certificates (local CA or cert-manager),
 access grants, usage metering/quotas/CSV/alerts, zero-downtime rollouts with
 automatic rollback, scheduled backup drills, deploy commands, external S3
@@ -51,14 +51,14 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 359)
+### Pass checkpoint (loop 360)
 
-- **No in-flight work.** The loop-359 commit follows this handoff. Tree clean;
-  CI green for the last code run.
-- **Tests 227/227** (domain 37, control plane 115, operator 24, gateway 41,
-  CLI 2, MCP 4, wake proxy 4), MCP **219 tools**, **disk ~5.7 GB host /
-  5.1 GB VM free**, **8 pods at steady state** (prod/PR 7 wake transiently),
-  **0 Jobs**, **0 managed test resources**.
+- **No in-flight work.** The loop-360 commit follows this handoff. Tree clean.
+  Pushes are now batched per milestone; docs ride along with the next code push.
+- **Tests 229/229** (domain 37, control plane 117, operator 24, gateway 41,
+  CLI 2, MCP 4, wake proxy 4), MCP **220 tools**, **disk ~4.2 GB host /
+  4.7 GB VM free**, **8 pods at steady state**, **0 Jobs**, **0 managed test
+  resources**.
 - **Siren 0.2.0 is live:** staging and Reverb run
   `host.docker.internal:5050/siren:manual-180` (laravel-rust 0.2.0; the Reverb
   crate source is identical to 0.1.4).
@@ -379,6 +379,13 @@ OpenAPI.
   canary Deployment was removed, staging rolled to `siren:linux` (**200**),
   then deployment 144 restored the built Siren image.
 
+- **Loop 360 shipped:** Reverb lifecycle safety. Deleting an environment now
+  removes `<env>-reverb`; an hourly `prune_reverbs` task plus
+  `POST /api/reverbs/prune` (CLI `stratus reverb-prune`, MCP `prune_reverbs`)
+  sweeps orphans; cloning an environment strips the copied `REVERB_*` vars and
+  provisions a clone-specific CR with fresh credentials and
+  `ws.<clone>.<base>` host. Verified live: ghost prune, clone health OK, clone
+  delete removed its CR/pods. Tests **229**, MCP **220 tools**.
 - **Loop 359 shipped:** managed Reverb provisioning. `POST
   /environments/{environment}/reverb` reads the environment image and deploy
   command, derives `/usr/local/bin/{binary}`, reuses or mints
@@ -433,15 +440,15 @@ OpenAPI.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-359)**.
+5. Pick one candidate from **Next loop candidates (post-360)**.
 
-### New session bootstrap (loop 360+)
+### New session bootstrap (loop 361+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-359)**.
+> results, and continue the loop from **Next loop candidates (post-360)**.
 > The full Siren build is done; staging runs the BuildKit image. The remaining
 > candidates are environment-blocked, so report if that changes.
 
@@ -512,12 +519,12 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 359 complete; no in-flight work.** Tests **227**, MCP **219 tools**,
-  disk **~5.7 GB host / 5.1 GB VM** free, tree clean, CI green, and `main` is
-  pushed to `git@github.com:flakolefluk/stratus.git`. **Rebuild
-  `/tmp/stratus-operator` from source before restarting it** — the running
-  binary predates the loop-355 canary fields. Start loop 360 in a **fresh
-  session** using the bootstrap above, then read this file,
+- **Loop 360 complete; no in-flight work.** Tests **229**, MCP **220 tools**,
+  disk **~4.2 GB host / 4.7 GB VM free**, tree clean. Loop 360 is the head of
+  `main`; pushes are batched per milestone from now on.
+  **Rebuild `/tmp/stratus-operator` from source before restarting it** — the
+  running binary predates the loop-355 canary fields. Start loop 361 in a
+  **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -1500,21 +1507,20 @@ control plane, and operator are current.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-359)
+### Next loop candidates (post-360)
 
 1. **Multi-node/HA validation** — blocked on a multi-node cluster (a second
    kind node needs ~9 GB of its own).
 2. **Shared Reverb presence** — needs Redis-backed presence in the Reverb
    crate; sticky routing works on one pod.
-3. **Flap detection for health alerts** — alert only after N consecutive
-   failed samples, to avoid noisy single-sample pages.
-4. **Reusable Reverb host policy** — allow per-application default WS hosts
+3. **Reusable Reverb host policy** — allow per-application default WS hosts
    instead of the cluster-wide `ws.<base domain>`, so multiple apps can each
-   own a Reverb server.
+   own a Reverb server; reject duplicate host claims.
+4. **Reverb include in application export/import** — an exported application
+   currently loses its Reverb enablement; add it with secrets handling.
 
 > Dev secrets were redacted from this file after the repo was published; the
 > real local values live only in `/tmp/start-cp.sh`.
-
 Session/harness improvements are tracked separately in
 `docs/09-session-performance.md` (**Future improvements**): upgrade opencode,
 log rotation, periodic `VACUUM`, pruning finished sessions past ~500 MB, and

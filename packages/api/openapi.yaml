@@ -1097,6 +1097,13 @@ paths:
       responses:
         "200":
           description: Restarting
+  /reverbs/prune:
+    post:
+      operationId: pruneReverbs
+      summary: Delete Reverb resources whose environment no longer exists
+      responses:
+        "200":
+          description: Number of resources removed
   /environments/{environment}/reverb:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"

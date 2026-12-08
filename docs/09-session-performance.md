@@ -101,11 +101,11 @@ Stream stalls:
 grep -c 'Event stream stalled' ~/.local/share/opencode/log/opencode.log
 ```
 
-### Pass after compaction (loops 297-359)
+### Pass after compaction (loops 297-360)
 
-A fresh session resumed from the 617k checkpoint and shipped **63 loops**
-(297-359) in one pass, ending at **~660k context** with tests **227/227**, MCP
-**219 tools**, and **~3 GB** free at the end of the last loop. Highlights: managed-resource idempotency,
+A fresh session resumed from the 617k checkpoint and shipped **64 loops**
+(297-360) in one pass, ending at **~200k context** with tests **229/229**, MCP
+**220 tools**, and **~3 GB** free at the end of the last loop. Highlights: managed-resource idempotency,
 resource lifecycle audit and timelines, system audit actors, idempotency-key
 and per-organization retention, audit webhook actor filters/redelivery/history,
 token expiry and staleness alerts, domain verification (automatic, lifecycle,
@@ -159,6 +159,9 @@ before the 750k rule, with the checkpoint written and committed.
    stream stalls during long builds.
 7. **Watch the message count, not just tokens.** Past ~3,000 messages, plan a
    new session at the next loop boundary.
+8. **Batch pushes to save CI minutes.** Push a finished loop (code + its
+   docs), not every commit. Docs-only commits wait for the next code push;
+   do not re-run CI just to validate prose.
 
 ## Future improvements
 

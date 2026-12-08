@@ -72,6 +72,9 @@ Then start at `<docs>/documentation.md`.
 - **Match siblings first.** Read nearby handlers/models/tests and follow the established pattern instead of inventing a second way.
 - **Domain by default.** Organize by domain (`src/models`, `src/actions`, `src/workflows`, `src/http/handlers`, `src/services`). Keep a model, its enums, policy, and factory in one file. Split modules when responsibilities diverge, not at a line count.
 - **Expressive, direct Rust.** Clear domain names, short cohesive functions, shallow structure, early returns, `?`. No speculative repositories, manager wrappers, or trait layers.
+- **Batch pushes.** CI minutes are limited: push at a milestone (a finished
+  loop with its docs), not after every commit. Docs-only commits ride along
+  with the next code push.
 - **Tests are the proof.** Feature tests for HTTP behavior, direct tests for jobs/workflows/scheduled logic, subsystem fakes (`queue::fake`, etc.). Every platform service needs a conformance test.
 - **ADR for irreversible decisions.** `docs/adr/`. Update or supersede rather than silently contradicting an old ADR.
 - **No untrusted code on the control plane.** Builds and tenant workloads run only in isolated pods/VMs. See ADR-0003.

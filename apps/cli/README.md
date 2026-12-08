@@ -213,6 +213,7 @@ stratus restart <environment>
 stratus reverb <environment>
 stratus reverb <environment> --enable --host ws.example.com --replicas 2
 stratus reverb <environment> --disable
+stratus reverb-prune
 stratus scheduler-run <environment>
 stratus env-health <environment> --hours 24
 stratus env-health-sample

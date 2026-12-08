@@ -48,6 +48,51 @@ pub fn default_host() -> String {
     format!("ws.{}", base_domain().trim_start_matches('.'))
 }
 
+/// WebSocket host for a cloned environment, unique per slug.
+pub fn clone_host(slug: &str) -> String {
+    format!("ws.{slug}.{}", base_domain().trim_start_matches('.'))
+}
+
+/// True for variables owned by managed Reverb.
+pub fn is_managed_key(key: &str) -> bool {
+    key == "BROADCAST_CONNECTION" || key.starts_with("REVERB_") || key.starts_with("VITE_REVERB_")
+}
+
+/// Remove every managed Reverb variable from an environment spec.
+///
+/// Clones copy the source spec; without this the clone would broadcast to the
+/// source environment's server with the source credentials.
+pub fn strip_managed_env(spec: &mut Value) -> usize {
+    let Some(env) = spec.get_mut("env").and_then(Value::as_object_mut) else {
+        return 0;
+    };
+    let keys = env
+        .keys()
+        .filter(|key| is_managed_key(key))
+        .cloned()
+        .collect::<Vec<_>>();
+    let removed = keys.len();
+    for key in keys {
+        env.remove(&key);
+    }
+    removed
+}
+
+/// `Reverb` CR names whose environment no longer exists.
+pub fn orphan_reverbs(reverbs: &[Value], environments: &std::collections::BTreeSet<String>) -> Vec<String> {
+    reverbs
+        .iter()
+        .filter_map(|reverb| {
+            let name = reverb.get("name").and_then(Value::as_str)?;
+            let environment = name
+                .strip_suffix("-reverb")
+                .filter(|environment| !environment.is_empty())?;
+
+            (!environments.contains(environment)).then(|| name.to_string())
+        })
+        .collect()
+}
+
 /// The app binary to run `reverb:start` with.
 ///
 /// Prefers the environment's deploy command (its first token is the installed
@@ -188,11 +233,7 @@ pub async fn attach(environment: &str, input: AttachInput) -> Result<Value, Stri
 
 /// Delete the environment's `Reverb` CR and remove its variables.
 pub async fn detach(environment: &str) -> Result<Value, String> {
-    let name = reverb_name(environment);
-    let resources = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
-    resources.delete("Reverb", "reverbs", &name).await?;
+    remove(environment).await?;
 
     let target = EnvironmentTarget::connect(namespace())
         .await
@@ -204,6 +245,40 @@ pub async fn detach(environment: &str) -> Result<Value, String> {
     target.update(environment, json!({ "env": removals })).await?;
 
     status(environment).await
+}
+
+/// Delete the environment's Reverb CR without touching its variables.
+///
+/// Used when the environment is being deleted: patching its spec afterwards
+/// would be pointless.
+pub async fn remove(environment: &str) -> Result<(), String> {
+    ResourceTarget::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?
+        .delete("Reverb", "reverbs", &reverb_name(environment))
+        .await
+}
+
+/// Delete Reverb CRs whose environment no longer exists.
+pub async fn prune_orphans() -> Result<usize, String> {
+    let resources = ResourceTarget::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+    let reverbs = resources.list_all("Reverb", "reverbs").await?;
+    let environments = resources
+        .list_all("Environment", "environments")
+        .await?
+        .iter()
+        .filter_map(|environment| environment.get("name").and_then(Value::as_str).map(ToString::to_string))
+        .collect::<std::collections::BTreeSet<_>>();
+
+    let mut removed = 0;
+    for name in orphan_reverbs(&reverbs, &environments) {
+        resources.delete("Reverb", "reverbs", &name).await?;
+        removed += 1;
+    }
+
+    Ok(removed)
 }
 
 /// Managed Reverb state for an environment.
@@ -236,7 +311,9 @@ pub async fn status(environment: &str) -> Result<Value, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{default_host, environment_variables, reverb_binary, reverb_name};
+    use std::collections::BTreeSet;
+
+    use super::{default_host, environment_variables, orphan_reverbs, reverb_binary, reverb_name, strip_managed_env};
     use serde_json::json;
 
     #[test]
@@ -278,5 +355,33 @@ mod tests {
     #[test]
     fn defaults_the_host_to_the_base_domain() {
         assert_eq!(default_host(), format!("ws.{}", super::base_domain()));
+    }
+
+    #[test]
+    fn strips_only_the_managed_variables_from_a_clone() {
+        let mut spec = json!({
+            "env": {
+                "KEEP": "1",
+                "BROADCAST_CONNECTION": "reverb",
+                "REVERB_APP_KEY": "key",
+                "VITE_REVERB_HOST": "ws.siren.local",
+                "REVERBISH": "keep",
+            }
+        });
+
+        assert_eq!(strip_managed_env(&mut spec), 3);
+        assert_eq!(spec["env"], json!({ "KEEP": "1", "REVERBISH": "keep" }));
+    }
+
+    #[test]
+    fn finds_reverbs_without_an_environment() {
+        let reverbs = vec![
+            json!({ "name": "staging-reverb" }),
+            json!({ "name": "ghost-reverb" }),
+            json!({ "name": "hand-made" }),
+        ];
+        let environments = BTreeSet::from(["staging".to_string()]);
+
+        assert_eq!(orphan_reverbs(&reverbs, &environments), vec!["ghost-reverb"]);
     }
 }
