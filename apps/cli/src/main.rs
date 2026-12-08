@@ -330,6 +330,22 @@ enum Command {
     Restart { environment: String },
     /// Run the environment's scheduler command once as a Job.
     SchedulerRun { environment: String },
+    /// Show, enable, or disable managed Reverb for an environment.
+    Reverb {
+        environment: String,
+        /// Create the Reverb resource and inject its variables.
+        #[arg(long)]
+        enable: bool,
+        /// Delete the Reverb resource and remove its variables.
+        #[arg(long)]
+        disable: bool,
+        /// Public WebSocket host when enabling.
+        #[arg(long)]
+        host: Option<String>,
+        /// Reverb replicas when enabling.
+        #[arg(long)]
+        replicas: Option<u32>,
+    },
     /// Show readiness samples and uptime for an environment.
     EnvHealth {
         environment: String,
@@ -2377,7 +2393,7 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
-                println!("{:<22} {:<10} {}", "TASK", "STATUS", "STARTED");
+                println!("{:<22} {:<10} STARTED", "TASK", "STATUS");
                 for run in result["runs"].as_array().cloned().unwrap_or_default() {
                     println!(
                         "{:<22} {:<10} {}",
@@ -2492,8 +2508,8 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!(
-                    "{:<40} {:<20} {:<18} {:<8} {:<9} {:<9} {}",
-                    "HOST", "APPLICATION", "ENVIRONMENT", "TLS", "REQUESTS", "5XX", "WAKE"
+                    "{:<40} {:<20} {:<18} {:<8} {:<9} {:<9} WAKE",
+                    "HOST", "APPLICATION", "ENVIRONMENT", "TLS", "REQUESTS", "5XX"
                 );
                 for route in result["routes"].as_array().cloned().unwrap_or_default() {
                     let wake = route["wake_ms"]
@@ -3318,6 +3334,54 @@ async fn run(cli: Cli, client: Client) -> anyhow::Result<()> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("restarting {environment}");
+            }
+        }
+        Command::Reverb {
+            environment,
+            enable,
+            disable,
+            host,
+            replicas,
+        } => {
+            let result: serde_json::Value = if disable {
+                client.delete(&format!("/environments/{environment}/reverb")).await?;
+                client.get(&format!("/environments/{environment}/reverb")).await?
+            } else if enable {
+                let mut body = serde_json::json!({});
+                if let Some(host) = host {
+                    body["host"] = serde_json::json!(host);
+                }
+                if let Some(replicas) = replicas {
+                    body["replicas"] = serde_json::json!(replicas);
+                }
+                client
+                    .post(&format!("/environments/{environment}/reverb"), &body)
+                    .await?
+            } else {
+                client.get(&format!("/environments/{environment}/reverb")).await?
+            };
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else if result["enabled"].as_bool() == Some(true) {
+                let hosts = result["hosts"]
+                    .as_array()
+                    .map(|hosts| {
+                        hosts
+                            .iter()
+                            .filter_map(|host| host.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    })
+                    .unwrap_or_default();
+                println!(
+                    "{environment}: Reverb {hosts} ready {}/{}",
+                    result["ready_replicas"], result["replicas"]
+                );
+            } else if disable {
+                println!("{environment}: managed Reverb disabled");
+            } else {
+                println!("{environment}: managed Reverb is not enabled");
             }
         }
         Command::EnvHealth { environment, hours } => {
@@ -7154,6 +7218,17 @@ fn print_row<T: AsRef<str>>(cells: &[T], widths: &[usize]) {
     println!("{}", line.trim_end());
 }
 
+fn urlencode(value: &str) -> String {
+    value
+        .bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (byte as char).to_string(),
+            b' ' => "+".to_string(),
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -7171,15 +7246,4 @@ mod tests {
         let client = Client::new("http://127.0.0.1:8000/", None);
         assert_eq!(client.api("/applications"), "http://127.0.0.1:8000/api/applications");
     }
-}
-
-fn urlencode(value: &str) -> String {
-    value
-        .bytes()
-        .map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (byte as char).to_string(),
-            b' ' => "+".to_string(),
-            _ => format!("%{byte:02X}"),
-        })
-        .collect()
 }

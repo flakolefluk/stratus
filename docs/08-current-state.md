@@ -6,15 +6,15 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **358 loops** (46-358 in the third run; 297-358 across the
+> Snapshot after **359 loops** (46-359 in the third run; 297-359 across the
 > last passes). This session resumed from the 350-loop compaction handoff and
-> shipped loops 351-358, ending at **626k context**. `main` is pushed to
-> `git@github.com:flakolefluk/stratus.git` and CI is green. The next real gap is
-> managed Reverb provisioning (the control plane has no Reverb code today);
-> the rest is environment-blocked. See `docs/09-session-performance.md` for the
-> performance findings and rules.
+> shipped loops 351-359. `main` is pushed to
+> `git@github.com:flakolefluk/stratus.git` and CI is green. Managed Reverb
+> provisioning now exists; the remaining candidates are environment-blocked or
+> small cleanups. See `docs/09-session-performance.md` for the performance
+> findings and rules.
 
-**What v0.1 has today:** scoped views, full dashboard CRUD, idle database/cache
+**What v0.1 has today:** scoped views, managed Reverb provisioning, full dashboard CRUD, idle database/cache
 sleep, persistent caches, automated certificates (local CA or cert-manager),
 access grants, usage metering/quotas/CSV/alerts, zero-downtime rollouts with
 automatic rollback, scheduled backup drills, deploy commands, external S3
@@ -51,12 +51,12 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 358)
+### Pass checkpoint (loop 359)
 
-- **No in-flight work.** Latest code commit `6d1c32e` (compaction handoff);
-  the handoff commit follows it. Tree clean; CI green.
-- **Tests 221/221** (domain 37, control plane 109, operator 24, gateway 41,
-  CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk ~5.7 GB host /
+- **No in-flight work.** The loop-359 commit follows this handoff. Tree clean;
+  CI green for the last code run.
+- **Tests 227/227** (domain 37, control plane 115, operator 24, gateway 41,
+  CLI 2, MCP 4, wake proxy 4), MCP **219 tools**, **disk ~5.7 GB host /
   5.1 GB VM free**, **8 pods at steady state** (prod/PR 7 wake transiently),
   **0 Jobs**, **0 managed test resources**.
 - **Siren 0.2.0 is live:** staging and Reverb run
@@ -68,6 +68,11 @@ OpenAPI.
   YAML-job quoting bug. All fixed; CI run **48132020433** passes every job.
 - **Siren moved** to the `laravel-rust` repo root; `/tmp/siren-build-src` was
   re-synced and the docs paths updated.
+- **Managed Reverb (loop 359):** `staging-reverb` is now created by the control
+  plane (`stratus reverb staging --enable`), not by hand. The app and CR share
+  a generated key/secret, and `ws.siren.local` returns `{"health":"OK"}`.
+  Disable deletes the CR and removes the variables (host 404); re-enable mints
+  a fresh secret and rolls both sides.
 - **Live:** prod (Host `127.0.0.1`) / staging / PR 7 / HTTPS **200**, API
   **401/200**, `/api/health` **200**; `www.`→apex chains verified for staging
   over HTTP and HTTPS, and 308 locations for production.
@@ -374,6 +379,15 @@ OpenAPI.
   canary Deployment was removed, staging rolled to `siren:linux` (**200**),
   then deployment 144 restored the built Siren image.
 
+- **Loop 359 shipped:** managed Reverb provisioning. `POST
+  /environments/{environment}/reverb` reads the environment image and deploy
+  command, derives `/usr/local/bin/{binary}`, reuses or mints
+  `REVERB_APP_ID/KEY/SECRET`, creates `<environment>-reverb`, and injects
+  `BROADCAST_CONNECTION=reverb` plus `REVERB_*`/`VITE_REVERB_*`. `DELETE`
+  removes the CR and every injected variable. The dashboard environment page
+  shows the state with an enable/disable form; the CLI adds `stratus reverb`
+  and MCP adds `get_reverb`/`enable_reverb`/`disable_reverb`. Verified live on
+  staging attach → detach → attach. Tests **227**, MCP **219 tools**.
 - **Loop 358 shipped:** the repo is published and CI is green. The first push
   exposed four issues: `dtolnay/rust-toolchain@1.100.1` does not exist (the
   action has `1.100`), the operator did not compile (the loop-355 canary fields
@@ -419,15 +433,15 @@ OpenAPI.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-358)**.
+5. Pick one candidate from **Next loop candidates (post-359)**.
 
-### New session bootstrap (loop 359+)
+### New session bootstrap (loop 360+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-358)**.
+> results, and continue the loop from **Next loop candidates (post-359)**.
 > The full Siren build is done; staging runs the BuildKit image. The remaining
 > candidates are environment-blocked, so report if that changes.
 
@@ -498,13 +512,12 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 358 complete; no in-flight work.** Latest code commit is `6d1c32e`.
-  Tests **221**, MCP **216 tools**, disk **~5.7 GB host / 5.1 GB VM** free,
-  tree clean, CI green, and `main` is pushed to
-  `git@github.com:flakolefluk/stratus.git`. **Rebuild `/tmp/stratus-operator`
-  from source before restarting it** — the running binary predates the loop-355
-  canary fields. Start loop 359 in a **fresh session** using the bootstrap
-  above, then read this file,
+- **Loop 359 complete; no in-flight work.** Tests **227**, MCP **219 tools**,
+  disk **~5.7 GB host / 5.1 GB VM** free, tree clean, CI green, and `main` is
+  pushed to `git@github.com:flakolefluk/stratus.git`. **Rebuild
+  `/tmp/stratus-operator` from source before restarting it** — the running
+  binary predates the loop-355 canary fields. Start loop 360 in a **fresh
+  session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -1483,20 +1496,17 @@ control plane, and operator are current.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-358)
+### Next loop candidates (post-359)
 
-1. **Managed Reverb provisioning** — the control plane has no `Reverb` code
-   today: the CR (`siren-reverb`) was created by hand. Add a per-environment
-   attach/detach (create the CR with the app image, replicas, hosts, and
-   `/usr/local/bin/{binary} reverb:start`, inject `REVERB_*`/`VITE_*` and
-   `BROADCAST_CONNECTION=reverb`, surface it in the dashboard/CLI/MCP).
-2. **Redact dev secrets in `docs/08`** — the restart recipe carries the local
+1. **Redact dev secrets in `docs/08`** — the restart recipe carries the local
    `APP_KEY`, `stratus-dev` dashboard password, and test webhook secrets; the
    repo is public now.
-3. **Multi-node/HA validation** — blocked on a multi-node cluster (a second
+2. **Multi-node/HA validation** — blocked on a multi-node cluster (a second
    kind node needs ~9 GB of its own).
-4. **Shared Reverb presence** — needs Redis-backed presence in the Reverb
+3. **Shared Reverb presence** — needs Redis-backed presence in the Reverb
    crate; sticky routing works on one pod.
+4. **Flap detection for health alerts** — alert only after N consecutive
+   failed samples, to avoid noisy single-sample pages.
 
 Session/harness improvements are tracked separately in
 `docs/09-session-performance.md` (**Future improvements**): upgrade opencode,

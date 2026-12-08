@@ -52,6 +52,7 @@ export default function EnvironmentShow({
     health,
     failed_jobs,
     certificates,
+    reverb,
     activity,
     csrf_token,
 }: {
@@ -86,6 +87,14 @@ export default function EnvironmentShow({
         days_remaining: number | null;
         state: string;
     }[];
+    reverb: {
+        enabled: boolean;
+        name?: string;
+        hosts?: string[];
+        replicas?: number;
+        ready_replicas?: number;
+        url?: string | null;
+    };
     failed_jobs: {
         available: boolean;
         total: number;
@@ -882,6 +891,61 @@ export default function EnvironmentShow({
                     </label>
                     <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
                         Save resources
+                    </button>
+                </form>
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Managed Reverb</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    A per-environment WebSocket server for Laravel Reverb broadcasting. Enabling
+                    creates the <span className="font-mono">Reverb</span> resource, routes its host
+                    through the gateway, and injects the <span className="font-mono">REVERB_*</span>{' '}
+                    variables into this environment.
+                </p>
+                <p className="mt-2 text-sm">
+                    {reverb.enabled ? (
+                        <span>
+                            <span className="font-mono text-xs">{reverb.name}</span> ·{' '}
+                            {(reverb.hosts ?? []).join(', ') || 'no host'} ·{' '}
+                            {reverb.ready_replicas ?? 0}/{reverb.replicas ?? 0} ready
+                        </span>
+                    ) : (
+                        <span className="text-neutral-500">Reverb is not enabled.</span>
+                    )}
+                </p>
+                <form
+                    method="post"
+                    action={`/environments/${environment.slug}/reverb`}
+                    className="mt-3 flex items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <input type="hidden" name="action" value={reverb.enabled ? 'disable' : 'enable'} />
+                    {!reverb.enabled && (
+                        <>
+                            <label className="text-sm">
+                                <span className="block text-neutral-500">WebSocket host</span>
+                                <input
+                                    name="host"
+                                    placeholder="ws.siren.local"
+                                    className="mt-1 rounded border px-3 py-2 font-mono"
+                                />
+                            </label>
+                            <label className="text-sm">
+                                <span className="block text-neutral-500">Replicas</span>
+                                <input
+                                    name="replicas"
+                                    type="number"
+                                    min={1}
+                                    max={10}
+                                    defaultValue={1}
+                                    className="mt-1 w-24 rounded border px-3 py-2 font-mono"
+                                />
+                            </label>
+                        </>
+                    )}
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        {reverb.enabled ? 'Disable Reverb' : 'Enable Reverb'}
                     </button>
                 </form>
             </section>

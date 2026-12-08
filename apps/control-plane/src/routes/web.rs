@@ -3,8 +3,8 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     applications, audit_subscriptions, auth, backups, buckets, caches, canary, commands, dashboard, database_users,
     databases, deploy, deployments, domains, environment_members, environments, failed_jobs, invitations, maintenance,
-    memberships, organizations, password_resets, previews, queues, resource_grants, routes, scheduled_runs, search,
-    tokens, two_factor, usage, users,
+    memberships, organizations, password_resets, previews, queues, resource_grants, reverb, routes, scheduled_runs,
+    search, tokens, two_factor, usage, users,
 };
 use crate::http::middleware::require_dashboard_session;
 
@@ -278,6 +278,7 @@ pub fn routes(route: &mut Router) {
             "/environments/{environment}/resources",
             environments::update_resources_web,
         );
+        route.post("/environments/{environment}/reverb", reverb::update_web);
         route.post("/environments/{environment}/domains", domains::store_web);
         route.post(
             "/environments/{environment}/members",

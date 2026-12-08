@@ -4902,3 +4902,27 @@ and the build-plan API returns `deploy_command`
 While doing this: the control plane has **no Reverb provisioning code**. The
 operator reconciles a `Reverb` CR and the gateway routes it, but `siren-reverb`
 was created manually. Managed Reverb attach/detach is the next M1 gap.
+
+## Managed Reverb provisioning (loop 359)
+
+The control plane now creates the `Reverb` CR itself. `POST
+/environments/{environment}/reverb` reads the environment's image and deploy
+command, derives the binary (`/usr/local/bin/{binary}`), mints or reuses
+`REVERB_APP_ID/KEY/SECRET`, creates `<environment>-reverb`, and injects
+`BROADCAST_CONNECTION=reverb` plus `REVERB_*`/`VITE_REVERB_*` into the
+environment. `DELETE` removes the CR and the variables. The gateway picks up
+the new host on its next Reverb sync, and the operator creates the
+Deployment/Service.
+
+Verified on `staging`: the hand-made `siren-reverb` CR was deleted, then
+`stratus reverb staging --enable` created `staging-reverb`
+(`ws.siren.local`, 1 replica) and reused the existing key/secret. `GET /up`
+through the gateway returned `{"health":"OK"}` and staging stayed **200**.
+`--disable` deleted the CR, removed every `REVERB_*` variable, and the host
+returned **404**. Re-enabling minted a fresh key/secret shared by the CR and
+the app (both rolled), and the host was healthy again. The dashboard
+environment page shows the state and an enable/disable form; the API exposes
+`GET/POST/DELETE`, the CLI `stratus reverb`, and MCP `get_reverb` /
+`enable_reverb` / `disable_reverb`.
+
+Tests are **227** (control plane 115, +6) and MCP exposes **219** tools.

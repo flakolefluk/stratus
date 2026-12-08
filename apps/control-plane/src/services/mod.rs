@@ -38,6 +38,7 @@ pub mod queue_history;
 pub mod quotas;
 pub mod resources;
 pub mod restart;
+pub mod reverb;
 pub mod route_alerts;
 pub mod route_traffic;
 pub mod s3;

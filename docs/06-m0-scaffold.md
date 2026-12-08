@@ -104,7 +104,7 @@ make check-heavy   # control plane + operator
 | Operator | Reconciles Environment, Reverb, Database, Cache, Queue, Preview | App/build path, backups |
 | Gateway | Host routing, CR routes, wake, HTTP + WebSocket proxy, response cache, TLS termination | — |
 | Deploy orchestrator | `DeployJob` drives BuildKit or prebuilt images through the operator; built images roll out and health-check, and use the plan deploy command | — |
-| Reverb provisioning | Operator reconciles a `Reverb` CR and the gateway routes it; the control plane does not create one yet | Managed Reverb attach/detach |
+| Reverb provisioning | Operator reconciles a `Reverb` CR and the gateway routes it; the control plane creates `<env>-reverb` on enable and removes it on disable | Shared presence/Redis scaling |
 | Auth/RBAC | Done: sessions, roles, grants, tokens | Multi-tenant SSO |
 | Resources | Done: operator lifecycle, backups, PITR | More engines |
 | Observability | Done: metrics, logs, events, usage | Tracing |

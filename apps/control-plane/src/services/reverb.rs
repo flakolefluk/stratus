@@ -1,0 +1,282 @@
+//! Managed Reverb provisioning.
+//!
+//! The `Reverb` CR is the source of truth: the operator turns it into a
+//! Deployment and Service, and the gateway routes the CR's `hosts` to that
+//! Service with WebSocket fan-out. Enabling Reverb also writes the matching
+//! `REVERB_*` / `VITE_REVERB_*` variables onto the environment so its app can
+//! broadcast.
+
+use std::collections::BTreeMap;
+
+use rand::Rng;
+use serde_json::{Value, json};
+
+use crate::services::environments::EnvironmentTarget;
+use crate::services::resources::ResourceTarget;
+
+const REVERB_PORT: u16 = 8080;
+
+/// Variables injected on enable and removed on disable.
+const REVERB_KEYS: &[&str] = &[
+    "BROADCAST_CONNECTION",
+    "REVERB_APP_ID",
+    "REVERB_APP_KEY",
+    "REVERB_APP_SECRET",
+    "REVERB_HOST",
+    "REVERB_PORT",
+    "REVERB_SCHEME",
+    "VITE_REVERB_APP_KEY",
+    "VITE_REVERB_HOST",
+    "VITE_REVERB_PORT",
+    "VITE_REVERB_SCHEME",
+];
+
+fn namespace() -> String {
+    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+}
+
+fn base_domain() -> String {
+    std::env::var("STRATUS_BASE_DOMAIN").unwrap_or_else(|_| "apps.local".to_string())
+}
+
+pub fn reverb_name(environment: &str) -> String {
+    format!("{environment}-reverb")
+}
+
+/// Default WebSocket host, e.g. `ws.siren.local`.
+pub fn default_host() -> String {
+    format!("ws.{}", base_domain().trim_start_matches('.'))
+}
+
+/// The app binary to run `reverb:start` with.
+///
+/// Prefers the environment's deploy command (its first token is the installed
+/// binary), then the environment command, then `/usr/local/bin/{application}`.
+/// Relative paths are resolved under `/usr/local/bin`, where the build installs
+/// the binary.
+pub fn reverb_binary(spec: &Value, application: &str) -> String {
+    let command = spec
+        .get("deployCommand")
+        .and_then(Value::as_str)
+        .or_else(|| spec.get("command").and_then(Value::as_str))
+        .or_else(|| {
+            spec.get("command")
+                .and_then(Value::as_array)
+                .and_then(|items| items.first())
+                .and_then(Value::as_str)
+        });
+
+    let binary = command
+        .and_then(|command| command.split_whitespace().next())
+        .unwrap_or(application);
+
+    if binary.starts_with('/') {
+        binary.to_string()
+    } else {
+        format!("/usr/local/bin/{}", binary.trim_start_matches("./"))
+    }
+}
+
+fn variable<'a>(env: Option<&'a serde_json::Map<String, Value>>, key: &str) -> Option<&'a str> {
+    env.and_then(|env| env.get(key))
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+}
+
+fn random_token() -> String {
+    rand::rng()
+        .sample_iter(&rand::distr::Alphanumeric)
+        .take(32)
+        .map(char::from)
+        .collect()
+}
+
+fn credentials(spec: &Value) -> (String, String, String) {
+    let env = spec.get("env").and_then(Value::as_object);
+
+    let app_id = variable(env, "REVERB_APP_ID")
+        .map(ToString::to_string)
+        .unwrap_or_else(|| "10001".to_string());
+    let app_key = variable(env, "REVERB_APP_KEY")
+        .map(ToString::to_string)
+        .unwrap_or_else(random_token);
+    let app_secret = variable(env, "REVERB_APP_SECRET")
+        .map(ToString::to_string)
+        .unwrap_or_else(random_token);
+
+    (app_id, app_key, app_secret)
+}
+
+/// Variables the app needs to broadcast through its managed Reverb server.
+pub fn environment_variables(host: &str, app_key: &str) -> BTreeMap<String, String> {
+    let gateway = format!("stratus-gateway.{}.svc.cluster.local", namespace());
+
+    BTreeMap::from([
+        ("BROADCAST_CONNECTION".to_string(), "reverb".to_string()),
+        ("REVERB_APP_KEY".to_string(), app_key.to_string()),
+        ("REVERB_HOST".to_string(), gateway.clone()),
+        ("REVERB_PORT".to_string(), "80".to_string()),
+        ("REVERB_SCHEME".to_string(), "http".to_string()),
+        ("VITE_REVERB_APP_KEY".to_string(), app_key.to_string()),
+        ("VITE_REVERB_HOST".to_string(), host.to_string()),
+        ("VITE_REVERB_PORT".to_string(), "80".to_string()),
+        ("VITE_REVERB_SCHEME".to_string(), "http".to_string()),
+    ])
+}
+
+#[derive(Debug, Default)]
+pub struct AttachInput {
+    /// Public WebSocket host. Defaults to `ws.<base domain>`.
+    pub host: Option<String>,
+    pub replicas: Option<u32>,
+}
+
+/// Create or update the environment's `Reverb` CR and inject its variables.
+pub async fn attach(environment: &str, input: AttachInput) -> Result<Value, String> {
+    let target = EnvironmentTarget::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+
+    let spec = target.spec(environment).await?;
+    let image = spec
+        .get("image")
+        .and_then(Value::as_str)
+        .filter(|image| !image.is_empty())
+        .ok_or_else(|| "deploy the environment once before enabling Reverb".to_string())?;
+    let application = spec.get("application").and_then(Value::as_str).unwrap_or(environment);
+    let binary = reverb_binary(&spec, application);
+    let (app_id, app_key, app_secret) = credentials(&spec);
+
+    let host = input.host.unwrap_or_else(default_host);
+    let replicas = input.replicas.unwrap_or(1).clamp(1, 10);
+    let name = reverb_name(environment);
+
+    let resources = ResourceTarget::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+
+    resources
+        .apply(
+            "Reverb",
+            "reverbs",
+            &name,
+            json!({
+                "image": image,
+                "command": [binary, "reverb:start"],
+                "port": REVERB_PORT,
+                "replicas": replicas,
+                "env": {
+                    "APP_ENV": "production",
+                    "REVERB_APP_ID": app_id,
+                    "REVERB_APP_KEY": app_key,
+                    "REVERB_APP_SECRET": app_secret,
+                    "REVERB_SERVER_HOST": "0.0.0.0",
+                    "REVERB_SERVER_PORT": REVERB_PORT.to_string(),
+                },
+                "hosts": [host],
+            }),
+        )
+        .await?;
+
+    let mut variables = environment_variables(&host, &app_key);
+    variables.insert("REVERB_APP_ID".to_string(), app_id);
+    variables.insert("REVERB_APP_SECRET".to_string(), app_secret);
+    target.set_variables(environment, &variables).await?;
+
+    status(environment).await
+}
+
+/// Delete the environment's `Reverb` CR and remove its variables.
+pub async fn detach(environment: &str) -> Result<Value, String> {
+    let name = reverb_name(environment);
+    let resources = ResourceTarget::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+    resources.delete("Reverb", "reverbs", &name).await?;
+
+    let target = EnvironmentTarget::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+    let removals = REVERB_KEYS
+        .iter()
+        .map(|key| (key.to_string(), Value::Null))
+        .collect::<serde_json::Map<String, Value>>();
+    target.update(environment, json!({ "env": removals })).await?;
+
+    status(environment).await
+}
+
+/// Managed Reverb state for an environment.
+pub async fn status(environment: &str) -> Result<Value, String> {
+    let name = reverb_name(environment);
+    let resources = ResourceTarget::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+
+    let Some(reverb) = resources.get("Reverb", "reverbs", &name).await? else {
+        return Ok(json!({ "enabled": false, "name": name }));
+    };
+
+    let spec = reverb.get("spec").cloned().unwrap_or(Value::Null);
+    let status = reverb.get("status").cloned().unwrap_or(Value::Null);
+
+    Ok(json!({
+        "enabled": true,
+        "name": name,
+        "hosts": spec.get("hosts").cloned().unwrap_or_else(|| json!([])),
+        "replicas": spec.get("replicas").cloned().unwrap_or(Value::Null),
+        "ready_replicas": status
+            .get("readyReplicas")
+            .cloned()
+            .unwrap_or_else(|| json!(0)),
+        "url": status.get("url").cloned().unwrap_or(Value::Null),
+        "image": spec.get("image").cloned().unwrap_or(Value::Null),
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{default_host, environment_variables, reverb_binary, reverb_name};
+    use serde_json::json;
+
+    #[test]
+    fn derives_the_binary_from_the_deploy_command() {
+        let spec = json!({ "deployCommand": "/usr/local/bin/siren migrate --force" });
+        assert_eq!(reverb_binary(&spec, "app"), "/usr/local/bin/siren");
+    }
+
+    #[test]
+    fn resolves_relative_binaries_under_the_install_path() {
+        let spec = json!({ "deployCommand": "./app migrate" });
+        assert_eq!(reverb_binary(&spec, "app"), "/usr/local/bin/app");
+
+        let spec = json!({ "command": "siren migrate" });
+        assert_eq!(reverb_binary(&spec, "siren"), "/usr/local/bin/siren");
+    }
+
+    #[test]
+    fn falls_back_to_the_application_binary() {
+        assert_eq!(reverb_binary(&json!({}), "siren"), "/usr/local/bin/siren");
+    }
+
+    #[test]
+    fn names_the_cr_after_the_environment() {
+        assert_eq!(reverb_name("staging"), "staging-reverb");
+    }
+
+    #[test]
+    fn injects_the_reverb_variables_and_the_websocket_host() {
+        let variables = environment_variables("ws.siren.local", "key_123");
+
+        assert_eq!(variables["BROADCAST_CONNECTION"], "reverb");
+        assert_eq!(variables["REVERB_APP_KEY"], "key_123");
+        assert_eq!(variables["VITE_REVERB_APP_KEY"], "key_123");
+        assert_eq!(variables["VITE_REVERB_HOST"], "ws.siren.local");
+        assert_eq!(variables["REVERB_SCHEME"], "http");
+    }
+
+    #[test]
+    fn defaults_the_host_to_the_base_domain() {
+        assert_eq!(default_host(), format!("ws.{}", super::base_domain()));
+    }
+}

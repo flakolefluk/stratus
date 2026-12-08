@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     applications, audit_logs, audit_subscriptions, backups, buckets, build_plans, caches, canary, commands,
     database_users, databases, deploy, deployments, domains, environment_members, environments, failed_jobs, health,
-    invitations, maintenance, memberships, metrics, organizations, previews, queues, resource_grants, routes,
+    invitations, maintenance, memberships, metrics, organizations, previews, queues, resource_grants, reverb, routes,
     scheduled_runs, search, tokens, usage, users,
 };
 
@@ -194,6 +194,9 @@ pub fn routes(route: &mut Router) {
     route.post("/environments/{environment}/unlock", environments::unlock);
     route.post("/environments/{environment}/resume", environments::resume);
     route.get("/environments/{environment}/status", environments::status);
+    route.get("/environments/{environment}/reverb", reverb::show);
+    route.post("/environments/{environment}/reverb", reverb::attach);
+    route.delete("/environments/{environment}/reverb", reverb::detach);
     route.get("/environments/{environment}/failed-jobs", failed_jobs::index_json);
     route.post(
         "/environments/{environment}/failed-jobs/retry-all",

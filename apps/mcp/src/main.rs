@@ -2429,6 +2429,37 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "get_reverb",
+            "description": "Show managed Reverb state for an environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "enable_reverb",
+            "description": "Create the environment's Reverb resource and inject REVERB_* variables.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "host": { "type": "string" },
+                    "replicas": { "type": "integer", "minimum": 1, "maximum": 10 }
+                },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "disable_reverb",
+            "description": "Delete the environment's Reverb resource and remove its variables.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
             "name": "list_environment_events",
             "description": "List recent Kubernetes events for an environment.",
             "inputSchema": {
@@ -3917,6 +3948,28 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "get_reverb" => {
+            let environment = required_string(&arguments, "environment")?;
+            let result: Value = api.get(&format!("/environments/{environment}/reverb")).await?;
+            pretty(result)
+        }
+        "enable_reverb" => {
+            let environment = required_string(&arguments, "environment")?;
+            let mut body = json!({});
+            if let Some(host) = arguments.get("host").and_then(Value::as_str) {
+                body["host"] = json!(host);
+            }
+            if let Some(replicas) = arguments.get("replicas").and_then(Value::as_i64) {
+                body["replicas"] = json!(replicas);
+            }
+            let result: Value = api.post(&format!("/environments/{environment}/reverb"), &body).await?;
+            pretty(result)
+        }
+        "disable_reverb" => {
+            let environment = required_string(&arguments, "environment")?;
+            let result = api.delete(&format!("/environments/{environment}/reverb")).await?;
+            pretty(result)
+        }
         "protect_environment" => {
             let environment = required_string(&arguments, "environment")?;
             let username = required_string(&arguments, "username")?;
@@ -5066,6 +5119,17 @@ fn pretty(value: Value) -> String {
     serde_json::to_string_pretty(&value).unwrap_or_else(|_| value.to_string())
 }
 
+fn urlencode(value: &str) -> String {
+    value
+        .bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (byte as char).to_string(),
+            b' ' => "+".to_string(),
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5337,15 +5401,4 @@ mod tests {
         let text = prompt["messages"][0]["content"]["text"].as_str().unwrap();
         assert!(text.contains("environment=staging"));
     }
-}
-
-fn urlencode(value: &str) -> String {
-    value
-        .bytes()
-        .map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (byte as char).to_string(),
-            b' ' => "+".to_string(),
-            _ => format!("%{byte:02X}"),
-        })
-        .collect()
 }

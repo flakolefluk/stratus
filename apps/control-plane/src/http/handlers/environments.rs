@@ -289,6 +289,9 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
         None => json!({ "available": false, "total": 0, "jobs": [] }),
     };
 
+    let reverb = crate::services::reverb::status(&environment.slug)
+        .await
+        .unwrap_or_else(|_| json!({ "enabled": false }));
     let activity = audit::subject_history("environment", &environment.slug, 20).await;
     let canary_analysis = if spec.get("canaryImage").and_then(serde_json::Value::as_str).is_some() {
         let traffic = crate::services::route_traffic::current().await;
@@ -299,7 +302,7 @@ pub async fn show(environment: Environment) -> laravel::Result<Page> {
 
     Ok(inertia::render(
         "Environments/Show",
-        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready, canary_analysis => canary_analysis, health => health, failed_jobs => failed_jobs, certificates => certificates, activity => activity },
+        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready, canary_analysis => canary_analysis, health => health, failed_jobs => failed_jobs, certificates => certificates, reverb => reverb, activity => activity },
     ))
 }
 
@@ -2202,6 +2205,18 @@ pub async fn unlock_web(environment: Environment) -> Response {
     }
 }
 
+/// Alert application owners when environments stay unready.
+pub async fn health_alerts() -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
+    match crate::services::environment_health::send_alerts().await {
+        Ok(sent) => Json(serde_json::json!({ "sent": sent })).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2266,17 +2281,5 @@ mod tests {
 
         assert_eq!(patch["A"], serde_json::Value::Null);
         assert_eq!(patch["B"], serde_json::Value::Null);
-    }
-}
-
-/// Alert application owners when environments stay unready.
-pub async fn health_alerts() -> Response {
-    if let Err(response) = crate::services::access::require_platform_admin().await {
-        return response;
-    }
-
-    match crate::services::environment_health::send_alerts().await {
-        Ok(sent) => Json(serde_json::json!({ "sent": sent })).into_response(),
-        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
