@@ -4737,3 +4737,24 @@ Full `cargo fmt --check` and test pass across the workspace: domain 37, control
 plane 97, operator 24, gateway 37, CLI 2, MCP 4, wake proxy 4 — **205 tests**.
 README's gateway count was corrected from 34 to 37, and the queue alert-state
 export was added to OpenAPI.
+
+## WWW→apex redirect (loop 350)
+
+Docker Hub pulls worked again, so the gateway image was rebuilt (`gateway:linux`,
+121 MB) and imported into the kind node; the deployment rolled cleanly.
+
+The gateway now redirects `www.<host>` permanently (308) to the routed apex
+when the apex is an explicit route and `www` is not routed itself. Scheme, port,
+path, and query are preserved; WebSocket upgrades are never redirected.
+
+Verified live:
+
+- staging chain over HTTP: `www.staging.siren.local:18084/siren?tab=1` → 308 →
+  `staging.siren.local:18084/siren?tab=1` → **200**, 1 redirect.
+- staging chain over HTTPS: `www.staging.siren.local:18443/siren` → 308 →
+  `https://staging.siren.local:18443/siren` → **200**, 1 redirect.
+- production: `www.siren.local:18084/siren?x=1` → **308**,
+  `location: http://siren.local:18084/siren?x=1`; over TLS → **308**,
+  `location: https://siren.local/siren`.
+- `www.unknown.local` → **404** (no route; no redirect).
+- Gateway tests **41** (was 37).

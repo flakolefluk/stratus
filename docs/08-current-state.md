@@ -6,9 +6,9 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **349 loops** (46-349 in the third run; 297-349 in this pass).
+> Snapshot after **350 loops** (46-350 in the third run; 297-350 in this pass).
 > The 296-loop pass ended at **617k context** and was compacted; this pass
-> resumed from that handoff and shipped loops 297-349, ending at **629k
+> resumed from that handoff and shipped loops 297-350, ending at **629k
 > context** with every unblocked candidate closed. Remaining work is blocked by
 > the local environment (see **Blocked by environment**). See
 > `docs/09-session-performance.md` for the performance findings and rules.
@@ -50,16 +50,19 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 349)
+### Pass checkpoint (loop 350)
 
-- **No in-flight work.** Latest code commit `38154a9` (release hygiene);
+- **No in-flight work.** Latest code commit `PENDING` (www→apex redirect);
   the handoff commit follows it. Tree clean.
-- **Tests 205/205** (domain 37, control plane 97, operator 24, gateway 37,
-  CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk 11 GB free**,
+- **Tests 209/209** (domain 37, control plane 97, operator 24, gateway 41,
+  CLI 2, MCP 4, wake proxy 4), MCP **216 tools**, **disk 12 GB free**,
   **8 pods at steady state** (prod/PR 7 wake transiently during URL checks),
   **0 Jobs**, **0 managed test resources**.
-- **Live:** prod/staging/PR 7/HTTPS **200**, API **401/200**, `/api/health`
-  **200**.
+- **Live:** prod (Host `127.0.0.1`) / staging / PR 7 / HTTPS **200**, API
+  **401/200**, `/api/health` **200**; `www.`→apex chains verified for staging
+  over HTTP and HTTPS, and 308 locations for production.
+- **Gateway port-forwards** (18084/18443) were restarted after the gateway roll;
+  restart them whenever they return `000`.
 - **Loop 275 shipped:** organization audit webhook subscriptions with
   `deployment.*`-style action filters, HMAC-SHA256 signing, a cursor that
   starts at the newest event, retry on failure, a test send, on-demand
@@ -297,6 +300,10 @@ OpenAPI.
   plane 97, operator 24, gateway 37, CLI 2, MCP 4, wake proxy 4 = **205**),
   README gateway count corrected, and the queue alert-state export documented
   in OpenAPI.
+- **Loop 350 shipped:** `www.` host aliases 308-redirect to the routed apex
+  (scheme, port, path, and query preserved; WebSocket upgrades untouched;
+  explicit `www` routes win). Docker Hub pulls recovered, so the gateway image
+  was rebuilt and rolled; gateway tests are now **41**.
 
 **Resume checklist**
 
@@ -310,17 +317,17 @@ OpenAPI.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-349)**.
+5. Pick one candidate from **Next loop candidates (post-350)**.
 
-### New session bootstrap (loop 350+)
+### New session bootstrap (loop 351+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-349)**.
-> Every remaining candidate is environment-blocked; if that is still true,
-> report it and stop rather than inventing low-value work.
+> results, and continue the loop from **Next loop candidates (post-350)**.
+> The full Siren BuildKit build is unblocked (Docker Hub pulls work again);
+> the rest are environment-blocked, so report if that changes.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of thousands of messages.
@@ -330,7 +337,7 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   response caching, TLS termination, Basic-auth enforcement, gzip compression,
   and per-host request/5xx/wake metrics. The `stratus-wake-proxy:local` image is
   imported into the kind node.
-- Tests: **205** total (domain 37, control plane 97, operator 24, gateway 37,
+- Tests: **209** total (domain 37, control plane 97, operator 24, gateway 41,
   CLI 2, MCP 4, wake proxy 4). MCP exposes **216 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
@@ -389,9 +396,9 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 349 complete; no in-flight work.** Latest code commit is `38154a9`.
-  Tests **205**, MCP **216 tools**, disk **11 GB** free, tree clean. Start loop
-  350 in a **fresh session** using the bootstrap above, then read this file,
+- **Loop 350 complete; no in-flight work.** Latest code commit is `PENDING`.
+  Tests **209**, MCP **216 tools**, disk **12 GB** free, tree clean. Start loop
+  351 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
   18443), and disk. **Control-plane restart gotcha:** `screen -S stratus-cp -X quit` does
   not kill the exec'd binary; `kill <pid>` it first, then start a new
@@ -1324,18 +1331,16 @@ control plane, and operator are current.
 1. **Shared Reverb presence across nodes.** Sticky WS routing keeps presence
    consistent on one pod; true horizontal presence needs shared state in the
    Reverb crate (Redis scaling), not just the gateway.
-2. **Full Siren BuildKit build.** The pipeline works for the smoke context; the
-   full Rust/Node build needs more disk.
-3. **Publicly trusted ACME issuer.** The cert-manager bridge ships and was
+2. **Publicly trusted ACME issuer.** The cert-manager bridge ships and was
    verified with a local CA ClusterIssuer; a public ACME issuer still needs a
    real domain/DNS.
-4. **Multi-node / HA validation.** Single-node kind today.
-5. **Automated canary analysis/rollback.** Manual promote/abort today.
+3. **Multi-node / HA validation.** Single-node kind today.
+4. **Automated canary analysis/rollback.** Manual promote/abort today.
 
-### Next loop candidates (post-349)
+### Next loop candidates (post-350)
 
-1. **WWW→apex redirect** — needs a gateway image build; Docker Hub is blocked
-   for the Rust base image, so keep it here until the image is available.
+1. **Full Siren BuildKit build** — Docker Hub pulls work again and the disk has
+   room; needs `buildctl`, a rootless `buildkitd`, and a registry on 5050.
 2. **Multi-node/HA validation** — blocked on a multi-node cluster.
 3. **Shared Reverb presence** — needs Redis-backed presence in the Reverb
    crate; sticky routing works on one pod.

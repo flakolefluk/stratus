@@ -151,6 +151,14 @@ impl Routes {
             .or(self.fallback.as_ref())
     }
 
+    /// Whether an exact or wildcard route names this host, ignoring the
+    /// catch-all fallback.
+    pub fn matches(&self, host: &str) -> bool {
+        let host = host.split(':').next().unwrap_or(host).trim().to_ascii_lowercase();
+
+        self.exact.contains_key(&host) || self.wildcards.iter().any(|(suffix, _)| host.ends_with(suffix))
+    }
+
     pub fn is_empty(&self) -> bool {
         self.exact.is_empty() && self.wildcards.is_empty() && self.fallback.is_none()
     }
@@ -213,6 +221,18 @@ mod tests {
             routes.resolve("SIREN.LOCAL").map(|target| target.upstream.as_str()),
             Some("http://127.0.0.1:18082")
         );
+    }
+
+    #[test]
+    fn matches_ignores_ports_case_and_fallback() {
+        let routes = Routes::parse(
+            "siren.local=http://127.0.0.1:18082, *.example.com=http://10.0.0.2:8080, *=http://127.0.0.1:9999",
+        );
+
+        assert!(routes.matches("SIREN.local:18084"));
+        assert!(routes.matches("anything.example.com"));
+        assert!(!routes.matches("example.com"));
+        assert!(!routes.matches("unknown.local"));
     }
 
     #[test]

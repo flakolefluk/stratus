@@ -207,7 +207,7 @@ async fn main() -> anyhow::Result<()> {
         .unwrap_or(100.0)
         .max(1.0);
     let limiter = (per_second > 0.0).then(|| Arc::new(RateLimiter::new(per_second, burst)));
-    if let Some(limiter) = &limiter {
+    if limiter.is_some() {
         info!(per_second, burst, "gateway rate limiting enabled");
     }
 
@@ -382,6 +382,43 @@ fn client_key(headers: &HeaderMap, host: &str) -> String {
     format!("{host}:{}", client_ip(headers).unwrap_or("unknown"))
 }
 
+/// Splits a `Host` header value into its hostname and optional port.
+fn split_host_port(host: &str) -> (&str, Option<&str>) {
+    if let Some(rest) = host.strip_prefix('[')
+        && let Some(end) = rest.find(']')
+    {
+        let name_len = end + 2;
+        let port = rest[end + 1..].strip_prefix(':').filter(|port| !port.is_empty());
+        return (&host[..name_len], port);
+    }
+
+    match host.rsplit_once(':') {
+        Some((name, port)) if !name.contains(':') && !port.is_empty() && port.chars().all(|c| c.is_ascii_digit()) => {
+            (name, Some(port))
+        }
+        _ => (host, None),
+    }
+}
+
+/// Returns a canonical `www.` → apex redirect when the apex host is explicitly
+/// routed and the `www.` alias is not routed itself.
+fn www_redirect(routes: &Routes, host: &str, path_and_query: &str, is_https: bool) -> Option<String> {
+    let (hostname, port) = split_host_port(host);
+    let hostname = hostname.to_ascii_lowercase();
+    let apex = hostname.strip_prefix("www.")?;
+    if apex.is_empty() {
+        return None;
+    }
+
+    if !routes.matches(apex) || routes.matches(&hostname) {
+        return None;
+    }
+
+    let scheme = if is_https { "https" } else { "http" };
+    let port = port.map(|port| format!(":{port}")).unwrap_or_default();
+    Some(format!("{scheme}://{apex}{port}{path_and_query}"))
+}
+
 async fn route_request(State(state): State<AppState>, request: Request) -> Response {
     let (parts, body) = request.into_parts();
 
@@ -404,18 +441,23 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
         routes.resolve(&host).cloned()
     };
 
+    let forwarded_https = parts
+        .headers
+        .get("x-forwarded-proto")
+        .and_then(|value| value.to_str().ok())
+        == Some("https");
+
+    if !is_websocket_upgrade(&parts.headers)
+        && let Some(location) = www_redirect(&*state.routes.read().await, &host, &path_and_query, forwarded_https)
+    {
+        return (StatusCode::PERMANENT_REDIRECT, [(header::LOCATION, location)]).into_response();
+    }
+
     let Some(mut target) = target else {
         return (StatusCode::NOT_FOUND, format!("no route for host: {host}")).into_response();
     };
 
-    if (state.force_https || target.force_https)
-        && !host.is_empty()
-        && parts
-            .headers
-            .get("x-forwarded-proto")
-            .and_then(|value| value.to_str().ok())
-            != Some("https")
-    {
+    if (state.force_https || target.force_https) && !host.is_empty() && !forwarded_https {
         let location = format!("https://{host}{path_and_query}");
         return (StatusCode::PERMANENT_REDIRECT, [(header::LOCATION, location)]).into_response();
     }
@@ -1310,5 +1352,43 @@ mod tests {
             Some("http://10.0.0.2:8080".to_string())
         );
         assert_eq!(choose_sticky_endpoint(&[]), None);
+    }
+
+    #[test]
+    fn redirects_www_aliases_to_the_apex() {
+        let routes = Routes::parse("siren.local=http://127.0.0.1:18082");
+
+        assert_eq!(
+            www_redirect(&routes, "www.siren.local", "/siren?x=1", false),
+            Some("http://siren.local/siren?x=1".to_string())
+        );
+        assert_eq!(
+            www_redirect(&routes, "WWW.SIREN.LOCAL:18084", "/", false),
+            Some("http://siren.local:18084/".to_string())
+        );
+        assert_eq!(
+            www_redirect(&routes, "www.siren.local", "/dashboard", true),
+            Some("https://siren.local/dashboard".to_string())
+        );
+    }
+
+    #[test]
+    fn skips_www_redirect_when_the_alias_or_apex_is_not_a_route() {
+        let routes = Routes::parse("siren.local=http://127.0.0.1:18082, *=http://127.0.0.1:9999");
+
+        assert_eq!(www_redirect(&routes, "www.unknown.local", "/", false), None);
+        assert_eq!(www_redirect(&routes, "siren.local", "/", false), None);
+
+        let explicit = Routes::parse("siren.local=http://a, www.siren.local=http://b");
+        assert_eq!(www_redirect(&explicit, "www.siren.local", "/", false), None);
+    }
+
+    #[test]
+    fn splits_ipv4_and_ipv6_host_ports() {
+        assert_eq!(split_host_port("siren.local:18084"), ("siren.local", Some("18084")));
+        assert_eq!(split_host_port("siren.local"), ("siren.local", None));
+        assert_eq!(split_host_port("[::1]:18084"), ("[::1]", Some("18084")));
+        assert_eq!(split_host_port("[::1]"), ("[::1]", None));
+        assert_eq!(split_host_port("2001:db8::1"), ("2001:db8::1", None));
     }
 }

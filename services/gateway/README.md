@@ -12,11 +12,14 @@ Implemented:
 - Sticky WebSocket routing to one endpoint for presence consistency
 - scale-to-zero idle sleep + wake-on-request
 - security headers, request IDs, and per-host/IP token-bucket rate limiting
-- 21 tests (routing, CR mapping, wake registry, upgrade detection,
+- `www.` host aliases redirect permanently (308) to the routed apex host,
+  preserving the scheme, port, path, and query
+- TLS termination, per-domain certificates, and HTTP→HTTPS redirects
+- 41 tests (routing, CR mapping, wake registry, upgrade detection,
   connection tracking, handshake key, header forwarding, event fan-out,
-  sticky endpoint selection, rate limiter)
+  sticky endpoint selection, rate limiter, www→apex redirect)
 
-M2 adds static asset cache, path blocking, TLS termination, and request metrics.
+M2 adds static asset cache, path blocking, and request metrics.
 
 Build:
 

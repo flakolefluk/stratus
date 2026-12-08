@@ -19,7 +19,7 @@
 - `preview.rs` — preview environment names and hostnames shared by the
   control plane and operator.
 
-The gateway has **30 passing tests** for routing, CR-based routes (Environment + Reverb), wake, WebSocket upgrades, connection tracking, event fan-out, sticky endpoint selection, the handshake key, and response caching.
+The gateway has **41 passing tests** for routing, CR-based routes (Environment + Reverb), wake, WebSocket upgrades, connection tracking, event fan-out, sticky endpoint selection, the handshake key, response caching, and `www.`→apex redirects.
 
 Run it:
 

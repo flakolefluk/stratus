@@ -54,7 +54,7 @@ docs/                   Teardown, plan, ADRs, Siren contract
 ## Status
 
 - Domain crate: **37 passing tests** (`make test`).
-- Gateway: **37 passing tests** (routes, Environment + Reverb CR mapping, wake registry, WebSocket upgrade detection + handshake, Pusher event fan-out, sticky endpoint selection, rate limiting, response caching). TLS termination is configuration, verified live.
+- Gateway: **41 passing tests** (routes, Environment + Reverb CR mapping, wake registry, WebSocket upgrade detection + handshake, Pusher event fan-out, sticky endpoint selection, rate limiting, response caching, `www.`→apex canonical redirects). TLS termination is configuration, verified live.
 - Wake proxy: **4 passing tests**; scales idle databases/caches to zero and wakes them on connect through a per-resource proxy.
 - Control plane: compiles, clippy-clean, 97 tests (slug, build plans, base/command overrides, BuildKit args/digest + fake buildctl, deploy job, webhook signatures, env variable validation, password comparison, token scopes/expiry, branch URLs).
 - Operator: compiles, clippy-clean, 24 tests; reconciles `Environment`, `Reverb`, `Preview`, `Database`, `Cache`, `Queue`, and scheduler CronJobs.
