@@ -4594,3 +4594,12 @@ Verified live: a throwaway `localhost` domain appeared with its status and an
 activity CSVs, environment health and event exports, slow-query and cache-key
 exports, and the organization `audit_retention_days` field. `ruby
 YAML.load_file` parses the file.
+
+## Route table CSV (loop 331)
+
+`GET /routes/export` returns the filtered route table as CSV (host,
+application, environment, paused, scale-to-zero, ready replicas, TLS state,
+domain status, requests, 5xx, last request) with a dashboard download link.
+
+Verified live: the endpoint returned the three real hosts with TLS `ok`/`missing`
+and an attachment filename.

@@ -196,6 +196,38 @@ pub async fn index_json(Query(query): Query<RouteQuery>) -> Response {
     }
 }
 
+/// Download the route table matching the current filters as CSV.
+pub async fn export(mut query: Query<RouteQuery>) -> Response {
+    query.page = 1;
+    query.per_page = 200;
+    let (routes, _) = match filtered(&query).await {
+        Ok(result) => result,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    let mut csv = String::from(
+        "host,application,environment,paused,scale_to_zero,ready_replicas,tls,domain_status,requests,errors_5xx,last_request_at\n",
+    );
+    for route in routes {
+        csv.push_str(&format!(
+            "{},{},{},{},{},{},{},{},{},{},{}\n",
+            crate::services::exports::csv_field(route["host"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(route["application"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(route["environment"].as_str().unwrap_or_default()),
+            route["paused"].as_bool().unwrap_or(false),
+            route["scale_to_zero"].as_bool().unwrap_or(false),
+            route["ready_replicas"].as_i64().unwrap_or(0),
+            crate::services::exports::csv_field(route["tls"].get("state").and_then(Value::as_str).unwrap_or("missing")),
+            crate::services::exports::csv_field(route["domain_status"].as_str().unwrap_or_default()),
+            route["requests"].as_u64().unwrap_or(0),
+            route["errors_5xx"].as_u64().unwrap_or(0),
+            crate::services::exports::csv_field(route["last_request_at"].as_str().unwrap_or_default()),
+        ));
+    }
+
+    crate::services::exports::csv_download(csv, "routes.csv")
+}
+
 /// Resolve the application that owns the environment serving `host`, after
 /// requiring write access. Shared by certificate issue and removal.
 async fn host_application(host: &str) -> Result<Application, Response> {
