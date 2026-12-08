@@ -43,7 +43,7 @@ dedupe-window management.
 
 ### Pass checkpoint (loop 297)
 
-- **No in-flight work.** Latest code commit `PENDING` (managed-resource
+- **No in-flight work.** Latest code commit `bd50922` (managed-resource
   idempotency); the handoff commit follows it. Tree clean.
 - **Tests 204/204** (domain 37, control plane 96, operator 24, gateway 37,
   CLI 2, MCP 4, wake proxy 4), MCP **213 tools**, **disk 11 GB free**,
@@ -204,7 +204,7 @@ above; a fresh session starts at ~10k tokens instead of 6.6k messages.
   histograms. Final verification: prod/staging/HTTPS **200**, API **401/200**,
   `/api/health` **200**, all tests **191/191**, zero Jobs and managed test
   resources, tree clean.
-- **Loop 297 complete; no in-flight work.** Latest code commit is `PENDING`.
+- **Loop 297 complete; no in-flight work.** Latest code commit is `bd50922`.
   Tests **204**, MCP **213 tools**, disk **11 GB** free, tree clean. Start loop
   298 in a **fresh session** using the bootstrap above, then read this file,
   `kubectl get pods`, host processes, port-forwards (55432, 56379, 18084,
