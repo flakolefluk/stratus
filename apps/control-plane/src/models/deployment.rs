@@ -13,7 +13,9 @@ pub struct Deployment {
     pub image: Option<String>,
     pub digest: Option<String>,
     /// Configuration the release applied (env, resources, commands, probes,
-    /// sizing), so a rollback can restore it with the image.
+    /// sizing), so a rollback can restore it with the image. Never serialized
+    /// raw: it can contain plaintext spec secrets.
+    #[serde(skip)]
     pub config: Option<String>,
     pub failure_reason: Option<String>,
     #[serde(skip)]

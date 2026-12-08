@@ -50,6 +50,24 @@ fn flatten(config: Option<&str>) -> Option<BTreeMap<String, Value>> {
     Some(flat)
 }
 
+/// A snapshot safe for a viewer: sensitive env values are masked.
+pub fn masked_config(config: Option<&str>) -> Value {
+    let Some(config) = config.and_then(|config| serde_json::from_str::<Value>(config).ok()) else {
+        return Value::Null;
+    };
+
+    let mut config = config;
+    if let Some(env) = config.get_mut("env").and_then(Value::as_object_mut) {
+        for (key, value) in env.iter_mut() {
+            if crate::services::application_export::sensitive_key(key) {
+                *value = json!("••••••••");
+            }
+        }
+    }
+
+    config
+}
+
 /// Configuration differences between two release snapshots.
 ///
 /// Deployments from before snapshots existed have no recording; those report
@@ -66,6 +84,14 @@ pub fn config_changes(from: Option<&str>, to: Option<&str>) -> Value {
         let before = from.get(&key).cloned().unwrap_or(Value::Null);
         let after = to.get(&key).cloned().unwrap_or(Value::Null);
         if before != after {
+            let secret = key
+                .strip_prefix("env.")
+                .is_some_and(crate::services::application_export::sensitive_key);
+            let (before, after) = if secret {
+                (json!("••••••••"), json!("••••••••"))
+            } else {
+                (before, after)
+            };
             changes.push(json!({ "key": key, "from": before, "to": after }));
         }
     }
@@ -76,7 +102,7 @@ pub fn config_changes(from: Option<&str>, to: Option<&str>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::config_changes;
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     #[test]
     fn reports_env_and_size_changes() {
@@ -104,6 +130,31 @@ mod tests {
 
         assert_eq!(diff["same"], true);
         assert_eq!(diff["changes"], json!([]));
+    }
+
+    #[test]
+    fn masks_sensitive_env_values_in_a_snapshot() {
+        let snapshot = serde_json::json!({
+            "env": { "APP_KEY": "base64:x", "APP_ENV": "production" },
+            "healthPath": "/up",
+        })
+        .to_string();
+
+        let masked = super::masked_config(Some(&snapshot));
+        assert_eq!(masked["env"]["APP_KEY"], "••••••••");
+        assert_eq!(masked["env"]["APP_ENV"], "production");
+        assert_eq!(masked["healthPath"], "/up");
+        assert_eq!(super::masked_config(None), Value::Null);
+    }
+
+    #[test]
+    fn masks_sensitive_values_in_a_diff() {
+        let from = serde_json::json!({ "env": { "APP_KEY": "old" } }).to_string();
+        let to = serde_json::json!({ "env": { "APP_KEY": "new" } }).to_string();
+
+        let diff = config_changes(Some(&from), Some(&to));
+        assert_eq!(diff["changes"][0]["from"], "••••••••");
+        assert_eq!(diff["changes"][0]["to"], "••••••••");
     }
 
     #[test]

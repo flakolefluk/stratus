@@ -5438,3 +5438,23 @@ Verified live with the throwaway echo app:
 Control-plane tests are **158**, operator **25**, total **276**, MCP **229
 tools**.
 
+## Snapshot leakage fix and config view (loop 383)
+
+The deployment config snapshot (loop 375) was serialized raw in the API and the
+compare diff, so a viewer could read `APP_KEY` from a release. `config` is now
+`#[serde(skip)]` on the model; the API and the deployment page expose a masked
+snapshot (`sensitive_key` values → `••••••••`), and compare diffs mask
+`env.<SENSITIVE>` values on both sides. The deployment page also renders the
+snapshot.
+
+Verified live:
+
+- a deployment with `APP_KEY=base64:secret` returned
+  `{"env":{"APP_ENV":"production","APP_KEY":"••••••••"},...}` from
+  `GET /deployments/{id}`
+- the raw model no longer serializes `config`
+- unit tests cover snapshot masking and diff masking
+- the throwaway app, environment, and image were deleted
+
+Control-plane tests are **160**, total **278**.
+

@@ -142,7 +142,7 @@ impl EnvironmentSecrets {
         let secrets: Api<Secret> = Api::namespaced(self.client.clone(), &self.namespace);
 
         if secrets
-            .get_opt(&name)
+            .get_opt(name)
             .await
             .map_err(|error| error.to_string())?
             .is_none()
@@ -154,7 +154,7 @@ impl EnvironmentSecrets {
         data.insert(key.to_string(), serde_json::Value::Null);
 
         secrets
-            .patch(&name, &PatchParams::default(), &Patch::Merge(json!({ "data": data })))
+            .patch(name, &PatchParams::default(), &Patch::Merge(json!({ "data": data })))
             .await
             .map_err(|error| error.to_string())?;
 

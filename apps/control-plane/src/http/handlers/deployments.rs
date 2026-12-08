@@ -45,7 +45,8 @@ pub async fn show(deployment: Deployment) -> Response {
     if let Err(response) = authorize(&deployment, Access::View).await {
         return response;
     }
-    inertia::render("Deployments/Show", props! { deployment }).into_response()
+    let config = crate::services::deployment_compare::masked_config(deployment.config.as_deref());
+    inertia::render("Deployments/Show", props! { deployment, config }).into_response()
 }
 
 #[laravel::query]
@@ -165,7 +166,10 @@ pub async fn show_json(deployment: Deployment) -> Response {
     if let Err(response) = authorize(&deployment, Access::View).await {
         return response;
     }
-    Json(crate::services::deployment::with_duration(&deployment)).into_response()
+    let mut value = crate::services::deployment::with_duration(&deployment);
+    value["config"] = crate::services::deployment_compare::masked_config(deployment.config.as_deref());
+
+    Json(value).into_response()
 }
 
 #[laravel::query]
