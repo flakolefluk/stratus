@@ -50,6 +50,14 @@ pub async fn approval_reminders() -> laravel::Result<()> {
     track("approval_reminders", super::maintenance::approval_reminders_scheduled()).await
 }
 
+pub async fn domain_verification() -> laravel::Result<()> {
+    track(
+        "domain_verification",
+        super::maintenance::domain_verification_scheduled(),
+    )
+    .await
+}
+
 pub async fn token_expiry_alerts() -> laravel::Result<()> {
     track(
         "token_expiry_alerts",

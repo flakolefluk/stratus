@@ -4530,3 +4530,13 @@ Verified live:
 Each resource activity timeline now shows "Open in audit log" with a
 `subject_id` filter next to its CSV download. The built bundle contains the
 link; no backend change.
+
+## Automatic domain verification (loop 324)
+
+A daily 05:30 task resolves every pending custom domain, marks resolvable ones
+`verified`, and audits `domain.verified` with `automatic: true` under
+`system:domain_verification`.
+
+Verified live with two synthetic pending domains: `localhost` became verified
+with the audit row, while `does-not-exist.invalid` stayed pending. Both rows and
+the audit entry were deleted.

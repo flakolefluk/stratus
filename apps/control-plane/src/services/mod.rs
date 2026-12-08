@@ -19,6 +19,7 @@ pub mod database_users;
 pub mod deployment;
 pub mod deployment_compare;
 pub mod deployment_retention;
+pub mod domain_verification;
 pub mod env_file;
 pub mod environment_health;
 pub mod environments;
