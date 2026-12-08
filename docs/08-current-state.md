@@ -6,10 +6,12 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **349 loops** (46-349 in the third run; 275-349 across the
-> last two sessions). The 296-loop pass ended at **617k context** and was
-> compacted; this pass resumed from that handoff and has shipped loops 297-349.
-> See `docs/09-session-performance.md` for the performance findings and rules.
+> Snapshot after **349 loops** (46-349 in the third run; 297-349 in this pass).
+> The 296-loop pass ended at **617k context** and was compacted; this pass
+> resumed from that handoff and shipped loops 297-349, ending at **616k
+> context** with every unblocked candidate closed. Remaining work is blocked by
+> the local environment (see **Blocked by environment**). See
+> `docs/09-session-performance.md` for the performance findings and rules.
 
 **What v0.1 has today:** scoped views, full dashboard CRUD, idle database/cache
 sleep, persistent caches, automated certificates (local CA or cert-manager),
