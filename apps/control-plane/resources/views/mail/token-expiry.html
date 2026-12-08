@@ -1,0 +1,10 @@
+{% extends "laravel::mail.message" %}
+
+{% block content %}
+    <h1>API token expiring</h1>
+    <p>
+        The token <strong>{{ token }}</strong> for {{ name }} expires in
+        {{ days }} day(s), on {{ expires_at }}. Rotate it from the dashboard
+        before it stops working.
+    </p>
+{% endblock %}

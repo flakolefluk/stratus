@@ -15,6 +15,7 @@ fn schedule(schedule: &mut laravel::schedule::Schedule) {
     schedule.call(tracking::prune_deployments).daily_at("03:15");
     schedule.call(tracking::renew_certificates).daily_at("03:45");
     schedule.call(tracking::certificate_alerts).daily_at("04:30");
+    schedule.call(tracking::token_expiry_alerts).daily_at("04:45");
     schedule.call(tracking::autoscale_queues).every_minute();
     schedule.call(tracking::collect_usage).hourly_at(5);
     schedule.call(tracking::verify_backups).daily_at("04:00");

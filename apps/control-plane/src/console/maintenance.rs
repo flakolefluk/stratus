@@ -132,6 +132,14 @@ async fn prune_organization_retention() -> laravel::Result<()> {
     Ok(())
 }
 
+pub async fn token_expiry_alerts_scheduled() -> laravel::Result<()> {
+    crate::services::token_expiry::send_alerts()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+
+    Ok(())
+}
+
 /// Prune idempotency keys older than the retention window.
 #[command("maintenance:prune-idempotency")]
 pub async fn prune_idempotency(

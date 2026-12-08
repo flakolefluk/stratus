@@ -34,6 +34,16 @@ pub struct CertificateExpiryMail {
     pub expires_at: String,
 }
 
+/// API token nearing expiry alert.
+#[derive(Mailable)]
+#[mail(subject = "API token expiring: {token}", view = "mail.token-expiry")]
+pub struct TokenExpiryMail {
+    pub name: String,
+    pub token: String,
+    pub days: i64,
+    pub expires_at: String,
+}
+
 /// Dashboard two-step verification code.
 #[derive(Mailable)]
 #[mail(subject = "Your Stratus verification code", view = "mail.login-code")]

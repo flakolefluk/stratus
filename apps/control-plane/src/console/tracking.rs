@@ -46,6 +46,14 @@ pub async fn prune_idempotency() -> laravel::Result<()> {
     track("prune_idempotency", super::maintenance::prune_idempotency_scheduled()).await
 }
 
+pub async fn token_expiry_alerts() -> laravel::Result<()> {
+    track(
+        "token_expiry_alerts",
+        super::maintenance::token_expiry_alerts_scheduled(),
+    )
+    .await
+}
+
 pub async fn prune_previews() -> laravel::Result<()> {
     track("prune_previews", super::maintenance::prune_previews_scheduled()).await
 }

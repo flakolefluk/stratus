@@ -4396,3 +4396,18 @@ Verified live with a throwaway subscription:
 - Editing URL, actions (`cache.*,database.created`), and actors (`system:*`)
   returned **302**; the API then reported the new values.
 - The subscription and its audit rows were deleted.
+
+## API token expiry reminders (loop 311)
+
+A daily 04:45 task emails the owner of each API token expiring within
+`STRATUS_TOKEN_EXPIRY_ALERT_DAYS` (default 7), audits `token.expiry_alert`, and
+dedupes per token for 24 hours. It appears on the schedules page and can be run
+on demand; the mail template is `mail.token-expiry`.
+
+Verified live with a throwaway token expiring in three days:
+
+- The first run logged one "API token expiring: expiry-test-token" email and
+  audited `{ "token": "expiry-test-token", "user": "alice@example.test",
+  "days": 3 }`.
+- The second run sent nothing (24-hour dedupe).
+- The token and its audit row were deleted.
