@@ -15,3 +15,5 @@ data:
   STRATUS_BUILD_IN_CLUSTER: {{ .Values.build.inCluster | quote }}
   STRATUS_BUILD_IMAGE: {{ .Values.build.image | quote }}
   STRATUS_BUILD_TIMEOUT_SECS: {{ .Values.build.timeoutSeconds | quote }}
+  STRATUS_LOG_RETENTION_DAYS: {{ .Values.logs.retentionDays | quote }}
+  STRATUS_LOG_ARCHIVE_MAX_BYTES: {{ .Values.logs.archiveMaxBytes | quote }}

@@ -1036,6 +1036,123 @@ paths:
                 type: string
         "404":
           description: No pod for the environment
+  /environments/{environment}/logs/archive:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    post:
+      operationId: archiveEnvironmentLogs
+      summary: Capture the environment's current logs into the retained archive
+      responses:
+        "200":
+          description: Capture report
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  environment:
+                    type: string
+                  chunks:
+                    type: integer
+                  bytes:
+                    type: integer
+                  skipped:
+                    type: integer
+                  truncated:
+                    type: integer
+        "503":
+          description: Environment logs are unavailable
+    get:
+      operationId: listLogArchives
+      summary: List retained log chunks (metadata only)
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: Archive chunks, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  environment:
+                    type: string
+                  archives:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        source:
+                          type: string
+                        container:
+                          type: string
+                        captured_at:
+                          type: string
+                        bytes:
+                          type: integer
+    delete:
+      operationId: pruneLogArchives
+      summary: Delete archived chunks older than N days
+      parameters:
+        - name: older_than_days
+          in: query
+          schema:
+            type: integer
+            default: 7
+            minimum: 1
+      responses:
+        "200":
+          description: Prune report
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  environment:
+                    type: string
+                  deleted:
+                    type: integer
+                  older_than_days:
+                    type: integer
+  /environments/{environment}/logs/archive/{archive}:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+      - name: archive
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: getLogArchive
+      summary: Read one retained log chunk
+      responses:
+        "200":
+          description: The archived chunk
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  source:
+                    type: string
+                  container:
+                    type: string
+                  captured_at:
+                    type: string
+                  content:
+                    type: string
+        "404":
+          description: Archive not found
   /environments/{environment}/rollback:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"

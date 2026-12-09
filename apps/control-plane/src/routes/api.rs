@@ -281,6 +281,19 @@ pub fn routes(route: &mut Router) {
     route.delete("/domains/{domain}", domains::destroy);
     route.get("/environments/{environment}/logs", environments::logs);
     route.get("/environments/{environment}/logs/stream", environments::logs_stream);
+    route.post("/environments/{environment}/logs/archive", environments::logs_archive);
+    route.get(
+        "/environments/{environment}/logs/archive",
+        environments::logs_archive_index,
+    );
+    route.get(
+        "/environments/{environment}/logs/archive/{archive}",
+        environments::logs_archive_show,
+    );
+    route.delete(
+        "/environments/{environment}/logs/archive",
+        environments::logs_archive_prune,
+    );
     route.get("/environments/{environment}/events", environments::events_json);
     route.get("/environments/{environment}/pods", environments::pods);
     route.get("/environments/{environment}/metrics", environments::metrics);

@@ -7,6 +7,9 @@ use crate::routes;
 pub fn configure() -> ApplicationBuilder {
     init_error_tracking();
 
+    // Touching this file re-expands the `migrations!` macro after adding a
+    // migration file (Cargo does not track the directory itself).
+
     Application::configure()
         .with_logging(|logging, _| {
             if sentry::Hub::current().client().is_some() {

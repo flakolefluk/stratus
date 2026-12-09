@@ -6042,3 +6042,33 @@ Verified live on a throwaway `snapcheck` environment running `smoke:local`:
 
 Tests are **307** (control plane 187, five of them for the snapshot module);
 fmt/clippy are clean.
+
+## Retained environment logs (loop 409)
+
+Live logs vanish with the pod, so an hourly task now copies each environment's
+current container logs into `log_archives` chunks in Postgres. Capture is
+incremental: the next run asks Kubernetes for logs since the newest chunk, and
+each chunk is capped (default 512 KB, newest bytes kept) so a noisy app cannot
+blow up the database. A daily prune removes chunks older than
+`STRATUS_LOG_RETENTION_DAYS` (default 7; `0` disables both). The API, CLI, and
+MCP expose capture, list, read, and per-environment prune.
+
+Verified live on staging:
+
+- `POST /api/environments/staging/logs/archive` captured one `app` chunk
+  (63 bytes: the Siren startup line); list returned the chunk metadata and the
+  show endpoint returned its content.
+- A second capture skipped the pod (`skipped: 1`) because no new lines appeared
+  since the first chunk, proving the incremental window.
+- Aging the row 30 days and `DELETE …?older_than_days=7` deleted exactly one
+  chunk; the list was then empty.
+- `stratus-control-plane logs:archive`, `logs:prune`, and `schedule:list`
+  showed `archive_logs` hourly at :15 and `prune_log_archives` daily at 03:55.
+- The CLI (`logs-archive`, `logs-archives`, `logs-archive-show`,
+  `logs-archive-prune`) and the MCP tools (`archive_logs`,
+  `list_log_archives`, `get_log_archive`, `prune_log_archives`) returned the
+  same data.
+- Test chunks were deleted afterwards; pods/Jobs returned to baseline.
+
+Tests are **310** (control plane 190, including truncation tests); MCP exposes
+**236 tools**; fmt/clippy are clean.

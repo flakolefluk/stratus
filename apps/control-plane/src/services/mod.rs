@@ -33,6 +33,7 @@ pub mod events;
 pub mod exports;
 pub mod failed_jobs;
 pub mod idempotency;
+pub mod log_archive;
 pub mod log_drain;
 pub mod logs;
 pub mod metric_samples;

@@ -596,6 +596,53 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "archive_logs",
+            "description": "Copy an environment's current container logs into the retained archive.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" }
+                },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "list_log_archives",
+            "description": "List retained log chunks for an environment (metadata only).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "limit": { "type": "integer", "default": 20 }
+                },
+                "required": ["environment"]
+            }
+        },
+        {
+            "name": "get_log_archive",
+            "description": "Read one retained log chunk.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "archive": { "type": "integer" }
+                },
+                "required": ["environment", "archive"]
+            }
+        },
+        {
+            "name": "prune_log_archives",
+            "description": "Delete retained log chunks older than N days for an environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "older_than_days": { "type": "integer", "default": 7 }
+                },
+                "required": ["environment"]
+            }
+        },
+        {
             "name": "update_environment",
             "description": "Update an environment's branch, image, host, env, or scaling.",
             "inputSchema": {
@@ -4461,6 +4508,39 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             }
             api.get_text(&path).await?
         }
+        "archive_logs" => {
+            let environment = required_string(&arguments, "environment")?;
+            let result: Value = api
+                .post(&format!("/environments/{environment}/logs/archive"), &json!({}))
+                .await?;
+            pretty(result)
+        }
+        "list_log_archives" => {
+            let environment = required_string(&arguments, "environment")?;
+            let limit = arguments.get("limit").and_then(Value::as_i64).unwrap_or(20);
+            let result: Value = api
+                .get(&format!("/environments/{environment}/logs/archive?limit={limit}"))
+                .await?;
+            pretty(result)
+        }
+        "get_log_archive" => {
+            let environment = required_string(&arguments, "environment")?;
+            let archive = required_i64(&arguments, "archive")?;
+            let result: Value = api
+                .get(&format!("/environments/{environment}/logs/archive/{archive}"))
+                .await?;
+            pretty(result)
+        }
+        "prune_log_archives" => {
+            let environment = required_string(&arguments, "environment")?;
+            let days = arguments.get("older_than_days").and_then(Value::as_i64).unwrap_or(7);
+            let result: Value = api
+                .delete(&format!(
+                    "/environments/{environment}/logs/archive?older_than_days={days}"
+                ))
+                .await?;
+            pretty(result)
+        }
         "update_environment" => {
             let environment = required_string(&arguments, "environment")?;
             let mut body = json!({});
@@ -5406,6 +5486,10 @@ mod tests {
             "deploy",
             "list_deployments",
             "logs",
+            "archive_logs",
+            "list_log_archives",
+            "get_log_archive",
+            "prune_log_archives",
             "update_environment",
             "list_databases",
             "create_database",

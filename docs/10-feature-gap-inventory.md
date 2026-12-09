@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 408**. Statuses below were checked against the tree
+> Snapshot at **loop 409**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -67,7 +67,7 @@ between you and that sentence.
 | 14 | Object storage | **Done** | External S3 (including R2) and bundled SeaweedFS via `objectStorage.enabled` |
 | 15 | Managed queues | **Done** | SQS adapter, richer failed-job triage |
 | 16 | WebSockets | **Partial** | Shared cluster + Redis presence (ADR-0006 defers it) |
-| 17 | Observability | **Partial** | OTLP tracing (402) and Sentry error tracking (405) with notifications/log drains; log retention remains |
+| 17 | Observability | **Partial** | OTLP tracing (402), Sentry error tracking (405), and an hourly log archive with daily pruning (409); a long-term object-storage sink and cross-chunk search remain |
 | 18 | Metering | **Done** | Prometheus/OpenCost exports (post-1.0), storage/bandwidth rollups |
 | 19 | CLI / SDK / MCP | **Partial** | CLI has `.stratus` defaults; generated TypeScript client ships; no generated Rust SDK |
 | 20 | Previews | **Partial** | PR comments post once and edit in place on every push (loop 400); replication policies per resource type remain |
@@ -141,7 +141,7 @@ Dependency-first, cheapest unblockers first:
 6. **Deploy-hook rate limiting** — small security loop.
 7. **Publish workflow + multi-arch images** — needed before any install.
 8. **First install on a real host** — the actual M1 gate.
-9. Log retention, then 10. error tracking/tracing.
+9. ~~Log retention~~ (done, 409), then 10. ~~error tracking/tracing~~ (done, 402/405).
 11. ~~MySQL external adapter~~ (external databases, loop 398), 12. bundled object storage.
 13. SSO, 14. importers, 15. Terraform provider + GitHub Action.
 

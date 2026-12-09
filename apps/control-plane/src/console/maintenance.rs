@@ -844,3 +844,85 @@ pub async fn prune_deployments_scheduled() -> laravel::Result<()> {
 
     Ok(())
 }
+
+/// Archive current container logs for every environment (or one).
+#[command("logs:archive")]
+pub async fn archive_logs(
+    /// Restrict the capture to one environment.
+    #[arg(long)]
+    environment: Option<String>,
+    console: &mut Console,
+) -> laravel::Result<()> {
+    let days = crate::services::log_archive::retention_days();
+    if days == 0 {
+        console.info("log archiving is disabled (STRATUS_LOG_RETENTION_DAYS=0)");
+        return Ok(());
+    }
+
+    match environment {
+        Some(environment) => {
+            let report = crate::services::log_archive::capture(&environment)
+                .await
+                .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))?;
+            console.info(serde_json::to_string_pretty(&report).unwrap_or_default());
+        }
+        None => {
+            let chunks = crate::services::log_archive::capture_all()
+                .await
+                .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))?;
+            console.info(format!("archived {chunks} log chunks (retention {days} days)"));
+        }
+    }
+
+    Ok(())
+}
+
+/// Delete archived logs older than the retention window.
+#[command("logs:prune")]
+pub async fn prune_log_archives(
+    /// Days to keep; defaults to STRATUS_LOG_RETENTION_DAYS or 7.
+    #[arg(long)]
+    older_than_days: Option<u32>,
+    console: &mut Console,
+) -> laravel::Result<()> {
+    let days = older_than_days.unwrap_or_else(crate::services::log_archive::retention_days);
+    if days == 0 {
+        console.info("log retention is disabled (STRATUS_LOG_RETENTION_DAYS=0)");
+        return Ok(());
+    }
+
+    let deleted = crate::services::log_archive::prune(days)
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))?;
+    console.info(format!("deleted {deleted} log chunks older than {days} days"));
+
+    Ok(())
+}
+
+pub async fn archive_logs_scheduled() -> laravel::Result<()> {
+    let days = crate::services::log_archive::retention_days();
+    if days == 0 {
+        return Ok(());
+    }
+
+    let chunks = crate::services::log_archive::capture_all()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))?;
+    tracing::info!(chunks, days, "archived environment logs");
+
+    Ok(())
+}
+
+pub async fn prune_log_archives_scheduled() -> laravel::Result<()> {
+    let days = crate::services::log_archive::retention_days();
+    if days == 0 {
+        return Ok(());
+    }
+
+    let deleted = crate::services::log_archive::prune(days)
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))?;
+    tracing::info!(deleted, days, "pruned log archives");
+
+    Ok(())
+}

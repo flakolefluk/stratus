@@ -44,11 +44,13 @@ make test
   clone URLs, mode selection, and digest parsing.
 - `services/snapshots.rs` — AES-256-GCM sealing for deployment snapshots, with
   legacy plaintext pass-through and previous-key fallback.
+- `services/log_archive.rs` — incremental container-log capture into
+  `log_archives`, with per-chunk truncation and retention pruning.
 - `jobs/deploy.rs` — `DeployJob` traversal with a `DeploymentStore` and `DeployTarget`.
 - Inertia pages — Dashboard, Applications/Show, Environments/Show, Deployments/Show.
 
 It **compiles and is clippy-clean** (`cargo clippy -- -D warnings`). Twelve unit
-tests cover slug generation, build plans, BuildKit arguments/digest parsing and a
+tests cover slug generation, build plans, BuildKit arguments/digest parsing, retained-log truncation, and a
 fake `buildctl` run, the git build Job manifest and naming, plus the deploy job;
 the deploy state machine itself is tested in `crates/domain`.
 
@@ -119,7 +121,7 @@ make check-heavy   # control plane + operator
 | Reverb provisioning | Operator reconciles a `Reverb` CR and the gateway routes it; the control plane creates `<env>-reverb` on enable, removes it on disable/destroy, sweeps orphans hourly, provisions clones with unique hosts, and rejects host conflicts, injects `PUSHER_*`, supports allowed origins, and is carried through export/import (ADR-0006) | Shared presence/Redis scaling |
 | Auth/RBAC | Done: sessions, roles, grants, tokens | Multi-tenant SSO |
 | Resources | Done: operator lifecycle, backups, PITR | More engines |
-| Observability | Done: metrics, logs, events, usage, email/HMAC/Slack notifications, log drains | Tracing, error tracking |
+| Observability | Done: metrics, live logs, retained log archives, events, usage, email/HMAC/Slack notifications, log drains, OTLP tracing, Sentry error tracking | Long-term log sink, cross-chunk search |
 | CLI/MCP | Done: full API surface | More prompts |
 | API docs | `/docs` reference rendered from the embedded OpenAPI, `/docs/openapi.yaml`, generated TypeScript client | Rust SDK |
 

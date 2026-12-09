@@ -571,6 +571,113 @@ pub async fn logs(environment: Environment, Query(query): Query<LogQuery>) -> Re
     }
 }
 
+#[laravel::query]
+pub struct LogArchiveQuery {
+    #[default = 20]
+    limit: i64,
+}
+
+#[laravel::query]
+pub struct LogArchivePruneQuery {
+    #[default = 7]
+    older_than_days: u32,
+}
+
+/// Capture the environment's current container logs into the archive.
+pub async fn logs_archive(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
+    match crate::services::log_archive::capture(&environment.slug).await {
+        Ok(report) => {
+            audit::record(
+                "logs.archived",
+                "environment",
+                &environment.slug,
+                json!({ "chunks": report.chunks, "bytes": report.bytes }),
+            )
+            .await;
+            Json(report).into_response()
+        }
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// List archived log chunks (metadata only) for an environment.
+pub async fn logs_archive_index(environment: Environment, Query(query): Query<LogArchiveQuery>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
+    match crate::services::log_archive::list(&environment.slug, query.limit).await {
+        Ok(archives) => Json(json!({
+            "environment": environment.slug,
+            "archives": archives
+                .iter()
+                .map(|archive| json!({
+                    "id": archive.id,
+                    "source": archive.source,
+                    "container": archive.container,
+                    "captured_at": archive.captured_at,
+                    "bytes": archive.content.len(),
+                }))
+                .collect::<Vec<_>>(),
+        }))
+        .into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Read one archived chunk.
+pub async fn logs_archive_show(environment: Environment, Params((_, archive)): Params<(String, i64)>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
+    match crate::services::log_archive::find(&environment.slug, archive).await {
+        Ok(Some(archive)) => Json(json!({
+            "id": archive.id,
+            "source": archive.source,
+            "container": archive.container,
+            "captured_at": archive.captured_at,
+            "content": archive.content,
+        }))
+        .into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "archive not found").into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Delete archived chunks older than a retention window.
+pub async fn logs_archive_prune(environment: Environment, Query(query): Query<LogArchivePruneQuery>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+    if query.older_than_days == 0 {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "older_than_days must be at least 1").into_response();
+    }
+
+    match crate::services::log_archive::prune_environment(&environment.slug, query.older_than_days).await {
+        Ok(deleted) => {
+            audit::record(
+                "logs.archives_pruned",
+                "environment",
+                &environment.slug,
+                json!({ "deleted": deleted, "older_than_days": query.older_than_days }),
+            )
+            .await;
+            Json(json!({
+                "environment": environment.slug,
+                "deleted": deleted,
+                "older_than_days": query.older_than_days,
+            }))
+            .into_response()
+        }
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
 /// Environment logs page with the same filters as the API.
 pub async fn logs_page(environment: Environment, Query(query): Query<LogQuery>) -> laravel::Result<Page> {
     if let Err(response) = access::require_environment(&environment, Access::View).await {

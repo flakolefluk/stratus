@@ -122,6 +122,12 @@ buildkit:
   image: moby/buildkit:rootless
   storage: 10Gi
 
+logs:
+  # Days to retain archived environment logs. 0 disables archiving and pruning.
+  retentionDays: 7
+  # Largest chunk stored per capture; older bytes are dropped from the front.
+  archiveMaxBytes: 524288
+
 objectStorage:
   # In-cluster S3-compatible object storage (SeaweedFS) for installs without an
   # external bucket provider. Buckets attach to

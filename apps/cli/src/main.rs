@@ -554,6 +554,31 @@ enum Command {
         #[arg(long)]
         follow: bool,
     },
+    /// Capture an environment's current logs into the archive.
+    LogsArchive {
+        /// Environment slug; falls back to `env` in `.stratus`.
+        environment: Option<String>,
+    },
+    /// List archived log chunks (metadata only).
+    LogsArchives {
+        /// Environment slug; falls back to `env` in `.stratus`.
+        environment: Option<String>,
+        #[arg(long, default_value_t = 20)]
+        limit: i64,
+    },
+    /// Print one archived log chunk.
+    LogsArchiveShow {
+        /// Environment slug; falls back to `env` in `.stratus`.
+        environment: Option<String>,
+        archive: i64,
+    },
+    /// Delete archived logs older than N days.
+    LogsArchivePrune {
+        /// Environment slug; falls back to `env` in `.stratus`.
+        environment: Option<String>,
+        #[arg(long, default_value_t = 7)]
+        older_than_days: u32,
+    },
     /// Show Prometheus metrics.
     Metrics,
     /// Prune old metric samples (dry run unless --confirm).
@@ -4074,6 +4099,54 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             } else {
                 follow_logs(&client, &path).await?;
             }
+        }
+        Command::LogsArchive { environment } => {
+            let environment = match environment.or_else(|| config.env.clone()) {
+                Some(environment) => environment,
+                None => anyhow::bail!("pass <environment> or set `env = <slug>` in .stratus"),
+            };
+            let response: serde_json::Value = client
+                .post(
+                    &format!("/environments/{environment}/logs/archive"),
+                    &serde_json::json!({}),
+                )
+                .await?;
+            println!("{}", serde_json::to_string_pretty(&response)?);
+        }
+        Command::LogsArchives { environment, limit } => {
+            let environment = match environment.or_else(|| config.env.clone()) {
+                Some(environment) => environment,
+                None => anyhow::bail!("pass <environment> or set `env = <slug>` in .stratus"),
+            };
+            let response: serde_json::Value = client
+                .get(&format!("/environments/{environment}/logs/archive?limit={limit}"))
+                .await?;
+            println!("{}", serde_json::to_string_pretty(&response)?);
+        }
+        Command::LogsArchiveShow { environment, archive } => {
+            let environment = match environment.or_else(|| config.env.clone()) {
+                Some(environment) => environment,
+                None => anyhow::bail!("pass <environment> or set `env = <slug>` in .stratus"),
+            };
+            let response: serde_json::Value = client
+                .get(&format!("/environments/{environment}/logs/archive/{archive}"))
+                .await?;
+            println!("{}", serde_json::to_string_pretty(&response)?);
+        }
+        Command::LogsArchivePrune {
+            environment,
+            older_than_days,
+        } => {
+            let environment = match environment.or_else(|| config.env.clone()) {
+                Some(environment) => environment,
+                None => anyhow::bail!("pass <environment> or set `env = <slug>` in .stratus"),
+            };
+            let response: serde_json::Value = client
+                .delete_json(&format!(
+                    "/environments/{environment}/logs/archive?older_than_days={older_than_days}"
+                ))
+                .await?;
+            println!("{}", serde_json::to_string_pretty(&response)?);
         }
         Command::AppUpdate {
             application,
