@@ -6072,3 +6072,27 @@ Verified live on staging:
 
 Tests are **310** (control plane 190, including truncation tests); MCP exposes
 **236 tools**; fmt/clippy are clean.
+
+## Commit-pinned git builds (loop 410)
+
+The git build Job now resolves the cloned commit and the control plane records
+it on the deployment, so `commit_sha` is the actual source revision instead of
+the literal `HEAD`. The build step prints `stratus-commit: <sha>` after
+`git rev-parse HEAD`; the backend reads it from the Job logs and
+`set_build` stores it with the image and digest. Prebuilt and local BuildKit
+deployments keep the old value.
+
+The first attempt logged nothing: the emptyDir is root-owned while the job runs
+as uid 1000, so git refused with "detected dubious ownership". The build step
+now uses `git -c safe.directory=/src -C /src rev-parse HEAD`.
+
+Verified with the throwaway `commitcheck` app served over the local git daemon:
+
+- Deployment **211** succeeded with
+  `commit_sha: ad74f58d1daf540db845f69daa83703877524521`, matching the
+  repository HEAD; the build log contained the same `stratus-commit:` line.
+- `commitcheck.siren.local` returned `ok from commit check`; the app, pods, and
+  `manual-210`/`manual-211` tags were removed afterwards.
+
+Tests are **311** (control plane 191, including the log parser); fmt/clippy are
+clean.

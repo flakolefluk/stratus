@@ -180,7 +180,8 @@ impl BuildBackend for InClusterBuildBackend {
         Ok(BuildOutput {
             image: plan.image.clone(),
             digest,
-            logs,
+            logs: logs.clone(),
+            commit: commit_from_logs(&logs),
         })
     }
 }
@@ -239,7 +240,9 @@ fn job_manifest(
         format!("type=image,name={},push=true", plan.image)
     };
     let build_script = format!(
-        "set -eu\n/usr/bin/buildctl-daemonless.sh build \\\n  --frontend dockerfile.v0 \\\n  --local context=/src \\\n  --local dockerfile=/dockerfile \\\n  --opt filename=Dockerfile \\\n  --output '{output}' \\\n  --metadata-file /tmp/meta.json\ncat /tmp/meta.json\n"
+        "set -eu\ncommit=$(git -c safe.directory=/src -C /src rev-parse HEAD 2>/dev/null || true)\n\
+if [ -n \"$commit\" ]; then echo \"stratus-commit: $commit\"; fi\n\
+/usr/bin/buildctl-daemonless.sh build \\\n  --frontend dockerfile.v0 \\\n  --local context=/src \\\n  --local dockerfile=/dockerfile \\\n  --opt filename=Dockerfile \\\n  --output '{output}' \\\n  --metadata-file /tmp/meta.json\ncat /tmp/meta.json\n"
     );
     let clone_script = "set -eu\n\
 url=\"$REPOSITORY\"\n\
@@ -555,6 +558,15 @@ fn sanitize(value: &str) -> String {
     value.trim_matches('-').to_string()
 }
 
+/// The clone's `git rev-parse HEAD`, echoed by the build step.
+fn commit_from_logs(logs: &str) -> Option<String> {
+    logs.lines()
+        .find_map(|line| line.trim().strip_prefix("stratus-commit: "))
+        .map(str::trim)
+        .filter(|sha| (7..=40).contains(&sha.len()) && sha.chars().all(|c| c.is_ascii_hexdigit()))
+        .map(ToString::to_string)
+}
+
 /// The pretty-printed metadata file is appended to the build logs; find the
 /// digest field rather than parsing the whole stream as JSON.
 fn digest_from_logs(logs: &str) -> Option<String> {
@@ -624,6 +636,17 @@ mod tests {
             Some("host.docker.internal:5050")
         );
         assert_eq!(registry_host("siren:manual-1"), None);
+    }
+
+    #[test]
+    fn commit_is_read_from_the_build_logs() {
+        let logs = "stratus-commit: 1f8dad1616ab58f0f9345f149a8694cbedc48c27\nbuild output";
+        assert_eq!(
+            commit_from_logs(logs).as_deref(),
+            Some("1f8dad1616ab58f0f9345f149a8694cbedc48c27")
+        );
+        assert_eq!(commit_from_logs("no commit"), None);
+        assert_eq!(commit_from_logs("stratus-commit: not-a-sha"), None);
     }
 
     #[test]

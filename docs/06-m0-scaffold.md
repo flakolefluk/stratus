@@ -117,7 +117,7 @@ make check-heavy   # control plane + operator
 | Environment doctor | Spec-level blockers/warnings/info from the runtime rules, dashboard/CLI/MCP | App introspection (e.g. verifying `trust_proxies` in code) |
 | Previews | GitHub/GitLab webhooks, preview environments with their own host, optional pull-request comments, TTL cleanup | Comment updates on every push |
 | Deploy hooks | Per-environment public webhook with rotate/revoke, rate limiting, CLI/MCP/dashboard | Commit-pinned hooks (needs a git source) |
-| Deploy orchestrator | `DeployJob` drives an in-cluster git build Job, local BuildKit, or prebuilt images through the operator; built images roll out, health-check, use the plan deploy command, snapshot the applied config so rollbacks restore it, and diff configuration between releases | — |
+| Deploy orchestrator | `DeployJob` drives an in-cluster git build Job, local BuildKit, or prebuilt images through the operator; git builds record the resolved commit, built images roll out, health-check, use the plan deploy command, snapshot the applied config so rollbacks restore it, and diff configuration between releases | Commit-pinned hook payloads |
 | Reverb provisioning | Operator reconciles a `Reverb` CR and the gateway routes it; the control plane creates `<env>-reverb` on enable, removes it on disable/destroy, sweeps orphans hourly, provisions clones with unique hosts, and rejects host conflicts, injects `PUSHER_*`, supports allowed origins, and is carried through export/import (ADR-0006) | Shared presence/Redis scaling |
 | Auth/RBAC | Done: sessions, roles, grants, tokens | Multi-tenant SSO |
 | Resources | Done: operator lifecycle, backups, PITR | More engines |

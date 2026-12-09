@@ -123,16 +123,27 @@ impl DeploymentStore for DatabaseDeploymentStore {
         Ok(())
     }
 
-    async fn set_build(&self, deployment_id: i64, image: &str, digest: &str, logs: &str) -> Result<(), String> {
+    async fn set_build(
+        &self,
+        deployment_id: i64,
+        image: &str,
+        digest: &str,
+        logs: &str,
+        commit: Option<&str>,
+    ) -> Result<(), String> {
         let mut deployment = Deployment::find_or_fail(deployment_id)
             .await
             .map_err(|error| error.to_string())?;
+        let commit_sha = commit
+            .map(ToString::to_string)
+            .unwrap_or_else(|| deployment.commit_sha.clone());
 
         update!(deployment {
             image: Some(image.to_string()),
             digest: Some(digest.to_string()),
             logs: Some(logs.to_string()),
             started_at: Some(laravel::now()),
+            commit_sha,
         })
         .await
         .map_err(|error| error.to_string())?;

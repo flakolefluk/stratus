@@ -41,7 +41,14 @@ pub trait DeployTarget {
 /// Persists the deployment status after every transition.
 pub trait DeploymentStore {
     async fn set_status(&self, deployment_id: i64, state: DeploymentState) -> Result<(), String>;
-    async fn set_build(&self, deployment_id: i64, image: &str, digest: &str, logs: &str) -> Result<(), String>;
+    async fn set_build(
+        &self,
+        deployment_id: i64,
+        image: &str,
+        digest: &str,
+        logs: &str,
+        commit: Option<&str>,
+    ) -> Result<(), String>;
     async fn set_failure(&self, deployment_id: i64, reason: &str) -> Result<(), String>;
     async fn set_config(&self, deployment_id: i64, config: &str) -> Result<(), String>;
     async fn status(&self, deployment_id: i64) -> Result<Option<String>, String>;
@@ -94,7 +101,13 @@ where
         persist(self.store, self.deployment_id, &run).await?;
 
         self.store
-            .set_build(self.deployment_id, &build.image, &build.digest, &build.logs)
+            .set_build(
+                self.deployment_id,
+                &build.image,
+                &build.digest,
+                &build.logs,
+                build.commit.as_deref(),
+            )
             .await
             .map_err(DeployError::Store)?;
 
@@ -334,7 +347,14 @@ mod tests {
             Ok(())
         }
 
-        async fn set_build(&self, _deployment_id: i64, _image: &str, _digest: &str, _logs: &str) -> Result<(), String> {
+        async fn set_build(
+            &self,
+            _deployment_id: i64,
+            _image: &str,
+            _digest: &str,
+            _logs: &str,
+            _commit: Option<&str>,
+        ) -> Result<(), String> {
             Ok(())
         }
 

@@ -25,6 +25,8 @@ pub struct BuildOutput {
     pub image: String,
     pub digest: String,
     pub logs: String,
+    /// Resolved source commit, when the backend knows it.
+    pub commit: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -154,6 +156,7 @@ impl BuildBackend for BuildKitBackend {
             image: plan.image.clone(),
             digest,
             logs,
+            commit: None,
         })
     }
 }
@@ -217,6 +220,7 @@ impl BuildBackend for PrebuiltBuildBackend {
             image: self.image.clone(),
             digest: "prebuilt".to_string(),
             logs: format!("prebuilt image {}\n", self.image),
+            commit: None,
         })
     }
 }
@@ -259,6 +263,7 @@ impl BuildBackend for FakeBuildBackend {
             image: plan.image.clone(),
             digest: "sha256:fake".to_string(),
             logs: "fake build\n".to_string(),
+            commit: None,
         })
     }
 }

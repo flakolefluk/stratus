@@ -6,20 +6,21 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **409 loops** (46-409 in the third run; 297-409 across the
-> last passes). The 350-loop handoff covered loops **351-394**; the 395-409
-> pass shipped 15 loops. Everything is pushed to
+> Snapshot after **410 loops** (46-410 in the third run; 297-410 across the
+> last passes). The 350-loop handoff covered loops **351-394**; the 395-410
+> pass shipped 16 loops. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
-> The 395-409 pass added private-registry pulls, registry retention, staged
+> The 395-410 pass added private-registry pulls, registry retention, staged
 > domains, external databases, bundled object storage, preview comment editing,
 > `schedule:list`, OTLP tracing, staged deploy commands, command-Job cleanup,
 > Sentry error tracking, community files, git-source builds in an in-cluster
-> Job, encrypted deployment snapshots, and **retained environment logs**.
-> Remaining work is secrets-in-the-CR encryption, SSO, importers, and
-> environment-blocked HA. See `docs/09-session-performance.md` for the rules.
+> Job, encrypted deployment snapshots, retained environment logs, and
+> **commit-pinned git builds**. Remaining work is secrets-in-the-CR encryption,
+> SSO, importers, and environment-blocked HA. See
+> `docs/09-session-performance.md` for the rules.
 
-**What v0.1 has today:** repository builds in a per-deployment Job, encrypted release snapshots, retained environment logs, scoped views, staged configuration (variables, resources, commands, probes, sizing), immutable releases with config snapshots, config-aware rollback, and config diffs, masked variable values, staged secrets that never touch the database, log drains, secret promotion out of the spec, organization-wide secrets, masked release snapshots, a `/docs` API reference, `.stratus` CLI defaults, preview PR comments, an environment doctor, Slack notifications, rate-limited public deploy hooks, gateway cache purge by host/tag/URL, complete managed Reverb (provisioning, cleanup, unique hosts, Pusher variables, allowed origins, export/import, preview parity), full dashboard CRUD, idle database/cache
+**What v0.1 has today:** repository builds pinned to the resolved commit in a per-deployment Job, encrypted release snapshots, retained environment logs, scoped views, staged configuration (variables, resources, commands, probes, sizing), immutable releases with config snapshots, config-aware rollback, and config diffs, masked variable values, staged secrets that never touch the database, log drains, secret promotion out of the spec, organization-wide secrets, masked release snapshots, a `/docs` API reference, `.stratus` CLI defaults, preview PR comments, an environment doctor, Slack notifications, rate-limited public deploy hooks, gateway cache purge by host/tag/URL, complete managed Reverb (provisioning, cleanup, unique hosts, Pusher variables, allowed origins, export/import, preview parity), full dashboard CRUD, idle database/cache
 sleep, persistent caches, automated certificates (local CA or cert-manager),
 access grants, usage metering/quotas/CSV/alerts, zero-downtime rollouts with
 automatic rollback, scheduled backup drills, deploy commands, external S3
@@ -56,19 +57,19 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 409)
+### Pass checkpoint (loop 410)
 
 - **No in-flight work.** Everything is pushed and the tree is clean; `git
   log --oneline -1` is authoritative.
-- **Tests 310/310** (domain 37, control plane 190, operator 26, gateway 46,
-  CLI 4, MCP 4, wake proxy 4), MCP **236 tools**, **disk ~6 GB host /
-  5 GB Docker VM free** (the loop-409 target dir is still present; remove it
+- **Tests 311/311** (domain 37, control plane 191, operator 26, gateway 46,
+  CLI 4, MCP 4, wake proxy 4), MCP **236 tools**, **disk ~12 GB host /
+  5 GB Docker VM free** (the loop-410 target dir is still present; remove it
   before the next large build), **6 pods** at rest (production wakes on
-  request), **0 Jobs**, **deployments 183-188, 192-194, and 203-209
-  succeeded**; deployments **182** and **191** failed their builds (BuildKit
-  stopped), 205 was the deliberate bad-repository check, and 199-202 were the
-  earlier git-context probe (removed). The throwaway `gitbuild` and `snapcheck`
-  apps, their pods, and the gitbuild registry tags were removed; test log
+  request), **0 Jobs**, **deployments 183-188, 192-194, 203-211 succeeded**;
+  deployments **182** and **191** failed their builds (BuildKit stopped), 205
+  was the deliberate bad-repository check, and 199-202 were the earlier
+  git-context probe (removed). The throwaway `gitbuild`, `snapcheck`, and
+  `commitcheck` apps, their pods, and the registry tags were removed; test log
   chunks were deleted.
 - **Loop 395 shipped:** private registry pull credentials. `PUT/DELETE
   /api/environments/{env}/registry` writes a dockerconfigjson Secret and
@@ -121,6 +122,11 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 410 shipped:** commit-pinned git builds. The Job prints
+  `stratus-commit: <sha>` after `git rev-parse HEAD`; the backend reads it from
+  the logs and `set_build` stores it, so `commit_sha` is the real revision
+  (deployment 211: `ad74f58…`). The build step uses
+  `git -c safe.directory=/src` because the emptyDir is root-owned.
 - **Loop 409 shipped:** retained environment logs. An hourly task copies each
   environment's container logs into incremental `log_archives` chunks (capped
   at 512 KB, newest bytes kept); a daily task prunes beyond
@@ -153,12 +159,12 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **This pass shipped 15 loops (395-409).** Private-registry pulls, registry
+- **This pass shipped 16 loops (395-410).** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
-  git-source builds in an in-cluster Job, encrypted deployment snapshots, and
-  retained environment logs.
+  git-source builds in an in-cluster Job, encrypted deployment snapshots,
+  retained environment logs, and commit-pinned git builds.
   The previous 44-loop run (351-394) ended with 282 tests; this pass took the
   total to **296**.
 - **Queue/hook state:** staging deploy hook enabled (rotation/revocation
@@ -714,19 +720,20 @@ OpenAPI.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-409)**.
+5. Pick one candidate from **Next loop candidates (post-410)**.
 
-### New session bootstrap (loop 410+)
+### New session bootstrap (loop 411+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-409)**.
-> Git-source builds run in an in-cluster Job, release snapshots are encrypted
-> at rest, and environment logs are retained. Start with the remaining
-> secrets-at-rest work (environment `env` values in the CR); the other
-> candidates are large or environment-blocked, so report if that changes.
+> results, and continue the loop from **Next loop candidates (post-410)**.
+> Git-source builds run in an in-cluster Job and record the resolved commit,
+> release snapshots are encrypted at rest, and environment logs are retained.
+> Start with the remaining secrets-at-rest work (environment `env` values in
+> the CR); the other candidates are large or environment-blocked, so report if
+> that changes.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of thousands of messages.
@@ -1788,13 +1795,13 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-409)
+### Next loop candidates (post-410)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
 
-1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407).
-   Remaining polish: pin the resolved commit, reuse a build cache across Jobs,
+1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
+   commit pinning in 410). Remaining polish: reuse a build cache across Jobs
    and run the full Siren build once disk headroom allows.
 2. **Secrets encryption at rest, part 2** — deployment snapshots are sealed
    (loop 408). Remaining: ciphertext in the `Environment` CR for sensitive `env`
@@ -1829,6 +1836,11 @@ vertical slice.
 > **Gateway rollout:** rebuild with `docker build -f services/gateway/Dockerfile
 > -t gateway:linux .`, import, `kubectl rollout restart deploy/stratus-gateway`,
 > then restart the 18084/18443 port-forwards (they drop).
+>
+> **The build Job's git needs `safe.directory`.** The emptyDir is root-owned
+> while the Job runs as uid 1000, so `git rev-parse HEAD` fails with "detected
+> dubious ownership". Use `git -c safe.directory=/src -C /src …` in any Job
+> step that reads the clone.
 >
 > **Retained logs are chunks, not a stream.** `log_archives` rows are capped at
 > `STRATUS_LOG_ARCHIVE_MAX_BYTES` (default 512 KB) and capture is incremental

@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 409**. Statuses below were checked against the tree
+> Snapshot at **loop 410**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -37,7 +37,7 @@ between you and that sentence.
 | 1 | **Never installed off kind** | The chart, secrets, storage classes, CNPG, Zot-on-PVC, and cert-manager have only ever run in the dev cluster. | `deploy/helm/stratus`, `docs/08` |
 | 2 | **No published images** | Values point at `ghcr.io/stratus/control-plane:0.1.0`; nothing publishes it. The repo is private, so pulls need credentials too. | `deploy/helm/stratus/values.yaml` |
 | 3 | **No multi-arch build** | Mac/kind and any ARM host are arm64; GitHub runners are amd64. Needs buildx or `ubuntu-24.04-arm`. | `.github/workflows/ci.yml` |
-| 4 | ~~**Builds read a local directory, not a repo**~~ | **Done (loop 407).** `STRATUS_BUILD_IN_CLUSTER` set to `auto` or `true` clones the environment branch and builds the generated Dockerfile in a per-deployment Job (ConfigMap + ephemeral rootless BuildKit), records the digest, and cleans up. `commit_sha` is still literal `"HEAD"`; pinning the resolved commit is polish. | `services/build_job.rs`, `docs/07` |
+| 4 | ~~**Builds read a local directory, not a repo**~~ | **Done (loop 407).** `STRATUS_BUILD_IN_CLUSTER` set to `auto` or `true` clones the environment branch and builds the generated Dockerfile in a per-deployment Job (ConfigMap + ephemeral rootless BuildKit), records the digest, and cleans up. `commit_sha` records the resolved build commit (loop 410). | `services/build_job.rs`, `docs/07` |
 | 5 | **No GitHub connect** | No OAuth app, repo listing, branch picker, or framework detection. The only GitHub surface is the previews webhook. | `routes/api.rs:393` |
 | 6 | **Public TLS + DNS untested** | Dev uses the local CA ClusterIssuer; the cert-manager bridge ships but has never talked to Let's Encrypt. No external-dns, so wildcard records are manual. | `certificates.rs`, `ingress.yaml` |
 | 7 | ~~**No private registry credentials**~~ | **Done (loop 395).** `PUT/DELETE /api/environments/{env}/registry` writes a dockerconfigjson Secret and sets `spec.imagePullSecrets`; the operator applies it to every app workload and the control plane to command Jobs. Verified against an authenticated registry. | `environments.rs`, `secrets.rs`, `resources.rs` |
@@ -55,7 +55,7 @@ between you and that sentence.
 | 2 | Source control | **Missing** | GitHub App/OAuth, repo+branch selection, framework detect, token broker, GitLab, Bitbucket |
 | 3 | App/env registry | **Done** | Staged config covers rollout settings and domain edits (with a badge on the app page) |
 | 4 | Deploy orchestrator | **Done** | Commit-pinned hooks (depends on source control + git builds); releases snapshot config (masked in API/UI), rollback restores it, and releases diff config |
-| 5 | Build service | **Partial** | Git sources build in a Job from the generated Dockerfile (loop 407); remaining: shared build cache, cache quota/GC, remote builders, SBOM/cosign |
+| 5 | Build service | **Partial** | Git sources build in a Job from the generated Dockerfile (loop 407) and the deployment records the resolved commit (410); remaining: shared build cache, cache quota/GC, remote builders, SBOM/cosign |
 | 6 | Runtime operator | **Done** | Multi-cluster; `App`/`Build` CRD path is unused by the deploy flow |
 | 7 | Gateway | **Partial** | WAF/edge rules, edge integrations (explicitly integrate-don't-build); response cache purges by host, tag, or URL |
 | 8 | Scheduler | **Done** | `schedule:list` runs from the dashboard/API (loop 401); scheduler CronJobs verified to run while the app sleeps |
