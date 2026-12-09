@@ -5,7 +5,18 @@ use crate::http::middleware::{HandleInertiaRequests, require_api_token};
 use crate::routes;
 
 pub fn configure() -> ApplicationBuilder {
+    init_error_tracking();
+
     Application::configure()
+        .with_logging(|logging, _| {
+            if sentry::Hub::current().client().is_some() {
+                // The combined layer is the one that turns error events into
+                // Sentry events; the new split layers capture transactions or
+                // structured logs instead.
+                #[allow(deprecated)]
+                logging.layer(sentry_tracing::layer());
+            }
+        })
         .with_migrations(laravel::db::migrations!("database/migrations"))
         .with_schema(laravel::db::schema!("database/schema"))
         .with_routing(|routing, _| {
@@ -19,6 +30,20 @@ pub fn configure() -> ApplicationBuilder {
                 api.prepend(require_api_token);
             });
         })
+}
+
+/// Send panics and error-level events to Sentry when `SENTRY_DSN` is set.
+///
+/// The guard owns the transport thread; it lives for the process, so it is
+/// intentionally leaked instead of being dropped after configuration.
+fn init_error_tracking() {
+    let configured = std::env::var("SENTRY_DSN")
+        .ok()
+        .is_some_and(|dsn| !dsn.trim().is_empty());
+
+    if configured {
+        std::mem::forget(sentry::init(()));
+    }
 }
 
 pub fn create() -> Application {

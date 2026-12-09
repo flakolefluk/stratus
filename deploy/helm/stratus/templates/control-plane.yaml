@@ -110,6 +110,10 @@ spec:
             - name: STRATUS_S3_ENDPOINT
               value: "http://stratus-object-storage.{{ include "stratus.namespace" . }}.svc.cluster.local:8333"
             {{- end }}
+            {{- if .Values.observability.sentryDsn }}
+            - name: SENTRY_DSN
+              value: {{ .Values.observability.sentryDsn | quote }}
+            {{- end }}
             {{- if .Values.observability.otlpEndpoint }}
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: {{ .Values.observability.otlpEndpoint | quote }}

@@ -32,6 +32,8 @@ controlPlane:
 observability:
   # Export control-plane spans to an OTLP/HTTP collector. Empty disables it.
   otlpEndpoint: ""
+  # Send panics and error-level events to this Sentry-compatible DSN.
+  sentryDsn: ""
   serviceName: stratus-control-plane
   # always_on, traceidratio, parentbased_always_on, ...
   sampler: parentbased_traceidratio

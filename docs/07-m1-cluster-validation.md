@@ -5947,3 +5947,24 @@ Verified live with throwaway environments:
 
 Tests stay at **296** (the behavior needs a cluster; the code path is covered
 live).
+
+## Error tracking with Sentry (loop 405)
+
+The control plane initialises a Sentry client when `SENTRY_DSN` is set and adds
+the `sentry-tracing` layer, so panics and error-level `tracing` events become
+Sentry events. `diagnostics:error` emits one of each and flushes, giving
+operators a wiring check without a deliberate outage. The chart exposes
+`observability.sentryDsn` (empty disables it) and passes it as `SENTRY_DSN`.
+
+Verified live with a local envelope sink on `127.0.0.1:8090` and
+`SENTRY_DSN=http://public@127.0.0.1:8090/1`:
+
+- `stratus-control-plane diagnostics:error` logged
+  `stratus diagnostics error check="diagnostics"` and printed
+  `sent a diagnostics error`.
+- The sink received **2** `POST /api/1/envelope/` requests: one event for the
+  tracing error (`message: "stratus diagnostics error"`, logger
+  `app::console::maintenance`, tracing fields) and one for the captured message.
+- The sink and DSN were removed; the dev control plane runs without Sentry.
+
+Tests stay at **296**; fmt/clippy are clean with the new dependency.

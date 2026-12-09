@@ -32,6 +32,21 @@ fn cutoff(days: u32) -> laravel::time::Timestamp {
     laravel::now().minus(i64::from(days).days()).into()
 }
 
+/// Send one error to the configured tracker, to prove the wiring.
+#[command("diagnostics:error")]
+pub async fn diagnostics_error(console: &mut Console) -> laravel::Result<()> {
+    tracing::error!(check = "diagnostics", "stratus diagnostics error");
+
+    if let Some(client) = sentry::Hub::current().client() {
+        sentry::capture_message("stratus diagnostics message", sentry::Level::Error);
+        client.flush(Some(std::time::Duration::from_secs(5)));
+    }
+
+    console.info("sent a diagnostics error");
+
+    Ok(())
+}
+
 /// Prune audit events older than the retention window.
 #[command("maintenance:prune-audit")]
 pub async fn prune_audit(
