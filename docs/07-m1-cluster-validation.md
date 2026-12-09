@@ -5968,3 +5968,10 @@ Verified live with a local envelope sink on `127.0.0.1:8090` and
 - The sink and DSN were removed; the dev control plane runs without Sentry.
 
 Tests stay at **296**; fmt/clippy are clean with the new dependency.
+
+## Community files (loop 406)
+
+Added `CONTRIBUTING.md` (setup, checks, loop discipline, test expectations,
+PR rules), `SECURITY.md` (private reporting, threat model, operator hardening),
+and `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), and linked them from the
+README. Docs only; tests stay at **296**.

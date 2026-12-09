@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 405**. Statuses below were checked against the tree
+> Snapshot at **loop 406**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -87,7 +87,7 @@ between you and that sentence.
 | **Error tracking** | Docs/04 says "use GlitchTip/Sentry instead"; no integration. |
 | **Generated SDKs** | OpenAPI has 221 paths and `/docs` renders them; the client package is still a placeholder. |
 | **Helm OCI publish + upgrade path** | `make install` advertises `oci://ghcr.io/stratus/charts`; nothing publishes it, and migrations on upgrade are unproven. |
-| **Community files** | No `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`. |
+| ~~**Community files**~~ | **Done (loop 406).** Contributing workflow, private security reporting with the threat model, and the Contributor Covenant. |
 
 ---
 

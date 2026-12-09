@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **405 loops** (46-405 in the third run; 297-405 across the
+> Snapshot after **406 loops** (46-406 in the third run; 297-406 across the
 > last passes). The 350-loop handoff covered loops **351-394**; a post-compaction
 > pass shipped loops **395-403**. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
@@ -129,6 +129,8 @@ OpenAPI.
   `observability.sentryDsn`) initialises the client and adds the tracing layer;
   `diagnostics:error` flushes one tracing event and one message. Verified with
   a local envelope sink (2 envelopes).
+- **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
+  `CODE_OF_CONDUCT.md`, linked from the README.
 - **Session shipped 44 loops (351-394).** Highlights: full Siren BuildKit
   build, managed Reverb, deploy hooks, cache purge by host/tag/URL, staged
   configuration with masked per-release snapshots and config-aware rollback,

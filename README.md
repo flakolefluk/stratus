@@ -185,6 +185,9 @@ When code contributions open:
 - Every feature ships with unit, integration, and (where possible) end-to-end tests.
 - ADRs are required for irreversible architecture decisions.
 - Use the skills in `.agents/skills/` and the installed Laravel Rust docs.
+- Read [`CONTRIBUTING.md`](CONTRIBUTING.md) for the workflow and
+  [`SECURITY.md`](SECURITY.md) before reporting a vulnerability. The project
+  follows the [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
 
 ---
 
