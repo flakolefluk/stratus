@@ -1231,25 +1231,30 @@ fn mask_variables(variables: &BTreeMap<String, String>, reveal: bool) -> BTreeMa
 }
 
 fn mask_pending(pending: &serde_json::Value, reveal: bool) -> serde_json::Value {
-    let Some(env) = pending.get("env").and_then(serde_json::Value::as_object) else {
-        return json!({});
-    };
+    let mut sections = pending.as_object().cloned().unwrap_or_default();
 
-    json!(
-        env.iter()
-            .map(|(key, value)| {
-                let value = match value {
-                    serde_json::Value::String(value)
-                        if !reveal && crate::services::application_export::sensitive_key(key) =>
-                    {
-                        json!(MASKED)
-                    }
-                    other => other.clone(),
-                };
-                (key.clone(), value)
-            })
-            .collect::<serde_json::Map<_, _>>()
-    )
+    if let Some(env) = pending.get("env").and_then(serde_json::Value::as_object) {
+        sections.insert(
+            "env".to_string(),
+            serde_json::Value::Object(
+                env.iter()
+                    .map(|(key, value)| {
+                        let value = match value {
+                            serde_json::Value::String(value)
+                                if !reveal && crate::services::application_export::sensitive_key(key) =>
+                            {
+                                json!(MASKED)
+                            }
+                            other => other.clone(),
+                        };
+                        (key.clone(), value)
+                    })
+                    .collect(),
+            ),
+        );
+    }
+
+    serde_json::Value::Object(sections)
 }
 
 async fn applied_variables(environment: &Environment) -> Result<BTreeMap<String, String>, Response> {
@@ -2917,12 +2922,17 @@ mod tests {
     }
 
     #[test]
-    fn masks_pending_sensitive_values() {
-        let pending = serde_json::json!({ "env": { "DB_PASSWORD": "hunter2", "APP_ENV": "staging" } });
+    fn masks_pending_sensitive_values_and_keeps_other_sections() {
+        let pending = serde_json::json!({
+            "env": { "DB_PASSWORD": "hunter2", "APP_ENV": "staging" },
+            "hosts": ["app.local", "new.local"],
+        });
         let masked = mask_pending(&pending, false);
 
-        assert_eq!(masked["DB_PASSWORD"], MASKED);
-        assert_eq!(masked["APP_ENV"], "staging");
+        assert_eq!(masked["env"]["DB_PASSWORD"], MASKED);
+        assert_eq!(masked["env"]["APP_ENV"], "staging");
+        assert_eq!(masked["hosts"][1], "new.local");
+        assert_eq!(mask_pending(&pending, true)["env"]["DB_PASSWORD"], "hunter2");
     }
 
     #[test]

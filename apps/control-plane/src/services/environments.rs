@@ -182,6 +182,23 @@ impl EnvironmentTarget {
         Ok(environment.data.get("spec").cloned().unwrap_or_else(|| json!({})))
     }
 
+    /// Hosts currently routed by the environment CR.
+    pub async fn hosts(&self, name: &str) -> Result<Vec<String>, String> {
+        let spec = self.spec(name).await?;
+
+        Ok(spec
+            .get("hosts")
+            .and_then(serde_json::Value::as_array)
+            .map(|hosts| {
+                hosts
+                    .iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .map(ToString::to_string)
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
     pub async fn cr_status(&self, name: &str) -> Result<serde_json::Value, String> {
         let environment = self
             .environments()

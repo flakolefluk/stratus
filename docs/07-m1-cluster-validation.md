@@ -5704,3 +5704,37 @@ Verified live against the dev Zot (`127.0.0.1:5050`):
 
 Tests: control plane **167** (2 new: image-reference parsing, retention
 default). Total **287**.
+
+## Staged domain changes (loop 397)
+
+Custom domain add/remove used to patch `spec.hosts` immediately, bypassing the
+staged-configuration model. Both now write `pending.hosts` (the complete
+desired list) into `environments.settings`; the next deployment applies it in
+the same patch as the image and staged variables, then clears the entry. The
+domain row (and certificate work) still happens immediately; only routing waits
+for the deploy. The dashboard lists "domains" among staged changes and shows a
+hint in the Domains section. Pending props now carry every section (the mask
+helper used to drop everything except `env`, which also hid staged secret
+names from the badge).
+
+Verified live with application `stage-dom` and environment `stage-dom-env`
+(`smoke:local`, port 8080):
+
+- Added `staged.example.test`: `spec.hosts` stayed `["stage-dom.local"]`,
+  `settings.pending` was
+  `{"hosts":["stage-dom.local","staged.example.test"]}`.
+- `stratus deploy stage-dom-env --image smoke:local` → deployment **196
+  succeeded**; `spec.hosts` became both hosts; `pending` cleared. (Deployment
+  195 failed health checks first because the image was mistyped as
+  `smoke:linux`; the hosts patch had still applied, which is correct — the
+  patch commits with the deploy attempt.)
+- Removing `staged.example.test` staged `["stage-dom.local"]`, left the CR
+  host in place, and deployment **197** applied the removal.
+- Dashboard `/environments/stage-dom-env` props showed
+  `"pending":{"hosts":[…,"staged3.example.test"]}` and the Domains list.
+- Cleanup: environment and application deleted (204/204); no pods, CRs, or
+  domain rows remained.
+
+Tests: control plane **168** (the pending-mask test now asserts nested sections
+and host passthrough; a staged-hosts unit test covers the override). Total
+**288**.

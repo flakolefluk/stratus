@@ -63,7 +63,22 @@ pub async fn store(environment: Environment, Valid(form): Valid<StoreDomain>) ->
         }
     };
 
-    if let Err(error) = target.add_host(&environment.slug, &domain.hostname).await {
+    let applied = match target.hosts(&environment.slug).await {
+        Ok(hosts) => hosts,
+        Err(error) => {
+            let _ = Domain::query().filter(Domain::id.eq(domain.id)).delete().await;
+            return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+        }
+    };
+    let mut hosts = crate::services::config_staging::effective_hosts(
+        &applied,
+        &crate::services::config_staging::pending(&environment),
+    );
+    if !hosts.iter().any(|host| host == &domain.hostname) {
+        hosts.push(domain.hostname.clone());
+    }
+
+    if let Err(error) = crate::services::config_staging::stage_hosts(&environment, hosts).await {
         let _ = Domain::query().filter(Domain::id.eq(domain.id)).delete().await;
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
@@ -209,10 +224,20 @@ pub async fn destroy(domain: Domain) -> Response {
         }
     };
 
-    if let Ok(target) = EnvironmentTarget::connect(namespace()).await
-        && let Err(error) = target.remove_host(&environment.slug, &domain.hostname).await
-    {
-        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    if let Ok(target) = EnvironmentTarget::connect(namespace()).await {
+        let applied = match target.hosts(&environment.slug).await {
+            Ok(hosts) => hosts,
+            Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+        };
+        let mut hosts = crate::services::config_staging::effective_hosts(
+            &applied,
+            &crate::services::config_staging::pending(&environment),
+        );
+        hosts.retain(|host| host != &domain.hostname);
+
+        if let Err(error) = crate::services::config_staging::stage_hosts(&environment, hosts).await {
+            return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+        }
     }
 
     let hostname = domain.hostname.clone();

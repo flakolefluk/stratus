@@ -122,7 +122,7 @@ export default function EnvironmentShow({
         counts: { blockers: number; warnings: number; info: number };
         checks: { id: string; severity: 'blocker' | 'warning' | 'info'; message: string }[];
     };
-    pending: { env?: Record<string, string | null> };
+    pending: { env?: Record<string, string | null>; hosts?: string[] };
     can_reveal: boolean;
     revealed: boolean;
     registry: string | null;
@@ -133,6 +133,7 @@ export default function EnvironmentShow({
     const pendingSecrets = new Set(
         Object.keys(((pending as { secrets?: Record<string, boolean> })?.secrets) ?? {}),
     );
+    const pendingHosts = pending?.hosts ?? [];
     const pendingCount = Object.values(pending ?? {}).reduce(
         (total, section) =>
             total +
@@ -144,6 +145,9 @@ export default function EnvironmentShow({
     const pendingDetails = Object.entries(pending ?? {}).flatMap(([section, value]) => {
         if ((section === 'env' || section === 'secrets') && value && typeof value === 'object') {
             return Object.keys(value).map((key) => (section === 'secrets' ? `${key} (secret)` : key));
+        }
+        if (section === 'hosts') {
+            return ['domains'];
         }
         return [section];
     });
@@ -821,6 +825,12 @@ export default function EnvironmentShow({
                     Point a CNAME (or A record) at the gateway, then use Verify DNS to mark the
                     domain verified.
                 </p>
+                {pendingHosts.length > 0 && (
+                    <p className="mt-2 text-sm text-amber-700">
+                        Domain changes apply on the next deploy ({pendingHosts.length} host
+                        {pendingHosts.length === 1 ? '' : 's'} staged).
+                    </p>
+                )}
                 <form
                     method="post"
                     action={`/environments/${environment.slug}/domains`}

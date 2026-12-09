@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **396 loops** (46-396 in the third run; 297-396 across the
+> Snapshot after **397 loops** (46-397 in the third run; 297-397 across the
 > last passes). The 350-loop handoff cover loops **351-394**; this pass started
 > fresh at loop 395. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
@@ -58,7 +58,7 @@ OpenAPI.
 
 - **No in-flight work.** Everything is pushed and the tree is clean; `git
   log --oneline -1` is authoritative.
-- **Tests 287/287** (domain 37, control plane 167, operator 26, gateway 46,
+- **Tests 288/288** (domain 37, control plane 168, operator 26, gateway 46,
   CLI 4, MCP 4, wake proxy 4), MCP **232 tools**, **disk ~12 GB host /
   11 GB Docker VM free**, **6-7 pods** at rest, **0 Jobs**, **deployments
   183-188 and 192-194 succeeded** (prebuilt-image staging/snapshot/secret
@@ -80,6 +80,12 @@ OpenAPI.
   through the OCI distribution API. Verified against the dev Zot: three tags,
   environment pinned to `t1`, dry run reported `t2, t3`, apply deleted them and
   left `t1`; audit recorded `registry.pruned`; cleanup removed the test repo.
+- **Loop 397 shipped:** staged domain changes. Adding/removing a custom domain
+  writes `pending.hosts` instead of patching `spec.hosts`; the next deployment
+  applies the host list and clears it. The dashboard counts "domains" among
+  staged changes and pending props now expose every section (not just `env`).
+  Verified live with deployments 196-197: CR hosts unchanged at add time, then
+  applied and cleared, then removal applied.
 - **Session shipped 44 loops (351-394).** Highlights: full Siren BuildKit
   build, managed Reverb, deploy hooks, cache purge by host/tag/URL, staged
   configuration with masked per-release snapshots and config-aware rollback,

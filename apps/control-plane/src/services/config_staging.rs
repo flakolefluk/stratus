@@ -185,6 +185,21 @@ pub fn effective_env(applied: &BTreeMap<String, String>, pending: &Value) -> BTr
     variables
 }
 
+/// Hosts after staged domain edits are applied.
+pub fn effective_hosts(applied: &[String], pending: &Value) -> Vec<String> {
+    pending
+        .get("hosts")
+        .and_then(Value::as_array)
+        .map(|hosts| {
+            hosts
+                .iter()
+                .filter_map(Value::as_str)
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_else(|| applied.to_vec())
+}
+
 pub fn is_empty(pending: &Value) -> bool {
     pending.as_object().is_none_or(|object| object.is_empty())
 }
@@ -203,6 +218,36 @@ pub fn summary(pending: &Value) -> Value {
     }
 
     json!({ "total": total, "changed": total > 0, "sections": changes })
+}
+
+/// Stage the environment's complete host list for the next deployment.
+pub async fn stage_hosts(environment: &Environment, hosts: Vec<String>) -> Result<Value, String> {
+    let environment = reload(environment).await?;
+    let mut patch = pending(&environment).as_object().cloned().unwrap_or_default();
+    patch.insert("hosts".to_string(), json!(hosts));
+    let pending = Value::Object(patch);
+    save(&environment, pending.clone()).await?;
+
+    Ok(pending)
+}
+
+/// Drop a staged host list after a deployment applied it.
+pub async fn clear_hosts(slug: &str) -> Result<(), String> {
+    let Some(environment) = Environment::query()
+        .filter(Environment::slug.eq(slug.to_string()))
+        .first()
+        .await
+        .map_err(|error| error.to_string())?
+    else {
+        return Ok(());
+    };
+
+    let mut patch = pending(&environment).as_object().cloned().unwrap_or_default();
+    if patch.remove("hosts").is_some() {
+        save(&environment, Value::Object(patch)).await?;
+    }
+
+    Ok(())
 }
 
 /// A fresh row: callers may hold a model whose `settings` predates another
@@ -311,7 +356,7 @@ pub async fn clear_if_applied(slug: &str, applied: &Value) -> Result<(), String>
 
 #[cfg(test)]
 mod tests {
-    use super::{effective_env, merge_spec, split_changes, stage, stage_secrets, summary};
+    use super::{effective_env, effective_hosts, merge_spec, split_changes, stage, stage_secrets, summary};
     use serde_json::{Value, json};
     use std::collections::BTreeMap;
 
@@ -320,6 +365,16 @@ mod tests {
             ("APP_ENV".to_string(), "production".to_string()),
             ("OLD".to_string(), "1".to_string()),
         ])
+    }
+
+    #[test]
+    fn staged_hosts_override_the_applied_list() {
+        let applied = vec!["app.local".to_string()];
+        assert_eq!(effective_hosts(&applied, &json!({})), applied);
+        assert_eq!(
+            effective_hosts(&applied, &json!({ "hosts": ["app.local", "new.local"] })),
+            vec!["app.local".to_string(), "new.local".to_string()]
+        );
     }
 
     #[test]

@@ -427,6 +427,9 @@ impl DeployTarget for OperatorDeployTarget {
                 spec.insert((*key).to_string(), value.clone());
             }
         }
+        if let Some(hosts) = self.pending.get("hosts") {
+            spec.insert("hosts".to_string(), hosts.clone());
+        }
         if let Some(secrets) = self.pending.get("secrets").and_then(serde_json::Value::as_object) {
             let mut env = spec
                 .get("env")
@@ -451,7 +454,14 @@ impl DeployTarget for OperatorDeployTarget {
             .await
             .map_err(|error| error.to_string())?;
 
-        crate::services::config_staging::clear_if_applied(&self.environment, &self.pending).await?;
+        let mut applied_pending = self.pending.clone();
+        if let Some(pending) = applied_pending.as_object_mut() {
+            pending.remove("hosts");
+        }
+        if self.pending.get("hosts").is_some() {
+            crate::services::config_staging::clear_hosts(&self.environment).await?;
+        }
+        crate::services::config_staging::clear_if_applied(&self.environment, &applied_pending).await?;
 
         let applied = environment.data.get("spec").cloned().unwrap_or_else(|| json!({}));
         Ok(crate::services::config_staging::config_from_spec(&applied))
