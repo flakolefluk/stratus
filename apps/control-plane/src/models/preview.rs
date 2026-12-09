@@ -12,6 +12,9 @@ pub struct Preview {
     pub branch: String,
     pub host: String,
     pub status: String,
+    /// Comment Stratus posted on the pull request, so pushes update it instead
+    /// of adding another comment.
+    pub github_comment_id: Option<i64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

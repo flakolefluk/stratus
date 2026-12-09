@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **399 loops** (46-399 in the third run; 297-399 across the
+> Snapshot after **400 loops** (46-400 in the third run; 297-400 across the
 > last passes). The 350-loop handoff cover loops **351-394**; this pass started
 > fresh at loop 395. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
@@ -98,6 +98,10 @@ OpenAPI.
   live SeaweedFS: fallback endpoint stored, upload/list/download round-trip,
   full cleanup. MinIO images are no longer anonymously pullable, hence
   SeaweedFS.
+- **Loop 400 shipped:** preview comments edit in place. `previews.github_comment_id`
+  stores the comment; pushes PATCH it, and closing edits it before deletion.
+  Verified against a local GitHub sink: POST on open, PATCH on synchronize, PATCH
+  removal on close.
 - **Session shipped 44 loops (351-394).** Highlights: full Siren BuildKit
   build, managed Reverb, deploy hooks, cache purge by host/tag/URL, staged
   configuration with masked per-release snapshots and config-aware rollback,

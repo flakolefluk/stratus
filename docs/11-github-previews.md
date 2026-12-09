@@ -45,16 +45,18 @@ the slug differs from the repo name.
 | Event | Effect |
 |---|---|
 | `opened`, `reopened`, `ready_for_review` (GitLab `open`/`reopen`) | Create or update the preview; comment the URL when `STRATUS_GITHUB_TOKEN` is set |
-| `synchronize` (GitLab `update`) | Update the preview image; no new comment |
-| `closed`, merged (GitLab `close`/`merge`) | Delete the preview and its resources; comment removal |
+| `synchronize` (GitLab `update`) | Update the preview image and edit the existing comment in place |
+| `closed`, merged (GitLab `close`/`merge`) | Edit the comment to say the preview was removed, then delete the preview and its resources |
 
 Preview environments scale to zero when idle and are removed by the TTL sweep
 even if the webhook is missed.
 
 ## Verifying without GitHub
 
-`STRATUS_GITHUB_API` can point at a local HTTP server. Sign the body with the
-webhook secret and post it:
+`STRATUS_GITHUB_API` can point at a local HTTP server. The first `opened` event
+posts a comment and stores its id on the preview; later pushes edit that
+comment (`PATCH /repos/<owner>/<repo>/issues/comments/<id>`), and `closed` edits
+it to the removal text. Sign the body with the webhook secret and post it:
 
 ```sh
 BODY='{"action":"opened","number":7,"repository":{"full_name":"you/app","name":"app"},"pull_request":{"number":7,"head":{"ref":"feature"}}}'

@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 399**. Statuses below were checked against the tree
+> Snapshot at **loop 400**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -70,7 +70,7 @@ between you and that sentence.
 | 17 | Observability | **Partial** | Tracing, log retention, error tracking (GlitchTip/Sentry); notifications (email/HMAC/Slack) and log drains are done |
 | 18 | Metering | **Done** | Prometheus/OpenCost exports (post-1.0), storage/bandwidth rollups |
 | 19 | CLI / SDK / MCP | **Partial** | CLI has `.stratus` defaults; generated TypeScript client ships; no generated Rust SDK |
-| 20 | Previews | **Partial** | PR comments post the URL/removal; no comment editing on every push; replication policies per resource type |
+| 20 | Previews | **Partial** | PR comments post once and edit in place on every push (loop 400); replication policies per resource type remain |
 | 21 | Backup/restore | **Done** | Restore-to-new-cluster, PITR verification |
 | 22 | Audit/compliance | **Done** | SSO, SOC2-style controls (v1.0) |
 

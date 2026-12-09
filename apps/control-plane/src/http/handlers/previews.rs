@@ -231,6 +231,7 @@ async fn create_preview(application: Application, form: StorePreview) -> Result<
                 branch: form.branch.clone(),
                 host: host.clone(),
                 status: "provisioning".to_string(),
+                github_comment_id: None,
             })
             .await?
         }
@@ -821,9 +822,23 @@ async fn preview_event(
             )
             .await?;
 
-            if matches!(action, "opened" | "reopened" | "ready_for_review") {
-                let url = preview_url(&host);
-                comment(repository, number, format!("Stratus preview: {url}")).await;
+            // Every push updates the same comment; a new one is posted only
+            // when there is no comment yet (first preview or a deleted one).
+            let url = preview_url(&host);
+            let body = format!("Stratus preview: {url}");
+            match preview.github_comment_id {
+                Some(id) => {
+                    if !update_comment(repository, id, body.clone()).await
+                        && let Some(id) = comment(repository, number, body).await
+                    {
+                        remember_comment(&preview, id).await;
+                    }
+                }
+                None => {
+                    if let Some(id) = comment(repository, number, body).await {
+                        remember_comment(&preview, id).await;
+                    }
+                }
             }
 
             Ok(serde_json::json!({
@@ -834,12 +849,21 @@ async fn preview_event(
             }))
         }
         "closed" => {
-            comment(repository, number, "Stratus preview removed.".to_string()).await;
             let preview = Preview::query()
                 .filter(Preview::application_id.eq(application.id))
                 .filter(Preview::pull_request.eq(number))
                 .first()
                 .await?;
+
+            let body = "Stratus preview removed.".to_string();
+            match preview.as_ref().and_then(|preview| preview.github_comment_id) {
+                Some(id) => {
+                    update_comment(repository, id, body).await;
+                }
+                None => {
+                    comment(repository, number, body).await;
+                }
+            }
 
             if let Some(preview) = preview {
                 delete_preview(&application, preview).await?;
@@ -889,22 +913,28 @@ fn preview_url(host: &str) -> String {
     }
 }
 
-/// Post a comment on a pull request when `STRATUS_GITHUB_TOKEN` is set.
+fn github_token() -> Option<String> {
+    std::env::var("STRATUS_GITHUB_TOKEN")
+        .ok()
+        .filter(|token| !token.is_empty())
+}
+
+fn github_api() -> String {
+    std::env::var("STRATUS_GITHUB_API")
+        .unwrap_or_else(|_| "https://api.github.com".to_string())
+        .trim_end_matches('/')
+        .to_string()
+}
+
+/// Post a comment on a pull request and return its id.
 ///
 /// Failures are logged and swallowed: a webhook must not fail because GitHub
 /// is unreachable. `STRATUS_GITHUB_API` overrides the API base for tests.
-async fn comment(repository: &str, number: i64, body: String) {
-    let Some(token) = std::env::var("STRATUS_GITHUB_TOKEN")
-        .ok()
-        .filter(|token| !token.is_empty())
-    else {
-        return;
-    };
-
-    let base = std::env::var("STRATUS_GITHUB_API").unwrap_or_else(|_| "https://api.github.com".to_string());
+async fn comment(repository: &str, number: i64, body: String) -> Option<i64> {
+    let token = github_token()?;
     let url = format!(
         "{}/repos/{repository}/issues/{number}/comments",
-        base.trim_end_matches('/')
+        github_api()
     );
 
     match laravel::http::client::post(url)
@@ -915,9 +945,55 @@ async fn comment(repository: &str, number: i64, body: String) {
         .timeout(5.seconds())
         .await
     {
-        Ok(response) if response.status().is_success() => {}
-        Ok(response) => tracing::warn!(status = %response.status(), "github comment failed"),
-        Err(error) => tracing::warn!(%error, "github comment failed"),
+        Ok(response) if response.status().is_success() => response
+            .json::<serde_json::Value>()
+            .ok()
+            .and_then(|body| body.get("id").and_then(serde_json::Value::as_i64)),
+        Ok(response) => {
+            tracing::warn!(status = %response.status(), "github comment failed");
+            None
+        }
+        Err(error) => {
+            tracing::warn!(%error, "github comment failed");
+            None
+        }
+    }
+}
+
+/// Edit an existing pull-request comment; false when it no longer exists.
+async fn update_comment(repository: &str, id: i64, body: String) -> bool {
+    let Some(token) = github_token() else {
+        return false;
+    };
+    let url = format!(
+        "{}/repos/{repository}/issues/comments/{id}",
+        github_api()
+    );
+
+    match laravel::http::client::patch(url)
+        .header("authorization", format!("Bearer {token}"))
+        .header("accept", "application/vnd.github+json")
+        .header("user-agent", "stratus")
+        .json(serde_json::json!({ "body": body }))
+        .timeout(5.seconds())
+        .await
+    {
+        Ok(response) if response.status().is_success() => true,
+        Ok(response) => {
+            tracing::warn!(status = %response.status(), comment = id, "github comment update failed");
+            false
+        }
+        Err(error) => {
+            tracing::warn!(%error, comment = id, "github comment update failed");
+            false
+        }
+    }
+}
+
+async fn remember_comment(preview: &Preview, id: i64) {
+    let mut preview = preview.clone();
+    if let Err(error) = update!(preview { github_comment_id: Some(id) }).await {
+        tracing::warn!(%error, "failed to store github comment id");
     }
 }
 

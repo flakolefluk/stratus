@@ -5804,3 +5804,33 @@ Verified live on kind (SeaweedFS applied directly, Helm is not installed):
 
 Tests: control plane **173** (1 new: request endpoint wins, blank falls back).
 Total **293**.
+
+## Preview comments edit in place (loop 400)
+
+Previews stored no comment identity, so every `opened` posted a new comment and
+`synchronize` posted none. `previews.github_comment_id` (migration
+`2027_01_26`) now records the comment Stratus created. The first push posts it;
+`opened`/`reopened`/`ready_for_review`/`synchronize` edit that comment with the
+current URL, and `closed` edits it to "Stratus preview removed." before deleting
+the preview. A failed edit falls back to posting a fresh comment and storing
+its id.
+
+Verified live with a local HTTP sink (`STRATUS_GITHUB_API`), token
+`STRATUS_GITHUB_TOKEN=test-token`, and a signed webhook for `acme/preview-demo`
+PR 77:
+
+- `opened` → preview `pr-77.siren.local` created; sink got
+  `POST /repos/acme/preview-demo/issues/77/comments`; the row stored
+  `github_comment_id = 4242`.
+- `synchronize` → sink got
+  `PATCH /repos/acme/preview-demo/issues/comments/4242` with the same URL; no
+  second POST.
+- `closed` → sink got
+  `PATCH …/comments/4242 {"body":"Stratus preview removed."}` and the preview
+  row was deleted.
+- Cleanup: application deleted, no `pr-77` environment or pod remained, sink
+  stopped, and the temporary token/API env removed from the control plane.
+
+Migration note: `app.rs` was touched before building so `migrations!` picked up
+the new file; `migrate --force` ran one migration. Tests stay at **293**
+(no new unit test; the behavior is an external HTTP contract covered live).
