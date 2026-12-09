@@ -8,15 +8,17 @@
 
 > Snapshot after **406 loops** (46-406 in the third run; 297-406 across the
 > last passes). The 350-loop handoff covered loops **351-394**; a post-compaction
-> pass shipped loops **395-403**. Everything is pushed to
+> pass shipped loops **395-406** in ~3,300 messages (near the client's
+> performance limit — start the next pass in a fresh session). Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
-> The 395-403 pass added private-registry pulls, registry retention, staged
+> The 395-406 pass added private-registry pulls, registry retention, staged
 > domains, external databases, bundled object storage, preview comment editing,
-> `schedule:list`, OTLP tracing, and the staged-command fix. Remaining work is
-> the in-cluster build Job (git sources), secrets encryption, error tracking,
-> SSO, importers, and environment-blocked HA. See
-> `docs/09-session-performance.md` for the rules.
+> `schedule:list`, OTLP tracing, staged deploy commands, command-Job cleanup,
+> Sentry error tracking, and community files. Remaining work is the in-cluster
+> build Job (git sources), secrets encryption, log retention, SSO, importers,
+> and environment-blocked HA. See `docs/09-session-performance.md` for the
+> rules.
 
 **What v0.1 has today:** scoped views, staged configuration (variables, resources, commands, probes, sizing), immutable releases with config snapshots, config-aware rollback, and config diffs, masked variable values, staged secrets that never touch the database, log drains, secret promotion out of the spec, organization-wide secrets, masked release snapshots, a `/docs` API reference, `.stratus` CLI defaults, preview PR comments, an environment doctor, Slack notifications, rate-limited public deploy hooks, gateway cache purge by host/tag/URL, complete managed Reverb (provisioning, cleanup, unique hosts, Pusher variables, allowed origins, export/import, preview parity), full dashboard CRUD, idle database/cache
 sleep, persistent caches, automated certificates (local CA or cert-manager),
