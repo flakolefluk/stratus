@@ -5,6 +5,14 @@ type Environment = {
     slug: string;
 };
 
+type Archive = {
+    id: number;
+    source: string;
+    container: string;
+    captured_at: string;
+    bytes: number;
+};
+
 export default function EnvironmentLogs({
     environment,
     logs,
@@ -12,6 +20,9 @@ export default function EnvironmentLogs({
     tail,
     grep,
     since_seconds,
+    archives,
+    retention_days,
+    csrf_token,
 }: {
     environment: Environment;
     logs: string;
@@ -19,6 +30,9 @@ export default function EnvironmentLogs({
     tail: number;
     grep: string | null;
     since_seconds: number | null;
+    archives: Archive[];
+    retention_days: number;
+    csrf_token: string;
 }) {
     const [text, setText] = useState(logs);
     const [live, setLive] = useState(false);
@@ -127,6 +141,65 @@ export default function EnvironmentLogs({
             <pre className="mt-6 max-h-[70vh] overflow-auto rounded-lg bg-neutral-950 p-4 text-xs text-neutral-100">
                 {text || 'No matching log lines.'}
             </pre>
+
+            <section className="mt-8">
+                <h2 className="text-xl font-semibold">Retained archive</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    {retention_days === 0
+                        ? 'Archiving is disabled (retention 0).'
+                        : `Captured hourly and kept for ${retention_days} days.`}
+                </p>
+
+                <form
+                    method="post"
+                    action={`/environments/${environment.slug}/logs/archive`}
+                    className="mt-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <button
+                        type="submit"
+                        className="rounded-lg border px-3 py-2 text-sm font-medium"
+                    >
+                        Capture now
+                    </button>
+                </form>
+
+                {archives.length === 0 ? (
+                    <p className="mt-3 text-sm text-neutral-500">No archived chunks yet.</p>
+                ) : (
+                    <div className="mt-3 overflow-x-auto">
+                        <table className="w-full text-sm">
+                            <thead>
+                                <tr className="text-left text-neutral-500">
+                                    <th className="py-1">Captured</th>
+                                    <th>Container</th>
+                                    <th>Source</th>
+                                    <th>Bytes</th>
+                                    <th />
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {archives.map((archive) => (
+                                    <tr key={archive.id} className="border-t">
+                                        <td className="py-1">{archive.captured_at}</td>
+                                        <td>{archive.container}</td>
+                                        <td className="font-mono text-xs">{archive.source}</td>
+                                        <td>{archive.bytes}</td>
+                                        <td>
+                                            <a
+                                                className="underline"
+                                                href={`/environments/${environment.slug}/logs/archive/${archive.id}`}
+                                            >
+                                                view
+                                            </a>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </section>
         </main>
     );
 }

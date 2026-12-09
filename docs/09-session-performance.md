@@ -101,19 +101,20 @@ Stream stalls:
 grep -c 'Event stream stalled' ~/.local/share/opencode/log/opencode.log
 ```
 
-### Pass after the second compaction (loops 395-411)
+### Pass after the second compaction (loops 395-412)
 
-A fresh session shipped **17 loops** (395-411) on top of the 350-loop handoff:
+A fresh session shipped **18 loops** (395-412) on top of the 350-loop handoff:
 private registry pull credentials, registry retention/GC, staged domain
 changes, external Postgres/MySQL attachment, bundled SeaweedFS object storage,
 preview comments edited in place, `schedule:list` plus scheduler-run proof,
 OTLP tracing, staged deploy commands applying to their own release, command-Job
 cleanup, Sentry error tracking, community files, git-source builds in an
 in-cluster Job, encrypted deployment snapshots, retained environment logs,
-commit-pinned git builds, and commit-pinned deploy hooks. Tests **312**, MCP
-**236 tools**. The 395-407 pass reached
+commit-pinned git builds, commit-pinned deploy hooks, and the dashboard archive
+panel. Tests **312**, MCP **236 tools**. The 395-407 pass reached
 ~3,300 messages before its first compaction and resumed in a fresh session for
-loop 407, which confirmed the message-count rule in practice. The git build
+loop 407; the pass then continued to ~3,700 messages and was closed deliberately
+after loop 412, again confirming the message-count rule. The git build
 uses an ephemeral rootless BuildKit daemon inside the Job; BuildKit git
 contexts cannot carry the generated Dockerfile.
 

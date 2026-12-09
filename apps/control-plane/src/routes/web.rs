@@ -335,6 +335,14 @@ pub fn routes(route: &mut Router) {
         );
         route.get("/environments/{environment}/logs", environments::logs_page);
         route.get("/environments/{environment}/logs/stream", environments::logs_stream);
+        route.post(
+            "/environments/{environment}/logs/archive",
+            environments::logs_archive_web,
+        );
+        route.get(
+            "/environments/{environment}/logs/archive/{archive}",
+            environments::logs_archive_content_web,
+        );
         route.get("/environments/{environment}/events", environments::events_page);
         route.get("/environments/{environment}/metrics", dashboard::environment_metrics);
         route.get(

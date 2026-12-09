@@ -6119,3 +6119,24 @@ at two):
 - The app, pods, and `manual-212`/`manual-213` tags were removed afterwards.
 
 Tests are **312** (control plane 192); fmt/clippy are clean.
+
+## Dashboard archive panel (loop 412)
+
+The environment logs page now shows the retained archive, not just live logs:
+metadata for the latest chunks (captured time, container, source, bytes), a
+plain-text view per chunk, the retention window, and a `Capture now` form. The
+page props come from `log_archive::list`; the capture and content routes are
+web routes with environment access checks and CSRF.
+
+Verified with a dashboard session on staging:
+
+- `GET /environments/staging/logs` rendered `retention_days: 7` and the
+  captured chunk (`app`, 63 bytes).
+- Submitting the form (`POST /environments/staging/logs/archive`) redirected
+  back to the logs page.
+- `GET /environments/staging/logs/archive/4` returned the Siren startup line as
+  `text/plain; charset=utf-8`.
+- `npm run types:check` and `npm run build` passed; the page served the new
+  asset hash.
+
+Tests stay at **312** (control plane 192); fmt/clippy are clean.

@@ -702,10 +702,64 @@ pub async fn logs_page(environment: Environment, Query(query): Query<LogQuery>) 
         Err(error) => format!("No logs: {error}"),
     };
 
+    let archives = crate::services::log_archive::list(&environment.slug, 10)
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|archive| {
+            json!({
+                "id": archive.id,
+                "source": archive.source,
+                "container": archive.container,
+                "captured_at": archive.captured_at,
+                "bytes": archive.content.len(),
+            })
+        })
+        .collect::<Vec<_>>();
+    let retention_days = crate::services::log_archive::retention_days();
+
     Ok(inertia::render(
         "Environments/Logs",
-        props! { environment => environment, logs => logs, container => container, tail => query.tail, grep => query.grep, since_seconds => query.since_seconds },
+        props! { environment => environment, logs => logs, container => container, tail => query.tail, grep => query.grep, since_seconds => query.since_seconds, archives => archives, retention_days => retention_days },
     ))
+}
+
+/// Capture logs from the dashboard, then return to the logs page.
+pub async fn logs_archive_web(environment: Environment) -> laravel::Result<Redirect> {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return Err(laravel::abort_with(
+            response.status(),
+            "you do not have access to this environment",
+        ));
+    }
+
+    match crate::services::log_archive::capture(&environment.slug).await {
+        Ok(_) => Ok(Redirect::to(format!("/environments/{}/logs", environment.slug))),
+        Err(error) => Err(laravel::abort_with(StatusCode::SERVICE_UNAVAILABLE, error)),
+    }
+}
+
+/// Read one archived chunk as plain text from the dashboard.
+pub async fn logs_archive_content_web(
+    environment: Environment,
+    Params((_, archive)): Params<(String, i64)>,
+) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
+    match crate::services::log_archive::find(&environment.slug, archive).await {
+        Ok(Some(archive)) => {
+            let mut response = archive.content.into_response();
+            response.headers_mut().insert(
+                "content-type",
+                "text/plain; charset=utf-8".parse().expect("valid header"),
+            );
+            response
+        }
+        Ok(None) => (StatusCode::NOT_FOUND, "archive not found").into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
 }
 
 pub async fn metrics(environment: Environment) -> Response {
