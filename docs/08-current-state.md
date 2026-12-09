@@ -1678,8 +1678,11 @@ organization list CSV, backup/invitation/run/users/delivery CSVs, OpenAPI for ev
 redeliveries in delivery history, a queue alert-state CSV, and a full release
 hygiene pass.
 
-The run stopped at 45 per request; the project is clean and the binaries,
-control plane, and operator are current.
+This pass stopped after loop 394 at ~590k context (59%), below the 75% guard.
+Everything is verified, documented, committed, and pushed; the tree is clean
+and the binaries, control plane, and operator are current. The remaining
+candidates below are either blocked by the environment or larger than one safe
+vertical slice.
 
 ## Pending tasks (priority order)
 
@@ -1698,15 +1701,21 @@ control plane, and operator are current.
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
 
-1. **Staged domains** — rollout settings are staged (loops 373-374) and
-   secrets have their own path; domain changes still apply immediately.
-2. **Secrets encryption at rest** — env vars are plaintext in the CR spec and
-   `settings` JSON; needs a key strategy shared with the operator.
-3. **Shared `ReverbCluster` CRD** — blocked until `laravel-rust-reverb` gains
+1. **External databases** — attach an existing Postgres/MySQL by URL (a
+   labeled `<name>-env` Secret; no CNPG workload). Biggest remaining v0.2 gap;
+   needs a resources-page section as well as the API.
+2. **Git-source builds** — clone the application repository in a build Job and
+   pin the commit; unblocks commit-pinned deploy hooks (ADR-0003).
+3. **Bundled object storage** — optional MinIO in the chart for installs with
+   no external S3.
+4. **Generated Rust SDK** — the TypeScript client exists; the Rust side is the
+   hand-written CLI/MCP.
+5. **SSO and importers** — SAML/OIDC plus Laravel Cloud/Forge/Heroku imports.
+6. **Shared `ReverbCluster` CRD** — blocked until `laravel-rust-reverb` gains
    Redis-backed presence (ADR-0006).
-4. **Multi-node/HA validation** — blocked on a second node (~9 GB).
-5. **Deployment/registry decisions** — publishing, private pulls, retention,
-   first real install; all deferred until the hosting choice is made.
+7. **Multi-node/HA validation** — blocked on a second node (~9 GB).
+8. **Deployment/registry decisions** — publishing, private pulls, retention,
+   first real install; deferred until the hosting choice is made.
 
 > Dev secrets were redacted from this file after the repo was published; the
 > real local values live only in `/tmp/start-cp.sh`.
