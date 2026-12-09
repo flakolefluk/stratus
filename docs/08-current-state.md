@@ -9,10 +9,11 @@
 > Snapshot after **394 loops** (46-394 in the third run; 297-394 across the
 > last passes). This session resumed from the 350-loop compaction handoff and
 > shipped loops **351-394**, ending at **~590k context / 2,799 messages**.
-> Code head **68442d7** (this handoff) is pushed to
-> `git@github.com:flakolefluk/stratus.git`; CI was green on every code push:
+> Everything is pushed to `git@github.com:flakolefluk/stratus.git` and the tree
+> is clean; run `git log --oneline -1` for the exact head (docs/handoff commits
+> may follow the last feature commit). CI was green on every code push:
 > **48187302777** (369-384), **48188518327** (385-387), **48189855237**
-> (388-394), and **48190230687** (checkpoint). Tree clean, nothing unpushed.
+> (388-394), and **48190230687** (checkpoint).
 > Staged configuration, masked secrets, org secrets, log drains, Slack, PR
 > comments, the doctor, `/docs`, and the TypeScript client are live. Remaining
 > work is external adapters, bundled MySQL/object storage, SSO, importers, and
@@ -57,8 +58,8 @@ OpenAPI.
 
 ### Pass checkpoint (loop 394)
 
-- **No in-flight work.** Code head `68442d7` (this handoff) is pushed and the
-  tree is clean; nothing is waiting to push.
+- **No in-flight work.** Everything is pushed and the tree is clean; `git
+  log --oneline -1` is authoritative.
 - **Tests 282/282** (domain 37, control plane 162, operator 25, gateway 46,
   CLI 4, MCP 4, wake proxy 4), MCP **229 tools**, **disk ~13 GB host /
   4.9 GB Docker VM free**, **7 pods** (prod woke during the last check),
