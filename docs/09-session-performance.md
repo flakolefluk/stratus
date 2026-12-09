@@ -101,6 +101,17 @@ Stream stalls:
 grep -c 'Event stream stalled' ~/.local/share/opencode/log/opencode.log
 ```
 
+### Pass after the second compaction (loops 395-403)
+
+A fresh session shipped **9 loops** (395-403) on top of the 350-loop handoff:
+private registry pull credentials, registry retention/GC, staged domain
+changes, external Postgres/MySQL attachment, bundled SeaweedFS object storage,
+preview comments edited in place, `schedule:list` plus scheduler-run proof,
+OTLP tracing, and staged deploy commands applying to their own release. Tests
+**296**, MCP **232 tools**. Git-source builds were investigated and deliberately
+not shipped: BuildKit git contexts ignore the generated Dockerfile, so the next
+attempt must be an in-cluster build Job.
+
 ### Pass after compaction (loops 297-394)
 
 A fresh session resumed from the 617k checkpoint and shipped **98 loops**
