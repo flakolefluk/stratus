@@ -85,6 +85,9 @@ pub struct EnvironmentSpec {
     /// Secret name holding Basic-auth credentials for the environment's hosts.
     #[serde(default)]
     pub basic_auth_secret: Option<String>,
+    /// Docker-registry Secrets used to pull a private environment image.
+    #[serde(default)]
+    pub image_pull_secrets: Vec<String>,
     /// Lower bound for the autoscaler; requires `max_replicas`.
     #[serde(default)]
     pub min_replicas: Option<u32>,

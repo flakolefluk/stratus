@@ -59,6 +59,7 @@ export default function EnvironmentShow({
     pending,
     can_reveal,
     revealed,
+    registry,
     csrf_token,
 }: {
     environment: Environment;
@@ -124,6 +125,7 @@ export default function EnvironmentShow({
     pending: { env?: Record<string, string | null> };
     can_reveal: boolean;
     revealed: boolean;
+    registry: string | null;
     csrf_token: string;
 }) {
     const pendingEnv = pending?.env ?? {};
@@ -1430,6 +1432,71 @@ export default function EnvironmentShow({
                     Delete environment
                 </button>
             </form>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Private registry</h2>
+                <p className="mt-1 text-sm text-neutral-600">
+                    {registry
+                        ? `Pulling this environment's image with credentials for ${registry}.`
+                        : 'Public images only. Add credentials when the image lives in a private registry.'}
+                </p>
+                <form
+                    method="post"
+                    action={`/environments/${environment.slug}/registry`}
+                    className="mt-3 flex items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Server</span>
+                        <input
+                            type="text"
+                            name="server"
+                            placeholder="ghcr.io"
+                            required
+                            className="mt-1 rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Username</span>
+                        <input
+                            type="text"
+                            name="username"
+                            required
+                            autoComplete="off"
+                            className="mt-1 rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Password / token</span>
+                        <input
+                            type="password"
+                            name="password"
+                            required
+                            autoComplete="new-password"
+                            className="mt-1 rounded border px-3 py-2"
+                        />
+                    </label>
+                    <button
+                        type="submit"
+                        className="rounded-lg border px-3 py-2 text-sm font-medium"
+                    >
+                        Save credentials
+                    </button>
+                </form>
+
+                {registry && (
+                    <form
+                        method="post"
+                        action={`/environments/${environment.slug}/registry/remove`}
+                        className="mt-3"
+                    >
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <button type="submit" className="text-xs underline">
+                            Remove credentials
+                        </button>
+                    </form>
+                )}
+            </section>
 
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Password protection</h2>

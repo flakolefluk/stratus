@@ -6,18 +6,16 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **394 loops** (46-394 in the third run; 297-394 across the
-> last passes). This session resumed from the 350-loop compaction handoff and
-> shipped loops **351-394**, ending at **~590k context / 2,799 messages**.
-> Everything is pushed to `git@github.com:flakolefluk/stratus.git` and the tree
-> is clean; run `git log --oneline -1` for the exact head (docs/handoff commits
-> may follow the last feature commit). CI was green on every code push:
-> **48187302777** (369-384), **48188518327** (385-387), **48189855237**
-> (388-394), and **48190230687** (checkpoint).
+> Snapshot after **395 loops** (46-395 in the third run; 297-395 across the
+> last passes). The 350-loop handoff cover loops **351-394**; this pass started
+> fresh at loop 395. Everything is pushed to
+> `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
+> `git log --oneline -1` for the exact head.
 > Staged configuration, masked secrets, org secrets, log drains, Slack, PR
-> comments, the doctor, `/docs`, and the TypeScript client are live. Remaining
-> work is external adapters, bundled MySQL/object storage, SSO, importers, and
-> environment-blocked HA. See `docs/09-session-performance.md` for the rules.
+> comments, the doctor, `/docs`, the TypeScript client, and private-registry
+> pull credentials are live. Remaining work is external adapters, bundled
+> MySQL/object storage, SSO, importers, and environment-blocked HA. See
+> `docs/09-session-performance.md` for the rules.
 
 **What v0.1 has today:** scoped views, staged configuration (variables, resources, commands, probes, sizing), immutable releases with config snapshots, config-aware rollback, and config diffs, masked variable values, staged secrets that never touch the database, log drains, secret promotion out of the spec, organization-wide secrets, masked release snapshots, a `/docs` API reference, `.stratus` CLI defaults, preview PR comments, an environment doctor, Slack notifications, rate-limited public deploy hooks, gateway cache purge by host/tag/URL, complete managed Reverb (provisioning, cleanup, unique hosts, Pusher variables, allowed origins, export/import, preview parity), full dashboard CRUD, idle database/cache
 sleep, persistent caches, automated certificates (local CA or cert-manager),
@@ -56,16 +54,25 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 394)
+### Pass checkpoint (loop 395)
 
 - **No in-flight work.** Everything is pushed and the tree is clean; `git
   log --oneline -1` is authoritative.
-- **Tests 282/282** (domain 37, control plane 162, operator 25, gateway 46,
-  CLI 4, MCP 4, wake proxy 4), MCP **229 tools**, **disk ~13 GB host /
-  4.9 GB Docker VM free**, **7 pods** (prod woke during the last check),
-  **0 Jobs**, **deployments 183-188 and 192-194 succeeded** (prebuilt-image
-  staging/snapshot/secret tests; 187 is the stale-row bug fixed in 375);
-  deployments **182** and **191** failed their builds (BuildKit stopped).
+- **Tests 285/285** (domain 37, control plane 165, operator 26, gateway 46,
+  CLI 4, MCP 4, wake proxy 4), MCP **231 tools**, **disk ~12 GB host /
+  11 GB Docker VM free**, **6-7 pods** at rest, **0 Jobs**, **deployments
+  183-188 and 192-194 succeeded** (prebuilt-image staging/snapshot/secret
+  tests; 187 is the stale-row bug fixed in 375); deployments **182** and
+  **191** failed their builds (BuildKit stopped).
+- **Loop 395 shipped:** private registry pull credentials. `PUT/DELETE
+  /api/environments/{env}/registry` writes a dockerconfigjson Secret and
+  patches `spec.imagePullSecrets`; operator applies it to the Deployment,
+  canary, scheduler, and queue pods, the control plane to deploy/post-deploy
+  and one-off command Jobs; dashboard section, CLI `registry-set`/
+  `registry-clear`, MCP `set_environment_registry`/`clear_environment_registry`.
+  Verified live with an authenticated throwaway registry: `ErrImagePull`
+  without credentials, then 1/1 Running after `registry-set`; cleanup left the
+  baseline pods.
 - **Session shipped 44 loops (351-394).** Highlights: full Siren BuildKit
   build, managed Reverb, deploy hooks, cache purge by host/tag/URL, staged
   configuration with masked per-release snapshots and config-aware rollback,

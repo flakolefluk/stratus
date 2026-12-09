@@ -7,7 +7,9 @@
 use std::collections::BTreeMap;
 
 use k8s_openapi::api::batch::v1::{Job, JobSpec};
-use k8s_openapi::api::core::v1::{Container, EnvFromSource, EnvVar, PodSpec, PodTemplateSpec, SecretEnvSource};
+use k8s_openapi::api::core::v1::{
+    Container, EnvFromSource, EnvVar, LocalObjectReference, PodSpec, PodTemplateSpec, SecretEnvSource,
+};
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use kube::api::{Api, DeleteParams, ListParams, LogParams, Patch, PatchParams};
 use serde_json::{Value, json};
@@ -44,6 +46,20 @@ impl CommandTarget {
                     spec.get("branch").and_then(Value::as_str).unwrap_or("main"),
                 )
             });
+
+        let pull_secrets = {
+            let names = crate::services::environments::image_pull_secrets_from_spec(spec);
+            if names.is_empty() {
+                None
+            } else {
+                Some(
+                    names
+                        .into_iter()
+                        .map(|name| LocalObjectReference { name })
+                        .collect::<Vec<_>>(),
+                )
+            }
+        };
 
         let env = spec
             .get("env")
@@ -118,6 +134,7 @@ impl CommandTarget {
                             env_from: Some(env_from),
                             ..Default::default()
                         }],
+                        image_pull_secrets: pull_secrets,
                         ..Default::default()
                     }),
                     ..Default::default()

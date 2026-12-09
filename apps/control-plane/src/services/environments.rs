@@ -432,6 +432,20 @@ impl EnvironmentTarget {
     }
 }
 
+/// Docker-registry Secret names configured on an environment spec.
+pub fn image_pull_secrets_from_spec(spec: &serde_json::Value) -> Vec<String> {
+    spec.get("imagePullSecrets")
+        .and_then(serde_json::Value::as_array)
+        .map(|names| {
+            names
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 pub fn variables_from_spec(spec: &serde_json::Value) -> BTreeMap<String, String> {
     spec.get("env")
         .and_then(serde_json::Value::as_object)
@@ -471,6 +485,16 @@ mod tests {
 
         assert_eq!(variables.get("APP_ENV").map(String::as_str), Some("production"));
         assert!(!variables.contains_key("COUNT"));
+    }
+
+    #[test]
+    fn reads_pull_secrets_from_the_spec() {
+        let spec = json!({ "imagePullSecrets": ["production-registry", "backup"] });
+        assert_eq!(
+            image_pull_secrets_from_spec(&spec),
+            vec!["production-registry".to_string(), "backup".to_string()]
+        );
+        assert!(image_pull_secrets_from_spec(&json!({})).is_empty());
     }
 
     #[test]

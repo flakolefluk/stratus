@@ -5630,3 +5630,42 @@ and a local-sink verification recipe.
 
 No code changed; totals stay at **282** tests.
 
+
+## Private registry pull credentials (loop 395)
+
+Environments can now pull an image from a private registry. `PUT
+/api/environments/{env}/registry` with `{server, username, password}` writes a
+`<env>-registry` Secret of type `kubernetes.io/dockerconfigjson` (the server is
+kept on a `stratus.dev/registry-server` annotation) and patches
+`spec.imagePullSecrets`. `DELETE` removes both. The operator applies the list to
+the app Deployment, canary, scheduler CronJob, and queue workers; the control
+plane applies it to deploy, post-deploy, and one-off command Jobs. The
+environment page has a **Private registry** section, the CLI has
+`registry-set`/`registry-clear`, and MCP has `set_environment_registry`/
+`clear_environment_registry`.
+
+Verified live against a throwaway registry with Basic auth:
+
+- `registry:2` + htpasswd on `host.docker.internal:5051` (containerd mirror
+  entry added to the kind node, containerd restarted, node Ready).
+- Shipped `host.docker.internal:5051/smoke:private` (the 4.4 MB httpd image
+  used by earlier smoke deployments) with no credentials. The pod landed in
+  `ErrImagePull` with `authorization failed: no basic auth credentials`.
+- `stratus registry-set registry-test-env --server host.docker.internal:5051
+  --username stratus --password …` → Secret exists with type
+  `kubernetes.io/dockerconfigjson`, CR spec
+  `imagePullSecrets: ["registry-test-env-registry"]`, Deployment pod template
+  carries the secret, and the replacement pod pulled the image and reached
+  **1/1 Running**. Audit recorded `environment.registry_credentials_set`.
+- `stratus registry-clear` removed the Secret, cleared the spec field, and the
+  Deployment rolled; audit recorded `environment.registry_credentials_cleared`.
+- The dashboard `/environments/staging` payload carries `"registry":null`, so
+  the new section renders for environments without credentials.
+
+Cleanup: environment and application deleted (env 204, app 204), registry
+container and images removed, temporary tar/htpasswd files removed. Kind is
+back to the six baseline pods.
+
+Tests: control plane **165** (3 new: valid server, spec pull secrets, command
+Job mapping), operator **26** (1 new: workloads carry pull secrets). Total
+**285**.

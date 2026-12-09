@@ -2432,6 +2432,29 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "set_environment_registry",
+            "description": "Attach private registry credentials used to pull an environment's image.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "server": { "type": "string", "description": "Registry host or host:port" },
+                    "username": { "type": "string" },
+                    "password": { "type": "string" }
+                },
+                "required": ["environment", "server", "username", "password"]
+            }
+        },
+        {
+            "name": "clear_environment_registry",
+            "description": "Remove an environment's private registry credentials.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "environment": { "type": "string" } },
+                "required": ["environment"]
+            }
+        },
+        {
             "name": "list_org_secrets",
             "description": "List the organization-wide secrets injected into every environment.",
             "inputSchema": {
@@ -4173,6 +4196,24 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result = api.delete(&format!("/environments/{environment}/protection")).await?;
             pretty(result)
         }
+        "set_environment_registry" => {
+            let environment = required_string(&arguments, "environment")?;
+            let server = required_string(&arguments, "server")?;
+            let username = required_string(&arguments, "username")?;
+            let password = required_string(&arguments, "password")?;
+            let result: Value = api
+                .put(
+                    &format!("/environments/{environment}/registry"),
+                    &json!({ "server": server, "username": username, "password": password }),
+                )
+                .await?;
+            pretty(result)
+        }
+        "clear_environment_registry" => {
+            let environment = required_string(&arguments, "environment")?;
+            let result = api.delete(&format!("/environments/{environment}/registry")).await?;
+            pretty(result)
+        }
         "list_environment_members" => {
             let environment = required_string(&arguments, "environment")?;
             let members: Value = api.get(&format!("/environments/{environment}/members")).await?;
@@ -5422,6 +5463,8 @@ mod tests {
             "protect_environment",
             "restore_database_to_time",
             "unprotect_environment",
+            "set_environment_registry",
+            "clear_environment_registry",
             "create_queue",
             "delete_queue",
             "list_releases",

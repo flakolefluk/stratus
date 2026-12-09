@@ -9,9 +9,10 @@ use k8s_openapi::api::apps::v1::{Deployment, DeploymentSpec, DeploymentStrategy,
 use k8s_openapi::api::batch::v1::{CronJob, CronJobSpec, Job, JobSpec, JobTemplateSpec};
 use k8s_openapi::api::core::v1::{
     Capabilities, Container, ContainerPort, EnvFromSource, EnvVar, EnvVarSource, ExecAction, HTTPGetAction,
-    PersistentVolumeClaim, PersistentVolumeClaimSpec, PersistentVolumeClaimVolumeSource, PodSecurityContext, PodSpec,
-    PodTemplateSpec, Probe, ResourceRequirements, Secret, SecretEnvSource, SecretKeySelector, SecurityContext, Service,
-    ServiceAccount, ServicePort, ServiceSpec, TCPSocketAction, Volume, VolumeMount, VolumeResourceRequirements,
+    LocalObjectReference, PersistentVolumeClaim, PersistentVolumeClaimSpec, PersistentVolumeClaimVolumeSource,
+    PodSecurityContext, PodSpec, PodTemplateSpec, Probe, ResourceRequirements, Secret, SecretEnvSource,
+    SecretKeySelector, SecurityContext, Service, ServiceAccount, ServicePort, ServiceSpec, TCPSocketAction, Volume,
+    VolumeMount, VolumeResourceRequirements,
 };
 use k8s_openapi::api::rbac::v1::{PolicyRule, Role, RoleBinding, RoleRef, Subject};
 use k8s_openapi::apimachinery::pkg::api::resource::Quantity;
@@ -80,6 +81,9 @@ pub fn environment_for_preview(preview: &Preview, base: Option<&Environment>) ->
         schedule_end_utc: None,
         scale_to_zero: true,
         basic_auth_secret: base.and_then(|base| base.spec.basic_auth_secret.clone()),
+        image_pull_secrets: base
+            .map(|base| base.spec.image_pull_secrets.clone())
+            .unwrap_or_default(),
         min_replicas: None,
         max_replicas: None,
         target_cpu_percent: None,
@@ -156,6 +160,22 @@ fn environment_resources(environment: &Environment) -> Option<ResourceRequiremen
         limits,
         ..Default::default()
     })
+}
+
+/// Registry pull secrets configured on the environment, if any.
+pub fn image_pull_secrets_for(environment: &Environment) -> Option<Vec<LocalObjectReference>> {
+    if environment.spec.image_pull_secrets.is_empty() {
+        return None;
+    }
+
+    Some(
+        environment
+            .spec
+            .image_pull_secrets
+            .iter()
+            .map(|name| LocalObjectReference { name: name.clone() })
+            .collect(),
+    )
 }
 
 pub fn deployment_for_with_replicas(environment: &Environment, replicas: Option<i32>) -> Deployment {
@@ -324,6 +344,7 @@ pub fn deployment_for(environment: &Environment) -> Deployment {
                 }),
                 spec: Some(PodSpec {
                     containers: vec![container],
+                    image_pull_secrets: image_pull_secrets_for(environment),
                     security_context: Some(PodSecurityContext {
                         run_as_non_root: Some(true),
                         ..Default::default()
@@ -471,6 +492,7 @@ pub fn scheduler_cronjob_for(environment: &Environment) -> CronJob {
                         spec: Some(PodSpec {
                             restart_policy: Some("Never".to_string()),
                             containers: vec![container],
+                            image_pull_secrets: image_pull_secrets_for(environment),
                             ..Default::default()
                         }),
                     },
@@ -747,6 +769,7 @@ pub fn queue_deployment_for(queue: &Queue, environment: &Environment) -> Deploym
                 }),
                 spec: Some(PodSpec {
                     containers: vec![container],
+                    image_pull_secrets: image_pull_secrets_for(environment),
                     ..Default::default()
                 }),
             },
@@ -2254,6 +2277,7 @@ mod tests {
                 schedule_end_utc: None,
                 scale_to_zero: true,
                 basic_auth_secret: None,
+                image_pull_secrets: Vec::new(),
                 min_replicas: None,
                 max_replicas: None,
                 target_cpu_percent: None,
@@ -2303,6 +2327,35 @@ mod tests {
                 == Some("siren-db-env"))
         );
         assert!(deployment.metadata.owner_references.is_some());
+    }
+
+    #[test]
+    fn applies_registry_pull_secrets_to_workloads() {
+        let mut environment = environment();
+        environment.spec.image_pull_secrets = vec!["production-registry".to_string()];
+
+        let deployment = deployment_for(&environment);
+        let pod = deployment
+            .spec
+            .expect("deployment spec")
+            .template
+            .spec
+            .expect("pod spec");
+        let secrets = pod.image_pull_secrets.expect("pull secrets");
+        assert_eq!(secrets[0].name, "production-registry");
+
+        let scheduler = scheduler_cronjob_for(&environment);
+        let pod = scheduler
+            .spec
+            .expect("cronjob spec")
+            .job_template
+            .spec
+            .expect("job spec")
+            .template
+            .spec
+            .expect("pod spec");
+        let secrets = pod.image_pull_secrets.expect("pull secrets");
+        assert_eq!(secrets[0].name, "production-registry");
     }
 
     #[test]

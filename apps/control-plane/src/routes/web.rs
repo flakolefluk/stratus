@@ -369,6 +369,11 @@ pub fn routes(route: &mut Router) {
         );
         route.post("/environments/{environment}/protect", environments::protect_web);
         route.post("/environments/{environment}/unprotect", environments::unprotect_web);
+        route.post("/environments/{environment}/registry", environments::set_registry_web);
+        route.post(
+            "/environments/{environment}/registry/remove",
+            environments::clear_registry_web,
+        );
         route.post("/environments/{environment}/deploy", deploy::store_web);
         route.post(
             "/environments/{environment}/maintenance/enable",

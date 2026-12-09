@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 393**. Statuses below were checked against the tree
+> Snapshot at **loop 395**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -12,7 +12,7 @@
 
 | Target | Meaning | Remaining surface | Loops (est.) |
 |---|---|---|---|
-| **v0.1 / M1** | Siren deploys from GitHub to a real VPS | 8 gaps, 2 of them structural | **8–12** |
+| **v0.1 / M1** | Siren deploys from GitHub to a real VPS | 7 gaps, 2 of them structural | **7–11** |
 | **v0.3** | credible product for a small SaaS | 14 gaps | **25–35** |
 | **v1.0** | parity + multi-target | 10 gaps | **40–60** |
 
@@ -40,10 +40,10 @@ between you and that sentence.
 | 4 | **Builds read a local directory, not a repo** | `STRATUS_SOURCE_ROOT` (or `/workspace`) is the build context and `commit_sha` is literal `"HEAD"`. A deploy hook builds whatever is on the control plane's disk. | `deploy.rs:482`, commit pinning absent |
 | 5 | **No GitHub connect** | No OAuth app, repo listing, branch picker, or framework detection. The only GitHub surface is the previews webhook. | `routes/api.rs:393` |
 | 6 | **Public TLS + DNS untested** | Dev uses the local CA ClusterIssuer; the cert-manager bridge ships but has never talked to Let's Encrypt. No external-dns, so wildcard records are manual. | `certificates.rs`, `ingress.yaml` |
-| 7 | **No private registry credentials** | No `imagePullSecret` support anywhere; kind sidesteps it by importing images into containerd. Required the moment images live in a private ghcr. | operator/resources |
+| 7 | ~~**No private registry credentials**~~ | **Done (loop 395).** `PUT/DELETE /api/environments/{env}/registry` writes a dockerconfigjson Secret and sets `spec.imagePullSecrets`; the operator applies it to every app workload and the control plane to command Jobs. Verified against an authenticated registry. | `environments.rs`, `secrets.rs`, `resources.rs` |
 | 8 | **Dev onboarding is a stub** | `make dev` prints instructions instead of bootstrapping; the installer assumes a preinstalled k3s. | `Makefile:43` |
 
-**Estimate:** 8–12 loops, with the install loop the least predictable.
+**Estimate:** 7–11 loops, with the install loop the least predictable.
 
 ---
 
@@ -134,7 +134,7 @@ hardening** (gVisor/Kata, cosign, SBOM).
 
 Dependency-first, cheapest unblockers first:
 
-1. **Private registry pull credentials** — no host needed, required for any private image.
+1. ~~Private registry pull credentials~~ (done, loop 395).
 2. **Registry retention / GC** — no host needed, prevents another prune outage.
 3. **Staged config diff** — pure control plane, L1 parity behavior.
 4. **Git-source build** (clone `repository`@sha inside a build Job) — the structural one; satisfies ADR-0003 too.

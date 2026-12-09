@@ -146,6 +146,10 @@ spec:
                   default: false
                 basicAuthSecret:
                   type: string
+                imagePullSecrets:
+                  type: array
+                  items:
+                    type: string
                 minReplicas:
                   type: integer
                 maxReplicas:

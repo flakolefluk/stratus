@@ -389,6 +389,10 @@ pub async fn show(environment: Environment, Query(query): Query<VariablesQuery>)
         Ok(store) => store.keys(&environment.slug).await.unwrap_or_default(),
         Err(_) => Vec::new(),
     };
+    let registry = match EnvironmentSecrets::connect(namespace()).await {
+        Ok(store) => store.registry_server(&environment.slug).await,
+        Err(_) => None,
+    };
     let doctor = doctor_report(
         &spec,
         &applied_variables,
@@ -407,7 +411,7 @@ pub async fn show(environment: Environment, Query(query): Query<VariablesQuery>)
 
     Ok(inertia::render(
         "Environments/Show",
-        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready, canary_analysis => canary_analysis, health => health, failed_jobs => failed_jobs, certificates => certificates, reverb => reverb, deploy_hook => deploy_hook, activity => activity, doctor => doctor, pending => pending, can_reveal => can_reveal, revealed => reveal },
+        props! { environment => environment, releases => releases, variables => variables, domains => domains, members => members, can_manage_members => can_manage_members, deployment => deployment, resources => resources, spec => spec, commands => commands, canary_ready => canary_ready, canary_analysis => canary_analysis, health => health, failed_jobs => failed_jobs, certificates => certificates, reverb => reverb, deploy_hook => deploy_hook, activity => activity, doctor => doctor, pending => pending, can_reveal => can_reveal, revealed => reveal, registry => registry },
     ))
 }
 
@@ -2577,6 +2581,131 @@ pub async fn unprotect(environment: Environment) -> Response {
     }
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct RegistryCredentials {
+    /// Registry host, e.g. `ghcr.io` or `registry.example.com:5000`.
+    #[validate(required, max_length(255))]
+    server: String,
+    #[validate(required, max_length(128))]
+    username: String,
+    #[validate(required, max_length(512))]
+    password: String,
+}
+
+/// Store registry credentials from the dashboard, then return to the page.
+pub async fn set_registry_web(environment: Environment, Valid(form): Valid<RegistryCredentials>) -> Response {
+    let slug = environment.slug.clone();
+    let response = set_registry(environment, Valid(form)).await;
+
+    if response.status().is_success() {
+        Redirect::to(format!("/environments/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
+pub async fn clear_registry_web(environment: Environment) -> Response {
+    let slug = environment.slug.clone();
+    let response = clear_registry(environment).await;
+
+    if response.status().is_success() {
+        Redirect::to(format!("/environments/{slug}")).into_response()
+    } else {
+        response
+    }
+}
+
+/// Attach docker-registry credentials so the environment can pull a private image.
+pub async fn set_registry(environment: Environment, Valid(form): Valid<RegistryCredentials>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Manage).await {
+        return response;
+    }
+
+    let server = form.server.trim().to_string();
+    if !valid_registry_server(&server) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "server must be a registry host").into_response();
+    }
+
+    let store = match EnvironmentSecrets::connect(namespace()).await {
+        Ok(store) => store,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    if let Err(error) = store
+        .apply_registry(&environment.slug, &server, &form.username, &form.password)
+        .await
+    {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    let secret = format!("{}-registry", environment.slug);
+    if let Err(error) = target
+        .update(&environment.slug, json!({ "imagePullSecrets": [secret] }))
+        .await
+    {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    audit::record(
+        "environment.registry_credentials_set",
+        "environment",
+        &environment.slug,
+        json!({ "server": server, "username": form.username }),
+    )
+    .await;
+
+    Json(json!({ "server": server, "secret": secret })).into_response()
+}
+
+/// A registry host is `host` or `host:port`, without a scheme or path.
+fn valid_registry_server(server: &str) -> bool {
+    !server.is_empty() && !server.contains(char::is_whitespace) && !server.contains("://") && !server.contains('/')
+}
+
+/// Remove the environment's registry credentials.
+pub async fn clear_registry(environment: Environment) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Manage).await {
+        return response;
+    }
+
+    let store = match EnvironmentSecrets::connect(namespace()).await {
+        Ok(store) => store,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    if let Err(error) = store.delete_registry(&environment.slug).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    if let Err(error) = target
+        .update(&environment.slug, json!({ "imagePullSecrets": null }))
+        .await
+    {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    audit::record(
+        "environment.registry_credentials_cleared",
+        "environment",
+        &environment.slug,
+        json!({}),
+    )
+    .await;
+
+    StatusCode::NO_CONTENT.into_response()
+}
+
 pub async fn pause(environment: Environment) -> Response {
     if let Err(response) = access::require_environment(&environment, Access::Write).await {
         return response;
@@ -2752,6 +2881,16 @@ mod tests {
         assert_eq!(diff["only_right"][0]["key"], "RIGHT_ONLY");
         assert_eq!(diff["changed"][0]["left"], "old");
         assert_eq!(diff["changed"][0]["right"], "new");
+    }
+
+    #[test]
+    fn accepts_only_registry_hosts_as_servers() {
+        assert!(valid_registry_server("ghcr.io"));
+        assert!(valid_registry_server("registry.example.com:5000"));
+        assert!(!valid_registry_server("https://ghcr.io"));
+        assert!(!valid_registry_server("ghcr.io/owner"));
+        assert!(!valid_registry_server("ghcr io"));
+        assert!(!valid_registry_server(""));
     }
 
     #[test]

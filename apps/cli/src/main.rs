@@ -466,6 +466,18 @@ enum Command {
     },
     /// Remove HTTP Basic auth from an environment.
     Unprotect { environment: String },
+    /// Attach private registry credentials for an environment's image.
+    RegistrySet {
+        environment: String,
+        #[arg(long)]
+        server: String,
+        #[arg(long)]
+        username: String,
+        #[arg(long)]
+        password: String,
+    },
+    /// Remove an environment's registry credentials.
+    RegistryClear { environment: String },
     /// List custom domains for an environment.
     Domains { environment: String },
     /// Attach a custom domain.
@@ -3459,6 +3471,34 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 println!("{}", serde_json::json!({ "protected": false }));
             } else {
                 println!("{environment} is no longer protected");
+            }
+        }
+        Command::RegistrySet {
+            environment,
+            server,
+            username,
+            password,
+        } => {
+            let result: serde_json::Value = client
+                .put(
+                    &format!("/environments/{environment}/registry"),
+                    &serde_json::json!({ "server": server, "username": username, "password": password }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{environment} now pulls its image from {server}");
+            }
+        }
+        Command::RegistryClear { environment } => {
+            client.delete(&format!("/environments/{environment}/registry")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "registry": false }));
+            } else {
+                println!("{environment} no longer uses registry credentials");
             }
         }
         Command::Restart { environment } => {

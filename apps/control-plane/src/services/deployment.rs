@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use k8s_openapi::api::apps::v1::Deployment as K8sDeployment;
 use k8s_openapi::api::batch::v1::{Job, JobSpec};
-use k8s_openapi::api::core::v1::{Container, EnvFromSource, EnvVar, Pod, PodSpec, PodTemplateSpec, SecretEnvSource};
+use k8s_openapi::api::core::v1::{
+    Container, EnvFromSource, EnvVar, LocalObjectReference, Pod, PodSpec, PodTemplateSpec, SecretEnvSource,
+};
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use kube::api::{Api, ApiResource, DeleteParams, DynamicObject, LogParams, Patch, PatchParams};
 use laravel::model::update;
@@ -241,6 +243,16 @@ fn deploy_command(explicit: Option<&str>, plan: &BuildPlan, prebuilt: bool) -> O
     }
 }
 
+/// Registry pull secrets configured on an environment spec.
+fn pull_secrets_from(spec: &serde_json::Value) -> Option<Vec<LocalObjectReference>> {
+    let names = crate::services::environments::image_pull_secrets_from_spec(spec);
+    if names.is_empty() {
+        None
+    } else {
+        Some(names.into_iter().map(|name| LocalObjectReference { name }).collect())
+    }
+}
+
 impl DeployTarget for OperatorDeployTarget {
     async fn run_commands(&self, plan: &BuildPlan, build: &BuildOutput) -> Result<(), String> {
         let Some(environment) = self
@@ -251,6 +263,8 @@ impl DeployTarget for OperatorDeployTarget {
         else {
             return Ok(());
         };
+
+        let pull_secrets = pull_secrets_from(&environment.data);
 
         let explicit = environment
             .data
@@ -348,6 +362,7 @@ impl DeployTarget for OperatorDeployTarget {
                             env_from: Some(env_from),
                             ..Default::default()
                         }],
+                        image_pull_secrets: pull_secrets.clone(),
                         ..Default::default()
                     }),
                 },
@@ -518,6 +533,8 @@ impl DeployTarget for OperatorDeployTarget {
             return Ok(());
         };
 
+        let pull_secrets = pull_secrets_from(&environment.data);
+
         let command = environment
             .data
             .pointer("/spec/postDeployCommand")
@@ -630,6 +647,7 @@ impl DeployTarget for OperatorDeployTarget {
                             env_from: Some(env_from),
                             ..Default::default()
                         }],
+                        image_pull_secrets: pull_secrets.clone(),
                         ..Default::default()
                     }),
                 },
@@ -696,7 +714,7 @@ impl DeployTarget for OperatorDeployTarget {
 
 #[cfg(test)]
 mod tests {
-    use super::{deploy_command, duration_bucket, duration_summary};
+    use super::{deploy_command, duration_bucket, duration_summary, pull_secrets_from};
     use crate::services::build::plan_for;
 
     #[test]
@@ -733,6 +751,15 @@ mod tests {
         assert_eq!(summary["average_seconds"], 6);
         assert_eq!(summary["p50_seconds"], 6);
         assert_eq!(summary["p95_seconds"], 7);
+    }
+
+    #[test]
+    fn maps_spec_pull_secrets_for_command_jobs() {
+        let spec = serde_json::json!({ "imagePullSecrets": ["production-registry"] });
+        let secrets = pull_secrets_from(&spec).expect("pull secrets");
+        assert_eq!(secrets[0].name, "production-registry");
+
+        assert!(pull_secrets_from(&serde_json::json!({})).is_none());
     }
 
     #[test]

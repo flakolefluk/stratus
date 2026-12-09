@@ -1276,6 +1276,44 @@ paths:
       responses:
         "204":
           description: Unprotected
+  /environments/{environment}/registry:
+    parameters:
+      - name: environment
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      operationId: setEnvironmentRegistry
+      summary: Attach private registry credentials for the environment image
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [server, username, password]
+              properties:
+                server:
+                  type: string
+                  description: Registry host or host:port
+                username:
+                  type: string
+                password:
+                  type: string
+      responses:
+        "200":
+          description: Credentials stored and attached to the environment
+        "422":
+          description: Server is not a registry host
+        "503":
+          description: Cluster unavailable
+    delete:
+      operationId: clearEnvironmentRegistry
+      summary: Remove the environment's registry credentials
+      responses:
+        "204":
+          description: Credentials removed
   /environments/{environment}/failed-jobs:
     parameters:
       - name: environment

@@ -93,6 +93,90 @@ impl EnvironmentSecrets {
         self.delete_named(&format!("{environment}-basic-auth")).await
     }
 
+    /// Store docker-registry credentials for pulling a private environment image.
+    pub async fn apply_registry(
+        &self,
+        environment: &str,
+        server: &str,
+        username: &str,
+        password: &str,
+    ) -> Result<(), String> {
+        use base64::Engine as _;
+
+        let auth = base64::engine::general_purpose::STANDARD.encode(format!("{username}:{password}"));
+        let config = json!({
+            "auths": {
+                server: {
+                    "username": username,
+                    "password": password,
+                    "auth": auth,
+                }
+            }
+        });
+
+        let name = format!("{environment}-registry");
+        let secrets: Api<Secret> = Api::namespaced(self.client.clone(), &self.namespace);
+        let data = BTreeMap::from([(".dockerconfigjson".to_string(), config.to_string())]);
+        let metadata = ObjectMeta {
+            name: Some(name.clone()),
+            namespace: Some(self.namespace.clone()),
+            annotations: Some(BTreeMap::from([(
+                "stratus.dev/registry-server".to_string(),
+                server.to_string(),
+            )])),
+            ..Default::default()
+        };
+
+        if secrets
+            .get_opt(&name)
+            .await
+            .map_err(|error| error.to_string())?
+            .is_some()
+        {
+            secrets
+                .patch(
+                    &name,
+                    &PatchParams::default(),
+                    &Patch::Merge(json!({
+                        "metadata": { "annotations": { "stratus.dev/registry-server": server } },
+                        "type": "kubernetes.io/dockerconfigjson",
+                        "stringData": data,
+                    })),
+                )
+                .await
+                .map_err(|error| error.to_string())?;
+        } else {
+            let secret = Secret {
+                metadata,
+                string_data: Some(data),
+                type_: Some("kubernetes.io/dockerconfigjson".to_string()),
+                ..Default::default()
+            };
+
+            secrets
+                .create(&Default::default(), &secret)
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+
+        Ok(())
+    }
+
+    pub async fn delete_registry(&self, environment: &str) -> Result<(), String> {
+        self.delete_named(&format!("{environment}-registry")).await
+    }
+
+    /// Registry server recorded on the environment's pull secret, if any.
+    pub async fn registry_server(&self, environment: &str) -> Option<String> {
+        let secrets: Api<Secret> = Api::namespaced(self.client.clone(), &self.namespace);
+        let secret = secrets.get_opt(&format!("{environment}-registry")).await.ok()??;
+
+        secret
+            .metadata
+            .annotations
+            .and_then(|annotations| annotations.get("stratus.dev/registry-server").cloned())
+    }
+
     /// Secret keys, never values.
     /// Secret values for copying a clone. Requires cluster read access.
     pub async fn values(&self, environment: &str) -> Result<BTreeMap<String, String>, String> {
