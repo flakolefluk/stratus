@@ -104,6 +104,17 @@ registry:
   image: ghcr.io/project-zot/zot:latest
   storage: 10Gi
 
+build:
+  # Clone each application's repository and build it in a dedicated Job.
+  # `true` requires a repository; `auto` uses a Job only when the repository
+  # looks like owner/name or a URL; `false` uses the legacy mounted source tree
+  # plus buildkit.addr.
+  inCluster: "auto"
+  # Builder image for the Job: needs git, buildctl, and buildkitd.
+  image: moby/buildkit:rootless
+  # A stuck build is killed after this many seconds.
+  timeoutSeconds: 1800
+
 buildkit:
   enabled: true
   # Used when enabled=false (external BuildKit address).

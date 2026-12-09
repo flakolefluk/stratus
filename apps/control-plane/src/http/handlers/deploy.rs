@@ -9,6 +9,7 @@ use crate::models::{Application, Deployment, Environment};
 use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::build::{BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, plan_for_with};
+use crate::services::build_job::InClusterBuildBackend;
 use crate::services::deployment::{DatabaseDeploymentStore, OperatorDeployTarget};
 use crate::services::quotas;
 use stratus_domain::DeploymentState;
@@ -530,15 +531,35 @@ async fn start_deployment(
     );
     let context = PathBuf::from(std::env::var("STRATUS_SOURCE_ROOT").unwrap_or_else(|_| "/workspace".to_string()));
 
+    let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
+    let build_mode = std::env::var("STRATUS_BUILD_IN_CLUSTER").unwrap_or_else(|_| "auto".to_string());
+    let repository = application
+        .repository
+        .clone()
+        .filter(|repository| !repository.trim().is_empty());
+    let in_cluster = crate::services::build_job::wants_in_cluster(&build_mode, repository.as_deref());
+
     let backend = match image {
         Some(image) => BuildBackendKind::Prebuilt(PrebuiltBuildBackend::new(image)),
+        None if in_cluster => {
+            let Some(repository) = repository else {
+                return Err((
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "application has no repository; set one before deploying from git",
+                )
+                    .into_response());
+            };
+            BuildBackendKind::InCluster(InClusterBuildBackend::new(
+                namespace.clone(),
+                repository,
+                environment.branch.clone(),
+            ))
+        }
         None => BuildBackendKind::BuildKit(BuildKitBackend::new(
             std::env::var("STRATUS_BUILDKIT_ADDR").unwrap_or_else(|_| "tcp://127.0.0.1:1234".to_string()),
             true,
         )),
     };
-
-    let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
     let pending = crate::services::config_staging::pending(&environment);
     let target = OperatorDeployTarget::connect(namespace, environment.slug.clone(), pending)
         .await

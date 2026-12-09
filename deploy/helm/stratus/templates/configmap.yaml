@@ -12,3 +12,6 @@ data:
   STRATUS_DEFAULT_REGION: "us-east-1"
   STRATUS_REGISTRY: {{ default "stratus-registry:5000" .Values.registry.url | quote }}
   STRATUS_BUILDKIT_ADDR: {{ default "tcp://stratus-buildkit:1234" .Values.buildkit.addr | quote }}
+  STRATUS_BUILD_IN_CLUSTER: {{ .Values.build.inCluster | quote }}
+  STRATUS_BUILD_IMAGE: {{ .Values.build.image | quote }}
+  STRATUS_BUILD_TIMEOUT_SECS: {{ .Values.build.timeoutSeconds | quote }}

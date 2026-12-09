@@ -5975,3 +5975,43 @@ Added `CONTRIBUTING.md` (setup, checks, loop discipline, test expectations,
 PR rules), `SECURITY.md` (private reporting, threat model, operator hardening),
 and `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), and linked them from the
 README. Docs only; tests stay at **296**.
+
+## Git-source builds in an in-cluster Job (loop 407)
+
+Deployments now build from an application's repository instead of requiring the
+source tree on the control-plane host. `STRATUS_BUILD_IN_CLUSTER` selects the
+mode: `true` (require a repository), `auto` (default; use a Job when the
+repository is `owner/name` or a URL), and `false` (legacy mounted source plus
+`STRATUS_BUILDKIT_ADDR`). The chart sets `build.inCluster` and the builder image.
+
+The Job clones the environment's branch in an init container, mounts the
+generated Dockerfile from a ConfigMap, starts an ephemeral rootless BuildKit
+daemon in the build container through `buildctl-daemonless.sh` (image
+`moby/buildkit:rootless`, privileged, uid 1000), and pushes with
+`--local context=/src --local dockerfile=/dockerfile`. A buildkitd ConfigMap
+enables HTTP for the registry host. The control plane polls the Job, reads the
+`build` and `clone` logs, takes the digest from the pretty-printed metadata
+appended to the logs, then deletes the Job, both ConfigMaps, and the short-lived
+git Secret with foreground propagation. `STRATUS_GIT_TOKEN` feeds private HTTPS
+clones, `STRATUS_BUILD_IMAGE` overrides the builder, and
+`STRATUS_BUILD_TIMEOUT_SECS` bounds a build (default 1800).
+
+Verified live against a tiny git-served Rust HTTP app
+(`git://host.docker.internal:9418/buildtest.git`):
+
+- Deployment **203** succeeded: the Job cloned `main`, built the generated
+  Dockerfile, pushed `host.docker.internal:5050/gitbuild:manual-203`, rolled
+  out, and `gitbuild.siren.local` returned `ok from git build`.
+- Deployment **204** recorded `digest sha256:a403…e8b` and a non-null
+  `finished_at`; Job, ConfigMaps, and Secret were gone afterwards.
+- A missing repository failed the deploy with status `build_failed` and the
+  clone log (`fatal: remote error: access denied or repository not exported`),
+  with no leftover Job or resources.
+- `auto` mode built deployment **206** from git while Siren kept its
+  local-source path. The app, its CRs, and the 203/204/206 Zot tags were
+  removed afterwards.
+
+Tests are **302** (control plane 182, +6 for the Job manifest, naming, clone
+URLs, mode selection, and digest parsing); fmt/clippy are clean. The full Siren
+git build is still disk-gated: a cold Rust build needs roughly 12 GB of free
+space, and this machine's Docker VM carries ~11 GB.

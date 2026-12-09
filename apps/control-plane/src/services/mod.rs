@@ -9,6 +9,7 @@ pub mod audit_subscriptions;
 pub mod autoscale;
 pub mod backups;
 pub mod build;
+pub mod build_job;
 pub mod cache_history;
 pub mod cache_upsize;
 pub mod canary_analysis;

@@ -16,6 +16,9 @@
 - `autoscale.rs` — CPU threshold, desired replicas, PHP-FPM estimate,
   requests-per-vCPU table, scale-up/scale-down steps.
 - `build.rs` — deterministic Dockerfile/build plan for Laravel Rust.
+- `build_job.rs` — git-source builds as Kubernetes Jobs (clone, generated
+  Dockerfile ConfigMap, ephemeral rootless BuildKit, log/digest capture,
+  cleanup).
 - `preview.rs` — preview environment names and hostnames shared by the
   control plane and operator.
 
@@ -37,13 +40,15 @@ make test
 - migrations — framework tables (cache/queue/session/workflow) + Stratus tables.
 - actions/jobs/workflows/console — the deploy seams.
 - `services/build.rs` — BuildKit backend behind a `BuildBackend` trait, with a fake.
+- `services/build_job.rs` — in-cluster git build backend: Job manifest, naming,
+  clone URLs, mode selection, and digest parsing.
 - `jobs/deploy.rs` — `DeployJob` traversal with a `DeploymentStore` and `DeployTarget`.
 - Inertia pages — Dashboard, Applications/Show, Environments/Show, Deployments/Show.
 
 It **compiles and is clippy-clean** (`cargo clippy -- -D warnings`). Twelve unit
 tests cover slug generation, build plans, BuildKit arguments/digest parsing and a
-fake `buildctl` run, plus the deploy job; the deploy state machine itself is
-tested in `crates/domain`.
+fake `buildctl` run, the git build Job manifest and naming, plus the deploy job;
+the deploy state machine itself is tested in `crates/domain`.
 
 All crates compile:
 
@@ -100,7 +105,7 @@ make check-heavy   # control plane + operator
 
 | Area | Stub | M1/M2 |
 |---|---|---|
-| Build service | BuildKit builds and deploys the full Siren app → Zot (npm + cargo, ~14 min cold) | Remote builders |
+| Build service | Git repositories build in a per-deployment Job (clone + generated Dockerfile + ephemeral BuildKit) and deploy → Zot; prebuilt images still deploy without a build | Remote builders, shared build cache, SBOM |
 | Operator | Reconciles Environment, Reverb, Database, Cache, Queue, Preview | App/build path, backups |
 | Gateway | Host routing, CR routes, wake, HTTP + WebSocket proxy, response cache with per-host, per-tag, and per-URL purge, TLS termination | WAF/cache rules |
 | Secrets | Organization-wide secrets injected into every environment (lowest priority) and managed from the org page; sensitive variable values masked by default; reveal needs manage access and is audited; staged secrets live in the Kubernetes Secret (only key names in the database); the doctor flags spec secrets and one action promotes them into the Secret | Org-wide secret store, sealed box/KMS |
@@ -108,7 +113,7 @@ make check-heavy   # control plane + operator
 | Environment doctor | Spec-level blockers/warnings/info from the runtime rules, dashboard/CLI/MCP | App introspection (e.g. verifying `trust_proxies` in code) |
 | Previews | GitHub/GitLab webhooks, preview environments with their own host, optional pull-request comments, TTL cleanup | Comment updates on every push |
 | Deploy hooks | Per-environment public webhook with rotate/revoke, rate limiting, CLI/MCP/dashboard | Commit-pinned hooks (needs a git source) |
-| Deploy orchestrator | `DeployJob` drives BuildKit or prebuilt images through the operator; built images roll out, health-check, use the plan deploy command, snapshot the applied config so rollbacks restore it, and diff configuration between releases | — |
+| Deploy orchestrator | `DeployJob` drives an in-cluster git build Job, local BuildKit, or prebuilt images through the operator; built images roll out, health-check, use the plan deploy command, snapshot the applied config so rollbacks restore it, and diff configuration between releases | — |
 | Reverb provisioning | Operator reconciles a `Reverb` CR and the gateway routes it; the control plane creates `<env>-reverb` on enable, removes it on disable/destroy, sweeps orphans hourly, provisions clones with unique hosts, and rejects host conflicts, injects `PUSHER_*`, supports allowed origins, and is carried through export/import (ADR-0006) | Shared presence/Redis scaling |
 | Auth/RBAC | Done: sessions, roles, grants, tokens | Multi-tenant SSO |
 | Resources | Done: operator lifecycle, backups, PITR | More engines |
@@ -134,7 +139,8 @@ worker, pgvector search, dynamic gateway routes, Reverb broadcasts, and automate
 per-domain certificates pass. Remaining:
 
 1. Shared Reverb presence state / Redis scaling (sticky routing works).
-2. Full Siren BuildKit build once more disk is available.
+2. Full Siren git build once more disk is available (the Job path is proven
+   with a tiny app; a cold Rust build needs ~12 GB).
 3. A publicly trusted ACME issuer (the cert-manager bridge ships; dev uses a local CA ClusterIssuer).
 4. Multi-node/HA validation (single-node kind today).
 5. ~~Automatic canary analysis/rollback~~ (done: gateway per-canary counters, analysis on the canary card, and a minute task that aborts a regressing canary).

@@ -35,6 +35,8 @@ pub enum BuildError {
     BuildKit { status: String, stderr: String },
     #[error("invalid build metadata: {0}")]
     Metadata(String),
+    #[error("in-cluster build failed: {0}")]
+    BuildJob(String),
 }
 
 /// Execute a build plan against a backend. Kept as a trait so the deploy job can
@@ -189,7 +191,7 @@ fn buildkit_args(
     ]
 }
 
-fn extract_digest(raw: &str) -> Option<String> {
+pub(crate) fn extract_digest(raw: &str) -> Option<String> {
     let value: serde_json::Value = serde_json::from_str(raw).ok()?;
     value
         .get("containerimage.digest")
@@ -223,6 +225,7 @@ impl BuildBackend for PrebuiltBuildBackend {
 pub enum BuildBackendKind {
     Prebuilt(PrebuiltBuildBackend),
     BuildKit(BuildKitBackend),
+    InCluster(crate::services::build_job::InClusterBuildBackend),
 }
 
 impl BuildBackend for BuildBackendKind {
@@ -230,6 +233,7 @@ impl BuildBackend for BuildBackendKind {
         match self {
             Self::Prebuilt(backend) => backend.build(plan, context).await,
             Self::BuildKit(backend) => backend.build(plan, context).await,
+            Self::InCluster(backend) => backend.build(plan, context).await,
         }
     }
 }

@@ -2,7 +2,7 @@
 
 **An open-source Laravel Cloud.** Environments, previews, managed resources, scale-to-zero, and a first-class CLI/API/MCP — on infrastructure you own.
 
-> Status: **M1 dogfood** on a local kind cluster. Siren (Laravel Rust) deploys, serves, broadcasts through a control-plane-provisioned Reverb server, and uses managed Postgres/Valkey/queues; previews, backups, roles, audit, autoscaling, and a dashboard are wired end to end. Remaining hardening: shared Reverb presence, a publicly trusted ACME issuer, and multi-node/HA validation. The full Siren BuildKit build → Zot → rollout path is verified. v0.1 is Laravel Rust only.
+> Status: **M1 dogfood** on a local kind cluster. Siren (Laravel Rust) deploys, serves, broadcasts through a control-plane-provisioned Reverb server, and uses managed Postgres/Valkey/queues; previews, backups, roles, audit, autoscaling, and a dashboard are wired end to end. Remaining hardening: shared Reverb presence, a publicly trusted ACME issuer, and multi-node/HA validation. The full Siren BuildKit build → Zot → rollout path is verified, and git-source builds now run in an in-cluster Job. v0.1 is Laravel Rust only.
 
 ---
 
@@ -56,7 +56,7 @@ docs/                   Teardown, plan, ADRs, Siren contract
 - Domain crate: **37 passing tests** (`make test`).
 - Gateway: **46 passing tests** (routes, Environment + Reverb CR mapping, wake registry, WebSocket upgrade detection + handshake, Pusher event fan-out, sticky endpoint selection, rate limiting, response caching with host/tag/URL purge, `www.`→apex canonical redirects). TLS termination is configuration, verified live.
 - Wake proxy: **4 passing tests**; scales idle databases/caches to zero and wakes them on connect through a per-resource proxy.
-- Control plane: compiles, clippy-clean, **162 tests** (slug, build plans, BuildKit args/digest, deploy job, config staging and snapshots, doctor rules, hook rate limits, cache masking, webhook signatures, env validation, token scopes/expiry).
+- Control plane: compiles, clippy-clean, **182 tests** (slug, build plans, BuildKit args/digest, git build Jobs, deploy job, config staging and snapshots, doctor rules, hook rate limits, cache masking, webhook signatures, env validation, token scopes/expiry).
 - Operator: compiles, clippy-clean, **25 tests**; reconciles `Environment`, `Reverb`, `Preview`, `Database`, `Cache`, `Queue`, and scheduler CronJobs.
 - CLI: **3 passing tests**; `.stratus` repo defaults; real API calls for scoped auth/tokens, status, apps + notifications, envs, env clone, env vars/secrets, env status, previews + pruning/updates, logs, databases/caches/queues with updates, backup cleanup/cross-database restore, releases, deployments + retry, deployment comparison, rollback, restart, cancel, domains, filtered audit, audit webhook subscriptions, metrics, ship, delete, and deploy.
 - MCP: **4 passing tests**; **229 tools** plus resources and prompts.
@@ -66,7 +66,7 @@ docs/                   Teardown, plan, ADRs, Siren contract
 
 ### Feature areas
 
-- **Delivery** — zero-downtime rollouts with automatic rollback; staged configuration (variables, secrets, resources, commands, probes, sizing) applied by the deploy with a masked per-release snapshot and config-aware rollback; canaries with weighted traffic, automatic error-rate rollback, and opt-in auto-promote; deploy and post-deploy commands; one active deployment per environment (409) with abandoned-deployment recovery; deploy lock; deployment approvals (approve/reject, approver email); release history; deployment comparison in the dashboard; rollback/retry/cancel/restart; BuildKit and prebuilt images; live log streaming.
+- **Delivery** — zero-downtime rollouts with automatic rollback; staged configuration (variables, secrets, resources, commands, probes, sizing) applied by the deploy with a masked per-release snapshot and config-aware rollback; canaries with weighted traffic, automatic error-rate rollback, and opt-in auto-promote; deploy and post-deploy commands; one active deployment per environment (409) with abandoned-deployment recovery; deploy lock; deployment approvals (approve/reject, approver email); release history; deployment comparison in the dashboard; rollback/retry/cancel/restart; git-source builds in a Job, BuildKit, and prebuilt images; live log streaming.
 - **Environments** — create/update/clone (optionally copying secrets); scale-to-zero; CPU autoscaling; scheduled daily replica scaling; UTC awake windows; pause/resume; maintenance mode; CPU/memory sizing; health probes; env vars, secrets, and `.env` import/export; linked resources.
 - **Canaries** — header/cookie and weighted traffic splits, promote, abort.
 - **Previews** — pull-request previews from GitHub/GitLab webhooks, optional PR comments with the preview URL, TTL cleanup.

@@ -6,21 +6,20 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **406 loops** (46-406 in the third run; 297-406 across the
-> last passes). The 350-loop handoff covered loops **351-394**; a post-compaction
-> pass shipped loops **395-406** in ~3,300 messages (near the client's
-> performance limit — start the next pass in a fresh session). Everything is pushed to
+> Snapshot after **407 loops** (46-407 in the third run; 297-407 across the
+> last passes). The 350-loop handoff covered loops **351-394**; the 395-407
+> pass shipped 13 loops. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
-> The 395-406 pass added private-registry pulls, registry retention, staged
+> The 395-407 pass added private-registry pulls, registry retention, staged
 > domains, external databases, bundled object storage, preview comment editing,
 > `schedule:list`, OTLP tracing, staged deploy commands, command-Job cleanup,
-> Sentry error tracking, and community files. Remaining work is the in-cluster
-> build Job (git sources), secrets encryption, log retention, SSO, importers,
-> and environment-blocked HA. See `docs/09-session-performance.md` for the
-> rules.
+> Sentry error tracking, community files, and **git-source builds in an
+> in-cluster Job**. Remaining work is secrets encryption at rest, log
+> retention, SSO, importers, and environment-blocked HA. See
+> `docs/09-session-performance.md` for the rules.
 
-**What v0.1 has today:** scoped views, staged configuration (variables, resources, commands, probes, sizing), immutable releases with config snapshots, config-aware rollback, and config diffs, masked variable values, staged secrets that never touch the database, log drains, secret promotion out of the spec, organization-wide secrets, masked release snapshots, a `/docs` API reference, `.stratus` CLI defaults, preview PR comments, an environment doctor, Slack notifications, rate-limited public deploy hooks, gateway cache purge by host/tag/URL, complete managed Reverb (provisioning, cleanup, unique hosts, Pusher variables, allowed origins, export/import, preview parity), full dashboard CRUD, idle database/cache
+**What v0.1 has today:** repository builds in a per-deployment Job, scoped views, staged configuration (variables, resources, commands, probes, sizing), immutable releases with config snapshots, config-aware rollback, and config diffs, masked variable values, staged secrets that never touch the database, log drains, secret promotion out of the spec, organization-wide secrets, masked release snapshots, a `/docs` API reference, `.stratus` CLI defaults, preview PR comments, an environment doctor, Slack notifications, rate-limited public deploy hooks, gateway cache purge by host/tag/URL, complete managed Reverb (provisioning, cleanup, unique hosts, Pusher variables, allowed origins, export/import, preview parity), full dashboard CRUD, idle database/cache
 sleep, persistent caches, automated certificates (local CA or cert-manager),
 access grants, usage metering/quotas/CSV/alerts, zero-downtime rollouts with
 automatic rollback, scheduled backup drills, deploy commands, external S3
@@ -57,18 +56,18 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 406)
+### Pass checkpoint (loop 407)
 
 - **No in-flight work.** Everything is pushed and the tree is clean; `git
   log --oneline -1` is authoritative.
-- **Tests 296/296** (domain 37, control plane 176, operator 26, gateway 46,
-  CLI 4, MCP 4, wake proxy 4), MCP **232 tools**, **disk ~4.4 GB host /
-  4.3 GB Docker VM free** (tight after the BuildKit experiments — prune before
-  any large build), **6-7 pods** at rest (production wakes on request), **0
-  Jobs**, **deployments 183-188 and 192-194 succeeded** (prebuilt-image
-  staging/snapshot/secret tests; 187 is the stale-row bug fixed in 375);
-  deployments **182** and **191** failed their builds (BuildKit stopped), and
-  test deployments 199-202 were the git-build probe (removed).
+- **Tests 302/302** (domain 37, control plane 182, operator 26, gateway 46,
+  CLI 4, MCP 4, wake proxy 4), MCP **232 tools**, **disk ~12 GB host /
+  11 GB Docker VM free**, **6 pods** at rest (production wakes on request),
+  **0 Jobs**, **deployments 183-188, 192-194, and 203-206 succeeded**;
+  deployments **182** and **191** failed their builds (BuildKit stopped), 205
+  was the deliberate bad-repository check, and 199-202 were the earlier
+  git-context probe (removed). The throwaway `gitbuild` app and its registry
+  tags were removed.
 - **Loop 395 shipped:** private registry pull credentials. `PUT/DELETE
   /api/environments/{env}/registry` writes a dockerconfigjson Secret and
   patches `spec.imagePullSecrets`; operator applies it to the Deployment,
@@ -120,11 +119,15 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
-- **Git builds investigated, not shipped:** BuildKit's git context ignores the
-  separate generated-Dockerfile input and always uses the repository's own
-  `Dockerfile` (marker test). The correct design is an in-cluster build Job that
-  clones, mounts the generated Dockerfile from a ConfigMap, and calls
-  `buildctl`; the git-source plumbing was reverted. Details in `docs/07`.
+- **Loop 407 shipped:** git-source builds in a Kubernetes Job. With
+  `STRATUS_BUILD_IN_CLUSTER=true|auto` (chart `build.inCluster`), the control
+  plane creates a Job that clones the environment branch, mounts the generated
+  Dockerfile from a ConfigMap, runs an ephemeral rootless BuildKit daemon
+  (`buildctl-daemonless.sh`), pushes, and prints its metadata; the control plane
+  records the digest from the logs and deletes the Job, ConfigMaps, and git
+  Secret. `auto` only picks a Job for cloneable repositories, so Siren keeps its
+  local-source path. Verified deployments 203/204/206 and a bad-repository
+  failure (205) against a git-served tiny app; details in `docs/07`.
 - **Loop 404 shipped:** command Jobs are deleted with their environment (and in
   the application cascade), using foreground propagation so completed pods do
   not outlive the environment. Verified: env delete left 0 Jobs and 0 command
@@ -135,10 +138,11 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **This pass shipped 12 loops (395-406).** Private-registry pulls, registry
+- **This pass shipped 13 loops (395-407).** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
-  deploy commands, command-Job cleanup, Sentry error tracking, community files.
+  deploy commands, command-Job cleanup, Sentry error tracking, community files,
+  and git-source builds in an in-cluster Job.
   The previous 44-loop run (351-394) ended with 282 tests; this pass took the
   total to **296**.
 - **Queue/hook state:** staging deploy hook enabled (rotation/revocation
@@ -694,18 +698,18 @@ OpenAPI.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-406)**.
+5. Pick one candidate from **Next loop candidates (post-407)**.
 
-### New session bootstrap (loop 407+)
+### New session bootstrap (loop 408+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-406)**.
-> The full Siren build is done; staging runs the BuildKit image. Start with the
-> in-cluster build Job for git sources; the remaining candidates are large or
-> environment-blocked, so report if that changes.
+> results, and continue the loop from **Next loop candidates (post-407)**.
+> Git-source builds now run in an in-cluster Job. Start with secrets encryption
+> at rest; the remaining candidates are large or environment-blocked, so report
+> if that changes.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of thousands of messages.
@@ -965,6 +969,7 @@ Start the control plane with:
 
 ```sh
 STRATUS_BUILDKIT_ADDR=tcp://127.0.0.1:1234 \
+STRATUS_BUILD_IN_CLUSTER=auto \
 STRATUS_SOURCE_ROOT=/tmp/siren-build-src \
 STRATUS_BUILD_BASE_IMAGE=host.docker.internal:5050/stratus/rust:1.100-bookworm
 ```
@@ -1766,20 +1771,14 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-406)
+### Next loop candidates (post-407)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
 
-1. **Git-source builds in an in-cluster build Job** — the structural M1 gap and
-   the top candidate. A BuildKit *git context* is not enough: the dockerfile
-   frontend ignores the separate generated Dockerfile whenever the context is a
-   git URL (marker test in `docs/07`). Build a Job that clones the repo at a
-   commit into an emptyDir, mounts the generated Dockerfile from a ConfigMap,
-   runs `buildctl build --local context=/src --local dockerfile=/dockerfile`,
-   pushes to the registry, and lets the control plane read the Job's logs.
-   Needs a small builder image (git + buildctl, both available from the
-   `moby/buildkit` image) and a git-token path for private repos.
+1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407).
+   Remaining polish: pin the resolved commit, reuse a build cache across Jobs,
+   and run the full Siren build once disk headroom allows.
 2. **Secrets encryption at rest** — a key shared with the operator, ciphertext
    in the `Environment` CR for sensitive `env` values, transparent decryption in
    every read path (variables, diffs, snapshots, doctor, clone, export), and a
@@ -1815,12 +1814,18 @@ vertical slice.
 > -t gateway:linux .`, import, `kubectl rollout restart deploy/stratus-gateway`,
 > then restart the 18084/18443 port-forwards (they drop).
 >
-> **BuildKit git contexts cannot carry the generated Dockerfile.** With
-> `--opt context=<git-url>#<ref>` the frontend always reads `Dockerfile` from
-> the repository, even when `--local dockerfile=<dir>` is present (any argument
-> order); a marker test confirmed it. Use an in-cluster clone Job for git
-> sources. `moby/buildkit` has `buildctl` and the `moby/buildkit:rootless`
-> image runs with `--privileged -p 127.0.0.1:1234:1234`.
+> **Git builds run in a Job, not a BuildKit git context.** With
+> `--opt context=<git-url>#<ref>` the frontend always reads the repository's own
+> `Dockerfile`; a marker test in loop 403 confirmed it. Loop 407 ships
+> `services/build_job.rs`: an init container clones into an emptyDir, the
+> generated Dockerfile is a ConfigMap, and `moby/buildkit:rootless` starts an
+> ephemeral daemon via `buildctl-daemonless.sh` as a privileged uid-1000
+> container. Cleanup uses foreground propagation; the metadata file is
+> pretty-printed, so read the digest from the appended logs rather than parsing
+> the whole stream. `auto` mode keeps a bare repository name (Siren's `siren`)
+> on the local-source path.
+> A cluster build needs the registry and any base image over plain HTTP in the
+> Job's `buildkitd.toml`; the Job derives the registry host from the image name.
 >
 > **HTTP registries need a BuildKit daemon config**, not just
 > `registry.insecure=true` on the output: base-image pulls fail with

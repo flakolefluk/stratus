@@ -106,8 +106,16 @@ impl DeploymentStore for DatabaseDeploymentStore {
             .await
             .map_err(|error| error.to_string())?;
 
+        let finished_at: Option<laravel::time::Timestamp> =
+            if matches!(state, stratus_domain::DeploymentState::Succeeded) {
+                Some(laravel::now().into())
+            } else {
+                deployment.finished_at
+            };
+
         update!(deployment {
-            status: state.as_str().to_string()
+            status: state.as_str().to_string(),
+            finished_at
         })
         .await
         .map_err(|error| error.to_string())?;
