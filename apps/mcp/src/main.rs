@@ -561,6 +561,7 @@ fn tools() -> Value {
                 "properties": {
                     "environment": { "type": "string" },
                     "image": { "type": "string" },
+                    "commit": { "type": "string", "description": "Build this commit instead of the branch head" },
                     "wait": { "type": "boolean", "default": false },
                     "idempotency_key": { "type": "string", "description": "Reuse the same deployment on retries" }
                 },
@@ -3418,7 +3419,10 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         "deploy" => {
             let environment = required_string(&arguments, "environment")?;
             let key = arguments.get("idempotency_key").and_then(Value::as_str);
-            let body = json!({ "image": arguments.get("image").cloned().unwrap_or(Value::Null) });
+            let body = json!({
+                "image": arguments.get("image").cloned().unwrap_or(Value::Null),
+                "commit": arguments.get("commit").cloned().unwrap_or(Value::Null),
+            });
             let deployment: Value = api
                 .post_with_key(&format!("/environments/{environment}/deploy"), &body, key)
                 .await?;

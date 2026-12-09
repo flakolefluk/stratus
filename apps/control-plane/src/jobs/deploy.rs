@@ -260,11 +260,12 @@ async fn persist<S: DeploymentStore>(store: &S, deployment_id: i64, run: &Deploy
 pub async fn enqueue(
     environment_id: i64,
     image: Option<String>,
+    commit: Option<String>,
     idempotency_key: Option<String>,
 ) -> laravel::Result<Deployment> {
     create!(Deployment {
         environment_id,
-        commit_sha: "HEAD".to_string(),
+        commit_sha: commit.unwrap_or_else(|| "HEAD".to_string()),
         status: DeploymentState::Queued.as_str().to_string(),
         triggered_by: "manual".to_string(),
         image,

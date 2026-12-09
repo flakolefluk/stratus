@@ -6096,3 +6096,26 @@ Verified with the throwaway `commitcheck` app served over the local git daemon:
 
 Tests are **311** (control plane 191, including the log parser); fmt/clippy are
 clean.
+
+## Commit-pinned deploy hooks (loop 411)
+
+Deploy requests and the public deploy hook accept an optional 7-40 character hex
+`commit`. Git-source builds check out that commit before building; prebuilt
+images ignore it. The deployment row starts with the requested SHA and the
+build records the resolved commit, so a hook can reproduce an exact revision
+even when the branch has moved on. Invalid SHAs are rejected with 422 on both
+the authenticated API and the hook. The CLI (`stratus deploy --commit`) and MCP
+(`deploy` with `commit`) expose the same field; the OpenAPI schema documents it.
+
+Verified with a two-commit throwaway app (`version one` → `version two`, HEAD
+at two):
+
+- The hook built commit `d4b3e30` (version one); deployment **212** recorded
+  that SHA and `pincheck.siren.local` returned `version one` while the branch
+  HEAD was `7dd5da4`.
+- A normal deploy built the branch head; deployment **213** recorded
+  `7dd5da4` and the app returned `version two`.
+- `HEAD` and `not-a-sha` were rejected with 422 by both the API and the hook.
+- The app, pods, and `manual-212`/`manual-213` tags were removed afterwards.
+
+Tests are **312** (control plane 192); fmt/clippy are clean.

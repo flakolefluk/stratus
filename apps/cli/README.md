@@ -31,6 +31,11 @@ stratus env-update <environment> [--branch] [--image] [--host] [--replicas] \
   [--scale-to-zero] [--sleep-timeout-seconds] [--env KEY=VALUE] \
   [--secret KEY=VALUE] [--scheduler] [--scheduler-command CMD]
 stratus logs <environment> [--tail 200] [--follow] [--type app]
+stratus logs-archive <environment>
+stratus logs-archives <environment> [--limit 20]
+stratus logs-archive-show <environment> <archive>
+stratus logs-archive-prune <environment> [--older-than-days 7]
+stratus deploy <environment> [--image IMAGE] [--commit SHA]
 stratus deployment <id>
 stratus releases <environment>
 stratus deploy-compare --from 91 --to 90

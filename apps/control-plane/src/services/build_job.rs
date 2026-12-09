@@ -41,6 +41,8 @@ pub struct InClusterBuildBackend {
     pub namespace: String,
     pub repository: String,
     pub branch: String,
+    /// Optional commit to check out instead of the branch head.
+    pub commit: Option<String>,
     pub builder_image: String,
     pub git_token: Option<String>,
     pub insecure_registry: bool,
@@ -53,6 +55,7 @@ impl InClusterBuildBackend {
             namespace: namespace.into(),
             repository: repository.into(),
             branch: branch.into(),
+            commit: None,
             builder_image: std::env::var("STRATUS_BUILD_IMAGE").unwrap_or_else(|_| DEFAULT_BUILDER_IMAGE.to_string()),
             git_token: std::env::var("STRATUS_GIT_TOKEN")
                 .ok()
@@ -66,6 +69,11 @@ impl InClusterBuildBackend {
                 .map(Duration::from_secs)
                 .unwrap_or(Duration::from_secs(1800)),
         }
+    }
+
+    pub fn with_commit(mut self, commit: Option<String>) -> Self {
+        self.commit = commit;
+        self
     }
 
     /// A clone URL for a repository name or an explicit git URL.
@@ -133,6 +141,7 @@ impl BuildBackend for InClusterBuildBackend {
             &self.namespace,
             &self.repository,
             &self.branch,
+            self.commit.as_deref(),
             &git_name,
             &dockerfile_name,
             &buildkitd_name,
@@ -226,6 +235,7 @@ fn job_manifest(
     namespace: &str,
     repository: &str,
     branch: &str,
+    commit: Option<&str>,
     git_secret: &str,
     dockerfile_config_map: &str,
     buildkitd_config_map: &str,
@@ -251,7 +261,10 @@ if [ -n \"${GIT_TOKEN:-}\" ]; then\n\
     https://*) url=\"https://x-access-token:${GIT_TOKEN}@${url#https://}\" ;;\n\
   esac\n\
 fi\n\
-if [ -n \"$BRANCH\" ]; then\n\
+if [ -n \"${COMMIT:-}\" ]; then\n\
+  git clone --branch \"$BRANCH\" \"$url\" /src\n\
+  git -c safe.directory=/src -C /src checkout --detach \"$COMMIT\"\n\
+elif [ -n \"$BRANCH\" ]; then\n\
   git clone --depth 1 --branch \"$BRANCH\" \"$url\" /src\n\
 else\n\
   git clone --depth 1 \"$url\" /src\n\
@@ -307,6 +320,11 @@ fi\n";
                             EnvVar {
                                 name: "BRANCH".to_string(),
                                 value: Some(branch.to_string()),
+                                ..Default::default()
+                            },
+                            EnvVar {
+                                name: "COMMIT".to_string(),
+                                value: Some(commit.unwrap_or_default().to_string()),
                                 ..Default::default()
                             },
                             EnvVar {
@@ -664,6 +682,7 @@ mod tests {
             "default",
             "flakolefluk/siren",
             "main",
+            None,
             "siren-build-manual-7-git",
             "siren-build-manual-7-dockerfile",
             "siren-build-manual-7-buildkitd",

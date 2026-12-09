@@ -20,6 +20,9 @@ pub struct DeployRequest {
     /// Deploy an existing image instead of building one.
     #[validate(max_length(512))]
     image: Option<String>,
+    /// Build this commit instead of the branch head (git-source builds).
+    #[validate(max_length(40))]
+    commit: Option<String>,
 }
 
 #[laravel::input]
@@ -117,8 +120,24 @@ pub struct HookParams {
 /// The URL is excluded from API auth (`/api/webhooks/`), like the Git
 /// webhooks; the token is the credential. It runs the same guards as the
 /// authenticated endpoint and builds the environment's configured branch.
-pub async fn hook(Params(params): Params<HookParams>) -> Response {
+#[derive(serde::Deserialize)]
+pub struct HookBody {
+    commit: Option<String>,
+}
+
+pub async fn hook(Params(params): Params<HookParams>, body: Option<laravel::axum::Json<HookBody>>) -> Response {
     use crate::services::deploy_hooks::{HookConsumption, consume};
+    let commit = match body.as_ref().and_then(|body| body.0.commit.as_deref()) {
+        Some(commit) if !valid_commit(commit) => {
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "commit must be a 7-40 character hex SHA",
+            )
+                .into_response();
+        }
+        Some(commit) => Some(commit.trim().to_string()),
+        None => None,
+    };
 
     let (environment, limit, remaining) = match consume(&params.token).await {
         Ok(HookConsumption::Allowed {
@@ -151,7 +170,7 @@ pub async fn hook(Params(params): Params<HookParams>) -> Response {
         return with_rate_headers(response, limit, remaining);
     }
 
-    let response = match deploy(environment, DeployRequest { image: None }, None).await {
+    let response = match deploy(environment, DeployRequest { image: None, commit }, None).await {
         Ok(body) => Json(json!({ "hook": true, "deployment": body })).into_response(),
         Err(response) => response,
     };
@@ -277,7 +296,7 @@ pub async fn rollback(environment: Environment, Valid(form): Valid<RollbackReque
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
 
-    match deploy(environment, DeployRequest { image }, None).await {
+    match deploy(environment, DeployRequest { image, commit: None }, None).await {
         Ok(body) => Json(body).into_response(),
         Err(response) => response,
     }
@@ -319,7 +338,16 @@ pub async fn retry(deployment: Deployment) -> Response {
     )
     .await;
 
-    match deploy(environment, DeployRequest { image: Some(image) }, None).await {
+    match deploy(
+        environment,
+        DeployRequest {
+            image: Some(image),
+            commit: None,
+        },
+        None,
+    )
+    .await
+    {
         Ok(body) => Json(body).into_response(),
         Err(response) => response,
     }
@@ -413,7 +441,31 @@ async fn deploy(
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
 
-    let deployment = match enqueue(environment.id, form.image.clone(), idempotency_key.clone()).await {
+    let commit = match form
+        .commit
+        .as_deref()
+        .map(str::trim)
+        .filter(|commit| !commit.is_empty())
+    {
+        Some(commit) if valid_commit(commit) => Some(commit.to_string()),
+        Some(_) => {
+            return Err((
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "commit must be a 7-40 character hex SHA".to_string(),
+            )
+                .into_response());
+        }
+        None => None,
+    };
+
+    let deployment = match enqueue(
+        environment.id,
+        form.image.clone(),
+        commit.clone(),
+        idempotency_key.clone(),
+    )
+    .await
+    {
         Ok(deployment) => deployment,
         Err(error) if laravel::db::is_unique_violation(&error) => {
             if let Some(key) = &idempotency_key
@@ -448,7 +500,7 @@ async fn deploy(
             "deployment.awaiting_approval",
             "environment",
             &environment.slug,
-            json!({ "deployment_id": deployment_id, "image": form.image }),
+            json!({ "deployment_id": deployment_id, "image": form.image, "commit": commit }),
         )
         .await;
 
@@ -478,7 +530,13 @@ async fn deploy(
         }));
     }
 
-    start_deployment(application, environment, deployment_id, form.image).await
+    start_deployment(application, environment, deployment_id, form.image, commit).await
+}
+
+/// Git commit SHAs are 7-40 hex characters.
+fn valid_commit(commit: &str) -> bool {
+    let commit = commit.trim();
+    (7..=40).contains(&commit.len()) && commit.chars().all(|c| c.is_ascii_hexdigit())
 }
 
 /// A unique image tag per manual build. Reusing one tag makes the Deployment
@@ -492,6 +550,7 @@ async fn start_deployment(
     environment: Environment,
     deployment_id: i64,
     image: Option<String>,
+    commit: Option<String>,
 ) -> Result<serde_json::Value, Response> {
     // Reload the row: a rollback stages the release's config just before this
     // call, and the release must capture it.
@@ -504,7 +563,7 @@ async fn start_deployment(
         "deployment.queued",
         "environment",
         &environment.slug,
-        json!({ "deployment_id": deployment_id, "image": image }),
+        json!({ "deployment_id": deployment_id, "image": image, "commit": commit }),
     )
     .await;
 
@@ -549,11 +608,10 @@ async fn start_deployment(
                 )
                     .into_response());
             };
-            BuildBackendKind::InCluster(InClusterBuildBackend::new(
-                namespace.clone(),
-                repository,
-                environment.branch.clone(),
-            ))
+            BuildBackendKind::InCluster(
+                InClusterBuildBackend::new(namespace.clone(), repository, environment.branch.clone())
+                    .with_commit(commit.clone()),
+            )
         }
         None => BuildBackendKind::BuildKit(BuildKitBackend::new(
             std::env::var("STRATUS_BUILDKIT_ADDR").unwrap_or_else(|_| "tcp://127.0.0.1:1234".to_string()),
@@ -644,6 +702,7 @@ pub async fn approve(Params(deployment): Params<String>) -> Response {
         Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
     };
     let image = deployment.image.clone();
+    let commit = (deployment.commit_sha != "HEAD").then(|| deployment.commit_sha.clone());
 
     if let Err(error) = update!(deployment {
         approved_at: Some(laravel::now()),
@@ -661,7 +720,7 @@ pub async fn approve(Params(deployment): Params<String>) -> Response {
     )
     .await;
 
-    match start_deployment(application, environment, deployment.id, image).await {
+    match start_deployment(application, environment, deployment.id, image, commit).await {
         Ok(body) => Json(body).into_response(),
         Err(response) => response,
     }
@@ -740,5 +799,16 @@ mod tests {
     fn manual_build_tags_are_unique_per_deployment() {
         assert_eq!(build_tag(7), "manual-7");
         assert_ne!(build_tag(7), build_tag(8));
+    }
+
+    #[test]
+    fn commits_must_be_hex_shas() {
+        assert!(valid_commit("ad74f58"));
+        assert!(valid_commit("ad74f58d1daf540db845f69daa83703877524521"));
+        assert!(valid_commit("  ad74f58  "));
+        assert!(!valid_commit("HEAD"));
+        assert!(!valid_commit("ad74f5"));
+        assert!(!valid_commit("zad74f58"));
+        assert!(!valid_commit(""));
     }
 }

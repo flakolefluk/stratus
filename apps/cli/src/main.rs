@@ -334,6 +334,9 @@ enum Command {
         /// Deploy an existing image instead of building one.
         #[arg(long)]
         image: Option<String>,
+        /// Build this commit instead of the branch head.
+        #[arg(long)]
+        commit: Option<String>,
         /// Return immediately instead of following the deployment.
         #[arg(long)]
         no_wait: bool,
@@ -2125,6 +2128,7 @@ struct EnvironmentSecrets {
 #[derive(Debug, Serialize)]
 struct DeployRequest {
     image: Option<String>,
+    commit: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -3324,7 +3328,10 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 let response: DeployResponse = client
                     .post(
                         &format!("/environments/{}/deploy", environment.slug),
-                        &DeployRequest { image: Some(image) },
+                        &DeployRequest {
+                            image: Some(image),
+                            commit: None,
+                        },
                     )
                     .await?;
                 println!("deployment {} {}", response.deployment_id, response.status);
@@ -3342,6 +3349,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
         Command::Deploy {
             environment,
             image,
+            commit,
             no_wait,
             idempotency_key,
         } => {
@@ -3352,7 +3360,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             let response: DeployResponse = client
                 .post_with_key(
                     &format!("/environments/{environment}/deploy"),
-                    &DeployRequest { image },
+                    &DeployRequest { image, commit },
                     idempotency_key.as_deref(),
                 )
                 .await?;

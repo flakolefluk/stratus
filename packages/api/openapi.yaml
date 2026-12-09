@@ -1303,6 +1303,18 @@ paths:
           required: true
           schema:
             type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                commit:
+                  type: string
+                  minLength: 7
+                  maxLength: 40
+                  description: Build this commit instead of the branch head
       responses:
         "200":
           description: Deployment queued
@@ -5673,6 +5685,11 @@ components:
         image:
           type: string
           description: Deploy an existing image instead of building one.
+        commit:
+          type: string
+          minLength: 7
+          maxLength: 40
+          description: Build this git commit instead of the environment branch head.
     Deployment:
       type: object
       required: [id, environment_id, commit_sha, status, triggered_by]

@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 410**. Statuses below were checked against the tree
+> Snapshot at **loop 411**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -54,7 +54,7 @@ between you and that sentence.
 | 1 | Identity & RBAC | **Done** | v1.0: SSO (SAML/OIDC), custom roles, app/env scoping |
 | 2 | Source control | **Missing** | GitHub App/OAuth, repo+branch selection, framework detect, token broker, GitLab, Bitbucket |
 | 3 | App/env registry | **Done** | Staged config covers rollout settings and domain edits (with a badge on the app page) |
-| 4 | Deploy orchestrator | **Done** | Commit-pinned hooks (depends on source control + git builds); releases snapshot config (masked in API/UI), rollback restores it, and releases diff config |
+| 4 | Deploy orchestrator | **Done** | Commit-pinned hooks and API deploys (loop 411); releases snapshot config (encrypted, masked in API/UI), rollback restores it, and releases diff config |
 | 5 | Build service | **Partial** | Git sources build in a Job from the generated Dockerfile (loop 407) and the deployment records the resolved commit (410); remaining: shared build cache, cache quota/GC, remote builders, SBOM/cosign |
 | 6 | Runtime operator | **Done** | Multi-cluster; `App`/`Build` CRD path is unused by the deploy flow |
 | 7 | Gateway | **Partial** | WAF/edge rules, edge integrations (explicitly integrate-don't-build); response cache purges by host, tag, or URL |
