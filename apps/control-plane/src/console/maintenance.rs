@@ -62,6 +62,54 @@ pub async fn prune_audit(
     Ok(())
 }
 
+/// Delete old image tags from the configured registry.
+#[command("maintenance:prune-registry")]
+pub async fn prune_registry(
+    /// Deployments per environment whose image survives; defaults to
+    /// STRATUS_REGISTRY_RETENTION or 10.
+    #[arg(long)]
+    keep: Option<usize>,
+    /// Restrict pruning to one application slug.
+    #[arg(long)]
+    application: Option<String>,
+    #[arg(long)] dry_run: bool,
+    console: &mut Console,
+) -> laravel::Result<()> {
+    let keep = keep.unwrap_or_else(crate::services::registry::retention);
+    let report = crate::services::registry::prune(application.as_deref(), keep, !dry_run)
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+
+    console.info(serde_json::to_string_pretty(&report).unwrap_or_default());
+
+    Ok(())
+}
+
+pub async fn prune_registry_scheduled() -> laravel::Result<()> {
+    let report = crate::services::registry::prune(None, crate::services::registry::retention(), true)
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+
+    let deleted = report
+        .get("applications")
+        .and_then(serde_json::Value::as_array)
+        .map(|apps| {
+            apps.iter()
+                .map(|app| {
+                    app.get("deleted")
+                        .and_then(serde_json::Value::as_array)
+                        .map(Vec::len)
+                        .unwrap_or(0)
+                })
+                .sum::<usize>()
+        })
+        .unwrap_or(0);
+
+    tracing::info!(deleted, "pruned registry tags");
+
+    Ok(())
+}
+
 pub async fn prune_audit_scheduled() -> laravel::Result<()> {
     let days = retention_days();
 

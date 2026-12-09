@@ -478,6 +478,18 @@ enum Command {
     },
     /// Remove an environment's registry credentials.
     RegistryClear { environment: String },
+    /// Report or delete old image tags from the registry.
+    RegistryPrune {
+        /// Restrict the prune to one application slug.
+        #[arg(long)]
+        application: Option<String>,
+        /// Deployments per environment whose image survives (default 10).
+        #[arg(long)]
+        keep: Option<usize>,
+        /// Delete the tags; without it the command only reports.
+        #[arg(long)]
+        apply: bool,
+    },
     /// List custom domains for an environment.
     Domains { environment: String },
     /// Attach a custom domain.
@@ -3490,6 +3502,49 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("{environment} now pulls its image from {server}");
+            }
+        }
+        Command::RegistryPrune {
+            application,
+            keep,
+            apply,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    "/registry/prune",
+                    &serde_json::json!({
+                        "application": application,
+                        "keep": keep,
+                        "dry_run": !apply,
+                    }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                let apps = result["applications"].as_array().cloned().unwrap_or_default();
+                let deleted: usize = apps
+                    .iter()
+                    .map(|app| app["deleted"].as_array().map(Vec::len).unwrap_or(0))
+                    .sum();
+                let verb = if apply { "deleted" } else { "would delete" };
+
+                println!("{verb} {deleted} tag(s) across {} application(s)", apps.len());
+                for app in apps {
+                    let tags = app["deleted"]
+                        .as_array()
+                        .map(|tags| {
+                            tags.iter()
+                                .filter_map(|tag| tag.as_str())
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        })
+                        .unwrap_or_default();
+                    if !tags.is_empty() {
+                        println!("  {}: {tags}", app["application"].as_str().unwrap_or("?"));
+                    }
+                }
             }
         }
         Command::RegistryClear { environment } => {

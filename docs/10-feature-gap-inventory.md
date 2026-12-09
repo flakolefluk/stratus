@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 395**. Statuses below were checked against the tree
+> Snapshot at **loop 396**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -80,7 +80,7 @@ between you and that sentence.
 
 | Gap | Why it matters now |
 |---|---|
-| **Registry retention / GC** | Images are private and every build is ~1 GB. The prune incident already caused an outage. |
+| ~~**Registry retention / GC**~~ | **Done (loop 396).** Environment images and the last 10 deployments per environment survive; everything else is deleted through the OCI API, with a daily task, CLI, API, and MCP surface. |
 | **Secrets at rest** | Secret values live in a Kubernetes Secret; env values are plaintext in the CR. Laravel Cloud encrypts; a self-hosted platform should too. |
 | **Build isolation enforcement** | ADR-0003 calls it non-negotiable; today it is a rootless BuildKit pod, not a sandbox (no gVisor/Kata). |
 | **Log retention** | Logs are searchable but never expire; drains now ship them externally. |
@@ -135,7 +135,7 @@ hardening** (gVisor/Kata, cosign, SBOM).
 Dependency-first, cheapest unblockers first:
 
 1. ~~Private registry pull credentials~~ (done, loop 395).
-2. **Registry retention / GC** — no host needed, prevents another prune outage.
+2. ~~Registry retention / GC~~ (done, loop 396).
 3. **Staged config diff** — pure control plane, L1 parity behavior.
 4. **Git-source build** (clone `repository`@sha inside a build Job) — the structural one; satisfies ADR-0003 too.
 5. **GitHub connect** (OAuth, repo list, detection) — turns #4 into "push to deploy".

@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     applications, audit_logs, audit_subscriptions, backups, buckets, build_plans, caches, canary, commands,
     database_users, databases, deploy, deploy_hooks, deployments, domains, environment_members, environments,
-    failed_jobs, health, invitations, maintenance, memberships, metrics, organizations, previews, queues,
+    failed_jobs, health, invitations, maintenance, memberships, metrics, organizations, previews, queues, registry,
     resource_grants, reverb, routes, scheduled_runs, search, tokens, usage, users,
 };
 
@@ -210,6 +210,7 @@ pub fn routes(route: &mut Router) {
     route.delete("/environments/{environment}/deploy-hook", deploy_hooks::revoke);
     route.post("/webhooks/deploy/{token}", deploy::hook);
     route.post("/reverbs/prune", reverb::prune);
+    route.post("/registry/prune", registry::prune);
     route.get("/environments/{environment}/failed-jobs", failed_jobs::index_json);
     route.post(
         "/environments/{environment}/failed-jobs/retry-all",

@@ -28,6 +28,7 @@ pub mod pagination;
 pub mod password_resets;
 pub mod previews;
 pub mod queues;
+pub mod registry;
 pub mod resource_grants;
 pub mod reverb;
 pub mod routes;

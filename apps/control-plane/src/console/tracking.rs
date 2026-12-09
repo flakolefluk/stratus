@@ -42,6 +42,10 @@ pub async fn prune_audit() -> laravel::Result<()> {
     track("prune_audit", super::maintenance::prune_audit_scheduled()).await
 }
 
+pub async fn prune_registry() -> laravel::Result<()> {
+    track("prune_registry", super::maintenance::prune_registry_scheduled()).await
+}
+
 pub async fn prune_idempotency() -> laravel::Result<()> {
     track("prune_idempotency", super::maintenance::prune_idempotency_scheduled()).await
 }

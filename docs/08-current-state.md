@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **395 loops** (46-395 in the third run; 297-395 across the
+> Snapshot after **396 loops** (46-396 in the third run; 297-396 across the
 > last passes). The 350-loop handoff cover loops **351-394**; this pass started
 > fresh at loop 395. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
@@ -58,8 +58,8 @@ OpenAPI.
 
 - **No in-flight work.** Everything is pushed and the tree is clean; `git
   log --oneline -1` is authoritative.
-- **Tests 285/285** (domain 37, control plane 165, operator 26, gateway 46,
-  CLI 4, MCP 4, wake proxy 4), MCP **231 tools**, **disk ~12 GB host /
+- **Tests 287/287** (domain 37, control plane 167, operator 26, gateway 46,
+  CLI 4, MCP 4, wake proxy 4), MCP **232 tools**, **disk ~12 GB host /
   11 GB Docker VM free**, **6-7 pods** at rest, **0 Jobs**, **deployments
   183-188 and 192-194 succeeded** (prebuilt-image staging/snapshot/secret
   tests; 187 is the stale-row bug fixed in 375); deployments **182** and
@@ -73,6 +73,13 @@ OpenAPI.
   Verified live with an authenticated throwaway registry: `ErrImagePull`
   without credentials, then 1/1 Running after `registry-set`; cleanup left the
   baseline pods.
+- **Loop 396 shipped:** registry retention. `POST /api/registry/prune`,
+  `stratus registry-prune`, MCP `prune_registry`, and a daily 04:55
+  `maintenance:prune-registry` task delete tags that no environment or recent
+  deployment references (keep defaults to `STRATUS_REGISTRY_RETENTION`, 10),
+  through the OCI distribution API. Verified against the dev Zot: three tags,
+  environment pinned to `t1`, dry run reported `t2, t3`, apply deleted them and
+  left `t1`; audit recorded `registry.pruned`; cleanup removed the test repo.
 - **Session shipped 44 loops (351-394).** Highlights: full Siren BuildKit
   build, managed Reverb, deploy hooks, cache purge by host/tag/URL, staged
   configuration with masked per-release snapshots and config-aware rollback,

@@ -5669,3 +5669,38 @@ back to the six baseline pods.
 Tests: control plane **165** (3 new: valid server, spec pull secrets, command
 Job mapping), operator **26** (1 new: workloads carry pull secrets). Total
 **285**.
+
+## Registry retention (loop 396)
+
+Every build pushes `{registry}/{application}:{commit}`, and images are close to
+a gigabyte. `services/registry.rs` now prunes tags through the OCI distribution
+API. A tag survives when an environment's configured image uses it or when it
+belongs to one of the last `keep` deployments of that application's
+environments (default `STRATUS_REGISTRY_RETENTION`, 10). Everything else is
+resolved to a digest (`HEAD /v2/<repo>/manifests/<tag>`) and deleted
+(`DELETE /v2/<repo>/manifests/<digest>`).
+
+Surfaces: `POST /api/registry/prune` (dry run by default; `dry_run: false`
+applies), `stratus registry-prune [--application] [--keep] [--apply]`, MCP
+`prune_registry`, and a daily **04:55** `maintenance:prune-registry` scheduled
+task recorded under `prune_registry`. The API base is `STRATUS_REGISTRY_URL`
+(default `http://$STRATUS_REGISTRY`); `STRATUS_REGISTRY_USERNAME`/`_PASSWORD`
+add Basic auth.
+
+Verified live against the dev Zot (`127.0.0.1:5050`):
+
+- Pushed three distinct manifests for `prune-test` (`t1` gateway 124 MB, `t2`
+  alpine, `t3` a small custom build) and created application `prune-test` with
+  environment `prune-test-env` pinned to `.../prune-test:t1`.
+- `stratus registry-prune --application prune-test --keep 0` (dry run):
+  `would delete 2 tag(s) … t2, t3`; tags still present.
+- `--apply`: `deleted 2 tag(s)`; `GET /v2/prune-test/tags/list` returned
+  `["t1"]`; audit recorded `registry.pruned` with `keep: 0` and the deleted
+  tags.
+- The API dry run afterwards reported `kept: ["t1"], deleted: []`.
+  `schedule:list` shows `app::console::tracking::prune_registry` at `55 4 * * *`.
+- Cleanup: environment and application deleted (204/204), `t1` manifest
+  deleted (202, tags then 404), Docker tags removed.
+
+Tests: control plane **167** (2 new: image-reference parsing, retention
+default). Total **287**.

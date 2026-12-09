@@ -2455,6 +2455,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "prune_registry",
+            "description": "Report or delete old image tags from the registry, keeping environment and recent deployment images.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "application": { "type": "string", "description": "Restrict to one application slug" },
+                    "keep": { "type": "integer", "description": "Deployments per environment whose image survives" },
+                    "apply": { "type": "boolean", "description": "Delete the tags; default false (dry run)" }
+                }
+            }
+        },
+        {
             "name": "list_org_secrets",
             "description": "List the organization-wide secrets injected into every environment.",
             "inputSchema": {
@@ -4214,6 +4226,15 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result = api.delete(&format!("/environments/{environment}/registry")).await?;
             pretty(result)
         }
+        "prune_registry" => {
+            let body = json!({
+                "application": arguments.get("application").cloned().unwrap_or(Value::Null),
+                "keep": arguments.get("keep").cloned().unwrap_or(Value::Null),
+                "dry_run": !arguments.get("apply").and_then(Value::as_bool).unwrap_or(false),
+            });
+            let result: Value = api.post("/registry/prune", &body).await?;
+            pretty(result)
+        }
         "list_environment_members" => {
             let environment = required_string(&arguments, "environment")?;
             let members: Value = api.get(&format!("/environments/{environment}/members")).await?;
@@ -5465,6 +5486,7 @@ mod tests {
             "unprotect_environment",
             "set_environment_registry",
             "clear_environment_registry",
+            "prune_registry",
             "create_queue",
             "delete_queue",
             "list_releases",

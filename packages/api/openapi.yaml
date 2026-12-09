@@ -1204,6 +1204,31 @@ paths:
       responses:
         "200":
           description: Number of resources removed
+  /registry/prune:
+    post:
+      operationId: pruneRegistry
+      summary: Report or delete old image tags, keeping environment and recent deployment images
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                application:
+                  type: string
+                keep:
+                  type: integer
+                  minimum: 0
+                  default: 10
+                dry_run:
+                  type: boolean
+                  default: true
+      responses:
+        "200":
+          description: Per-application kept and deleted tags
+        "503":
+          description: Registry unavailable
   /environments/{environment}/reverb:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"

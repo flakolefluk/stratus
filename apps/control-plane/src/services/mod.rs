@@ -41,6 +41,7 @@ pub mod previews;
 pub mod queue_alerts;
 pub mod queue_history;
 pub mod quotas;
+pub mod registry;
 pub mod resources;
 pub mod restart;
 pub mod reverb;
