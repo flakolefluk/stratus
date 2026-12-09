@@ -42,6 +42,8 @@ make test
 - `services/build.rs` — BuildKit backend behind a `BuildBackend` trait, with a fake.
 - `services/build_job.rs` — in-cluster git build backend: Job manifest, naming,
   clone URLs, mode selection, and digest parsing.
+- `services/snapshots.rs` — AES-256-GCM sealing for deployment snapshots, with
+  legacy plaintext pass-through and previous-key fallback.
 - `jobs/deploy.rs` — `DeployJob` traversal with a `DeploymentStore` and `DeployTarget`.
 - Inertia pages — Dashboard, Applications/Show, Environments/Show, Deployments/Show.
 
@@ -108,7 +110,7 @@ make check-heavy   # control plane + operator
 | Build service | Git repositories build in a per-deployment Job (clone + generated Dockerfile + ephemeral BuildKit) and deploy → Zot; prebuilt images still deploy without a build | Remote builders, shared build cache, SBOM |
 | Operator | Reconciles Environment, Reverb, Database, Cache, Queue, Preview | App/build path, backups |
 | Gateway | Host routing, CR routes, wake, HTTP + WebSocket proxy, response cache with per-host, per-tag, and per-URL purge, TLS termination | WAF/cache rules |
-| Secrets | Organization-wide secrets injected into every environment (lowest priority) and managed from the org page; sensitive variable values masked by default; reveal needs manage access and is audited; staged secrets live in the Kubernetes Secret (only key names in the database); the doctor flags spec secrets and one action promotes them into the Secret | Org-wide secret store, sealed box/KMS |
+| Secrets | Organization-wide secrets injected into every environment (lowest priority) and managed from the org page; sensitive variable values masked by default; reveal needs manage access and is audited; staged secrets live in the Kubernetes Secret (only key names in the database); the doctor flags spec secrets and one action promotes them into the Secret; release snapshots are sealed at rest (loop 408) | Sensitive `env` values in the CR, sealed box/KMS |
 | Staged config | Variables, resources, commands, probes, and sizing wait for the next deploy; scaling and edge switches apply now; deploy applies image + config in one patch, discard available | Staged secrets/domain changes |
 | Environment doctor | Spec-level blockers/warnings/info from the runtime rules, dashboard/CLI/MCP | App introspection (e.g. verifying `trust_proxies` in code) |
 | Previews | GitHub/GitLab webhooks, preview environments with their own host, optional pull-request comments, TTL cleanup | Comment updates on every push |

@@ -6015,3 +6015,30 @@ Tests are **302** (control plane 182, +6 for the Job manifest, naming, clone
 URLs, mode selection, and digest parsing); fmt/clippy are clean. The full Siren
 git build is still disk-gated: a cold Rust build needs roughly 12 GB of free
 space, and this machine's Docker VM carries ~11 GB.
+
+## Snapshot encryption at rest (loop 408)
+
+Deployment config snapshots stored in Postgres are now sealed with AES-256-GCM
+using `STRATUS_SECRET_KEY` (falling back to `APP_KEY` when no dedicated key is
+set). New rows carry an `enc:v1:` prefix. Plaintext snapshots written before
+this change still load, and decryption tries the current key,
+`STRATUS_SECRET_KEY_PREVIOUS` / `APP_PREVIOUS_KEYS`, then `APP_KEY`, so enabling
+or rotating the key does not strand old releases. The API and dashboard still
+mask sensitive values after decryption.
+
+Verified live on a throwaway `snapcheck` environment running `smoke:local`:
+
+- Deployments **207** and **208** stored `enc:v1:…` in `deployments.config`;
+  `psql` showed no plaintext and lengths of 151/247 bytes.
+- `GET /api/deployments/208` returned the decrypted snapshot with `APP_KEY`
+  masked and `APP_ENV` visible.
+- `GET /api/deployments/compare?from=207&to=208` reported the added variables
+  while masking both values of `APP_KEY`.
+- Rolling back to release **207** created deployment **209** and read the
+  sealed snapshot without error.
+- The 63 older deployments with no snapshot stay readable, and the plaintext
+  pass-through is unit-tested.
+- The throwaway app, environment, and pods were deleted.
+
+Tests are **307** (control plane 187, five of them for the snapshot module);
+fmt/clippy are clean.

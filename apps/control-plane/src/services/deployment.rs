@@ -146,7 +146,7 @@ impl DeploymentStore for DatabaseDeploymentStore {
             .map_err(|error| error.to_string())?;
 
         update!(deployment {
-            config: Some(config.to_string())
+            config: Some(crate::services::snapshots::seal(config))
         })
         .await
         .map_err(|error| error.to_string())?;

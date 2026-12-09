@@ -34,7 +34,8 @@ pub fn comparison(from: &Deployment, to: &Deployment) -> Value {
 
 /// Flatten a config snapshot so env keys compare one by one.
 fn flatten(config: Option<&str>) -> Option<BTreeMap<String, Value>> {
-    let config: Value = serde_json::from_str(config?).ok()?;
+    let config = crate::services::snapshots::open(config?)?;
+    let config: Value = serde_json::from_str(&config).ok()?;
     let mut flat = BTreeMap::new();
 
     for (key, value) in config.as_object()?.iter() {
@@ -52,7 +53,7 @@ fn flatten(config: Option<&str>) -> Option<BTreeMap<String, Value>> {
 
 /// A snapshot safe for a viewer: sensitive env values are masked.
 pub fn masked_config(config: Option<&str>) -> Value {
-    let Some(config) = config.and_then(|config| serde_json::from_str::<Value>(config).ok()) else {
+    let Some(config) = config.and_then(crate::services::snapshots::open_json) else {
         return Value::Null;
     };
 

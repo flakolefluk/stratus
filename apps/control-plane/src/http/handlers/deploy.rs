@@ -271,7 +271,7 @@ pub async fn rollback(environment: Environment, Valid(form): Valid<RollbackReque
     let snapshot = previous
         .config
         .as_deref()
-        .and_then(|config| serde_json::from_str::<serde_json::Value>(config).ok())
+        .and_then(crate::services::snapshots::open_json)
         .unwrap_or_else(|| json!({}));
     if let Err(error) = crate::services::config_staging::replace(&environment, snapshot).await {
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
@@ -577,7 +577,7 @@ async fn start_deployment(
     let previous_config = previous
         .as_ref()
         .and_then(|deployment| deployment.config.as_deref())
-        .and_then(|config| serde_json::from_str::<serde_json::Value>(config).ok());
+        .and_then(crate::services::snapshots::open_json);
     let application_slug = application.slug.clone();
     let environment_slug = environment.slug.clone();
     let notifications_url = application.notifications_url.clone();

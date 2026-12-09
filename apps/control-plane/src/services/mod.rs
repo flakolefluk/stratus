@@ -50,6 +50,7 @@ pub mod route_alerts;
 pub mod route_traffic;
 pub mod s3;
 pub mod secrets;
+pub mod snapshots;
 pub mod token_expiry;
 pub mod tokens;
 pub mod two_factor;
