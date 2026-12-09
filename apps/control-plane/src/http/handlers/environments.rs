@@ -2336,6 +2336,10 @@ pub async fn destroy(environment: Environment) -> Response {
 
     let _ = crate::services::deploy_hooks::delete_for(environment.id).await;
 
+    if let Ok(commands) = crate::services::commands::CommandTarget::connect(namespace()).await {
+        let _ = commands.delete_for(&name).await;
+    }
+
     if let Err(error) = environment.delete().await {
         return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
     }

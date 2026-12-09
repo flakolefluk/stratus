@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **403 loops** (46-403 in the third run; 297-403 across the
+> Snapshot after **404 loops** (46-404 in the third run; 297-404 across the
 > last passes). The 350-loop handoff covered loops **351-394**; a post-compaction
 > pass shipped loops **395-403**. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
@@ -121,6 +121,10 @@ OpenAPI.
   `Dockerfile` (marker test). The correct design is an in-cluster build Job that
   clones, mounts the generated Dockerfile from a ConfigMap, and calls
   `buildctl`; the git-source plumbing was reverted. Details in `docs/07`.
+- **Loop 404 shipped:** command Jobs are deleted with their environment (and in
+  the application cascade), using foreground propagation so completed pods do
+  not outlive the environment. Verified: env delete left 0 Jobs and 0 command
+  pods (previously orphaned pods survived).
 - **Session shipped 44 loops (351-394).** Highlights: full Siren BuildKit
   build, managed Reverb, deploy hooks, cache purge by host/tag/URL, staged
   configuration with masked per-release snapshots and config-aware rollback,

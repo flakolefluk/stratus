@@ -11,7 +11,7 @@ use k8s_openapi::api::core::v1::{
     Container, EnvFromSource, EnvVar, LocalObjectReference, PodSpec, PodTemplateSpec, SecretEnvSource,
 };
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
-use kube::api::{Api, DeleteParams, ListParams, LogParams, Patch, PatchParams};
+use kube::api::{Api, DeleteParams, ListParams, LogParams, Patch, PatchParams, PropagationPolicy};
 use serde_json::{Value, json};
 
 use crate::services::audit;
@@ -247,6 +247,30 @@ impl CommandTarget {
         .map_err(|error| error.to_string())
     }
 
+    /// Delete every command Job for an environment, e.g. when it is removed.
+    pub async fn delete_for(&self, environment: &str) -> Result<(), String> {
+        let jobs = self
+            .jobs()
+            .list(&ListParams::default().labels(&format!("stratus.dev/command={environment}")))
+            .await
+            .map_err(|error| error.to_string())?;
+
+        // Foreground deletion waits for the Job's pods, so a completed command
+        // pod cannot outlive the environment that ran it.
+        let params = DeleteParams {
+            propagation_policy: Some(PropagationPolicy::Foreground),
+            ..Default::default()
+        };
+
+        for job in jobs.items {
+            if let Some(name) = job.metadata.name {
+                let _ = self.jobs().delete(&name, &params).await;
+            }
+        }
+
+        Ok(())
+    }
+
     pub async fn delete(&self, environment: &str, name: &str) -> Result<(), String> {
         let job = self.jobs().get_opt(name).await.map_err(|error| error.to_string())?;
 
@@ -258,7 +282,13 @@ impl CommandTarget {
 
         if belongs {
             self.jobs()
-                .delete(name, &DeleteParams::default())
+                .delete(
+                    name,
+                    &DeleteParams {
+                        propagation_policy: Some(PropagationPolicy::Foreground),
+                        ..Default::default()
+                    },
+                )
                 .await
                 .map_err(|error| error.to_string())?;
         }

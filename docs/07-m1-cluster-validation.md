@@ -5925,3 +5925,25 @@ local context and the generated Dockerfile mounted from a ConfigMap), not a
 BuildKit git context. The source abstraction, `BuildSource::Git` args, and the
 `repository`-based selection were reverted to keep the tree honest; the
 staged-command fix above was kept.
+
+## Command Jobs are removed with their environment (loop 404)
+
+Command Jobs were labeled with their environment but were never cleaned up:
+deleting an environment (or an application through the cascade) left its
+one-off command Jobs, and the API's default delete orphaned their pods, so
+completed pods lingered for the Job TTL. `CommandTarget::delete_for` now lists
+and deletes every Job labeled `stratus.dev/command=<slug>`, and both jobs and
+the single-command delete use **foreground** propagation so the pods go too.
+Environment deletion and `delete_cascade` call it.
+
+Verified live with throwaway environments:
+
+- `cleanup-two-env`: ran `echo cleanup-two` → 1 Job + 1 pod; deleting the
+  environment returned 204 and left **0** Jobs and **0** command pods.
+- The same command on an application (`cleanup-app-env`) removed both when the
+  application was deleted; the earlier orphaning behaviour (pods surviving Job
+  deletion) was reproduced before the foreground change.
+- Cleanup: all test applications deleted, no `cleanup*` pods or Jobs remain.
+
+Tests stay at **296** (the behavior needs a cluster; the code path is covered
+live).
