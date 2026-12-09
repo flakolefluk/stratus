@@ -29,6 +29,14 @@ controlPlane:
     QUEUE_CONNECTION: database
     BROADCAST_CONNECTION: log
 
+observability:
+  # Export control-plane spans to an OTLP/HTTP collector. Empty disables it.
+  otlpEndpoint: ""
+  serviceName: stratus-control-plane
+  # always_on, traceidratio, parentbased_always_on, ...
+  sampler: parentbased_traceidratio
+  sampleRatio: "0.1"
+
 gateway:
   replicas: 1
   image:

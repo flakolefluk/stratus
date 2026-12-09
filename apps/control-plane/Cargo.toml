@@ -13,7 +13,7 @@ name = "app"
 
 [dependencies]
 # Pinned to the version Siren is validated against. Upgrade deliberately.
-laravel-rust = { version = "=0.1.4", features = ["database-postgres", "redis", "reverb"] }
+laravel-rust = { version = "=0.1.4", features = ["database-postgres", "redis", "reverb", "opentelemetry"] }
 stratus-domain = { path = "../../crates/domain" }
 axum = "0.8"
 k8s-openapi = { version = "0.24", features = ["latest"] }

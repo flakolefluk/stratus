@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **401 loops** (46-401 in the third run; 297-401 across the
+> Snapshot after **402 loops** (46-402 in the third run; 297-402 across the
 > last passes). The 350-loop handoff cover loops **351-394**; this pass started
 > fresh at loop 395. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
@@ -107,6 +107,10 @@ OpenAPI.
   command and link its log; Siren staging printed its real `inspire` hourly
   task. Scheduler wake verified: a `scheduler: true` environment's CronJob ran
   and completed while the web Deployment was asleep.
+- **Loop 402 shipped:** OTLP tracing. The control plane builds with Laravel
+  Rust's `opentelemetry` feature; `observability.otlpEndpoint` in the chart (or
+  `OTEL_*` env) exports request spans. Verified against a local collector
+  (`service.name=stratus`, route/status attributes).
 - **Session shipped 44 loops (351-394).** Highlights: full Siren BuildKit
   build, managed Reverb, deploy hooks, cache purge by host/tag/URL, staged
   configuration with masked per-release snapshots and config-aware rollback,

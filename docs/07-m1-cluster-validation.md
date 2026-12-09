@@ -5862,3 +5862,27 @@ Verified live:
 
 Tests: control plane **175** (2 new: configured scheduler binary and runtime
 fallback). Total **295**.
+
+## OpenTelemetry traces from the control plane (loop 402)
+
+The control plane now builds with Laravel Rust's `opentelemetry` feature, so
+setting `OTEL_EXPORTER_OTLP_ENDPOINT` exports every request span over OTLP/HTTP
+(`/v1/traces`). The chart exposes it under `observability`
+(`otlpEndpoint`, `serviceName`, `sampler`, `sampleRatio`); an empty endpoint
+leaves tracing off. The framework appends the traces path and reads the
+standard `OTEL_*` variables, so no application code changed.
+
+Verified live with an OpenTelemetry collector (`otelcol-contrib`) on
+`127.0.0.1:4318` using the `debug` exporter:
+
+- Control plane restarted with `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318`,
+  `OTEL_SERVICE_NAME=stratus`, `OTEL_TRACES_SAMPLER=always_on`.
+- `GET /api/health` produced a span whose resource carried
+  `service.name: Str(stratus)`, `telemetry.sdk.language: Str(rust)` and
+  attributes `http.request.method: GET`, `http.route: /api/health`,
+  `http.response.status_code: 200`.
+- Cleanup: collector container and image removed, the `OTEL_*` variables
+  removed from the dev control-plane environment, and the control plane
+  restarted without them.
+
+Tests stay at **295**; fmt/clippy are clean with the new feature.
