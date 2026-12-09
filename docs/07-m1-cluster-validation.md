@@ -5774,3 +5774,33 @@ Verified live with application `ext-db`:
 Tests: control plane **172** (4 new: managed needs no URL, postgres/mysql
 parsing with default port, unsupported/incomplete URLs, IPv6 host splitting).
 Total **292**.
+
+## Bundled object storage (loop 399)
+
+The chart can now ship S3-compatible object storage for installs with no
+external bucket provider. `objectStorage.enabled` adds a SeaweedFS StatefulSet
+server (PVC, S3 gateway on 8333, credentials in a ConfigMap) and sets
+`STRATUS_S3_ENDPOINT` on the control plane to
+`http://stratus-object-storage.<namespace>.svc.cluster.local:8333`. Bucket
+attachment no longer requires an endpoint when that variable is set; a request
+endpoint still wins, and a missing endpoint without a default returns **422**
+with a pointer to `STRATUS_S3_ENDPOINT`.
+
+MinIO was the first choice, but its images are no longer pullable anonymously
+from Docker Hub or quay.io (401), so the bundled store is SeaweedFS.
+
+Verified live on kind (SeaweedFS applied directly, Helm is not installed):
+
+- `POST /applications/object-test/buckets` with no `endpoint` → **200**, stored
+  endpoint `http://stratus-object-storage:8333` (the platform default).
+  (Uploads from the Mac-hosted control plane cannot resolve that cluster DNS,
+  so the working round-trip used a port-forward.)
+- Bucket with `endpoint: http://127.0.0.1:8333` and the bundled credentials:
+  `PUT …/objects` uploaded `hello.txt` (26 bytes); `GET …/objects` listed it;
+  `GET …/objects/download?key=hello.txt` returned `hello from bundled storage`.
+- Cleanup: bucket and application deleted (204/204), SeaweedFS
+  ConfigMap/PVC/Deployment/Service deleted, port-forward stopped, and
+  `STRATUS_S3_ENDPOINT` removed from the dev control-plane environment.
+
+Tests: control plane **173** (1 new: request endpoint wins, blank falls back).
+Total **293**.

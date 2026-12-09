@@ -15,8 +15,9 @@ use crate::services::s3::S3Target;
 pub struct CreateBucket {
     #[validate(required, max_length(63))]
     name: String,
-    #[validate(required, max_length(512))]
-    endpoint: String,
+    /// S3 endpoint; falls back to `STRATUS_S3_ENDPOINT` (bundled MinIO).
+    #[validate(max_length(512))]
+    endpoint: Option<String>,
     #[validate(required, max_length(255))]
     bucket_name: String,
     #[validate(max_length(64))]
@@ -32,6 +33,20 @@ fn namespace() -> String {
     std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
 }
 
+/// The request endpoint, or the platform default (bundled object storage).
+fn resolve_endpoint(endpoint: Option<&str>) -> Option<String> {
+    endpoint
+        .map(str::trim)
+        .filter(|endpoint| !endpoint.is_empty())
+        .map(ToString::to_string)
+        .or_else(|| {
+            std::env::var("STRATUS_S3_ENDPOINT")
+                .ok()
+                .map(|endpoint| endpoint.trim().to_string())
+                .filter(|endpoint| !endpoint.is_empty())
+        })
+}
+
 fn env_secret(name: &str, form: &CreateBucket) -> Secret {
     let mut data = BTreeMap::new();
     let mut insert = |key: &str, value: String| {
@@ -43,7 +58,14 @@ fn env_secret(name: &str, form: &CreateBucket) -> Secret {
         "AWS_DEFAULT_REGION",
         form.region.clone().unwrap_or_else(|| "us-east-1".to_string()),
     );
-    insert("AWS_ENDPOINT_URL", form.endpoint.trim_end_matches('/').to_string());
+    insert(
+        "AWS_ENDPOINT_URL",
+        form.endpoint
+            .as_deref()
+            .unwrap_or_default()
+            .trim_end_matches('/')
+            .to_string(),
+    );
     insert("AWS_BUCKET", form.bucket_name.clone());
     insert(
         "AWS_USE_PATH_STYLE_ENDPOINT",
@@ -145,6 +167,16 @@ pub async fn store(
         return response;
     }
 
+    let Some(endpoint) = resolve_endpoint(form.endpoint.as_deref()) else {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "endpoint is required (set STRATUS_S3_ENDPOINT for bundled object storage)",
+        )
+            .into_response();
+    };
+    let mut form = form;
+    form.endpoint = Some(endpoint);
+
     let key = crate::services::idempotency::key(&headers);
     if let Some(key) = key.as_deref() {
         match crate::services::idempotency::lookup(application.id, key, "bucket").await {
@@ -182,7 +214,12 @@ pub async fn store(
     let bucket = match create!(Bucket {
         application_id: application.id,
         name: form.name.clone(),
-        endpoint: form.endpoint.trim_end_matches('/').to_string(),
+        endpoint: form
+            .endpoint
+            .as_deref()
+            .unwrap_or_default()
+            .trim_end_matches('/')
+            .to_string(),
         region: form.region.unwrap_or_else(|| "us-east-1".to_string()),
         bucket_name: form.bucket_name,
         path_style: form.path_style.unwrap_or(false),
@@ -1016,5 +1053,23 @@ mod tests {
         assert_eq!(preview_text(b"hello\nworld").as_deref(), Some("hello\nworld"));
         assert!(preview_text(&[0, 1, 2]).is_none());
         assert!(preview_text(&[0xff, 0xfe]).is_none());
+    }
+
+    #[test]
+    fn request_endpoint_wins_and_blank_falls_back() {
+        assert_eq!(
+            resolve_endpoint(Some(" https://s3.example.com ")).as_deref(),
+            Some("https://s3.example.com")
+        );
+
+        // SAFETY: this test only reads and restores the variable it sets.
+        unsafe { std::env::set_var("STRATUS_S3_ENDPOINT", "http://stratus-minio:9000") };
+        assert_eq!(resolve_endpoint(None).as_deref(), Some("http://stratus-minio:9000"));
+        assert_eq!(
+            resolve_endpoint(Some("  ")).as_deref(),
+            Some("http://stratus-minio:9000")
+        );
+        unsafe { std::env::remove_var("STRATUS_S3_ENDPOINT") };
+        assert!(resolve_endpoint(None).is_none());
     }
 }

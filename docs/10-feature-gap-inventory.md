@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 398**. Statuses below were checked against the tree
+> Snapshot at **loop 399**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -64,7 +64,7 @@ between you and that sentence.
 | 11 | Postgres | **Done** | HA validation, PITR drill on a real multi-node cluster |
 | 12 | MySQL | **Partial** | External MySQL via `external` + `url` (loop 398); bundled operator later |
 | 13 | Valkey | **Done** | — |
-| 14 | Object storage | **Partial** | Bundled MinIO/SeaweedFS; R2 works via S3 compatibility |
+| 14 | Object storage | **Done** | External S3 (including R2) and bundled SeaweedFS via `objectStorage.enabled` |
 | 15 | Managed queues | **Done** | SQS adapter, richer failed-job triage |
 | 16 | WebSockets | **Partial** | Shared cluster + Redis presence (ADR-0006 defers it) |
 | 17 | Observability | **Partial** | Tracing, log retention, error tracking (GlitchTip/Sentry); notifications (email/HMAC/Slack) and log drains are done |
@@ -98,9 +98,8 @@ Done: worker/queue resources, scale-to-zero, scheduler resource + runs, Postgres
 + Valkey managed, env precedence/`${REF}`, health checks + rollback, deploy
 hooks + webhooks, previews.
 
-Remaining: **MySQL external adapter**, **bundled object storage**, **staged
-config diff**, **secrets encryption (libsodium/KMS)**, **`schedule:list`
-capture**, **PR comments**.
+Remaining: **secrets encryption (libsodium/KMS)**, **`schedule:list`
+capture**.
 
 ### v0.3 — Scale and polish
 Done: autoscaling (HPA), scale-to-zero, managed queues + failed jobs, metrics

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **398 loops** (46-398 in the third run; 297-398 across the
+> Snapshot after **399 loops** (46-399 in the third run; 297-399 across the
 > last passes). The 350-loop handoff cover loops **351-394**; this pass started
 > fresh at loop 395. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
@@ -58,7 +58,7 @@ OpenAPI.
 
 - **No in-flight work.** Everything is pushed and the tree is clean; `git
   log --oneline -1` is authoritative.
-- **Tests 292/292** (domain 37, control plane 172, operator 26, gateway 46,
+- **Tests 293/293** (domain 37, control plane 173, operator 26, gateway 46,
   CLI 4, MCP 4, wake proxy 4), MCP **232 tools**, **disk ~12 GB host /
   11 GB Docker VM free**, **6-7 pods** at rest, **0 Jobs**, **deployments
   183-188 and 192-194 succeeded** (prebuilt-image staging/snapshot/secret
@@ -92,6 +92,12 @@ OpenAPI.
   managed database. Verified with `postgres://…@stratus-postgres:5432/stratus`
   and a one-off command that printed `DATABASE_URL`; invalid schemes return
   422; deleting the resource removed the Secret.
+- **Loop 399 shipped:** bundled object storage. `objectStorage.enabled` in the
+  chart adds a SeaweedFS S3 server and sets `STRATUS_S3_ENDPOINT`; bucket
+  attachment falls back to it when the form omits an endpoint. Verified with a
+  live SeaweedFS: fallback endpoint stored, upload/list/download round-trip,
+  full cleanup. MinIO images are no longer anonymously pullable, hence
+  SeaweedFS.
 - **Session shipped 44 loops (351-394).** Highlights: full Siren BuildKit
   build, managed Reverb, deploy hooks, cache purge by host/tag/URL, staged
   configuration with masked per-release snapshots and config-aware rollback,
@@ -1730,8 +1736,7 @@ vertical slice.
 1. ~~External databases~~ (done, loop 398).
 2. **Git-source builds** — clone the application repository in a build Job and
    pin the commit; unblocks commit-pinned deploy hooks (ADR-0003).
-3. **Bundled object storage** — optional MinIO in the chart for installs with
-   no external S3.
+3. ~~Bundled object storage~~ (done, loop 399).
 4. **Generated Rust SDK** — the TypeScript client exists; the Rust side is the
    hand-written CLI/MCP.
 5. **SSO and importers** — SAML/OIDC plus Laravel Cloud/Forge/Heroku imports.

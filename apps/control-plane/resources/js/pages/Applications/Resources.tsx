@@ -363,7 +363,11 @@ export default function ApplicationResources({
                     </label>
                     <label className="text-sm">
                         <span className="block text-neutral-500">Endpoint</span>
-                        <input name="endpoint" placeholder="https://s3.example.com" required className="mt-1 w-full rounded border px-3 py-2" />
+                        <input
+                            name="endpoint"
+                            placeholder="https://s3.example.com (or leave blank for bundled)"
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
                     </label>
                     <label className="text-sm">
                         <span className="block text-neutral-500">Region</span>

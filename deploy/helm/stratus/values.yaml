@@ -101,6 +101,27 @@ buildkit:
   image: moby/buildkit:rootless
   storage: 10Gi
 
+objectStorage:
+  # In-cluster S3-compatible object storage (SeaweedFS) for installs without an
+  # external bucket provider. Buckets attach to
+  # `http://stratus-object-storage:8333` with these credentials.
+  enabled: false
+  image:
+    repository: chrislusf/seaweedfs
+    tag: latest
+    pullPolicy: IfNotPresent
+  storage: 10Gi
+  # S3 credentials for the bundled store. Override per install.
+  accessKey: stratus
+  secretKey: stratus-object-storage
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
 ingress:
   enabled: true
   className: traefik

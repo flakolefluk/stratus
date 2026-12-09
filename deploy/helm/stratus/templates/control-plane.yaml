@@ -106,6 +106,10 @@ spec:
             - name: STRATUS_CERT_MANAGER_ISSUER
               value: {{ .Values.gateway.tls.certManagerIssuer | quote }}
             {{- end }}
+            {{- if .Values.objectStorage.enabled }}
+            - name: STRATUS_S3_ENDPOINT
+              value: "http://stratus-object-storage.{{ include "stratus.namespace" . }}.svc.cluster.local:8333"
+            {{- end }}
           envFrom:
             - secretRef:
                 name: stratus-secrets
