@@ -5834,3 +5834,31 @@ PR 77:
 Migration note: `app.rs` was touched before building so `migrations!` picked up
 the new file; `migrate --force` ran one migration. Tests stay at **293**
 (no new unit test; the behavior is an external HTTP contract covered live).
+
+## Capture the app's schedule and verify a scheduler run (loop 401)
+
+The platform runs the app's scheduler but had no way to show what the app
+actually schedules. `POST /environments/{env}/schedule` (dashboard: **List
+scheduled tasks**) runs `<binary> schedule:list` as a one-off command Job and
+returns its name; the log is available through the existing command log page.
+The binary is the environment's first `schedulerCommand` entry when set,
+otherwise `/usr/local/bin/{application}` (where the generated image installs
+it). API route and page added; no new table.
+
+Verified live:
+
+- On Siren staging, `POST /api/environments/staging/schedule` queued
+  `/usr/local/bin/siren schedule:list`; the Job succeeded and its log read
+  `Task Schedule Next run (UTC)` / `inspire 0 * * * * 2026-12-09 03:00:00`,
+  so the platform read the real app's schedule. Command Job deleted afterwards.
+- Wake-on-schedule: throwaway application `sched-test` with environment
+  `sched-test-env` (`smoke:local`, `scheduler: true`, scheduler command
+  `sh -c "echo scheduled"`, sleep 0) produced
+  `CronJob sched-test-env-scheduler` at `* * * * *` with `suspend: false`; a
+  Job completed (`1/1 Complete`) within a minute without the web Deployment
+  running.
+- Cleanup: environment and application deleted, CronJob and Jobs removed; the
+  cluster is back to its baseline pods.
+
+Tests: control plane **175** (2 new: configured scheduler binary and runtime
+fallback). Total **295**.

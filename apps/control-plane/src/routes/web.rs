@@ -387,6 +387,7 @@ pub fn routes(route: &mut Router) {
         route.post("/environments/{environment}/canary/promote", canary::promote_web);
         route.post("/environments/{environment}/canary/abort", canary::abort_web);
         route.post("/environments/{environment}/commands", commands::store_web);
+        route.post("/environments/{environment}/schedule", commands::schedule_web);
         route.get("/environments/{environment}/commands/{name}/logs", commands::logs_page);
         route.post(
             "/environments/{environment}/commands/{name}/delete",

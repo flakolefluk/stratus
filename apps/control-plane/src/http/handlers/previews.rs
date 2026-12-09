@@ -932,10 +932,7 @@ fn github_api() -> String {
 /// is unreachable. `STRATUS_GITHUB_API` overrides the API base for tests.
 async fn comment(repository: &str, number: i64, body: String) -> Option<i64> {
     let token = github_token()?;
-    let url = format!(
-        "{}/repos/{repository}/issues/{number}/comments",
-        github_api()
-    );
+    let url = format!("{}/repos/{repository}/issues/{number}/comments", github_api());
 
     match laravel::http::client::post(url)
         .header("authorization", format!("Bearer {token}"))
@@ -965,10 +962,7 @@ async fn update_comment(repository: &str, id: i64, body: String) -> bool {
     let Some(token) = github_token() else {
         return false;
     };
-    let url = format!(
-        "{}/repos/{repository}/issues/comments/{id}",
-        github_api()
-    );
+    let url = format!("{}/repos/{repository}/issues/comments/{id}", github_api());
 
     match laravel::http::client::patch(url)
         .header("authorization", format!("Bearer {token}"))
@@ -992,7 +986,11 @@ async fn update_comment(repository: &str, id: i64, body: String) -> bool {
 
 async fn remember_comment(preview: &Preview, id: i64) {
     let mut preview = preview.clone();
-    if let Err(error) = update!(preview { github_comment_id: Some(id) }).await {
+    if let Err(error) = update!(preview {
+        github_comment_id: Some(id)
+    })
+    .await
+    {
         tracing::warn!(%error, "failed to store github comment id");
     }
 }

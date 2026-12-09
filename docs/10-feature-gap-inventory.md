@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 400**. Statuses below were checked against the tree
+> Snapshot at **loop 401**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -58,7 +58,7 @@ between you and that sentence.
 | 5 | Build service | **Partial** | Git clone in an isolated build Job, remote builders, cache quota/GC, SBOM/cosign |
 | 6 | Runtime operator | **Done** | Multi-cluster; `App`/`Build` CRD path is unused by the deploy flow |
 | 7 | Gateway | **Partial** | WAF/edge rules, edge integrations (explicitly integrate-don't-build); response cache purges by host, tag, or URL |
-| 8 | Scheduler | **Partial** | Capture the app's `schedule:list`; verify wake-on-schedule end to end |
+| 8 | Scheduler | **Done** | `schedule:list` runs from the dashboard/API (loop 401); scheduler CronJobs verified to run while the app sleeps |
 | 9 | Secrets | **Partial** | Masked + reveal-audited; staged values and organization-wide secrets live in K8s Secrets, and the doctor promotes spec secrets. Remaining: sealed box/KMS |
 | 10 | Domains/TLS | **Done** | Public ACME proof, external-dns, automated wildcard |
 | 11 | Postgres | **Done** | HA validation, PITR drill on a real multi-node cluster |

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **400 loops** (46-400 in the third run; 297-400 across the
+> Snapshot after **401 loops** (46-401 in the third run; 297-401 across the
 > last passes). The 350-loop handoff cover loops **351-394**; this pass started
 > fresh at loop 395. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
@@ -58,7 +58,7 @@ OpenAPI.
 
 - **No in-flight work.** Everything is pushed and the tree is clean; `git
   log --oneline -1` is authoritative.
-- **Tests 293/293** (domain 37, control plane 173, operator 26, gateway 46,
+- **Tests 295/295** (domain 37, control plane 175, operator 26, gateway 46,
   CLI 4, MCP 4, wake proxy 4), MCP **232 tools**, **disk ~12 GB host /
   11 GB Docker VM free**, **6-7 pods** at rest, **0 Jobs**, **deployments
   183-188 and 192-194 succeeded** (prebuilt-image staging/snapshot/secret
@@ -102,6 +102,11 @@ OpenAPI.
   stores the comment; pushes PATCH it, and closing edits it before deletion.
   Verified against a local GitHub sink: POST on open, PATCH on synchronize, PATCH
   removal on close.
+- **Loop 401 shipped:** the app's `schedule:list`. A dashboard button and
+  `POST /environments/{env}/schedule` run the runtime binary as a one-off
+  command and link its log; Siren staging printed its real `inspire` hourly
+  task. Scheduler wake verified: a `scheduler: true` environment's CronJob ran
+  and completed while the web Deployment was asleep.
 - **Session shipped 44 loops (351-394).** Highlights: full Siren BuildKit
   build, managed Reverb, deploy hooks, cache purge by host/tag/URL, staged
   configuration with masked per-release snapshots and config-aware rollback,

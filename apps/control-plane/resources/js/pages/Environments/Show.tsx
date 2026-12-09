@@ -394,6 +394,17 @@ export default function EnvironmentShow({
                     </button>
                 </form>
 
+                <form
+                    method="post"
+                    action={`/environments/${environment.slug}/schedule`}
+                    className="mt-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        List scheduled tasks
+                    </button>
+                </form>
+
                 {commands.length === 0 ? (
                     <p className="mt-3 text-sm text-neutral-500">No commands yet.</p>
                 ) : (

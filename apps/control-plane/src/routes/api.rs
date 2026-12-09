@@ -292,6 +292,7 @@ pub fn routes(route: &mut Router) {
     route.post("/environments/{environment}/canary/promote", canary::promote);
     route.delete("/environments/{environment}/canary", canary::abort);
     route.get("/environments/{environment}/commands", commands::index_json);
+    route.post("/environments/{environment}/schedule", commands::schedule);
     route.post("/environments/{environment}/commands", commands::store);
     route.get("/environments/{environment}/commands/{name}/logs", commands::logs);
     route.delete("/environments/{environment}/commands/{name}", commands::destroy);
