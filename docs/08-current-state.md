@@ -57,16 +57,18 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 395)
+### Pass checkpoint (loop 406)
 
 - **No in-flight work.** Everything is pushed and the tree is clean; `git
   log --oneline -1` is authoritative.
 - **Tests 296/296** (domain 37, control plane 176, operator 26, gateway 46,
-  CLI 4, MCP 4, wake proxy 4), MCP **232 tools**, **disk ~12 GB host /
-  11 GB Docker VM free**, **6-7 pods** at rest, **0 Jobs**, **deployments
-  183-188 and 192-194 succeeded** (prebuilt-image staging/snapshot/secret
-  tests; 187 is the stale-row bug fixed in 375); deployments **182** and
-  **191** failed their builds (BuildKit stopped).
+  CLI 4, MCP 4, wake proxy 4), MCP **232 tools**, **disk ~4.4 GB host /
+  4.3 GB Docker VM free** (tight after the BuildKit experiments — prune before
+  any large build), **6-7 pods** at rest (production wakes on request), **0
+  Jobs**, **deployments 183-188 and 192-194 succeeded** (prebuilt-image
+  staging/snapshot/secret tests; 187 is the stale-row bug fixed in 375);
+  deployments **182** and **191** failed their builds (BuildKit stopped), and
+  test deployments 199-202 were the git-build probe (removed).
 - **Loop 395 shipped:** private registry pull credentials. `PUT/DELETE
   /api/environments/{env}/registry` writes a dockerconfigjson Secret and
   patches `spec.imagePullSecrets`; operator applies it to the Deployment,
@@ -133,11 +135,12 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **Session shipped 44 loops (351-394).** Highlights: full Siren BuildKit
-  build, managed Reverb, deploy hooks, cache purge by host/tag/URL, staged
-  configuration with masked per-release snapshots and config-aware rollback,
-  masked/promoted secrets, org secrets, log drains, Slack, PR comments, the
-  doctor, `/docs`, the TypeScript client, `.stratus` CLI defaults.
+- **This pass shipped 12 loops (395-406).** Private-registry pulls, registry
+  retention, staged domains, external databases, bundled SeaweedFS, preview
+  comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
+  deploy commands, command-Job cleanup, Sentry error tracking, community files.
+  The previous 44-loop run (351-394) ended with 282 tests; this pass took the
+  total to **296**.
 - **Queue/hook state:** staging deploy hook enabled (rotation/revocation
   tested); deploy-hook rate limit defaults to 10/minute.
 - **`make yaml`** now ignores `node_modules` (the TypeScript client install
@@ -151,11 +154,10 @@ OpenAPI.
   (`GET /api/environments/staging/deploy-hook`); rotate/revoke from the
   dashboard, CLI (`stratus deploy-hook`), or MCP.
 - **Published + CI green:** origin is
-  `git@github.com:flakolefluk/stratus.git`; the first push exposed the
-  toolchain ref, an operator compile break, 123 + 8 clippy warnings, and a
-  YAML-job quoting bug. All fixed. Latest runs: `48157313451` (cache purge),
-  `48187302777` (369-384), `48188518327` (385-387), **`48189855237`
-  (388-394)**.
+  `git@github.com:flakolefluk/stratus.git`; every push this pass was green,
+  ending with **`48218609659`** (the 395-406 handoff). Earlier runs:
+  `48212428530` (tracing), `48211466309` (schedule), `48210523063` (preview
+  comments), `48209923312` (object storage), `48204284294` (registry pulls).
 - **Siren moved** to the `laravel-rust` repo root; `/tmp/siren-build-src` was
   re-synced and the docs paths updated.
 - **Managed Reverb (loop 359):** `staging-reverb` is now created by the control
@@ -692,17 +694,18 @@ OpenAPI.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-394)**.
+5. Pick one candidate from **Next loop candidates (post-406)**.
 
-### New session bootstrap (loop 395+)
+### New session bootstrap (loop 407+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-394)**.
-> The full Siren build is done; staging runs the BuildKit image. The remaining
-> candidates are environment-blocked, so report if that changes.
+> results, and continue the loop from **Next loop candidates (post-406)**.
+> The full Siren build is done; staging runs the BuildKit image. Start with the
+> in-cluster build Job for git sources; the remaining candidates are large or
+> environment-blocked, so report if that changes.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of thousands of messages.
@@ -1763,22 +1766,41 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-394)
+### Next loop candidates (post-406)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
 
-1. ~~External databases~~ (done, loop 398).
-2. **Git-source builds** — clone the application repository in a build Job and
-   pin the commit; unblocks commit-pinned deploy hooks (ADR-0003).
-3. ~~Bundled object storage~~ (done, loop 399).
+1. **Git-source builds in an in-cluster build Job** — the structural M1 gap and
+   the top candidate. A BuildKit *git context* is not enough: the dockerfile
+   frontend ignores the separate generated Dockerfile whenever the context is a
+   git URL (marker test in `docs/07`). Build a Job that clones the repo at a
+   commit into an emptyDir, mounts the generated Dockerfile from a ConfigMap,
+   runs `buildctl build --local context=/src --local dockerfile=/dockerfile`,
+   pushes to the registry, and lets the control plane read the Job's logs.
+   Needs a small builder image (git + buildctl, both available from the
+   `moby/buildkit` image) and a git-token path for private repos.
+2. **Secrets encryption at rest** — a key shared with the operator, ciphertext
+   in the `Environment` CR for sensitive `env` values, transparent decryption in
+   every read path (variables, diffs, snapshots, doctor, clone, export), and a
+   chart Secret for the key. Treat as two loops; `etcd` encryption remains the
+   cluster operator's job.
+3. **Log retention** — logs are live pod logs; drains ship them out but nothing
+   archives or expires them. Needs a store (or a documented "use your log
+   backend" contract) before v0.3.
 4. **Generated Rust SDK** — the TypeScript client exists; the Rust side is the
-   hand-written CLI/MCP.
-5. **SSO and importers** — SAML/OIDC plus Laravel Cloud/Forge/Heroku imports.
-6. **Shared `ReverbCluster` CRD** — blocked until `laravel-rust-reverb` gains
+   hand-written CLI/MCP. A generator over `packages/api/openapi.yaml` is the
+   honest version.
+5. **Preview resource replication policies** — previews currently inherit the
+   base environment's `resources` (including its database) unless
+   `STRATUS_PREVIEW_DATABASE_BRANCH` is on. Decide a per-type policy (branch the
+   database by default, share caches?) and make it visible in the UI.
+6. **SSO and importers** — SAML/OIDC plus Laravel Cloud/Forge/Heroku imports
+   (current import is Stratus→Stratus).
+7. **Shared `ReverbCluster` CRD** — blocked until `laravel-rust-reverb` gains
    Redis-backed presence (ADR-0006).
-7. **Multi-node/HA validation** — blocked on a second node (~9 GB).
-8. **Deployment/registry decisions** — publishing, private pulls, retention,
+8. **Multi-node/HA validation** — blocked on a second node (~9 GB).
+9. **Deployment/registry decisions** — publishing, private pulls, retention,
    first real install; deferred until the hosting choice is made.
 
 > Dev secrets were redacted from this file after the repo was published; the
@@ -1792,6 +1814,42 @@ vertical slice.
 > **Gateway rollout:** rebuild with `docker build -f services/gateway/Dockerfile
 > -t gateway:linux .`, import, `kubectl rollout restart deploy/stratus-gateway`,
 > then restart the 18084/18443 port-forwards (they drop).
+>
+> **BuildKit git contexts cannot carry the generated Dockerfile.** With
+> `--opt context=<git-url>#<ref>` the frontend always reads `Dockerfile` from
+> the repository, even when `--local dockerfile=<dir>` is present (any argument
+> order); a marker test confirmed it. Use an in-cluster clone Job for git
+> sources. `moby/buildkit` has `buildctl` and the `moby/buildkit:rootless`
+> image runs with `--privileged -p 127.0.0.1:1234:1234`.
+>
+> **HTTP registries need a BuildKit daemon config**, not just
+> `registry.insecure=true` on the output: base-image pulls fail with
+> `server gave HTTP response to HTTPS client` until the daemon has
+> `[registry."host:port"] http = true`. The dev setup mounts
+> `/etc/buildkit/buildkitd.toml`.
+>
+> **MinIO images are no longer anonymously pullable** (Docker Hub and quay both
+> return 401/denied). Bundled object storage uses `chrislusf/seaweedfs` with an
+> S3 identity ConfigMap; SeaweedFS serves S3 on 8333.
+>
+> **Host-run registry clients need a different address.** `host.docker.internal`
+> does not resolve from the macOS shell, so a control plane pruning or writing
+> to the dev Zot uses `STRATUS_REGISTRY_URL=http://127.0.0.1:5050` (in-cluster
+> it defaults to `http://$STRATUS_REGISTRY`).
+>
+> **Deleting command Jobs must use foreground propagation.** The API default
+> orphans the pods; `CommandTarget::delete_for` sets
+> `PropagationPolicy::Foreground` so completed command pods leave with the
+> environment.
+>
+> **Sentry's combined tracing layer is deprecated but still needed for error
+> events.** Use `#[allow(deprecated)] logging.layer(sentry_tracing::layer())`;
+> `LogLayer` requires the `logs` feature and emits structured logs, and
+> `SpanLayer` captures transactions.
+>
+> **`docker cp` from the kind node container fails** ("Could not find the file")
+> on this OrbStack setup; stream instead:
+> `docker exec stratus-control-plane cat /path > local`.
 >
 > **Do not prune images that scaled-to-zero deployments need.** `crictl rmi
 > --prune` removed `siren:linux` while production and PR 7 were asleep, so
