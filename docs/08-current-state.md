@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **397 loops** (46-397 in the third run; 297-397 across the
+> Snapshot after **398 loops** (46-398 in the third run; 297-398 across the
 > last passes). The 350-loop handoff cover loops **351-394**; this pass started
 > fresh at loop 395. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
@@ -58,7 +58,7 @@ OpenAPI.
 
 - **No in-flight work.** Everything is pushed and the tree is clean; `git
   log --oneline -1` is authoritative.
-- **Tests 288/288** (domain 37, control plane 168, operator 26, gateway 46,
+- **Tests 292/292** (domain 37, control plane 172, operator 26, gateway 46,
   CLI 4, MCP 4, wake proxy 4), MCP **232 tools**, **disk ~12 GB host /
   11 GB Docker VM free**, **6-7 pods** at rest, **0 Jobs**, **deployments
   183-188 and 192-194 succeeded** (prebuilt-image staging/snapshot/secret
@@ -86,6 +86,12 @@ OpenAPI.
   staged changes and pending props now expose every section (not just `env`).
   Verified live with deployments 196-197: CR hosts unchanged at add time, then
   applied and cleared, then removal applied.
+- **Loop 398 shipped:** external databases. `database-create --external --url`
+  (API/UI/MCP too) stores the connection URL in `<name>-env` and creates a
+  `Database` CR the operator does not provision; environments inject it like a
+  managed database. Verified with `postgres://…@stratus-postgres:5432/stratus`
+  and a one-off command that printed `DATABASE_URL`; invalid schemes return
+  422; deleting the resource removed the Secret.
 - **Session shipped 44 loops (351-394).** Highlights: full Siren BuildKit
   build, managed Reverb, deploy hooks, cache purge by host/tag/URL, staged
   configuration with masked per-release snapshots and config-aware rollback,
@@ -1721,9 +1727,7 @@ vertical slice.
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
 
-1. **External databases** — attach an existing Postgres/MySQL by URL (a
-   labeled `<name>-env` Secret; no CNPG workload). Biggest remaining v0.2 gap;
-   needs a resources-page section as well as the API.
+1. ~~External databases~~ (done, loop 398).
 2. **Git-source builds** — clone the application repository in a build Job and
    pin the commit; unblocks commit-pinned deploy hooks (ADR-0003).
 3. **Bundled object storage** — optional MinIO in the chart for installs with

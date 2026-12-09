@@ -1067,6 +1067,12 @@ enum Command {
         /// Number of streaming read replicas (0–5).
         #[arg(long)]
         read_replicas: Option<u32>,
+        /// Attach an existing database instead of provisioning one.
+        #[arg(long)]
+        external: bool,
+        /// Connection URL for an external database.
+        #[arg(long)]
+        url: Option<String>,
         /// Reuse the same database on retries with this key.
         #[arg(long)]
         idempotency_key: Option<String>,
@@ -2271,6 +2277,8 @@ struct CreateDatabase {
     sleep_after_seconds: Option<u64>,
     pool_size: Option<u32>,
     read_replicas: Option<u32>,
+    external: bool,
+    url: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -5463,6 +5471,8 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             sleep_after_seconds,
             pool_size,
             read_replicas,
+            external,
+            url,
             idempotency_key,
         } => {
             let database: Resource = client
@@ -5478,6 +5488,8 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         sleep_after_seconds,
                         pool_size,
                         read_replicas,
+                        external,
+                        url,
                     },
                     idempotency_key.as_deref(),
                 )

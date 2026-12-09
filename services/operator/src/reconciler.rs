@@ -353,6 +353,31 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
     let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
     let params = PatchParams::apply("stratus-operator").force();
 
+    // An external database is a pointer to someone else's server. The control
+    // plane owns `<name>-env`; there is nothing to reconcile here.
+    if database.spec.external {
+        let status = DatabaseStatus {
+            ready: true,
+            sleeping: false,
+            read_replicas_ready: 0,
+            promoted_replica: None,
+            promotion_phase: None,
+            host: database.spec.external_host.clone(),
+            port: database.spec.external_port,
+        };
+        let databases: Api<Database> = Api::namespaced(ctx.client.clone(), &namespace);
+        databases
+            .patch_status(
+                &name,
+                &PatchParams::default(),
+                &Patch::Merge(json!({ "status": status })),
+            )
+            .await?;
+
+        info!(database = %name, "external database reconciled");
+        return Ok(Action::requeue(Duration::from_secs(300)));
+    }
+
     let secrets: Api<Secret> = Api::namespaced(ctx.client.clone(), &namespace);
     let secret_name = format!("{name}-credentials");
     let password = match secrets.get_opt(&secret_name).await? {

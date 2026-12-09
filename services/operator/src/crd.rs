@@ -220,6 +220,15 @@ pub struct DomainSpec {
 pub struct DatabaseSpec {
     #[serde(default)]
     pub application: String,
+    /// Attach an existing server: no Deployment, Service, PVC, or backups.
+    #[serde(default)]
+    pub external: bool,
+    /// External host, reported in status only.
+    #[serde(default)]
+    pub external_host: Option<String>,
+    /// External port, reported in status only.
+    #[serde(default)]
+    pub external_port: Option<i32>,
     pub engine: String,
     pub version: String,
     pub storage_gb: u32,

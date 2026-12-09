@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use laravel::prelude::*;
 use laravel::validation::Sometimes;
 use serde_json::{Value, json};
@@ -7,6 +9,7 @@ use crate::models::Application;
 use crate::services::backups::BackupTarget;
 use crate::services::quotas;
 use crate::services::resources::ResourceTarget;
+use crate::services::secrets::EnvironmentSecrets;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -31,6 +34,11 @@ pub struct CreateDatabase {
     /// Streaming read replicas (0–5). Exposed through `<name>-replica`.
     #[validate(max_value(5))]
     read_replicas: Option<u32>,
+    /// Attach an existing database instead of provisioning one.
+    external: Option<bool>,
+    /// Connection URL for an external database (`postgres://` or `mysql://`).
+    #[validate(max_length(1024))]
+    url: Option<String>,
 }
 
 #[laravel::input]
@@ -61,6 +69,84 @@ pub struct UpdateDatabase {
 
 fn namespace() -> String {
     std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+}
+
+enum CreateError {
+    Invalid(String),
+    Unavailable(String),
+}
+
+impl CreateError {
+    fn response(self) -> Response {
+        match self {
+            CreateError::Invalid(error) => (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
+            CreateError::Unavailable(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+        }
+    }
+}
+
+struct ExternalTarget {
+    url: String,
+    engine: String,
+    host: String,
+    port: u32,
+}
+
+/// Validate an external database URL and pull the host/port out for status.
+fn external_target(form: &CreateDatabase) -> Result<Option<ExternalTarget>, String> {
+    if !form.external.unwrap_or(false) {
+        return Ok(None);
+    }
+
+    let url = form.url.as_deref().unwrap_or("").trim().to_string();
+    if url.is_empty() {
+        return Err("url is required when attaching an external database".to_string());
+    }
+    if url.contains(char::is_whitespace) {
+        return Err("url must not contain whitespace".to_string());
+    }
+
+    let (scheme, rest) = url
+        .split_once("://")
+        .ok_or_else(|| "url must include a scheme".to_string())?;
+    let (engine, default_port) = match scheme {
+        "postgres" | "postgresql" => ("postgres".to_string(), 5432),
+        "mysql" => ("mysql".to_string(), 3306),
+        _ => return Err("url scheme must be postgres, postgresql, or mysql".to_string()),
+    };
+
+    let authority = rest.split('/').next().unwrap_or_default();
+    let hostport = authority.rsplit('@').next().unwrap_or(authority);
+    let (host, port) = split_host_port(hostport).unwrap_or((hostport.to_string(), 0));
+    if host.is_empty() {
+        return Err("url must include a host".to_string());
+    }
+    let port = if port == 0 { default_port } else { port };
+
+    Ok(Some(ExternalTarget {
+        url,
+        engine,
+        host,
+        port,
+    }))
+}
+
+/// Split `host:port`, including bracketed IPv6 hosts.
+fn split_host_port(value: &str) -> Option<(String, u32)> {
+    if let Some(rest) = value.strip_prefix('[') {
+        let (host, rest) = rest.split_once(']')?;
+        let port = rest
+            .strip_prefix(':')
+            .and_then(|port| port.parse::<u32>().ok())
+            .unwrap_or(0);
+
+        return Some((host.to_string(), port));
+    }
+
+    match value.rsplit_once(':') {
+        Some((host, port)) => Some((host.to_string(), port.parse::<u32>().ok()?)),
+        None => Some((value.to_string(), 0)),
+    }
 }
 
 pub async fn index_json(application: Application, Query(page): Query<PageQuery>) -> Response {
@@ -102,7 +188,7 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateDataba
 
     match create(&application, form).await {
         Ok(_) => Redirect::to(format!("/applications/{slug}/resources")).into_response(),
-        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+        Err(error) => error.response(),
     }
 }
 
@@ -147,7 +233,7 @@ pub async fn store(
             }
             Json(database).into_response()
         }
-        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+        Err(error) => error.response(),
     }
 }
 
@@ -496,6 +582,16 @@ pub async fn destroy(Params(database): Params<String>) -> Response {
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
 
+    if let Ok(Some(resource)) = target.get("Database", "databases", &database).await
+        && resource
+            .pointer("/spec/external")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+        && let Ok(store) = EnvironmentSecrets::connect(namespace()).await
+    {
+        let _ = store.delete_named(&format!("{database}-env")).await;
+    }
+
     match target.delete("Database", "databases", &database).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
@@ -510,10 +606,45 @@ async fn list(application: &Application) -> Result<Vec<Value>, String> {
     target.list("Database", "databases", &application.slug).await
 }
 
-async fn create(application: &Application, form: CreateDatabase) -> Result<Value, String> {
+async fn create(application: &Application, form: CreateDatabase) -> Result<Value, CreateError> {
     let target = ResourceTarget::connect(namespace())
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| CreateError::Unavailable(error.to_string()))?;
+
+    let external = external_target(&form).map_err(CreateError::Invalid)?;
+
+    if let Some(external) = external {
+        let secret = format!("{}-env", form.name);
+        let values = BTreeMap::from([("DATABASE_URL".to_string(), external.url.clone())]);
+        EnvironmentSecrets::connect(namespace())
+            .await
+            .map_err(|error| CreateError::Unavailable(error.to_string()))?
+            .apply_named(&secret, &values)
+            .await
+            .map_err(CreateError::Unavailable)?;
+
+        let spec = json!({
+            "application": application.slug,
+            "engine": form.engine.unwrap_or(external.engine),
+            "version": form.version.unwrap_or_else(|| "external".to_string()),
+            "storageGb": 1,
+            "extensions": [],
+            "external": true,
+            "externalHost": external.host,
+            "externalPort": external.port,
+        });
+
+        target
+            .apply("Database", "databases", &form.name, spec.clone())
+            .await
+            .map_err(CreateError::Unavailable)?;
+
+        return Ok(json!({
+            "name": form.name,
+            "spec": spec,
+            "status": Value::Null,
+        }));
+    }
 
     let spec = json!({
         "application": application.slug,
@@ -537,7 +668,10 @@ async fn create(application: &Application, form: CreateDatabase) -> Result<Value
         spec["backupSchedule"] = json!(schedule);
     }
 
-    target.apply("Database", "databases", &form.name, spec.clone()).await?;
+    target
+        .apply("Database", "databases", &form.name, spec.clone())
+        .await
+        .map_err(CreateError::Unavailable)?;
 
     Ok(json!({
         "name": form.name,
@@ -1128,5 +1262,65 @@ pub async fn restart_web(Params(database): Params<String>) -> Response {
         Redirect::to(format!("/databases/{database}")).into_response()
     } else {
         response
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CreateDatabase, external_target, split_host_port};
+
+    fn form(external: bool, url: Option<&str>) -> CreateDatabase {
+        CreateDatabase {
+            name: "shared-db".to_string(),
+            engine: None,
+            version: None,
+            storage_gb: None,
+            extensions: None,
+            backup_schedule: None,
+            sleep_after_seconds: None,
+            pool_size: None,
+            read_replicas: None,
+            external: Some(external),
+            url: url.map(ToString::to_string),
+        }
+    }
+
+    #[test]
+    fn managed_databases_need_no_url() {
+        assert!(external_target(&form(false, None)).unwrap().is_none());
+    }
+
+    #[test]
+    fn reads_external_postgres_and_mysql_urls() {
+        let target = external_target(&form(true, Some("postgres://user:pw@db.example.com:6543/app")))
+            .unwrap()
+            .unwrap();
+        assert_eq!(target.engine, "postgres");
+        assert_eq!(target.host, "db.example.com");
+        assert_eq!(target.port, 6543);
+
+        let target = external_target(&form(true, Some("mysql://user:pw@10.0.0.7/app")))
+            .unwrap()
+            .unwrap();
+        assert_eq!(target.engine, "mysql");
+        assert_eq!(target.host, "10.0.0.7");
+        assert_eq!(target.port, 3306);
+    }
+
+    #[test]
+    fn rejects_unsupported_or_incomplete_urls() {
+        assert!(external_target(&form(true, None)).is_err());
+        assert!(external_target(&form(true, Some("redis://cache:6379"))).is_err());
+        assert!(external_target(&form(true, Some("postgres://user@/app"))).is_err());
+        assert!(external_target(&form(true, Some("not a url"))).is_err());
+    }
+
+    #[test]
+    fn splits_ipv6_hosts() {
+        assert_eq!(
+            split_host_port("[2001:db8::1]:5433"),
+            Some(("2001:db8::1".to_string(), 5433))
+        );
+        assert_eq!(split_host_port("db.local"), Some(("db.local".to_string(), 0)));
     }
 }

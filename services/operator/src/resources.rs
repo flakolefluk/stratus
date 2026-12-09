@@ -2521,6 +2521,9 @@ mod tests {
             "siren-db",
             DatabaseSpec {
                 application: "siren".to_string(),
+                external: false,
+                external_host: None,
+                external_port: None,
                 engine: "postgres".to_string(),
                 version: "17".to_string(),
                 storage_gb: 2,
@@ -2711,6 +2714,9 @@ mod tests {
             "siren-db",
             DatabaseSpec {
                 application: "siren".to_string(),
+                external: false,
+                external_host: None,
+                external_port: None,
                 engine: "postgres".to_string(),
                 version: "17".to_string(),
                 storage_gb: 2,
@@ -2794,6 +2800,9 @@ mod tests {
             "siren-db",
             DatabaseSpec {
                 application: "siren".to_string(),
+                external: false,
+                external_host: None,
+                external_port: None,
                 engine: "postgres".to_string(),
                 version: "17".to_string(),
                 storage_gb: 2,
@@ -2886,6 +2895,9 @@ mod tests {
             "siren-db",
             DatabaseSpec {
                 application: "siren".to_string(),
+                external: false,
+                external_host: None,
+                external_port: None,
                 engine: "postgres".to_string(),
                 version: "17".to_string(),
                 storage_gb: 1,
@@ -3016,6 +3028,9 @@ mod tests {
             "siren-db",
             DatabaseSpec {
                 application: "siren".to_string(),
+                external: false,
+                external_host: None,
+                external_port: None,
                 engine: "postgres".to_string(),
                 version: "17".to_string(),
                 storage_gb: 1,
@@ -3059,6 +3074,9 @@ mod tests {
             "siren-db",
             DatabaseSpec {
                 application: "siren".to_string(),
+                external: false,
+                external_host: None,
+                external_port: None,
                 engine: "postgres".to_string(),
                 version: "17".to_string(),
                 storage_gb: 1,

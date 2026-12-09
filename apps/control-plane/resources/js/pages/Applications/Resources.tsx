@@ -8,6 +8,11 @@ function details(resource: Resource): string {
     const { spec } = resource;
 
     if (spec.engine) {
+        if (spec.external) {
+            return `external ${spec.engine} · ${spec.externalHost ?? '?'}:${spec.externalPort ?? '?'}${
+                spec.paused ? ' · paused' : ''
+            }`;
+        }
         return `${spec.engine} ${spec.version ?? ''} · ${spec.storageGb ?? '?'} GB${
             spec.paused ? ' · paused' : ''
         }`;
@@ -169,6 +174,38 @@ export default function ApplicationResources({
                 </label>
                 <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
                     Create
+                </button>
+            </form>
+
+            <form
+                method="post"
+                action={`/applications/${application.slug}/databases`}
+                className="mt-3 flex items-end gap-3"
+            >
+                <input type="hidden" name="_token" value={csrf_token} />
+                <input type="hidden" name="external" value="true" />
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Attach existing database</span>
+                    <input
+                        type="text"
+                        name="name"
+                        placeholder="shared-db"
+                        required
+                        className="mt-1 rounded border px-3 py-2"
+                    />
+                </label>
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Connection URL</span>
+                    <input
+                        type="text"
+                        name="url"
+                        placeholder="postgres://user:pass@host:5432/db"
+                        required
+                        className="mt-1 w-96 rounded border px-3 py-2 font-mono"
+                    />
+                </label>
+                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                    Attach
                 </button>
             </form>
 

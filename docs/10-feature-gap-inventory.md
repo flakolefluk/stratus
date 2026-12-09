@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 397**. Statuses below were checked against the tree
+> Snapshot at **loop 398**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -62,7 +62,7 @@ between you and that sentence.
 | 9 | Secrets | **Partial** | Masked + reveal-audited; staged values and organization-wide secrets live in K8s Secrets, and the doctor promotes spec secrets. Remaining: sealed box/KMS |
 | 10 | Domains/TLS | **Done** | Public ACME proof, external-dns, automated wildcard |
 | 11 | Postgres | **Done** | HA validation, PITR drill on a real multi-node cluster |
-| 12 | MySQL | **Missing** | External adapter first (v0.2), bundled operator later |
+| 12 | MySQL | **Partial** | External MySQL via `external` + `url` (loop 398); bundled operator later |
 | 13 | Valkey | **Done** | — |
 | 14 | Object storage | **Partial** | Bundled MinIO/SeaweedFS; R2 works via S3 compatibility |
 | 15 | Managed queues | **Done** | SQS adapter, richer failed-job triage |
@@ -143,7 +143,7 @@ Dependency-first, cheapest unblockers first:
 7. **Publish workflow + multi-arch images** — needed before any install.
 8. **First install on a real host** — the actual M1 gate.
 9. Log retention, then 10. error tracking/tracing.
-11. MySQL external adapter, 12. bundled object storage.
+11. ~~MySQL external adapter~~ (external databases, loop 398), 12. bundled object storage.
 13. SSO, 14. importers, 15. Terraform provider + GitHub Action.
 
 ---

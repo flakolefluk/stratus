@@ -662,6 +662,8 @@ fn tools() -> Value {
                     "sleep_after_seconds": { "type": "integer", "description": "Scale to zero after this many idle seconds; 0 disables." },
                     "pool_size": { "type": "integer", "description": "Enable PgBouncer with this server-pool size." },
                     "read_replicas": { "type": "integer", "description": "Streaming read replicas (0-5) exposed via <name>-replica." },
+                    "external": { "type": "boolean", "description": "Attach an existing database instead of provisioning one." },
+                    "url": { "type": "string", "description": "Connection URL for an external database (postgres:// or mysql://)." },
                     "idempotency_key": { "type": "string", "description": "Reuse the same database on retries." }
                 },
                 "required": ["application", "name"]
@@ -4530,6 +4532,8 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "sleep_after_seconds",
                 "pool_size",
                 "read_replicas",
+                "external",
+                "url",
             ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();

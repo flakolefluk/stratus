@@ -5738,3 +5738,39 @@ Verified live with application `stage-dom` and environment `stage-dom-env`
 Tests: control plane **168** (the pending-mask test now asserts nested sections
 and host passthrough; a staged-hosts unit test covers the override). Total
 **288**.
+
+## External databases (loop 398)
+
+`POST /applications/{app}/databases` now accepts `external: true` plus a `url`.
+The control plane writes the URL to the `<name>-env` Secret as `DATABASE_URL`
+and creates a `Database` CR with `external: true`, `externalHost`, and
+`externalPort`; the operator creates no Deployment, Service, PVC, or backup
+CronJob for it and reports `ready` with the external host/port. Environments
+inject it exactly like a managed database (`--resources`/link), so applications
+need no changes. Deleting the CR removes the platform's Secret and leaves the
+external server untouched. Invalid schemes/incomplete URLs return **422**.
+The resources page has an "Attach existing database" form and shows
+`external postgres · host:port`; the CLI `database-create --external --url` and
+MCP `create_database` gained `external`/`url`.
+
+Verified live with application `ext-db`:
+
+- `POST …/databases {"name":"ext-bad","external":true,"url":"redis://cache:6379"}`
+  → **422** `url scheme must be postgres, postgresql, or mysql`.
+- `ext-shared` with `postgres://postgres:postgres@stratus-postgres:5432/stratus`
+  → **200**; CR spec carried `external: true`, `externalHost: stratus-postgres`,
+  `externalPort: 5432`; status `{ready: true, host: stratus-postgres,
+  port: 5432}`; no Deployment/PVC/Service named `ext-shared` existed;
+  `ext-shared-env` held the URL.
+- Environment `ext-db-env` with `resources: ["ext-shared"]` deployed
+  `smoke:local`; `stratus env-run … --command 'sh -c "echo URL=$DATABASE_URL"'`
+  succeeded and its logs printed
+  `URL=postgres://postgres:postgres@stratus-postgres:5432/stratus`.
+- Resources page props showed `"external":true` and
+  `"externalHost":"stratus-postgres"`.
+- Cleanup: deleting the database (204) removed `ext-shared-env`; environment
+  and application deleted; command Job deleted; no CRs, Jobs, or pods remain.
+
+Tests: control plane **172** (4 new: managed needs no URL, postgres/mysql
+parsing with default port, unsupported/incomplete URLs, IPv6 host splitting).
+Total **292**.

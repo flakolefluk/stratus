@@ -376,6 +376,13 @@ spec:
               properties:
                 application:
                   type: string
+                external:
+                  type: boolean
+                  default: false
+                externalHost:
+                  type: string
+                externalPort:
+                  type: integer
                 engine:
                   type: string
                   enum: [postgres, mysql]

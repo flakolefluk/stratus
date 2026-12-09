@@ -5341,6 +5341,13 @@ components:
           minimum: 0
           maximum: 5
           description: Streaming read replicas; exposed via <name>-replica.
+        external:
+          type: boolean
+          default: false
+          description: Attach an existing server; no Deployment, Service, or PVC is created.
+        url:
+          type: string
+          description: Connection URL for an external database (postgres:// or mysql://).
     UsageTotal:
       type: object
       properties:
