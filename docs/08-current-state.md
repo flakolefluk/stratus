@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **402 loops** (46-402 in the third run; 297-402 across the
+> Snapshot after **403 loops** (46-403 in the third run; 297-403 across the
 > last passes). The 350-loop handoff cover loops **351-394**; this pass started
 > fresh at loop 395. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
@@ -58,7 +58,7 @@ OpenAPI.
 
 - **No in-flight work.** Everything is pushed and the tree is clean; `git
   log --oneline -1` is authoritative.
-- **Tests 295/295** (domain 37, control plane 175, operator 26, gateway 46,
+- **Tests 296/296** (domain 37, control plane 176, operator 26, gateway 46,
   CLI 4, MCP 4, wake proxy 4), MCP **232 tools**, **disk ~12 GB host /
   11 GB Docker VM free**, **6-7 pods** at rest, **0 Jobs**, **deployments
   183-188 and 192-194 succeeded** (prebuilt-image staging/snapshot/secret
@@ -111,6 +111,15 @@ OpenAPI.
   Rust's `opentelemetry` feature; `observability.otlpEndpoint` in the chart (or
   `OTEL_*` env) exports request spans. Verified against a local collector
   (`service.name=stratus`, route/status attributes).
+- **Loop 403 shipped:** staged deploy and post-deploy commands now apply to the
+  release that stages them (`staged_or_applied`), instead of one release late.
+  Verified while probing git builds: deployment 202 ran the staged `true` after
+  200/201 failed the stale default command.
+- **Git builds investigated, not shipped:** BuildKit's git context ignores the
+  separate generated-Dockerfile input and always uses the repository's own
+  `Dockerfile` (marker test). The correct design is an in-cluster build Job that
+  clones, mounts the generated Dockerfile from a ConfigMap, and calls
+  `buildctl`; the git-source plumbing was reverted. Details in `docs/07`.
 - **Session shipped 44 loops (351-394).** Highlights: full Siren BuildKit
   build, managed Reverb, deploy hooks, cache purge by host/tag/URL, staged
   configuration with masked per-release snapshots and config-aware rollback,

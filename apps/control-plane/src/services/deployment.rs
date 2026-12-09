@@ -232,6 +232,15 @@ impl OperatorDeployTarget {
     }
 }
 
+/// A staged command wins over the applied spec; a staged null clears it.
+fn staged_or_applied<'a>(pending: &'a serde_json::Value, key: &str, applied: Option<&'a str>) -> Option<&'a str> {
+    match pending.get(key) {
+        Some(serde_json::Value::String(command)) => Some(command.as_str()),
+        Some(serde_json::Value::Null) => None,
+        _ => applied,
+    }
+}
+
 /// The command to run before rollout. An explicit environment command wins;
 /// platform-built images fall back to the build plan's default, while prebuilt
 /// images must opt in because their binary layout is unknown.
@@ -266,10 +275,16 @@ impl DeployTarget for OperatorDeployTarget {
 
         let pull_secrets = pull_secrets_from(&environment.data);
 
-        let explicit = environment
-            .data
-            .pointer("/spec/deployCommand")
-            .and_then(serde_json::Value::as_str);
+        // A staged command applies to the deployment that stages it, exactly
+        // like staged variables: the command runs before the rollout patch.
+        let explicit = staged_or_applied(
+            &self.pending,
+            "deployCommand",
+            environment
+                .data
+                .pointer("/spec/deployCommand")
+                .and_then(serde_json::Value::as_str),
+        );
         let Some(command) = deploy_command(explicit, plan, build.digest == "prebuilt") else {
             return Ok(());
         };
@@ -545,12 +560,16 @@ impl DeployTarget for OperatorDeployTarget {
 
         let pull_secrets = pull_secrets_from(&environment.data);
 
-        let command = environment
-            .data
-            .pointer("/spec/postDeployCommand")
-            .and_then(serde_json::Value::as_str)
-            .map(str::trim)
-            .filter(|command| !command.is_empty());
+        let command = staged_or_applied(
+            &self.pending,
+            "postDeployCommand",
+            environment
+                .data
+                .pointer("/spec/postDeployCommand")
+                .and_then(serde_json::Value::as_str),
+        )
+        .map(str::trim)
+        .filter(|command| !command.is_empty());
         let Some(command) = command else {
             return Ok(());
         };
@@ -724,7 +743,7 @@ impl DeployTarget for OperatorDeployTarget {
 
 #[cfg(test)]
 mod tests {
-    use super::{deploy_command, duration_bucket, duration_summary, pull_secrets_from};
+    use super::{deploy_command, duration_bucket, duration_summary, pull_secrets_from, staged_or_applied};
     use crate::services::build::plan_for;
 
     #[test]
@@ -770,6 +789,24 @@ mod tests {
         assert_eq!(secrets[0].name, "production-registry");
 
         assert!(pull_secrets_from(&serde_json::json!({})).is_none());
+    }
+
+    #[test]
+    fn staged_commands_win_over_the_applied_spec() {
+        let pending = serde_json::json!({ "deployCommand": "true" });
+        assert_eq!(
+            staged_or_applied(&pending, "deployCommand", Some("migrate")),
+            Some("true")
+        );
+
+        let cleared = serde_json::json!({ "deployCommand": null });
+        assert_eq!(staged_or_applied(&cleared, "deployCommand", Some("migrate")), None);
+
+        let absent = serde_json::json!({});
+        assert_eq!(
+            staged_or_applied(&absent, "deployCommand", Some("migrate")),
+            Some("migrate")
+        );
     }
 
     #[test]

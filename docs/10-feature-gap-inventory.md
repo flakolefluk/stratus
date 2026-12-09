@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 402**. Statuses below were checked against the tree
+> Snapshot at **loop 403**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -55,7 +55,7 @@ between you and that sentence.
 | 2 | Source control | **Missing** | GitHub App/OAuth, repo+branch selection, framework detect, token broker, GitLab, Bitbucket |
 | 3 | App/env registry | **Done** | Staged config covers rollout settings and domain edits (with a badge on the app page) |
 | 4 | Deploy orchestrator | **Done** | Commit-pinned hooks (depends on source control + git builds); releases snapshot config (masked in API/UI), rollback restores it, and releases diff config |
-| 5 | Build service | **Partial** | Git clone in an isolated build Job, remote builders, cache quota/GC, SBOM/cosign |
+| 5 | Build service | **Partial** | BuildKit git contexts cannot carry the generated Dockerfile (loop 403 finding); needs an in-cluster build Job; remote builders, cache quota/GC, SBOM/cosign |
 | 6 | Runtime operator | **Done** | Multi-cluster; `App`/`Build` CRD path is unused by the deploy flow |
 | 7 | Gateway | **Partial** | WAF/edge rules, edge integrations (explicitly integrate-don't-build); response cache purges by host, tag, or URL |
 | 8 | Scheduler | **Done** | `schedule:list` runs from the dashboard/API (loop 401); scheduler CronJobs verified to run while the app sleeps |
@@ -136,7 +136,7 @@ Dependency-first, cheapest unblockers first:
 1. ~~Private registry pull credentials~~ (done, loop 395).
 2. ~~Registry retention / GC~~ (done, loop 396).
 3. **Staged config diff** — pure control plane, L1 parity behavior.
-4. **Git-source build** (clone `repository`@sha inside a build Job) — the structural one; satisfies ADR-0003 too.
+4. **Git-source build** (clone `repository`@sha inside a build Job) — the structural one; satisfies ADR-0003 too. BuildKit git contexts are not enough: they ignore the generated Dockerfile.
 5. **GitHub connect** (OAuth, repo list, detection) — turns #4 into "push to deploy".
 6. **Deploy-hook rate limiting** — small security loop.
 7. **Publish workflow + multi-arch images** — needed before any install.

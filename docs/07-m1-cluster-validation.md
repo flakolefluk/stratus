@@ -5886,3 +5886,42 @@ Verified live with an OpenTelemetry collector (`otelcol-contrib`) on
   restarted without them.
 
 Tests stay at **295**; fmt/clippy are clean with the new feature.
+
+## Staged deploy commands apply to the deploying release (loop 403)
+
+Staged configuration treats `deployCommand` and `postDeployCommand` like
+variables: the change is held for the next release. But `run_commands` read the
+command only from the applied CR spec, which the rollout patch updates *after*
+the pre-rollout command runs. A staged deploy command therefore applied one
+release late (and in the common case the new image failed the old command).
+`staged_or_applied` now lets a staged string win, a staged null clear it, and an
+absent key fall back to the spec, for both deploy and post-deploy commands.
+
+Found and verified while testing git builds: deployments 200/201 failed with
+`/usr/local/bin/git-test: not found` (the old default `… migrate --force`);
+after the fix, deployment 202 ran the staged `true` and moved on to the
+rollout. The unit test covers string, null, and absent staging states.
+
+Tests: control plane **176** (1 new). Total **296**.
+
+## Git-source build investigation (not shipped)
+
+Attempted to build straight from `application.repository` with BuildKit's git
+context (`--opt context=<url>#<ref>`), so the clone happens inside BuildKit and
+never on the control plane. Findings:
+
+- BuildKit loads the repo, resolves the commit, and builds; the registry push
+  and base-image pull work once the daemon marks `host.docker.internal:5050`
+  insecure.
+- **The frontend ignores the separate Dockerfile input whenever the context is
+  a git URL** (with or without a `#ref`, and regardless of argument order). It
+  always reads `Dockerfile` from the repository, which discards Stratus's
+  generated Dockerfile and the `/usr/local/bin/{binary}` contract.
+- A marker test confirmed it: local and git-context builds both produced the
+  repository's `LABEL`, never the local Dockerfile's.
+
+So git builds need an in-cluster build Job (git clone + `buildctl build` with a
+local context and the generated Dockerfile mounted from a ConfigMap), not a
+BuildKit git context. The source abstraction, `BuildSource::Git` args, and the
+`repository`-based selection were reverted to keep the tree honest; the
+staged-command fix above was kept.
