@@ -1050,10 +1050,14 @@ OpenAPI.
    `/tmp/stratus-token` exist; rebuild any that are missing. Build with
    `scripts/build-watchdog.py`; the shared target was removed, so the first
    build is cold.
-3. Start the control plane from `apps/control-plane` under
-   `screen -dmS stratus-cp …` and the operator with the same
-   `STRATUS_SECRET_KEY` as the control plane (see **Restart**); verify
-   `/api/health` and that exactly one operator screen is running.
+3. Start the control plane and operator as **harness background tool commands**
+   (the `background: true` flag), not `screen`/`nohup` — those children are
+   reaped when the spawning command returns. Use:
+   - `exec /tmp/start-cp-keyfile.sh` (key file `/tmp/stratus-key`, same key
+     material as `/tmp/start-cp.sh`)
+   - `RUST_LOG=info STRATUS_SECRET_KEY_FILE=/tmp/stratus-key exec /tmp/stratus-operator`
+
+   Verify `/api/health` and exactly one operator process.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
 5. Pick one candidate from **Next loop candidates (post-497)**.
@@ -1381,12 +1385,18 @@ GITHUB_WEBHOOK_SECRET='<github secret>' GITLAB_WEBHOOK_SECRET='<gitlab secret>' 
 STRATUS_PREVIEW_HOST_SUFFIX=siren.local STRATUS_PREVIEW_URL_PORT=18084 \
 STRATUS_PREVIEW_URL_SCHEME=http STRATUS_PREVIEW_IMAGE=siren:linux \
 STRATUS_PREVIEW_BASE_ENV=production RUST_LOG=info \
-nohup /tmp/stratus-control-plane >/tmp/stratus-control-plane.log 2>&1 &
+# Run this as a harness background tool command (background: true).
+exec /tmp/start-cp-keyfile.sh
 
-# operator (same key as the control plane; see /tmp/start-cp.sh)
-STRATUS_SECRET_KEY='<same STRATUS_SECRET_KEY>' \
-RUST_LOG=info nohup /tmp/stratus-operator >/tmp/stratus-operator.log 2>&1 &
+# operator (same sealing key as the control plane)
+# Run as a harness background tool command (background: true):
+RUST_LOG=info STRATUS_SECRET_KEY_FILE=/tmp/stratus-key exec /tmp/stratus-operator
 ```
+
+`/tmp/start-cp-keyfile.sh` reads the same key material from `/tmp/stratus-key`;
+recreate that file from `/tmp/start-cp.sh` if it is missing. `screen` and plain
+`nohup … &` children were reaped between tool calls in this harness; do not
+rely on them.
 
 Binaries live in `/tmp`; build targets were removed to save disk. Rebuild with
 `cargo build --manifest-path ...` if `/tmp` is lost.
