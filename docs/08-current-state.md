@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-08**. Local kind validation environment.
+> Snapshot: **2026-12-10**. Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
@@ -11,15 +11,15 @@
 > pass shipped 22 loops. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head. The pass was closed deliberately
-> after loop 412; start the next pass in a fresh session.
-> The 395-412 pass added private-registry pulls, registry retention, staged
+> after loop 416; start the next pass in a fresh session.
+> The 395-416 pass added private-registry pulls, registry retention, staged
 > domains, external databases, bundled object storage, preview comment editing,
 > `schedule:list`, OTLP tracing, staged deploy commands, command-Job cleanup,
 > Sentry error tracking, community files, git-source builds in an in-cluster
-> Job, encrypted deployment snapshots, retained environment logs, commit-pinned
-> git builds, commit-pinned deploy hooks, a **dashboard archive panel**, archive search, and
-> **sealed environment variables in the CR** and **NDJSON log export**. Remaining
-> work is encrypting the database copy of settings, SSO, importers, and
+> Job, encrypted deployment snapshots, retained environment logs (panel, search,
+> NDJSON export), commit-pinned git builds and deploy hooks, sealed CR
+> variables, the dashboard commit field, and the build watchdog. Remaining work
+> is encrypting the database copy of settings, SSO, importers, and
 > environment-blocked HA. See `docs/09-session-performance.md` for the rules.
 
 **What v0.1 has today:** repository builds pinned to a requested or resolved commit in a per-deployment Job, encrypted release snapshots, retained environment logs with a dashboard archive panel, scoped views, staged configuration (variables, resources, commands, probes, sizing), immutable releases with config snapshots, config-aware rollback, and config diffs, masked variable values, staged secrets that never touch the database, log drains, secret promotion out of the spec, organization-wide secrets, masked release snapshots, a `/docs` API reference, `.stratus` CLI defaults, preview PR comments, an environment doctor, Slack notifications, rate-limited public deploy hooks, gateway cache purge by host/tag/URL, complete managed Reverb (provisioning, cleanup, unique hosts, Pusher variables, allowed origins, export/import, preview parity), full dashboard CRUD, idle database/cache
@@ -210,11 +210,12 @@ OpenAPI.
 - **Deploy hook:** staging has an enabled hook
   (`GET /api/environments/staging/deploy-hook`); rotate/revoke from the
   dashboard, CLI (`stratus deploy-hook`), or MCP.
-- **Published + CI green:** origin is
-  `git@github.com:flakolefluk/stratus.git`; every push this pass was green,
-  ending with **`48218609659`** (the 395-406 handoff). Earlier runs:
-  `48212428530` (tracing), `48211466309` (schedule), `48210523063` (preview
-  comments), `48209923312` (object storage), `48204284294` (registry pulls).
+- **Published + CI green:** origin is `git@github.com:flakolefluk/stratus.git`.
+  HEAD **`55cfcf1`** is green (`48441822800`). Pushes `48440341559` and
+  `48441572493` failed because the new `crates/secrets` joined the offline
+  domain workspace; `55cfcf1` excludes it and adds a dedicated
+  `fmt/clippy/test` step. Earlier runs: `48438028582` (archive search),
+  `48361614465` (commit pinning), `48359051952` (log retention).
 - **Siren moved** to the `laravel-rust` repo root; `/tmp/siren-build-src` was
   re-synced and the docs paths updated.
 - **Managed Reverb (loop 359):** `staging-reverb` is now created by the control
