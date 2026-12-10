@@ -215,9 +215,7 @@ pub async fn store(Valid(form): Valid<CreateToken>) -> laravel::Result<Json<Valu
     // An unscoped token is a platform credential; scoped tokens are checked
     // against the target organization, application, or environment instead.
     let scoped = form.organization.is_some() || form.application.is_some() || form.environment.is_some();
-    if !scoped
-        && let Err(response) = access::require_platform_admin().await
-    {
+    if !scoped && let Err(response) = access::require_platform_admin().await {
         return Err(laravel::abort_with(response.status(), "administrator access required"));
     }
     Ok(Json(issue_token(form).await?))
@@ -387,9 +385,7 @@ pub async fn index_page() -> laravel::Result<laravel::inertia::Page> {
 
 pub async fn store_web(Valid(form): Valid<CreateToken>) -> laravel::Result<Response> {
     let scoped = form.organization.is_some() || form.application.is_some() || form.environment.is_some();
-    if !scoped
-        && let Err(response) = access::require_platform_admin().await
-    {
+    if !scoped && let Err(response) = access::require_platform_admin().await {
         return Err(laravel::abort_with(response.status(), "administrator access required"));
     }
     let value = issue_token(form).await?;
