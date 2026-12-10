@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Run the same checks as .github/workflows/ci.yml on this machine.
+#
+# CI runs on a clean Ubuntu x86_64 runner; this script runs the commands in
+# order against the local toolchain. It does not reproduce Actions plumbing
+# (checkout, artifact upload) or the multi-arch image builds in images.yml.
+#
+#   make ci
+#   STRATUS_CI_TARGET=/path/to/target make ci      # reuse a build directory
+#   STRATUS_CI_SKIP_DISK_CHECK=1 make ci           # ignore the free-space guard
+
+set -eu
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+if ! command -v cargo >/dev/null 2>&1; then
+    export PATH="$HOME/.cargo/bin:$PATH"
+fi
+
+# Shared target directory so the checks do not scatter multi-GB targets
+# through every crate. Point STRATUS_CI_TARGET at a larger disk if needed.
+export CARGO_TARGET_DIR="${STRATUS_CI_TARGET:-${TMPDIR:-/tmp}/stratus-ci-target}"
+export CARGO_INCREMENTAL=0
+
+step() {
+    printf '\n==> %s\n' "$*"
+}
+
+free_kb="$(df -Pk "$ROOT" | awk 'NR == 2 { print $4 }')"
+if [ "${STRATUS_CI_SKIP_DISK_CHECK:-0}" != "1" ]; then
+    if [ "${free_kb:-0}" -lt 4000000 ]; then
+        echo "error: only $((free_kb / 1024)) MB free; free space or set STRATUS_CI_SKIP_DISK_CHECK=1" >&2
+        exit 1
+    elif [ "${free_kb:-0}" -lt 6000000 ]; then
+        echo "warning: only $((free_kb / 1024)) MB free; the checks may run out of disk" >&2
+    fi
+fi
+
+echo "ci-local: target directory $CARGO_TARGET_DIR"
+
+step "Domain (fmt, clippy, test)"
+cargo fmt --manifest-path crates/domain/Cargo.toml -- --check
+cargo clippy --manifest-path crates/domain/Cargo.toml --offline -- -D warnings
+cargo test --manifest-path crates/domain/Cargo.toml --offline
+
+step "YAML syntax"
+ruby -e 'require "yaml"; files = Dir.glob("{deploy/compose,deploy/dev/kind,deploy/helm/stratus/crds,packages}/**/*.{yaml,yml}") + ["deploy/helm/stratus/values.yaml"]; files.each { |f| YAML.load_file(f); puts "ok " + f }'
+helm template stratus deploy/helm/stratus --namespace stratus-system >/dev/null
+
+step "Shell syntax"
+sh -n deploy/install/k3s.sh
+bash -n scripts/ci-local.sh
+
+step "CLI, MCP, gateway, generated client"
+cargo check --manifest-path apps/cli/Cargo.toml
+cargo fmt --manifest-path apps/cli/Cargo.toml -- --check
+cargo check --manifest-path apps/mcp/Cargo.toml
+cargo fmt --manifest-path apps/mcp/Cargo.toml -- --check
+cargo check --manifest-path services/gateway/Cargo.toml
+cargo fmt --manifest-path services/gateway/Cargo.toml -- --check
+cargo test --manifest-path services/gateway/Cargo.toml
+cargo fmt --manifest-path packages/api-client/rust/Cargo.toml -- --check
+cargo test --manifest-path packages/api-client/rust/Cargo.toml
+python3 packages/api-client/generate-rust.py
+cargo fmt --manifest-path packages/api-client/rust/Cargo.toml
+git diff --exit-code -- packages/api-client/rust/src/lib.rs
+
+step "SBOM (CycloneDX)"
+python3 scripts/sbom.py --check
+
+step "Secrets"
+cargo fmt --manifest-path crates/secrets/Cargo.toml -- --check
+cargo clippy --manifest-path crates/secrets/Cargo.toml -- -D warnings
+cargo test --manifest-path crates/secrets/Cargo.toml
+
+step "Control plane"
+cargo clippy --manifest-path apps/control-plane/Cargo.toml -- -D warnings
+cargo fmt --manifest-path apps/control-plane/Cargo.toml -- --check
+cargo test --manifest-path apps/control-plane/Cargo.toml --lib
+
+step "Operator"
+cargo clippy --manifest-path services/operator/Cargo.toml -- -D warnings
+cargo fmt --manifest-path services/operator/Cargo.toml -- --check
+cargo test --manifest-path services/operator/Cargo.toml
+
+step "All CI checks passed"

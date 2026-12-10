@@ -28,6 +28,9 @@ clippy:
 
 check: fmt clippy test
 
+ci:
+	bash scripts/ci-local.sh
+
 check-light:
 	$(CARGO) check --manifest-path apps/cli/Cargo.toml
 	$(CARGO) check --manifest-path apps/mcp/Cargo.toml

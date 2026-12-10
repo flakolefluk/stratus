@@ -3475,9 +3475,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             if !permissions.is_empty() {
                 body["permissions"] = json!(permissions);
             }
-            let role: Value = api
-                .post(&format!("/organizations/{organization}/roles"), &body)
-                .await?;
+            let role: Value = api.post(&format!("/organizations/{organization}/roles"), &body).await?;
             pretty(role)
         }
         "update_role" => {
