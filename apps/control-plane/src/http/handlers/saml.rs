@@ -21,15 +21,55 @@ pub async fn start(session: Session) -> Response {
     };
 
     match saml::start(&config).await {
-        Ok((url, request_id)) => {
-            session.put(REQUEST_ID, request_id);
-            Redirect::to(url).into_response()
+        Ok(started) => {
+            session.put(REQUEST_ID, started.request_id);
+            if let Some(url) = started.redirect_url {
+                return Redirect::to(url).into_response();
+            }
+            if let (Some(action), false) = (started.form_action, started.form_fields.is_empty()) {
+                return (
+                    [(axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8")],
+                    post_form_page(&action, &started.form_fields),
+                )
+                    .into_response();
+            }
+            (
+                StatusCode::BAD_GATEWAY,
+                "the identity provider has no usable SSO endpoint",
+            )
+                .into_response()
         }
         Err(error) => {
             tracing::warn!(%error, "SAML start failed");
             Redirect::to("/login?saml_error=provider").into_response()
         }
     }
+}
+
+fn escape(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+fn post_form_page(action: &str, fields: &[(String, String)]) -> String {
+    let inputs = fields
+        .iter()
+        .map(|(name, value)| {
+            format!(
+                "<input type=\"hidden\" name=\"{}\" value=\"{}\">",
+                escape(name),
+                escape(value)
+            )
+        })
+        .collect::<String>();
+    format!(
+        "<!doctype html><html><head><title>Signing in</title></head><body onload=\"document.forms[0].submit()\"><form method=\"post\" action=\"{}\">{inputs}<noscript><button type=\"submit\">Continue</button></noscript></form></body></html>",
+        escape(action)
+    )
 }
 
 /// `GET /auth/saml/metadata` — SP metadata for IdP import.

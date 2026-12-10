@@ -127,19 +127,43 @@ pub fn metadata(config: &Config) -> Result<String, String> {
     sp(config).map(|sp| sp.metadata_xml().to_string())
 }
 
-/// Start a login: returns the IdP redirect URL and the AuthnRequest id.
-pub async fn start(config: &Config) -> Result<(String, String), String> {
+pub struct Started {
+    pub redirect_url: Option<String>,
+    pub form_action: Option<String>,
+    pub form_fields: Vec<(String, String)>,
+    pub request_id: String,
+}
+
+/// Start a login with HTTP-Redirect when the IdP publishes it, otherwise an
+/// auto-submitting HTTP-POST form.
+pub async fn start(config: &Config) -> Result<Started, String> {
     let (sp, idp) = descriptor(config).await?;
+
+    if let Ok(started) = sp.start_sso(&idp, StartSso::redirect())
+        && let Ok(url) = started.outbound.redirect_url()
+    {
+        return Ok(Started {
+            redirect_url: Some(url.to_string()),
+            form_action: None,
+            form_fields: Vec::new(),
+            request_id: started.pending.request_id().as_str().to_string(),
+        });
+    }
+
     let started = sp
-        .start_sso(&idp, StartSso::redirect())
+        .start_sso(&idp, StartSso::post())
         .map_err(|error| error.to_string())?;
-    let url = started
-        .outbound
-        .redirect_url()
-        .map_err(|error| error.to_string())?
-        .to_string();
-    let request_id = started.pending.request_id().as_str().to_string();
-    Ok((url, request_id))
+    let form = started.outbound.post_form().map_err(|error| error.to_string())?;
+    Ok(Started {
+        redirect_url: None,
+        form_action: Some(form.action().as_str().to_string()),
+        form_fields: form
+            .fields()
+            .iter()
+            .map(|field| (field.name().to_string(), field.value().to_string()))
+            .collect(),
+        request_id: started.pending.request_id().as_str().to_string(),
+    })
 }
 
 /// Verify an ACS POST, fetching URL metadata when configured.
@@ -250,8 +274,10 @@ mod tests {
         )
         .unwrap();
 
-        let (url, request_id) = start(&cfg).await.unwrap();
-        let query = reqwest::Url::parse(&url).unwrap().query().unwrap_or("").to_string();
+        let started = start(&cfg).await.unwrap();
+        let url = started.redirect_url.as_deref().unwrap();
+        let request_id = started.request_id;
+        let query = reqwest::Url::parse(url).unwrap().query().unwrap_or("").to_string();
         let received = idp
             .receive_sso(
                 &sp_descriptor,
@@ -285,6 +311,41 @@ mod tests {
         assert_eq!(session.name_id().value(), "SAML.User@Example.test");
         let groups = session.attributes().get("groups").unwrap();
         assert_eq!(groups.values()[0].as_str(), "manager");
+    }
+
+    #[tokio::test]
+    async fn falls_back_to_post_binding() {
+        let (creds, _cert) = credentials();
+        let idp_entity = "https://idp.example.test/metadata";
+        let idp = Saml::idp(
+            IdpConfig::builder(EntityId::try_new(idp_entity).unwrap())
+                .sso_endpoint(SsoEndpoint::post("https://idp.example.test/sso-post").unwrap())
+                .credentials(creds)
+                .validation(IdpValidationPolicy::recommended())
+                .build()
+                .unwrap(),
+        )
+        .unwrap();
+        let cfg = Config {
+            idp_entity_id: idp_entity.to_string(),
+            idp_metadata: Some(idp.metadata_xml().to_string()),
+            idp_metadata_file: None,
+            idp_metadata_url: None,
+            sp_entity_id: "https://sp.example.test/metadata".to_string(),
+            acs_url: "https://sp.example.test/acs".to_string(),
+            label: "SAML".to_string(),
+            organization: None,
+            default_role: "member".to_string(),
+            groups_attribute: "groups".to_string(),
+        };
+
+        let started = start(&cfg).await.unwrap();
+        assert!(started.redirect_url.is_none());
+        assert_eq!(
+            started.form_action.as_deref(),
+            Some("https://idp.example.test/sso-post")
+        );
+        assert!(started.form_fields.iter().any(|(name, _)| name == "SAMLRequest"));
     }
 
     #[tokio::test]

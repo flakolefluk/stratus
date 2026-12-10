@@ -47,8 +47,26 @@ fn encode(value: &str) -> String {
 fn main() {
     let args = std::env::args().collect::<Vec<_>>();
     match args.get(1).map(String::as_str) {
-        Some("metadata") => {
-            println!("{}", idp().metadata_xml());
+        Some("metadata") | Some("metadata-post") => {
+            if args.get(1).map(String::as_str) == Some("metadata-post") {
+                let credentials = Credentials {
+                    signing_key: Some(PrivateKeyPem::new(IDP_KEY)),
+                    signing_certificate: Some(CertificatePem::new(IDP_CERT)),
+                    ..Credentials::default()
+                };
+                let idp = Saml::idp(
+                    IdpConfig::builder(EntityId::try_new(IDP_ENTITY).unwrap())
+                        .sso_endpoint(SsoEndpoint::post("https://idp.example.test/sso").unwrap())
+                        .credentials(credentials)
+                        .validation(IdpValidationPolicy::recommended())
+                        .build()
+                        .unwrap(),
+                )
+                .unwrap();
+                println!("{}", idp.metadata_xml());
+            } else {
+                println!("{}", idp().metadata_xml());
+            }
         }
         Some("respond") => {
             let query = args.get(2).expect("query string");

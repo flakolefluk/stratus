@@ -7128,3 +7128,19 @@ Verified live with the mock IdP:
 - The disabled path remains **400** (the flag defaults to false).
 - Cleaned up the user and restored the baseline control plane. Control plane
   tests **227**.
+
+## SAML HTTP-POST start binding (loop 487)
+
+If the IdP metadata has no HTTP-Redirect `SingleSignOnService`, `/auth/saml`
+now starts with HTTP-POST instead: it renders a small auto-submitting form to
+the IdP's POST endpoint and keeps the AuthnRequest id in the session. The ACS
+path is unchanged.
+
+Verified live with a POST-only mock IdP metadata file:
+
+- Login page showed “Sign in with PostSAML”.
+- `GET /auth/saml` returned **200** HTML with
+  `<form method="post" action="https://idp.example.test/sso">` and a
+  `SAMLRequest` field; health stayed **200**.
+- A unit test also asserts the fallback picks the POST endpoint and emits the
+  request field. Control plane tests **228**.
