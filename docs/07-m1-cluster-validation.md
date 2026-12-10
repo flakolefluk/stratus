@@ -6835,3 +6835,15 @@ Reverbs are intentionally not duplicated. CLI `app-duplicate` and MCP
 Verified by duplicating `siren` into `siren-copy`: only `siren-copy-production`
 and `siren-copy-staging` were created (paused, 0 replicas) with sealed
 `APP_KEY`; the preview-derived environment was skipped. The copy was deleted.
+
+## Audit client IP and user agent (loop 456)
+
+Audit rows now store the client address and user agent from the request context
+(`x-real-ip`, or `x-forwarded-for` when preserved by the framework). API and
+dashboard middleware set the context; `application.created` was also added so
+API creation is audited.
+
+Verified with headers `x-real-ip: 198.51.100.9` and
+`user-agent: audit-check`: the `application.created` row carried both values.
+(`x-forwarded-for` is stripped by the framework in this deployment, so
+`x-real-ip` is the working header.)

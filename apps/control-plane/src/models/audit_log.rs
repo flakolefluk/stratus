@@ -9,6 +9,10 @@ pub struct AuditLog {
     pub subject_type: String,
     pub subject_id: String,
     pub metadata: Option<String>,
+    /// Client address from the proxy headers, when present.
+    pub ip: Option<String>,
+    /// Client user agent, when present.
+    pub user_agent: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

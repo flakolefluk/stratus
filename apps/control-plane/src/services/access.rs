@@ -65,7 +65,6 @@ tokio::task_local! {
     static CURRENT_USER: Option<User>;
 }
 
-/// Run the request with the authenticated user available to handlers.
 tokio::task_local! {
     /// Application and environment ids a bearer token is restricted to.
     static TOKEN_SCOPE: (Option<i64>, Option<i64>);
@@ -97,6 +96,7 @@ fn scope_allows_environment(environment_id: i64, application_id: i64) -> bool {
     application.is_none_or(|scoped| scoped == application_id)
 }
 
+/// Run the request with the authenticated user available to handlers.
 pub async fn with_user<F: Future>(user: Option<User>, future: F) -> F::Output {
     CURRENT_USER.scope(user, future).await
 }

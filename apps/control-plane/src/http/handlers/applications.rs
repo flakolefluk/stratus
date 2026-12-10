@@ -2492,6 +2492,18 @@ pub async fn store(
         }
     };
 
+    crate::services::audit::record(
+        "application.created",
+        "application",
+        &application.slug,
+        json!({
+            "name": application.name,
+            "repository": application.repository,
+            "region": application.region,
+        }),
+    )
+    .await;
+
     Ok(Json(application))
 }
 

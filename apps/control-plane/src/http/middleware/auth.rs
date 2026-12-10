@@ -6,12 +6,40 @@ use laravel::time::Dates;
 use crate::models::{ApiToken, User};
 use crate::services::tokens;
 
+fn client_address(request: &Request) -> Option<String> {
+    request
+        .headers()
+        .get("x-forwarded-for")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(',').next())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToString::to_string)
+        .or_else(|| {
+            request
+                .headers()
+                .get("x-real-ip")
+                .and_then(|value| value.to_str().ok())
+                .map(ToString::to_string)
+        })
+}
+
+fn user_agent(request: &Request) -> Option<String> {
+    request
+        .headers()
+        .get("user-agent")
+        .and_then(|value| value.to_str().ok())
+        .map(ToString::to_string)
+}
+
 /// Require a bearer token when `STRATUS_AUTH_REQUIRED=true`.
 ///
 /// Webhooks authenticate with their own signatures, and the first token may be
 /// created while the token table is empty.
 #[middleware]
 pub async fn require_api_token(request: Request, next: Next) -> laravel::Result<Response> {
+    let ip = client_address(&request);
+    let user_agent = user_agent(&request);
     let required = std::env::var("STRATUS_AUTH_REQUIRED")
         .ok()
         .is_some_and(|value| value == "true" || value == "1");
@@ -73,8 +101,11 @@ pub async fn require_api_token(request: Request, next: Next) -> laravel::Result<
     Ok(crate::services::access::with_token_scope(
         token.application_id,
         token.environment_id,
-        crate::services::access::with_user(user, async {
-            crate::services::audit::with_actor(actor, next.run(request)).await
+        crate::services::audit::with_request_context(ip, user_agent, async {
+            crate::services::access::with_user(user, async {
+                crate::services::audit::with_actor(actor, next.run(request)).await
+            })
+            .await
         }),
     )
     .await)

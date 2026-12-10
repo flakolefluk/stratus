@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 454**. Statuses below were checked against the tree
+> Snapshot at **loop 456**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -72,7 +72,7 @@ between you and that sentence.
 | 19 | CLI / SDK / MCP | **Partial** | CLI has `.stratus` defaults; generated TypeScript and Rust clients ship (Rust 317 methods, loop 430/442). Remaining: typed Rust response models |
 | 20 | Previews | **Partial** | GitHub/GitLab/Bitbucket webhooks (451), in-place comments (400), and `preview_database_branch` (419). Remaining: per-resource cache/queue policies |
 | 21 | Backup/restore | **Done** | Restore-to-new-cluster, PITR verification |
-| 22 | Audit/compliance | **Done** | SSO, SOC2-style controls (v1.0) |
+| 22 | Audit/compliance | **Done** | SSO, client IP/user-agent on audit rows (456), SOC2-style controls (v1.0) |
 
 ---
 
