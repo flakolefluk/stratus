@@ -156,7 +156,7 @@ async fn create_invitation(
     let role = match form.role.as_deref() {
         Some(value) => Role::parse(value).ok_or((
             StatusCode::UNPROCESSABLE_ENTITY,
-            "role must be owner, admin, or member".to_string(),
+            "role must be owner, admin, manager, developer, member, or viewer".to_string(),
         ))?,
         None => Role::Member,
     };

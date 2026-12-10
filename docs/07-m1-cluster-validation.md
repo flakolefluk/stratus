@@ -7001,3 +7001,27 @@ Verified live with the env key removed:
 - `helm template` renders cleanly with and without the key-file Secret; the
   mount and `STRATUS_SECRET_KEY_FILE` appear only when configured.
 - Secrets crate tests **7/7** (new file-key test).
+
+## Organization role set and viewer read-only enforcement (loop 481)
+
+Organization roles are now owner/admin/manager/developer/member/viewer.
+Owners and admins manage everything; managers and developers (and the legacy
+member name) keep write access; viewers are read-only; admin-only surfaces
+(invitations, members, tokens, settings) still require owner/admin. The role
+mapping happens once in `application_role`, so every application, environment,
+preview, deployment, and managed-resource check follows it.
+
+Verified live with a token bound to a second user:
+
+- **Viewer**: `GET /applications/siren/environments` **200**; cache create
+  **403** (`requires the Write access level; you have viewer`); invitation
+  **403** (admin required).
+- **Manager**: environments **200**, cache create **200**, but invitation
+  **403**.
+- **Developer** and legacy **member**: cache create **200**.
+- Admin invitation with `role: manager` → **200** and the response carried
+  `role: manager`; `role: superuser` → **422** with the expanded validation
+  message.
+- Removed the three throwaway caches, the invitation, and the token; restored
+  the second user to `member`. Tests: control plane **219** (two new role
+  mapping tests); frontend types/build pass.

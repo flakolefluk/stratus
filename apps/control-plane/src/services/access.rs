@@ -21,7 +21,11 @@ use crate::services::resources::ResourceTarget;
 pub enum Role {
     Owner,
     Admin,
+    Manager,
+    Developer,
+    /// Legacy name kept for existing memberships; behaves like `Developer`.
     Member,
+    Viewer,
 }
 
 impl Role {
@@ -29,7 +33,10 @@ impl Role {
         match value {
             "owner" => Some(Self::Owner),
             "admin" => Some(Self::Admin),
+            "manager" => Some(Self::Manager),
+            "developer" => Some(Self::Developer),
             "member" => Some(Self::Member),
+            "viewer" => Some(Self::Viewer),
             _ => None,
         }
     }
@@ -38,15 +45,20 @@ impl Role {
         match self {
             Self::Owner => "owner",
             Self::Admin => "admin",
+            Self::Manager => "manager",
+            Self::Developer => "developer",
             Self::Member => "member",
+            Self::Viewer => "viewer",
         }
     }
 
     pub fn rank(&self) -> u8 {
         match self {
-            Self::Owner => 3,
-            Self::Admin => 2,
-            Self::Member => 1,
+            Self::Owner => 5,
+            Self::Admin => 4,
+            Self::Manager => 3,
+            Self::Developer | Self::Member => 2,
+            Self::Viewer => 1,
         }
     }
 
@@ -263,7 +275,8 @@ pub async fn application_role(application: &Application) -> laravel::Result<Opti
     let Some(organization_role) = role_in(application.organization_id).await? else {
         return Ok(None);
     };
-    if organization_role.at_least(Role::Admin) {
+    let baseline = baseline_application_role(organization_role);
+    if baseline == ApplicationRole::Admin {
         return Ok(Some(ApplicationRole::Admin));
     }
 
@@ -272,7 +285,7 @@ pub async fn application_role(application: &Application) -> laravel::Result<Opti
         .count()
         .await?;
     if members == 0 {
-        return Ok(Some(ApplicationRole::Developer));
+        return Ok(Some(baseline));
     }
 
     let member = ApplicationMember::query()
@@ -282,6 +295,17 @@ pub async fn application_role(application: &Application) -> laravel::Result<Opti
         .await?;
 
     Ok(member.and_then(|member| ApplicationRole::parse(&member.role)))
+}
+
+/// Organization roles map to an application role when no app grant exists.
+/// Owners/admins manage every app; viewers stay read-only; manager/developer
+/// (and legacy member) get write access.
+fn baseline_application_role(role: Role) -> ApplicationRole {
+    match role {
+        Role::Owner | Role::Admin => ApplicationRole::Admin,
+        Role::Viewer => ApplicationRole::Viewer,
+        Role::Manager | Role::Developer | Role::Member => ApplicationRole::Developer,
+    }
 }
 
 /// Whether the current dashboard user can see the application.
@@ -536,12 +560,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn roles_rank_from_owner_down_to_member() {
+    fn roles_rank_from_owner_down_to_viewer() {
         assert!(Role::Owner.at_least(Role::Admin));
-        assert!(Role::Admin.at_least(Role::Member));
+        assert!(Role::Admin.at_least(Role::Manager));
+        assert!(Role::Manager.at_least(Role::Member));
+        assert!(Role::Member.at_least(Role::Viewer));
         assert!(!Role::Member.at_least(Role::Admin));
-        assert_eq!(Role::parse("owner"), Some(Role::Owner));
+        assert!(!Role::Viewer.at_least(Role::Member));
+        for (name, role) in [
+            ("owner", Role::Owner),
+            ("admin", Role::Admin),
+            ("manager", Role::Manager),
+            ("developer", Role::Developer),
+            ("member", Role::Member),
+            ("viewer", Role::Viewer),
+        ] {
+            assert_eq!(Role::parse(name), Some(role));
+            assert_eq!(role.as_str(), name);
+        }
         assert_eq!(Role::parse("nope"), None);
+    }
+
+    #[test]
+    fn organization_roles_map_to_application_access() {
+        assert_eq!(baseline_application_role(Role::Owner), ApplicationRole::Admin);
+        assert_eq!(baseline_application_role(Role::Admin), ApplicationRole::Admin);
+        assert_eq!(baseline_application_role(Role::Manager), ApplicationRole::Developer);
+        assert_eq!(baseline_application_role(Role::Developer), ApplicationRole::Developer);
+        assert_eq!(baseline_application_role(Role::Member), ApplicationRole::Developer);
+        assert_eq!(baseline_application_role(Role::Viewer), ApplicationRole::Viewer);
     }
 
     #[test]

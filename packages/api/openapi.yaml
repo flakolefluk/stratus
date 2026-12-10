@@ -4791,7 +4791,7 @@ paths:
                   type: string
                 role:
                   type: string
-                  enum: [owner, admin, member]
+                  enum: [owner, admin, manager, developer, member, viewer]
       responses:
         "200":
           description: Added
@@ -4827,7 +4827,7 @@ paths:
                   type: string
                 role:
                   type: string
-                  enum: [owner, admin, member]
+                  enum: [owner, admin, manager, developer, member, viewer]
       responses:
         "200":
           description: Invitation created; includes the one-time URL

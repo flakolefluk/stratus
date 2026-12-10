@@ -100,7 +100,11 @@ pub async fn store(organization: Organization, Valid(form): Valid<AddMember>) ->
         Some(value) => match Role::parse(value) {
             Some(role) => role,
             None => {
-                return Ok((StatusCode::UNPROCESSABLE_ENTITY, "role must be owner, admin, or member").into_response());
+                return Ok((
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "role must be owner, admin, manager, developer, member, or viewer",
+                )
+                    .into_response());
             }
         },
         None => Role::Member,
@@ -169,7 +173,11 @@ pub async fn update(
     }
 
     let Some(role) = Role::parse(&form.role) else {
-        return Ok((StatusCode::UNPROCESSABLE_ENTITY, "role must be owner, admin, or member").into_response());
+        return Ok((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "role must be owner, admin, manager, developer, member, or viewer",
+        )
+            .into_response());
     };
 
     let id: i64 = match membership.parse() {
