@@ -20,6 +20,12 @@ type Application = {
     preview_database_branch: boolean;
 };
 
+type GitlabProject = {
+    path_with_namespace: string;
+    default_branch?: string | null;
+    visibility?: string | null;
+};
+
 type GithubRepository = {
     full_name: string;
     default_branch?: string | null;
@@ -73,6 +79,7 @@ export default function ApplicationShow({
     activity,
     pending,
     github_repositories,
+    gitlab_projects,
     csrf_token,
 }: {
     application: Application;
@@ -85,6 +92,7 @@ export default function ApplicationShow({
     activity: AuditEntry[];
     pending: Record<string, number>;
     github_repositories: GithubRepository[];
+    gitlab_projects: GitlabProject[];
     csrf_token: string;
 }) {
     return (
@@ -334,6 +342,33 @@ export default function ApplicationShow({
                     Save settings
                 </button>
             </form>
+
+            {gitlab_projects.length > 0 && (
+                <form
+                    method="post"
+                    action={`/applications/${application.slug}/gitlab-project`}
+                    className="mt-6 flex items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Use a GitLab project</span>
+                        <select
+                            name="project"
+                            defaultValue={application.repository ?? ''}
+                            className="mt-1 w-96 rounded border px-3 py-2 font-mono"
+                        >
+                            {gitlab_projects.map((project) => (
+                                <option key={project.path_with_namespace} value={project.path_with_namespace}>
+                                    {project.path_with_namespace}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        Use project
+                    </button>
+                </form>
+            )}
 
             {github_repositories.length > 0 && (
                 <form

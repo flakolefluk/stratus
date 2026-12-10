@@ -19,6 +19,7 @@ pub mod environment_members;
 pub mod environments;
 pub mod failed_jobs;
 pub mod github;
+pub mod gitlab;
 pub mod health;
 pub mod importers;
 pub mod invitations;

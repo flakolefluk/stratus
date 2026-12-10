@@ -35,6 +35,7 @@ pub mod exports;
 pub mod failed_jobs;
 pub mod forge;
 pub mod github;
+pub mod gitlab;
 pub mod heroku;
 pub mod idempotency;
 pub mod laravel_cloud;

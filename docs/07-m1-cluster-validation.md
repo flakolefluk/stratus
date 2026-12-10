@@ -6574,3 +6574,27 @@ Verified with a throwaway 1 GiB PVC seeded with a 2 MB file and a 1 MB limit:
   `/cache/buildkit`.
 - The PVC, seed/check pods, Job, and override were removed; staging/production/
   `ws` stayed 200/200/OK.
+
+## GitLab connection and project picker (loop 434)
+
+Organizations can store a GitLab personal-access token (sealed, never
+serialized). `GET/PUT/DELETE /api/organizations/{org}/gitlab` reports status,
+validates the token with `GET /user`, and disconnects;
+`GET …/gitlab/projects` and `…/gitlab/branches?project=group/name` list
+projects and branches. The organization page has a GitLab section, and the
+application settings page lists projects and sets the repository to
+`https://gitlab.com/{path}.git` plus its default branch. Build Jobs use a
+connected GitHub or GitLab token for the clone. `STRATUS_GITLAB_API_URL`
+overrides the API base.
+
+Verified against a local GitLab stub:
+
+- Connecting `gl-token` returned `gluser` and stored `gitlab_token` as
+  `enc:v1:…`; projects and branches returned the stub data.
+- The organization page showed "Connected as @gluser"; the application page
+  embedded the project list and picking `acme/glapp` set
+  `repository=https://gitlab.com/acme/glapp.git` and `branch=main`.
+- Disconnecting cleared both columns; the stub and override were removed and
+  staging/production/`ws` stayed 200/200/OK.
+
+Tests: **340** (control plane 212); fmt/clippy are clean.

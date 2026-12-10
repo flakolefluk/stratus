@@ -610,9 +610,16 @@ async fn start_deployment(
             };
             let mut backend = InClusterBuildBackend::new(namespace.clone(), repository, environment.branch.clone())
                 .with_commit(commit.clone());
-            // A connected GitHub account supplies the clone token; the global
-            // STRATUS_GIT_TOKEN remains the fallback for other providers.
-            if let Ok(Some(token)) = crate::services::github::token_for(application.organization_id).await {
+            // A connected GitHub/GitLab account supplies the clone token; the
+            // global STRATUS_GIT_TOKEN remains the fallback for other providers.
+            let token = match crate::services::github::token_for(application.organization_id).await {
+                Ok(Some(token)) => Some(token),
+                _ => crate::services::gitlab::token_for(application.organization_id)
+                    .await
+                    .ok()
+                    .flatten(),
+            };
+            if let Some(token) = token {
                 backend.git_token = Some(token);
             }
             BuildBackendKind::InCluster(backend)

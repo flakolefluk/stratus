@@ -944,10 +944,14 @@ pub async fn organization_detail(
         "login": organization.github_login,
         "oauth": crate::services::github::oauth_config().is_some(),
     });
+    let gitlab = serde_json::json!({
+        "connected": organization.gitlab_token.is_some(),
+        "login": organization.gitlab_login,
+    });
 
     Ok(inertia::render(
         "Organizations/Show",
-        props! { org_secrets => org_secrets, can_manage_secrets => can_manage_secrets, organization => organization, applications => applications, members => members, usage => usage, invitations => invitations, can_invite => can_invite, invitation_url => invitation_url, exports => exports, subscriptions => subscriptions, audit_deliveries => audit_deliveries, can_manage_subscriptions => can_manage_subscriptions, activity => activity, github => github },
+        props! { org_secrets => org_secrets, can_manage_secrets => can_manage_secrets, organization => organization, applications => applications, members => members, usage => usage, invitations => invitations, can_invite => can_invite, invitation_url => invitation_url, exports => exports, subscriptions => subscriptions, audit_deliveries => audit_deliveries, can_manage_subscriptions => can_manage_subscriptions, activity => activity, github => github, gitlab => gitlab },
     ))
 }
 
