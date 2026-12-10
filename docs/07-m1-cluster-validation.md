@@ -6876,3 +6876,10 @@ the environment form, API, CLI, and MCP; the CRD field was applied.
 Verified on staging with a rebuilt gateway image: `maxBodyBytes=100` kept `/up`
 at **200** and returned **413** (`request body is too large`) for a 200-byte
 body; clearing the limit restored normal routing.
+
+## Audit IP filter (loop 461)
+
+`/api/audit-logs` and the CSV export accept `ip=` (exact or trailing `*`), and
+the audit page has a Client IP field. Verified: filtering
+`ip=198.51.100.9` returned only rows with that address and the matching CSV
+line.

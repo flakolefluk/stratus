@@ -58,6 +58,14 @@ export default function AuditIndex({
                         className="mt-1 rounded border px-3 py-2"
                     />
                 </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Client IP</span>
+                        <input
+                            name="ip"
+                            placeholder="203.0.113.7"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
                 <label className="text-sm">
                     <span className="block text-neutral-500">Subject type</span>
                     <input

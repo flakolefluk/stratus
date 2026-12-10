@@ -53,6 +53,9 @@ pub struct AuditQuery {
     subject_id: Option<String>,
     #[validate(max_length(255))]
     actor: Option<String>,
+    /// Filter by client address (exact or trailing `*` prefix).
+    #[validate(max_length(255))]
+    ip: Option<String>,
     before_id: Option<i64>,
     /// Only events from the last N days.
     #[validate(min_value(1), max_value(3650))]
@@ -124,6 +127,12 @@ async fn filtered(query: &AuditQuery) -> laravel::Result<Vec<AuditLog>> {
         audit = match actor.strip_suffix('*') {
             Some(prefix) => audit.filter(AuditLog::actor.like(format!("{prefix}%"))),
             None => audit.filter(AuditLog::actor.eq(actor.clone())),
+        };
+    }
+    if let Some(ip) = &query.ip {
+        audit = match ip.strip_suffix('*') {
+            Some(prefix) => audit.filter(AuditLog::ip.like(format!("{prefix}%"))),
+            None => audit.filter(AuditLog::ip.eq(ip.clone())),
         };
     }
     if let Some(before_id) = query.before_id {
