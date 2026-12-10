@@ -88,6 +88,33 @@ pub async fn metadata() -> Response {
     }
 }
 
+/// `POST /auth/saml/slo` — IdP-initiated single logout.
+pub async fn slo(session: Session, Form(form): Form<HashMap<String, String>>) -> Response {
+    let Some(config) = saml::config() else {
+        return (StatusCode::NOT_FOUND, "SAML is not configured").into_response();
+    };
+
+    let fields = form.into_iter().collect::<Vec<_>>();
+    match saml::respond_logout(&config, fields).await {
+        Ok((Some(url), _, _)) => {
+            session.invalidate().ok();
+            Redirect::to(url).into_response()
+        }
+        Ok((None, action, fields)) => {
+            session.invalidate().ok();
+            (
+                [(axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8")],
+                post_form_page(&action, &fields),
+            )
+                .into_response()
+        }
+        Err(error) => {
+            tracing::warn!(%error, "SAML logout rejected");
+            Redirect::to("/login?saml_error=provider").into_response()
+        }
+    }
+}
+
 /// `POST /auth/saml/acs` — assertion consumer service.
 pub async fn acs(session: Session, Form(form): Form<HashMap<String, String>>) -> Response {
     let Some(config) = saml::config() else {
@@ -304,6 +331,9 @@ mod tests {
             idp_metadata_url: None,
             sp_entity_id: "https://sp.example.test/metadata".to_string(),
             acs_url: "https://sp.example.test/acs".to_string(),
+            slo_url: "https://sp.example.test/slo".to_string(),
+            sp_key: None,
+            sp_cert: None,
             label: "SAML".to_string(),
             organization: None,
             default_role: "member".to_string(),

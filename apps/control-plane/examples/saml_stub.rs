@@ -7,8 +7,8 @@
 
 use saml_rs::{
     Attribute, AttributeValue, Attributes, AuthnRequest, BrowserInput, CertificatePem, Credentials, EntityId,
-    IdpConfig, IdpValidationPolicy, MetadataTrustPolicy, NameId, PrivateKeyPem, ReplayPolicy, RespondSso, Saml,
-    SamlValidationContext, SpDescriptor, SsoEndpoint, Subject,
+    IdpConfig, IdpValidationPolicy, LogoutSubject, MetadataTrustPolicy, NameId, PrivateKeyPem, ReplayPolicy,
+    RespondSso, Saml, SamlValidationContext, SloEndpoint, SpDescriptor, SsoEndpoint, StartSlo, Subject,
 };
 use std::time::SystemTime;
 
@@ -25,6 +25,7 @@ fn idp() -> Saml<saml_rs::Idp> {
     Saml::idp(
         IdpConfig::builder(EntityId::try_new(IDP_ENTITY).unwrap())
             .sso_endpoint(SsoEndpoint::redirect("https://idp.example.test/sso").unwrap())
+            .slo_endpoint(SloEndpoint::post("https://idp.example.test/slo").unwrap())
             .credentials(credentials)
             .validation(IdpValidationPolicy::recommended())
             .build()
@@ -57,6 +58,7 @@ fn main() {
                 let idp = Saml::idp(
                     IdpConfig::builder(EntityId::try_new(IDP_ENTITY).unwrap())
                         .sso_endpoint(SsoEndpoint::post("https://idp.example.test/sso").unwrap())
+                        .slo_endpoint(SloEndpoint::post("https://idp.example.test/slo").unwrap())
                         .credentials(credentials)
                         .validation(IdpValidationPolicy::recommended())
                         .build()
@@ -137,8 +139,36 @@ fn main() {
                 .join("&");
             println!("{body}");
         }
+        Some("logout") => {
+            let sp_metadata = std::fs::read_to_string(args.get(2).expect("SP metadata file")).unwrap();
+            let sp_entity = args
+                .get(3)
+                .map(String::as_str)
+                .unwrap_or("http://127.0.0.1:8000/auth/saml/metadata");
+            let sp = SpDescriptor::from_metadata_xml_for(
+                EntityId::try_new(sp_entity).unwrap(),
+                &sp_metadata,
+                MetadataTrustPolicy::UnsignedForCompatibility,
+            )
+            .unwrap();
+            let request = idp()
+                .start_slo(
+                    &sp,
+                    LogoutSubject::from_name_id(NameId::new("saml.live@example.test", None)),
+                    StartSlo::post(),
+                )
+                .unwrap();
+            let form = request.outbound.post_form().unwrap();
+            let body = form
+                .fields()
+                .iter()
+                .map(|field| format!("{}={}", encode(field.name()), encode(field.value())))
+                .collect::<Vec<_>>()
+                .join("&");
+            println!("{body}");
+        }
         _ => eprintln!(
-            "usage: saml_stub metadata | saml_stub respond <query> <sp-metadata-file> [sp-entity] | saml_stub respond-unsolicited <sp-metadata-file> [sp-entity]"
+            "usage: saml_stub metadata | saml_stub respond <query> <sp-metadata-file> [sp-entity] | saml_stub respond-unsolicited <sp-metadata-file> [sp-entity] | saml_stub logout <sp-metadata-file> [sp-entity]"
         ),
     }
 }

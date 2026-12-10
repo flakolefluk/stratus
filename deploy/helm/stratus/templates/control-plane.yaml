@@ -170,6 +170,10 @@ spec:
             - name: STRATUS_SAML_ACS_URL
               value: {{ .Values.saml.acsUrl | quote }}
             {{- end }}
+            {{- if .Values.saml.sloUrl }}
+            - name: STRATUS_SAML_SLO_URL
+              value: {{ .Values.saml.sloUrl | quote }}
+            {{- end }}
             {{- end }}
           envFrom:
             - secretRef:

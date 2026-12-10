@@ -42,9 +42,13 @@ saml:
   groupsAttribute: groups
   # Accept unsolicited IdP-initiated responses (no AuthnRequest correlation).
   allowIdpInitiated: false
-  # Optional overrides; both default from APP_URL.
+  # Optional overrides; all default from APP_URL.
   spEntityId: ""
   acsUrl: ""
+  sloUrl: ""
+  # SP key/cert PEM for signing LogoutResponses and publishing in metadata.
+  spKey: ""
+  spCert: ""
 
 controlPlane:
   replicas: 1

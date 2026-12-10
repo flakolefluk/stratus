@@ -17,9 +17,10 @@ use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 
 use saml_rs::{
-    AcsEndpoint, AssertionSignaturePolicy, AuthnRequest, BrowserInput, EntityId, FormField, IdpDescriptor,
-    InMemoryReplayCache, MetadataTrustPolicy, Pending, PendingSnapshot, RelayStateParam, ReplayPolicy, Saml,
-    SamlValidationContext, Sp, SpConfig, SpValidationPolicy, SsoResponse, SsoSession, StartSso,
+    AcsEndpoint, AssertionSignaturePolicy, AuthnRequest, BrowserInput, CertificatePem, Credentials, EntityId,
+    FormField, IdpDescriptor, InMemoryReplayCache, LogoutRequest, MetadataTrustPolicy, Pending, PendingSnapshot,
+    PrivateKeyPem, RelayStateParam, ReplayPolicy, RespondSlo, Saml, SamlValidationContext, SloEndpoint, Sp, SpConfig,
+    SpValidationPolicy, SsoResponse, SsoSession, StartSso,
 };
 
 #[derive(Clone)]
@@ -30,6 +31,9 @@ pub struct Config {
     pub idp_metadata_url: Option<String>,
     pub sp_entity_id: String,
     pub acs_url: String,
+    pub slo_url: String,
+    pub sp_key: Option<String>,
+    pub sp_cert: Option<String>,
     pub label: String,
     pub organization: Option<String>,
     pub default_role: String,
@@ -41,6 +45,10 @@ fn value(name: &str) -> Option<String> {
         .ok()
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
+}
+
+fn material(inline: &str, file: &str) -> Option<String> {
+    value(inline).or_else(|| value(file).and_then(|path| std::fs::read_to_string(path).ok()))
 }
 
 pub fn config() -> Option<Config> {
@@ -64,6 +72,9 @@ pub fn config() -> Option<Config> {
         idp_metadata_url,
         sp_entity_id: value("STRATUS_SAML_SP_ENTITY_ID").unwrap_or_else(|| format!("{app_url}/auth/saml/metadata")),
         acs_url: value("STRATUS_SAML_ACS_URL").unwrap_or_else(|| format!("{app_url}/auth/saml/acs")),
+        slo_url: value("STRATUS_SAML_SLO_URL").unwrap_or_else(|| format!("{app_url}/auth/saml/slo")),
+        sp_key: material("STRATUS_SAML_SP_KEY", "STRATUS_SAML_SP_KEY_FILE"),
+        sp_cert: material("STRATUS_SAML_SP_CERT", "STRATUS_SAML_SP_CERT_FILE"),
         label: value("STRATUS_SAML_LABEL").unwrap_or_else(|| "SAML".to_string()),
         organization: value("STRATUS_SAML_ORGANIZATION"),
         default_role: value("STRATUS_SAML_DEFAULT_ROLE").unwrap_or_else(|| "member".to_string()),
@@ -78,15 +89,20 @@ fn sp(config: &Config) -> Result<Saml<Sp>, String> {
         assertions: AssertionSignaturePolicy::RequireSigned,
         ..SpValidationPolicy::recommended()
     };
+    let slo = SloEndpoint::post(config.slo_url.clone()).map_err(|error| error.to_string())?;
+    let mut builder = SpConfig::builder(entity_id)
+        .acs_endpoint(acs)
+        .slo_endpoint(slo)
+        .validation(validation);
+    if let (Some(key), Some(cert)) = (&config.sp_key, &config.sp_cert) {
+        builder = builder.credentials(Credentials {
+            signing_key: Some(PrivateKeyPem::new(key)),
+            signing_certificate: Some(CertificatePem::new(cert)),
+            ..Credentials::default()
+        });
+    }
 
-    Saml::sp(
-        SpConfig::builder(entity_id)
-            .acs_endpoint(acs)
-            .validation(validation)
-            .build()
-            .map_err(|error| error.to_string())?,
-    )
-    .map_err(|error| error.to_string())
+    Saml::sp(builder.build().map_err(|error| error.to_string())?).map_err(|error| error.to_string())
 }
 
 async fn idp_metadata(config: &Config) -> Result<String, String> {
@@ -203,6 +219,39 @@ pub async fn finish_async(
         .map_err(|error| error.to_string())
 }
 
+/// Respond to an IdP-initiated LogoutRequest. Returns a redirect URL or a POST
+/// form to send the LogoutResponse back to the IdP.
+pub async fn respond_logout(
+    config: &Config,
+    fields: Vec<(String, String)>,
+) -> Result<(Option<String>, String, Vec<(String, String)>), String> {
+    let (sp, idp) = descriptor(config).await?;
+    let fields = fields
+        .into_iter()
+        .map(|(name, value)| FormField::new(name, value))
+        .collect::<Vec<_>>();
+    let mut cache = replay_cache();
+    let validation = SamlValidationContext::new(SystemTime::now(), ReplayPolicy::RequireCache(&mut *cache));
+    let request = sp
+        .receive_slo(&idp, BrowserInput::<LogoutRequest>::post(fields), validation)
+        .map_err(|error| error.to_string())?;
+    let response = sp
+        .respond_slo(&idp, &request, RespondSlo::post())
+        .map_err(|error| error.to_string())?;
+    if let Ok(url) = response.redirect_url() {
+        return Ok((Some(url.to_string()), String::new(), Vec::new()));
+    }
+    let form = response.post_form().map_err(|error| error.to_string())?;
+    Ok((
+        None,
+        form.action().as_str().to_string(),
+        form.fields()
+            .iter()
+            .map(|field| (field.name().to_string(), field.value().to_string()))
+            .collect(),
+    ))
+}
+
 /// Whether unsolicited (IdP-initiated) responses are accepted.
 pub fn allow_idp_initiated() -> bool {
     std::env::var("STRATUS_SAML_ALLOW_IDP_INITIATED")
@@ -226,11 +275,11 @@ pub async fn finish_unsolicited_async(config: &Config, fields: Vec<(String, Stri
 
 #[cfg(test)]
 mod tests {
-    use super::{Config, finish_async, finish_unsolicited_async, sp, start};
+    use super::{Config, finish_async, finish_unsolicited_async, respond_logout, sp, start};
     use saml_rs::{
         Attribute, AttributeValue, Attributes, AuthnRequest, BrowserInput, CertificatePem, Credentials, EntityId,
-        IdpConfig, IdpValidationPolicy, MetadataTrustPolicy, NameId, PrivateKeyPem, ReplayPolicy, RespondSso, Saml,
-        SamlValidationContext, SpDescriptor, SsoEndpoint, Subject,
+        IdpConfig, IdpValidationPolicy, LogoutSubject, MetadataTrustPolicy, NameId, PrivateKeyPem, ReplayPolicy,
+        RespondSso, Saml, SamlValidationContext, SloEndpoint, SpDescriptor, SsoEndpoint, StartSlo, Subject,
     };
     use std::time::SystemTime;
 
@@ -249,6 +298,65 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn idp_initiated_logout_round_trip() {
+        let (creds, _cert) = credentials();
+        let idp_entity = "https://idp.example.test/metadata";
+        let sp_entity = "https://sp.example.test/metadata";
+        let idp = Saml::idp(
+            IdpConfig::builder(EntityId::try_new(idp_entity).unwrap())
+                .sso_endpoint(SsoEndpoint::redirect("https://idp.example.test/sso").unwrap())
+                .slo_endpoint(SloEndpoint::post("https://idp.example.test/slo").unwrap())
+                .credentials(creds)
+                .validation(IdpValidationPolicy::recommended())
+                .build()
+                .unwrap(),
+        )
+        .unwrap();
+        let cfg = Config {
+            idp_entity_id: idp_entity.to_string(),
+            idp_metadata: Some(idp.metadata_xml().to_string()),
+            idp_metadata_file: None,
+            idp_metadata_url: None,
+            sp_entity_id: sp_entity.to_string(),
+            acs_url: "https://sp.example.test/acs".to_string(),
+            slo_url: "https://sp.example.test/slo".to_string(),
+            sp_key: Some(IDP_KEY.to_string()),
+            sp_cert: Some(IDP_CERT.to_string()),
+            label: "SAML".to_string(),
+            organization: None,
+            default_role: "member".to_string(),
+            groups_attribute: "groups".to_string(),
+        };
+        let sp_facade = sp(&cfg).unwrap();
+        let sp_descriptor = SpDescriptor::from_metadata_xml_for(
+            EntityId::try_new(sp_entity).unwrap(),
+            sp_facade.metadata_xml(),
+            MetadataTrustPolicy::UnsignedForCompatibility,
+        )
+        .unwrap();
+
+        let request = idp
+            .start_slo(
+                &sp_descriptor,
+                LogoutSubject::from_name_id(NameId::new("saml.user@example.test", None)),
+                StartSlo::post(),
+            )
+            .unwrap();
+        let fields = request
+            .outbound
+            .post_form()
+            .unwrap()
+            .fields()
+            .iter()
+            .map(|field| (field.name().to_string(), field.value().to_string()))
+            .collect::<Vec<_>>();
+
+        let (_url, action, response) = respond_logout(&cfg, fields).await.unwrap();
+        assert_eq!(action, "https://idp.example.test/slo");
+        assert!(response.iter().any(|(name, _)| name == "SAMLResponse"));
+    }
+
+    #[tokio::test]
     async fn signed_login_round_trip() {
         let (creds, _cert) = credentials();
         let idp_entity = "https://idp.example.test/metadata";
@@ -258,6 +366,7 @@ mod tests {
         let idp = Saml::idp(
             IdpConfig::builder(EntityId::try_new(idp_entity).unwrap())
                 .sso_endpoint(SsoEndpoint::redirect("https://idp.example.test/sso").unwrap())
+                .slo_endpoint(SloEndpoint::post("https://idp.example.test/slo").unwrap())
                 .credentials(creds)
                 .validation(IdpValidationPolicy::recommended())
                 .build()
@@ -272,6 +381,9 @@ mod tests {
             idp_metadata_url: None,
             sp_entity_id: sp_entity.to_string(),
             acs_url: acs_url.to_string(),
+            slo_url: "https://sp.example.test/slo".to_string(),
+            sp_key: Some(IDP_KEY.to_string()),
+            sp_cert: Some(IDP_CERT.to_string()),
             label: "SAML".to_string(),
             organization: None,
             default_role: "member".to_string(),
@@ -335,6 +447,7 @@ mod tests {
         let idp = Saml::idp(
             IdpConfig::builder(EntityId::try_new(idp_entity).unwrap())
                 .sso_endpoint(SsoEndpoint::post("https://idp.example.test/sso-post").unwrap())
+                .slo_endpoint(SloEndpoint::post("https://idp.example.test/slo").unwrap())
                 .credentials(creds)
                 .validation(IdpValidationPolicy::recommended())
                 .build()
@@ -348,6 +461,9 @@ mod tests {
             idp_metadata_url: None,
             sp_entity_id: "https://sp.example.test/metadata".to_string(),
             acs_url: "https://sp.example.test/acs".to_string(),
+            slo_url: "https://sp.example.test/slo".to_string(),
+            sp_key: Some(IDP_KEY.to_string()),
+            sp_cert: Some(IDP_CERT.to_string()),
             label: "SAML".to_string(),
             organization: None,
             default_role: "member".to_string(),
@@ -373,6 +489,7 @@ mod tests {
         let idp = Saml::idp(
             IdpConfig::builder(EntityId::try_new(idp_entity).unwrap())
                 .sso_endpoint(SsoEndpoint::redirect("https://idp.example.test/sso").unwrap())
+                .slo_endpoint(SloEndpoint::post("https://idp.example.test/slo").unwrap())
                 .credentials(creds)
                 .validation(IdpValidationPolicy::recommended())
                 .build()
@@ -386,6 +503,9 @@ mod tests {
             idp_metadata_url: None,
             sp_entity_id: sp_entity.to_string(),
             acs_url: acs_url.to_string(),
+            slo_url: "https://sp.example.test/slo".to_string(),
+            sp_key: Some(IDP_KEY.to_string()),
+            sp_cert: Some(IDP_CERT.to_string()),
             label: "SAML".to_string(),
             organization: None,
             default_role: "member".to_string(),

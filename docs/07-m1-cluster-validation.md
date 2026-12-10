@@ -7160,3 +7160,22 @@ jars:
   `/login?saml_error=provider`**; no second user.
 - The in-process signed round-trip test now asserts that reusing the same
   response fails. Control plane tests **228**.
+
+## SAML single logout (loop 489)
+
+The SP metadata now publishes an HTTP-POST `SingleLogoutService` and, when
+`STRATUS_SAML_SP_KEY`/`_CERT` (or the `_FILE` variants) are set, the signing
+certificate. `POST /auth/saml/slo` validates the signed IdP `LogoutRequest`
+through the replay cache, invalidates the dashboard session, and returns the
+signed `LogoutResponse` as a redirect or auto-submitting form.
+
+Verified live:
+
+- SP metadata had one `SingleLogoutService` and one `X509Certificate`.
+- An IdP-initiated login opened a session (dashboard **200**).
+- Posting the signed LogoutRequest to `/auth/saml/slo` returned **200** with a
+  form to `https://idp.example.test/slo` and a `SAMLResponse` field; the
+  original cookie then got **302** from `/`, so the session was invalidated.
+- The in-process SLO round-trip test also signs a LogoutRequest with an IdP and
+  checks the response. Control plane tests **229**.
+- Cleaned up the test user and restored the baseline control plane.
