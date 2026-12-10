@@ -6934,3 +6934,9 @@ tokens; `docs/09` records 54 loops in ~3.7 h. No code changed.
 `/api/audit-logs`, the CSV export, CLI (`audit --user-agent`), and MCP
 `list_audit_logs` accept a user-agent filter (exact or trailing `*`). Verified:
 filtering `audit-check` returned only rows with that agent.
+
+## CLI audit user-agent fix (loop 473)
+
+The CLI's `--user-agent` filter was parsed but not appended to the query; it now
+URL-encodes and sends `user_agent`. Verified: `audit --user-agent audit-check`
+returns only the two matching rows.

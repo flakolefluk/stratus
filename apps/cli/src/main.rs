@@ -5222,6 +5222,9 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             if let Some(ip) = ip {
                 path.push_str(&format!("&ip={ip}"));
             }
+            if let Some(user_agent) = user_agent {
+                path.push_str(&format!("&user_agent={}", url_encode(&user_agent)));
+            }
             for (key, value) in [
                 ("action", action),
                 ("subject_type", subject_type),
