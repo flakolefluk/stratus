@@ -1,0 +1,191 @@
+//! AES-256-GCM sealing for values that leave the database, such as sensitive
+//! environment variables in the `Environment` CR.
+//!
+//! The payload matches the framework's `laravel::crypt` AES-256-GCM format, so
+//! a value sealed by the control plane opens with the same key here. The
+//! control plane and operator both read `STRATUS_SECRET_KEY` (falling back to
+//! `APP_KEY`); previous keys are tried on open so a rotation does not strand
+//! live environments.
+
+use aes_gcm::aead::{Aead, KeyInit};
+use aes_gcm::{Aes256Gcm, Nonce};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use serde::{Deserialize, Serialize};
+
+/// Distinguishes a sealed value from plaintext.
+pub const PREFIX: &str = "enc:v1:";
+
+const NONCE_LEN: usize = 12;
+const TAG_LEN: usize = 16;
+
+#[derive(Debug, Serialize, Deserialize)]
+struct Payload {
+    iv: String,
+    value: String,
+    #[serde(default)]
+    mac: String,
+    #[serde(default)]
+    tag: String,
+}
+
+/// Seal with the process key. Returns plaintext when no key is configured.
+pub fn seal(plaintext: &str) -> String {
+    match keys().first() {
+        Some(key) => seal_with(key, plaintext),
+        None => plaintext.to_string(),
+    }
+}
+
+/// Open a sealed value, trying the current key then previous keys. Plaintext
+/// passes through unchanged; a sealed value with no working key returns `None`.
+pub fn open(value: &str) -> Option<String> {
+    let Some(payload) = value.strip_prefix(PREFIX) else {
+        return Some(value.to_string());
+    };
+    for key in keys() {
+        if let Some(plaintext) = open_with(&key, payload) {
+            return Some(plaintext);
+        }
+    }
+    None
+}
+
+/// Seal with an explicit key, for tests and callers that manage keys.
+pub fn seal_with(key: &[u8; 32], plaintext: &str) -> String {
+    let cipher = Aes256Gcm::new_from_slice(key).expect("a 32-byte key fits AES-256-GCM");
+    let mut nonce = [0u8; NONCE_LEN];
+    getrandom::getrandom(&mut nonce).expect("the operating system provides random bytes");
+
+    let mut sealed = cipher
+        .encrypt(&Nonce::from(nonce), plaintext.as_bytes())
+        .expect("AES-256-GCM encryption cannot fail for a valid key");
+    let tag = sealed.split_off(sealed.len() - TAG_LEN);
+    let payload = Payload {
+        iv: BASE64.encode(nonce),
+        value: BASE64.encode(sealed),
+        mac: String::new(),
+        tag: BASE64.encode(tag),
+    };
+    let json = serde_json::to_vec(&payload).expect("a payload of strings serializes");
+    format!("{PREFIX}{}", BASE64.encode(json))
+}
+
+/// Open a payload body (without the prefix) with one key.
+pub fn open_with(key: &[u8; 32], payload: &str) -> Option<String> {
+    let json = BASE64.decode(payload.trim()).ok()?;
+    let payload: Payload = serde_json::from_slice(&json).ok()?;
+    if !payload.mac.is_empty() {
+        return None;
+    }
+
+    let iv = BASE64.decode(&payload.iv).ok()?;
+    let ciphertext = BASE64.decode(&payload.value).ok()?;
+    let tag = BASE64.decode(&payload.tag).ok()?;
+    if iv.len() != NONCE_LEN || tag.len() != TAG_LEN {
+        return None;
+    }
+    let nonce: [u8; NONCE_LEN] = iv.try_into().ok()?;
+
+    let cipher = Aes256Gcm::new_from_slice(key).ok()?;
+    let mut sealed = ciphertext;
+    sealed.extend_from_slice(&tag);
+    let plaintext = cipher.decrypt(&Nonce::from(nonce), sealed.as_slice()).ok()?;
+    String::from_utf8(plaintext).ok()
+}
+
+fn keys() -> Vec<[u8; 32]> {
+    let mut materials: Vec<String> = Vec::new();
+    if let Some(primary) = std::env::var("STRATUS_SECRET_KEY")
+        .ok()
+        .filter(|key| !key.trim().is_empty())
+    {
+        materials.push(primary);
+    } else if let Some(app_key) = std::env::var("APP_KEY").ok().filter(|key| !key.trim().is_empty()) {
+        materials.push(app_key);
+    }
+    for variable in ["STRATUS_SECRET_KEY_PREVIOUS", "APP_PREVIOUS_KEYS"] {
+        if let Ok(previous) = std::env::var(variable) {
+            materials.extend(
+                previous
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|key| !key.is_empty())
+                    .map(ToString::to_string),
+            );
+        }
+    }
+    // A dedicated key may have replaced APP_KEY after values were sealed.
+    if let Ok(app_key) = std::env::var("APP_KEY") {
+        materials.push(app_key);
+    }
+
+    materials.iter().filter_map(|material| parse_key(material)).collect()
+}
+
+fn parse_key(material: &str) -> Option<[u8; 32]> {
+    let material = material.trim();
+    let bytes = if let Some(encoded) = material.strip_prefix("base64:") {
+        BASE64.decode(encoded).ok()?
+    } else if material.len() == 64 && material.chars().all(|c| c.is_ascii_hexdigit()) {
+        (0..32)
+            .map(|index| u8::from_str_radix(&material[index * 2..index * 2 + 2], 16).ok())
+            .collect::<Option<Vec<u8>>>()?
+    } else {
+        material.as_bytes().to_vec()
+    };
+
+    bytes.try_into().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const KEY: [u8; 32] = [7; 32];
+
+    #[test]
+    fn sealed_values_round_trip() {
+        let sealed = seal_with(&KEY, "super-secret");
+
+        assert!(sealed.starts_with(PREFIX));
+        assert_eq!(
+            open_with(&KEY, sealed.strip_prefix(PREFIX).unwrap()),
+            Some("super-secret".to_string())
+        );
+    }
+
+    #[test]
+    fn plaintext_passes_through() {
+        assert_eq!(open("ordinary-value"), Some("ordinary-value".to_string()));
+    }
+
+    #[test]
+    fn wrong_keys_fail_closed() {
+        let sealed = seal_with(&KEY, "super-secret");
+        let body = sealed.strip_prefix(PREFIX).unwrap();
+
+        assert_eq!(open_with(&[8; 32], body), None);
+    }
+
+    #[test]
+    fn tampering_fails_closed() {
+        let sealed = seal_with(&KEY, "super-secret");
+        let body = sealed.strip_prefix(PREFIX).unwrap();
+        let mut tampered = body.to_string();
+        let last = tampered.pop().unwrap();
+        tampered.push(if last == 'A' { 'B' } else { 'A' });
+
+        assert_eq!(open_with(&KEY, &tampered), None);
+    }
+
+    #[test]
+    fn keys_accept_base64_and_hex() {
+        assert_eq!(
+            parse_key("base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="),
+            Some([0; 32])
+        );
+        assert_eq!(parse_key(&"0".repeat(64)), Some([0; 32]));
+        assert_eq!(parse_key("short"), None);
+    }
+}

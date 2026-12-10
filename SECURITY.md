@@ -27,13 +27,15 @@ coordinated disclosure before publishing details.
   control plane is in scope and high severity.
 - **Tenant isolation.** Cross-organization or cross-application access through
   the API, gateway, CLI, or MCP is in scope.
-- **Secrets.** Secrets live in Kubernetes Secrets; non-secret environment
-  variables are visible in the `Environment` CR to anyone with cluster read
-  access. Release snapshots are sealed at rest in Postgres with
-  `STRATUS_SECRET_KEY` (or `APP_KEY`), but the CR itself is plaintext. The
-  platform masks values in the API and dashboard and audits reveals, and it
-  does not encrypt etcd. Reports about the masking/audit/encryption surface are
-  in scope; etcd encryption is a cluster-operator responsibility.
+- **Secrets.** Secrets live in Kubernetes Secrets. Sensitive environment
+  values (`*_KEY`, `*_SECRET`, tokens, passwords) are sealed in the
+  `Environment` CR and opened by the operator with `STRATUS_SECRET_KEY`; other
+  variables remain visible to cluster readers. Release snapshots and the
+  sensitive CR values are sealed at rest, but the Postgres copy of environment
+  settings is plaintext and etcd is not encrypted. The platform masks values in
+  the API and dashboard and audits reveals. Reports about the
+  masking/audit/encryption surface are in scope; etcd encryption is a
+  cluster-operator responsibility.
 - **Host-level issues.** The dev cluster runs on a single kind node; its
   configuration is not a supported production topology.
 

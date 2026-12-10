@@ -6161,3 +6161,30 @@ Verified on staging:
 Tests are **314** (control plane 194, two for snippets/wildcard escaping);
 fmt/clippy are clean. The release build ran through
 `scripts/build-watchdog.py` in 3 m 13 s with no hang.
+
+## Sealed environment variables in the CR (loop 414)
+
+Sensitive environment values no longer sit in plaintext in the `Environment`
+CR. The control plane seals them with AES-256-GCM (`enc:v1:`, shared
+`crates/secrets`) on both the create path (`EnvironmentTarget::apply`) and
+staged rollouts (`roll_out`), and opens them when it reads the spec for the
+variables API, deploy commands, and command Jobs. The operator opens them before
+building Deployments, scheduler CronJobs, queue workers, Reverb, and previews.
+The chart generates and preserves `STRATUS_SECRET_KEY` and passes it to both the
+control plane and operator through `stratus-secrets`; `APP_KEY` remains the
+fallback. Database settings are still plaintext; this protects CR readers, not
+the Postgres copy.
+
+Verified with a throwaway `sealcheck` git app:
+
+- Creating the environment with `API_SECRET=supersecret` and
+  `APP_ENV=production` produced `API_SECRET: enc:v1:…` and a plaintext
+  `APP_ENV` in the CR.
+- The pod saw `API_SECRET=supersecret` and `APP_ENV=production`; the variables
+  API revealed `supersecret` with `reveal=1` and masked it by default.
+- A second deploy staged `OTHER_TOKEN=second`; the CR stored `enc:v1:…` and the
+  pod received `second`.
+- The app, pod, image tag, and git daemon were removed; staging and production
+  returned 200 afterwards.
+
+Tests are **319** (shared crate 5); fmt/clippy are clean.

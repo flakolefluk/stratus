@@ -317,7 +317,7 @@ impl DeployTarget for OperatorDeployTarget {
                     .filter_map(|(key, value)| {
                         value.as_str().map(|value| EnvVar {
                             name: key.clone(),
-                            value: Some(value.to_string()),
+                            value: Some(crate::services::secrets_at_rest::open_value(value)),
                             ..Default::default()
                         })
                     })
@@ -458,7 +458,12 @@ impl DeployTarget for OperatorDeployTarget {
         let mut spec = serde_json::Map::new();
         for key in crate::services::config_staging::CONFIG_KEYS {
             if let Some(value) = self.pending.get(*key) {
-                spec.insert((*key).to_string(), value.clone());
+                let value = if *key == "env" {
+                    crate::services::secrets_at_rest::seal_pending_env(value)
+                } else {
+                    value.clone()
+                };
+                spec.insert((*key).to_string(), value);
             }
         }
         if let Some(hosts) = self.pending.get("hosts") {
@@ -623,7 +628,7 @@ impl DeployTarget for OperatorDeployTarget {
                     .filter_map(|(key, value)| {
                         value.as_str().map(|value| EnvVar {
                             name: key.clone(),
-                            value: Some(value.to_string()),
+                            value: Some(crate::services::secrets_at_rest::open_value(value)),
                             ..Default::default()
                         })
                     })

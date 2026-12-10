@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 413**. Statuses below were checked against the tree
+> Snapshot at **loop 414**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -59,7 +59,7 @@ between you and that sentence.
 | 6 | Runtime operator | **Done** | Multi-cluster; `App`/`Build` CRD path is unused by the deploy flow |
 | 7 | Gateway | **Partial** | WAF/edge rules, edge integrations (explicitly integrate-don't-build); response cache purges by host, tag, or URL |
 | 8 | Scheduler | **Done** | `schedule:list` runs from the dashboard/API (loop 401); scheduler CronJobs verified to run while the app sleeps |
-| 9 | Secrets | **Partial** | Masked + reveal-audited; staged values and organization-wide secrets live in K8s Secrets, the doctor promotes spec secrets, and release snapshots are sealed at rest (loop 408). Remaining: sensitive `env` values in the `Environment` CR, sealed box/KMS |
+| 9 | Secrets | **Partial** | Masked + reveal-audited; staged values and organization-wide secrets live in K8s Secrets, the doctor promotes spec secrets, release snapshots are sealed at rest (408), and sensitive `env` values are sealed in the `Environment` CR (414). Remaining: the Postgres copy of settings, sealed box/KMS |
 | 10 | Domains/TLS | **Done** | Public ACME proof, external-dns, automated wildcard |
 | 11 | Postgres | **Done** | HA validation, PITR drill on a real multi-node cluster |
 | 12 | MySQL | **Partial** | External MySQL via `external` + `url` (loop 398); bundled operator later |

@@ -20,6 +20,17 @@ use k8s_openapi::apimachinery::pkg::apis::meta::v1::{LabelSelector, ObjectMeta};
 use k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;
 use kube::{Resource, ResourceExt};
 
+/// Decrypt sealed environment values before they reach a pod.
+fn env_vars(env: &std::collections::BTreeMap<String, String>) -> Vec<EnvVar> {
+    env.iter()
+        .map(|(key, value)| EnvVar {
+            name: key.clone(),
+            value: Some(stratus_secrets::open(value).unwrap_or_else(|| value.clone())),
+            ..Default::default()
+        })
+        .collect()
+}
+
 use crate::crd::{Cache, Database, Environment, EnvironmentSpec, Preview, Queue, Reverb};
 
 pub const APP_PORT: i32 = 8080;
@@ -240,16 +251,7 @@ pub fn deployment_for(environment: &Environment) -> Deployment {
         .clone()
         .unwrap_or_else(|| format!("stratus/{}:{}", environment.spec.application, environment.spec.branch));
 
-    let env = environment
-        .spec
-        .env
-        .iter()
-        .map(|(key, value)| EnvVar {
-            name: key.clone(),
-            value: Some(value.clone()),
-            ..Default::default()
-        })
-        .collect();
+    let env = env_vars(&environment.spec.env);
 
     let initial_delay = environment.spec.health_initial_delay_seconds.unwrap_or(2);
     let period = environment.spec.health_period_seconds.unwrap_or(10);
@@ -442,16 +444,7 @@ pub fn scheduler_cronjob_for(environment: &Environment) -> CronJob {
         environment.spec.scheduler_command.clone()
     };
 
-    let env = environment
-        .spec
-        .env
-        .iter()
-        .map(|(key, value)| EnvVar {
-            name: key.clone(),
-            value: Some(value.clone()),
-            ..Default::default()
-        })
-        .collect();
+    let env = env_vars(&environment.spec.env);
 
     let env_from = env_from_for(environment);
 
@@ -539,16 +532,7 @@ pub fn reverb_deployment_for(reverb: &Reverb) -> Deployment {
     let namespace = reverb.namespace().unwrap_or_else(|| "default".to_string());
     let labels = reverb_labels(reverb);
 
-    let env = reverb
-        .spec
-        .env
-        .iter()
-        .map(|(key, value)| EnvVar {
-            name: key.clone(),
-            value: Some(value.clone()),
-            ..Default::default()
-        })
-        .collect();
+    let env = env_vars(&reverb.spec.env);
 
     let container = Container {
         name: "reverb".to_string(),
@@ -726,16 +710,7 @@ pub fn queue_deployment_for(queue: &Queue, environment: &Environment) -> Deploym
         queue.spec.command.clone()
     };
 
-    let env = environment
-        .spec
-        .env
-        .iter()
-        .map(|(key, value)| EnvVar {
-            name: key.clone(),
-            value: Some(value.clone()),
-            ..Default::default()
-        })
-        .collect();
+    let env = env_vars(&environment.spec.env);
 
     let env_from = env_from_for(environment);
 

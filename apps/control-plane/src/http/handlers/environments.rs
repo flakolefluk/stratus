@@ -641,10 +641,7 @@ pub async fn logs_archive_index(environment: Environment, Query(query): Query<Lo
 }
 
 /// Search retained chunks for a case-insensitive substring.
-pub async fn logs_archive_search(
-    environment: Environment,
-    Query(query): Query<LogArchiveSearchQuery>,
-) -> Response {
+pub async fn logs_archive_search(environment: Environment, Query(query): Query<LogArchiveSearchQuery>) -> Response {
     if let Err(response) = access::require_environment(&environment, Access::View).await {
         return response;
     }
@@ -1073,7 +1070,7 @@ async fn update_environment(
         spec["hosts"] = serde_json::json!([host]);
     }
     if let Some(env) = &form.env {
-        spec["env"] = serde_json::json!(env);
+        spec["env"] = serde_json::json!(crate::services::secrets_at_rest::seal_env(env));
     }
     if let Some(resources) = &form.resources {
         spec["resources"] = serde_json::json!(resources);

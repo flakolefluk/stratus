@@ -94,7 +94,7 @@ impl EnvironmentTarget {
             spec["image"] = json!(image);
         }
         if let Some(env) = input.env {
-            spec["env"] = json!(env);
+            spec["env"] = json!(crate::services::secrets_at_rest::seal_env(env));
         }
         if let Some(resources) = input.resources {
             spec["resources"] = json!(resources);
@@ -240,7 +240,11 @@ impl EnvironmentTarget {
 
     /// Merge variables into the environment's env map.
     pub async fn set_variables(&self, name: &str, variables: &BTreeMap<String, String>) -> Result<(), String> {
-        self.update(name, json!({ "env": variables })).await
+        self.update(
+            name,
+            json!({ "env": crate::services::secrets_at_rest::seal_env(variables) }),
+        )
+        .await
     }
 
     /// Remove one variable. A JSON merge patch deletes keys set to `null`.
@@ -468,7 +472,11 @@ pub fn variables_from_spec(spec: &serde_json::Value) -> BTreeMap<String, String>
         .and_then(serde_json::Value::as_object)
         .map(|env| {
             env.iter()
-                .filter_map(|(key, value)| value.as_str().map(|value| (key.clone(), value.to_string())))
+                .filter_map(|(key, value)| {
+                    value
+                        .as_str()
+                        .map(|value| (key.clone(), crate::services::secrets_at_rest::open_value(value)))
+                })
                 .collect()
         })
         .unwrap_or_default()

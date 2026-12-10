@@ -87,6 +87,9 @@ spec:
               value: info
             - name: STRATUS_WAKE_PROXY_IMAGE
               value: "{{ .Values.operator.wakeProxyImage.repository }}:{{ .Values.operator.wakeProxyImage.tag }}"
+          envFrom:
+            - secretRef:
+                name: stratus-secrets
           resources:
             requests:
               cpu: 50m

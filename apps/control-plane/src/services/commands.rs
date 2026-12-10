@@ -69,7 +69,7 @@ impl CommandTarget {
                     .filter_map(|(key, value)| {
                         value.as_str().map(|value| EnvVar {
                             name: key.clone(),
-                            value: Some(value.to_string()),
+                            value: Some(crate::services::secrets_at_rest::open_value(value)),
                             ..Default::default()
                         })
                     })
