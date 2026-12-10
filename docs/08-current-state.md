@@ -19,19 +19,21 @@
 > Job, encrypted deployment snapshots, retained environment logs (panel, search,
 > NDJSON export), commit-pinned git builds and deploy hooks, sealed CR
 > variables, the dashboard commit field, and the build watchdog. This pass
-> (417-446) added sealed Postgres settings and key rotation, preview database
-> policy and status, the S3 log sink with retention, GitHub/GitLab/Bitbucket
-> token + OAuth connection with pickers and clone tokens, Forge/Heroku/Laravel
-> Cloud import, OIDC SSO, shared BuildKit cache + quota, a generated Rust
-> client, maintenance API/CLI/MCP + dashboard panel, a deploy composite action,
-> and the inventory refresh. Remaining work is install/publishing decisions,
-> SAML, and environment-blocked HA. See `docs/09-session-performance.md` for
-> the rules.
+> (417-478) added sealed Postgres settings and rotation, preview database policy
+> and status, the S3 log sink and retention, GitHub/GitLab/Bitbucket token +
+> OAuth connection, webhooks, pickers and clone tokens, Forge/Heroku/Laravel
+> Cloud import, OIDC SSO + group→role, application/environment-scoped tokens,
+> session revocation, shared BuildKit cache + quota + remote builders, a
+> generated Rust client, maintenance API/CLI/MCP + dashboard panel, a deploy
+> action, application duplication, gateway blocked paths and body limits, audit
+> client IP/user-agent capture and filters, and documentation refreshes.
+> Remaining work is install/publishing decisions, SAML, bundled MySQL/SQS, and
+> environment-blocked HA. See `docs/09-session-performance.md` for the rules.
 
 ### State at this handoff
 
-- **Context:** **~748k / 1,000,000 (~75%)** after loops 417-475; the pass ends
-  at the **750,000** stop line. No in-flight work, no uncommitted files.
+- **Context:** **~750.3k / 1,000,000 (75.03%)** after loops 417-478; the pass
+  stopped at the **750,000** line. No in-flight work, no uncommitted files.
 - **HEAD:** run `git log -1`. CI is backlogged by the batched pushes (several
   queued runs); earlier milestones were green. One run (`Add a composite deploy
   action`) failed on a flaky **ETXTBSY** fake-`buildctl` test; loop 446 fixes it
@@ -964,7 +966,7 @@ OpenAPI.
    `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-474)**.
+5. Pick one candidate from **Next loop candidates (post-478)**.
 
 ### New session bootstrap (next pass)
 
@@ -972,15 +974,16 @@ Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-418)**.
-> Git-source builds run in an in-cluster Job and record the resolved commit,
-> deploy hooks can pin a commit, release snapshots, sensitive CR variables, and
-> staged settings in Postgres are encrypted at rest with a rotation pass,
-> previews can branch their database per application, and environment logs are
-> retained, searchable, exportable, and sinkable to S3, and GitHub tokens can
-> be connected for repository picks and private builds. The secrets-at-rest
-> work is done except sealed box/KMS; the remaining candidates are large or
-> environment-blocked, so report before starting one.
+> results, and continue from **Next loop candidates (post-478)**.
+> Git-source builds run in an in-cluster Job with a shared BuildKit cache and
+> optional remote builder; GitHub/GitLab/Bitbucket connect via token or OAuth
+> with repo pickers and webhooks; Forge/Heroku/Laravel Cloud import; OIDC SSO
+> with group→role; application/environment-scoped tokens; session revocation;
+> secrets sealed at rest with rotation; audit records client IP/user agent;
+> the gateway enforces blocked paths and body limits; and the CLI/MCP cover the
+> maintenance, token, and audit surfaces. The remaining work is install/
+> publishing, public ACME/DNS, SAML, bundled MySQL/SQS, and multi-node HA, so
+> report before starting one.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of thousands of messages.
@@ -2043,7 +2046,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-474)
+### Next loop candidates (post-478)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
@@ -2059,7 +2062,7 @@ vertical slice.
 3. ~~**Log retention**~~ (done, loops 409/412/413/415/420/431: hourly chunks,
    daily prune, dashboard panel, search, NDJSON export, S3 sink, and sink
    retention).
-4. ~~**Generated Rust SDK**~~ (done, loop 430: 302 generated methods, request
+4. ~~**Generated Rust SDK**~~ (done, loop 430: 319 generated methods, request
    test, live smoke, CI regeneration check). Follow-up: typed response models
    instead of `serde_json::Value`.
 5. ~~**Preview resource replication policies**~~ (done, loop 419:
