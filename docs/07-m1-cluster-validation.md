@@ -6455,3 +6455,25 @@ Verified with a throwaway `cachecheck` repo served over `git daemon`:
 CI now renders the chart with `helm template` in addition to YAML parsing.
 
 Tests: **334** (control plane 207); fmt/clippy are clean.
+
+## Laravel Cloud application import (loop 427)
+
+`POST /api/organizations/{org}/importers/laravel-cloud/preview` lists
+applications in the token's Laravel Cloud organization with repository,
+framework, and environment count; `…/import` imports one (by id or slug) with
+all of its environments, branch names, and variables. The JSON:API responses
+(`environment_variables`, `relationships.branch`, `included` branches) are
+mapped to the Stratus manifest; variables are sealed and every environment
+comes in paused. The token is used for that request only.
+
+Verified against a local JSON:API stub:
+
+- Preview returned `app1` (`Acme Cloud`, `acme/cloud`, `laravel`, 1 env).
+- Import created `acme-cloud` and `acme-cloud-production` paused (0 replicas)
+  with `APP_ENV=production` and `DB_PASSWORD: enc:v1:…`.
+- CLI `cloud-preview` and MCP `preview_laravel_cloud_import` returned the same
+  app; MCP now exposes **250 tools**.
+- The app was deleted, the stub/override removed, and staging/production/`ws`
+  stayed 200/200/OK.
+
+Tests: **336** (control plane 209); fmt/clippy are clean.

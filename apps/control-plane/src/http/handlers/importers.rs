@@ -8,6 +8,7 @@ use crate::models::Organization;
 use crate::services::access::{self, Role};
 use crate::services::forge::{ForgeClient, manifest};
 use crate::services::heroku::{HerokuClient, manifest as heroku_manifest};
+use crate::services::laravel_cloud::{CloudClient, manifest as cloud_manifest};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -171,4 +172,91 @@ pub async fn heroku_import(organization: Organization, Valid(form): Valid<Heroku
     };
 
     applications::import_manifest(organization.id, heroku_manifest(&app, env)).await
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct CloudPreview {
+    #[validate(required, max_length(255))]
+    token: String,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct CloudImport {
+    #[validate(required, max_length(255))]
+    token: String,
+    /// Laravel Cloud application id or slug.
+    #[validate(required, max_length(255))]
+    application: String,
+}
+
+/// Applications in the token's Laravel Cloud organization.
+pub async fn cloud_preview(organization: Organization, Valid(form): Valid<CloudPreview>) -> Response {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return response;
+    }
+
+    let client = CloudClient::new(form.token.trim());
+    let applications = match client.applications().await {
+        Ok(applications) => applications,
+        Err(error) => return (StatusCode::BAD_GATEWAY, error).into_response(),
+    };
+
+    let mut report = Vec::new();
+    for application in applications {
+        let id = application.get("id").and_then(Value::as_str);
+        let environments = match id {
+            Some(id) => client.environments(id).await.map(|envs| envs.len()).ok(),
+            None => None,
+        };
+        report.push(json!({
+            "id": id,
+            "name": application.get("name"),
+            "slug": application.get("slug"),
+            "region": application.get("region"),
+            "repository": application.get("repository"),
+            "framework": application.get("framework"),
+            "environments": environments,
+        }));
+    }
+
+    Json(json!({
+        "organization": organization.slug,
+        "applications": report,
+    }))
+    .into_response()
+}
+
+/// Import one Laravel Cloud application with its environments and variables.
+pub async fn cloud_import(organization: Organization, Valid(form): Valid<CloudImport>) -> Response {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return response;
+    }
+
+    let client = CloudClient::new(form.token.trim());
+    let applications = match client.applications().await {
+        Ok(applications) => applications,
+        Err(error) => return (StatusCode::BAD_GATEWAY, error).into_response(),
+    };
+    let Some(application) = applications.into_iter().find(|application| {
+        application.get("id").and_then(Value::as_str) == Some(form.application.as_str())
+            || application.get("slug").and_then(Value::as_str) == Some(form.application.as_str())
+    }) else {
+        return (StatusCode::NOT_FOUND, "Laravel Cloud application not found").into_response();
+    };
+    let Some(id) = application.get("id").and_then(Value::as_str).map(ToString::to_string) else {
+        return (StatusCode::BAD_GATEWAY, "Laravel Cloud application has no id").into_response();
+    };
+
+    let environments = match client.environments(&id).await {
+        Ok(environments) => environments,
+        Err(error) => return (StatusCode::BAD_GATEWAY, error).into_response(),
+    };
+    let manifest = match cloud_manifest(&application, &environments) {
+        Ok(manifest) => manifest,
+        Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
+    };
+
+    applications::import_manifest(organization.id, manifest).await
 }

@@ -561,6 +561,31 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "preview_laravel_cloud_import",
+            "description": "List Laravel Cloud applications with environment counts.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "token": { "type": "string", "description": "Laravel Cloud API token; used for this call only" }
+                },
+                "required": ["organization", "token"]
+            }
+        },
+        {
+            "name": "import_laravel_cloud_application",
+            "description": "Import one Laravel Cloud application with its environments and variables.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "token": { "type": "string" },
+                    "application": { "type": "string", "description": "Laravel Cloud application id or slug" }
+                },
+                "required": ["organization", "token", "application"]
+            }
+        },
+        {
             "name": "list_applications",
             "description": "List applications.",
             "inputSchema": {
@@ -3562,6 +3587,29 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .post(
                     &format!("/organizations/{organization}/importers/heroku/import"),
                     &json!({ "token": token, "app": app }),
+                )
+                .await?;
+            pretty(result)
+        }
+        "preview_laravel_cloud_import" => {
+            let organization = required_string(&arguments, "organization")?;
+            let token = required_string(&arguments, "token")?;
+            let result: Value = api
+                .post(
+                    &format!("/organizations/{organization}/importers/laravel-cloud/preview"),
+                    &json!({ "token": token }),
+                )
+                .await?;
+            pretty(result)
+        }
+        "import_laravel_cloud_application" => {
+            let organization = required_string(&arguments, "organization")?;
+            let token = required_string(&arguments, "token")?;
+            let application = required_string(&arguments, "application")?;
+            let result: Value = api
+                .post(
+                    &format!("/organizations/{organization}/importers/laravel-cloud/import"),
+                    &json!({ "token": token, "application": application }),
                 )
                 .await?;
             pretty(result)

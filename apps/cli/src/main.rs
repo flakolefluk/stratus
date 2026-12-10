@@ -454,6 +454,20 @@ enum Command {
         #[arg(long)]
         app: String,
     },
+    /// Preview Laravel Cloud applications and environment counts.
+    CloudPreview {
+        organization: String,
+        #[arg(long)]
+        token: String,
+    },
+    /// Import one Laravel Cloud application with its environments.
+    CloudImport {
+        organization: String,
+        #[arg(long)]
+        token: String,
+        #[arg(long)]
+        application: String,
+    },
     /// Purge the gateway's cached responses for an environment.
     PurgeCache {
         environment: String,
@@ -3916,6 +3930,44 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 .post(
                     &format!("/organizations/{organization}/importers/heroku/import"),
                     &serde_json::json!({ "token": token, "app": app }),
+                )
+                .await?;
+
+            println!("{}", serde_json::to_string_pretty(&result)?);
+        }
+        Command::CloudPreview { organization, token } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/organizations/{organization}/importers/laravel-cloud/preview"),
+                    &serde_json::json!({ "token": token }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                for application in result["applications"].as_array().into_iter().flatten() {
+                    println!(
+                        "{}  {}  envs={}",
+                        application["id"].as_str().unwrap_or("-"),
+                        application["name"].as_str().unwrap_or("-"),
+                        application["environments"]
+                            .as_u64()
+                            .map(|envs| envs.to_string())
+                            .unwrap_or_else(|| "?".to_string()),
+                    );
+                }
+            }
+        }
+        Command::CloudImport {
+            organization,
+            token,
+            application,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/organizations/{organization}/importers/laravel-cloud/import"),
+                    &serde_json::json!({ "token": token, "application": application }),
                 )
                 .await?;
 

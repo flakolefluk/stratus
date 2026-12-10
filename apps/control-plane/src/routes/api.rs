@@ -92,6 +92,14 @@ pub fn routes(route: &mut Router) {
         "/organizations/{organization}/importers/heroku/import",
         importers::heroku_import,
     );
+    route.post(
+        "/organizations/{organization}/importers/laravel-cloud/preview",
+        importers::cloud_preview,
+    );
+    route.post(
+        "/organizations/{organization}/importers/laravel-cloud/import",
+        importers::cloud_import,
+    );
     route.patch("/organizations/{organization}", organizations::update);
     route.delete("/organizations/{organization}", organizations::destroy);
 

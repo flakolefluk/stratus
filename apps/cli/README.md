@@ -121,6 +121,8 @@ stratus forge-preview local --token forge_... --server 1
 stratus forge-import local --token forge_... --server 1 --site 7
 stratus heroku-preview local --token hrku_...
 stratus heroku-import local --token hrku_... --app acme-api
+stratus cloud-preview local --token lc_...
+stratus cloud-import local --token lc_... --application acme-cloud
 stratus usage-digest
 stratus schedules-retention-preview --days 30
 stratus usage-alerts

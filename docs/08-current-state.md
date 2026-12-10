@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **426 loops** (46-426 in the third run; 297-426 across the
+> Snapshot after **427 loops** (46-427 in the third run; 297-427 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-426. Everything is pushed to
+> resumed at 417 and has shipped 417-427. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -34,8 +34,8 @@
   handoff docs (`e69cb47`, `8ad1d2b`) are **CI green**; loop 417 adds CI
   `cargo fmt --check` steps for the control plane, operator, CLI, MCP, and
   gateway.
-- **Tests 334** (domain 37, control plane 207, shared secrets 6, operator 26,
-  gateway 46, CLI 4, MCP 4, wake proxy 4), **248 MCP tools**.
+- **Tests 336** (domain 37, control plane 209, shared secrets 6, operator 26,
+  gateway 46, CLI 4, MCP 4, wake proxy 4), **250 MCP tools**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 steady pods, 0 Jobs, no throwaway CRs or
   `log_archives` rows.
@@ -154,6 +154,10 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 427 shipped:** Laravel Cloud import — preview applications with
+  repository/framework/env count and import one with all environments, branches,
+  and variables (sealed, paused). JSON:API parsing, API/CLI/MCP; verified
+  against a stub. All three importers (Forge, Heroku, Laravel Cloud) are done.
 - **Loop 426 shipped:** shared BuildKit cache — chart `build.cache` creates a
   `stratus-build-cache` PVC, build Jobs mount it at `/cache` and use
   `--root /cache/buildkit`. Verified: first build populated 1.5 GB, second
@@ -272,7 +276,7 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **The post-compaction pass shipped loops 417-426; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
+- **The post-compaction pass shipped loops 417-427; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
@@ -841,9 +845,9 @@ OpenAPI.
    `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-426)**.
+5. Pick one candidate from **Next loop candidates (post-427)**.
 
-### New session bootstrap (loop 427+)
+### New session bootstrap (loop 428+)
 
 Start a fresh session in this directory and send exactly this:
 
@@ -1920,7 +1924,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-426)
+### Next loop candidates (post-427)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
@@ -1943,8 +1947,8 @@ vertical slice.
    `preview_database_branch` per application branches the database and leaves
    caches/queues shared; visible in the app settings). Follow-up: per-resource
    fine-grained policy if users need a different cache policy.
-6. **SSO and importers** — SAML/OIDC; Forge (424) and Heroku (425) import are
-   done, so what remains is the Laravel Cloud importer and SSO.
+6. **SSO** — SAML/OIDC. Forge (424), Heroku (425), and Laravel Cloud (427)
+   import are done, so this is the remaining item in that candidate.
 7. **GitHub follow-ups** — OAuth App install flow (connection, pickers, and
    framework detection shipped in 421-423).
 8. **Shared `ReverbCluster` CRD** — blocked until `laravel-rust-reverb` gains

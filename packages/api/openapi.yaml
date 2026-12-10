@@ -4477,6 +4477,51 @@ paths:
           description: Imported application and environments
         "409":
           description: Application slug already exists
+  /organizations/{organization}/importers/laravel-cloud/preview:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationSlug"
+    post:
+      operationId: previewLaravelCloudImport
+      summary: List Laravel Cloud applications with environment counts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+      responses:
+        "200":
+          description: Application list
+        "502":
+          description: Laravel Cloud API rejected the token
+  /organizations/{organization}/importers/laravel-cloud/import:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationSlug"
+    post:
+      operationId: importLaravelCloudApplication
+      summary: Import one Laravel Cloud application with its environments
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, application]
+              properties:
+                token:
+                  type: string
+                application:
+                  type: string
+                  description: Application id or slug
+      responses:
+        "200":
+          description: Imported application and environments
+        "409":
+          description: Application slug already exists
   /organizations/{organization}/members:
     parameters:
       - name: organization

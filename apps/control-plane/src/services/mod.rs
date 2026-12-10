@@ -36,6 +36,7 @@ pub mod forge;
 pub mod github;
 pub mod heroku;
 pub mod idempotency;
+pub mod laravel_cloud;
 pub mod log_archive;
 pub mod log_drain;
 pub mod log_sink;
