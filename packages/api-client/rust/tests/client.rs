@@ -34,3 +34,46 @@ async fn calls_the_generated_path_with_auth_and_query() {
     assert_eq!(value["summary"]["total"], json!(0));
     server.join().expect("server");
 }
+
+#[tokio::test]
+async fn decodes_a_typed_application_list() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
+    let address = listener.local_addr().expect("address");
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("connection");
+        let mut buffer = [0u8; 4096];
+        let _ = stream.read(&mut buffer).expect("request");
+        let body = r#"[{"id":7,"organization_id":1,"name":"Siren","slug":"siren","region":"local","repository":null,"branch":"main","runtime":"laravel-rust","preview_database_branch":false,"created_at":"2026-12-03T17:46:04Z","updated_at":"2026-12-10T03:55:41Z"}]"#;
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{}",
+            body.len(),
+            body
+        )
+        .expect("response");
+    });
+
+    let client = stratus_api::Client::new(format!("http://{address}"), "test-token");
+    let applications = client.list_applications().await.expect("applications");
+    assert_eq!(applications.len(), 1);
+    assert_eq!(applications[0].slug, "siren");
+    assert_eq!(applications[0].repository, None);
+    server.join().expect("server");
+}
+
+#[test]
+fn decodes_roles_and_tokens() {
+    let role: stratus_api::OrganizationRole = serde_json::from_str(
+        r#"{"id":6,"name":"Deploy Only","slug":"deploy-only","role":"custom:deploy-only","base_role":"viewer","permissions":["deployments:deploy"]}"#,
+    )
+    .expect("role");
+    assert_eq!(role.permissions, vec!["deployments:deploy"]);
+
+    let token: stratus_api::TokenSummary = serde_json::from_str(
+        r#"{"id":19,"name":"resume184","scopes":"read,write","last_used_at":null,"last_used_ip":null,"expires_at":null,"days_remaining":null,"days_since_used":0,"stale":false,"organization":null,"application":null,"environment":null,"created_at":"2026-12-07T01:25:36Z"}"#,
+    )
+    .expect("token");
+    assert_eq!(token.scopes, "read,write");
+    assert_eq!(token.days_since_used, 0);
+    assert!(!token.stale);
+}

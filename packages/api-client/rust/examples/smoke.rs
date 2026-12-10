@@ -11,6 +11,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let token = std::env::var("STRATUS_TOKEN").expect("STRATUS_TOKEN");
     let client = stratus_api::Client::new(base, token);
 
+    let applications = client.list_applications().await?;
+    println!("{} applications", applications.len());
+    for application in &applications {
+        println!("- {} ({})", application.name, application.slug);
+    }
+
+    if let Ok(organization) = std::env::var("STRATUS_ORGANIZATION") {
+        let roles = client.list_organization_roles(&organization).await?;
+        println!("{} custom roles", roles.len());
+        for role in &roles {
+            println!("- {} {:?}", role.slug, role.permissions);
+        }
+    }
+
     let pending = client.get_pending_changes("staging").await?;
     println!("{}", serde_json::to_string_pretty(&pending)?);
 

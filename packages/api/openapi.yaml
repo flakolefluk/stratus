@@ -4315,6 +4315,12 @@ paths:
       responses:
         "200":
           description: Custom roles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OrganizationRole"
     post:
       operationId: createOrganizationRole
       summary: Create a named custom role with an explicit permission set
@@ -4353,6 +4359,10 @@ paths:
       responses:
         "200":
           description: Created role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationRole"
         "409":
           description: Slug already exists
         "422":
@@ -4382,6 +4392,10 @@ paths:
       responses:
         "200":
           description: Updated role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationRole"
         "404":
           description: Role not found
         "422":
@@ -4994,6 +5008,12 @@ paths:
       responses:
         "200":
           description: Tokens
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TokenSummary"
     post:
       operationId: createToken
       summary: Create an API token
@@ -5030,6 +5050,10 @@ paths:
       responses:
         "200":
           description: Token (plaintext returned once)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenCreated"
   /tokens/{token}/rotate:
     parameters:
       - name: token
@@ -6088,6 +6112,76 @@ components:
         updated_at:
           type: string
           format: date-time
+    OrganizationRole:
+      type: object
+      required: [id, name, slug, role, base_role, permissions]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        slug:
+          type: string
+        role:
+          type: string
+          description: Canonical assignment value (`custom:<slug>`)
+        base_role:
+          type: string
+        permissions:
+          type: array
+          items:
+            type: string
+    TokenSummary:
+      type: object
+      required: [id, name, scopes, days_since_used, stale, created_at]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        scopes:
+          type: string
+        last_used_at:
+          type: [string, "null"]
+        last_used_ip:
+          type: [string, "null"]
+        expires_at:
+          type: [string, "null"]
+        days_remaining:
+          type: [integer, "null"]
+        days_since_used:
+          type: integer
+        stale:
+          type: boolean
+        organization:
+          type: [string, "null"]
+        application:
+          type: [string, "null"]
+        environment:
+          type: [string, "null"]
+        created_at:
+          type: string
+    TokenCreated:
+      type: object
+      required: [id, name, token]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        scopes:
+          type: string
+        expires_at:
+          type: [string, "null"]
+        application:
+          type: [string, "null"]
+        environment:
+          type: [string, "null"]
+        organization:
+          type: [string, "null"]
+        token:
+          type: string
+          description: Plaintext token, returned once
     CreateApplication:
       type: object
       required: [organization_id, name, slug, region]
