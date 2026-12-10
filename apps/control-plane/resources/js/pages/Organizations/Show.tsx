@@ -123,7 +123,7 @@ export default function OrganizationShow({
     csrf_token: string;
     github: { connected: boolean; login: string | null; oauth: boolean };
     gitlab: { connected: boolean; login: string | null; oauth: boolean };
-    bitbucket: { connected: boolean; login: string | null };
+    bitbucket: { connected: boolean; login: string | null; oauth: boolean };
 }) {
     return (
         <main className="mx-auto max-w-4xl p-8">
@@ -732,6 +732,17 @@ export default function OrganizationShow({
                         )}
                     </div>
                 ) : can_manage_secrets ? (
+                    <>
+                    {bitbucket.oauth && (
+                        <p className="mt-3">
+                            <a
+                                className="rounded-lg border px-3 py-2 text-sm font-medium"
+                                href={`/auth/bitbucket?organization=${organization.slug}`}
+                            >
+                                Connect with Bitbucket
+                            </a>
+                        </p>
+                    )}
                     <form
                         method="post"
                         action={`/organizations/${organization.slug}/bitbucket`}
@@ -752,6 +763,7 @@ export default function OrganizationShow({
                             Connect
                         </button>
                     </form>
+                    </>
                 ) : (
                     <p className="mt-2 text-sm text-neutral-500">Not connected.</p>
                 )}

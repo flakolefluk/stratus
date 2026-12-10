@@ -6646,3 +6646,17 @@ Verified against a local OAuth + API stub: following `/auth/gitlab` with a
 dashboard session completed the flow and landed on the organization page showing
 `@gluser`; the database stored `gitlab_login=gluser` and an `enc:v1:…` token.
 The connection was cleared and the stub/overrides removed.
+
+## Bitbucket OAuth consumer install (loop 438)
+
+`STRATUS_BITBUCKET_OAUTH_CLIENT_ID`/`_SECRET` add a "Connect with Bitbucket"
+button. `/auth/bitbucket?organization=slug` checks admin access, stores state,
+and redirects to the consumer authorize URL; the callback validates state,
+exchanges the code with HTTP Basic consumer credentials, validates the token
+with `GET /user`, and stores it sealed. Authorize/token/API bases are
+overridable for tests.
+
+Verified against a local OAuth + API stub: following `/auth/bitbucket` with a
+dashboard session completed and landed on the organization page showing
+`@bbuser`; the database stored `bitbucket_login=bbuser` and an `enc:v1:…`
+token. The connection and stub were removed.

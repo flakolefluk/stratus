@@ -952,6 +952,7 @@ pub async fn organization_detail(
     let bitbucket = serde_json::json!({
         "connected": organization.bitbucket_token.is_some(),
         "login": organization.bitbucket_login,
+        "oauth": crate::services::bitbucket::oauth_config().is_some(),
     });
 
     Ok(inertia::render(
