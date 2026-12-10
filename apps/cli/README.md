@@ -113,6 +113,9 @@ stratus org-update local --notification-email ops@example.com --usage-alert-thre
 stratus app-update siren --notifications-email ops@example.com
 stratus app-update siren --root-directory apps/siren --build-commands $'echo one\necho two'
 stratus app-update siren --preview-database-branch
+stratus github-connect local --token ghp_...
+stratus github-repos local
+stratus github-branches local --repository acme/app
 stratus usage-digest
 stratus schedules-retention-preview --days 30
 stratus usage-alerts

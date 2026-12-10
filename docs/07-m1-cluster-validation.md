@@ -6352,3 +6352,17 @@ Verified against a local GitHub API stub:
   default and staging/production/`ws` stayed **200/200/OK**.
 
 Tests: **328** (control plane 201); fmt/clippy are clean.
+
+## GitHub connection in the CLI and MCP (loop 422)
+
+The CLI gained `github-status`, `github-connect --token`, `github-disconnect`,
+`github-repos`, and `github-branches --repository owner/name`; the MCP server
+exposes the same five as `get_github_connection`, `connect_github`,
+`disconnect_github`, `list_github_repositories`, and `list_github_branches`.
+MCP now has **243 tools**.
+
+Verified against the local GitHub stub: the CLI connected as `@octocat`,
+printed `acme/app (private)`, listed `main`/`dev`, and the MCP repository tool
+returned the same JSON; MCP `disconnect_github` cleared the token. The API base
+override and stub were removed afterwards, and staging/production/`ws` stayed
+200/200/OK.

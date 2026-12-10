@@ -446,6 +446,57 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "get_github_connection",
+            "description": "Show the organization's GitHub connection status (never the token).",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "organization": { "type": "string" } },
+                "required": ["organization"]
+            }
+        },
+        {
+            "name": "connect_github",
+            "description": "Validate and store a GitHub token sealed at rest.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "token": { "type": "string" }
+                },
+                "required": ["organization", "token"]
+            }
+        },
+        {
+            "name": "disconnect_github",
+            "description": "Forget the organization's GitHub token and login.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "organization": { "type": "string" } },
+                "required": ["organization"]
+            }
+        },
+        {
+            "name": "list_github_repositories",
+            "description": "Repositories the connected GitHub token can push to.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "organization": { "type": "string" } },
+                "required": ["organization"]
+            }
+        },
+        {
+            "name": "list_github_branches",
+            "description": "Branches for one GitHub repository.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "repository": { "type": "string", "description": "owner/name" }
+                },
+                "required": ["organization", "repository"]
+            }
+        },
+        {
             "name": "list_applications",
             "description": "List applications.",
             "inputSchema": {
@@ -3350,6 +3401,44 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 format!("/organizations/{organization}")
             };
             let result = api.delete(&path).await?;
+            pretty(result)
+        }
+        "get_github_connection" => {
+            let organization = required_string(&arguments, "organization")?;
+            let result: Value = api.get(&format!("/organizations/{organization}/github")).await?;
+            pretty(result)
+        }
+        "connect_github" => {
+            let organization = required_string(&arguments, "organization")?;
+            let token = required_string(&arguments, "token")?;
+            let result: Value = api
+                .put(
+                    &format!("/organizations/{organization}/github"),
+                    &json!({ "token": token }),
+                )
+                .await?;
+            pretty(result)
+        }
+        "disconnect_github" => {
+            let organization = required_string(&arguments, "organization")?;
+            let result = api.delete(&format!("/organizations/{organization}/github")).await?;
+            pretty(result)
+        }
+        "list_github_repositories" => {
+            let organization = required_string(&arguments, "organization")?;
+            let result: Value = api
+                .get(&format!("/organizations/{organization}/github/repositories"))
+                .await?;
+            pretty(result)
+        }
+        "list_github_branches" => {
+            let organization = required_string(&arguments, "organization")?;
+            let repository = required_string(&arguments, "repository")?;
+            let result: Value = api
+                .get(&format!(
+                    "/organizations/{organization}/github/branches?repository={repository}"
+                ))
+                .await?;
             pretty(result)
         }
         "list_applications" => {

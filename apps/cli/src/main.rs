@@ -398,6 +398,24 @@ enum Command {
     },
     /// Remove an organization secret.
     OrgSecretDelete { organization: String, key: String },
+    /// Show the organization's GitHub connection status.
+    GithubStatus { organization: String },
+    /// Connect a GitHub token (validated, sealed at rest).
+    GithubConnect {
+        organization: String,
+        #[arg(long)]
+        token: String,
+    },
+    /// Disconnect the organization's GitHub token.
+    GithubDisconnect { organization: String },
+    /// List GitHub repositories the token can push to.
+    GithubRepos { organization: String },
+    /// List branches for a repository (owner/name).
+    GithubBranches {
+        organization: String,
+        #[arg(long)]
+        repository: String,
+    },
     /// Purge the gateway's cached responses for an environment.
     PurgeCache {
         environment: String,
@@ -3678,6 +3696,81 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("{organization}: {key} removed");
+            }
+        }
+        Command::GithubStatus { organization } => {
+            let result: serde_json::Value = client.get(&format!("/organizations/{organization}/github")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else if result["connected"].as_bool().unwrap_or(false) {
+                println!("connected as @{}", result["login"].as_str().unwrap_or("-"));
+            } else {
+                println!("{organization}: GitHub is not connected");
+            }
+        }
+        Command::GithubConnect { organization, token } => {
+            let result: serde_json::Value = client
+                .put(
+                    &format!("/organizations/{organization}/github"),
+                    &serde_json::json!({ "token": token }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("connected as @{}", result["login"].as_str().unwrap_or("-"));
+            }
+        }
+        Command::GithubDisconnect { organization } => {
+            let result: serde_json::Value = client
+                .delete_json(&format!("/organizations/{organization}/github"))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("{organization}: GitHub disconnected");
+            }
+        }
+        Command::GithubRepos { organization } => {
+            let result: serde_json::Value = client
+                .get(&format!("/organizations/{organization}/github/repositories"))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                for repo in result["repositories"].as_array().into_iter().flatten() {
+                    println!(
+                        "{}{}",
+                        repo["full_name"].as_str().unwrap_or("-"),
+                        if repo["private"].as_bool().unwrap_or(false) {
+                            " (private)"
+                        } else {
+                            ""
+                        }
+                    );
+                }
+            }
+        }
+        Command::GithubBranches {
+            organization,
+            repository,
+        } => {
+            let result: serde_json::Value = client
+                .get(&format!(
+                    "/organizations/{organization}/github/branches?repository={repository}"
+                ))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                for branch in result["branches"].as_array().into_iter().flatten() {
+                    println!("{}", branch["name"].as_str().unwrap_or("-"));
+                }
             }
         }
         Command::SecretsPromote { environment } => {
