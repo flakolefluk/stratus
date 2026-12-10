@@ -7144,3 +7144,19 @@ Verified live with a POST-only mock IdP metadata file:
   `SAMLRequest` field; health stayed **200**.
 - A unit test also asserts the fallback picks the POST endpoint and emits the
   request field. Control plane tests **228**.
+
+## SAML replay protection (loop 488)
+
+SAML verification now uses saml-rs' in-memory `InMemoryReplayCache` (10,000
+entries) through `ReplayPolicy::RequireCache` instead of skipping replay checks.
+Response and assertion IDs are stored until their validation deadlines, so a
+retried response is rejected.
+
+Verified live with an IdP-initiated response posted twice from separate cookie
+jars:
+
+- First POST → **302 `/`**, dashboard **200**, one user provisioned.
+- Second POST of the identical body → **302
+  `/login?saml_error=provider`**; no second user.
+- The in-process signed round-trip test now asserts that reusing the same
+  response fails. Control plane tests **228**.

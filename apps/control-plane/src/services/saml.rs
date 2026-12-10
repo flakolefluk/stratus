@@ -13,12 +13,13 @@
 //! - `STRATUS_SAML_ORGANIZATION`, `STRATUS_SAML_DEFAULT_ROLE`
 //! - `STRATUS_SAML_GROUPS_ATTRIBUTE` (default `groups`)
 
+use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 
 use saml_rs::{
     AcsEndpoint, AssertionSignaturePolicy, AuthnRequest, BrowserInput, EntityId, FormField, IdpDescriptor,
-    MetadataTrustPolicy, Pending, PendingSnapshot, RelayStateParam, ReplayPolicy, Saml, SamlValidationContext, Sp,
-    SpConfig, SpValidationPolicy, SsoResponse, SsoSession, StartSso,
+    InMemoryReplayCache, MetadataTrustPolicy, Pending, PendingSnapshot, RelayStateParam, ReplayPolicy, Saml,
+    SamlValidationContext, Sp, SpConfig, SpValidationPolicy, SsoResponse, SsoSession, StartSso,
 };
 
 #[derive(Clone)]
@@ -166,6 +167,15 @@ pub async fn start(config: &Config) -> Result<Started, String> {
     })
 }
 
+static REPLAY_CACHE: OnceLock<Mutex<InMemoryReplayCache>> = OnceLock::new();
+
+fn replay_cache() -> std::sync::MutexGuard<'static, InMemoryReplayCache> {
+    REPLAY_CACHE
+        .get_or_init(|| Mutex::new(InMemoryReplayCache::new().with_max_entries(10_000)))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 /// Verify an ACS POST, fetching URL metadata when configured.
 pub async fn finish_async(
     config: &Config,
@@ -186,7 +196,8 @@ pub async fn finish_async(
         .into_iter()
         .map(|(name, value)| FormField::new(name, value))
         .collect::<Vec<_>>();
-    let validation = SamlValidationContext::new(SystemTime::now(), ReplayPolicy::DisabledForCompatibility);
+    let mut cache = replay_cache();
+    let validation = SamlValidationContext::new(SystemTime::now(), ReplayPolicy::RequireCache(&mut *cache));
 
     sp.finish_sso(&idp, &pending, BrowserInput::<SsoResponse>::post(fields), validation)
         .map_err(|error| error.to_string())
@@ -207,7 +218,8 @@ pub async fn finish_unsolicited_async(config: &Config, fields: Vec<(String, Stri
         .into_iter()
         .map(|(name, value)| FormField::new(name, value))
         .collect::<Vec<_>>();
-    let validation = SamlValidationContext::new(SystemTime::now(), ReplayPolicy::DisabledForCompatibility);
+    let mut cache = replay_cache();
+    let validation = SamlValidationContext::new(SystemTime::now(), ReplayPolicy::RequireCache(&mut *cache));
     sp.accept_unsolicited_sso(&idp, BrowserInput::<SsoResponse>::post(fields), validation)
         .map_err(|error| error.to_string())
 }
@@ -307,8 +319,11 @@ mod tests {
             .map(|field| (field.name().to_string(), field.value().to_string()))
             .collect::<Vec<_>>();
 
-        let session = finish_async(&cfg, fields, &request_id).await.unwrap();
+        let session = finish_async(&cfg, fields.clone(), &request_id).await.unwrap();
         assert_eq!(session.name_id().value(), "SAML.User@Example.test");
+
+        // The same signed response cannot be accepted twice.
+        assert!(finish_async(&cfg, fields, &request_id).await.is_err());
         let groups = session.attributes().get("groups").unwrap();
         assert_eq!(groups.values()[0].as_str(), "manager");
     }
