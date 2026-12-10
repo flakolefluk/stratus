@@ -168,6 +168,30 @@ pub async fn branches(organization: Organization, Query(query): Query<BranchesQu
     }
 }
 
+#[laravel::query]
+pub struct RepositoryQuery {
+    /// Repository as `owner/name`.
+    repository: String,
+}
+
+/// Detect the runtime from the repository root.
+pub async fn detection(organization: Organization, Query(query): Query<RepositoryQuery>) -> Response {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return response;
+    }
+
+    let token = match token_for(organization.id).await {
+        Ok(Some(token)) => token,
+        Ok(None) => return (StatusCode::UNPROCESSABLE_ENTITY, "GitHub is not connected").into_response(),
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+    };
+
+    match GithubClient::new(token).detect(&query.repository).await {
+        Ok(detection) => Json(detection).into_response(),
+        Err(error) => (StatusCode::BAD_GATEWAY, error).into_response(),
+    }
+}
+
 #[laravel::input]
 #[validate(anyone)]
 pub struct ChooseRepository {
@@ -207,11 +231,23 @@ pub async fn set_repository_web(application: Application, Valid(form): Valid<Cho
         },
     };
 
+    let detection = client
+        .detect(&repository)
+        .await
+        .unwrap_or_else(|_| serde_json::json!({}));
+    let framework = detection
+        .get("framework")
+        .and_then(Value::as_str)
+        .filter(|framework| *framework != "unknown")
+        .map(ToString::to_string)
+        .or_else(|| application.framework.clone());
+
     let mut application = application;
     let slug = application.slug.clone();
     if let Err(error) = update!(application {
         repository: Some(repository.clone()),
-        branch: branch.clone()
+        branch: branch.clone(),
+        framework: framework.clone()
     })
     .await
     {

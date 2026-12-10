@@ -4367,6 +4367,23 @@ paths:
           description: Branch list
         "422":
           description: GitHub is not connected
+  /organizations/{organization}/github/detection:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationSlug"
+      - name: repository
+        in: query
+        required: true
+        schema:
+          type: string
+        description: Repository as owner/name
+    get:
+      operationId: detectGithubRepository
+      summary: Detect the runtime from the repository root files
+      responses:
+        "200":
+          description: Framework, supported flag, Dockerfile presence, and root files
+        "422":
+          description: GitHub is not connected
   /organizations/{organization}/members:
     parameters:
       - name: organization

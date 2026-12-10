@@ -497,6 +497,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "detect_github_repository",
+            "description": "Detect the runtime from a GitHub repository's root files.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "repository": { "type": "string", "description": "owner/name" }
+                },
+                "required": ["organization", "repository"]
+            }
+        },
+        {
             "name": "list_applications",
             "description": "List applications.",
             "inputSchema": {
@@ -3437,6 +3449,16 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result: Value = api
                 .get(&format!(
                     "/organizations/{organization}/github/branches?repository={repository}"
+                ))
+                .await?;
+            pretty(result)
+        }
+        "detect_github_repository" => {
+            let organization = required_string(&arguments, "organization")?;
+            let repository = required_string(&arguments, "repository")?;
+            let result: Value = api
+                .get(&format!(
+                    "/organizations/{organization}/github/detection?repository={repository}"
                 ))
                 .await?;
             pretty(result)

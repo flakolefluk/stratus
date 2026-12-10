@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **422 loops** (46-422 in the third run; 297-422 across the
+> Snapshot after **423 loops** (46-423 in the third run; 297-423 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-422. Everything is pushed to
+> resumed at 417 and has shipped 417-423. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -34,8 +34,8 @@
   handoff docs (`e69cb47`, `8ad1d2b`) are **CI green**; loop 417 adds CI
   `cargo fmt --check` steps for the control plane, operator, CLI, MCP, and
   gateway.
-- **Tests 328** (domain 37, control plane 201, shared secrets 6, operator 26,
-  gateway 46, CLI 4, MCP 4, wake proxy 4), **243 MCP tools**.
+- **Tests 329** (domain 37, control plane 202, shared secrets 6, operator 26,
+  gateway 46, CLI 4, MCP 4, wake proxy 4), **244 MCP tools**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 steady pods, 0 Jobs, no throwaway CRs or
   `log_archives` rows.
@@ -154,6 +154,9 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 423 shipped:** framework detection from the repository root
+  (`Cargo.toml` → laravel-rust, plus php/go/ruby/python/node); the application
+  picker stores the detected framework, and API/CLI/MCP expose it.
 - **Loop 422 shipped:** GitHub connection in CLI/MCP — `github-status`,
   `github-connect`, `github-disconnect`, `github-repos`, `github-branches`, and
   the five MCP tools (243 total). Verified against the GitHub stub.
@@ -257,7 +260,7 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **The post-compaction pass shipped loops 417-422; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
+- **The post-compaction pass shipped loops 417-423; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
@@ -826,9 +829,9 @@ OpenAPI.
    `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-422)**.
+5. Pick one candidate from **Next loop candidates (post-423)**.
 
-### New session bootstrap (loop 423+)
+### New session bootstrap (loop 424+)
 
 Start a fresh session in this directory and send exactly this:
 
@@ -1905,7 +1908,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-422)
+### Next loop candidates (post-423)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
@@ -1930,8 +1933,8 @@ vertical slice.
    fine-grained policy if users need a different cache policy.
 6. **SSO and importers** — SAML/OIDC plus Laravel Cloud/Forge/Heroku imports
    (current import is Stratus→Stratus).
-7. **GitHub follow-ups** — OAuth App install flow and framework detection from
-   the repository (API/dashboard/CLI/MCP connection shipped in 421/422).
+7. **GitHub follow-ups** — OAuth App install flow (connection, pickers, and
+   framework detection shipped in 421-423).
 8. **Shared `ReverbCluster` CRD** — blocked until `laravel-rust-reverb` gains
    Redis-backed presence (ADR-0006).
 9. **Multi-node/HA validation** — blocked on a second node (~9 GB).

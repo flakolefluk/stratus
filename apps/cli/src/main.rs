@@ -416,6 +416,12 @@ enum Command {
         #[arg(long)]
         repository: String,
     },
+    /// Detect the runtime from a repository's root files.
+    GithubDetect {
+        organization: String,
+        #[arg(long)]
+        repository: String,
+    },
     /// Purge the gateway's cached responses for an environment.
     PurgeCache {
         environment: String,
@@ -3771,6 +3777,31 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 for branch in result["branches"].as_array().into_iter().flatten() {
                     println!("{}", branch["name"].as_str().unwrap_or("-"));
                 }
+            }
+        }
+        Command::GithubDetect {
+            organization,
+            repository,
+        } => {
+            let result: serde_json::Value = client
+                .get(&format!(
+                    "/organizations/{organization}/github/detection?repository={repository}"
+                ))
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "{}: {} ({})",
+                    result["repository"].as_str().unwrap_or("-"),
+                    result["framework"].as_str().unwrap_or("-"),
+                    if result["supported"].as_bool().unwrap_or(false) {
+                        "supported"
+                    } else {
+                        "unsupported"
+                    }
+                );
             }
         }
         Command::SecretsPromote { environment } => {

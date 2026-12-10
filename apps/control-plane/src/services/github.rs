@@ -103,6 +103,23 @@ impl GithubClient {
         }))
     }
 
+    /// Detect the runtime from the repository root.
+    pub async fn detect(&self, repository: &str) -> Result<Value, String> {
+        let entries = self.get(&format!("/repos/{repository}/contents/")).await?;
+        let files = entries
+            .as_array()
+            .map(|entries| {
+                entries
+                    .iter()
+                    .filter_map(|entry| entry.get("name").and_then(Value::as_str))
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+
+        Ok(detection(repository, &files))
+    }
+
     /// Branches for `owner/name`.
     pub async fn branches(&self, repository: &str) -> Result<Vec<Value>, String> {
         let branches = self.get(&format!("/repos/{repository}/branches?per_page=100")).await?;
@@ -146,5 +163,68 @@ mod tests {
         let base = api_base();
         assert!(base.starts_with("http"));
         assert!(!base.ends_with('/'));
+    }
+}
+
+/// Map root files to a runtime. v0.1 only builds Laravel Rust.
+pub fn detection(repository: &str, files: &[String]) -> Value {
+    let has = |name: &str| files.iter().any(|file| file == name);
+    let (framework, supported) = if has("Cargo.toml") {
+        ("laravel-rust", true)
+    } else if has("composer.json") {
+        ("php", false)
+    } else if has("go.mod") {
+        ("go", false)
+    } else if has("Gemfile") {
+        ("ruby", false)
+    } else if has("pyproject.toml") || has("requirements.txt") {
+        ("python", false)
+    } else if has("package.json") {
+        ("node", false)
+    } else {
+        ("unknown", false)
+    };
+
+    json!({
+        "repository": repository,
+        "framework": framework,
+        "supported": supported,
+        "dockerfile": has("Dockerfile"),
+        "files": files.iter().take(100).collect::<Vec<_>>(),
+    })
+}
+
+#[cfg(test)]
+mod detection_tests {
+    use super::detection;
+    use serde_json::json;
+
+    fn files(names: &[&str]) -> Vec<String> {
+        names.iter().map(ToString::to_string).collect()
+    }
+
+    #[test]
+    fn detects_supported_and_unsupported_runtimes() {
+        assert_eq!(
+            detection("acme/app", &files(&["Cargo.toml", "src"]))["framework"],
+            json!("laravel-rust")
+        );
+        assert_eq!(detection("acme/app", &files(&["Cargo.toml"]))["supported"], json!(true));
+        assert_eq!(
+            detection("acme/app", &files(&["composer.json"]))["framework"],
+            json!("php")
+        );
+        assert_eq!(
+            detection("acme/app", &files(&["package.json"]))["framework"],
+            json!("node")
+        );
+        assert_eq!(
+            detection("acme/app", &files(&["Procfile"]))["framework"],
+            json!("unknown")
+        );
+        assert_eq!(
+            detection("acme/app", &files(&["Dockerfile", "Cargo.toml"]))["dockerfile"],
+            json!(true)
+        );
     }
 }

@@ -75,6 +75,7 @@ pub fn routes(route: &mut Router) {
         github::repositories,
     );
     route.get("/organizations/{organization}/github/branches", github::branches);
+    route.get("/organizations/{organization}/github/detection", github::detection);
     route.patch("/organizations/{organization}", organizations::update);
     route.delete("/organizations/{organization}", organizations::destroy);
 

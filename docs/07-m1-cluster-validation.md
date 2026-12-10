@@ -6366,3 +6366,21 @@ printed `acme/app (private)`, listed `main`/`dev`, and the MCP repository tool
 returned the same JSON; MCP `disconnect_github` cleared the token. The API base
 override and stub were removed afterwards, and staging/production/`ws` stayed
 200/200/OK.
+
+## Repository framework detection (loop 423)
+
+`GET /api/organizations/{org}/github/detection?repository=owner/name` reads the
+repository root and maps it to a runtime: `Cargo.toml` → `laravel-rust`
+(supported), `composer.json` → `php`, `go.mod` → `go`, `Gemfile` → `ruby`,
+`pyproject.toml`/`requirements.txt` → `python`, `package.json` → `node`, else
+`unknown`. It also reports whether a `Dockerfile` exists. Picking a repository
+from the application page runs the same detection and stores the framework when
+one is found. CLI `github-detect` and MCP `detect_github_repository` expose it.
+
+Verified against the GitHub stub: the API returned
+`laravel-rust`/`supported`/`dockerfile: true`, CLI printed
+`acme/app: laravel-rust (supported)`, MCP returned the same JSON, and a
+throwaway `detectcheck` app picked `acme/app` and recorded
+`framework=laravel-rust`. The app and connection were removed afterwards.
+
+Tests: **329** (control plane 202); MCP **244 tools**; fmt/clippy are clean.

@@ -116,6 +116,7 @@ stratus app-update siren --preview-database-branch
 stratus github-connect local --token ghp_...
 stratus github-repos local
 stratus github-branches local --repository acme/app
+stratus github-detect local --repository acme/app
 stratus usage-digest
 stratus schedules-retention-preview --days 30
 stratus usage-alerts
