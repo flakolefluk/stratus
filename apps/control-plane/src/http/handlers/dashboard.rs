@@ -217,6 +217,20 @@ async fn set_paused(kind: &str, plural: &str, name: String, paused: bool) -> Res
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
 
+    if kind == "Cache"
+        && let Ok(Some(resource)) = target.get(kind, plural, &name).await
+        && resource
+            .pointer("/spec/external")
+            .and_then(|value| value.as_bool())
+            .unwrap_or(false)
+    {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "external caches are not managed by Stratus",
+        )
+            .into_response();
+    }
+
     let application = target
         .get(kind, plural, &name)
         .await
@@ -546,23 +560,35 @@ pub async fn cache_detail(Params(cache): Params<String>, Query(query): Query<Cac
         Ok(Some(resource)) => {
             let (grants, can_manage_grants) = resource_grants("Cache", "caches", &cache).await;
             let pattern = query.pattern.unwrap_or_else(|| "*".to_string());
-            let keys = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
-                Ok(target) => target.keys(&cache, &pattern, 50).await.unwrap_or_default(),
-                Err(_) => Vec::new(),
+            let external = resource
+                .pointer("/spec/external")
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false);
+            let keys = if external {
+                Vec::new()
+            } else {
+                match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
+                    Ok(target) => target.keys(&cache, &pattern, 50).await.unwrap_or_default(),
+                    Err(_) => Vec::new(),
+                }
             };
             let history = crate::services::cache_history::history(&cache, 24)
                 .await
                 .unwrap_or_else(|_| serde_json::json!({ "samples": [] }));
             let value = match query.key.as_deref().filter(|key| !key.is_empty()) {
-                Some(key) => match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
+                Some(key) if !external => match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
                     Ok(target) => target.value(&cache, key).await.ok(),
                     Err(_) => None,
                 },
-                None => None,
+                _ => None,
             };
-            let stats = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
-                Ok(target) => target.stats(&cache).await.ok(),
-                Err(_) => None,
+            let stats = if external {
+                None
+            } else {
+                match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
+                    Ok(target) => target.stats(&cache).await.ok(),
+                    Err(_) => None,
+                }
             };
             let audit = crate::services::audit::subject_history("Cache", &cache, 20).await;
             inertia::render(

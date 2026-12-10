@@ -1,11 +1,15 @@
+use std::collections::BTreeMap;
+
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
+use crate::http::handlers::databases::split_host_port;
 use crate::http::handlers::pagination::PageQuery;
 use crate::models::Application;
 use crate::services::access::{self, Access};
 use crate::services::quotas;
 use crate::services::resources::ResourceTarget;
+use crate::services::secrets::EnvironmentSecrets;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -19,6 +23,11 @@ pub struct CreateCache {
     /// Scale to zero after this many idle seconds (requires the wake proxy).
     #[validate(min_value(0))]
     sleep_after_seconds: Option<u64>,
+    /// Attach an existing Redis server instead of provisioning one.
+    external: Option<bool>,
+    /// Connection URL for an external cache (`redis://` or `rediss://`).
+    #[validate(max_length(1024))]
+    url: Option<String>,
 }
 
 #[laravel::input]
@@ -33,6 +42,59 @@ pub struct UpdateCache {
 
 fn namespace() -> String {
     std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+}
+
+struct ExternalTarget {
+    url: String,
+    host: String,
+    port: u32,
+}
+
+/// Validate an external cache URL and pull the host/port out for status.
+fn external_target(form: &CreateCache) -> Result<Option<ExternalTarget>, String> {
+    if !form.external.unwrap_or(false) {
+        return Ok(None);
+    }
+
+    let url = form.url.as_deref().unwrap_or("").trim().to_string();
+    if url.is_empty() {
+        return Err("url is required when attaching an external cache".to_string());
+    }
+    if url.contains(char::is_whitespace) {
+        return Err("url must not contain whitespace".to_string());
+    }
+
+    let (scheme, rest) = url
+        .split_once("://")
+        .ok_or_else(|| "url must include a scheme".to_string())?;
+    let default_port = match scheme {
+        "redis" | "rediss" => 6379,
+        _ => return Err("url scheme must be redis or rediss".to_string()),
+    };
+
+    let authority = rest.split('/').next().unwrap_or_default();
+    let hostport = authority.rsplit('@').next().unwrap_or(authority);
+    let (host, port) = split_host_port(hostport).unwrap_or((hostport.to_string(), 0));
+    if host.is_empty() {
+        return Err("url must include a host".to_string());
+    }
+    let port = if port == 0 { default_port } else { port };
+
+    Ok(Some(ExternalTarget { url, host, port }))
+}
+
+enum CreateError {
+    Invalid(String),
+    Unavailable(String),
+}
+
+impl CreateError {
+    fn response(self) -> Response {
+        match self {
+            CreateError::Invalid(error) => (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
+            CreateError::Unavailable(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+        }
+    }
 }
 
 pub async fn index_json(application: Application, Query(page): Query<PageQuery>) -> Response {
@@ -74,7 +136,7 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateCache>
 
     match create(&application, form).await {
         Ok(_) => Redirect::to(format!("/applications/{slug}/resources")).into_response(),
-        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+        Err(error) => error.response(),
     }
 }
 
@@ -119,7 +181,7 @@ pub async fn store(
             }
             Json(cache).into_response()
         }
-        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+        Err(error) => error.response(),
     }
 }
 
@@ -148,6 +210,9 @@ pub async fn update(Params(cache): Params<String>, Valid(form): Valid<UpdateCach
         crate::services::access::require_resource("Cache", "caches", &cache, crate::services::access::Access::Write)
             .await
     {
+        return response;
+    }
+    if let Some(response) = ensure_managed(&cache).await {
         return response;
     }
 
@@ -223,6 +288,10 @@ pub async fn resume(Params(cache): Params<String>) -> Response {
 }
 
 async fn set_paused(cache: String, paused: bool) -> Response {
+    if let Some(response) = ensure_managed(&cache).await {
+        return response;
+    }
+
     let target = match ResourceTarget::connect(namespace()).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
@@ -294,10 +363,38 @@ pub async fn destroy(Params(cache): Params<String>) -> Response {
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
 
+    if let Ok(Some(resource)) = target.get("Cache", "caches", &cache).await
+        && resource
+            .pointer("/spec/external")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+        && let Ok(store) = EnvironmentSecrets::connect(namespace()).await
+    {
+        let _ = store.delete_named(&format!("{cache}-env")).await;
+    }
+
     match target.delete("Cache", "caches", &cache).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
+}
+
+/// External caches live outside the cluster; managed-only operations return 422.
+async fn ensure_managed(cache: &str) -> Option<Response> {
+    let target = ResourceTarget::connect(namespace()).await.ok()?;
+    let resource = target.get("Cache", "caches", cache).await.ok().flatten()?;
+    let external = resource
+        .pointer("/spec/external")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+
+    external.then(|| {
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "external caches are not managed by Stratus",
+        )
+            .into_response()
+    })
 }
 
 async fn list(application: &Application) -> Result<Vec<Value>, String> {
@@ -308,10 +405,43 @@ async fn list(application: &Application) -> Result<Vec<Value>, String> {
     target.list("Cache", "caches", &application.slug).await
 }
 
-async fn create(application: &Application, form: CreateCache) -> Result<Value, String> {
+async fn create(application: &Application, form: CreateCache) -> Result<Value, CreateError> {
     let target = ResourceTarget::connect(namespace())
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| CreateError::Unavailable(error.to_string()))?;
+
+    let external = external_target(&form).map_err(CreateError::Invalid)?;
+
+    if let Some(external) = external {
+        let secret = format!("{}-env", form.name);
+        let values = BTreeMap::from([("REDIS_URL".to_string(), external.url.clone())]);
+        EnvironmentSecrets::connect(namespace())
+            .await
+            .map_err(|error| CreateError::Unavailable(error.to_string()))?
+            .apply_named(&secret, &values)
+            .await
+            .map_err(CreateError::Unavailable)?;
+
+        let spec = json!({
+            "application": application.slug,
+            "sizeMb": 0,
+            "evictionPolicy": "allkeys-lru",
+            "external": true,
+            "externalHost": external.host,
+            "externalPort": external.port,
+        });
+
+        target
+            .apply("Cache", "caches", &form.name, spec.clone())
+            .await
+            .map_err(CreateError::Unavailable)?;
+
+        return Ok(json!({
+            "name": form.name,
+            "spec": spec,
+            "status": Value::Null,
+        }));
+    }
 
     let mut spec = json!({
         "application": application.slug,
@@ -322,7 +452,10 @@ async fn create(application: &Application, form: CreateCache) -> Result<Value, S
         spec["sleepAfterSeconds"] = json!(seconds);
     }
 
-    target.apply("Cache", "caches", &form.name, spec.clone()).await?;
+    target
+        .apply("Cache", "caches", &form.name, spec.clone())
+        .await
+        .map_err(CreateError::Unavailable)?;
 
     Ok(json!({
         "name": form.name,
@@ -333,6 +466,9 @@ async fn create(application: &Application, form: CreateCache) -> Result<Value, S
 
 pub async fn stats(Params(cache): Params<String>) -> Response {
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::View).await {
+        return response;
+    }
+    if let Some(response) = ensure_managed(&cache).await {
         return response;
     }
 
@@ -382,6 +518,9 @@ pub async fn delete_pattern(Params(cache): Params<String>, Valid(form): Valid<De
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::Write).await {
         return response;
     }
+    if let Some(response) = ensure_managed(&cache).await {
+        return response;
+    }
     if !form.confirm {
         return (StatusCode::UNPROCESSABLE_ENTITY, "confirm must be true").into_response();
     }
@@ -426,6 +565,9 @@ pub async fn keys(Params(cache): Params<String>, Query(query): Query<KeysQuery>)
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::View).await {
         return response;
     }
+    if let Some(response) = ensure_managed(&cache).await {
+        return response;
+    }
 
     let target = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
         Ok(target) => target,
@@ -451,6 +593,9 @@ pub async fn history(Params(cache): Params<String>, Query(query): Query<CacheHis
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::View).await {
         return response;
     }
+    if let Some(response) = ensure_managed(&cache).await {
+        return response;
+    }
 
     match crate::services::cache_history::history(&cache, query.hours).await {
         Ok(history) => Json(history).into_response(),
@@ -468,6 +613,9 @@ pub struct AutoUpsizeCache {
 
 pub async fn auto_upsize(Params(cache): Params<String>, Valid(form): Valid<AutoUpsizeCache>) -> Response {
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::Write).await {
+        return response;
+    }
+    if let Some(response) = ensure_managed(&cache).await {
         return response;
     }
 
@@ -499,6 +647,9 @@ pub async fn keys_export(Params(cache): Params<String>, Query(query): Query<Keys
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::View).await {
         return response;
     }
+    if let Some(response) = ensure_managed(&cache).await {
+        return response;
+    }
     let target = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
@@ -527,6 +678,9 @@ pub async fn value(Params(cache): Params<String>, Query(query): Query<KeyQuery>)
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::View).await {
         return response;
     }
+    if let Some(response) = ensure_managed(&cache).await {
+        return response;
+    }
 
     let Some(key) = query.key.filter(|key| !key.is_empty()) else {
         return (StatusCode::UNPROCESSABLE_ENTITY, "key is required").into_response();
@@ -545,6 +699,9 @@ pub async fn value(Params(cache): Params<String>, Query(query): Query<KeyQuery>)
 
 pub async fn delete_key(Params(cache): Params<String>, Query(query): Query<KeyQuery>) -> Response {
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::Write).await {
+        return response;
+    }
+    if let Some(response) = ensure_managed(&cache).await {
         return response;
     }
 
@@ -567,6 +724,9 @@ pub async fn delete_key_web(Params(cache): Params<String>, Valid(form): Valid<De
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::Write).await {
         return response;
     }
+    if let Some(response) = ensure_managed(&cache).await {
+        return response;
+    }
 
     let target = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
         Ok(target) => target,
@@ -581,6 +741,9 @@ pub async fn delete_key_web(Params(cache): Params<String>, Valid(form): Valid<De
 
 pub async fn flush(Params(cache): Params<String>) -> Response {
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::Write).await {
+        return response;
+    }
+    if let Some(response) = ensure_managed(&cache).await {
         return response;
     }
 
@@ -609,6 +772,9 @@ pub async fn restart(Params(cache): Params<String>) -> Response {
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::Write).await {
         return response;
     }
+    if let Some(response) = ensure_managed(&cache).await {
+        return response;
+    }
 
     let restart = match crate::services::restart::PodRestart::connect(namespace()).await {
         Ok(restart) => restart,
@@ -632,5 +798,51 @@ pub async fn restart_web(Params(cache): Params<String>) -> Response {
         Redirect::to(format!("/caches/{cache}")).into_response()
     } else {
         response
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CreateCache, external_target};
+
+    fn form(external: bool, url: Option<&str>) -> CreateCache {
+        CreateCache {
+            name: "shared-cache".to_string(),
+            size_mb: None,
+            eviction_policy: None,
+            sleep_after_seconds: None,
+            external: Some(external),
+            url: url.map(ToString::to_string),
+        }
+    }
+
+    #[test]
+    fn ignores_the_url_without_external() {
+        assert!(
+            external_target(&form(false, Some("redis://cache:6379")))
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn reads_redis_and_rediss_urls() {
+        let target = external_target(&form(true, Some("redis://user:pass@cache.example.com:6380/0")))
+            .unwrap()
+            .unwrap();
+        assert_eq!(target.host, "cache.example.com");
+        assert_eq!(target.port, 6380);
+
+        let target = external_target(&form(true, Some("rediss://cache.example.com")))
+            .unwrap()
+            .unwrap();
+        assert_eq!(target.port, 6379);
+    }
+
+    #[test]
+    fn rejects_missing_urls_and_other_schemes() {
+        assert!(external_target(&form(true, None)).is_err());
+        assert!(external_target(&form(true, Some("postgres://cache:5432"))).is_err());
+        assert!(external_target(&form(true, Some("redis://"))).is_err());
     }
 }

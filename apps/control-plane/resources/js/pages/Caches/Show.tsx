@@ -82,6 +82,65 @@ export default function CacheShow({
 }) {
     const { spec, status } = resource;
 
+    if (spec.external) {
+        return (
+            <main className="mx-auto max-w-3xl p-8">
+                <a className="text-sm underline" href="/">
+                    Applications
+                </a>
+
+                <h1 className="mt-4 text-3xl font-semibold">{resource.name}</h1>
+                <p className="mt-1 text-sm text-neutral-500">
+                    external redis · {spec.externalHost ?? '?'}:{spec.externalPort ?? '?'} ·{' '}
+                    {status?.ready ? 'ready' : 'attached'}
+                </p>
+
+                <dl className="mt-8 grid grid-cols-2 gap-4 text-sm">
+                    <dt className="text-neutral-500">Host</dt>
+                    <dd className="font-mono text-xs">{spec.externalHost ?? '?'}</dd>
+                    <dt className="text-neutral-500">Port</dt>
+                    <dd className="font-mono text-xs">{spec.externalPort ?? '?'}</dd>
+                    <dt className="text-neutral-500">Connection URL</dt>
+                    <dd>stored in the <span className="font-mono text-xs">{resource.name}-env</span> Secret</dd>
+                </dl>
+
+                <p className="mt-6 text-sm text-neutral-500">
+                    Stratus does not run or inspect this cache. Pause, restart, stats, and key
+                    management are available only for managed caches.
+                </p>
+
+                <form
+                    method="post"
+                    action={`/caches/${resource.name}/delete`}
+                    className="mt-10"
+                    onSubmit={(event) => {
+                        if (!window.confirm(`Detach ${resource.name}?`)) {
+                            event.preventDefault();
+                        }
+                    }}
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <button type="submit" className="text-xs underline text-red-700">
+                        Detach cache
+                    </button>
+                </form>
+
+                <AuditTimeline
+                    entries={audit}
+                    csvHref={`/caches/${resource.name}/activity.csv`}
+                    auditHref={`/audit?subject_id=${encodeURIComponent(resource.name)}`}
+                />
+                <ResourceGrants
+                    kind="cache"
+                    name={resource.name}
+                    grants={grants}
+                    canManage={can_manage_grants}
+                    csrfToken={csrf_token}
+                />
+            </main>
+        );
+    }
+
     return (
         <main className="mx-auto max-w-3xl p-8">
             <a className="text-sm underline" href="/">

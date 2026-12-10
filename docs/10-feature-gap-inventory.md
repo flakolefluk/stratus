@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 478**. Statuses below were checked against the tree
+> Snapshot at **loop 479**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -62,7 +62,7 @@ between you and that sentence.
 | 9 | Secrets | **Partial** | Masked + reveal-audited; staged values and organization-wide secrets live in K8s Secrets, the doctor promotes spec secrets, release snapshots are sealed at rest (408), sensitive `env` values are sealed in the `Environment` CR (414), staged settings are sealed in Postgres (417), and `maintenance:reseal-secrets` rotates/reseals all three (418). Remaining: sealed box/KMS |
 | 10 | Domains/TLS | **Done** | Public ACME proof, external-dns, automated wildcard |
 | 11 | Postgres | **Done** | HA validation, PITR drill on a real multi-node cluster |
-| 12 | MySQL | **Partial** | External MySQL via `external` + `url` (loop 398); bundled operator later |
+| 12 | MySQL | **Partial** | External MySQL via `external` + `url` (loop 398) and external Redis/ElastiCache (loop 479); bundled operator later |
 | 13 | Valkey | **Done** | — |
 | 14 | Object storage | **Done** | External S3 (including R2) and bundled SeaweedFS via `objectStorage.enabled` |
 | 15 | Managed queues | **Done** | SQS adapter, richer failed-job triage |
@@ -109,7 +109,7 @@ Remote builders are per-application (448); remaining: **SBOM/cosign** (cache quo
 ### v1.0 — Multi-target
 Remaining: **multi-cluster targets** (the `Cluster` trait is an
 `UnconfiguredCluster` stub), **HA Postgres/PITR on multiple nodes**,
-**external adapters** (RDS, ElastiCache, SQS, Neon, ECR), **bundled MySQL
+**remaining external adapters** (SQS, ECR; RDS/Neon/Aurora and ElastiCache attach via external database/cache), **bundled MySQL
 operator**, **SAML** (OIDC shipped in 428), **Terraform provider** (GitHub Action shipped in 440), **security hardening** (gVisor/Kata, cosign, SBOM).
 
 ---

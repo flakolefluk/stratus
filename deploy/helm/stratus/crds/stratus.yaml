@@ -474,7 +474,7 @@ spec:
                   type: string
                 sizeMb:
                   type: integer
-                  minimum: 250
+                  minimum: 0
                 evictionPolicy:
                   type: string
                   default: allkeys-lru
@@ -484,6 +484,13 @@ spec:
                 sleepAfterSeconds:
                   type: integer
                   minimum: 0
+                external:
+                  type: boolean
+                  default: false
+                externalHost:
+                  type: string
+                externalPort:
+                  type: integer
             status:
               type: object
               properties:

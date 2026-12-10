@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **478 loops** (46-478 in the third run; 297-478 across the
+> Snapshot after **479 loops** (46-479 in the third run; 297-479 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-478. Everything is pushed to
+> resumed at 417 and has shipped 417-479. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -32,13 +32,13 @@
 
 ### State at this handoff
 
-- **Context:** **~750.3k / 1,000,000 (75.03%)** after loops 417-478; the pass
-  stopped at the **750,000** line. No in-flight work, no uncommitted files.
+- **Context:** **~150k / 1,000,000 (15%)** after loop 479; a fresh pass resumed
+  after compaction. No in-flight work, no uncommitted files.
 - **HEAD:** run `git log -1`. CI is backlogged by the batched pushes (several
   queued runs); earlier milestones were green. One run (`Add a composite deploy
   action`) failed on a flaky **ETXTBSY** fake-`buildctl` test; loop 446 fixes it
   with unique temp dirs and a retry.
-- **Tests 344** (domain 37, control plane 215, generated Rust client 1, shared
+- **Tests 347** (domain 37, control plane 218, generated Rust client 1, shared
   secrets 6, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **269 MCP
   tools**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
@@ -160,6 +160,11 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 479 shipped:** external cache attachments (Redis/ElastiCache) —
+  `external` + `url` on cache create, operator status without workloads, a
+  `<name>-env` Secret, 422 for managed-only operations, CLI/MCP/OpenAPI and the
+  dashboard. Verified live with API, CLI, and MCP; also fixed the operator's
+  missing `blocked_paths` initializers.
 - **Loop 478 shipped:** final live/CI state confirmed; pass ends here.
 - **Loop 477 shipped:** final candidate/CI-backlog note.
 - **Loop 476 shipped:** final pass-stats reconciliation.
@@ -397,7 +402,7 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **The post-compaction pass shipped loops 417-478; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
+- **The post-compaction pass shipped loops 417-479; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
@@ -966,15 +971,15 @@ OpenAPI.
    `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-478)**.
+5. Pick one candidate from **Next loop candidates (post-479)**.
 
-### New session bootstrap (next pass)
+### New session bootstrap (loop 480+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue from **Next loop candidates (post-478)**.
+> results, and continue from **Next loop candidates (post-479)**.
 > Git-source builds run in an in-cluster Job with a shared BuildKit cache and
 > optional remote builder; GitHub/GitLab/Bitbucket connect via token or OAuth
 > with repo pickers and webhooks; Forge/Heroku/Laravel Cloud import; OIDC SSO
@@ -2046,7 +2051,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-478)
+### Next loop candidates (post-479)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.

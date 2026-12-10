@@ -18,6 +18,12 @@ function details(resource: Resource): string {
         }`;
     }
 
+    if (spec.external) {
+        return `external redis · ${spec.externalHost ?? '?'}:${spec.externalPort ?? '?'}${
+            spec.paused ? ' · paused' : ''
+        }`;
+    }
+
     if (spec.sizeMb !== undefined) {
         return `${spec.sizeMb} MB · ${spec.evictionPolicy ?? 'allkeys-lru'}${
             spec.paused ? ' · paused' : ''
@@ -244,6 +250,38 @@ export default function ApplicationResources({
                 </label>
                 <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
                     Create
+                </button>
+            </form>
+
+            <form
+                method="post"
+                action={`/applications/${application.slug}/caches`}
+                className="mt-3 flex items-end gap-3"
+            >
+                <input type="hidden" name="_token" value={csrf_token} />
+                <input type="hidden" name="external" value="true" />
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Attach existing cache</span>
+                    <input
+                        type="text"
+                        name="name"
+                        placeholder="shared-cache"
+                        required
+                        className="mt-1 rounded border px-3 py-2"
+                    />
+                </label>
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Connection URL</span>
+                    <input
+                        type="text"
+                        name="url"
+                        placeholder="rediss://user:pass@host:6379/0"
+                        required
+                        className="mt-1 w-96 rounded border px-3 py-2 font-mono"
+                    />
+                </label>
+                <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                    Attach
                 </button>
             </form>
 

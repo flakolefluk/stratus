@@ -695,6 +695,26 @@ pub async fn reconcile_cache(cache: Arc<Cache>, ctx: Arc<Context>) -> Result<Act
     let namespace = cache.namespace().unwrap_or_else(|| "default".to_string());
     let params = PatchParams::apply("stratus-operator").force();
 
+    if cache.spec.external {
+        let status = CacheStatus {
+            ready: true,
+            sleeping: false,
+            host: cache.spec.external_host.clone(),
+            port: cache.spec.external_port,
+        };
+        let caches: Api<Cache> = Api::namespaced(ctx.client.clone(), &namespace);
+        caches
+            .patch_status(
+                &name,
+                &PatchParams::default(),
+                &Patch::Merge(json!({ "status": status })),
+            )
+            .await?;
+
+        info!(cache = %name, host = ?cache.spec.external_host, "external cache reconciled");
+        return Ok(Action::requeue(Duration::from_secs(300)));
+    }
+
     let pvcs: Api<PersistentVolumeClaim> = Api::namespaced(ctx.client.clone(), &namespace);
     pvcs.patch(
         &format!("{name}-data"),

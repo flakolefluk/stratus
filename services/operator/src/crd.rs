@@ -301,6 +301,15 @@ pub struct CacheSpec {
     /// proxy scales it back up on the next connection.
     #[serde(default)]
     pub sleep_after_seconds: Option<u64>,
+    /// Attach an existing Redis server instead of provisioning one. The
+    /// control plane owns the `<name>-env` Secret; the operator creates no
+    /// Deployment, Service, or PVC.
+    #[serde(default)]
+    pub external: bool,
+    #[serde(default)]
+    pub external_host: Option<String>,
+    #[serde(default)]
+    pub external_port: Option<i32>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]

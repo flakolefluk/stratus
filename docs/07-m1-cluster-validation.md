@@ -6952,3 +6952,29 @@ Live checks are steady (staging/production 200, `ws` OK, 6 idle pods, 0 Jobs)
 and the pass stops at the 750k context line. CI is backlogged by the batched
 pushes; the last completed runs were green and the only known failure was the
 fixed `ETXTBSY` fake-`buildctl` race.
+
+## External cache attachments (loop 479)
+
+Caches can now attach an existing Redis server alongside managed ones.
+`POST /api/applications/{app}/caches` accepts `external: true` and `url`
+(`redis://` or `rediss://`); the control plane writes `<name>-env` with
+`REDIS_URL` and applies a Cache CR carrying `external`, `externalHost`, and
+`externalPort`. The operator reconciles the status (`ready`, host/port) and
+creates no Deployment, Service, or PVC. Stats, keys, flush, pause/resume,
+restart, auto-upsize, and updates return **422** for these caches; delete also
+removes the Secret.
+
+Verified live on kind:
+
+- API create `rediss://cache.example.com:6379/0` → **200**; CR status
+  `{ready: true, host: cache.example.com, port: 6379}`; no workloads or PVC;
+  Secret decoded to the same URL.
+- CLI `cache-create siren --name extcache-cli --external --url
+  redis://redis.internal:6379/1` and MCP `create_cache` both returned 200 with
+  the extracted host/port.
+- `stats`, `pause`, and `PATCH size_mb` → **422**; invalid `postgres://` URL →
+  **422** with no CR created.
+- Deleting all three test caches returned **204** and removed their Secrets.
+- Operator tests **26/26**; control plane **218**, CLI **4**, MCP **4**.
+- Fixed a pre-existing operator compile error: `EnvironmentSpec` initializers
+  were missing `blocked_paths` from the loop 558/560 gateway work.

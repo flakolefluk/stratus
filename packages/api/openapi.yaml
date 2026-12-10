@@ -6154,6 +6154,14 @@ components:
           type: integer
           minimum: 0
           description: Scale to zero after this many idle seconds; 0 disables.
+        external:
+          type: boolean
+          default: false
+          description: Attach an existing Redis server; no Deployment, Service, or PVC is created.
+        url:
+          type: string
+          maxLength: 1024
+          description: Connection URL for an external cache (redis:// or rediss://); required with external.
     Backup:
       type: object
       required: [name, status]

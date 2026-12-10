@@ -1658,6 +1658,12 @@ enum Command {
         /// Scale to zero after this many idle seconds (0 disables).
         #[arg(long)]
         sleep_after_seconds: Option<u64>,
+        /// Attach an existing Redis server instead of provisioning one.
+        #[arg(long)]
+        external: bool,
+        /// Connection URL for an external cache (redis:// or rediss://).
+        #[arg(long)]
+        url: Option<String>,
         /// Reuse the same cache on retries with this key.
         #[arg(long)]
         idempotency_key: Option<String>,
@@ -2513,6 +2519,9 @@ struct CreateCache {
     size_mb: u32,
     eviction_policy: String,
     sleep_after_seconds: Option<u64>,
+    external: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    url: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -7456,6 +7465,8 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             size_mb,
             eviction_policy,
             sleep_after_seconds,
+            external,
+            url,
             idempotency_key,
         } => {
             let cache: Resource = client
@@ -7466,6 +7477,8 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         size_mb,
                         eviction_policy,
                         sleep_after_seconds,
+                        external,
+                        url,
                     },
                     idempotency_key.as_deref(),
                 )

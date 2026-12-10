@@ -132,7 +132,7 @@ fn external_target(form: &CreateDatabase) -> Result<Option<ExternalTarget>, Stri
 }
 
 /// Split `host:port`, including bracketed IPv6 hosts.
-fn split_host_port(value: &str) -> Option<(String, u32)> {
+pub(crate) fn split_host_port(value: &str) -> Option<(String, u32)> {
     if let Some(rest) = value.strip_prefix('[') {
         let (host, rest) = rest.split_once(']')?;
         let port = rest

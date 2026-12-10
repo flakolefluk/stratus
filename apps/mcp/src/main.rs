@@ -1301,7 +1301,8 @@ fn tools() -> Value {
                     "size_mb": { "type": "integer", "default": 256 },
                     "eviction_policy": { "type": "string", "default": "allkeys-lru" },
                     "sleep_after_seconds": { "type": "integer", "description": "Scale to zero after this many idle seconds; 0 disables." },
-                    "pool_size": { "type": "integer", "description": "Enable PgBouncer with this server-pool size." },
+                    "external": { "type": "boolean", "description": "Attach an existing Redis server instead of provisioning one." },
+                    "url": { "type": "string", "description": "Connection URL for an external cache (redis:// or rediss://)." },
                     "idempotency_key": { "type": "string", "description": "Reuse the same cache on retries." }
                 },
                 "required": ["application", "name"]
@@ -5450,7 +5451,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         "create_cache" => {
             let application = required_string(&arguments, "application")?;
             let mut body = json!({ "name": required_string(&arguments, "name")? });
-            for field in ["size_mb", "eviction_policy", "sleep_after_seconds"] {
+            for field in ["size_mb", "eviction_policy", "sleep_after_seconds", "external", "url"] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();
                 }
