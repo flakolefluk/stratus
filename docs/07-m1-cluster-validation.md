@@ -7306,3 +7306,12 @@ active state, and role group. Deactivating removes the membership.
 Verified live with a throwaway user: created as `developer`, PUT renamed to
 “After Name” with `manager`; GET and the database showed both changes; PUT
 `active:false` removed the membership. User deleted afterwards.
+
+## Pass handoff (loops 479-497)
+
+Live state at the handoff: staging/production **200**, `ws` **OK**, 7 pods at
+rest (production asleep), 0 Jobs, only `siren` and PR 7; no caches/databases/
+queues, custom roles, or org-scoped tokens left from tests. Control plane tests
+**231**, total **361**, MCP **273 tools**. The control plane release binary was
+rebuilt; the operator runs the per-resource-preview build. Disk was ~8 GB after
+removing the shared target.

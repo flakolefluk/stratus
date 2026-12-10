@@ -19,21 +19,27 @@
 > Job, encrypted deployment snapshots, retained environment logs (panel, search,
 > NDJSON export), commit-pinned git builds and deploy hooks, sealed CR
 > variables, the dashboard commit field, and the build watchdog. This pass
-> (417-478) added sealed Postgres settings and rotation, preview database policy
+> (417-497) added sealed Postgres settings and rotation, preview database policy
 > and status, the S3 log sink and retention, GitHub/GitLab/Bitbucket token +
 > OAuth connection, webhooks, pickers and clone tokens, Forge/Heroku/Laravel
-> Cloud import, OIDC SSO + group→role, application/environment-scoped tokens,
-> session revocation, shared BuildKit cache + quota + remote builders, a
-> generated Rust client, maintenance API/CLI/MCP + dashboard panel, a deploy
-> action, application duplication, gateway blocked paths and body limits, audit
-> client IP/user-agent capture and filters, and documentation refreshes.
-> Remaining work is install/publishing decisions, SAML, bundled MySQL/SQS, and
-> environment-blocked HA. See `docs/09-session-performance.md` for the rules.
+> Cloud import, OIDC SSO + group→role, the built-in role set with finance/
+> restricted/viewer, named custom roles, SCIM 2.0 users/groups/discovery and
+> replacement, SAML SP/IdP-initiated login, single logout, POST binding, and
+> replay protection, application/environment/organization-scoped tokens,
+> session revocation, shared BuildKit cache + quota + remote builders, external
+> cache attachments, key files, per-resource preview policies, a generated Rust
+> client, maintenance API/CLI/MCP + dashboard panel, a deploy action,
+> application duplication, gateway blocked paths and body limits, audit client
+> IP/user-agent capture and filters, and documentation refreshes. Remaining work
+> is install/publishing, public ACME/DNS, large adapters (MySQL/SQS), arbitrary
+> permission sets, SBOM/cosign, dev onboarding, and multi-node HA. See
+> `docs/09-session-performance.md` for the rules.
 
 ### State at this handoff
 
-- **Context:** **~150k / 1,000,000 (15%)** after loop 479; a fresh pass resumed
-  after compaction. No in-flight work, no uncommitted files.
+- **Context:** **~644k / 1,000,000 (64%)** after loops 479-497. The pass stopped
+  at a coherent boundary: the remaining candidates are large or environment-
+  blocked. No in-flight work, no uncommitted files.
 - **HEAD:** run `git log -1`. CI is backlogged by the batched pushes (several
   queued runs); earlier milestones were green. One run (`Add a composite deploy
   action`) failed on a flaky **ETXTBSY** fake-`buildctl` test; loop 446 fixes it
@@ -42,8 +48,9 @@
   secrets 7, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **273 MCP
   tools**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
-  `ws.siren.local` OK; 6 steady pods, 0 Jobs, only the `siren` application and
-  PR 7 preview, no `log_archives` rows.
+  `ws.siren.local` OK; 7 pods at rest, 0 Jobs, only the `siren` application and
+  PR 7 preview, no caches/databases/queues, no custom roles or org-scoped
+  tokens left over.
 - **Disk:** **~10 GB host** after removing the shared target and provider-test
   scratch files at this handoff; Docker VM ~5 GB free. The gateway image is rebuilt from the Zot rust
   builder because Docker Hub is blocked (`docker build -f /tmp/gwlinux.Dockerfile`
@@ -1060,28 +1067,32 @@ Start a fresh session in this directory and send exactly this:
 > results, and continue from **Next loop candidates (post-497)**.
 > Git-source builds run in an in-cluster Job with a shared BuildKit cache and
 > optional remote builder; GitHub/GitLab/Bitbucket connect via token or OAuth
-> with repo pickers and webhooks; Forge/Heroku/Laravel Cloud import; OIDC SSO
-> with group→role; application/environment-scoped tokens; session revocation;
-> secrets sealed at rest with rotation; audit records client IP/user agent;
-> the gateway enforces blocked paths and body limits; and the CLI/MCP cover the
-> maintenance, token, and audit surfaces. The remaining work is install/
-> publishing, public ACME/DNS, SAML, bundled MySQL/SQS, and multi-node HA, so
-> report before starting one.
+> with repo pickers and webhooks; Forge/Heroku/Laravel Cloud import; OIDC SSO,
+> SAML (SP/IdP initiated, SLO, Redirect/POST), and SCIM 2.0 users/groups; the
+> built-in role set plus named custom roles; organization/application/
+> environment-scoped tokens; session revocation; secrets sealed at rest with
+> rotation and a mounted key file; audit records client IP/user agent; the
+> gateway enforces blocked paths and body limits; preview resources are
+> per-resource opt-in; and the CLI/MCP cover the maintenance, role, token,
+> preview, and audit surfaces. The remaining work is install/publishing, public
+> ACME/DNS, bundled MySQL/SQS, arbitrary permission sets, SBOM/cosign, dev
+> onboarding, and multi-node HA, so report before starting one.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of thousands of messages.
 
 - Binaries in `/tmp` are built from the current source: control plane,
-  operator, CLI, MCP. The gateway image was rebuilt and imported; it now runs
+  operator, CLI, MCP. The gateway image was rebuilt and imported; it runs
   response caching, TLS termination, Basic-auth enforcement, gzip compression,
-  and per-host request/5xx/wake metrics. The `stratus-wake-proxy:local` image is
-  imported into the kind node.
-- Tests: **209** total (domain 37, control plane 97, operator 24, gateway 41,
-  CLI 2, MCP 4, wake proxy 4). MCP exposes **216 tools**.
+  and per-host request/5xx/wake metrics.
+- Tests: **361** total (domain 37, control plane 231, generated Rust client 1,
+  shared secrets 7, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4).
+  MCP exposes **273 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
-- Disk: **~2 GB free** (kind node image volume ~9 GB, Zot holds the base + built Siren images). Build caches were pruned; free headroom before large builds.
+- Disk: **~8 GB free** after removing the build target at this handoff. Rebuild
+  cold with the watchdog before starting a loop.
 - Scheduled maintenance runs at 03:00 (audit), 03:05 (idempotency keys),
   03:15 (deployment history), 03:30 (previews), 03:45 (certificate renewal),
   04:00 (backup verification),
@@ -2148,12 +2159,11 @@ vertical slice.
 4. ~~**Generated Rust SDK**~~ (done, loop 430: 319 generated methods, request
    test, live smoke, CI regeneration check). Follow-up: typed response models
    instead of `serde_json::Value`.
-5. ~~**Preview resource replication policies**~~ (done, loop 419:
-   `preview_database_branch` per application branches the database and leaves
-   caches/queues shared; visible in the app settings). Follow-up: per-resource
-   fine-grained policy if users need a different cache policy.
-6. ~~**SSO (OIDC)**~~ (done, loop 428: discovery, PKCE, userinfo, provisioning).
-   Remaining: SAML and custom roles. Importers are done (424/425/427).
+5. ~~**Preview resource replication policies**~~ (done: loop 419 branches the
+   database; loop 493 adds a per-resource `preview` flag and a generic toggle).
+6. ~~**SSO (OIDC/SAML) and roles**~~ (done: OIDC 428/449, built-in roles 481/482,
+   SAML 485-490, SCIM 483/484/496/497, named custom roles 491/492/495).
+   Remaining: arbitrary custom permission sets.
 7. ~~**GitHub follow-ups**~~ (done: connection/pickers 421-423, OAuth install
    429). Remaining: GitLab/Bitbucket providers.
 8. **Shared `ReverbCluster` CRD** — blocked until `laravel-rust-reverb` gains
@@ -2161,6 +2171,18 @@ vertical slice.
 9. **Multi-node/HA validation** — blocked on a second node (~9 GB).
 10. **Deployment/registry decisions** — publishing, private pulls, retention,
    first real install; deferred until the hosting choice is made.
+11. **Multi-cluster targets** — the control plane still uses one kube client;
+    needs a second cluster to verify.
+12. **SBOM/cosign** — needs a scanner image in Zot plus registry-side
+    attestations.
+13. **Bundled MySQL operator / SQS adapter** — no runtime support or images
+    yet.
+14. **Arbitrary custom permission sets** — custom roles currently alias one
+    built-in base role.
+15. **`make dev` real bootstrap and first install** — the top structural v0.1
+    gap; needs a host outside this Mac for acceptance.
+16. **Typed Rust SDK response models** — most OpenAPI operations still lack
+    response schemas.
 
 > Dev secrets were redacted from this file after the repo was published; the
 > real local values live only in `/tmp/start-cp.sh`.

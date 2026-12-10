@@ -117,6 +117,28 @@ about **4.2 hours**, measured from the session database:
 | Tool calls | **565** (104 min, ~72% of wall time) |
 | Hung builds / stalls | **0** |
 
+### Resumed pass (loops 479-497)
+
+A fresh session resumed at ~150k context and shipped **19 loops** (479-497) in
+about **3.2 hours**:
+
+| Metric | Value |
+|---|---:|
+| Loops | **19** |
+| Wall time | **~3.2 h** |
+| Per loop | **~10 min** |
+| Context growth | **~494k tokens** (150k → 644k) |
+| Context per hour | **~154k** |
+| Message count | kept short by batching docs with code pushes |
+
+This pass added external Redis attachments, mounted sealing-key files, the full
+built-in role set and named custom roles, SCIM users/groups/discovery/
+replacement, SAML SP and IdP-initiated login with SLO and replay protection,
+per-resource preview policies, organization-scoped tokens, and their CLI/MCP
+surfaces. Each behavior loop was verified live against kind or a local stub.
+The pass stopped at a coherent boundary below the 750k line because the
+remaining candidates are large or environment-blocked.
+
 The pass shipped secrets-at-rest rotation, the preview database policy, the S3
 log sink and its retention, GitHub/GitLab/Bitbucket token + OAuth connection and
 pickers, Forge/Heroku/Laravel Cloud import, OIDC SSO, shared BuildKit cache
