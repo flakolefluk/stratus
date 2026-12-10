@@ -119,7 +119,7 @@ export default function OrganizationShow({
     org_secrets: string[];
     can_manage_secrets: boolean;
     csrf_token: string;
-    github: { connected: boolean; login: string | null };
+    github: { connected: boolean; login: string | null; oauth: boolean };
 }) {
     return (
         <main className="mx-auto max-w-4xl p-8">
@@ -605,6 +605,17 @@ export default function OrganizationShow({
                         )}
                     </div>
                 ) : can_manage_secrets ? (
+                    <>
+                    {github.oauth && (
+                        <p className="mt-3">
+                            <a
+                                className="rounded-lg border px-3 py-2 text-sm font-medium"
+                                href={`/auth/github?organization=${organization.slug}`}
+                            >
+                                Connect with GitHub
+                            </a>
+                        </p>
+                    )}
                     <form
                         method="post"
                         action={`/organizations/${organization.slug}/github`}
@@ -625,6 +636,7 @@ export default function OrganizationShow({
                             Connect
                         </button>
                     </form>
+                    </>
                 ) : (
                     <p className="mt-2 text-sm text-neutral-500">Not connected.</p>
                 )}

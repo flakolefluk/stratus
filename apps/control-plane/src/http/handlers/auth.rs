@@ -34,6 +34,9 @@ pub struct LoginQuery {
     /// Set after a successful password reset.
     #[validate(max_length(10))]
     reset: Option<String>,
+    /// Set when the OIDC callback failed.
+    #[validate(max_length(64))]
+    oidc_error: Option<String>,
 }
 
 pub async fn show_login(session: Session, Query(query): Query<LoginQuery>) -> Response {
@@ -44,7 +47,17 @@ pub async fn show_login(session: Session, Query(query): Query<LoginQuery>) -> Re
         return Redirect::to("/two-factor").into_response();
     }
 
-    view("auth.login", data! { reset => query.reset.is_some() }).into_response()
+    let sso = crate::services::oidc::config();
+    view(
+        "auth.login",
+        data! {
+            reset => query.reset.is_some(),
+            sso_enabled => sso.is_some(),
+            sso_label => sso.map(|config| config.label).unwrap_or_default(),
+            sso_error => query.oidc_error.is_some()
+        },
+    )
+    .into_response()
 }
 
 #[laravel::input]

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::models::{Application, Organization};
 use crate::services::access::{self, Access, Role};
 use crate::services::audit;
-use crate::services::github::{GithubClient, token_for};
+use crate::services::github::{GithubClient, oauth_config, oauth_token, token_for};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -263,4 +263,101 @@ pub async fn set_repository_web(application: Application, Valid(form): Valid<Cho
     .await;
 
     Redirect::to(format!("/applications/{slug}")).into_response()
+}
+
+const OAUTH_STATE: &str = "stratus.github.oauth.state";
+const OAUTH_ORG: &str = "stratus.github.oauth.org";
+
+#[laravel::query]
+pub struct OAuthStart {
+    organization: String,
+}
+
+/// Start the GitHub OAuth App install for an organization.
+pub async fn oauth_start(session: Session, Query(query): Query<OAuthStart>) -> Response {
+    let Some(config) = oauth_config() else {
+        return (StatusCode::NOT_FOUND, "GitHub OAuth is not configured").into_response();
+    };
+    let organization = match Organization::query()
+        .filter(Organization::slug.eq(query.organization.clone()))
+        .first()
+        .await
+    {
+        Ok(Some(organization)) => organization,
+        _ => return (StatusCode::NOT_FOUND, "organization not found").into_response(),
+    };
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return response;
+    }
+
+    let state = crate::services::oidc::state();
+    session.put(OAUTH_STATE, state.clone());
+    session.put(OAUTH_ORG, organization.slug.clone());
+
+    Redirect::to(config.authorize_url(&state)).into_response()
+}
+
+#[laravel::query]
+pub struct OAuthCallback {
+    code: Option<String>,
+    state: Option<String>,
+    error: Option<String>,
+}
+
+/// Finish the GitHub OAuth App install and store the token sealed.
+pub async fn oauth_callback(session: Session, Query(query): Query<OAuthCallback>) -> Response {
+    let Some(config) = oauth_config() else {
+        return (StatusCode::NOT_FOUND, "GitHub OAuth is not configured").into_response();
+    };
+
+    let expected = session.get::<String>(OAUTH_STATE);
+    let slug = session.get::<String>(OAUTH_ORG);
+    session.forget(OAUTH_STATE);
+    session.forget(OAUTH_ORG);
+
+    let (Some(expected), Some(slug), Some(code), Some(returned)) = (expected, slug, query.code, query.state) else {
+        return (StatusCode::BAD_REQUEST, "missing or expired GitHub OAuth state").into_response();
+    };
+    if returned != expected {
+        return (StatusCode::BAD_REQUEST, "GitHub OAuth state mismatch").into_response();
+    }
+    if query.error.is_some() {
+        return Redirect::to(format!("/organizations/{slug}?github_error=denied")).into_response();
+    }
+
+    let token = match oauth_token(&config, &code).await {
+        Ok(token) => token,
+        Err(error) => return (StatusCode::BAD_GATEWAY, error).into_response(),
+    };
+    let login = match GithubClient::new(&token).login().await {
+        Ok(login) => login,
+        Err(error) => return (StatusCode::BAD_GATEWAY, error).into_response(),
+    };
+
+    let mut organization = match Organization::query()
+        .filter(Organization::slug.eq(slug.clone()))
+        .first()
+        .await
+    {
+        Ok(Some(organization)) => organization,
+        _ => return (StatusCode::NOT_FOUND, "organization not found").into_response(),
+    };
+    if let Err(error) = update!(organization {
+        github_token: Some(stratus_secrets::seal(&token)),
+        github_login: Some(login.clone()),
+    })
+    .await
+    {
+        return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+    }
+
+    audit::record(
+        "organization.github_connected",
+        "organization",
+        &slug,
+        json!({ "login": login, "source": "oauth" }),
+    )
+    .await;
+
+    Redirect::to(format!("/organizations/{slug}")).into_response()
 }

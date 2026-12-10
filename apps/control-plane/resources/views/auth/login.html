@@ -87,6 +87,14 @@
                 <button type="submit">Sign in</button>
             </form>
 
+            {% if sso_error %}
+                <div class="error">Single sign-on failed. Try again.</div>
+            {% endif %}
+
+            {% if sso_enabled %}
+                <p class="hint"><a href="/auth/oidc">Sign in with {{ sso_label }}</a></p>
+            {% endif %}
+
             <p class="hint"><a href="/forgot-password">Forgot password?</a></p>
         </main>
     </body>

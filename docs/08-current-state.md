@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **427 loops** (46-427 in the third run; 297-427 across the
+> Snapshot after **429 loops** (46-429 in the third run; 297-429 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-427. Everything is pushed to
+> resumed at 417 and has shipped 417-429. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -34,7 +34,7 @@
   handoff docs (`e69cb47`, `8ad1d2b`) are **CI green**; loop 417 adds CI
   `cargo fmt --check` steps for the control plane, operator, CLI, MCP, and
   gateway.
-- **Tests 336** (domain 37, control plane 209, shared secrets 6, operator 26,
+- **Tests 338** (domain 37, control plane 211, shared secrets 6, operator 26,
   gateway 46, CLI 4, MCP 4, wake proxy 4), **250 MCP tools**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 steady pods, 0 Jobs, no throwaway CRs or
@@ -154,6 +154,14 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 429 shipped:** GitHub OAuth App install — organization button,
+  `/auth/github` state + authorize, callback token exchange and `/user`
+  validation, sealed storage; manual token stays as fallback. Verified against
+  a local OAuth stub.
+- **Loop 428 shipped:** OIDC single sign-on — discovery, state + PKCE, code
+  exchange, userinfo identity, user/membership provisioning, login-page link,
+  audit. Verified against a local provider (login, provisioning, bad state 400).
+  SAML and custom roles remain.
 - **Loop 427 shipped:** Laravel Cloud import — preview applications with
   repository/framework/env count and import one with all environments, branches,
   and variables (sealed, paused). JSON:API parsing, API/CLI/MCP; verified
@@ -276,7 +284,7 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **The post-compaction pass shipped loops 417-427; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
+- **The post-compaction pass shipped loops 417-429; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
@@ -845,9 +853,9 @@ OpenAPI.
    `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-427)**.
+5. Pick one candidate from **Next loop candidates (post-429)**.
 
-### New session bootstrap (loop 428+)
+### New session bootstrap (loop 430+)
 
 Start a fresh session in this directory and send exactly this:
 
@@ -1924,7 +1932,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-427)
+### Next loop candidates (post-429)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
@@ -1947,10 +1955,10 @@ vertical slice.
    `preview_database_branch` per application branches the database and leaves
    caches/queues shared; visible in the app settings). Follow-up: per-resource
    fine-grained policy if users need a different cache policy.
-6. **SSO** — SAML/OIDC. Forge (424), Heroku (425), and Laravel Cloud (427)
-   import are done, so this is the remaining item in that candidate.
-7. **GitHub follow-ups** — OAuth App install flow (connection, pickers, and
-   framework detection shipped in 421-423).
+6. ~~**SSO (OIDC)**~~ (done, loop 428: discovery, PKCE, userinfo, provisioning).
+   Remaining: SAML and custom roles. Importers are done (424/425/427).
+7. ~~**GitHub follow-ups**~~ (done: connection/pickers 421-423, OAuth install
+   429). Remaining: GitLab/Bitbucket providers.
 8. **Shared `ReverbCluster` CRD** — blocked until `laravel-rust-reverb` gains
    Redis-backed presence (ADR-0006).
 9. **Multi-node/HA validation** — blocked on a second node (~9 GB).
@@ -1989,6 +1997,11 @@ vertical slice.
 > `EnvironmentSpec`, keep `#[serde(skip_serializing_if = "Option::is_none")]`;
 > otherwise a derived preview sends `null` for unset fields and the CRD rejects
 > the apply.
+>
+> **OIDC uses `userinfo`, not the ID token.** `STRATUS_OIDC_*` enables the
+> login link; the access token is checked against `userinfo_endpoint` and the
+> ID token is not parsed. Provisioned users join
+> `STRATUS_OIDC_ORGANIZATION` (or the first organization) as `member`.
 >
 > **Reseal before dropping a key.** After changing `STRATUS_SECRET_KEY`, set
 > the old value in `STRATUS_SECRET_KEY_PREVIOUS` for both the control plane and

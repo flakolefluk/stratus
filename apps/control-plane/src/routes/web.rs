@@ -4,13 +4,15 @@ use crate::http::handlers::{
     applications, audit_subscriptions, auth, backups, buckets, caches, canary, commands, dashboard, database_users,
     databases, deploy, deploy_hooks, deployments, domains, environment_members, environments, failed_jobs, github,
     invitations, maintenance, memberships, organizations, password_resets, previews, queues, resource_grants, reverb,
-    routes, scheduled_runs, search, tokens, two_factor, usage, users,
+    routes, scheduled_runs, search, sso, tokens, two_factor, usage, users,
 };
 use crate::http::middleware::require_dashboard_session;
 
 pub fn routes(route: &mut Router) {
     route.get("/docs", dashboard::api_docs);
     route.get("/docs/openapi.yaml", dashboard::openapi);
+    route.get("/auth/oidc", sso::start);
+    route.get("/auth/oidc/callback", sso::callback);
     route.get("/login", auth::show_login);
     route.post("/login", auth::login);
     route.get("/forgot-password", password_resets::show_forgot_password);
@@ -26,6 +28,8 @@ pub fn routes(route: &mut Router) {
     route.post("/logout", auth::logout);
 
     route.middleware(require_dashboard_session).group(|route| {
+        route.get("/auth/github", github::oauth_start);
+        route.get("/auth/github/callback", github::oauth_callback);
         route.get("/", dashboard::index);
         route.get("/routes", routes::page);
         route.get("/routes/export", routes::export);

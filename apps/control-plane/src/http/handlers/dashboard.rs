@@ -942,6 +942,7 @@ pub async fn organization_detail(
     let github = serde_json::json!({
         "connected": organization.github_token.is_some(),
         "login": organization.github_login,
+        "oauth": crate::services::github::oauth_config().is_some(),
     });
 
     Ok(inertia::render(

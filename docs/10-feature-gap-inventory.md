@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 427**. Statuses below were checked against the tree
+> Snapshot at **loop 429**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -51,8 +51,8 @@ between you and that sentence.
 
 | # | Service | Status | What's actually missing |
 |---|---|---|---|
-| 1 | Identity & RBAC | **Done** | v1.0: SSO (SAML/OIDC), custom roles, app/env scoping |
-| 2 | Source control | **Partial** | GitHub token connection, repository/branch pickers, private clone tokens, CLI/MCP commands, and framework detection (loops 421-423). Remaining: OAuth App install flow, GitLab, Bitbucket |
+| 1 | Identity & RBAC | **Partial** | OIDC SSO with PKCE and provisioning (loop 428); SAML, custom roles, and full app/env scoping remain |
+| 2 | Source control | **Partial** | GitHub token connection, OAuth App install, repository/branch pickers, private clone tokens, CLI/MCP commands, and framework detection (loops 421-423/429). Remaining: GitLab, Bitbucket |
 | 3 | App/env registry | **Done** | Staged config covers rollout settings and domain edits (with a badge on the app page) |
 | 4 | Deploy orchestrator | **Done** | Commit-pinned hooks and API deploys (loop 411); releases snapshot config (encrypted, masked in API/UI), rollback restores it, and releases diff config |
 | 5 | Build service | **Partial** | Git sources build in a Job from the generated Dockerfile (407), record the resolved commit (410), and share a BuildKit cache PVC across Jobs (426); remaining: cache quota/GC, remote builders, SBOM/cosign |

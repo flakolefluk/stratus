@@ -43,6 +43,7 @@ pub mod log_sink;
 pub mod logs;
 pub mod metric_samples;
 pub mod notifications;
+pub mod oidc;
 pub mod preview_branches;
 pub mod previews;
 pub mod queue_alerts;

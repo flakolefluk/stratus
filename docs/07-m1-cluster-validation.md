@@ -6477,3 +6477,49 @@ Verified against a local JSON:API stub:
   stayed 200/200/OK.
 
 Tests: **336** (control plane 209); fmt/clippy are clean.
+
+## OIDC single sign-on (loop 428)
+
+Setting `STRATUS_OIDC_ISSUER`, `STRATUS_OIDC_CLIENT_ID`, and
+`STRATUS_OIDC_CLIENT_SECRET` enables a "Sign in with …" link on the login page
+(`STRATUS_OIDC_LABEL`). `/auth/oidc` discovers the provider, stores state and a
+PKCE verifier in the session, and redirects; the callback validates state,
+exchanges the code (client secret post or basic), reads `userinfo` with the
+access token, provisions a user plus a `member` membership in
+`STRATUS_OIDC_ORGANIZATION` (or the first organization), and signs them in.
+`email_verified: false` is rejected. The ID token is not parsed; the
+authenticated `userinfo` response is the source of identity.
+
+Verified against a local OIDC provider:
+
+- The login page showed "Sign in with Local SSO"; following `/auth/oidc`
+  completed the code + PKCE flow and landed on the dashboard (200).
+- The user `sso@example.com` was provisioned with a `member` membership in
+  `local`; `user.oidc_provisioned` and `user.oidc_login` were audited.
+- A callback with a wrong state returned **400**.
+- The test user, membership, audit rows, provider, and env overrides were
+  removed; the login page no longer shows the SSO link, and
+  staging/production/`ws` stayed 200/200/OK.
+
+Tests: **338** (control plane 211); fmt/clippy are clean.
+
+## GitHub OAuth App install flow (loop 429)
+
+`STRATUS_GITHUB_OAUTH_CLIENT_ID`/`_SECRET` add a "Connect with GitHub" button to
+the organization page. `/auth/github?organization=slug` checks admin access,
+stores state, and redirects to GitHub's authorize URL with the `repo` scope;
+`/auth/github/callback` validates state, exchanges the code, validates the token
+with `GET /user`, and stores it sealed on the organization. The manual token
+form remains as a fallback. Authorize/token/API bases are overridable
+(`STRATUS_GITHUB_OAUTH_AUTHORIZE_URL`, `_TOKEN_URL`, `STRATUS_GITHUB_API_URL`)
+for Enterprise and tests.
+
+Verified against a local OAuth + API stub:
+
+- The organization page embedded `"oauth": true` and rendered the button.
+- Following `/auth/github?organization=local` with a dashboard session completed
+  authorize → token → `/user` and landed back on the organization page showing
+  `@octocat`; the database stored `github_login=octocat` and an `enc:v1:…`
+  token.
+- Disconnecting cleared the token; the stub and overrides were removed and
+  staging/production/`ws` stayed 200/200/OK.
