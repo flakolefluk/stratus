@@ -585,6 +585,9 @@ fn tools() -> Value {
                 "required": ["organization", "token", "application"]
             }
         },
+        { "name": "create_api_token", "description": "Create an API token; the plaintext is returned once.", "inputSchema": { "type": "object", "properties": { "name": { "type": "string" }, "scopes": { "type": "array", "items": { "type": "string" } }, "application": { "type": "string", "description": "Restrict to one application slug" }, "user": { "type": "string" }, "expires_in_days": { "type": "integer" } }, "required": ["name"] } },
+        { "name": "delete_api_token", "description": "Delete an API token.", "inputSchema": { "type": "object", "properties": { "token": { "type": "integer" } }, "required": ["token"] } },
+        { "name": "rotate_api_token", "description": "Rotate an API token; the new plaintext is returned once.", "inputSchema": { "type": "object", "properties": { "token": { "type": "integer" } }, "required": ["token"] } },
         { "name": "get_maintenance_status", "description": "Platform log-sink and build-cache settings.", "inputSchema": { "type": "object", "properties": {} } },
         { "name": "run_log_sink", "description": "Copy retained logs to the configured sink now.", "inputSchema": { "type": "object", "properties": { "dry_run": { "type": "boolean" } } } },
         { "name": "prune_log_sink", "description": "Delete sink objects beyond retention.", "inputSchema": { "type": "object", "properties": { "dry_run": { "type": "boolean" }, "older_than_days": { "type": "integer", "minimum": 1 } } } },
@@ -3628,6 +3631,33 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                     &json!({ "token": token, "application": application }),
                 )
                 .await?;
+            pretty(result)
+        }
+        "create_api_token" => {
+            let name = required_string(&arguments, "name")?;
+            let mut body = json!({ "name": name });
+            for field in ["scopes", "application", "user", "expires_in_days"] {
+                if let Some(value) = arguments.get(field) {
+                    body[field] = value.clone();
+                }
+            }
+            let result: Value = api.post("/tokens", &body).await?;
+            pretty(result)
+        }
+        "delete_api_token" => {
+            let token = arguments
+                .get("token")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| "missing integer `token`".to_string())?;
+            let result = api.delete(&format!("/tokens/{token}")).await?;
+            pretty(result)
+        }
+        "rotate_api_token" => {
+            let token = arguments
+                .get("token")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| "missing integer `token`".to_string())?;
+            let result: Value = api.post(&format!("/tokens/{token}/rotate"), &json!({})).await?;
             pretty(result)
         }
         "get_maintenance_status" => {

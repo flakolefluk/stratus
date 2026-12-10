@@ -6789,3 +6789,14 @@ Verified live with a `siren` payload: a wrong token returned **401**, a created
 event returned `preview_created` (preview 64, PR 998), updated refreshed it, and
 rejected returned `preview_deleted`; the environment and pods were removed and
 only PR 7 remained.
+
+## Token CLI/MCP management (loop 452)
+
+The CLI gained `token-create` (`--name`, `--scopes`, `--application`, `--user`,
+`--expires-in-days`) and `token-delete`; MCP exposes `create_api_token`,
+`delete_api_token`, and `rotate_api_token` (now **268 tools**).
+
+Verified against the live API: `token-create --name cli-token --scopes read
+--application siren` returned a plaintext token with `application=siren`, and
+the follow-up delete removed it (the first delete succeeded server-side with
+204; the CLI now uses the empty-response delete helper).

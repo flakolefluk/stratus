@@ -130,6 +130,7 @@ stratus bitbucket-repos local
 stratus ops-status
 stratus log-sink-run --dry-run
 stratus build-cache-prune --dry-run
+stratus token-create --name ci --scopes read --application siren
 stratus usage-digest
 stratus schedules-retention-preview --days 30
 stratus usage-alerts

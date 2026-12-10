@@ -296,6 +296,24 @@ enum Command {
     },
     /// List API tokens.
     Tokens,
+    /// Create an API token (plaintext is printed once).
+    TokenCreate {
+        #[arg(long)]
+        name: String,
+        /// Comma-separated scopes (default read,write).
+        #[arg(long)]
+        scopes: Option<String>,
+        /// Restrict the token to one application slug.
+        #[arg(long)]
+        application: Option<String>,
+        /// Bind the token to a user (email or id).
+        #[arg(long)]
+        user: Option<String>,
+        #[arg(long)]
+        expires_in_days: Option<u32>,
+    },
+    /// Delete an API token.
+    TokenDelete { token: i64 },
     /// Rotate a token, returning the new plaintext once.
     TokenRotate { token: i64 },
     /// Create an application, environment, and first deployment.
@@ -3376,6 +3394,50 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
 
                 print_table(&["ID", "NAME", "SCOPES", "EXPIRES"], &rows);
             }
+        }
+        Command::TokenCreate {
+            name,
+            scopes,
+            application,
+            user,
+            expires_in_days,
+        } => {
+            let scopes = scopes.map(|scopes| {
+                scopes
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|scope| !scope.is_empty())
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+            });
+            let result: serde_json::Value = client
+                .post(
+                    "/tokens",
+                    &serde_json::json!({
+                        "name": name,
+                        "scopes": scopes,
+                        "application": application,
+                        "user": user,
+                        "expires_in_days": expires_in_days,
+                    }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("token: {}", result["token"].as_str().unwrap_or("?"));
+                println!(
+                    "id={} application={} expires={}",
+                    result["id"],
+                    result["application"].as_str().unwrap_or("-"),
+                    result["expires_at"].as_str().unwrap_or("never")
+                );
+            }
+        }
+        Command::TokenDelete { token } => {
+            client.delete(&format!("/tokens/{token}")).await?;
+            println!("token {token} deleted");
         }
         Command::TokenRotate { token } => {
             let response: serde_json::Value = client
