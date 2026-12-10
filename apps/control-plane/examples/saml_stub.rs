@@ -91,6 +91,36 @@ fn main() {
                 .join("&");
             println!("{body}");
         }
-        _ => eprintln!("usage: saml_stub metadata | saml_stub respond <query> <sp-metadata-file> [sp-entity]"),
+        Some("respond-unsolicited") => {
+            let sp_metadata = std::fs::read_to_string(args.get(2).expect("SP metadata file")).unwrap();
+            let sp_entity = args
+                .get(3)
+                .map(String::as_str)
+                .unwrap_or("http://127.0.0.1:8000/auth/saml/metadata");
+            let sp = SpDescriptor::from_metadata_xml_for(
+                EntityId::try_new(sp_entity).unwrap(),
+                &sp_metadata,
+                MetadataTrustPolicy::UnsignedForCompatibility,
+            )
+            .unwrap();
+            let response = idp()
+                .initiate_sso(
+                    &sp,
+                    Subject::new(NameId::new("idp.live@example.test", None), Vec::new()),
+                    RespondSso::post(),
+                )
+                .unwrap();
+            let form = response.post_form().unwrap();
+            let body = form
+                .fields()
+                .iter()
+                .map(|field| format!("{}={}", encode(field.name()), encode(field.value())))
+                .collect::<Vec<_>>()
+                .join("&");
+            println!("{body}");
+        }
+        _ => eprintln!(
+            "usage: saml_stub metadata | saml_stub respond <query> <sp-metadata-file> [sp-entity] | saml_stub respond-unsolicited <sp-metadata-file> [sp-entity]"
+        ),
     }
 }

@@ -40,6 +40,8 @@ saml:
   organization: ""
   defaultRole: member
   groupsAttribute: groups
+  # Accept unsolicited IdP-initiated responses (no AuthnRequest correlation).
+  allowIdpInitiated: false
   # Optional overrides; both default from APP_URL.
   spEntityId: ""
   acsUrl: ""

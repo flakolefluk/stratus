@@ -160,6 +160,8 @@ spec:
               value: {{ .Values.saml.defaultRole | quote }}
             - name: STRATUS_SAML_GROUPS_ATTRIBUTE
               value: {{ .Values.saml.groupsAttribute | quote }}
+            - name: STRATUS_SAML_ALLOW_IDP_INITIATED
+              value: {{ .Values.saml.allowIdpInitiated | quote }}
             {{- if .Values.saml.spEntityId }}
             - name: STRATUS_SAML_SP_ENTITY_ID
               value: {{ .Values.saml.spEntityId | quote }}

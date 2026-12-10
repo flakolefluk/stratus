@@ -168,9 +168,29 @@ pub async fn finish_async(
         .map_err(|error| error.to_string())
 }
 
+/// Whether unsolicited (IdP-initiated) responses are accepted.
+pub fn allow_idp_initiated() -> bool {
+    std::env::var("STRATUS_SAML_ALLOW_IDP_INITIATED")
+        .ok()
+        .map(|value| value.trim().eq_ignore_ascii_case("true"))
+        .unwrap_or(false)
+}
+
+/// Accept an IdP-initiated response (no AuthnRequest correlation).
+pub async fn finish_unsolicited_async(config: &Config, fields: Vec<(String, String)>) -> Result<SsoSession, String> {
+    let (sp, idp) = descriptor(config).await?;
+    let fields = fields
+        .into_iter()
+        .map(|(name, value)| FormField::new(name, value))
+        .collect::<Vec<_>>();
+    let validation = SamlValidationContext::new(SystemTime::now(), ReplayPolicy::DisabledForCompatibility);
+    sp.accept_unsolicited_sso(&idp, BrowserInput::<SsoResponse>::post(fields), validation)
+        .map_err(|error| error.to_string())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Config, finish_async, sp, start};
+    use super::{Config, finish_async, finish_unsolicited_async, sp, start};
     use saml_rs::{
         Attribute, AttributeValue, Attributes, AuthnRequest, BrowserInput, CertificatePem, Credentials, EntityId,
         IdpConfig, IdpValidationPolicy, MetadataTrustPolicy, NameId, PrivateKeyPem, ReplayPolicy, RespondSso, Saml,
@@ -265,5 +285,59 @@ mod tests {
         assert_eq!(session.name_id().value(), "SAML.User@Example.test");
         let groups = session.attributes().get("groups").unwrap();
         assert_eq!(groups.values()[0].as_str(), "manager");
+    }
+
+    #[tokio::test]
+    async fn unsolicited_login_round_trip() {
+        let (creds, _cert) = credentials();
+        let idp_entity = "https://idp.example.test/metadata";
+        let sp_entity = "https://sp.example.test/metadata";
+        let acs_url = "https://sp.example.test/acs";
+
+        let idp = Saml::idp(
+            IdpConfig::builder(EntityId::try_new(idp_entity).unwrap())
+                .sso_endpoint(SsoEndpoint::redirect("https://idp.example.test/sso").unwrap())
+                .credentials(creds)
+                .validation(IdpValidationPolicy::recommended())
+                .build()
+                .unwrap(),
+        )
+        .unwrap();
+        let cfg = Config {
+            idp_entity_id: idp_entity.to_string(),
+            idp_metadata: Some(idp.metadata_xml().to_string()),
+            idp_metadata_file: None,
+            idp_metadata_url: None,
+            sp_entity_id: sp_entity.to_string(),
+            acs_url: acs_url.to_string(),
+            label: "SAML".to_string(),
+            organization: None,
+            default_role: "member".to_string(),
+            groups_attribute: "groups".to_string(),
+        };
+        let sp_facade = sp(&cfg).unwrap();
+        let sp_descriptor = SpDescriptor::from_metadata_xml_for(
+            EntityId::try_new(sp_entity).unwrap(),
+            sp_facade.metadata_xml(),
+            MetadataTrustPolicy::UnsignedForCompatibility,
+        )
+        .unwrap();
+
+        let response = idp
+            .initiate_sso(
+                &sp_descriptor,
+                Subject::new(NameId::new("idp.user@example.test", None), Vec::new()),
+                RespondSso::post(),
+            )
+            .unwrap();
+        let fields = response
+            .post_form()
+            .unwrap()
+            .fields()
+            .iter()
+            .map(|field| (field.name().to_string(), field.value().to_string()))
+            .collect::<Vec<_>>();
+        let session = finish_unsolicited_async(&cfg, fields).await.unwrap();
+        assert_eq!(session.name_id().value(), "idp.user@example.test");
     }
 }

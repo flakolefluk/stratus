@@ -56,16 +56,20 @@ pub async fn acs(session: Session, Form(form): Form<HashMap<String, String>>) ->
 
     let request_id = session.get::<String>(REQUEST_ID);
     session.forget(REQUEST_ID);
-    let Some(request_id) = request_id else {
-        session.forget(REQUEST_ID);
+    let idp_initiated = request_id.is_none();
+    if idp_initiated && !saml::allow_idp_initiated() {
         return (StatusCode::BAD_REQUEST, "missing or expired SAML request").into_response();
-    };
+    }
 
     let fields = form.into_iter().collect::<Vec<_>>();
-    let response = match saml::finish_async(&config, fields, &request_id).await {
+    let verified = match &request_id {
+        Some(request_id) => saml::finish_async(&config, fields, request_id).await,
+        None => saml::finish_unsolicited_async(&config, fields).await,
+    };
+    let response = match verified {
         Ok(response) => response,
         Err(error) => {
-            tracing::warn!(%error, "SAML response rejected");
+            tracing::warn!(%error, idp_initiated, "SAML response rejected");
             return Redirect::to("/login?saml_error=provider").into_response();
         }
     };

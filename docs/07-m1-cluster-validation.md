@@ -7112,3 +7112,19 @@ Verified live with a mock IdP using the test fixture RSA key:
 - Cleaned up the test user/membership and restored the baseline control plane.
   Tests: control plane **226** (three attribute/role tests + the signed
   round-trip).
+
+## SAML IdP-initiated login (loop 486)
+
+Unsolicited responses are accepted only when
+`STRATUS_SAML_ALLOW_IDP_INITIATED=true`; otherwise the ACS keeps returning the
+missing-request **400**. The signed response still goes through the same
+assertion signature, issuer, audience, and time checks.
+
+Verified live with the mock IdP:
+
+- `respond-unsolicited` produced a signed ACS body with no prior AuthnRequest.
+- Posting it with a fresh cookie jar → **302 `/`**, dashboard **200**, user
+  `idp.live@example.test` provisioned with the default `member` role.
+- The disabled path remains **400** (the flag defaults to false).
+- Cleaned up the user and restored the baseline control plane. Control plane
+  tests **227**.
