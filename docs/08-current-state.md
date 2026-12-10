@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **425 loops** (46-425 in the third run; 297-425 across the
+> Snapshot after **426 loops** (46-426 in the third run; 297-426 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-425. Everything is pushed to
+> resumed at 417 and has shipped 417-426. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -34,7 +34,7 @@
   handoff docs (`e69cb47`, `8ad1d2b`) are **CI green**; loop 417 adds CI
   `cargo fmt --check` steps for the control plane, operator, CLI, MCP, and
   gateway.
-- **Tests 333** (domain 37, control plane 206, shared secrets 6, operator 26,
+- **Tests 334** (domain 37, control plane 207, shared secrets 6, operator 26,
   gateway 46, CLI 4, MCP 4, wake proxy 4), **248 MCP tools**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 steady pods, 0 Jobs, no throwaway CRs or
@@ -154,6 +154,10 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 426 shipped:** shared BuildKit cache — chart `build.cache` creates a
+  `stratus-build-cache` PVC, build Jobs mount it at `/cache` and use
+  `--root /cache/buildkit`. Verified: first build populated 1.5 GB, second
+  build printed `#6 CACHED` and compiled in 0.08 s. CI now renders the chart.
 - **Loop 425 shipped:** Heroku app import — preview apps with config var counts
   and import one (by id/name) as an app plus a paused production environment;
   config vars sealed, no repository (Heroku does not expose it), token not
@@ -268,7 +272,7 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **The post-compaction pass shipped loops 417-425; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
+- **The post-compaction pass shipped loops 417-426; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
@@ -837,9 +841,9 @@ OpenAPI.
    `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-425)**.
+5. Pick one candidate from **Next loop candidates (post-426)**.
 
-### New session bootstrap (loop 426+)
+### New session bootstrap (loop 427+)
 
 Start a fresh session in this directory and send exactly this:
 
@@ -1916,14 +1920,14 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-425)
+### Next loop candidates (post-426)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
-   commit pinning in 410). Remaining polish: reuse a build cache across Jobs
-   and run the full Siren build once disk headroom allows.
+   commit pinning in 410; shared BuildKit cache in 426). Remaining: run the
+   full Siren build once disk headroom allows.
 2. ~~**Secrets encryption at rest, part 2**~~ (done, loops 408/414/417/418:
    release snapshots, CR variables, and staged Postgres settings are sealed, and
    `maintenance:reseal-secrets` rotates all three). Remaining: a sealed

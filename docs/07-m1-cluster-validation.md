@@ -6434,3 +6434,24 @@ Verified against a local Heroku stub:
   stayed 200/200/OK.
 
 Tests: **333** (control plane 206); fmt/clippy are clean.
+
+## Shared BuildKit cache for build Jobs (loop 426)
+
+`build.cache.enabled` (chart) creates a `stratus-build-cache` PVC and sets
+`STRATUS_BUILD_CACHE_PVC`; build Jobs mount it at `/cache` and start BuildKit
+with `--root /cache/buildkit`. The cache is shared by every build Job in the
+namespace, so dependency layers and the cargo target directory survive between
+deployments.
+
+Verified with a throwaway `cachecheck` repo served over `git daemon`:
+
+- The first in-cluster build ran cold, the Job mounted the PVC, and the claim
+  bound; a debug pod then showed **1.5 GB** in `/cache/buildkit`.
+- A second deploy printed `#6 CACHED` and compiled in **0.08 s** using the
+  mounted cache.
+- The app, environment, Jobs, inspect pod, PVC, git daemon, and override were
+  removed; staging/production/`ws` stayed 200/200/OK.
+
+CI now renders the chart with `helm template` in addition to YAML parsing.
+
+Tests: **334** (control plane 207); fmt/clippy are clean.

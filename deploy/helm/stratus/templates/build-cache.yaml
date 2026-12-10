@@ -1,0 +1,17 @@
+{{- if .Values.build.cache.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: stratus-build-cache
+  namespace: {{ include "stratus.namespace" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.build.cache.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.build.cache.size }}
+{{- end }}

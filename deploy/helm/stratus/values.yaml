@@ -114,6 +114,11 @@ build:
   image: moby/buildkit:rootless
   # A stuck build is killed after this many seconds.
   timeoutSeconds: 1800
+  # Reuse the BuildKit cache across build Jobs through one PVC.
+  cache:
+    enabled: true
+    size: 10Gi
+    storageClass: ""
 
 buildkit:
   enabled: true

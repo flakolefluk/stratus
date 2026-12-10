@@ -45,6 +45,8 @@ pub struct InClusterBuildBackend {
     pub commit: Option<String>,
     pub builder_image: String,
     pub git_token: Option<String>,
+    /// PVC shared by build Jobs for the BuildKit cache; `None` disables it.
+    pub cache_pvc: Option<String>,
     pub insecure_registry: bool,
     pub timeout: Duration,
 }
@@ -60,6 +62,10 @@ impl InClusterBuildBackend {
             git_token: std::env::var("STRATUS_GIT_TOKEN")
                 .ok()
                 .filter(|token| !token.is_empty()),
+            cache_pvc: std::env::var("STRATUS_BUILD_CACHE_PVC")
+                .ok()
+                .map(|name| name.trim().to_string())
+                .filter(|name| !name.is_empty()),
             insecure_registry: std::env::var("STRATUS_REGISTRY_INSECURE")
                 .map(|value| value != "false")
                 .unwrap_or(true),
@@ -147,6 +153,7 @@ impl BuildBackend for InClusterBuildBackend {
             &buildkitd_name,
             &self.builder_image,
             plan,
+            self.cache_pvc.as_deref(),
             self.insecure_registry,
             self.timeout,
         );
@@ -241,6 +248,7 @@ fn job_manifest(
     buildkitd_config_map: &str,
     builder_image: &str,
     plan: &BuildPlan,
+    cache_pvc: Option<&str>,
     insecure_registry: bool,
     timeout: Duration,
 ) -> Job {
@@ -269,6 +277,11 @@ elif [ -n \"$BRANCH\" ]; then\n\
 else\n\
   git clone --depth 1 \"$url\" /src\n\
 fi\n";
+
+    let buildkit_flags = match cache_pvc {
+        Some(_) => "--config /etc/buildkit/buildkitd.toml --root /cache/buildkit",
+        None => "--config /etc/buildkit/buildkitd.toml",
+    };
 
     let user = SecurityContext {
         run_as_user: Some(1000),
@@ -355,26 +368,35 @@ fi\n";
                         command: Some(vec!["sh".to_string(), "-c".to_string(), build_script]),
                         env: Some(vec![EnvVar {
                             name: "BUILDKITD_FLAGS".to_string(),
-                            value: Some("--config /etc/buildkit/buildkitd.toml".to_string()),
+                            value: Some(buildkit_flags.to_string()),
                             ..Default::default()
                         }]),
-                        volume_mounts: Some(vec![
-                            VolumeMount {
-                                name: "src".to_string(),
-                                mount_path: "/src".to_string(),
+                        volume_mounts: Some(
+                            vec![
+                                VolumeMount {
+                                    name: "src".to_string(),
+                                    mount_path: "/src".to_string(),
+                                    ..Default::default()
+                                },
+                                VolumeMount {
+                                    name: "dockerfile".to_string(),
+                                    mount_path: "/dockerfile".to_string(),
+                                    ..Default::default()
+                                },
+                                VolumeMount {
+                                    name: "buildkitd".to_string(),
+                                    mount_path: "/etc/buildkit".to_string(),
+                                    ..Default::default()
+                                },
+                            ]
+                            .into_iter()
+                            .chain(cache_pvc.map(|_| VolumeMount {
+                                name: "cache".to_string(),
+                                mount_path: "/cache".to_string(),
                                 ..Default::default()
-                            },
-                            VolumeMount {
-                                name: "dockerfile".to_string(),
-                                mount_path: "/dockerfile".to_string(),
-                                ..Default::default()
-                            },
-                            VolumeMount {
-                                name: "buildkitd".to_string(),
-                                mount_path: "/etc/buildkit".to_string(),
-                                ..Default::default()
-                            },
-                        ]),
+                            }))
+                            .collect(),
+                        ),
                         security_context: Some(SecurityContext {
                             privileged: Some(true),
                             run_as_user: Some(1000),
@@ -383,29 +405,43 @@ fi\n";
                         }),
                         ..Default::default()
                     }],
-                    volumes: Some(vec![
-                        Volume {
-                            name: "src".to_string(),
-                            empty_dir: Some(EmptyDirVolumeSource::default()),
-                            ..Default::default()
-                        },
-                        Volume {
-                            name: "dockerfile".to_string(),
-                            config_map: Some(k8s_openapi::api::core::v1::ConfigMapVolumeSource {
-                                name: dockerfile_config_map.to_string(),
+                    volumes: Some(
+                        vec![
+                            Volume {
+                                name: "src".to_string(),
+                                empty_dir: Some(EmptyDirVolumeSource::default()),
                                 ..Default::default()
-                            }),
-                            ..Default::default()
-                        },
-                        Volume {
-                            name: "buildkitd".to_string(),
-                            config_map: Some(k8s_openapi::api::core::v1::ConfigMapVolumeSource {
-                                name: buildkitd_config_map.to_string(),
+                            },
+                            Volume {
+                                name: "dockerfile".to_string(),
+                                config_map: Some(k8s_openapi::api::core::v1::ConfigMapVolumeSource {
+                                    name: dockerfile_config_map.to_string(),
+                                    ..Default::default()
+                                }),
                                 ..Default::default()
-                            }),
+                            },
+                            Volume {
+                                name: "buildkitd".to_string(),
+                                config_map: Some(k8s_openapi::api::core::v1::ConfigMapVolumeSource {
+                                    name: buildkitd_config_map.to_string(),
+                                    ..Default::default()
+                                }),
+                                ..Default::default()
+                            },
+                        ]
+                        .into_iter()
+                        .chain(cache_pvc.map(|claim| Volume {
+                            name: "cache".to_string(),
+                            persistent_volume_claim: Some(
+                                k8s_openapi::api::core::v1::PersistentVolumeClaimVolumeSource {
+                                    claim_name: claim.to_string(),
+                                    ..Default::default()
+                                },
+                            ),
                             ..Default::default()
-                        },
-                    ]),
+                        }))
+                        .collect(),
+                    ),
                     ..Default::default()
                 }),
             },
@@ -688,6 +724,7 @@ mod tests {
             "siren-build-manual-7-buildkitd",
             "moby/buildkit:rootless",
             &plan,
+            None,
             true,
             Duration::from_secs(600),
         );
@@ -710,5 +747,52 @@ mod tests {
         assert!(script.contains("dockerfile=/dockerfile"));
         assert!(script.contains("registry.insecure=true"));
         assert_eq!(pod.volumes.as_ref().expect("volumes").len(), 3);
+    }
+
+    #[test]
+    fn cache_pvc_is_mounted_when_configured() {
+        let plan = plan_for("siren", "manual-8", "siren", "host.docker.internal:5050");
+        let job = job_manifest(
+            "siren-build-manual-8",
+            "default",
+            "flakolefluk/siren",
+            "main",
+            None,
+            "siren-build-manual-8-git",
+            "siren-build-manual-8-dockerfile",
+            "siren-build-manual-8-buildkitd",
+            "moby/buildkit:rootless",
+            &plan,
+            Some("stratus-build-cache"),
+            true,
+            Duration::from_secs(600),
+        );
+        let pod = job.spec.expect("job spec").template.spec.expect("pod spec");
+        let build = &pod.containers[0];
+
+        assert!(
+            build
+                .volume_mounts
+                .as_ref()
+                .expect("mounts")
+                .iter()
+                .any(|mount| mount.name == "cache" && mount.mount_path == "/cache")
+        );
+        assert!(
+            pod.volumes
+                .as_ref()
+                .expect("volumes")
+                .iter()
+                .any(|volume| volume.persistent_volume_claim.is_some())
+        );
+        let flags = build
+            .env
+            .as_ref()
+            .expect("env")
+            .iter()
+            .find(|env| env.name == "BUILDKITD_FLAGS")
+            .and_then(|env| env.value.clone())
+            .expect("flags");
+        assert!(flags.contains("--root /cache/buildkit"));
     }
 }
