@@ -233,3 +233,70 @@ mod tests {
         );
     }
 }
+
+/// Comma-separated values in the role claim that grant organization admin.
+pub fn admin_values() -> Vec<String> {
+    std::env::var("STRATUS_OIDC_ADMIN_VALUES")
+        .ok()
+        .map(|value| {
+            value
+                .split(',')
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(ToString::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The userinfo claim that carries roles/groups (default `groups`).
+pub fn role_claim() -> String {
+    std::env::var("STRATUS_OIDC_ROLE_CLAIM")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "groups".to_string())
+}
+
+/// Whether the userinfo response carries one of the configured admin values.
+pub fn is_admin(info: &Value) -> bool {
+    let values = admin_values();
+    if values.is_empty() {
+        return false;
+    }
+    let Some(claim) = info.get(role_claim()) else {
+        return false;
+    };
+    let candidates: Vec<String> = match claim {
+        Value::Array(items) => items
+            .iter()
+            .filter_map(Value::as_str)
+            .map(ToString::to_string)
+            .collect(),
+        Value::String(value) => vec![value.clone()],
+        _ => Vec::new(),
+    };
+
+    candidates.iter().any(|candidate| values.contains(candidate))
+}
+
+#[cfg(test)]
+mod role_tests {
+    use super::is_admin;
+    use serde_json::json;
+
+    #[test]
+    fn admin_values_match_arrays_and_strings() {
+        // The environment is process-wide; set it once for this test.
+        unsafe {
+            std::env::set_var("STRATUS_OIDC_ADMIN_VALUES", "stratus-admins,platform");
+            std::env::set_var("STRATUS_OIDC_ROLE_CLAIM", "groups");
+        }
+
+        assert!(is_admin(&json!({ "groups": ["users", "stratus-admins"] })));
+        assert!(is_admin(&json!({ "groups": "platform" })));
+        assert!(!is_admin(&json!({ "groups": ["users"] })));
+        assert!(!is_admin(&json!({ "roles": ["stratus-admins"] })));
+        assert!(!is_admin(&json!({})));
+    }
+}

@@ -1,6 +1,6 @@
 //! OIDC login handlers.
 
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde_json::json;
 
@@ -95,31 +95,33 @@ pub async fn callback(session: Session, Query(query): Query<CallbackQuery>) -> R
         .unwrap_or_else(|| email.split('@').next().unwrap_or("user"))
         .to_string();
 
+    let organization = match config.organization.as_deref() {
+        Some(slug) => match Organization::query()
+            .filter(Organization::slug.eq(slug.to_string()))
+            .first()
+            .await
+        {
+            Ok(Some(organization)) => organization,
+            Ok(None) => {
+                return (StatusCode::BAD_REQUEST, format!("OIDC organization `{slug}` not found")).into_response();
+            }
+            Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+        },
+        None => match Organization::query().order_by(Organization::id.asc()).first().await {
+            Ok(Some(organization)) => organization,
+            Ok(None) => {
+                return (StatusCode::BAD_REQUEST, "create an organization before enabling SSO").into_response();
+            }
+            Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+        },
+    };
+
+    let admin = oidc::is_admin(&info);
+    let desired_role = if admin { "admin" } else { "member" };
+
     let user = match User::query().filter(User::email.eq(email.clone())).first().await {
         Ok(Some(user)) => user,
         Ok(None) => {
-            let organization = match config.organization.as_deref() {
-                Some(slug) => match Organization::query()
-                    .filter(Organization::slug.eq(slug.to_string()))
-                    .first()
-                    .await
-                {
-                    Ok(Some(organization)) => Some(organization),
-                    Ok(None) => {
-                        return (StatusCode::BAD_REQUEST, format!("OIDC organization `{slug}` not found"))
-                            .into_response();
-                    }
-                    Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
-                },
-                None => match Organization::query().order_by(Organization::id.asc()).first().await {
-                    Ok(organization) => organization,
-                    Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
-                },
-            };
-            let Some(organization) = organization else {
-                return (StatusCode::BAD_REQUEST, "create an organization before enabling SSO").into_response();
-            };
-
             let user = match create!(User {
                 name: name.clone(),
                 email: email.clone(),
@@ -131,26 +133,61 @@ pub async fn callback(session: Session, Query(query): Query<CallbackQuery>) -> R
                 Ok(user) => user,
                 Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
             };
-            if let Err(error) = create!(Membership {
-                organization_id: organization.id,
-                user_id: user.id,
-                role: "member".to_string(),
-            })
-            .await
-            {
-                return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
-            }
             audit::record(
                 "user.oidc_provisioned",
                 "user",
                 &email,
-                json!({ "provider": config.issuer, "organization": organization.slug }),
+                json!({
+                    "provider": config.issuer,
+                    "organization": organization.slug,
+                    "role": desired_role,
+                }),
             )
             .await;
             user
         }
         Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
     };
+
+    match Membership::query()
+        .filter(Membership::organization_id.eq(organization.id))
+        .filter(Membership::user_id.eq(user.id))
+        .first()
+        .await
+    {
+        Ok(Some(membership)) => {
+            // The role claim can promote an existing member; it never demotes.
+            if admin && membership.role != "admin" && membership.role != "owner" {
+                let mut membership = membership;
+                if let Err(error) = update!(membership {
+                    role: "admin".to_string()
+                })
+                .await
+                {
+                    return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+                }
+                audit::record(
+                    "user.oidc_role_updated",
+                    "user",
+                    &email,
+                    json!({ "provider": config.issuer, "role": "admin" }),
+                )
+                .await;
+            }
+        }
+        Ok(None) => {
+            if let Err(error) = create!(Membership {
+                organization_id: organization.id,
+                user_id: user.id,
+                role: desired_role.to_string(),
+            })
+            .await
+            {
+                return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+            }
+        }
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }
 
     if let Err(error) = session.regenerate() {
         return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();

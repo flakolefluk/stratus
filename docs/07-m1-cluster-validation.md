@@ -6748,3 +6748,16 @@ use the remote backend, create **0 Jobs**, and fail with
 environment were deleted afterwards.
 
 Tests: **342** (control plane 214); fmt/clippy are clean.
+
+## OIDC group-to-role mapping (loop 449)
+
+`STRATUS_OIDC_ADMIN_VALUES` (comma-separated) and `STRATUS_OIDC_ROLE_CLAIM`
+(default `groups`) map an identity-provider claim to organization admin. New
+users get `admin` when the claim matches, otherwise `member`; existing members
+are promoted to admin but never demoted by the claim. Audited as
+`user.oidc_provisioned` (role) and `user.oidc_role_updated`.
+
+Verified against a local provider whose userinfo switched groups:
+`sso-admin@example.com` (groups include `stratus-admins`) was provisioned as
+**admin**, and `sso-member@example.com` (only `users`) as **member**. Test users,
+memberships, audit rows, provider, and overrides were removed.
