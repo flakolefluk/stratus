@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::http::handlers::applications;
 use crate::models::Organization;
-use crate::services::access::{self, Role};
+use crate::services::access;
 use crate::services::forge::{ForgeClient, manifest};
 use crate::services::heroku::{HerokuClient, manifest as heroku_manifest};
 use crate::services::laravel_cloud::{CloudClient, manifest as cloud_manifest};
@@ -32,7 +32,7 @@ pub struct ForgeImport {
 
 /// Sites on a Forge server, with their repository and env key count.
 pub async fn forge_preview(organization: Organization, Valid(form): Valid<ForgePreview>) -> Response {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::IntegrationsManage).await {
         return response;
     }
     let client = ForgeClient::new(form.token.trim());
@@ -68,7 +68,7 @@ pub async fn forge_preview(organization: Organization, Valid(form): Valid<ForgeP
 
 /// Import one Forge site as an application with a paused environment.
 pub async fn forge_import(organization: Organization, Valid(form): Valid<ForgeImport>) -> Response {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::IntegrationsManage).await {
         return response;
     }
 
@@ -111,7 +111,7 @@ pub struct HerokuImport {
 
 /// Apps the token can see, with config var counts.
 pub async fn heroku_preview(organization: Organization, Valid(form): Valid<HerokuPreview>) -> Response {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::IntegrationsManage).await {
         return response;
     }
 
@@ -147,7 +147,7 @@ pub async fn heroku_preview(organization: Organization, Valid(form): Valid<Herok
 
 /// Import one Heroku app with its config vars.
 pub async fn heroku_import(organization: Organization, Valid(form): Valid<HerokuImport>) -> Response {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::IntegrationsManage).await {
         return response;
     }
 
@@ -193,7 +193,7 @@ pub struct CloudImport {
 
 /// Applications in the token's Laravel Cloud organization.
 pub async fn cloud_preview(organization: Organization, Valid(form): Valid<CloudPreview>) -> Response {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::IntegrationsManage).await {
         return response;
     }
 
@@ -230,7 +230,7 @@ pub async fn cloud_preview(organization: Organization, Valid(form): Valid<CloudP
 
 /// Import one Laravel Cloud application with its environments and variables.
 pub async fn cloud_import(organization: Organization, Valid(form): Valid<CloudImport>) -> Response {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::IntegrationsManage).await {
         return response;
     }
 

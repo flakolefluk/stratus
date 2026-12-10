@@ -81,6 +81,140 @@ impl Display for Role {
     }
 }
 
+/// A fine-grained organization permission. Built-in roles map to a default
+/// set; a custom role stores its own set instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Permission {
+    OrganizationManage,
+    MembersManage,
+    RolesManage,
+    TokensManage,
+    IntegrationsManage,
+    AuditRead,
+    BillingRead,
+    BillingManage,
+    SecretsManage,
+    ApplicationsManage,
+    ApplicationsWrite,
+    DeploymentsDeploy,
+}
+
+impl Permission {
+    pub const ALL: [Permission; 12] = [
+        Permission::OrganizationManage,
+        Permission::MembersManage,
+        Permission::RolesManage,
+        Permission::TokensManage,
+        Permission::IntegrationsManage,
+        Permission::AuditRead,
+        Permission::BillingRead,
+        Permission::BillingManage,
+        Permission::SecretsManage,
+        Permission::ApplicationsManage,
+        Permission::ApplicationsWrite,
+        Permission::DeploymentsDeploy,
+    ];
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim() {
+            "organization:manage" => Some(Self::OrganizationManage),
+            "members:manage" => Some(Self::MembersManage),
+            "roles:manage" => Some(Self::RolesManage),
+            "tokens:manage" => Some(Self::TokensManage),
+            "integrations:manage" => Some(Self::IntegrationsManage),
+            "audit:read" => Some(Self::AuditRead),
+            "billing:read" => Some(Self::BillingRead),
+            "billing:manage" => Some(Self::BillingManage),
+            "secrets:manage" => Some(Self::SecretsManage),
+            "applications:manage" => Some(Self::ApplicationsManage),
+            "applications:write" => Some(Self::ApplicationsWrite),
+            "deployments:deploy" => Some(Self::DeploymentsDeploy),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::OrganizationManage => "organization:manage",
+            Self::MembersManage => "members:manage",
+            Self::RolesManage => "roles:manage",
+            Self::TokensManage => "tokens:manage",
+            Self::IntegrationsManage => "integrations:manage",
+            Self::AuditRead => "audit:read",
+            Self::BillingRead => "billing:read",
+            Self::BillingManage => "billing:manage",
+            Self::SecretsManage => "secrets:manage",
+            Self::ApplicationsManage => "applications:manage",
+            Self::ApplicationsWrite => "applications:write",
+            Self::DeploymentsDeploy => "deployments:deploy",
+        }
+    }
+}
+
+impl Display for Permission {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+/// The permission set a built-in role grants.
+pub fn default_permissions(role: Role) -> Vec<Permission> {
+    use Permission::*;
+    match role {
+        Role::Owner | Role::Admin => Permission::ALL.to_vec(),
+        Role::Manager | Role::Developer | Role::Member => {
+            vec![ApplicationsWrite, DeploymentsDeploy]
+        }
+        Role::Finance => vec![BillingRead],
+        Role::Restricted | Role::Viewer => Vec::new(),
+    }
+}
+
+/// Parse the JSON array stored on a custom role. Unknown entries are ignored.
+pub fn parse_permissions(value: &str) -> Vec<Permission> {
+    serde_json::from_str::<Vec<String>>(value)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|value| Permission::parse(value))
+        .collect()
+}
+
+/// A resolved organization role: the base rank plus, for a custom role, the
+/// explicit permission set that replaces the base role's defaults.
+#[derive(Debug, Clone)]
+pub struct OrganizationAccess {
+    pub role: Role,
+    pub permissions: Option<Vec<Permission>>,
+}
+
+impl OrganizationAccess {
+    pub fn can(&self, permission: Permission) -> bool {
+        match &self.permissions {
+            Some(permissions) => permissions.contains(&permission),
+            None => default_permissions(self.role).contains(&permission),
+        }
+    }
+
+    /// The application role this organization access implies without a grant.
+    pub fn application_baseline(&self) -> Option<ApplicationRole> {
+        let Some(permissions) = &self.permissions else {
+            return baseline_application_role(self.role);
+        };
+        if permissions.contains(&Permission::ApplicationsManage) {
+            Some(ApplicationRole::Admin)
+        } else if permissions.contains(&Permission::ApplicationsWrite)
+            || permissions.contains(&Permission::DeploymentsDeploy)
+        {
+            Some(ApplicationRole::Developer)
+        } else if self.role == Role::Restricted {
+            None
+        } else {
+            Some(ApplicationRole::Viewer)
+        }
+    }
+}
+
 tokio::task_local! {
     static CURRENT_USER: Option<User>;
 }
@@ -137,7 +271,7 @@ pub fn current_user() -> Option<User> {
     CURRENT_USER.try_with(Clone::clone).ok().flatten()
 }
 
-pub async fn role_in(organization_id: i64) -> laravel::Result<Option<Role>> {
+pub async fn organization_access(organization_id: i64) -> laravel::Result<Option<OrganizationAccess>> {
     if !scope_allows_organization(organization_id) {
         return Ok(None);
     }
@@ -155,7 +289,10 @@ pub async fn role_in(organization_id: i64) -> laravel::Result<Option<Role>> {
     };
 
     if let Some(role) = Role::parse(&membership.role) {
-        return Ok(Some(role));
+        return Ok(Some(OrganizationAccess {
+            role,
+            permissions: None,
+        }));
     }
     let Some(slug) = membership.role.strip_prefix("custom:") else {
         return Ok(None);
@@ -166,7 +303,19 @@ pub async fn role_in(organization_id: i64) -> laravel::Result<Option<Role>> {
         .first()
         .await?;
 
-    Ok(custom.and_then(|role| Role::parse(&role.base_role)))
+    let Some(custom) = custom else {
+        return Ok(None);
+    };
+    let Some(role) = Role::parse(&custom.base_role) else {
+        return Ok(None);
+    };
+    let permissions = custom.permissions.as_deref().map(parse_permissions);
+
+    Ok(Some(OrganizationAccess { role, permissions }))
+}
+
+pub async fn role_in(organization_id: i64) -> laravel::Result<Option<Role>> {
+    Ok(organization_access(organization_id).await?.map(|access| access.role))
 }
 
 /// Resolve a role value submitted for a membership or invitation. Built-in
@@ -221,7 +370,10 @@ pub async fn require_platform_admin() -> Result<(), Response> {
     };
 
     for organization in organizations {
-        if matches!(role_in(organization).await, Ok(Some(role)) if role.at_least(Role::Admin)) {
+        if matches!(
+            organization_access(organization).await,
+            Ok(Some(access)) if access.can(Permission::OrganizationManage)
+        ) {
             return Ok(());
         }
     }
@@ -253,11 +405,52 @@ pub async fn authorize(organization_id: i64, required: Role) -> Result<(), Respo
         return Ok(());
     }
 
-    match role_in(organization_id).await {
-        Ok(Some(role)) if role.at_least(required) => Ok(()),
-        Ok(_) => Err((
+    match organization_access(organization_id).await {
+        Ok(Some(access)) => {
+            let allowed = match &access.permissions {
+                None => access.role.at_least(required),
+                Some(_) => match required {
+                    Role::Owner => false,
+                    Role::Admin => access.can(Permission::OrganizationManage),
+                    Role::Manager => access.can(Permission::ApplicationsWrite),
+                    Role::Developer | Role::Member => access.can(Permission::DeploymentsDeploy),
+                    Role::Finance => access.can(Permission::BillingRead),
+                    Role::Viewer | Role::Restricted => true,
+                },
+            };
+            if allowed {
+                Ok(())
+            } else {
+                Err((
+                    StatusCode::FORBIDDEN,
+                    format!("requires the {required} role in this organization"),
+                )
+                    .into_response())
+            }
+        }
+        Ok(None) => Err((
             StatusCode::FORBIDDEN,
             format!("requires the {required} role in this organization"),
+        )
+            .into_response()),
+        Err(error) => Err((StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response()),
+    }
+}
+
+/// Require one fine-grained organization permission.
+pub async fn authorize_permission(organization_id: i64, permission: Permission) -> Result<(), Response> {
+    if !scope_allows_organization(organization_id) {
+        return Err((StatusCode::FORBIDDEN, "token is scoped to another organization").into_response());
+    }
+    if current_user().is_none() {
+        return Ok(());
+    }
+
+    match organization_access(organization_id).await {
+        Ok(Some(access)) if access.can(permission) => Ok(()),
+        Ok(_) => Err((
+            StatusCode::FORBIDDEN,
+            format!("requires the {permission} permission in this organization"),
         )
             .into_response()),
         Err(error) => Err((StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response()),
@@ -336,10 +529,10 @@ pub async fn application_role(application: &Application) -> laravel::Result<Opti
         return Ok(None);
     };
 
-    let Some(organization_role) = role_in(application.organization_id).await? else {
+    let Some(organization_access) = organization_access(application.organization_id).await? else {
         return Ok(None);
     };
-    let baseline = baseline_application_role(organization_role);
+    let baseline = organization_access.application_baseline();
     if baseline == Some(ApplicationRole::Admin) {
         return Ok(Some(ApplicationRole::Admin));
     }
@@ -637,6 +830,43 @@ pub async fn require_deployment(deployment: &Deployment, access: Access) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[test]
+    fn permissions_round_trip_through_the_catalog() {
+        for permission in Permission::ALL {
+            assert_eq!(Permission::parse(permission.as_str()), Some(permission));
+        }
+        assert_eq!(Permission::parse("not:a-permission"), None);
+    }
+
+    #[test]
+    fn built_in_roles_get_their_expected_defaults() {
+        assert_eq!(default_permissions(Role::Owner), Permission::ALL.to_vec());
+        assert!(default_permissions(Role::Developer).contains(&Permission::DeploymentsDeploy));
+        assert!(default_permissions(Role::Viewer).is_empty());
+        assert_eq!(default_permissions(Role::Finance), vec![Permission::BillingRead]);
+    }
+
+    #[test]
+    fn custom_permissions_replace_the_base_defaults() {
+        let access = OrganizationAccess {
+            role: Role::Viewer,
+            permissions: Some(vec![Permission::DeploymentsDeploy, Permission::IntegrationsManage]),
+        };
+
+        assert!(access.can(Permission::DeploymentsDeploy));
+        assert!(access.can(Permission::IntegrationsManage));
+        assert!(!access.can(Permission::MembersManage));
+        assert_eq!(access.application_baseline(), Some(ApplicationRole::Developer));
+
+        let reader = OrganizationAccess {
+            role: Role::Restricted,
+            permissions: Some(Vec::new()),
+        };
+        assert!(!reader.can(Permission::DeploymentsDeploy));
+        assert_eq!(reader.application_baseline(), None);
+    }
 
     #[test]
     fn roles_rank_from_owner_down_to_viewer() {

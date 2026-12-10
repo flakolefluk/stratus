@@ -7406,3 +7406,38 @@ Verified live with a local Transit + GitHub stub:
 Adding the HTTP client unified two rustls providers in the operator and made it
 panic on startup; both binaries now install the `ring` provider explicitly
 before any TLS client or key unwrap.
+
+## Custom role permission sets (loop 502)
+
+Custom roles now store an explicit permission set instead of only aliasing a
+built-in role. The catalog is `organization:manage`, `members:manage`,
+`roles:manage`, `tokens:manage`, `integrations:manage`, `audit:read`,
+`billing:read`, `billing:manage`, `secrets:manage`, `applications:manage`,
+`applications:write`, and `deployments:deploy`. Built-in roles keep their
+default sets; a custom role created without `permissions` inherits its base
+role's set, and roles created before this loop (`permissions` NULL) keep the
+old behavior.
+
+Every organization-level `authorize(Admin)` call site was reclassified to the
+specific permission: integrations (GitHub/GitLab/Bitbucket/importers/audit
+webhooks), members/invitations, roles, org settings, org secrets, and quotas.
+Token creation now requires `tokens:manage` for an organization-scoped token
+(and manage access for application/environment scopes); unscoped tokens remain
+admin-only. Application access for a custom role is derived from its
+permissions: `applications:manage` → app admin, `applications:write` or
+`deployments:deploy` → developer, otherwise viewer (restricted stays grant-only).
+
+Verified live with a throwaway user and a `deploy-only` custom role (base
+viewer, `deployments:deploy`):
+
+- the user could read organizations and create an application;
+- GitHub connect, role creation, organization tokens, app delete, and
+  organization delete returned **403**;
+- `PATCH /organizations/local/roles/deploy-only` added `applications:manage`,
+  `integrations:manage`, and `tokens:manage`; app rename then returned **200**,
+  GitHub connect reached token validation (**422**, not 403), and an
+  organization-scoped token was issued (**200**);
+- removing the permissions again flipped those back to **403**.
+
+The role, user, tokens, and test application were deleted afterwards.
+Control-plane tests are **235** (4 new permission tests).

@@ -50,7 +50,7 @@ async fn find_valid(token: &str) -> laravel::Result<Option<Invitation>> {
 
 /// Download pending invitations for an organization as CSV.
 pub async fn export(organization: Organization) -> Response {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::MembersManage).await {
         return response;
     }
     let invitations = match Invitation::query()
@@ -86,7 +86,7 @@ pub async fn export(organization: Organization) -> Response {
 }
 
 pub async fn index_json(organization: Organization) -> laravel::Result<Response> {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::MembersManage).await {
         return Ok(response);
     }
 
@@ -140,7 +140,7 @@ async fn create_invitation(
     organization: &Organization,
     form: CreateInvitation,
 ) -> Result<(Invitation, String), (StatusCode, String)> {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::MembersManage).await {
         return Err((
             response.status(),
             "you need the admin role in this organization".to_string(),
@@ -240,7 +240,7 @@ pub async fn destroy(
     organization: Organization,
     Params((_, invitation)): Params<(String, String)>,
 ) -> laravel::Result<Response> {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::MembersManage).await {
         return Ok(response);
     }
 
@@ -372,7 +372,7 @@ pub async fn resend(
     organization: Organization,
     Params((_, invitation)): Params<(String, String)>,
 ) -> laravel::Result<Response> {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::MembersManage).await {
         return Ok(response);
     }
 
@@ -393,7 +393,7 @@ pub async fn resend_web(
     organization: Organization,
     Params((_, invitation)): Params<(String, String)>,
 ) -> laravel::Result<Response> {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::MembersManage).await {
         return Ok(response);
     }
 

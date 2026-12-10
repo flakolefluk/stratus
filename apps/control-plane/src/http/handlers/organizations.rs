@@ -31,8 +31,11 @@ fn org_secret_response(organization: &Organization, keys: Vec<String>) -> Respon
 
 /// Shared variable names every environment in the organization receives.
 pub async fn index_secrets(organization: Organization) -> Response {
-    if let Err(response) =
-        crate::services::access::authorize(organization.id, crate::services::access::Role::Admin).await
+    if let Err(response) = crate::services::access::authorize_permission(
+        organization.id,
+        crate::services::access::Permission::SecretsManage,
+    )
+    .await
     {
         return response;
     }
@@ -50,8 +53,11 @@ pub async fn index_secrets(organization: Organization) -> Response {
 }
 
 pub async fn update_secrets(organization: Organization, Valid(form): Valid<OrganizationSecrets>) -> Response {
-    if let Err(response) =
-        crate::services::access::authorize(organization.id, crate::services::access::Role::Admin).await
+    if let Err(response) = crate::services::access::authorize_permission(
+        organization.id,
+        crate::services::access::Permission::SecretsManage,
+    )
+    .await
     {
         return response;
     }
@@ -89,8 +95,11 @@ pub async fn update_secrets(organization: Organization, Valid(form): Valid<Organ
 }
 
 pub async fn destroy_secret(organization: Organization, Params(params): Params<KeyParams>) -> Response {
-    if let Err(response) =
-        crate::services::access::authorize(organization.id, crate::services::access::Role::Admin).await
+    if let Err(response) = crate::services::access::authorize_permission(
+        organization.id,
+        crate::services::access::Permission::SecretsManage,
+    )
+    .await
     {
         return response;
     }
@@ -401,8 +410,11 @@ pub async fn store(Valid(form): Valid<StoreOrganization>) -> Response {
 }
 
 pub async fn update(mut organization: Organization, Valid(form): Valid<UpdateOrganization>) -> Response {
-    if let Err(response) =
-        crate::services::access::authorize(organization.id, crate::services::access::Role::Admin).await
+    if let Err(response) = crate::services::access::authorize_permission(
+        organization.id,
+        crate::services::access::Permission::OrganizationManage,
+    )
+    .await
     {
         return response;
     }

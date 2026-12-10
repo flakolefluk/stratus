@@ -92,7 +92,7 @@ pub async fn store_web(organization: Organization, Valid(form): Valid<AddMember>
 }
 
 pub async fn store(organization: Organization, Valid(form): Valid<AddMember>) -> laravel::Result<Response> {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::MembersManage).await {
         return Ok(response);
     }
 
@@ -168,7 +168,7 @@ pub async fn update(
     Params((_, membership)): Params<(String, String)>,
     Valid(form): Valid<UpdateMember>,
 ) -> laravel::Result<Response> {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::MembersManage).await {
         return Ok(response);
     }
 
@@ -226,7 +226,7 @@ pub async fn destroy(
     organization: Organization,
     Params((_, membership)): Params<(String, String)>,
 ) -> laravel::Result<Response> {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::MembersManage).await {
         return Ok(response);
     }
 

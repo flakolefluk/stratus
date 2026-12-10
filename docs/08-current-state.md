@@ -43,6 +43,12 @@
   queued runs); earlier milestones were green. One run (`Add a composite deploy
   action`) failed on a flaky **ETXTBSY** fake-`buildctl` test; loop 446 fixes it
   with unique temp dirs and a retry.
+- **Loop 502 shipped:** custom roles carry explicit permission sets (12-name
+  catalog). All organization-level admin checks were reclassified (integrations,
+  members, roles, settings, secrets, quotas, tokens), app access is derived from
+  the set, and scoped token creation requires `tokens:manage`/manage access.
+  Verified live with a deploy-only role: 403 on admin surfaces, 200 after
+  granting the matching permission, 403 again after removing it.
 - **Loop 501 shipped:** Vault Transit key unwrapping. `vault:v1:` material in
   the key file or `STRATUS_SECRET_KEY` is decrypted once at startup
   (`STRATUS_KMS_URL`, `STRATUS_KMS_TOKEN`, `STRATUS_KMS_TRANSIT_KEY`); a failed
@@ -63,7 +69,7 @@
   and its README documents upgrades. Verified by building the Linux image and
   running it against a scratch database: 71 migrations from empty, then "no
   pending migrations" on the next rollout; pod Ready and Service reachable.
-- **Tests 364** (domain 37, control plane 231, generated Rust client 1, shared
+- **Tests 368** (domain 37, control plane 235, generated Rust client 1, shared
   secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **273 MCP
   tools**.
 - **Live:** staging 200, production 200 (scales to zero when idle),

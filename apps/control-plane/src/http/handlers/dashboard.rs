@@ -662,7 +662,7 @@ pub struct UpdateQuotas {
 
 /// Update an organization's quotas from the dashboard (blank = unlimited).
 pub async fn update_quotas(organization: Organization, Valid(form): Valid<UpdateQuotas>) -> laravel::Result<Response> {
-    if let Err(response) = access::authorize(organization.id, access::Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::BillingManage).await {
         return Ok(response);
     }
     let parse = |value: &Option<String>| -> Result<Option<i32>, String> {
@@ -1092,8 +1092,11 @@ pub struct OrgSecretKey {
 
 /// Add or replace one organization-wide secret from the dashboard.
 pub async fn add_org_secret(organization: crate::models::Organization, Valid(form): Valid<OrgSecretForm>) -> Response {
-    if let Err(response) =
-        crate::services::access::authorize(organization.id, crate::services::access::Role::Admin).await
+    if let Err(response) = crate::services::access::authorize_permission(
+        organization.id,
+        crate::services::access::Permission::SecretsManage,
+    )
+    .await
     {
         return response;
     }
@@ -1129,8 +1132,11 @@ pub async fn remove_org_secret(
     organization: crate::models::Organization,
     Params(OrgSecretKey { key }): Params<OrgSecretKey>,
 ) -> Response {
-    if let Err(response) =
-        crate::services::access::authorize(organization.id, crate::services::access::Role::Admin).await
+    if let Err(response) = crate::services::access::authorize_permission(
+        organization.id,
+        crate::services::access::Permission::SecretsManage,
+    )
+    .await
     {
         return response;
     }

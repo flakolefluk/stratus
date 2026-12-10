@@ -1,11 +1,11 @@
 //! Organization-defined role names backed by a built-in role.
 
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde_json::json;
 
 use crate::models::{Invitation, Membership, Organization, OrganizationRole};
-use crate::services::access::{self, Role};
+use crate::services::access::{self, Permission, Role};
 use crate::services::audit;
 
 const MAX_NAME: usize = 64;
@@ -18,6 +18,52 @@ pub struct CreateRole {
     /// Built-in role whose permissions the custom role uses.
     #[validate(required, max_length(32))]
     base_role: String,
+    /// `domain:action` permissions; omitted copies the base role's defaults.
+    permissions: Option<Vec<String>>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct UpdateRole {
+    permissions: Vec<String>,
+}
+
+/// Validate a submitted set, falling back to the base role's defaults.
+fn permission_set(base: Role, submitted: Option<&Vec<String>>) -> Result<Vec<Permission>, String> {
+    let Some(submitted) = submitted else {
+        return Ok(access::default_permissions(base));
+    };
+    submitted
+        .iter()
+        .map(|value| {
+            Permission::parse(value)
+                .ok_or_else(|| format!("unknown permission `{value}`; use a catalog name such as `deployments:deploy`"))
+        })
+        .collect()
+}
+
+fn permission_names(permissions: &[Permission]) -> Vec<&'static str> {
+    permissions.iter().map(Permission::as_str).collect()
+}
+
+fn role_json(role: &OrganizationRole) -> serde_json::Value {
+    let permissions: Vec<&str> = match &role.permissions {
+        Some(json) => access::parse_permissions(json),
+        None => Role::parse(&role.base_role)
+            .map(access::default_permissions)
+            .unwrap_or_default(),
+    }
+    .iter()
+    .map(Permission::as_str)
+    .collect();
+    json!({
+        "id": role.id,
+        "name": role.name,
+        "slug": role.slug,
+        "role": format!("custom:{}", role.slug),
+        "base_role": role.base_role,
+        "permissions": permissions,
+    })
 }
 
 fn assignable(value: &str) -> Option<Role> {
@@ -68,22 +114,11 @@ async fn list(organization_id: i64) -> laravel::Result<Vec<serde_json::Value>> {
         .get()
         .await?;
 
-    Ok(roles
-        .into_iter()
-        .map(|role| {
-            json!({
-                "id": role.id,
-                "name": role.name,
-                "slug": role.slug,
-                "role": format!("custom:{}", role.slug),
-                "base_role": role.base_role,
-            })
-        })
-        .collect())
+    Ok(roles.into_iter().map(|role| role_json(&role)).collect())
 }
 
 pub async fn store(organization: Organization, Valid(form): Valid<CreateRole>) -> Response {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, Permission::RolesManage).await {
         return response;
     }
     let Some(base) = assignable(&form.base_role) else {
@@ -99,6 +134,14 @@ pub async fn store(organization: Organization, Valid(form): Valid<CreateRole>) -
             "name must produce a free, non-reserved slug",
         )
             .into_response();
+    };
+    let permissions = match permission_set(base, form.permissions.as_ref()) {
+        Ok(permissions) => permissions,
+        Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
+    };
+    let permissions = match serde_json::to_string(&permission_names(&permissions)) {
+        Ok(json) => json,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
     };
 
     let exists = OrganizationRole::query()
@@ -118,6 +161,7 @@ pub async fn store(organization: Organization, Valid(form): Valid<CreateRole>) -
         name: name.clone(),
         slug: slug.clone(),
         base_role: base.as_str().to_string(),
+        permissions: Some(permissions.clone()),
     })
     .await
     {
@@ -129,18 +173,81 @@ pub async fn store(organization: Organization, Valid(form): Valid<CreateRole>) -
         "organization.role_created",
         "organization_role",
         &role.slug,
-        json!({ "organization": organization.slug, "name": name, "base_role": base.as_str() }),
+        json!({
+            "organization": organization.slug,
+            "name": name,
+            "base_role": base.as_str(),
+            "permissions": role_json(&role)["permissions"],
+        }),
     )
     .await;
 
-    Json(json!({
-        "id": role.id,
-        "name": role.name,
-        "slug": role.slug,
-        "role": format!("custom:{}", role.slug),
-        "base_role": role.base_role,
-    }))
-    .into_response()
+    Json(role_json(&role)).into_response()
+}
+
+/// `PATCH /organizations/{organization}/roles/{role}` — replace permissions.
+pub async fn update_permissions(params: Params<(String, String)>, Valid(form): Valid<UpdateRole>) -> Response {
+    let (organization, role) = params.0;
+    let Some(organization) = Organization::query()
+        .filter(Organization::slug.eq(organization))
+        .first()
+        .await
+        .ok()
+        .flatten()
+    else {
+        return (StatusCode::NOT_FOUND, "organization not found").into_response();
+    };
+    if let Err(response) = access::authorize_permission(organization.id, Permission::RolesManage).await {
+        return response;
+    }
+
+    let Some(mut role) = OrganizationRole::query()
+        .filter(OrganizationRole::organization_id.eq(organization.id))
+        .filter(OrganizationRole::slug.eq(role))
+        .first()
+        .await
+        .ok()
+        .flatten()
+    else {
+        return (StatusCode::NOT_FOUND, "role not found").into_response();
+    };
+
+    let permissions = match permission_set(Role::Viewer, Some(&form.permissions)) {
+        Ok(permissions) => permissions,
+        Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
+    };
+    let permissions_json = match serde_json::to_string(&permission_names(&permissions)) {
+        Ok(json) => json,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+
+    if let Err(error) = update!(role {
+        permissions: Some(permissions_json)
+    })
+    .await
+    {
+        return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+    }
+
+    audit::record(
+        "organization.role_updated",
+        "organization_role",
+        &role.slug,
+        json!({ "organization": organization.slug, "permissions": form.permissions }),
+    )
+    .await;
+
+    Json(role_json(&role)).into_response()
+}
+
+pub async fn update_web(params: Params<(String, String)>, Valid(form): Valid<UpdateRole>) -> Response {
+    let organization = params.0.0.clone();
+    let response = update_permissions(params, Valid(form)).await;
+    if response.status().is_success() {
+        Redirect::to(format!("/organizations/{organization}")).into_response()
+    } else {
+        response
+    }
 }
 
 pub async fn store_web(organization: Organization, Valid(form): Valid<CreateRole>) -> Response {
@@ -162,7 +269,7 @@ pub async fn destroy(Params((organization, role)): Params<(String, String)>) -> 
     else {
         return (StatusCode::NOT_FOUND, "organization not found").into_response();
     };
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, Permission::RolesManage).await {
         return response;
     }
 

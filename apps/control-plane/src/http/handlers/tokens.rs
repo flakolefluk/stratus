@@ -133,8 +133,41 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
             }
             Some(organization.id)
         }
-        None => scoped_application.map(|application| application.organization_id),
+        None => scoped_application
+            .as_ref()
+            .map(|application| application.organization_id),
     };
+    if let Some(organization) = &organization
+        && access::authorize_permission(organization.id, access::Permission::TokensManage)
+            .await
+            .is_err()
+    {
+        return Err(laravel::abort_with(
+            StatusCode::FORBIDDEN,
+            "requires the tokens:manage permission in that organization",
+        ));
+    }
+    if let Some(application) = &scoped_application
+        && access::require_application(application, access::Access::Manage)
+            .await
+            .is_err()
+    {
+        return Err(laravel::abort_with(
+            StatusCode::FORBIDDEN,
+            "requires manage access to that application",
+        ));
+    }
+    if let Some(environment) = &environment
+        && access::require_environment(environment, access::Access::Manage)
+            .await
+            .is_err()
+    {
+        return Err(laravel::abort_with(
+            StatusCode::FORBIDDEN,
+            "requires manage access to that environment",
+        ));
+    }
+
     let environment_id = environment.as_ref().map(|environment| environment.id);
     let (plaintext, token_hash) = tokens::generate();
     let token = create!(ApiToken {
@@ -179,7 +212,12 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
 }
 
 pub async fn store(Valid(form): Valid<CreateToken>) -> laravel::Result<Json<Value>> {
-    if let Err(response) = access::require_platform_admin().await {
+    // An unscoped token is a platform credential; scoped tokens are checked
+    // against the target organization, application, or environment instead.
+    let scoped = form.organization.is_some() || form.application.is_some() || form.environment.is_some();
+    if !scoped
+        && let Err(response) = access::require_platform_admin().await
+    {
         return Err(laravel::abort_with(response.status(), "administrator access required"));
     }
     Ok(Json(issue_token(form).await?))
@@ -348,7 +386,10 @@ pub async fn index_page() -> laravel::Result<laravel::inertia::Page> {
 }
 
 pub async fn store_web(Valid(form): Valid<CreateToken>) -> laravel::Result<Response> {
-    if let Err(response) = access::require_platform_admin().await {
+    let scoped = form.organization.is_some() || form.application.is_some() || form.environment.is_some();
+    if !scoped
+        && let Err(response) = access::require_platform_admin().await
+    {
         return Err(laravel::abort_with(response.status(), "administrator access required"));
     }
     let value = issue_token(form).await?;

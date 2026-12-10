@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::models::{AuditLog, AuditSubscription, Organization};
-use crate::services::access::{self, Role};
+use crate::services::access;
 use crate::services::audit_subscriptions;
 
 fn delivery_event(action: &str) -> &'static str {
@@ -241,7 +241,7 @@ pub async fn deliveries(
 }
 
 pub async fn store(organization: Organization, Valid(form): Valid<StoreAuditSubscription>) -> Response {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::IntegrationsManage).await {
         return response;
     }
 
@@ -288,7 +288,7 @@ pub async fn update(
     Params((_, subscription)): Params<(String, String)>,
     Valid(form): Valid<UpdateAuditSubscription>,
 ) -> Response {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::IntegrationsManage).await {
         return response;
     }
 
@@ -347,7 +347,7 @@ pub async fn update(
 }
 
 pub async fn destroy(organization: Organization, Params((_, subscription)): Params<(String, String)>) -> Response {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::IntegrationsManage).await {
         return response;
     }
 
@@ -375,7 +375,7 @@ pub async fn destroy(organization: Organization, Params((_, subscription)): Para
 }
 
 pub async fn test(organization: Organization, Params((_, subscription)): Params<(String, String)>) -> Response {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::IntegrationsManage).await {
         return response;
     }
 
@@ -397,7 +397,7 @@ pub async fn test(organization: Organization, Params((_, subscription)): Params<
 }
 
 pub async fn dispatch(organization: Organization, Params((_, subscription)): Params<(String, String)>) -> Response {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::IntegrationsManage).await {
         return response;
     }
 
@@ -427,7 +427,7 @@ pub async fn redeliver(
     Params((_, subscription)): Params<(String, String)>,
     Valid(form): Valid<RedeliverAuditSubscription>,
 ) -> Response {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::IntegrationsManage).await {
         return response;
     }
 
@@ -493,7 +493,7 @@ pub async fn toggle_web(
     organization: Organization,
     Params((_, subscription)): Params<(String, String)>,
 ) -> laravel::Result<Response> {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::IntegrationsManage).await {
         return Ok(response);
     }
 

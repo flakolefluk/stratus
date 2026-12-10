@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::models::{Application, Organization};
-use crate::services::access::{self, Access, Role};
+use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::bitbucket::{BitbucketClient, clone_url, oauth_config, oauth_token, token_for};
 
@@ -17,7 +17,7 @@ pub struct ConnectBitbucket {
 }
 
 pub async fn status(organization: Organization) -> Response {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::IntegrationsManage).await {
         return response;
     }
 
@@ -31,7 +31,7 @@ pub async fn status(organization: Organization) -> Response {
 }
 
 pub async fn connect(organization: Organization, Valid(form): Valid<ConnectBitbucket>) -> Response {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::IntegrationsManage).await {
         return response;
     }
 
@@ -77,7 +77,7 @@ pub async fn connect_web(organization: Organization, Valid(form): Valid<ConnectB
 }
 
 pub async fn disconnect(organization: Organization) -> Response {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::IntegrationsManage).await {
         return response;
     }
 
@@ -114,7 +114,7 @@ pub async fn disconnect_web(organization: Organization) -> Response {
 }
 
 pub async fn repositories(organization: Organization) -> Response {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::IntegrationsManage).await {
         return response;
     }
 
@@ -141,7 +141,7 @@ pub struct BranchesQuery {
 }
 
 pub async fn branches(organization: Organization, Query(query): Query<BranchesQuery>) -> Response {
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::IntegrationsManage).await {
         return response;
     }
 
@@ -242,7 +242,7 @@ pub async fn oauth_start(session: Session, Query(query): Query<OAuthStart>) -> R
         Ok(Some(organization)) => organization,
         _ => return (StatusCode::NOT_FOUND, "organization not found").into_response(),
     };
-    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+    if let Err(response) = access::authorize_permission(organization.id, access::Permission::IntegrationsManage).await {
         return response;
     }
 

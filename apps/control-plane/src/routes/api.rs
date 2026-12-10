@@ -66,6 +66,10 @@ pub fn routes(route: &mut Router) {
     route.get("/organizations/{organization}/overview", organizations::overview);
     route.get("/organizations/{organization}/roles", custom_roles::index_json);
     route.post("/organizations/{organization}/roles", custom_roles::store);
+    route.patch(
+        "/organizations/{organization}/roles/{role}",
+        custom_roles::update_permissions,
+    );
     route.delete("/organizations/{organization}/roles/{role}", custom_roles::destroy);
     route.get("/organizations/{organization}/secrets", organizations::index_secrets);
     route.put("/organizations/{organization}/secrets", organizations::update_secrets);
