@@ -440,6 +440,20 @@ enum Command {
         #[arg(long)]
         site: i64,
     },
+    /// Preview Heroku apps and their config var counts.
+    HerokuPreview {
+        organization: String,
+        #[arg(long)]
+        token: String,
+    },
+    /// Import one Heroku app with its config vars.
+    HerokuImport {
+        organization: String,
+        #[arg(long)]
+        token: String,
+        #[arg(long)]
+        app: String,
+    },
     /// Purge the gateway's cached responses for an environment.
     PurgeCache {
         environment: String,
@@ -3864,6 +3878,44 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 .post(
                     &format!("/organizations/{organization}/importers/forge/import"),
                     &serde_json::json!({ "token": token, "server": server, "site": site }),
+                )
+                .await?;
+
+            println!("{}", serde_json::to_string_pretty(&result)?);
+        }
+        Command::HerokuPreview { organization, token } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/organizations/{organization}/importers/heroku/preview"),
+                    &serde_json::json!({ "token": token }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                for app in result["apps"].as_array().into_iter().flatten() {
+                    println!(
+                        "{}  {}  env={}",
+                        app["id"].as_str().unwrap_or("-"),
+                        app["name"].as_str().unwrap_or("-"),
+                        app["env_keys"]
+                            .as_u64()
+                            .map(|keys| keys.to_string())
+                            .unwrap_or_else(|| "?".to_string()),
+                    );
+                }
+            }
+        }
+        Command::HerokuImport {
+            organization,
+            token,
+            app,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/organizations/{organization}/importers/heroku/import"),
+                    &serde_json::json!({ "token": token, "app": app }),
                 )
                 .await?;
 

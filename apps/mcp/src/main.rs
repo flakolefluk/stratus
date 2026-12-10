@@ -536,6 +536,31 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "preview_heroku_import",
+            "description": "List Heroku apps the token can see with config var counts.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "token": { "type": "string", "description": "Heroku API token; used for this call only" }
+                },
+                "required": ["organization", "token"]
+            }
+        },
+        {
+            "name": "import_heroku_app",
+            "description": "Import one Heroku app with its config vars (no repository; paused).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "token": { "type": "string" },
+                    "app": { "type": "string", "description": "Heroku app id or name" }
+                },
+                "required": ["organization", "token", "app"]
+            }
+        },
+        {
             "name": "list_applications",
             "description": "List applications.",
             "inputSchema": {
@@ -3514,6 +3539,29 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .post(
                     &format!("/organizations/{organization}/importers/forge/import"),
                     &json!({ "token": token, "server": server, "site": site }),
+                )
+                .await?;
+            pretty(result)
+        }
+        "preview_heroku_import" => {
+            let organization = required_string(&arguments, "organization")?;
+            let token = required_string(&arguments, "token")?;
+            let result: Value = api
+                .post(
+                    &format!("/organizations/{organization}/importers/heroku/preview"),
+                    &json!({ "token": token }),
+                )
+                .await?;
+            pretty(result)
+        }
+        "import_heroku_app" => {
+            let organization = required_string(&arguments, "organization")?;
+            let token = required_string(&arguments, "token")?;
+            let app = required_string(&arguments, "app")?;
+            let result: Value = api
+                .post(
+                    &format!("/organizations/{organization}/importers/heroku/import"),
+                    &json!({ "token": token, "app": app }),
                 )
                 .await?;
             pretty(result)

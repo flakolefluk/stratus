@@ -34,6 +34,7 @@ pub mod exports;
 pub mod failed_jobs;
 pub mod forge;
 pub mod github;
+pub mod heroku;
 pub mod idempotency;
 pub mod log_archive;
 pub mod log_drain;

@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **424 loops** (46-424 in the third run; 297-424 across the
+> Snapshot after **425 loops** (46-425 in the third run; 297-425 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-424. Everything is pushed to
+> resumed at 417 and has shipped 417-425. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -34,8 +34,8 @@
   handoff docs (`e69cb47`, `8ad1d2b`) are **CI green**; loop 417 adds CI
   `cargo fmt --check` steps for the control plane, operator, CLI, MCP, and
   gateway.
-- **Tests 332** (domain 37, control plane 205, shared secrets 6, operator 26,
-  gateway 46, CLI 4, MCP 4, wake proxy 4), **246 MCP tools**.
+- **Tests 333** (domain 37, control plane 206, shared secrets 6, operator 26,
+  gateway 46, CLI 4, MCP 4, wake proxy 4), **248 MCP tools**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 steady pods, 0 Jobs, no throwaway CRs or
   `log_archives` rows.
@@ -154,6 +154,10 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 425 shipped:** Heroku app import — preview apps with config var counts
+  and import one (by id/name) as an app plus a paused production environment;
+  config vars sealed, no repository (Heroku does not expose it), token not
+  stored. API/CLI/MCP; verified against a stub.
 - **Loop 424 shipped:** Laravel Forge site import — preview a server's sites
   and import one as an app plus a paused `<slug>-production` environment; the
   `.env` is parsed and sealed, the token is never stored, and the existing
@@ -264,7 +268,7 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **The post-compaction pass shipped loops 417-424; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
+- **The post-compaction pass shipped loops 417-425; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
@@ -833,9 +837,9 @@ OpenAPI.
    `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-424)**.
+5. Pick one candidate from **Next loop candidates (post-425)**.
 
-### New session bootstrap (loop 425+)
+### New session bootstrap (loop 426+)
 
 Start a fresh session in this directory and send exactly this:
 
@@ -1912,7 +1916,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-424)
+### Next loop candidates (post-425)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
@@ -1935,8 +1939,8 @@ vertical slice.
    `preview_database_branch` per application branches the database and leaves
    caches/queues shared; visible in the app settings). Follow-up: per-resource
    fine-grained policy if users need a different cache policy.
-6. **SSO and importers** — SAML/OIDC; Forge import is done (424), so what
-   remains is Laravel Cloud and Heroku importers.
+6. **SSO and importers** — SAML/OIDC; Forge (424) and Heroku (425) import are
+   done, so what remains is the Laravel Cloud importer and SSO.
 7. **GitHub follow-ups** — OAuth App install flow (connection, pickers, and
    framework detection shipped in 421-423).
 8. **Shared `ReverbCluster` CRD** — blocked until `laravel-rust-reverb` gains

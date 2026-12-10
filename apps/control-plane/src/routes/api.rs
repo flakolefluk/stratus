@@ -84,6 +84,14 @@ pub fn routes(route: &mut Router) {
         "/organizations/{organization}/importers/forge/import",
         importers::forge_import,
     );
+    route.post(
+        "/organizations/{organization}/importers/heroku/preview",
+        importers::heroku_preview,
+    );
+    route.post(
+        "/organizations/{organization}/importers/heroku/import",
+        importers::heroku_import,
+    );
     route.patch("/organizations/{organization}", organizations::update);
     route.delete("/organizations/{organization}", organizations::destroy);
 

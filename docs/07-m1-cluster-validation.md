@@ -6410,3 +6410,27 @@ Verified against a local Forge stub:
   staging/production/`ws` stayed 200/200/OK.
 
 Tests: **332** (control plane 205); fmt/clippy are clean.
+
+## Heroku app import (loop 425)
+
+`POST /api/organizations/{org}/importers/heroku/preview` lists apps the token
+can see with region, stack, web URL, and config var count;
+`POST …/importers/heroku/import` imports one (by id or name) as an application
+with a paused `production` environment. Config vars are sealed before the CR
+write. Heroku does not expose the source repository, so the imported app has no
+repository and is paused until an operator picks one; the token is not stored.
+CLI `heroku-preview`/`heroku-import` and MCP `preview_heroku_import`/
+`import_heroku_app` expose it.
+
+Verified against a local Heroku stub:
+
+- Preview returned `abc` (`Acme API`, env 3); a bad token returned **502** with
+  the Heroku error.
+- Import by id created `acme-api` with no repository and
+  `acme-api-production` paused (0 replicas) with `APP_ENV=production`,
+  `PORT=5000`, and `DB_PASSWORD: enc:v1:…`.
+- CLI and MCP preview returned the same app; MCP now exposes **248 tools**.
+- The app was deleted, the stub/override removed, and staging/production/`ws`
+  stayed 200/200/OK.
+
+Tests: **333** (control plane 206); fmt/clippy are clean.

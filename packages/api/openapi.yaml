@@ -4432,6 +4432,51 @@ paths:
           description: Imported application and environments
         "409":
           description: Application or environment slug already exists
+  /organizations/{organization}/importers/heroku/preview:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationSlug"
+    post:
+      operationId: previewHerokuImport
+      summary: List Heroku apps with config var counts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+      responses:
+        "200":
+          description: App list
+        "502":
+          description: Heroku API rejected the token
+  /organizations/{organization}/importers/heroku/import:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationSlug"
+    post:
+      operationId: importHerokuApp
+      summary: Import one Heroku app with its config vars (paused, no repository)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, app]
+              properties:
+                token:
+                  type: string
+                app:
+                  type: string
+                  description: Heroku app id or name
+      responses:
+        "200":
+          description: Imported application and environments
+        "409":
+          description: Application slug already exists
   /organizations/{organization}/members:
     parameters:
       - name: organization

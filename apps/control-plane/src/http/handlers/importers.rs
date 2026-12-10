@@ -7,6 +7,7 @@ use crate::http::handlers::applications;
 use crate::models::Organization;
 use crate::services::access::{self, Role};
 use crate::services::forge::{ForgeClient, manifest};
+use crate::services::heroku::{HerokuClient, manifest as heroku_manifest};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -88,4 +89,86 @@ pub async fn forge_import(organization: Organization, Valid(form): Valid<ForgeIm
     };
 
     applications::import_manifest(organization.id, manifest(&site, env)).await
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct HerokuPreview {
+    #[validate(required, max_length(255))]
+    token: String,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct HerokuImport {
+    #[validate(required, max_length(255))]
+    token: String,
+    /// Heroku app id or name.
+    #[validate(required, max_length(255))]
+    app: String,
+}
+
+/// Apps the token can see, with config var counts.
+pub async fn heroku_preview(organization: Organization, Valid(form): Valid<HerokuPreview>) -> Response {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return response;
+    }
+
+    let client = HerokuClient::new(form.token.trim());
+    let apps = match client.apps().await {
+        Ok(apps) => apps,
+        Err(error) => return (StatusCode::BAD_GATEWAY, error).into_response(),
+    };
+
+    let mut report = Vec::new();
+    for app in apps {
+        let id = app.get("id").and_then(Value::as_str);
+        let env_keys = match id {
+            Some(id) => client.config_vars(id).await.map(|env| env.len()).ok(),
+            None => None,
+        };
+        report.push(json!({
+            "id": id,
+            "name": app.get("name"),
+            "region": app.get("region"),
+            "stack": app.get("stack"),
+            "web_url": app.get("web_url"),
+            "env_keys": env_keys,
+        }));
+    }
+
+    Json(json!({
+        "organization": organization.slug,
+        "apps": report,
+    }))
+    .into_response()
+}
+
+/// Import one Heroku app with its config vars.
+pub async fn heroku_import(organization: Organization, Valid(form): Valid<HerokuImport>) -> Response {
+    if let Err(response) = access::authorize(organization.id, Role::Admin).await {
+        return response;
+    }
+
+    let client = HerokuClient::new(form.token.trim());
+    let apps = match client.apps().await {
+        Ok(apps) => apps,
+        Err(error) => return (StatusCode::BAD_GATEWAY, error).into_response(),
+    };
+    let Some(app) = apps.into_iter().find(|app| {
+        app.get("id").and_then(Value::as_str) == Some(form.app.as_str())
+            || app.get("name").and_then(Value::as_str) == Some(form.app.as_str())
+    }) else {
+        return (StatusCode::NOT_FOUND, "Heroku app not found").into_response();
+    };
+    let Some(id) = app.get("id").and_then(Value::as_str).map(ToString::to_string) else {
+        return (StatusCode::BAD_GATEWAY, "Heroku app has no id").into_response();
+    };
+
+    let env = match client.config_vars(&id).await {
+        Ok(env) => env,
+        Err(error) => return (StatusCode::BAD_GATEWAY, error).into_response(),
+    };
+
+    applications::import_manifest(organization.id, heroku_manifest(&app, env)).await
 }
