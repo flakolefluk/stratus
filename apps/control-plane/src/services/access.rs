@@ -11,8 +11,8 @@ use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    Application, ApplicationMember, Deployment, Environment, EnvironmentMember, Membership, Preview, ResourceGrant,
-    User,
+    Application, ApplicationMember, Deployment, Environment, EnvironmentMember, Membership, OrganizationRole, Preview,
+    ResourceGrant, User,
 };
 use crate::services::resources::ResourceTarget;
 
@@ -135,8 +135,42 @@ pub async fn role_in(organization_id: i64) -> laravel::Result<Option<Role>> {
         .filter(Membership::user_id.eq(user.id))
         .first()
         .await?;
+    let Some(membership) = membership else {
+        return Ok(None);
+    };
 
-    Ok(membership.and_then(|membership| Role::parse(&membership.role)))
+    if let Some(role) = Role::parse(&membership.role) {
+        return Ok(Some(role));
+    }
+    let Some(slug) = membership.role.strip_prefix("custom:") else {
+        return Ok(None);
+    };
+    let custom = OrganizationRole::query()
+        .filter(OrganizationRole::organization_id.eq(organization_id))
+        .filter(OrganizationRole::slug.eq(slug.to_string()))
+        .first()
+        .await?;
+
+    Ok(custom.and_then(|role| Role::parse(&role.base_role)))
+}
+
+/// Resolve a role value submitted for a membership or invitation. Built-in
+/// roles map to themselves; `custom:<slug>` (or a bare custom slug) must exist
+/// in the organization and maps back to its canonical `custom:<slug>` form.
+pub async fn role_value(organization_id: i64, value: &str) -> laravel::Result<Option<String>> {
+    let value = value.trim().to_ascii_lowercase();
+    if let Some(role) = Role::parse(&value) {
+        return Ok(Some(role.as_str().to_string()));
+    }
+
+    let slug = value.strip_prefix("custom:").unwrap_or(&value);
+    let custom = OrganizationRole::query()
+        .filter(OrganizationRole::organization_id.eq(organization_id))
+        .filter(OrganizationRole::slug.eq(slug.to_string()))
+        .first()
+        .await?;
+
+    Ok(custom.map(|role| format!("custom:{}", role.slug)))
 }
 
 /// Organization ids the current user belongs to, or `None` for legacy

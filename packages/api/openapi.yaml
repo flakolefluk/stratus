@@ -4308,6 +4308,52 @@ paths:
           description: Delivery summary (`delivered` count)
         "502":
           description: The webhook did not accept the events
+  /organizations/{organization}/roles:
+    get:
+      operationId: listOrganizationRoles
+      summary: List custom roles
+      responses:
+        "200":
+          description: Custom roles
+    post:
+      operationId: createOrganizationRole
+      summary: Create a named custom role backed by a built-in role
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, base_role]
+              properties:
+                name:
+                  type: string
+                  maxLength: 64
+                base_role:
+                  type: string
+                  enum: [viewer, finance, restricted, developer, member, manager]
+      responses:
+        "200":
+          description: Created role
+        "409":
+          description: Slug already exists
+        "422":
+          description: Reserved or invalid name/base role
+  /organizations/{organization}/roles/{role}:
+    parameters:
+      - name: role
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: deleteOrganizationRole
+      summary: Delete a custom role that no member or invitation uses
+      responses:
+        "204":
+          description: Deleted
+        "409":
+          description: Role still assigned
   /organizations/{organization}/secrets:
     parameters:
       - $ref: "#/components/parameters/OrganizationSlug"

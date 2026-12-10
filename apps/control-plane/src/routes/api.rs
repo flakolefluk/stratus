@@ -2,9 +2,10 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     applications, audit_logs, audit_subscriptions, backups, bitbucket, buckets, build_plans, caches, canary, commands,
-    database_users, databases, deploy, deploy_hooks, deployments, domains, environment_members, environments,
-    failed_jobs, github, gitlab, health, importers, invitations, maintenance, memberships, metrics, ops, organizations,
-    previews, queues, registry, resource_grants, reverb, routes, scheduled_runs, search, tokens, usage, users,
+    custom_roles, database_users, databases, deploy, deploy_hooks, deployments, domains, environment_members,
+    environments, failed_jobs, github, gitlab, health, importers, invitations, maintenance, memberships, metrics, ops,
+    organizations, previews, queues, registry, resource_grants, reverb, routes, scheduled_runs, search, tokens, usage,
+    users,
 };
 
 pub fn routes(route: &mut Router) {
@@ -63,6 +64,9 @@ pub fn routes(route: &mut Router) {
     route.get("/organizations/export", organizations::export_organizations);
     route.get("/organizations/{organization}", organizations::show_json);
     route.get("/organizations/{organization}/overview", organizations::overview);
+    route.get("/organizations/{organization}/roles", custom_roles::index_json);
+    route.post("/organizations/{organization}/roles", custom_roles::store);
+    route.delete("/organizations/{organization}/roles/{role}", custom_roles::destroy);
     route.get("/organizations/{organization}/secrets", organizations::index_secrets);
     route.put("/organizations/{organization}/secrets", organizations::update_secrets);
     route.delete(

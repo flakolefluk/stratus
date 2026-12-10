@@ -7201,3 +7201,26 @@ Verified live with the mock IdP:
 - The in-process SP-initiated SLO round-trip test also passes. Control plane
   tests **230**.
 - Cleaned up the test user and restored the baseline control plane.
+
+## Named custom roles (loop 491)
+
+Organizations can create named roles backed by a built-in role
+(`organization_roles`). Memberships and invitations store `custom:<slug>`;
+`role_in` resolves it to the base role, so every existing authorization check
+applies the base permissions. Creating/deleting requires org admin, names are
+slugified, built-in slugs are reserved, and deleting a role that is still
+assigned to a member or invitation returns **409**. Owner/admin bases are
+rejected to prevent privilege escalation.
+
+Verified live:
+
+- Created “Release Manager” (base `developer`) and “Auditor” (base `viewer`);
+  `admin` as a name → **422**.
+- A token-bound member with `custom:release-manager` could create a cache
+  (**200**); `custom:auditor` got **403** (`you have viewer`).
+- Deleting the assigned Auditor role → **409** with the member count.
+- `PATCH /members/{id}` accepted `custom:release-manager` (after widening the
+  role field to 80 chars) and `member` restored it.
+- An invitation with `role: custom:auditor` → **200**.
+- Deleted the invitations/roles/token/cache; memberships are back to `member`.
+  Control plane tests **231**; frontend types/build pass.

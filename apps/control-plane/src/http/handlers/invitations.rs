@@ -14,7 +14,7 @@ use crate::services::tokens;
 pub struct CreateInvitation {
     #[validate(required, max_length(255))]
     email: String,
-    #[validate(max_length(16))]
+    #[validate(max_length(80))]
     role: Option<String>,
 }
 
@@ -154,11 +154,14 @@ async fn create_invitation(
     }
 
     let role = match form.role.as_deref() {
-        Some(value) => Role::parse(value).ok_or((
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "role must be owner, admin, manager, developer, member, finance, restricted, or viewer".to_string(),
-        ))?,
-        None => Role::Member,
+        Some(value) => access::role_value(organization.id, value)
+            .await
+            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+            .ok_or((
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "role must be a built-in role or a custom:<slug> role in this organization".to_string(),
+            ))?,
+        None => Role::Member.as_str().to_string(),
     };
 
     if User::query()
@@ -187,7 +190,7 @@ async fn create_invitation(
     let invitation = match existing {
         Some(mut invitation) => {
             update!(invitation {
-                role: role.as_str().to_string(),
+                role: role.clone(),
                 token_hash: hash,
                 expires_at: expires_at,
                 accepted_at: None,
@@ -200,7 +203,7 @@ async fn create_invitation(
         None => create!(Invitation {
             organization_id: organization.id,
             email: email.clone(),
-            role: role.as_str().to_string(),
+            role: role.clone(),
             token_hash: hash,
             expires_at: expires_at,
             accepted_at: None,
@@ -213,7 +216,7 @@ async fn create_invitation(
         "invitation.created",
         "organization",
         &organization.slug,
-        json!({ "email": email, "role": role.as_str() }),
+        json!({ "email": email, "role": role }),
     )
     .await;
 
@@ -222,7 +225,7 @@ async fn create_invitation(
         .send(crate::mail::InvitationMail {
             email: email.clone(),
             organization: organization.name.clone(),
-            role: role.as_str().to_string(),
+            role: role.clone(),
             url: url.clone(),
         })
         .await

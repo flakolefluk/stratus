@@ -13,14 +13,14 @@ use super::users::resolve_user;
 pub struct AddMember {
     #[validate(required, max_length(255))]
     user: String,
-    #[validate(max_length(16))]
+    #[validate(max_length(80))]
     role: Option<String>,
 }
 
 #[laravel::input]
 #[validate(anyone)]
 pub struct UpdateMember {
-    #[validate(required, max_length(16))]
+    #[validate(required, max_length(80))]
     role: String,
 }
 
@@ -97,17 +97,17 @@ pub async fn store(organization: Organization, Valid(form): Valid<AddMember>) ->
     }
 
     let role = match form.role.as_deref() {
-        Some(value) => match Role::parse(value) {
+        Some(value) => match access::role_value(organization.id, value).await? {
             Some(role) => role,
             None => {
                 return Ok((
                     StatusCode::UNPROCESSABLE_ENTITY,
-                    "role must be owner, admin, manager, developer, member, finance, restricted, or viewer",
+                    "role must be a built-in role or a custom:<slug> role in this organization",
                 )
                     .into_response());
             }
         },
-        None => Role::Member,
+        None => Role::Member.as_str().to_string(),
     };
 
     let Some(user) = resolve_user(&form.user).await? else {
@@ -127,7 +127,7 @@ pub async fn store(organization: Organization, Valid(form): Valid<AddMember>) ->
     let membership = create!(Membership {
         organization_id: organization.id,
         user_id: user.id,
-        role: role.as_str().to_string(),
+        role: role.clone(),
     })
     .await?;
 
@@ -135,7 +135,7 @@ pub async fn store(organization: Organization, Valid(form): Valid<AddMember>) ->
         "member.added",
         "organization",
         &organization.slug,
-        json!({ "user": user.email, "role": role.as_str() }),
+        json!({ "user": user.email, "role": role }),
     )
     .await;
 
@@ -172,10 +172,10 @@ pub async fn update(
         return Ok(response);
     }
 
-    let Some(role) = Role::parse(&form.role) else {
+    let Some(role) = access::role_value(organization.id, &form.role).await? else {
         return Ok((
             StatusCode::UNPROCESSABLE_ENTITY,
-            "role must be owner, admin, manager, developer, member, finance, restricted, or viewer",
+            "role must be a built-in role or a custom:<slug> role in this organization",
         )
             .into_response());
     };
@@ -194,16 +194,13 @@ pub async fn update(
         return Ok((StatusCode::NOT_FOUND, "membership not found").into_response());
     };
 
-    update!(membership {
-        role: role.as_str().to_string()
-    })
-    .await?;
+    update!(membership { role: role.clone() }).await?;
 
     audit::record(
         "member.updated",
         "organization",
         &organization.slug,
-        json!({ "membership": id, "role": role.as_str() }),
+        json!({ "membership": id, "role": role }),
     )
     .await;
 

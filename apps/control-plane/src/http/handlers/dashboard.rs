@@ -6,8 +6,8 @@ use k8s_openapi::api::core::v1::Secret;
 use kube::api::Api;
 
 use crate::models::{
-    Application, AuditLog, AuditSubscription, Bucket, Deployment, Environment, Membership, Organization, Preview,
-    QueueAlertState, ResourceGrant, User,
+    Application, AuditLog, AuditSubscription, Bucket, Deployment, Environment, Membership, Organization,
+    OrganizationRole, Preview, QueueAlertState, ResourceGrant, User,
 };
 use crate::services::backups::BackupTarget;
 use crate::services::environments::EnvironmentTarget;
@@ -839,6 +839,23 @@ pub async fn organization_detail(
         }));
     }
 
+    let roles = OrganizationRole::query()
+        .filter(OrganizationRole::organization_id.eq(organization.id))
+        .order_by(OrganizationRole::name.asc())
+        .get()
+        .await?
+        .into_iter()
+        .map(|role| {
+            serde_json::json!({
+                "id": role.id,
+                "name": role.name,
+                "slug": role.slug,
+                "role": format!("custom:{}", role.slug),
+                "base_role": role.base_role,
+            })
+        })
+        .collect::<Vec<_>>();
+
     let usage = crate::services::quotas::usage_summary(organization.id)
         .await
         .unwrap_or_default();
@@ -983,7 +1000,7 @@ pub async fn organization_detail(
 
     Ok(inertia::render(
         "Organizations/Show",
-        props! { org_secrets => org_secrets, can_manage_secrets => can_manage_secrets, organization => organization, applications => applications, members => members, usage => usage, invitations => invitations, can_invite => can_invite, invitation_url => invitation_url, exports => exports, subscriptions => subscriptions, audit_deliveries => audit_deliveries, can_manage_subscriptions => can_manage_subscriptions, activity => activity, github => github, gitlab => gitlab, bitbucket => bitbucket },
+        props! { org_secrets => org_secrets, can_manage_secrets => can_manage_secrets, organization => organization, applications => applications, members => members, roles => roles, usage => usage, invitations => invitations, can_invite => can_invite, invitation_url => invitation_url, exports => exports, subscriptions => subscriptions, audit_deliveries => audit_deliveries, can_manage_subscriptions => can_manage_subscriptions, activity => activity, github => github, gitlab => gitlab, bitbucket => bitbucket },
     ))
 }
 

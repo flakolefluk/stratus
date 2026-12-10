@@ -9,6 +9,7 @@ pub mod build_plans;
 pub mod caches;
 pub mod canary;
 pub mod commands;
+pub mod custom_roles;
 pub mod dashboard;
 pub mod database_users;
 pub mod databases;

@@ -2,10 +2,11 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    applications, audit_subscriptions, auth, backups, bitbucket, buckets, caches, canary, commands, dashboard,
-    database_users, databases, deploy, deploy_hooks, deployments, domains, environment_members, environments,
-    failed_jobs, github, gitlab, invitations, maintenance, memberships, ops, organizations, password_resets, previews,
-    queues, resource_grants, reverb, routes, saml, scheduled_runs, scim, search, sso, tokens, two_factor, usage, users,
+    applications, audit_subscriptions, auth, backups, bitbucket, buckets, caches, canary, commands, custom_roles,
+    dashboard, database_users, databases, deploy, deploy_hooks, deployments, domains, environment_members,
+    environments, failed_jobs, github, gitlab, invitations, maintenance, memberships, ops, organizations,
+    password_resets, previews, queues, resource_grants, reverb, routes, saml, scheduled_runs, scim, search, sso,
+    tokens, two_factor, usage, users,
 };
 use crate::http::middleware::require_dashboard_session;
 
@@ -156,6 +157,11 @@ pub fn routes(route: &mut Router) {
             audit_subscriptions::redeliver_web,
         );
         route.post("/organizations/{organization}/members", memberships::store_web);
+        route.post("/organizations/{organization}/roles", custom_roles::store_web);
+        route.post(
+            "/organizations/{organization}/roles/{role}/delete",
+            custom_roles::destroy_web,
+        );
         route.post("/organizations/{organization}/invitations", invitations::store_web);
         route.post(
             "/organizations/{organization}/invitations/{invitation}/revoke",

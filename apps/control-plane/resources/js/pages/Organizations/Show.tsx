@@ -39,6 +39,14 @@ type Application = {
     slug: string;
 };
 
+type CustomRole = {
+    id: number;
+    name: string;
+    slug: string;
+    role: string;
+    base_role: string;
+};
+
 type Invitation = {
     id: number;
     email: string;
@@ -83,6 +91,7 @@ export default function OrganizationShow({
     organization,
     applications,
     members,
+    roles,
     usage,
     invitations,
     can_invite,
@@ -103,6 +112,7 @@ export default function OrganizationShow({
     applications: Application[];
     usage: Usage[];
     members: Member[];
+    roles: CustomRole[];
     invitations: Invitation[];
     can_invite: boolean;
     invitation_url: string | null;
@@ -860,6 +870,11 @@ export default function OrganizationShow({
                             <option value="manager">manager</option>
                             <option value="admin">admin</option>
                             <option value="owner">owner</option>
+                            {roles.map((role) => (
+                                <option key={role.slug} value={role.role}>
+                                    {role.name} ({role.base_role})
+                                </option>
+                            ))}
                         </select>
                     </label>
                     <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
@@ -900,6 +915,11 @@ export default function OrganizationShow({
                                             <option value="manager">manager</option>
                                             <option value="admin">admin</option>
                                             <option value="owner">owner</option>
+                                            {roles.map((role) => (
+                                                <option key={role.slug} value={role.role}>
+                                                    {role.name} ({role.base_role})
+                                                </option>
+                                            ))}
                                         </select>
                                         <button type="submit" className="text-xs underline">
                                             Save
@@ -926,6 +946,88 @@ export default function OrganizationShow({
                         ))}
                     </tbody>
                 </table>
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Custom roles</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    Named roles backed by a built-in role. Assign them as
+                    custom:&lt;slug&gt; in the member and invitation forms.
+                </p>
+                {can_invite ? (
+                    <form
+                        method="post"
+                        action={`/organizations/${organization.slug}/roles`}
+                        className="mt-3 flex items-end gap-3"
+                    >
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <label className="text-sm">
+                            <span className="block text-neutral-500">Name</span>
+                            <input
+                                type="text"
+                                name="name"
+                                placeholder="Release manager"
+                                required
+                                className="mt-1 rounded border px-3 py-2"
+                            />
+                        </label>
+                        <label className="text-sm">
+                            <span className="block text-neutral-500">Base role</span>
+                            <select name="base_role" defaultValue="developer" className="mt-1 rounded border px-3 py-2">
+                                <option value="viewer">viewer</option>
+                                <option value="finance">finance</option>
+                                <option value="restricted">restricted</option>
+                                <option value="developer">developer</option>
+                                <option value="member">member</option>
+                                <option value="manager">manager</option>
+                            </select>
+                        </label>
+                        <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                            Create
+                        </button>
+                    </form>
+                ) : null}
+                {roles.length === 0 ? (
+                    <p className="mt-3 text-sm text-neutral-500">None yet.</p>
+                ) : (
+                    <table className="mt-3 w-full text-left text-sm">
+                        <thead>
+                            <tr>
+                                <th className="border-b py-2">Name</th>
+                                <th className="border-b py-2">Assigned as</th>
+                                <th className="border-b py-2">Base</th>
+                                <th className="border-b py-2" />
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {roles.map((role) => (
+                                <tr key={role.slug}>
+                                    <td className="border-b py-2">{role.name}</td>
+                                    <td className="border-b py-2 font-mono text-xs">{role.role}</td>
+                                    <td className="border-b py-2">{role.base_role}</td>
+                                    <td className="border-b py-2 text-right">
+                                        {can_invite ? (
+                                            <form
+                                                method="post"
+                                                action={`/organizations/${organization.slug}/roles/${role.slug}/delete`}
+                                                onSubmit={(event) => {
+                                                    if (!window.confirm(`Delete ${role.name}?`)) {
+                                                        event.preventDefault();
+                                                    }
+                                                }}
+                                            >
+                                                <input type="hidden" name="_token" value={csrf_token} />
+                                                <button type="submit" className="text-xs underline">
+                                                    Delete
+                                                </button>
+                                            </form>
+                                        ) : null}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                )}
             </section>
 
             {can_invite ? (
@@ -963,6 +1065,11 @@ export default function OrganizationShow({
                                 <option value="manager">manager</option>
                                 <option value="admin">admin</option>
                                 <option value="owner">owner</option>
+                                {roles.map((role) => (
+                                    <option key={role.slug} value={role.role}>
+                                        {role.name} ({role.base_role})
+                                    </option>
+                                ))}
                             </select>
                         </label>
                         <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
