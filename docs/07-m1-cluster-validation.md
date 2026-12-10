@@ -6940,3 +6940,8 @@ filtering `audit-check` returned only rows with that agent.
 The CLI's `--user-agent` filter was parsed but not appended to the query; it now
 URL-encodes and sends `user_agent`. Verified: `audit --user-agent audit-check`
 returns only the two matching rows.
+
+## Audit user-agent field in the page (loop 475)
+
+The audit page form adds a User agent filter next to Client IP; frontend
+types/build pass. This closes the pass at the context stop line.

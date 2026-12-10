@@ -66,6 +66,14 @@ export default function AuditIndex({
                             className="mt-1 w-full rounded border px-3 py-2 font-mono"
                         />
                     </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">User agent</span>
+                        <input
+                            name="user_agent"
+                            placeholder="curl/8"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
                 <label className="text-sm">
                     <span className="block text-neutral-500">Subject type</span>
                     <input

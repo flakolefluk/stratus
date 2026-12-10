@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **474 loops** (46-474 in the third run; 297-474 across the
+> Snapshot after **475 loops** (46-475 in the third run; 297-475 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-474. Everything is pushed to
+> resumed at 417 and has shipped 417-475. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -30,9 +30,8 @@
 
 ### State at this handoff
 
-- **Context:** ~741k / **1,000,000** (~74%) after loops 417-473; this handoff
-  takes it to the **750,000** stop line. No in-flight work, no uncommitted
-  files.
+- **Context:** **~748k / 1,000,000 (~75%)** after loops 417-475; the pass ends
+  at the **750,000** stop line. No in-flight work, no uncommitted files.
 - **HEAD:** run `git log -1`. CI is backlogged by the batched pushes (several
   queued runs); earlier milestones were green. One run (`Add a composite deploy
   action`) failed on a flaky **ETXTBSY** fake-`buildctl` test; loop 446 fixes it
@@ -159,6 +158,7 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 475 shipped:** audit page User agent field; pass ends here.
 - **Loop 474 shipped:** pass handoff/cleanup at the 750k stop line; target
   removed, live/CI state recorded.
 - **Loop 473 shipped:** CLI `audit --user-agent` now sends the filter; verified
@@ -392,7 +392,7 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **The post-compaction pass shipped loops 417-474; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
+- **The post-compaction pass shipped loops 417-475; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
@@ -963,7 +963,7 @@ OpenAPI.
    401/200, health, zero Jobs/managed resources.
 5. Pick one candidate from **Next loop candidates (post-474)**.
 
-### New session bootstrap (new pass)
+### New session bootstrap (next pass)
 
 Start a fresh session in this directory and send exactly this:
 
