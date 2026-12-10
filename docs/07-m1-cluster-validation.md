@@ -7315,3 +7315,28 @@ queues, custom roles, or org-scoped tokens left from tests. Control plane tests
 **231**, total **361**, MCP **273 tools**. The control plane release binary was
 rebuilt; the operator runs the per-resource-preview build. Disk was ~8 GB after
 removing the shared target.
+
+## Helm migrations and container runtime (loop 498)
+
+Built the control-plane image for Linux from the pinned Rust builder (Docker
+Hub is unreachable here; the builder comes from Zot, the runtime from the local
+`pgvector:pg17` image, assets from the checked-in build). Deployed it to the
+cluster against a scratch `stratus_helm` database with the same `migrate`
+init container the chart now runs:
+
+- first start ran **71 migrations** from empty, then the app booted;
+- the next rollout logged **"No pending migrations found"** (idempotent);
+- the pod became **1/1 Ready** and the in-cluster Service answered `/up` and
+  `/login` from a separate pod.
+
+The test found a real install blocker: the Rust framework binds
+`127.0.0.1:8000` unless `SERVER_HOST` is set, so kubelet probes and the Service
+could not reach the pod (`connection refused` on the pod IP). The chart now
+sets `SERVER_HOST=0.0.0.0` and runs `migrate --force` in a `migrate` init
+container, so install and upgrade rollouts migrate before the app starts. Chart
+render, `helm lint`, and a server-side dry-run pass. Scratch database,
+Deployment, Service, Secret, and namespace were removed afterwards.
+
+Chart install is still not runnable alongside the dev stack: cluster-scoped
+RBAC names are fixed (`stratus-control-plane`, ...), so a second release
+collides. Release-scoped names are the next chart step.

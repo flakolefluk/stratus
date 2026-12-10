@@ -95,7 +95,9 @@ make check-heavy   # control plane + operator
 ### Deploy (scaffolded)
 
 - `deploy/helm/stratus` — chart + 9 CRDs + control plane/operator/gateway/
-  Postgres (CNPG)/Valkey/Zot/BuildKit/ingress.
+  Postgres (CNPG)/Valkey/Zot/BuildKit/ingress. The control-plane pod runs
+  `migrate --force` in a `migrate` init container, so installs and
+  `helm upgrade` rollouts apply migrations before the app starts.
 - `deploy/install/k3s.sh` — one-command k3s install.
 - `deploy/compose/docker-compose.yml` — local dependencies.
 

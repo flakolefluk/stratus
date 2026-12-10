@@ -37,13 +37,17 @@
 
 ### State at this handoff
 
-- **Context:** **~658k / 1,000,000 (66%)** after loops 479-497. The pass stopped
-  at a coherent boundary: the remaining candidates are large or environment-
-  blocked. No in-flight work, no uncommitted files.
+- **Context:** **~40k / 1,000,000** after a compaction; loop 498 is the first
+  of the new pass. No in-flight work, no uncommitted files.
 - **HEAD:** run `git log -1`. CI is backlogged by the batched pushes (several
   queued runs); earlier milestones were green. One run (`Add a composite deploy
   action`) failed on a flaky **ETXTBSY** fake-`buildctl` test; loop 446 fixes it
   with unique temp dirs and a retry.
+- **Loop 498 shipped:** the chart runs migrations in a `migrate` init container,
+  sets `SERVER_HOST=0.0.0.0` (the framework default broke probes and Services),
+  and its README documents upgrades. Verified by building the Linux image and
+  running it against a scratch database: 71 migrations from empty, then "no
+  pending migrations" on the next rollout; pod Ready and Service reachable.
 - **Tests 361** (domain 37, control plane 231, generated Rust client 1, shared
   secrets 7, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **273 MCP
   tools**.
@@ -51,7 +55,10 @@
   `ws.siren.local` OK; 7 pods at rest, 0 Jobs, only the `siren` application and
   PR 7 preview, no caches/databases/queues, no custom roles or org-scoped
   tokens left over.
-- **Disk:** **~10 GB host** after removing the shared target and provider-test
+- **Disk:** **~7 GB host** after loop 498; the Linux image, scratch database,
+  and temp build context were removed. Build in the Docker VM (not the external
+  SSD, which is very slow for Cargo) and copy only the finished binary out.
+- **Disk note:** **~10 GB host** after removing the shared target and provider-test
   scratch files at this handoff; Docker VM ~5 GB free. The gateway image is rebuilt from the Zot rust
   builder because Docker Hub is blocked (`docker build -f /tmp/gwlinux.Dockerfile`
   with `FROM 127.0.0.1:5050/stratus/rust:1.100-bookworm`, then

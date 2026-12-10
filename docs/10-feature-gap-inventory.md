@@ -86,7 +86,7 @@ between you and that sentence.
 | ~~**Log retention**~~ | **Done (loops 409/412/413/415/420/431).** Hourly chunks, pruned daily, dashboard/search/export, an S3 sink, and sink retention. |
 | ~~**Error tracking**~~ | **Done (loops 402/405).** OTLP tracing and Sentry error tracking are wired. |
 | ~~**Generated SDKs**~~ | **Done (loop 430).** TypeScript schema types plus a generated Rust client (319 methods) checked in CI. |
-| **Helm OCI publish + upgrade path** | `make install` advertises `oci://ghcr.io/stratus/charts`; nothing publishes it, and migrations on upgrade are unproven. |
+| **Helm OCI publish + upgrade path** | Migrations now run in a `migrate` init container on install/upgrade and `SERVER_HOST=0.0.0.0` is set (loop 498). Remaining: nothing publishes `oci://ghcr.io/stratus/charts`, and fixed cluster-scoped RBAC names block a second release. |
 | ~~**Community files**~~ | **Done (loop 406).** Contributing workflow, private security reporting with the threat model, and the Contributor Covenant. |
 
 ---

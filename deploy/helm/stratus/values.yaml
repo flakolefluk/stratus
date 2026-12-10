@@ -52,6 +52,10 @@ saml:
 
 controlPlane:
   replicas: 1
+  # Run `migrate --force` in an init container before the app starts. The
+  # migration is idempotent, so it also runs on every upgrade and pod restart.
+  migrations:
+    enabled: true
   resources:
     requests:
       cpu: 100m
@@ -61,6 +65,9 @@ controlPlane:
       memory: 1Gi
   env:
     APP_ENV: production
+    # Bind every interface so Kubernetes probes, the Service, and the gateway
+    # can reach the pod. The framework defaults to 127.0.0.1.
+    SERVER_HOST: "0.0.0.0"
     APP_DEBUG: "false"
     LOG_CHANNEL: stderr
     CACHE_STORE: database

@@ -21,6 +21,21 @@ helm upgrade --install stratus deploy/helm/stratus \
   --set ingress.host=console.apps.example.com
 ```
 
+## Upgrades
+
+The control-plane pod runs `stratus-control-plane migrate --force` in a
+`migrate` init container before the app starts, so `helm upgrade` applies new
+migrations on the same rollout that replaces the pods. Migrations are
+idempotent; set `controlPlane.migrations.enabled=false` only if you run them
+yourself (for example from a pre-deploy Job).
+
+```sh
+helm upgrade stratus deploy/helm/stratus -n stratus-system -f my-values.yaml
+```
+
+Keep one control-plane replica during an upgrade: two pods starting at once
+would race the migration. Scale out after the new pod is ready.
+
 ## External dependencies
 
 Every bundled stateful dependency can be replaced:
@@ -40,6 +55,7 @@ Object storage is always external (S3/R2) in v0.1.
 |---|---|---|
 | `domain` | `apps.example.com` | Base domain for platform hostnames |
 | `namespace` | `stratus-system` | Install namespace |
+| `controlPlane.migrations.enabled` | `true` | Run `migrate --force` in a `migrate` init container before the app starts |
 | `postgres.mode` | `bundled` | `bundled` or `external` |
 | `postgres.storage` | `10Gi` | CNPG volume size |
 | `valkey.enabled` | `true` | Bundled Valkey |
