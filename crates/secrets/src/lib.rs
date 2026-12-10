@@ -202,9 +202,7 @@ fn decode_plaintext(body: &serde_json::Value) -> Result<String, String> {
         .map_err(|error| format!("Vault Transit plaintext was not base64: {error}"))?;
 
     Ok(match String::from_utf8(bytes.clone()) {
-        Ok(text) if !text.chars().any(char::is_control) && parse_key(text.trim()).is_some() => {
-            text.trim().to_string()
-        }
+        Ok(text) if !text.chars().any(char::is_control) && parse_key(text.trim()).is_some() => text.trim().to_string(),
         _ if bytes.len() == 32 => format!("base64:{}", BASE64.encode(&bytes)),
         _ => return Err("Vault Transit plaintext is not a 32-byte key".to_string()),
     })
