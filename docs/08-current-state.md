@@ -42,8 +42,8 @@
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 steady pods, 0 Jobs, only the `siren` application and
   PR 7 preview, no `log_archives` rows.
-- **Disk:** **~10.3 GB host** after removing the shared target at this
-  handoff; Docker VM ~5 GB free. The gateway image is rebuilt from the Zot rust
+- **Disk:** **~10 GB host** after removing the shared target and provider-test
+  scratch files at this handoff; Docker VM ~5 GB free. The gateway image is rebuilt from the Zot rust
   builder because Docker Hub is blocked (`docker build -f /tmp/gwlinux.Dockerfile`
   with `FROM 127.0.0.1:5050/stratus/rust:1.100-bookworm`, then
   `FROM gateway:linux`). Long builds go through `scripts/build-watchdog.py`.
