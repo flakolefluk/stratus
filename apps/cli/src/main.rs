@@ -805,6 +805,9 @@ enum Command {
         /// Filter by client address.
         #[arg(long)]
         ip: Option<String>,
+        /// Filter by user agent.
+        #[arg(long)]
+        user_agent: Option<String>,
         /// Return events older than this id (pagination).
         #[arg(long)]
         before_id: Option<i64>,
@@ -5211,6 +5214,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             subject_id,
             actor,
             ip,
+            user_agent,
             before_id,
             days,
         } => {

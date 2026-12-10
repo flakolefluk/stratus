@@ -6928,3 +6928,9 @@ types/build pass.
 
 The gap inventory now records the 319-method Rust client and environment-scoped
 tokens; `docs/09` records 54 loops in ~3.7 h. No code changed.
+
+## Audit user-agent filter (loop 472)
+
+`/api/audit-logs`, the CSV export, CLI (`audit --user-agent`), and MCP
+`list_audit_logs` accept a user-agent filter (exact or trailing `*`). Verified:
+filtering `audit-check` returned only rows with that agent.
