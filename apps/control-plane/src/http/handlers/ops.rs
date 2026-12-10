@@ -89,3 +89,23 @@ pub async fn status() -> Response {
     }))
     .into_response()
 }
+
+/// Run the log sink from the schedules page.
+pub async fn log_sink_web() -> Response {
+    if let Err(response) = access::require_platform_admin().await {
+        return response;
+    }
+
+    let _ = log_sink::export(None, None, false).await;
+    Redirect::to("/schedules".to_string()).into_response()
+}
+
+/// Prune the build cache from the schedules page.
+pub async fn build_cache_web() -> Response {
+    if let Err(response) = access::require_platform_admin().await {
+        return response;
+    }
+
+    let _ = build_cache::prune(false).await;
+    Redirect::to("/schedules".to_string()).into_response()
+}

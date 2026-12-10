@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     applications, audit_subscriptions, auth, backups, bitbucket, buckets, caches, canary, commands, dashboard,
     database_users, databases, deploy, deploy_hooks, deployments, domains, environment_members, environments,
-    failed_jobs, github, gitlab, invitations, maintenance, memberships, organizations, password_resets, previews,
+    failed_jobs, github, gitlab, invitations, maintenance, memberships, ops, organizations, password_resets, previews,
     queues, resource_grants, reverb, routes, scheduled_runs, search, sso, tokens, two_factor, usage, users,
 };
 use crate::http::middleware::require_dashboard_session;
@@ -46,6 +46,8 @@ pub fn routes(route: &mut Router) {
         route.post("/routes/{host}/issue", routes::issue_certificate_web);
         route.post("/routes/{host}/certificate/remove", routes::remove_certificate_web);
         route.get("/schedules", scheduled_runs::page);
+        route.post("/maintenance/log-sink", ops::log_sink_web);
+        route.post("/maintenance/build-cache", ops::build_cache_web);
         route.get("/schedules/export", scheduled_runs::export);
         route.post("/schedules/{task}/run", scheduled_runs::run_web);
         route.post("/schedules/prune-samples", scheduled_runs::prune_samples_web);

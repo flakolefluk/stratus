@@ -6692,3 +6692,13 @@ Verified against the live control plane: status reported the defaults, the sink
 and cache runs returned `enabled: false` (nothing configured), and the reseal
 dry run reported 0 changes across 3 environments. CLI and MCP returned the same
 JSON.
+
+## Platform maintenance panel (loop 443)
+
+The schedules page now shows the log-sink bucket/prefix/retention and the
+build-cache PVC/limit, with "Run log sink now" and "Prune build cache" buttons
+(disabled when unconfigured). The web routes call the same services as the API
+and redirect back.
+
+Verified with a dashboard session: `/schedules` embedded the `ops` props, and
+both forms returned **302** redirects.

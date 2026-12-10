@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **442 loops** (46-442 in the third run; 297-442 across the
+> Snapshot after **443 loops** (46-443 in the third run; 297-443 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-442. Everything is pushed to
+> resumed at 417 and has shipped 417-443. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -155,6 +155,8 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 443 shipped:** platform maintenance panel on the schedules page (sink
+  and cache status + run/prune buttons). Verified with a dashboard session.
 - **Loop 442 shipped:** platform maintenance API/CLI/MCP — status plus on-demand
   log-sink run/prune, build-cache prune, and secrets reseal (`dry_run`), platform
   admin only. MCP now 265 tools. Verified live.
@@ -323,7 +325,7 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **The post-compaction pass shipped loops 417-442; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
+- **The post-compaction pass shipped loops 417-443; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
@@ -892,9 +894,9 @@ OpenAPI.
    `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-442)**.
+5. Pick one candidate from **Next loop candidates (post-443)**.
 
-### New session bootstrap (loop 443+)
+### New session bootstrap (loop 444+)
 
 Start a fresh session in this directory and send exactly this:
 
@@ -1971,7 +1973,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-442)
+### Next loop candidates (post-443)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.

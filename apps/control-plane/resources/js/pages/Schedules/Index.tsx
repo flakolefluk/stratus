@@ -27,13 +27,20 @@ type Retention = {
     organization_retention: { organization: string; days: number }[];
 };
 
+type Ops = {
+    log_sink: { bucket: string | null; prefix: string; retention_days: number };
+    build_cache: { pvc: string | null; limit_mb: number };
+};
+
 export default function SchedulesIndex({
     runs,
     retention,
+    ops,
     csrf_token,
 }: {
     runs: Run[];
     retention: Retention | null;
+    ops: Ops;
     csrf_token: string;
 }) {
     return (
@@ -45,6 +52,48 @@ export default function SchedulesIndex({
             <p className="mt-1 text-sm text-neutral-500">
                 Last recorded run for each maintenance task. Runs older than seven days are pruned.
             </p>
+
+            <section className="mt-8 rounded-lg border p-4">
+                <h2 className="text-lg font-semibold">Platform maintenance</h2>
+                <div className="mt-2 grid gap-4 text-sm md:grid-cols-2">
+                    <div>
+                        <p className="font-medium">Log sink</p>
+                        <p className="text-neutral-500">
+                            {ops.log_sink.bucket
+                                ? `${ops.log_sink.bucket}, prefix ${ops.log_sink.prefix}, keep ${ops.log_sink.retention_days} days`
+                                : 'Not configured (set STRATUS_LOG_SINK_BUCKET).'}
+                        </p>
+                        <form method="post" action="/maintenance/log-sink" className="mt-2">
+                            <input type="hidden" name="_token" value={csrf_token} />
+                            <button
+                                type="submit"
+                                disabled={!ops.log_sink.bucket}
+                                className="rounded-lg border px-3 py-2 text-sm font-medium disabled:opacity-40"
+                            >
+                                Run log sink now
+                            </button>
+                        </form>
+                    </div>
+                    <div>
+                        <p className="font-medium">Build cache</p>
+                        <p className="text-neutral-500">
+                            {ops.build_cache.pvc
+                                ? `${ops.build_cache.pvc}, limit ${ops.build_cache.limit_mb} MB`
+                                : 'Not configured (set STRATUS_BUILD_CACHE_PVC).'}
+                        </p>
+                        <form method="post" action="/maintenance/build-cache" className="mt-2">
+                            <input type="hidden" name="_token" value={csrf_token} />
+                            <button
+                                type="submit"
+                                disabled={!ops.build_cache.pvc}
+                                className="rounded-lg border px-3 py-2 text-sm font-medium disabled:opacity-40"
+                            >
+                                Prune build cache
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </section>
 
             <form method="get" action="/schedules" className="mt-6 flex items-end gap-3">
                 <label className="text-sm">

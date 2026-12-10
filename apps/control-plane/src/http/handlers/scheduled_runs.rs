@@ -306,5 +306,21 @@ pub async fn page(Query(query): Query<PreviewPageQuery>) -> Response {
         None => None,
     };
 
-    inertia::render("Schedules/Index", props! { runs => rows, retention => retention }).into_response()
+    let ops = serde_json::json!({
+        "log_sink": {
+            "bucket": crate::services::log_sink::configured_bucket(),
+            "prefix": crate::services::log_sink::configured_prefix(),
+            "retention_days": crate::services::log_sink::retention_days(),
+        },
+        "build_cache": {
+            "pvc": crate::services::build_cache::pvc(),
+            "limit_mb": crate::services::build_cache::max_mb(),
+        },
+    });
+
+    inertia::render(
+        "Schedules/Index",
+        props! { runs => rows, retention => retention, ops => ops },
+    )
+    .into_response()
 }
