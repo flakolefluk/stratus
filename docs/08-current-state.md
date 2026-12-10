@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **445 loops** (46-445 in the third run; 297-445 across the
+> Snapshot after **446 loops** (46-446 in the third run; 297-446 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-445. Everything is pushed to
+> resumed at 417 and has shipped 417-446. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -18,32 +18,35 @@
 > Sentry error tracking, community files, git-source builds in an in-cluster
 > Job, encrypted deployment snapshots, retained environment logs (panel, search,
 > NDJSON export), commit-pinned git builds and deploy hooks, sealed CR
-> variables, the dashboard commit field, and the build watchdog. This pass adds
-> sealed `pending` settings in Postgres (417), an idempotent rotation/reseal
-> pass (418), a per-application preview database policy (419), and a long-term
-> S3 log-archive sink (420), and a GitHub token connection with a repository
-> picker feeding private builds (421). Remaining work is SSO, importers,
-> sealed box/KMS, and environment-blocked HA. See
-> `docs/09-session-performance.md` for the rules.
+> variables, the dashboard commit field, and the build watchdog. This pass
+> (417-446) added sealed Postgres settings and key rotation, preview database
+> policy and status, the S3 log sink with retention, GitHub/GitLab/Bitbucket
+> token + OAuth connection with pickers and clone tokens, Forge/Heroku/Laravel
+> Cloud import, OIDC SSO, shared BuildKit cache + quota, a generated Rust
+> client, maintenance API/CLI/MCP + dashboard panel, a deploy composite action,
+> and the inventory refresh. Remaining work is install/publishing decisions,
+> SAML, and environment-blocked HA. See `docs/09-session-performance.md` for
+> the rules.
 
 ### State at this handoff
 
-- **Context:** fresh pass after compaction; loops 417-421 shipped. No in-flight
-  work, no uncommitted files.
-- **HEAD:** run `git log -1`. The pre-compaction code commit `55cfcf1` and the
-  handoff docs (`e69cb47`, `8ad1d2b`) are **CI green**; loop 417 adds CI
-  `cargo fmt --check` steps for the control plane, operator, CLI, MCP, and
-  gateway.
+- **Context:** ~550k / 750k (~73%) after loops 417-445; the handoff loop takes
+  it past 75%. Start the next pass in a fresh session. No in-flight work, no
+  uncommitted files.
+- **HEAD:** run `git log -1`. Earlier milestones (`438`, `439`, `440`) have CI
+  runs; the final pushes are queued/in progress. One run (`Add a composite
+  deploy action`) failed on a flaky **ETXTBSY** fake-`buildctl` test; loop 446
+  makes the test retry only that error and uses unique temp dirs.
 - **Tests 341** (domain 37, control plane 213, generated Rust client 1, shared
   secrets 6, operator 26, gateway 46, CLI 4, MCP 4, wake proxy 4), **265 MCP
   tools**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
-  `ws.siren.local` OK; 6 steady pods, 0 Jobs, no throwaway CRs or
-  `log_archives` rows.
-- **Disk:** ~12 GB host / ~8 GB after the release build. The shared target
-  holds the loop-418 build; remove it when the pass ends or disk gets tight.
-  Long builds go through `scripts/build-watchdog.py`, which checks disk,
-  clears stale target locks, and kills a build past its timeout.
+  `ws.siren.local` OK; 6 steady pods, 0 Jobs, only the `siren` application and
+  PR 7 preview, no `log_archives` rows.
+- **Disk:** ~13.6 GB host after removing the shared target at the pass end;
+  Docker VM ~6 GB free. Long builds go through `scripts/build-watchdog.py`,
+  which checks disk, clears stale target locks, and kills a build past its
+  timeout.
 - **Operator key:** the operator needs the same `STRATUS_SECRET_KEY` as the
   control plane; see the restart recipe. After loop 418 the dev key was
   rotated; `/tmp/start-cp.sh` holds the current value and the operator screen

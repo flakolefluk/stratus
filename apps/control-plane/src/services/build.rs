@@ -369,9 +369,34 @@ mod tests {
     }
 
     fn test_root(name: &str) -> PathBuf {
-        let root = std::env::temp_dir().join(format!("stratus-build-test-{}-{}", name, std::process::id()));
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("stratus-build-test-{}-{}-{stamp}", name, std::process::id()));
         fs::create_dir_all(&root).expect("create test root");
         root
+    }
+
+    /// Executing a just-written script can transiently fail with ETXTBSY on
+    /// some CI filesystems; retry only that error.
+    async fn build_with_retry(
+        backend: &BuildKitBackend,
+        plan: &BuildPlan,
+        root: &Path,
+    ) -> Result<BuildOutput, BuildError> {
+        let mut last = None;
+        for _ in 0..20 {
+            match backend.build(plan, root).await {
+                Err(error) if error.to_string().contains("Text file busy") => {
+                    last = Some(error);
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                }
+                other => return other,
+            }
+        }
+
+        Err(last.expect("at least one busy attempt"))
     }
 
     #[tokio::test]
@@ -384,7 +409,7 @@ mod tests {
         let plan = plan_for("siren", "abc123", "siren", "stratus-registry:5000");
         let backend = BuildKitBackend::new("tcp://buildkit:1234", true).with_binary(script.to_string_lossy());
 
-        let output = backend.build(&plan, &root).await.expect("fake build");
+        let output = build_with_retry(&backend, &plan, &root).await.expect("fake build");
 
         assert_eq!(output.image, plan.image);
         assert_eq!(output.digest, "sha256:test");
@@ -397,7 +422,7 @@ mod tests {
         let plan = plan_for("siren", "abc123", "siren", "stratus-registry:5000");
         let backend = BuildKitBackend::new("tcp://buildkit:1234", true).with_binary(script.to_string_lossy());
 
-        let result = backend.build(&plan, &root).await;
+        let result = build_with_retry(&backend, &plan, &root).await;
 
         assert!(matches!(result, Err(BuildError::BuildKit { .. })));
     }

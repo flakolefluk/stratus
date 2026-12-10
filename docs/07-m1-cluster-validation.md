@@ -6719,3 +6719,11 @@ The users page now marks accounts as `SSO` when they have no dashboard password
 
 Verified with a dashboard session: `/users` embedded `"sso"` and
 `"two_factor"` per row and returned 200.
+
+## CI flake fix and pass close-out (loop 446)
+
+One CI run failed on `buildkit_backend_runs_buildctl_and_reads_digest` with
+`ETXTBSY` ("Text file busy") while executing a just-written fake `buildctl`.
+The tests now use unique temp directories and retry only that transient error
+(20 × 50 ms); the local suite passes. The shared build target was removed and
+the pass is closed with the handoff in `docs/08`.
