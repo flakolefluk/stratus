@@ -6140,3 +6140,24 @@ Verified with a dashboard session on staging:
   asset hash.
 
 Tests stay at **312** (control plane 192); fmt/clippy are clean.
+
+## Retained log search (loop 413)
+
+The archive is now searchable: `GET /api/environments/{env}/logs/archive/search?q=`
+does a case-insensitive `ILIKE` over chunk contents, returns matching chunks
+newest-first, and adds the first matching line as a snippet plus a match count.
+Wildcards are escaped, results are capped at 50, and the dashboard logs page has
+a search form (`?archive_q=`) that renders the same hits. CLI
+(`logs-archive-search`) and MCP (`search_log_archives`) expose it.
+
+Verified on staging:
+
+- Captured one chunk, then searched `Server`: one hit with the startup line as
+  the snippet and `matches: 1`; `zzzz` returned an empty list.
+- CLI and MCP returned the same JSON; the dashboard page rendered `archive_q`
+  and the hit from the same session.
+- Test chunks were deleted afterwards.
+
+Tests are **314** (control plane 194, two for snippets/wildcard escaping);
+fmt/clippy are clean. The release build ran through
+`scripts/build-watchdog.py` in 3 m 13 s with no hang.

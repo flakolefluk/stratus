@@ -34,6 +34,10 @@ cargo fmt --check
 cargo clippy --all-targets
 cargo test
 
+# Long build with disk/stale-lock watchdog (use for release binaries)
+python3 scripts/build-watchdog.py --timeout 1200 -- \
+  cargo build --release --manifest-path apps/control-plane/Cargo.toml
+
 # Frontend (inside apps/control-plane)
 npm run types:check
 npm run check
@@ -74,7 +78,8 @@ Then start at `<docs>/documentation.md`.
 - **Expressive, direct Rust.** Clear domain names, short cohesive functions, shallow structure, early returns, `?`. No speculative repositories, manager wrappers, or trait layers.
 - **Batch pushes.** CI minutes are limited: push at a milestone (a finished
   loop with its docs), not after every commit. Docs-only commits ride along
-  with the next code push.
+  with the next code push. Check the run once at the milestone; do not block
+  every loop waiting for CI.
 - **Tests are the proof.** Feature tests for HTTP behavior, direct tests for jobs/workflows/scheduled logic, subsystem fakes (`queue::fake`, etc.). Every platform service needs a conformance test.
 - **ADR for irreversible decisions.** `docs/adr/`. Update or supersede rather than silently contradicting an old ADR.
 - **No untrusted code on the control plane.** Builds and tenant workloads run only in isolated pods/VMs. See ADR-0003.
@@ -94,7 +99,10 @@ Each loop:
    closing an M1 gap or finishing a stub. Keep it small enough to verify live.
 3. **Implement** — follow the conventions below and match sibling code.
 4. **Build the real binary** — `cargo test` does not rebuild `bin` targets.
-   Run `cargo build` before restarting the control plane or operator.
+   Run `python3 scripts/build-watchdog.py -- cargo build …` before restarting
+   the control plane or operator. The wrapper checks free space, clears a
+   stale target lock, and kills a build that exceeds its timeout instead of
+   letting the session hang.
 5. **Verify against kind** — use curl, kubectl, CLI, and MCP. Unit tests alone
    are not acceptance. Use throwaway resources and clean them up.
 6. **Update docs in the same loop** — `README.md`, `docs/06`, `docs/07`,
@@ -142,10 +150,14 @@ that. See `docs/09-session-performance.md`.
 
 Disk discipline (the machine is tight):
 
-- Build with `CARGO_TARGET_DIR` under the session temp dir, then **remove it at
-  the end of the loop** (step 7). A forgotten target dir is 2-3 GB; four of them
-  cost 8.8 GB and left the machine at 5.4 GB free on 2026-12-07. Check with
+- Reuse one `CARGO_TARGET_DIR` (`STRATUS_TARGET_DIR`) across loops while it
+  fits; the watchdog defaults to `<temp>/opencode/stratus-target`. Remove it
+  when the pass ends or disk gets tight. A forgotten per-loop target dir is
+  5+ GB. Check with
   `du -sh /private/var/folders/*/*/T/opencode/* 2>/dev/null | sort -h | tail`.
+- If a build dies with `No space left on device`, kill stale `cargo`/`rustc`
+  processes and let the watchdog clear the lock before retrying. A retry that
+  waits on a dead process's lock can hang for hours.
 - Keep runnable binaries in `/tmp` (`/tmp/stratus-control-plane`,
   `/tmp/stratus-operator`, `/tmp/stratus-cli`, `/tmp/stratus-mcp`).
 - Prune Docker build cache/images when needed; avoid unnecessary image builds.

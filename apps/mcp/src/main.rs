@@ -620,6 +620,19 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "search_log_archives",
+            "description": "Search retained log chunks for a case-insensitive substring.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "query": { "type": "string" },
+                    "limit": { "type": "integer", "default": 20 }
+                },
+                "required": ["environment", "query"]
+            }
+        },
+        {
             "name": "get_log_archive",
             "description": "Read one retained log chunk.",
             "inputSchema": {
@@ -4527,6 +4540,18 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "search_log_archives" => {
+            let environment = required_string(&arguments, "environment")?;
+            let query = required_string(&arguments, "query")?;
+            let limit = arguments.get("limit").and_then(Value::as_i64).unwrap_or(20);
+            let result: Value = api
+                .get(&format!(
+                    "/environments/{environment}/logs/archive/search?q={}&limit={limit}",
+                    urlencode(&query)
+                ))
+                .await?;
+            pretty(result)
+        }
         "get_log_archive" => {
             let environment = required_string(&arguments, "environment")?;
             let archive = required_i64(&arguments, "archive")?;
@@ -5492,6 +5517,7 @@ mod tests {
             "logs",
             "archive_logs",
             "list_log_archives",
+            "search_log_archives",
             "get_log_archive",
             "prune_log_archives",
             "update_environment",

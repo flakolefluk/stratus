@@ -13,6 +13,11 @@ type Archive = {
     bytes: number;
 };
 
+type ArchiveHit = Archive & {
+    matches: number;
+    snippet: string;
+};
+
 export default function EnvironmentLogs({
     environment,
     logs,
@@ -22,6 +27,8 @@ export default function EnvironmentLogs({
     since_seconds,
     archives,
     retention_days,
+    archive_q,
+    archive_hits,
     csrf_token,
 }: {
     environment: Environment;
@@ -32,6 +39,8 @@ export default function EnvironmentLogs({
     since_seconds: number | null;
     archives: Archive[];
     retention_days: number;
+    archive_q: string | null;
+    archive_hits: ArchiveHit[];
     csrf_token: string;
 }) {
     const [text, setText] = useState(logs);
@@ -151,9 +160,60 @@ export default function EnvironmentLogs({
                 </p>
 
                 <form
+                    method="get"
+                    action={`/environments/${environment.slug}/logs`}
+                    className="mt-4 flex flex-wrap items-end gap-3"
+                >
+                    <input type="hidden" name="container" value={container} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Search the archive</span>
+                        <input
+                            name="archive_q"
+                            defaultValue={archive_q ?? ''}
+                            placeholder="case-insensitive"
+                            className="mt-1 w-64 rounded border px-3 py-2"
+                        />
+                    </label>
+                    <button
+                        type="submit"
+                        className="rounded-lg border px-3 py-2 text-sm font-medium"
+                    >
+                        Search
+                    </button>
+                </form>
+
+                {archive_q ? (
+                    archive_hits.length === 0 ? (
+                        <p className="mt-3 text-sm text-neutral-500">
+                            No archived lines match “{archive_q}”.
+                        </p>
+                    ) : (
+                        <div className="mt-3 space-y-2">
+                            {archive_hits.map((hit) => (
+                                <div key={hit.id} className="rounded border p-3 text-sm">
+                                    <div className="flex flex-wrap gap-3 text-xs text-neutral-500">
+                                        <span>{hit.captured_at}</span>
+                                        <span>{hit.container}</span>
+                                        <span className="font-mono">{hit.source}</span>
+                                        <span>{hit.matches} matching lines</span>
+                                        <a
+                                            className="underline"
+                                            href={`/environments/${environment.slug}/logs/archive/${hit.id}`}
+                                        >
+                                            open chunk
+                                        </a>
+                                    </div>
+                                    <pre className="mt-2 overflow-x-auto text-xs">{hit.snippet}</pre>
+                                </div>
+                            ))}
+                        </div>
+                    )
+                ) : null}
+
+                <form
                     method="post"
                     action={`/environments/${environment.slug}/logs/archive`}
-                    className="mt-3"
+                    className="mt-4"
                 >
                     <input type="hidden" name="_token" value={csrf_token} />
                     <button

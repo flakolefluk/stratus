@@ -503,6 +503,14 @@ pub async fn events_page(environment: Environment, Query(query): Query<EventQuer
 }
 
 #[laravel::query]
+pub struct LogArchiveSearchQuery {
+    #[validate(required, max_length(255))]
+    q: String,
+    #[default = 20]
+    limit: i64,
+}
+
+#[laravel::query]
 pub struct LogQuery {
     #[default = 200]
     tail: i64,
@@ -512,6 +520,9 @@ pub struct LogQuery {
     /// Case-insensitive substring filter.
     #[validate(max_length(255))]
     grep: Option<String>,
+    /// Search the retained archive instead of (or as well as) live logs.
+    #[validate(max_length(255))]
+    archive_q: Option<String>,
 }
 
 pub async fn logs_stream(environment: Environment, Query(query): Query<LogQuery>) -> Response {
@@ -629,6 +640,29 @@ pub async fn logs_archive_index(environment: Environment, Query(query): Query<Lo
     }
 }
 
+/// Search retained chunks for a case-insensitive substring.
+pub async fn logs_archive_search(
+    environment: Environment,
+    Query(query): Query<LogArchiveSearchQuery>,
+) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
+    match crate::services::log_archive::search(&environment.slug, &query.q, query.limit).await {
+        Ok(archives) => Json(json!({
+            "environment": environment.slug,
+            "query": query.q,
+            "hits": archives
+                .iter()
+                .map(|archive| crate::services::log_archive::hit(archive, &query.q))
+                .collect::<Vec<_>>(),
+        }))
+        .into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
 /// Read one archived chunk.
 pub async fn logs_archive_show(environment: Environment, Params((_, archive)): Params<(String, i64)>) -> Response {
     if let Err(response) = access::require_environment(&environment, Access::View).await {
@@ -717,10 +751,24 @@ pub async fn logs_page(environment: Environment, Query(query): Query<LogQuery>) 
         })
         .collect::<Vec<_>>();
     let retention_days = crate::services::log_archive::retention_days();
+    let archive_query = query
+        .archive_q
+        .as_deref()
+        .map(str::trim)
+        .filter(|query| !query.is_empty());
+    let archive_hits = match archive_query {
+        Some(query) => crate::services::log_archive::search(&environment.slug, query, 20)
+            .await
+            .unwrap_or_default()
+            .iter()
+            .map(|archive| crate::services::log_archive::hit(archive, query))
+            .collect::<Vec<_>>(),
+        None => Vec::new(),
+    };
 
     Ok(inertia::render(
         "Environments/Logs",
-        props! { environment => environment, logs => logs, container => container, tail => query.tail, grep => query.grep, since_seconds => query.since_seconds, archives => archives, retention_days => retention_days },
+        props! { environment => environment, logs => logs, container => container, tail => query.tail, grep => query.grep, since_seconds => query.since_seconds, archives => archives, retention_days => retention_days, archive_q => archive_query, archive_hits => archive_hits },
     ))
 }
 

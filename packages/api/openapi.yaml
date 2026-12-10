@@ -1122,6 +1122,57 @@ paths:
                     type: integer
                   older_than_days:
                     type: integer
+  /environments/{environment}/logs/archive/search:
+    parameters:
+      - $ref: "#/components/parameters/EnvironmentSlug"
+    get:
+      operationId: searchLogArchives
+      summary: Search retained log chunks for a case-insensitive substring
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 255
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 50
+      responses:
+        "200":
+          description: Matching chunks with a snippet
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  environment:
+                    type: string
+                  query:
+                    type: string
+                  hits:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        source:
+                          type: string
+                        container:
+                          type: string
+                        captured_at:
+                          type: string
+                        bytes:
+                          type: integer
+                        matches:
+                          type: integer
+                        snippet:
+                          type: string
   /environments/{environment}/logs/archive/{archive}:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"

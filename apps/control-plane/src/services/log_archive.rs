@@ -159,6 +159,93 @@ pub async fn list(slug: &str, limit: i64) -> Result<Vec<LogArchive>, String> {
         .map_err(|error| error.to_string())
 }
 
+/// Search chunks for a case-insensitive substring.
+pub async fn search(slug: &str, query: &str, limit: i64) -> Result<Vec<LogArchive>, String> {
+    let query = query.trim();
+    if query.is_empty() {
+        return Err("query is required".to_string());
+    }
+
+    let environment = Environment::query()
+        .filter(Environment::slug.eq(slug.to_string()))
+        .first()
+        .await
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| format!("environment {slug} not found"))?;
+
+    LogArchive::query()
+        .filter(LogArchive::environment_id.eq(environment.id))
+        .filter(LogArchive::content.like(like_pattern(query)))
+        .order_by(LogArchive::id.desc())
+        .limit(limit.clamp(1, 50) as u64)
+        .get()
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[derive(Debug, Serialize)]
+pub struct SearchHit {
+    pub id: i64,
+    pub source: String,
+    pub container: String,
+    pub captured_at: laravel::time::Timestamp,
+    pub bytes: usize,
+    pub matches: usize,
+    pub snippet: String,
+}
+
+/// A matching chunk with the first matching line as a snippet.
+pub fn hit(archive: &LogArchive, query: &str) -> SearchHit {
+    hit_parts(
+        archive.id,
+        &archive.source,
+        &archive.container,
+        archive.captured_at,
+        &archive.content,
+        query,
+    )
+}
+
+fn hit_parts(
+    id: i64,
+    source: &str,
+    container: &str,
+    captured_at: laravel::time::Timestamp,
+    content: &str,
+    query: &str,
+) -> SearchHit {
+    let needle = query.to_lowercase();
+    let mut matches = 0;
+    let mut snippet = String::new();
+
+    for line in content.lines() {
+        if line.to_lowercase().contains(&needle) {
+            matches += 1;
+            if snippet.is_empty() {
+                snippet = line.trim().chars().take(240).collect();
+            }
+        }
+    }
+
+    SearchHit {
+        id,
+        source: source.to_string(),
+        container: container.to_string(),
+        captured_at,
+        bytes: content.len(),
+        matches,
+        snippet,
+    }
+}
+
+fn like_pattern(query: &str) -> String {
+    let escaped = query
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    format!("%{escaped}%")
+}
+
 /// One chunk scoped to its environment.
 pub async fn find(slug: &str, id: i64) -> Result<Option<LogArchive>, String> {
     let environment = Environment::query()
@@ -236,7 +323,7 @@ fn truncate_tail(content: &str, max: usize) -> (String, bool) {
 
 #[cfg(test)]
 mod tests {
-    use super::truncate_tail;
+    use super::*;
 
     #[test]
     fn short_logs_are_untouched() {
@@ -250,6 +337,26 @@ mod tests {
         assert!(truncated);
         assert!(content.ends_with("6789"));
         assert!(!content.contains("0123"));
+    }
+
+    #[test]
+    fn snippets_use_the_first_matching_line() {
+        let hit = hit_parts(
+            1,
+            "pod",
+            "app",
+            "2026-12-09T00:00:00Z".parse().expect("timestamp"),
+            "hello\nServer running at 8080\nbye",
+            "server",
+        );
+
+        assert_eq!(hit.matches, 1);
+        assert_eq!(hit.snippet, "Server running at 8080");
+    }
+
+    #[test]
+    fn like_patterns_escape_wildcards() {
+        assert_eq!(like_pattern("100%_ok"), "%100\\%\\_ok%");
     }
 
     #[test]

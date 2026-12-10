@@ -6,9 +6,9 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **412 loops** (46-412 in the third run; 297-412 across the
-> last passes). The 350-loop handoff covered loops **351-394**; the 395-412
-> pass shipped 18 loops. Everything is pushed to
+> Snapshot after **413 loops** (46-413 in the third run; 297-413 across the
+> last passes). The 350-loop handoff covered loops **351-394**; the 395-413
+> pass shipped 19 loops. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head. The pass was closed deliberately
 > after loop 412; start the next pass in a fresh session.
@@ -17,9 +17,9 @@
 > `schedule:list`, OTLP tracing, staged deploy commands, command-Job cleanup,
 > Sentry error tracking, community files, git-source builds in an in-cluster
 > Job, encrypted deployment snapshots, retained environment logs, commit-pinned
-> git builds, commit-pinned deploy hooks, and a **dashboard archive panel**.
-> Remaining work is secrets-in-the-CR encryption, SSO, importers, and
-> environment-blocked HA. See `docs/09-session-performance.md` for the rules.
+> git builds, commit-pinned deploy hooks, a **dashboard archive panel**, and **archive
+> search**. Remaining work is secrets-in-the-CR encryption, SSO, importers,
+> and environment-blocked HA. See `docs/09-session-performance.md` for the rules.
 
 **What v0.1 has today:** repository builds pinned to a requested or resolved commit in a per-deployment Job, encrypted release snapshots, retained environment logs with a dashboard archive panel, scoped views, staged configuration (variables, resources, commands, probes, sizing), immutable releases with config snapshots, config-aware rollback, and config diffs, masked variable values, staged secrets that never touch the database, log drains, secret promotion out of the spec, organization-wide secrets, masked release snapshots, a `/docs` API reference, `.stratus` CLI defaults, preview PR comments, an environment doctor, Slack notifications, rate-limited public deploy hooks, gateway cache purge by host/tag/URL, complete managed Reverb (provisioning, cleanup, unique hosts, Pusher variables, allowed origins, export/import, preview parity), full dashboard CRUD, idle database/cache
 sleep, persistent caches, automated certificates (local CA or cert-manager),
@@ -58,15 +58,14 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 412)
+### Pass checkpoint (loop 413)
 
 - **No in-flight work.** Everything is pushed and the tree is clean; `git
   log --oneline -1` is authoritative.
-- **Tests 312/312** (domain 37, control plane 192, operator 26, gateway 46,
-  CLI 4, MCP 4, wake proxy 4), MCP **236 tools**, **disk ~4.5 GB host /
-  6.7 GB Docker VM free** (the loop-412 target dir is still present; remove it
-  before the next large build), **6 pods** at rest (production wakes on
-  request), **0 Jobs**, **deployments 183-188, 192-194, and 203-213
+- **Tests 314/314** (domain 37, control plane 194, operator 26, gateway 46,
+  CLI 4, MCP 4, wake proxy 4), MCP **237 tools**, **disk ~11 GB host /
+  8.8 GB Docker VM free** with the shared `stratus-target` warm, **6 pods** at
+  rest (production wakes on request), **0 Jobs**, **deployments 183-188, 192-194, and 203-213
   succeeded**; deployments **182** and **191** failed their builds (BuildKit
   stopped), 205 was the deliberate bad-repository check, and 199-202 were the
   earlier git-context probe (removed). The throwaway `gitbuild`, `snapcheck`,
@@ -123,6 +122,12 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 413 shipped:** retained-log search. `GET …/logs/archive/search?q=`
+  does a case-insensitive `ILIKE` with escaped wildcards, returns matching
+  chunks with a first-line snippet and match count; the logs page has a search
+  form, and CLI/MCP expose it. Verified on staging (`Server` hit, `zzzz`
+  empty). The release build used `scripts/build-watchdog.py` (3 m 13 s, no
+  hang).
 - **Loop 412 shipped:** the environment logs page lists retained chunks with a
   plain-text view, retention window, and a CSRF-protected "Capture now" form.
   Verified with a dashboard session on staging; `npm run types:check` and
@@ -169,13 +174,13 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **This pass shipped 18 loops (395-412).** Private-registry pulls, registry
+- **This pass shipped 19 loops (395-413).** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
   git-source builds in an in-cluster Job, encrypted deployment snapshots,
   retained environment logs, commit-pinned git builds, commit-pinned deploy
-  hooks, and the dashboard archive panel.
+  hooks, the dashboard archive panel, and archive search.
   The previous 44-loop run (351-394) ended with 282 tests; this pass took the
   total to **296**.
 - **Queue/hook state:** staging deploy hook enabled (rotation/revocation
@@ -731,21 +736,20 @@ OpenAPI.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-412)**.
+5. Pick one candidate from **Next loop candidates (post-413)**.
 
-### New session bootstrap (loop 413+)
+### New session bootstrap (loop 414+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-412)**.
+> results, and continue the loop from **Next loop candidates (post-413)**.
 > Git-source builds run in an in-cluster Job and record the resolved commit,
 > deploy hooks can pin a commit, release snapshots are encrypted at rest,
-> environment logs are retained, and the logs page shows the archive. Start
-> with the remaining secrets-at-rest work (environment `env` values in the
-> CR); the other candidates are large or environment-blocked, so report if
-> that changes.
+> environment logs are retained and searchable from the dashboard. Start with
+> the remaining secrets-at-rest work (environment `env` values in the CR); the
+> other candidates are large or environment-blocked, so report if that changes.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of thousands of messages.
@@ -1807,7 +1811,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-412)
+### Next loop candidates (post-413)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
@@ -1820,9 +1824,9 @@ vertical slice.
    values, a key shared with the operator, transparent decryption in variables,
    diffs, doctor, clone, and export, and a chart Secret for the key. `etcd`
    encryption remains the cluster operator's job.
-3. ~~**Log retention**~~ (done, loops 409/412: hourly chunks, daily prune,
-   API/CLI/MCP, dashboard panel). Follow-up: a long-term object-storage sink
-   and search across chunks.
+3. ~~**Log retention**~~ (done, loops 409/412/413: hourly chunks, daily prune,
+   API/CLI/MCP, dashboard panel, search). Follow-up: a long-term
+   object-storage sink.
 4. **Generated Rust SDK** — the TypeScript client exists; the Rust side is the
    hand-written CLI/MCP. A generator over `packages/api/openapi.yaml` is the
    honest version.
@@ -1854,6 +1858,13 @@ vertical slice.
 > while the Job runs as uid 1000, so `git rev-parse HEAD` fails with "detected
 > dubious ownership". Use `git -c safe.directory=/src -C /src …` in any Job
 > step that reads the clone.
+>
+> **Long builds go through `scripts/build-watchdog.py`.** It checks free
+> space, clears a stale target lock when no cargo process is running, kills a
+> build past its timeout, and prints elapsed/free space. Use
+> `STRATUS_TARGET_DIR`/`target-dir` to reuse one warm target instead of a new
+> per-loop directory. The 2026-12-09 pass lost 5 h 19 m to a `cargo build`
+> waiting on a lock left by a disk-full link failure.
 >
 > **OrbStack can stop under disk pressure.** It stopped twice this pass; the
 > kind node, Zot, port-forwards, and the operator need restarting, and the
