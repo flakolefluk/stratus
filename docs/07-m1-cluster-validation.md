@@ -7224,3 +7224,16 @@ Verified live:
 - An invitation with `role: custom:auditor` → **200**.
 - Deleted the invitations/roles/token/cache; memberships are back to `member`.
   Control plane tests **231**; frontend types/build pass.
+
+## Custom roles in CLI and MCP (loop 492)
+
+`stratus roles <org>`, `role-create <org> --name … --base-role …`, and
+`role-delete <org> <role>` mirror the API. MCP exposes `list_roles`,
+`create_role`, and `delete_role` (now **272 tools**).
+
+Verified live against the running control plane:
+
+- CLI created “CLI Role” (base manager), listed it as
+  `custom:cli-role`, and deleted it.
+- MCP created “MCP Role” (base viewer), listed it, and deleted it.
+- No custom roles remained.

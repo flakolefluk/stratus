@@ -293,6 +293,40 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_roles",
+            "description": "List an organization's custom roles.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "organization": { "type": "string" } },
+                "required": ["organization"]
+            }
+        },
+        {
+            "name": "create_role",
+            "description": "Create a named custom role backed by a built-in role.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "name": { "type": "string" },
+                    "base_role": { "type": "string", "default": "developer" }
+                },
+                "required": ["organization", "name"]
+            }
+        },
+        {
+            "name": "delete_role",
+            "description": "Delete a custom role that no member or invitation uses.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "role": { "type": "string" }
+                },
+                "required": ["organization", "role"]
+            }
+        },
+        {
             "name": "add_member",
             "description": "Add a user to an organization as owner, admin, or member.",
             "inputSchema": {
@@ -3395,6 +3429,34 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let membership = required_i64(&arguments, "membership")?;
             let result = api
                 .delete(&format!("/organizations/{organization}/members/{membership}"))
+                .await?;
+            pretty(result)
+        }
+        "list_roles" => {
+            let organization = required_string(&arguments, "organization")?;
+            let roles: Value = api.get(&format!("/organizations/{organization}/roles")).await?;
+            pretty(roles)
+        }
+        "create_role" => {
+            let organization = required_string(&arguments, "organization")?;
+            let name = required_string(&arguments, "name")?;
+            let base_role = arguments
+                .get("base_role")
+                .and_then(Value::as_str)
+                .unwrap_or("developer");
+            let role: Value = api
+                .post(
+                    &format!("/organizations/{organization}/roles"),
+                    &json!({ "name": name, "base_role": base_role }),
+                )
+                .await?;
+            pretty(role)
+        }
+        "delete_role" => {
+            let organization = required_string(&arguments, "organization")?;
+            let role = required_string(&arguments, "role")?;
+            let result = api
+                .delete(&format!("/organizations/{organization}/roles/{role}"))
                 .await?;
             pretty(result)
         }

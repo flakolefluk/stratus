@@ -192,6 +192,19 @@ enum Command {
     UserDelete { user: i64 },
     /// List organization members.
     Members { organization: String },
+    /// List custom roles for an organization.
+    Roles { organization: String },
+    /// Create a named custom role backed by a built-in role.
+    RoleCreate {
+        organization: String,
+        #[arg(long)]
+        name: String,
+        /// Built-in base role: viewer, finance, restricted, developer, member, or manager.
+        #[arg(long, default_value = "developer")]
+        base_role: String,
+    },
+    /// Delete a custom role that no member or invitation uses.
+    RoleDelete { organization: String, role: String },
     /// Add a user to an organization.
     MemberAdd {
         organization: String,
@@ -3025,6 +3038,54 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             } else {
                 println!("deleted user {user}");
             }
+        }
+        Command::Roles { organization } => {
+            let roles: Vec<serde_json::Value> = client.get(&format!("/organizations/{organization}/roles")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&roles)?);
+            } else if roles.is_empty() {
+                println!("no custom roles");
+            } else {
+                println!("{:<24} {:<28} BASE", "NAME", "ASSIGNED AS");
+                for role in &roles {
+                    println!(
+                        "{:<24} {:<28} {}",
+                        role["name"].as_str().unwrap_or("-"),
+                        role["role"].as_str().unwrap_or("-"),
+                        role["base_role"].as_str().unwrap_or("-")
+                    );
+                }
+            }
+        }
+        Command::RoleCreate {
+            organization,
+            name,
+            base_role,
+        } => {
+            let role: serde_json::Value = client
+                .post(
+                    &format!("/organizations/{organization}/roles"),
+                    &serde_json::json!({ "name": name, "base_role": base_role }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&role)?);
+            } else {
+                println!(
+                    "role {} created as {} (base {})",
+                    role["name"].as_str().unwrap_or("-"),
+                    role["role"].as_str().unwrap_or("-"),
+                    role["base_role"].as_str().unwrap_or("-")
+                );
+            }
+        }
+        Command::RoleDelete { organization, role } => {
+            client
+                .delete(&format!("/organizations/{organization}/roles/{role}"))
+                .await?;
+            println!("role {role} deleted");
         }
         Command::Members { organization } => {
             let members: Vec<serde_json::Value> = client.get(&format!("/organizations/{organization}/members")).await?;
