@@ -3,6 +3,8 @@ type User = {
     name: string;
     email: string;
     has_password: boolean;
+    sso: boolean;
+    two_factor: boolean;
 };
 
 export default function UsersIndex({
@@ -33,7 +35,9 @@ export default function UsersIndex({
                             <p className="font-medium">{user.name}</p>
                             <p className="font-mono text-xs text-neutral-500">{user.email}</p>
                             <p className="text-xs text-neutral-500">
-                                {user.has_password ? 'password set' : 'no dashboard password'}
+                                {user.sso ? 'SSO' : user.has_password ? 'password set' : 'no dashboard password'}
+                                {' · '}
+                                {user.two_factor ? '2FA on' : '2FA off'}
                             </p>
                         </div>
                         <div className="flex items-start gap-3">

@@ -6711,3 +6711,11 @@ and whether it is a branch (`_pr_`) or shared with the base environment; the
 
 Verified with PR 7: the page embedded
 `"database":{"name":"siren","branched":false}` and rendered successfully.
+
+## SSO and 2FA flags in the user list (loop 445)
+
+The users page now marks accounts as `SSO` when they have no dashboard password
+(provisioned by OIDC) and shows whether email two-step verification is on.
+
+Verified with a dashboard session: `/users` embedded `"sso"` and
+`"two_factor"` per row and returned 200.

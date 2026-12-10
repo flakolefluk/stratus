@@ -150,6 +150,8 @@ pub async fn index_page() -> laravel::Result<laravel::inertia::Page> {
                 "name": user.name,
                 "email": user.email,
                 "has_password": user.password_hash.is_some(),
+                "sso": user.password_hash.is_none(),
+                "two_factor": user.two_factor_enabled,
             })
         })
         .collect::<Vec<_>>();
