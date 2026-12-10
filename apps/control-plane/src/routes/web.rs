@@ -45,6 +45,9 @@ pub fn routes(route: &mut Router) {
     route
         .post("/scim/v2/Users", scim::create_user)
         .without_middleware::<PreventRequestForgery>();
+    route
+        .put("/scim/v2/Users/{id}", scim::replace_user)
+        .without_middleware::<PreventRequestForgery>();
     route.get("/scim/v2/Groups", scim::groups);
     route
         .post("/scim/v2/Groups", scim::create_group)

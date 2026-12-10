@@ -466,6 +466,68 @@ pub async fn patch_user(
     )
 }
 
+/// `PUT /scim/v2/Users/{id}` — replace name, email, active state, and role.
+pub async fn replace_user(
+    headers: HeaderMap,
+    Params(id): Params<i64>,
+    axum::Json(payload): axum::Json<Value>,
+) -> Response {
+    let organization_id = match authorize(&headers).await {
+        Ok(id) => id,
+        Err(response) => return response,
+    };
+    let Some(mut user) = User::query().filter(User::id.eq(id)).first().await.ok().flatten() else {
+        return scim_error(StatusCode::NOT_FOUND, "user not found");
+    };
+    let active = payload.get("active").and_then(Value::as_bool);
+    if membership(user.id, organization_id).await.ok().flatten().is_none() && active != Some(true) {
+        return scim_error(StatusCode::NOT_FOUND, "user not found");
+    }
+
+    if active == Some(false) {
+        if let Ok(Some(membership)) = membership(user.id, organization_id).await {
+            let _ = membership.delete().await;
+        }
+        return scim_json(
+            StatusCode::OK,
+            user_json(&user, "deactivated", &format!("/scim/v2/Users/{}", user.id)),
+        );
+    }
+
+    if let Some(email) = email_from(&payload) {
+        if email != user.email {
+            if User::query()
+                .filter(User::email.eq(email.clone()))
+                .first()
+                .await
+                .ok()
+                .flatten()
+                .is_some()
+            {
+                return scim_error(StatusCode::CONFLICT, "another user already has that email");
+            }
+            if let Err(error) = update!(user { email }).await {
+                return scim_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
+            }
+        }
+    }
+    if let Some(name) = name_from(&payload) {
+        if let Err(error) = update!(user { name }).await {
+            return scim_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
+        }
+    }
+    let role = role_from_groups(&payload).unwrap_or_else(default_role);
+    if let Err(error) = set_role(user.id, organization_id, role).await {
+        return scim_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
+    }
+
+    audit::record("scim.user.replaced", "user", &user.id.to_string(), json!({})).await;
+    scim_json(
+        StatusCode::OK,
+        user_json(&user, role.as_str(), &format!("/scim/v2/Users/{}", user.id)),
+    )
+}
+
 /// `DELETE /scim/v2/Users/{id}` — removes the membership and deletes the user
 /// when no other organization references it.
 pub async fn delete_user(headers: HeaderMap, Params(id): Params<i64>) -> Response {

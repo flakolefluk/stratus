@@ -5733,6 +5733,24 @@ paths:
           description: SCIM User
         "404":
           description: Not found
+    put:
+      operationId: scimReplaceUser
+      summary: Replace a provisioned user's name, email, active state, and role
+      security:
+        - ScimBearer: []
+      requestBody:
+        required: true
+        content:
+          application/scim+json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: SCIM User
+        "404":
+          description: Not found
+        "409":
+          description: Email already in use
     patch:
       operationId: scimPatchUser
       summary: Update active state, name, or role group

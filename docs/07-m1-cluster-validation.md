@@ -7297,3 +7297,12 @@ groups, displayName, members).
 
 Verified live with `scim-dev-token`: both returned **200** with two resources
 (`User`, `Group`); without a bearer they returned **401**.
+
+## SCIM user replacement (loop 497)
+
+`PUT /scim/v2/Users/{id}` replaces name, email (409 when another user owns it),
+active state, and role group. Deactivating removes the membership.
+
+Verified live with a throwaway user: created as `developer`, PUT renamed to
+“After Name” with `manager`; GET and the database showed both changes; PUT
+`active:false` removed the membership. User deleted afterwards.
