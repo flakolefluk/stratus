@@ -2,7 +2,7 @@
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
-  name: stratus-postgres
+  name: {{ include "stratus.fullname" . }}-postgres
   namespace: {{ include "stratus.namespace" . }}
   labels:
     {{- include "stratus.labels" . | nindent 4 }}

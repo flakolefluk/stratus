@@ -2,7 +2,7 @@
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: stratus-buildkit-cache
+  name: {{ include "stratus.fullname" . }}-buildkit-cache
   namespace: {{ include "stratus.namespace" . }}
   labels:
     {{- include "stratus.labels" . | nindent 4 }}
@@ -15,7 +15,7 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: stratus-buildkit
+  name: {{ include "stratus.fullname" . }}-buildkit
   namespace: {{ include "stratus.namespace" . }}
   labels:
     {{- include "stratus.labels" . | nindent 4 }}
@@ -68,12 +68,12 @@ spec:
       volumes:
         - name: cache
           persistentVolumeClaim:
-            claimName: stratus-buildkit-cache
+            claimName: {{ include "stratus.fullname" . }}-buildkit-cache
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: stratus-buildkit
+  name: {{ include "stratus.fullname" . }}-buildkit
   namespace: {{ include "stratus.namespace" . }}
   labels:
     {{- include "stratus.labels" . | nindent 4 }}

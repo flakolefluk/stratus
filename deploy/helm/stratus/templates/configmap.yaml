@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: stratus-config
+  name: {{ include "stratus.fullname" . }}-config
   namespace: {{ include "stratus.namespace" . }}
   labels:
     {{- include "stratus.labels" . | nindent 4 }}
@@ -10,11 +10,11 @@ data:
   {{ $key }}: {{ $value | quote }}
   {{- end }}
   STRATUS_DEFAULT_REGION: "us-east-1"
-  STRATUS_REGISTRY: {{ default "stratus-registry:5000" .Values.registry.url | quote }}
-  STRATUS_BUILDKIT_ADDR: {{ default "tcp://stratus-buildkit:1234" .Values.buildkit.addr | quote }}
+  STRATUS_REGISTRY: {{ default (printf "%s-registry:5000" (include "stratus.fullname" .)) .Values.registry.url | quote }}
+  STRATUS_BUILDKIT_ADDR: {{ default (printf "tcp://%s-buildkit:1234" (include "stratus.fullname" .)) .Values.buildkit.addr | quote }}
   STRATUS_BUILD_IN_CLUSTER: {{ .Values.build.inCluster | quote }}
   STRATUS_BUILD_IMAGE: {{ .Values.build.image | quote }}
   STRATUS_BUILD_TIMEOUT_SECS: {{ .Values.build.timeoutSeconds | quote }}
-  STRATUS_BUILD_CACHE_PVC: {{ if .Values.build.cache.enabled }}"stratus-build-cache"{{ else }}""{{ end }}
+  STRATUS_BUILD_CACHE_PVC: {{ if .Values.build.cache.enabled }}{{ printf "%s-build-cache" (include "stratus.fullname" .) | quote }}{{ else }}""{{ end }}
   STRATUS_LOG_RETENTION_DAYS: {{ .Values.logs.retentionDays | quote }}
   STRATUS_LOG_ARCHIVE_MAX_BYTES: {{ .Values.logs.archiveMaxBytes | quote }}

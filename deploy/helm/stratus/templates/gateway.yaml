@@ -1,8 +1,10 @@
-{{- if and .Values.gateway.tls.enabled (eq .Values.gateway.tls.certificatesSecret "stratus-gateway-certificates") }}
+{{- $secretName := .Values.gateway.tls.secretName | default (printf "%s-gateway-tls" (include "stratus.fullname" .)) -}}
+{{- $certificatesSecret := .Values.gateway.tls.certificatesSecret | default (printf "%s-gateway-certificates" (include "stratus.fullname" .)) -}}
+{{- if and .Values.gateway.tls.enabled (not .Values.gateway.tls.certificatesSecret) }}
 apiVersion: v1
 kind: Secret
 metadata:
-  name: stratus-gateway-certificates
+  name: {{ include "stratus.fullname" . }}-gateway-certificates
   namespace: {{ include "stratus.namespace" . }}
   labels:
     {{- include "stratus.labels" . | nindent 4 }}
@@ -12,7 +14,7 @@ type: Opaque
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: stratus-gateway
+  name: {{ include "stratus.fullname" . }}-gateway
   namespace: {{ include "stratus.namespace" . }}
   labels:
     {{- include "stratus.labels" . | nindent 4 }}
@@ -20,7 +22,7 @@ metadata:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: stratus-gateway
+  name: {{ include "stratus.fullname" . }}-gateway
   labels:
     {{- include "stratus.labels" . | nindent 4 }}
 rules:
@@ -40,22 +42,22 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: stratus-gateway
+  name: {{ include "stratus.fullname" . }}-gateway
   labels:
     {{- include "stratus.labels" . | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: stratus-gateway
+  name: {{ include "stratus.fullname" . }}-gateway
 subjects:
   - kind: ServiceAccount
-    name: stratus-gateway
+    name: {{ include "stratus.fullname" . }}-gateway
     namespace: {{ include "stratus.namespace" . }}
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: stratus-gateway
+  name: {{ include "stratus.fullname" . }}-gateway
   namespace: {{ include "stratus.namespace" . }}
   labels:
     {{- include "stratus.labels" . | nindent 4 }}
@@ -72,7 +74,7 @@ spec:
         {{- include "stratus.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: gateway
     spec:
-      serviceAccountName: stratus-gateway
+      serviceAccountName: {{ include "stratus.fullname" . }}-gateway
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -114,21 +116,17 @@ spec:
               value: /tls/tls.crt
             - name: GATEWAY_TLS_KEY
               value: /tls/tls.key
-            {{- if .Values.gateway.tls.certificatesSecret }}
             - name: GATEWAY_TLS_CERT_DIR
               value: /certs
-            {{- end }}
             {{- end }}
           {{- if .Values.gateway.tls.enabled }}
           volumeMounts:
             - name: gateway-tls
               mountPath: /tls
               readOnly: true
-            {{- if .Values.gateway.tls.certificatesSecret }}
-            - name: gateway-certificates
+              - name: gateway-certificates
               mountPath: /certs
               readOnly: true
-            {{- end }}
           {{- end }}
           readinessProbe:
             httpGet:
@@ -157,18 +155,16 @@ spec:
       volumes:
         - name: gateway-tls
           secret:
-            secretName: {{ .Values.gateway.tls.secretName }}
-        {{- if .Values.gateway.tls.certificatesSecret }}
+            secretName: {{ $secretName }}
         - name: gateway-certificates
           secret:
-            secretName: {{ .Values.gateway.tls.certificatesSecret }}
-        {{- end }}
+            secretName: {{ $certificatesSecret }}
       {{- end }}
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: stratus-gateway
+  name: {{ include "stratus.fullname" . }}-gateway
   namespace: {{ include "stratus.namespace" . }}
   labels:
     {{- include "stratus.labels" . | nindent 4 }}

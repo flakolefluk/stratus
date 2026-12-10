@@ -3,7 +3,13 @@
 {{- end -}}
 
 {{- define "stratus.fullname" -}}
-{{- printf "%s" (include "stratus.name" .) | trunc 63 | trimSuffix "-" -}}
+{{- if .Values.nameOverride -}}
+{{- .Values.nameOverride | trunc 40 | trimSuffix "-" -}}
+{{- else if eq .Release.Name "stratus" -}}
+stratus
+{{- else -}}
+{{- .Release.Name | trunc 40 | trimSuffix "-" -}}
+{{- end -}}
 {{- end -}}
 
 {{- define "stratus.namespace" -}}

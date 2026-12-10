@@ -3,8 +3,9 @@
 
 domain: apps.example.com
 
-createNamespace: true
-namespace: stratus-system
+# Namespace defaults to the release namespace; install with `--create-namespace`.
+createNamespace: false
+namespace: ""
 
 image:
   repository: ghcr.io/stratus/control-plane
@@ -96,11 +97,12 @@ gateway:
   tls:
     # Mount an existing TLS secret and terminate HTTPS in the gateway.
     enabled: false
-    secretName: stratus-gateway-tls
+    # Empty uses `<release>-gateway-tls` / `<release>-gateway-certificates`.
+    secretName: ""
     port: 443
     # Secret with `<domain>.crt`/`<domain>.key` pairs for SNI. The control
     # plane issues and renews these from its local CA by default.
-    certificatesSecret: stratus-gateway-certificates
+    certificatesSecret: ""
     autoCertificates: true
     # When set, issue through this cert-manager ClusterIssuer instead of the
     # built-in local CA (e.g. an ACME or corporate CA issuer).
@@ -204,6 +206,6 @@ ingress:
   enabled: true
   className: traefik
   host: console.apps.example.com
-  tlsSecret: stratus-console-tls
+  tlsSecret: ""
 
 resources: {}

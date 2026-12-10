@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: stratus-control-plane
+  name: {{ include "stratus.fullname" . }}-control-plane
   namespace: {{ include "stratus.namespace" . }}
   labels:
     {{- include "stratus.labels" . | nindent 4 }}
@@ -9,7 +9,7 @@ metadata:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: stratus-control-plane
+  name: {{ include "stratus.fullname" . }}-control-plane
   labels:
     {{- include "stratus.labels" . | nindent 4 }}
 rules:
@@ -50,22 +50,22 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: stratus-control-plane
+  name: {{ include "stratus.fullname" . }}-control-plane
   labels:
     {{- include "stratus.labels" . | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: stratus-control-plane
+  name: {{ include "stratus.fullname" . }}-control-plane
 subjects:
   - kind: ServiceAccount
-    name: stratus-control-plane
+    name: {{ include "stratus.fullname" . }}-control-plane
     namespace: {{ include "stratus.namespace" . }}
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: stratus-control-plane
+  name: {{ include "stratus.fullname" . }}-control-plane
   namespace: {{ include "stratus.namespace" . }}
   labels:
     {{- include "stratus.labels" . | nindent 4 }}
@@ -82,7 +82,7 @@ spec:
         {{- include "stratus.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: control-plane
     spec:
-      serviceAccountName: stratus-control-plane
+      serviceAccountName: {{ include "stratus.fullname" . }}-control-plane
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -96,9 +96,9 @@ spec:
           command: ["stratus-control-plane", "migrate", "--force"]
           envFrom:
             - secretRef:
-                name: stratus-secrets
+                name: {{ include "stratus.fullname" . }}-secrets
             - configMapRef:
-                name: stratus-config
+                name: {{ include "stratus.fullname" . }}-config
           {{- with .Values.controlPlane.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
@@ -120,14 +120,14 @@ spec:
             - name: STRATUS_AUTO_CERTIFICATES
               value: {{ .Values.gateway.tls.autoCertificates | quote }}
             - name: STRATUS_GATEWAY_CERT_SECRET
-              value: {{ .Values.gateway.tls.certificatesSecret | quote }}
+              value: {{ .Values.gateway.tls.certificatesSecret | default (printf "%s-gateway-certificates" (include "stratus.fullname" .)) | quote }}
             {{- if .Values.gateway.tls.certManagerIssuer }}
             - name: STRATUS_CERT_MANAGER_ISSUER
               value: {{ .Values.gateway.tls.certManagerIssuer | quote }}
             {{- end }}
             {{- if .Values.objectStorage.enabled }}
             - name: STRATUS_S3_ENDPOINT
-              value: "http://stratus-object-storage.{{ include "stratus.namespace" . }}.svc.cluster.local:8333"
+              value: "http://{{ include "stratus.fullname" . }}-object-storage.{{ include "stratus.namespace" . }}.svc.cluster.local:8333"
             {{- end }}
             {{- if .Values.observability.sentryDsn }}
             - name: SENTRY_DSN
@@ -193,9 +193,9 @@ spec:
             {{- end }}
           envFrom:
             - secretRef:
-                name: stratus-secrets
+                name: {{ include "stratus.fullname" . }}-secrets
             - configMapRef:
-                name: stratus-config
+                name: {{ include "stratus.fullname" . }}-config
           {{- if .Values.secrets.keyFile.secretName }}
           volumeMounts:
             - name: stratus-key-file
@@ -234,7 +234,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: stratus-control-plane
+  name: {{ include "stratus.fullname" . }}-control-plane
   namespace: {{ include "stratus.namespace" . }}
   labels:
     {{- include "stratus.labels" . | nindent 4 }}

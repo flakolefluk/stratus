@@ -43,6 +43,10 @@
   queued runs); earlier milestones were green. One run (`Add a composite deploy
   action`) failed on a flaky **ETXTBSY** fake-`buildctl` test; loop 446 fixes it
   with unique temp dirs and a retry.
+- **Loop 499 shipped:** chart resource names are release-scoped (`<release>-*`
+  for non-`stratus` releases), so a second release no longer collides on
+  cluster-scoped RBAC. The default render is unchanged apart from no longer
+  creating the Namespace by default (`--create-namespace`).
 - **Loop 498 shipped:** the chart runs migrations in a `migrate` init container,
   sets `SERVER_HOST=0.0.0.0` (the framework default broke probes and Services),
   and its README documents upgrades. Verified by building the Linux image and

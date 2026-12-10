@@ -2,7 +2,7 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: stratus-console
+  name: {{ include "stratus.fullname" . }}-console
   namespace: {{ include "stratus.namespace" . }}
   labels:
     {{- include "stratus.labels" . | nindent 4 }}
@@ -13,7 +13,7 @@ spec:
   tls:
     - hosts:
         - {{ .Values.ingress.host }}
-      secretName: {{ .Values.ingress.tlsSecret }}
+      secretName: {{ .Values.ingress.tlsSecret | default (printf "%s-console-tls" (include "stratus.fullname" .)) }}
   rules:
     - host: {{ .Values.ingress.host }}
       http:
@@ -22,7 +22,7 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: stratus-control-plane
+                name: {{ include "stratus.fullname" . }}-control-plane
                 port:
                   number: 80
 {{- end }}

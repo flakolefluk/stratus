@@ -21,6 +21,18 @@ helm upgrade --install stratus deploy/helm/stratus \
   --set ingress.host=console.apps.example.com
 ```
 
+## Multiple releases
+
+Resource names default to `stratus-*`. A release with another name renders
+`<release>-*` instead, so a second install can live in the same cluster (and,
+with distinct namespaces, side by side with the first). CRDs and their group
+are cluster-wide and shared; both releases use the same API version.
+
+```sh
+helm install staging deploy/helm/stratus -n staging --create-namespace \
+  --set domain=staging.apps.example.com
+```
+
 ## Upgrades
 
 The control-plane pod runs `stratus-control-plane migrate --force` in a
@@ -54,7 +66,8 @@ Object storage is always external (S3/R2) in v0.1.
 | Key | Default | Notes |
 |---|---|---|
 | `domain` | `apps.example.com` | Base domain for platform hostnames |
-| `namespace` | `stratus-system` | Install namespace |
+| `namespace` | release namespace | Override the namespace templates use |
+| `createNamespace` | `false` | Render a Namespace resource (install also supports `--create-namespace`) |
 | `controlPlane.migrations.enabled` | `true` | Run `migrate --force` in a `migrate` init container before the app starts |
 | `postgres.mode` | `bundled` | `bundled` or `external` |
 | `postgres.storage` | `10Gi` | CNPG volume size |

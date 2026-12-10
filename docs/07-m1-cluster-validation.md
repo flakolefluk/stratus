@@ -7340,3 +7340,19 @@ Deployment, Service, Secret, and namespace were removed afterwards.
 Chart install is still not runnable alongside the dev stack: cluster-scoped
 RBAC names are fixed (`stratus-control-plane`, ...), so a second release
 collides. Release-scoped names are the next chart step.
+
+## Release-scoped chart names (loop 499)
+
+The chart used fixed `stratus-*` names for every resource, including the
+cluster-scoped ClusterRoles and bindings, so a second release collided. A
+`stratus.fullname` helper now renders `stratus-*` for the historical release
+name and `<release>-*` for any other release; namespaced resources, PVCs, the
+secrets/configmaps, service references, registry/buildkit/cache endpoints, and
+the Postgres/Valkey URLs follow it. The gateway TLS and console secrets derive
+their defaults from the release instead of fixed values.
+
+Verified by rendering the default release: the manifest is identical to the
+previous chart except that the Namespace resource is no longer rendered by
+default (install with `--create-namespace`, as every install path already
+does). Release `other` in `other-ns` renders `other-*` names and namespaces
+everything into `other-ns`. `helm lint` and `make yaml` pass.
