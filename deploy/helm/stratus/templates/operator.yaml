@@ -87,9 +87,19 @@ spec:
               value: info
             - name: STRATUS_WAKE_PROXY_IMAGE
               value: "{{ .Values.operator.wakeProxyImage.repository }}:{{ .Values.operator.wakeProxyImage.tag }}"
+            {{- if .Values.secrets.keyFile.secretName }}
+            - name: STRATUS_SECRET_KEY_FILE
+              value: {{ .Values.secrets.keyFile.path | quote }}
+            {{- end }}
           envFrom:
             - secretRef:
                 name: stratus-secrets
+          {{- if .Values.secrets.keyFile.secretName }}
+          volumeMounts:
+            - name: stratus-key-file
+              mountPath: {{ dir .Values.secrets.keyFile.path | quote }}
+              readOnly: true
+          {{- end }}
           resources:
             requests:
               cpu: 50m
@@ -101,3 +111,12 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
+      {{- if .Values.secrets.keyFile.secretName }}
+      volumes:
+        - name: stratus-key-file
+          secret:
+            secretName: {{ .Values.secrets.keyFile.secretName }}
+            items:
+              - key: {{ .Values.secrets.keyFile.key }}
+                path: {{ base .Values.secrets.keyFile.path }}
+      {{- end }}

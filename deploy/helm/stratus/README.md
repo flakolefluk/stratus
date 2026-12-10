@@ -43,6 +43,7 @@ Object storage is always external (S3/R2) in v0.1.
 | `postgres.mode` | `bundled` | `bundled` or `external` |
 | `postgres.storage` | `10Gi` | CNPG volume size |
 | `valkey.enabled` | `true` | Bundled Valkey |
+| `secrets.keyFile.secretName` | `""` | Mount a pre-existing Secret and read the sealing key from `secrets.keyFile.path` (KMS/CSI or external-secrets) |
 | `registry.enabled` | `true` | Bundled Zot registry |
 | `buildkit.enabled` | `true` | Bundled rootless BuildKit |
 | `ingress.enabled` | `true` | Console ingress |

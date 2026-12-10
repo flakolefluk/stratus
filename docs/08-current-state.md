@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **479 loops** (46-479 in the third run; 297-479 across the
+> Snapshot after **480 loops** (46-480 in the third run; 297-480 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-479. Everything is pushed to
+> resumed at 417 and has shipped 417-480. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -38,8 +38,8 @@
   queued runs); earlier milestones were green. One run (`Add a composite deploy
   action`) failed on a flaky **ETXTBSY** fake-`buildctl` test; loop 446 fixes it
   with unique temp dirs and a retry.
-- **Tests 347** (domain 37, control plane 218, generated Rust client 1, shared
-  secrets 6, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **269 MCP
+- **Tests 348** (domain 37, control plane 218, generated Rust client 1, shared
+  secrets 7, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **269 MCP
   tools**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 steady pods, 0 Jobs, only the `siren` application and
@@ -49,11 +49,14 @@
   builder because Docker Hub is blocked (`docker build -f /tmp/gwlinux.Dockerfile`
   with `FROM 127.0.0.1:5050/stratus/rust:1.100-bookworm`, then
   `FROM gateway:linux`). Long builds go through `scripts/build-watchdog.py`.
-- **Operator key:** the operator needs the same `STRATUS_SECRET_KEY` as the
-  control plane; see the restart recipe. After loop 418 the dev key was
-  rotated; `/tmp/start-cp.sh` holds the current value and the operator screen
-  uses the same one. `STRATUS_SECRET_KEY_PREVIOUS` is not set (the rotation
-  finished).
+- **Operator key:** the operator needs the same sealing key as the control
+  plane. After loop 418 the dev key was rotated; `/tmp/start-cp.sh` holds the
+  current value. The key can also be read from a file: set
+  `STRATUS_SECRET_KEY_FILE` (the file wins over the env value) and
+  `STRATUS_SECRET_KEY_PREVIOUS_FILE`; the chart mounts `secrets.keyFile.*`.
+  Locally `/tmp/start-cp-keyfile.sh` + `/tmp/stratus-key` run the current pass
+  from a file with the same key material. `STRATUS_SECRET_KEY_PREVIOUS` is not
+  set (the rotation finished).
 - **Known flake:** one staging deploy command failed with
   `127.0.0.1:5434` while a command Job printed `stratus-postgres:5432`; it did
   not reproduce. Retry/diagnose before changing code.
@@ -160,6 +163,10 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 480 shipped:** the sealing key can come from a mounted file
+  (`STRATUS_SECRET_KEY_FILE` / `STRATUS_SECRET_KEY_PREVIOUS_FILE`), with Helm
+  `secrets.keyFile.*` mounting a KMS/CSI or external-secrets Secret. Verified
+  live with env key removed: health OK, sealed CR env values opened.
 - **Loop 479 shipped:** external cache attachments (Redis/ElastiCache) —
   `external` + `url` on cache create, operator status without workloads, a
   `<name>-env` Secret, 422 for managed-only operations, CLI/MCP/OpenAPI and the
@@ -402,7 +409,7 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **The post-compaction pass shipped loops 417-479; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
+- **The post-compaction pass shipped loops 417-480; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
@@ -971,15 +978,15 @@ OpenAPI.
    `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-479)**.
+5. Pick one candidate from **Next loop candidates (post-480)**.
 
-### New session bootstrap (loop 480+)
+### New session bootstrap (loop 481+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue from **Next loop candidates (post-479)**.
+> results, and continue from **Next loop candidates (post-480)**.
 > Git-source builds run in an in-cluster Job with a shared BuildKit cache and
 > optional remote builder; GitHub/GitLab/Bitbucket connect via token or OAuth
 > with repo pickers and webhooks; Forge/Heroku/Laravel Cloud import; OIDC SSO
@@ -2051,7 +2058,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-479)
+### Next loop candidates (post-480)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.

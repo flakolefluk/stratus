@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 479**. Statuses below were checked against the tree
+> Snapshot at **loop 480**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -59,7 +59,7 @@ between you and that sentence.
 | 6 | Runtime operator | **Done** | Multi-cluster; `App`/`Build` CRD path is unused by the deploy flow |
 | 7 | Gateway | **Partial** | Per-environment blocked path prefixes (458), body limits (460), CIDR allowlists, rate limits, cache purges by host/tag/URL; WAF suites/edge integrations remain integrate-don't-build |
 | 8 | Scheduler | **Done** | `schedule:list` runs from the dashboard/API (loop 401); scheduler CronJobs verified to run while the app sleeps |
-| 9 | Secrets | **Partial** | Masked + reveal-audited; staged values and organization-wide secrets live in K8s Secrets, the doctor promotes spec secrets, release snapshots are sealed at rest (408), sensitive `env` values are sealed in the `Environment` CR (414), staged settings are sealed in Postgres (417), and `maintenance:reseal-secrets` rotates/reseals all three (418). Remaining: sealed box/KMS |
+| 9 | Secrets | **Partial** | Masked + reveal-audited; staged values and organization-wide secrets live in K8s Secrets, the doctor promotes spec secrets, release snapshots are sealed at rest (408), sensitive `env` values are sealed in the `Environment` CR (414), staged settings are sealed in Postgres (417), and `maintenance:reseal-secrets` rotates/reseals all three (418). Remaining: the key can now come from a mounted file (KMS/CSI, external-secrets) via `STRATUS_SECRET_KEY_FILE`; a built-in KMS/transit client remains. |
 | 10 | Domains/TLS | **Done** | Public ACME proof, external-dns, automated wildcard |
 | 11 | Postgres | **Done** | HA validation, PITR drill on a real multi-node cluster |
 | 12 | MySQL | **Partial** | External MySQL via `external` + `url` (loop 398) and external Redis/ElastiCache (loop 479); bundled operator later |
@@ -98,7 +98,7 @@ Done: worker/queue resources, scale-to-zero, scheduler resource + runs, Postgres
 + Valkey managed, env precedence/`${REF}`, health checks + rollback, deploy
 hooks + webhooks, previews.
 
-Remaining: **sealed box/KMS key storage** (`schedule:list` shipped in 401).
+Remaining: **built-in KMS/transit client**; a mounted key file is supported (loop 480, `schedule:list` shipped in 401).
 
 ### v0.3 — Scale and polish
 Done: autoscaling (HPA), scale-to-zero, managed queues + failed jobs, metrics

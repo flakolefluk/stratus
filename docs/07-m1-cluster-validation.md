@@ -6978,3 +6978,26 @@ Verified live on kind:
 - Operator tests **26/26**; control plane **218**, CLI **4**, MCP **4**.
 - Fixed a pre-existing operator compile error: `EnvironmentSpec` initializers
   were missing `blocked_paths` from the loop 558/560 gateway work.
+
+## Sealing key from a mounted file (loop 480)
+
+The shared secrets crate now reads the primary key from
+`STRATUS_SECRET_KEY_FILE` (authoritative over `STRATUS_SECRET_KEY`) and previous
+keys from `STRATUS_SECRET_KEY_PREVIOUS_FILE` (comma/newline separated). The Helm
+chart adds `secrets.keyFile.secretName`/`key`/`path`: it mounts the referenced
+Secret at the file path and sets `STRATUS_SECRET_KEY_FILE` on both the control
+plane and operator.
+
+Verified live with the env key removed:
+
+- `/tmp/start-cp-keyfile.sh` (only `STRATUS_SECRET_KEY_FILE=/tmp/stratus-key`)
+  and the operator with the same file started cleanly; `/api/health` **200**.
+- `POST /api/maintenance/secrets/reseal {"dry_run":true}` returned
+  `environments: 3`, `cr_values: 0`, and no unopenable CR env values, proving
+  sealed CR values opened through the file key. One legacy deployment snapshot
+  (`deployment/218/config`) remains unopenable from an earlier dev key; it is
+  unrelated to this change and the current key.
+- Staging/production **200** and `ws` **OK** after the restart; 0 Jobs.
+- `helm template` renders cleanly with and without the key-file Secret; the
+  mount and `STRATUS_SECRET_KEY_FILE` appear only when configured.
+- Secrets crate tests **7/7** (new file-key test).

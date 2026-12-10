@@ -120,13 +120,27 @@ pub fn open_with(key: &[u8; 32], payload: &str) -> Option<String> {
 
 fn keys() -> Vec<[u8; 32]> {
     let mut materials: Vec<String> = Vec::new();
-    if let Some(primary) = std::env::var("STRATUS_SECRET_KEY")
+    // A mounted file is authoritative so a KMS/CSI sidecar can rotate the key
+    // without rewriting the pod environment. `STRATUS_SECRET_KEY_FILE` wins
+    // over the env value.
+    if let Some(primary) = key_file("STRATUS_SECRET_KEY_FILE") {
+        materials.push(primary);
+    } else if let Some(primary) = std::env::var("STRATUS_SECRET_KEY")
         .ok()
         .filter(|key| !key.trim().is_empty())
     {
         materials.push(primary);
     } else if let Some(app_key) = std::env::var("APP_KEY").ok().filter(|key| !key.trim().is_empty()) {
         materials.push(app_key);
+    }
+    if let Some(previous) = key_file("STRATUS_SECRET_KEY_PREVIOUS_FILE") {
+        materials.extend(
+            previous
+                .split(|character: char| character == ',' || character == '\n')
+                .map(str::trim)
+                .filter(|key| !key.is_empty())
+                .map(ToString::to_string),
+        );
     }
     for variable in ["STRATUS_SECRET_KEY_PREVIOUS", "APP_PREVIOUS_KEYS"] {
         if let Ok(previous) = std::env::var(variable) {
@@ -145,6 +159,19 @@ fn keys() -> Vec<[u8; 32]> {
     }
 
     materials.iter().filter_map(|material| parse_key(material)).collect()
+}
+
+/// Read a key (or comma/newline-separated keys) from a file path in `variable`.
+fn key_file(variable: &str) -> Option<String> {
+    let path = std::env::var(variable).ok()?;
+    let path = path.trim();
+    if path.is_empty() {
+        return None;
+    }
+    std::fs::read_to_string(path)
+        .ok()
+        .map(|contents| contents.trim().to_string())
+        .filter(|contents| !contents.is_empty())
 }
 
 fn parse_key(material: &str) -> Option<[u8; 32]> {
@@ -211,6 +238,26 @@ mod tests {
         );
         assert_eq!(parse_key(&"0".repeat(64)), Some([0; 32]));
         assert_eq!(parse_key("short"), None);
+    }
+
+    #[test]
+    fn reads_keys_from_a_mounted_file() {
+        let path = std::env::temp_dir().join("stratus-secrets-key-file-test");
+        std::fs::write(&path, " base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n").unwrap();
+
+        unsafe {
+            std::env::set_var("STRATUS_TEST_KEY_FILE", &path);
+        }
+        assert_eq!(
+            key_file("STRATUS_TEST_KEY_FILE"),
+            Some("base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".to_string())
+        );
+
+        std::fs::remove_file(&path).unwrap();
+        unsafe {
+            std::env::remove_var("STRATUS_TEST_KEY_FILE");
+        }
+        assert_eq!(key_file("STRATUS_TEST_KEY_FILE"), None);
     }
 
     #[test]

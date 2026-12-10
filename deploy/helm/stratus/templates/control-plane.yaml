@@ -127,11 +127,21 @@ spec:
             - name: OTEL_TRACES_SAMPLER_ARG
               value: {{ .Values.observability.sampleRatio | quote }}
             {{- end }}
+            {{- if .Values.secrets.keyFile.secretName }}
+            - name: STRATUS_SECRET_KEY_FILE
+              value: {{ .Values.secrets.keyFile.path | quote }}
+            {{- end }}
           envFrom:
             - secretRef:
                 name: stratus-secrets
             - configMapRef:
                 name: stratus-config
+          {{- if .Values.secrets.keyFile.secretName }}
+          volumeMounts:
+            - name: stratus-key-file
+              mountPath: {{ dir .Values.secrets.keyFile.path | quote }}
+              readOnly: true
+          {{- end }}
           readinessProbe:
             httpGet:
               path: /up
@@ -151,6 +161,15 @@ spec:
             readOnlyRootFilesystem: false
             capabilities:
               drop: ["ALL"]
+      {{- if .Values.secrets.keyFile.secretName }}
+      volumes:
+        - name: stratus-key-file
+          secret:
+            secretName: {{ .Values.secrets.keyFile.secretName }}
+            items:
+              - key: {{ .Values.secrets.keyFile.key }}
+                path: {{ base .Values.secrets.keyFile.path }}
+      {{- end }}
 ---
 apiVersion: v1
 kind: Service

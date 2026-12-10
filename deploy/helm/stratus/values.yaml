@@ -11,6 +11,15 @@ image:
   tag: "0.1.0"
   pullPolicy: IfNotPresent
 
+secrets:
+  # Read the sealing key from a mounted file instead of the chart-managed
+  # `STRATUS_SECRET_KEY` entry. Point this at a KMS/CSI or external-secrets
+  # Secret when the key lives outside the cluster.
+  keyFile:
+    secretName: ""
+    key: STRATUS_SECRET_KEY
+    path: /var/run/stratus-secrets/key
+
 controlPlane:
   replicas: 1
   resources:
