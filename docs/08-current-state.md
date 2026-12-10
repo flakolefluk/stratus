@@ -26,10 +26,11 @@
 
 - **Context:** ~491k / 750k (65%) before compaction; ~3,800 messages. No
   in-flight work, no uncommitted files, nothing unpushed.
-- **HEAD:** `e69cb47` (docs-only handoff). **CI green** on `e69cb47`
-  (`48443539270`) and on `55cfcf1` (`48441822800`). Pushes `48440341559` and
-  `48441572493` failed because `crates/secrets` joined the offline domain
-  workspace; `55cfcf1` excludes it and adds a dedicated CI step.
+- **HEAD:** the handoff commit; run `git log -1`. The last code commit
+  `55cfcf1` is **CI green** (`48441822800`), and the docs-only handoff
+  `e69cb47` is green (`48443539270`). Pushes `48440341559` and `48441572493`
+  failed because `crates/secrets` joined the offline domain workspace;
+  `55cfcf1` excludes it and adds a dedicated CI step.
 - **Tests 319/319** (domain 37, control plane 194, shared secrets 5, operator
   26, gateway 46, CLI 4, MCP 4, wake proxy 4), **238 MCP tools**.
 - **Live:** staging 200, production 200, `ws.siren.local` OK; 6 steady pods
