@@ -1031,3 +1031,103 @@ mod tests {
         assert!(!verify_signature(secret, "md5=abc", body));
     }
 }
+
+#[derive(serde::Deserialize)]
+pub struct BitbucketToken {
+    token: String,
+}
+
+/// Bitbucket Cloud pull-request webhook. The URL token is compared with
+/// `BITBUCKET_WEBHOOK_SECRET` (or `STRATUS_WEBHOOK_SECRET`).
+pub async fn bitbucket_webhook(Params(params): Params<BitbucketToken>, request: laravel::http::Request) -> Response {
+    let (parts, body) = request.into_http().into_parts();
+    let body = match axum::body::to_bytes(body, 1024 * 1024).await {
+        Ok(body) => body,
+        Err(error) => return (StatusCode::PAYLOAD_TOO_LARGE, error.to_string()).into_response(),
+    };
+
+    let Some(secret) = std::env::var("BITBUCKET_WEBHOOK_SECRET")
+        .ok()
+        .or_else(|| std::env::var("STRATUS_WEBHOOK_SECRET").ok())
+        .filter(|secret| !secret.is_empty())
+    else {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "BITBUCKET_WEBHOOK_SECRET is not configured",
+        )
+            .into_response();
+    };
+    if !constant_time_eq(&secret, &params.token) {
+        return (StatusCode::UNAUTHORIZED, "invalid webhook token").into_response();
+    }
+
+    let event = parts
+        .headers
+        .get("x-event-key")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("");
+
+    let action = match event {
+        "pullrequest:created" => "opened",
+        "pullrequest:updated" => "synchronize",
+        "pullrequest:fulfilled" | "pullrequest:rejected" => "closed",
+        other => {
+            return (
+                StatusCode::ACCEPTED,
+                Json(serde_json::json!({ "status": "ignored", "event": other })),
+            )
+                .into_response();
+        }
+    };
+
+    let payload: serde_json::Value = match serde_json::from_slice(&body) {
+        Ok(payload) => payload,
+        Err(error) => return (StatusCode::BAD_REQUEST, error.to_string()).into_response(),
+    };
+
+    let number = payload["pullrequest"]["id"].as_i64().unwrap_or(0);
+    let branch = payload["pullrequest"]["source"]["branch"]["name"]
+        .as_str()
+        .unwrap_or("")
+        .to_string();
+    let repository = payload["repository"]["full_name"]
+        .as_str()
+        .or_else(|| payload["repository"]["name"].as_str())
+        .unwrap_or("");
+    let repository_name = payload["repository"]["name"].as_str().unwrap_or(repository);
+
+    if number <= 0 || repository.is_empty() {
+        return Json(serde_json::json!({
+            "status": "ignored",
+            "reason": "missing id or repository",
+        }))
+        .into_response();
+    }
+
+    let applications = match Application::query().get().await {
+        Ok(applications) => applications,
+        Err(error) => {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    };
+    let application = applications.into_iter().find(|application| {
+        application.repository.as_deref() == Some(repository)
+            || application.slug == repository_name
+            || application.slug == repository
+    });
+    let Some(application) = application else {
+        return Json(serde_json::json!({
+            "status": "ignored",
+            "reason": "no application for repository",
+            "repository": repository,
+        }))
+        .into_response();
+    };
+
+    match preview_event(application, action, number, branch, repository).await {
+        Ok(body) => Json(body).into_response(),
+        Err(ResponseError::Database(error)) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+        Err(ResponseError::Cluster(error)) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+        Err(ResponseError::Conflict(error)) => (StatusCode::CONFLICT, error).into_response(),
+    }
+}

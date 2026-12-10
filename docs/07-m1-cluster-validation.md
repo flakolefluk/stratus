@@ -6776,3 +6776,16 @@ Verified with a throwaway `scopetest` application:
   (`token is scoped to another application`).
 - The unscoped token returned **200** for both. The test app and tokens were
   deleted.
+
+## Bitbucket pull-request webhooks (loop 451)
+
+`POST /api/webhooks/bitbucket/{token}` accepts Bitbucket Cloud pull-request
+events. The URL token is compared with `BITBUCKET_WEBHOOK_SECRET` (or
+`STRATUS_WEBHOOK_SECRET`); `pullrequest:created`/`updated` create or refresh the
+preview (and comment), and `fulfilled`/`rejected` delete it, reusing the same
+preview pipeline as GitHub/GitLab.
+
+Verified live with a `siren` payload: a wrong token returned **401**, a created
+event returned `preview_created` (preview 64, PR 998), updated refreshed it, and
+rejected returned `preview_deleted`; the environment and pods were removed and
+only PR 7 remained.

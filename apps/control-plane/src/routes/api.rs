@@ -483,6 +483,7 @@ pub fn routes(route: &mut Router) {
 
     route.post("/webhooks/github", previews::github_webhook);
     route.post("/webhooks/gitlab", previews::gitlab_webhook);
+    route.post("/webhooks/bitbucket/{token}", previews::bitbucket_webhook);
 
     route.get("/environments/{environment}/deployments", deployments::index_json);
     route.get(
