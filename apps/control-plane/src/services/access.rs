@@ -25,6 +25,10 @@ pub enum Role {
     Developer,
     /// Legacy name kept for existing memberships; behaves like `Developer`.
     Member,
+    /// Read-only organization member with usage/cost visibility.
+    Finance,
+    /// No application access except explicit application/environment grants.
+    Restricted,
     Viewer,
 }
 
@@ -36,6 +40,8 @@ impl Role {
             "manager" => Some(Self::Manager),
             "developer" => Some(Self::Developer),
             "member" => Some(Self::Member),
+            "finance" => Some(Self::Finance),
+            "restricted" => Some(Self::Restricted),
             "viewer" => Some(Self::Viewer),
             _ => None,
         }
@@ -48,6 +54,8 @@ impl Role {
             Self::Manager => "manager",
             Self::Developer => "developer",
             Self::Member => "member",
+            Self::Finance => "finance",
+            Self::Restricted => "restricted",
             Self::Viewer => "viewer",
         }
     }
@@ -58,7 +66,7 @@ impl Role {
             Self::Admin => 4,
             Self::Manager => 3,
             Self::Developer | Self::Member => 2,
-            Self::Viewer => 1,
+            Self::Finance | Self::Restricted | Self::Viewer => 1,
         }
     }
 
@@ -276,7 +284,7 @@ pub async fn application_role(application: &Application) -> laravel::Result<Opti
         return Ok(None);
     };
     let baseline = baseline_application_role(organization_role);
-    if baseline == ApplicationRole::Admin {
+    if baseline == Some(ApplicationRole::Admin) {
         return Ok(Some(ApplicationRole::Admin));
     }
 
@@ -284,27 +292,33 @@ pub async fn application_role(application: &Application) -> laravel::Result<Opti
         .filter(ApplicationMember::application_id.eq(application.id))
         .count()
         .await?;
-    if members == 0 {
-        return Ok(Some(baseline));
-    }
-
     let member = ApplicationMember::query()
         .filter(ApplicationMember::application_id.eq(application.id))
         .filter(ApplicationMember::user_id.eq(current_user().map(|user| user.id).unwrap_or_default()))
         .first()
         .await?;
 
-    Ok(member.and_then(|member| ApplicationRole::parse(&member.role)))
+    if let Some(member) = member {
+        return Ok(ApplicationRole::parse(&member.role));
+    }
+
+    if members == 0 {
+        return Ok(baseline);
+    }
+
+    Ok(None)
 }
 
 /// Organization roles map to an application role when no app grant exists.
-/// Owners/admins manage every app; viewers stay read-only; manager/developer
-/// (and legacy member) get write access.
-fn baseline_application_role(role: Role) -> ApplicationRole {
+/// Owners/admins manage every app; viewer/finance stay read-only;
+/// manager/developer (and legacy member) get write access; restricted members
+/// only see applications they are explicitly granted.
+fn baseline_application_role(role: Role) -> Option<ApplicationRole> {
     match role {
-        Role::Owner | Role::Admin => ApplicationRole::Admin,
-        Role::Viewer => ApplicationRole::Viewer,
-        Role::Manager | Role::Developer | Role::Member => ApplicationRole::Developer,
+        Role::Owner | Role::Admin => Some(ApplicationRole::Admin),
+        Role::Viewer | Role::Finance => Some(ApplicationRole::Viewer),
+        Role::Manager | Role::Developer | Role::Member => Some(ApplicationRole::Developer),
+        Role::Restricted => None,
     }
 }
 
@@ -567,12 +581,16 @@ mod tests {
         assert!(Role::Member.at_least(Role::Viewer));
         assert!(!Role::Member.at_least(Role::Admin));
         assert!(!Role::Viewer.at_least(Role::Member));
+        assert!(!Role::Finance.at_least(Role::Member));
+        assert!(!Role::Restricted.at_least(Role::Member));
         for (name, role) in [
             ("owner", Role::Owner),
             ("admin", Role::Admin),
             ("manager", Role::Manager),
             ("developer", Role::Developer),
             ("member", Role::Member),
+            ("finance", Role::Finance),
+            ("restricted", Role::Restricted),
             ("viewer", Role::Viewer),
         ] {
             assert_eq!(Role::parse(name), Some(role));
@@ -583,12 +601,23 @@ mod tests {
 
     #[test]
     fn organization_roles_map_to_application_access() {
-        assert_eq!(baseline_application_role(Role::Owner), ApplicationRole::Admin);
-        assert_eq!(baseline_application_role(Role::Admin), ApplicationRole::Admin);
-        assert_eq!(baseline_application_role(Role::Manager), ApplicationRole::Developer);
-        assert_eq!(baseline_application_role(Role::Developer), ApplicationRole::Developer);
-        assert_eq!(baseline_application_role(Role::Member), ApplicationRole::Developer);
-        assert_eq!(baseline_application_role(Role::Viewer), ApplicationRole::Viewer);
+        assert_eq!(baseline_application_role(Role::Owner), Some(ApplicationRole::Admin));
+        assert_eq!(baseline_application_role(Role::Admin), Some(ApplicationRole::Admin));
+        assert_eq!(
+            baseline_application_role(Role::Manager),
+            Some(ApplicationRole::Developer)
+        );
+        assert_eq!(
+            baseline_application_role(Role::Developer),
+            Some(ApplicationRole::Developer)
+        );
+        assert_eq!(
+            baseline_application_role(Role::Member),
+            Some(ApplicationRole::Developer)
+        );
+        assert_eq!(baseline_application_role(Role::Viewer), Some(ApplicationRole::Viewer));
+        assert_eq!(baseline_application_role(Role::Finance), Some(ApplicationRole::Viewer));
+        assert_eq!(baseline_application_role(Role::Restricted), None);
     }
 
     #[test]

@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **481 loops** (46-481 in the third run; 297-481 across the
+> Snapshot after **482 loops** (46-482 in the third run; 297-482 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-481. Everything is pushed to
+> resumed at 417 and has shipped 417-482. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -163,6 +163,12 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 482 shipped:** finance (read-only with usage visibility) and
+  restricted (no application access except explicit app/environment grants)
+  roles; the built-in role set now matches Laravel Cloud minus custom roles.
+  Verified with a token-bound user: finance read/usage 200 and writes 403;
+  restricted app access 403, and an explicit staging environment grant allowed
+  maintenance on/off.
 - **Loop 481 shipped:** organization roles expanded to
   owner/admin/manager/developer/member/viewer. Viewer is read-only (blocked at
   every application/environment/resource write); manager/developer write like
@@ -414,7 +420,7 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **The post-compaction pass shipped loops 417-481; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
+- **The post-compaction pass shipped loops 417-482; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
@@ -983,15 +989,15 @@ OpenAPI.
    `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-481)**.
+5. Pick one candidate from **Next loop candidates (post-482)**.
 
-### New session bootstrap (loop 482+)
+### New session bootstrap (loop 483+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue from **Next loop candidates (post-481)**.
+> results, and continue from **Next loop candidates (post-482)**.
 > Git-source builds run in an in-cluster Job with a shared BuildKit cache and
 > optional remote builder; GitHub/GitLab/Bitbucket connect via token or OAuth
 > with repo pickers and webhooks; Forge/Heroku/Laravel Cloud import; OIDC SSO
@@ -1356,7 +1362,7 @@ installed. Rebuild with `npm run build` after changing `resources/js`.
 - Audit log CSV export with the same filters as the JSON list
 - HTTP Basic auth protection per environment, enforced by the gateway
 - Environment variable `.env` import/export
-- Users with dashboard passwords, organization memberships (owner/admin/manager/developer/member/viewer), user-bound API tokens, role enforcement, and membership-scoped dashboard views
+- Users with dashboard passwords, organization memberships (owner/admin/manager/developer/member/finance/restricted/viewer), user-bound API tokens, role enforcement, and membership-scoped dashboard views
 - Point-in-time recovery: per-database WAL PVC, WAL archiving, nightly `pg_basebackup`, and restore-to-time Jobs (60s minimum age)
 - Idle database/cache sleep with wake-on-connect (`sleepAfterSeconds`; operator-owned wake proxy, direct Service, and namespaced RBAC)
 - Automated per-domain certificates from an internal CA (`stratus-ca`), stored in `stratus-gateway-certificates`, with gateway rollout, auto-issue on domain add, delete cleanup, and daily renewal at 03:45
@@ -2063,7 +2069,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-481)
+### Next loop candidates (post-482)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.

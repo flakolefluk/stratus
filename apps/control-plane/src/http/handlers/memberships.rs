@@ -102,7 +102,7 @@ pub async fn store(organization: Organization, Valid(form): Valid<AddMember>) ->
             None => {
                 return Ok((
                     StatusCode::UNPROCESSABLE_ENTITY,
-                    "role must be owner, admin, manager, developer, member, or viewer",
+                    "role must be owner, admin, manager, developer, member, finance, restricted, or viewer",
                 )
                     .into_response());
             }
@@ -175,7 +175,7 @@ pub async fn update(
     let Some(role) = Role::parse(&form.role) else {
         return Ok((
             StatusCode::UNPROCESSABLE_ENTITY,
-            "role must be owner, admin, manager, developer, member, or viewer",
+            "role must be owner, admin, manager, developer, member, finance, restricted, or viewer",
         )
             .into_response());
     };

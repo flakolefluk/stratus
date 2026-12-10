@@ -7025,3 +7025,21 @@ Verified live with a token bound to a second user:
 - Removed the three throwaway caches, the invitation, and the token; restored
   the second user to `member`. Tests: control plane **219** (two new role
   mapping tests); frontend types/build pass.
+
+## Finance and restricted roles (loop 482)
+
+The built-in role set now also has `finance` (read-only applications plus usage
+visibility) and `restricted` (no application access unless explicitly granted
+on an application or environment). Both rank below `member`, so every
+member-level write is denied; organization administration still requires
+owner/admin.
+
+Verified live with a token-bound user:
+
+- **Finance**: environments **200**, cache create **403**, `/api/usage` **200**.
+- **Restricted**: environments **403**, cache create **403**, `/api/usage`
+  **200**. After inserting a `developer` grant on the `staging` environment,
+  enabling maintenance returned **200** and disabling **204**, while the
+  application-level page stayed denied.
+- Cleaned up the token, the environment grant, and restored the user to
+  `member`. Control plane tests **219**; frontend types pass.

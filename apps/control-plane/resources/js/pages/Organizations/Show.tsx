@@ -853,6 +853,8 @@ export default function OrganizationShow({
                         <span className="block text-neutral-500">Role</span>
                         <select name="role" defaultValue="member" className="mt-1 rounded border px-3 py-2">
                             <option value="viewer">viewer</option>
+                            <option value="finance">finance</option>
+                            <option value="restricted">restricted</option>
                             <option value="developer">developer</option>
                             <option value="member">member</option>
                             <option value="manager">manager</option>
@@ -891,6 +893,8 @@ export default function OrganizationShow({
                                         <input type="hidden" name="_token" value={csrf_token} />
                                         <select name="role" defaultValue={member.role} className="rounded border px-2 py-1">
                                             <option value="viewer">viewer</option>
+                                            <option value="finance">finance</option>
+                                            <option value="restricted">restricted</option>
                                             <option value="developer">developer</option>
                                             <option value="member">member</option>
                                             <option value="manager">manager</option>
@@ -952,6 +956,8 @@ export default function OrganizationShow({
                             <span className="block text-neutral-500">Role</span>
                             <select name="role" defaultValue="member" className="mt-1 rounded border px-3 py-2">
                                 <option value="viewer">viewer</option>
+                                <option value="finance">finance</option>
+                                <option value="restricted">restricted</option>
                                 <option value="developer">developer</option>
                                 <option value="member">member</option>
                                 <option value="manager">manager</option>
