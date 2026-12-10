@@ -117,6 +117,25 @@ about **4.2 hours**, measured from the session database:
 | Tool calls | **565** (104 min, ~72% of wall time) |
 | Hung builds / stalls | **0** |
 
+### Chart/permissions pass (loops 498-505)
+
+A fresh session after compaction shipped **8 loops** (498-505) from ~33k to
+~320k context:
+
+| Metric | Value |
+|---|---:|
+| Loops | **8** |
+| Context growth | **~287k tokens** (33k → 320k) |
+| Tests added | **7** (permission catalog, app baseline, key unwrapping) |
+
+This pass proved the chart install/upgrade path on the cluster (Linux images,
+init-container migrations, `SERVER_HOST`, release-scoped names, checksum
+rollouts), added Vault Transit key unwrapping with an explicit rustls provider,
+gave custom roles explicit permission sets across API/CLI/MCP/dashboard,
+gated audit access, and added CycloneDX SBOM generation. Builds used the Docker
+VM with the host cargo registry as a seed; the external SSD is too slow for
+Cargo and the shared target was removed at the handoff.
+
 ### Resumed pass (loops 479-497)
 
 A fresh session resumed at ~150k context and shipped **19 loops** (479-497) in

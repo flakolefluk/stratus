@@ -30,15 +30,19 @@
 > cache attachments, key files, per-resource preview policies, a generated Rust
 > client, maintenance API/CLI/MCP + dashboard panel, a deploy action,
 > application duplication, gateway blocked paths and body limits, audit client
-> IP/user-agent capture and filters, and documentation refreshes. Remaining work
-> is install/publishing, public ACME/DNS, large adapters (MySQL/SQS), arbitrary
-> permission sets, SBOM/cosign, dev onboarding, and multi-node HA. See
-> `docs/09-session-performance.md` for the rules.
+> IP/user-agent capture and filters, and documentation refreshes. The 498-505
+> pass then proved chart install/upgrade on the cluster (migrations in an init
+> container, `SERVER_HOST`, release-scoped names), added Vault Transit key
+> unwrapping, explicit custom-role permission sets across API/CLI/MCP/dashboard,
+> audit `audit:read` gating, and a CycloneDX SBOM. Remaining work is
+> install/publishing, public ACME/DNS, large adapters (MySQL/SQS), cosign
+> signing, dev onboarding, multi-cluster, typed SDK responses, and multi-node
+> HA. See `docs/09-session-performance.md` for the rules.
 
 ### State at this handoff
 
-- **Context:** **~40k / 1,000,000** after a compaction; loop 498 is the first
-  of the new pass. No in-flight work, no uncommitted files.
+- **Context:** **~320k / 1,000,000 (32%)** after loops 498-505. Tree clean,
+  nothing unpushed; no in-flight work.
 - **HEAD:** run `git log -1`. CI is backlogged by the batched pushes (several
   queued runs); earlier milestones were green. One run (`Add a composite deploy
   action`) failed on a flaky **ETXTBSY** fake-`buildctl` test; loop 446 fixes it
@@ -87,9 +91,10 @@
   `ws.siren.local` OK; 7 pods at rest, 0 Jobs, only the `siren` application and
   PR 7 preview, no caches/databases/queues, no custom roles or org-scoped
   tokens left over.
-- **Disk:** **~5.6 GB host** after loop 500; the Linux images, scratch database,
-  and temp build context were removed. Build in the Docker VM (not the external
-  SSD, which is very slow for Cargo) and copy only the finished binary out.
+- **Disk:** **~6.6 GB host** after loop 505; the Linux images, scratch database,
+  temp build context, and shared target were removed. Build in the Docker VM
+  (not the external SSD, which is very slow for Cargo) and copy only the
+  finished binary out.
 - **Disk note:** **~10 GB host** after removing the shared target and provider-test
   scratch files at this handoff; Docker VM ~5 GB free. The gateway image is rebuilt from the Zot rust
   builder because Docker Hub is blocked (`docker build -f /tmp/gwlinux.Dockerfile`
@@ -1101,13 +1106,13 @@ OpenAPI.
    401/200, health, zero Jobs/managed resources.
 5. Pick one candidate from **Next loop candidates (post-497)**.
 
-### New session bootstrap (loop 498+)
+### New session bootstrap (loop 506+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue from **Next loop candidates (post-497)**.
+> results, and continue from **Next loop candidates (post-505)**.
 > Git-source builds run in an in-cluster Job with a shared BuildKit cache and
 > optional remote builder; GitHub/GitLab/Bitbucket connect via token or OAuth
 > with repo pickers and webhooks; Forge/Heroku/Laravel Cloud import; OIDC SSO,
@@ -1117,9 +1122,13 @@ Start a fresh session in this directory and send exactly this:
 > rotation and a mounted key file; audit records client IP/user agent; the
 > gateway enforces blocked paths and body limits; preview resources are
 > per-resource opt-in; and the CLI/MCP cover the maintenance, role, token,
-> preview, and audit surfaces. The remaining work is install/publishing, public
-> ACME/DNS, bundled MySQL/SQS, arbitrary permission sets, SBOM/cosign, dev
-> onboarding, and multi-node HA, so report before starting one.
+> preview, and audit surfaces; custom roles carry explicit permission sets
+> through API/CLI/MCP/dashboard; the audit log needs `audit:read`; the chart
+> installs and upgrades (init-container migrations, release-scoped names); the
+> sealing key can be a Vault Transit ciphertext; and CI emits a CycloneDX SBOM.
+> The remaining work is install/publishing, public ACME/DNS, bundled MySQL/SQS,
+> cosign signing, dev onboarding, multi-cluster, typed SDK responses, and
+> multi-node HA, so report before starting one.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of thousands of messages.
@@ -1128,14 +1137,14 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   operator, CLI, MCP. The gateway image was rebuilt and imported; it runs
   response caching, TLS termination, Basic-auth enforcement, gzip compression,
   and per-host request/5xx/wake metrics.
-- Tests: **361** total (domain 37, control plane 231, generated Rust client 1,
-  shared secrets 7, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4).
-  MCP exposes **273 tools**.
+- Tests: **368** total (domain 37, control plane 235, generated Rust client 1,
+  shared secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4).
+  MCP exposes **274 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
-- Disk: **~8 GB free** after removing the build target at this handoff. Rebuild
-  cold with the watchdog before starting a loop.
+- Disk: **~6.6 GB free** after removing the build target at this handoff.
+  Rebuild cold with the watchdog before starting a loop.
 - Scheduled maintenance runs at 03:00 (audit), 03:05 (idempotency keys),
   03:15 (deployment history), 03:30 (previews), 03:45 (certificate renewal),
   04:00 (backup verification),
@@ -2189,7 +2198,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-497)
+### Next loop candidates (post-505)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
@@ -2199,9 +2208,9 @@ vertical slice.
    full Siren build once disk headroom allows.
 2. ~~**Secrets encryption at rest, part 2**~~ (done, loops 408/414/417/418:
    release snapshots, CR variables, and staged Postgres settings are sealed, and
-   `maintenance:reseal-secrets` rotates all three). Remaining: a sealed
-   box/KMS-backed key instead of env vars. `etcd` encryption remains the
-   cluster operator's job.
+   `maintenance:reseal-secrets` rotates all three). The key can come from a
+   mounted file or a Vault Transit ciphertext (loops 480/501); sealed-box
+   storage and `etcd` encryption remain deployment choices.
 3. ~~**Log retention**~~ (done, loops 409/412/413/415/420/431: hourly chunks,
    daily prune, dashboard panel, search, NDJSON export, S3 sink, and sink
    retention).
@@ -2211,8 +2220,8 @@ vertical slice.
 5. ~~**Preview resource replication policies**~~ (done: loop 419 branches the
    database; loop 493 adds a per-resource `preview` flag and a generic toggle).
 6. ~~**SSO (OIDC/SAML) and roles**~~ (done: OIDC 428/449, built-in roles 481/482,
-   SAML 485-490, SCIM 483/484/496/497, named custom roles 491/492/495).
-   Remaining: arbitrary custom permission sets.
+   SAML 485-490, SCIM 483/484/496/497, named custom roles 491/492/495, explicit
+   permission sets 502/503/505).
 7. ~~**GitHub follow-ups**~~ (done: connection/pickers 421-423, OAuth install
    429). Remaining: GitLab/Bitbucket providers.
 8. **Shared `ReverbCluster` CRD** — blocked until `laravel-rust-reverb` gains
@@ -2226,12 +2235,12 @@ vertical slice.
     registry-side attestations need a signing identity and a published registry.
 13. **Bundled MySQL operator / SQS adapter** — no runtime support or images
     yet.
-14. **Arbitrary custom permission sets** — custom roles currently alias one
-    built-in base role.
+14. ~~**Arbitrary custom permission sets**~~ (done, loops 502/503/505: 12-name
+    catalog, explicit sets, API PATCH, CLI/MCP/dashboard, audit gating).
 15. **`make dev` real bootstrap and first install** — the top structural v0.1
     gap; needs a host outside this Mac for acceptance.
 16. **Typed Rust SDK response models** — most OpenAPI operations still lack
-    response schemas.
+    response schemas (the client has 337 methods returning `serde_json::Value`).
 
 > Dev secrets were redacted from this file after the repo was published; the
 > real local values live only in `/tmp/start-cp.sh`.
