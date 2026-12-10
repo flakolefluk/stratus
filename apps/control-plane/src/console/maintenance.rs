@@ -940,3 +940,30 @@ pub async fn reseal_secrets(#[arg(long)] dry_run: bool, console: &mut Console) -
 
     Ok(())
 }
+
+/// Copy retained log chunks to the long-term S3 sink.
+#[command("logs:sink")]
+pub async fn sink_logs(
+    /// Bucket resource name; defaults to STRATUS_LOG_SINK_BUCKET.
+    #[arg(long)]
+    bucket: Option<String>,
+    /// Object key prefix; defaults to STRATUS_LOG_SINK_PREFIX or `logs/`.
+    #[arg(long)]
+    prefix: Option<String>,
+    #[arg(long)] dry_run: bool,
+    console: &mut Console,
+) -> laravel::Result<()> {
+    let report = crate::services::log_sink::export(bucket.as_deref(), prefix.as_deref(), dry_run)
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))?;
+
+    console.info(serde_json::to_string_pretty(&report).unwrap_or_default());
+
+    Ok(())
+}
+
+pub async fn sink_logs_scheduled() -> laravel::Result<()> {
+    let _ = crate::services::log_sink::export(None, None, false).await;
+
+    Ok(())
+}

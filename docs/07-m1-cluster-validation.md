@@ -6297,3 +6297,28 @@ rejects, so any *new* preview failed to reconcile. `EnvironmentSpec` now skips
 hidden this.
 
 Tests stay at **324**; fmt/clippy are clean.
+
+## Long-term log archive sink (loop 420)
+
+`logs:sink [--bucket NAME] [--prefix P] [--dry-run]` copies the retained log
+chunks from the last `STRATUS_LOG_SINK_WINDOW_HOURS` (default 26) to an
+S3-compatible bucket, one NDJSON object per chunk at
+`{prefix}{environment}/{date}/{chunk}.ndjson`. The key is deterministic, so the
+overlapping hourly window overwrites instead of duplicating, and a missed run
+catches up while the database still holds the chunk. The sink is disabled unless
+`STRATUS_LOG_SINK_BUCKET` (or `--bucket`) names a bucket resource; the scheduled
+task runs at :50 past each hour. Object bodies match the export endpoint
+(`captured_at`, `source`, `container`, `content`).
+
+Verified with a throwaway bucket resource pointing at a local recording HTTP
+server (path-style):
+
+- `logs:archive` captured one staging chunk, the dry run reported 1 object and
+  177 bytes, and the apply PUT
+  `/logs/logs/staging/2026-12-10/8-app.ndjson` with the expected NDJSON line.
+- A second run PUT the same key, leaving exactly one file.
+- Without `--bucket`/`STRATUS_LOG_SINK_BUCKET` the command reports
+  `enabled: false`. The bucket resource, Secret, server, files, and test chunk
+  were removed afterwards.
+
+Tests: **327** (control plane 200); fmt/clippy are clean.

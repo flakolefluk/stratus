@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 419**. Statuses below were checked against the tree
+> Snapshot at **loop 420**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -67,7 +67,7 @@ between you and that sentence.
 | 14 | Object storage | **Done** | External S3 (including R2) and bundled SeaweedFS via `objectStorage.enabled` |
 | 15 | Managed queues | **Done** | SQS adapter, richer failed-job triage |
 | 16 | WebSockets | **Partial** | Shared cluster + Redis presence (ADR-0006 defers it) |
-| 17 | Observability | **Partial** | OTLP tracing (402), Sentry error tracking (405), an hourly log archive with daily pruning (409), a dashboard archive panel (412), archive search (413), and NDJSON export (415); a long-term object-storage sink remains |
+| 17 | Observability | **Partial** | OTLP tracing (402), Sentry error tracking (405), an hourly log archive with daily pruning (409), a dashboard archive panel (412), archive search (413), NDJSON export (415), and an S3 sink (420); sink lifecycle rules remain |
 | 18 | Metering | **Done** | Prometheus/OpenCost exports (post-1.0), storage/bandwidth rollups |
 | 19 | CLI / SDK / MCP | **Partial** | CLI has `.stratus` defaults; generated TypeScript client ships; no generated Rust SDK |
 | 20 | Previews | **Partial** | PR comments post once and edit in place on every push (loop 400); `preview_database_branch` branches the database per application (loop 419). Remaining: per-resource policies for caches/queues |
