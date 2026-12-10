@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **464 loops** (46-464 in the third run; 297-464 across the
+> Snapshot after **465 loops** (46-465 in the third run; 297-465 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-464. Everything is pushed to
+> resumed at 417 and has shipped 417-465. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -30,23 +30,23 @@
 
 ### State at this handoff
 
-- **Context:** ~563k / **1,000,000** (~56%) after loops 417-447. The stop line
-  is **750,000** (75% of the window), not 562,500; keep looping in this session
-  until 750,000. No in-flight work, no uncommitted files.
-- **HEAD:** run `git log -1`. Earlier milestones (`438`, `439`, `440`) have CI
-  runs; the final pushes are queued/in progress. One run (`Add a composite
-  deploy action`) failed on a flaky **ETXTBSY** fake-`buildctl` test; loop 446
-  makes the test retry only that error and uses unique temp dirs.
+- **Context:** ~718k / **1,000,000** (~72%) after loops 417-465. The stop line
+  is **750,000** (75% of the window), not 562,500. No in-flight work, no
+  uncommitted files.
+- **HEAD:** run `git log -1`. The latest pushes are queued/in progress; earlier
+  milestones were green. One run (`Add a composite deploy action`) failed on a
+  flaky **ETXTBSY** fake-`buildctl` test; loop 446 fixes it with unique temp
+  dirs and a retry.
 - **Tests 344** (domain 37, control plane 215, generated Rust client 1, shared
   secrets 6, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **269 MCP
   tools**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 steady pods, 0 Jobs, only the `siren` application and
   PR 7 preview, no `log_archives` rows.
-- **Disk:** ~13.6 GB host after removing the shared target at the pass end;
-  Docker VM ~6 GB free. Long builds go through `scripts/build-watchdog.py`,
-  which checks disk, clears stale target locks, and kills a build past its
-  timeout.
+- **Disk:** **3.9 GB host** with the shared target present; remove
+  `<temp>/opencode/stratus-target` when the pass ends. The gateway image was
+  rebuilt from the Zot rust builder because Docker Hub is blocked. Long builds
+  go through `scripts/build-watchdog.py`.
 - **Operator key:** the operator needs the same `STRATUS_SECRET_KEY` as the
   control plane; see the restart recipe. After loop 418 the dev key was
   rotated; `/tmp/start-cp.sh` holds the current value and the operator screen
@@ -158,6 +158,8 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 465 shipped:** pass handoff: state/tests/tools counts, live/disk, and
+  the reset checklist refreshed.
 - **Loop 464 shipped:** `docs/03` implementation-status section (stack,
   identity, secrets, builds, integrations, remaining gaps); no code.
 - **Loop 463 shipped:** API token last-used IP captured by the auth middleware
@@ -373,7 +375,7 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **The post-compaction pass shipped loops 417-464; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
+- **The post-compaction pass shipped loops 417-465; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
@@ -942,9 +944,9 @@ OpenAPI.
    `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-464)**.
+5. Pick one candidate from **Next loop candidates (post-465)**.
 
-### New session bootstrap (loop 465+)
+### New session bootstrap (loop 466+)
 
 Start a fresh session in this directory and send exactly this:
 
@@ -2021,7 +2023,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-464)
+### Next loop candidates (post-465)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
