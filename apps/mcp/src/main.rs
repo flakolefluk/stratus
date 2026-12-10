@@ -849,6 +849,7 @@ fn tools() -> Value {
                     "security_headers": { "type": "boolean" },
                     "allowed_cidrs": { "type": "array", "items": { "type": "string" } },
                     "blocked_paths": { "type": "array", "items": { "type": "string" }, "description": "Path prefixes blocked at the edge" },
+                    "max_body_bytes": { "type": "integer", "minimum": 0, "description": "Maximum request body in bytes" },
                     "rate_limit_per_second": { "type": "integer" },
                     "rate_limit_burst": { "type": "integer" },
                     "force_https": { "type": "boolean" },

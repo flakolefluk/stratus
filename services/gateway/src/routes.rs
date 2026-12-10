@@ -33,6 +33,8 @@ pub struct RouteTarget {
     pub force_https: bool,
     /// Path prefixes blocked at the edge (403).
     pub blocked_paths: Vec<String>,
+    /// Maximum request body in bytes (413 above it).
+    pub max_body_bytes: Option<u64>,
 }
 
 impl RouteTarget {
@@ -294,6 +296,7 @@ mod tests {
                 rate_limit: None,
                 force_https: false,
                 blocked_paths: Vec::new(),
+                max_body_bytes: None,
             },
         );
 

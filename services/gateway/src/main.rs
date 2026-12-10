@@ -493,6 +493,17 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
         return (StatusCode::PERMANENT_REDIRECT, [(header::LOCATION, location)]).into_response();
     }
 
+    if let Some(limit) = target.max_body_bytes
+        && parts
+            .headers
+            .get(header::CONTENT_LENGTH)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<u64>().ok())
+            .is_some_and(|length| length > limit)
+    {
+        return (StatusCode::PAYLOAD_TOO_LARGE, "request body is too large").into_response();
+    }
+
     if target.blocks_path(parts.uri.path()) {
         return (StatusCode::FORBIDDEN, "this path is blocked for the environment").into_response();
     }

@@ -233,6 +233,9 @@ spec:
                   type: array
                   items:
                     type: string
+                maxBodyBytes:
+                  type: integer
+                  minimum: 0
             status:
               type: object
               properties:

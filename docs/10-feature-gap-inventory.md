@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 458**. Statuses below were checked against the tree
+> Snapshot at **loop 460**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -57,7 +57,7 @@ between you and that sentence.
 | 4 | Deploy orchestrator | **Done** | Commit-pinned hooks and API deploys (loop 411); releases snapshot config (encrypted, masked in API/UI), rollback restores it, and releases diff config |
 | 5 | Build service | **Partial** | Git sources build in a Job from the generated Dockerfile (407), record the resolved commit (410), and share a BuildKit cache PVC across Jobs (426); remaining: cache quota/GC, remote builders, SBOM/cosign |
 | 6 | Runtime operator | **Done** | Multi-cluster; `App`/`Build` CRD path is unused by the deploy flow |
-| 7 | Gateway | **Partial** | Per-environment blocked path prefixes (458), CIDR allowlists, rate limits, cache purges by host/tag/URL; WAF suites/edge integrations remain integrate-don't-build |
+| 7 | Gateway | **Partial** | Per-environment blocked path prefixes (458), body limits (460), CIDR allowlists, rate limits, cache purges by host/tag/URL; WAF suites/edge integrations remain integrate-don't-build |
 | 8 | Scheduler | **Done** | `schedule:list` runs from the dashboard/API (loop 401); scheduler CronJobs verified to run while the app sleeps |
 | 9 | Secrets | **Partial** | Masked + reveal-audited; staged values and organization-wide secrets live in K8s Secrets, the doctor promotes spec secrets, release snapshots are sealed at rest (408), sensitive `env` values are sealed in the `Environment` CR (414), staged settings are sealed in Postgres (417), and `maintenance:reseal-secrets` rotates/reseals all three (418). Remaining: sealed box/KMS |
 | 10 | Domains/TLS | **Done** | Public ACME proof, external-dns, automated wildcard |

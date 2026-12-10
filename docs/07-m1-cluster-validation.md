@@ -6866,3 +6866,13 @@ The audit CSV adds `ip` and `user_agent` columns, and subject/actor timelines
 include the same fields. Verified by downloading `/api/audit-logs/export`: the
 `application.created` row for `auditcheck` carried `198.51.100.9` and
 `audit-check`.
+
+## Gateway request body limit (loop 460)
+
+Environments accept `maxBodyBytes` (0/null unlimited). The gateway checks
+`Content-Length` before proxying and returns **413** above the limit. Exposed in
+the environment form, API, CLI, and MCP; the CRD field was applied.
+
+Verified on staging with a rebuilt gateway image: `maxBodyBytes=100` kept `/up`
+at **200** and returned **413** (`request body is too large`) for a 200-byte
+body; clearing the limit restored normal routing.

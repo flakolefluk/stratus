@@ -74,6 +74,8 @@ pub struct UpdateEnvironment {
     secrets: Option<BTreeMap<String, String>>,
     resources: Option<Vec<String>>,
     blocked_paths: Option<Vec<String>>,
+    #[validate(min_value(0))]
+    max_body_bytes: Option<u64>,
     scheduler: Option<bool>,
     scheduler_command: Option<Vec<String>>,
     /// One-shot command run before the new image takes traffic; null clears.
@@ -1233,6 +1235,13 @@ async fn update_environment(
             Some(cidrs) => spec["allowedCidrs"] = serde_json::json!(cidrs),
             None => spec["allowedCidrs"] = serde_json::Value::Null,
         }
+    }
+    if let Some(limit) = form.max_body_bytes {
+        spec["maxBodyBytes"] = if limit == 0 {
+            serde_json::Value::Null
+        } else {
+            serde_json::json!(limit)
+        };
     }
     if let Some(paths) = form.blocked_paths {
         if paths.is_empty() {

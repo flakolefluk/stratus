@@ -1879,6 +1879,9 @@ enum Command {
         /// Comma-separated path prefixes blocked at the edge.
         #[arg(long)]
         blocked_paths: Option<String>,
+        /// Maximum request body bytes (0 clears).
+        #[arg(long)]
+        max_body_bytes: Option<u64>,
         /// Per-environment requests per second (0 clears).
         #[arg(long)]
         rate_limit_per_second: Option<u32>,
@@ -2379,6 +2382,8 @@ struct UpdateEnvironment {
     allowed_cidrs: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     blocked_paths: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_body_bytes: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     rate_limit_per_second: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -6086,6 +6091,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             security_headers,
             allowed_cidrs,
             blocked_paths,
+            max_body_bytes,
             rate_limit_per_second,
             rate_limit_burst,
             force_https,
@@ -6129,6 +6135,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         rate_limit_per_second,
                         rate_limit_burst,
                         force_https,
+                        max_body_bytes,
                         blocked_paths: blocked_paths.map(|paths| {
                             paths
                                 .split(',')

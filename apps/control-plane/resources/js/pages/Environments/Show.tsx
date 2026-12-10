@@ -862,6 +862,32 @@ export default function EnvironmentShow({
                         Save blocked paths
                     </button>
                 </form>
+
+                <form
+                    method="post"
+                    action={`/environments/${environment.slug}`}
+                    className="mt-6 flex items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">
+                            Max request body bytes (0 clears)
+                        </span>
+                        <input
+                            type="number"
+                            name="max_body_bytes"
+                            min={0}
+                            defaultValue={spec.maxBodyBytes ?? 0}
+                            className="mt-1 w-40 rounded border px-3 py-2"
+                        />
+                    </label>
+                    <button
+                        type="submit"
+                        className="rounded-lg border px-3 py-2 text-sm font-medium"
+                    >
+                        Save limit
+                    </button>
+                </form>
             </section>
 
             <section className="mt-10">

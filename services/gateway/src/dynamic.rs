@@ -47,6 +47,7 @@ pub struct EnvironmentRoutes {
     pub rate_limit: Option<(f64, f64)>,
     pub force_https: bool,
     pub blocked_paths: Vec<String>,
+    pub max_body_bytes: Option<u64>,
     /// The image the environment currently runs; a change purges its cache.
     pub image: Option<String>,
     /// `stratus.dev/cache-purged-at`; a change purges its cache.
@@ -99,6 +100,7 @@ pub fn routes_from_environments(items: &[EnvironmentRoutes]) -> Routes {
                     rate_limit: item.rate_limit,
                     force_https: item.force_https,
                     blocked_paths: item.blocked_paths.clone(),
+                    max_body_bytes: item.max_body_bytes,
                 },
             );
         }
@@ -137,6 +139,7 @@ pub fn routes_from_reverbs(items: &[ReverbRoutes]) -> Routes {
                     rate_limit: None,
                     force_https: false,
                     blocked_paths: Vec::new(),
+                    max_body_bytes: None,
                 },
             );
         }
@@ -245,6 +248,11 @@ pub async fn watch_routes(
                             .pointer("/spec/forceHttps")
                             .and_then(Value::as_bool)
                             .unwrap_or(false);
+                        let max_body_bytes = object
+                            .data
+                            .pointer("/spec/maxBodyBytes")
+                            .and_then(Value::as_u64)
+                            .filter(|value| *value > 0);
                         let blocked_paths = object
                             .data
                             .pointer("/spec/blockedPaths")
@@ -318,6 +326,7 @@ pub async fn watch_routes(
                             rate_limit,
                             force_https,
                             blocked_paths,
+                            max_body_bytes,
                             image,
                             purge,
                             purge_tag,
@@ -474,6 +483,7 @@ mod tests {
             rate_limit: None,
             force_https: false,
             blocked_paths: Vec::new(),
+            max_body_bytes: None,
             image: None,
             purge: None,
             purge_tag: None,
@@ -508,6 +518,7 @@ mod tests {
             rate_limit: None,
             force_https: false,
             blocked_paths: Vec::new(),
+            max_body_bytes: None,
             image: None,
             purge: None,
             purge_tag: None,
