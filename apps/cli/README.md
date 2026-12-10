@@ -242,6 +242,7 @@ stratus restart <environment>
 stratus doctor <environment>
 stratus secrets-promote <environment>
 stratus org-secrets <organization>
+stratus resource-preview <application> <databases|caches|queues> <name> [--skip]
 stratus org-secret-set <organization> <key> <value>
 stratus org-secret-delete <organization> <key>
 stratus purge-cache <environment> [--tag <cache-tag> | --path <url-path>]

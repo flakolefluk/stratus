@@ -621,6 +621,7 @@ fn tools() -> Value {
         },
         { "name": "duplicate_application", "description": "Copy an application's config and environments (paused; no resources/domains/previews).", "inputSchema": { "type": "object", "properties": { "application": { "type": "string" }, "name": { "type": "string" }, "slug": { "type": "string" } }, "required": ["application", "name", "slug"] } },
         { "name": "create_api_token", "description": "Create an API token; the plaintext is returned once.", "inputSchema": { "type": "object", "properties": { "name": { "type": "string" }, "scopes": { "type": "array", "items": { "type": "string" } }, "organization": { "type": "string", "description": "Restrict to one organization slug" }, "application": { "type": "string", "description": "Restrict to one application slug" }, "user": { "type": "string" }, "expires_in_days": { "type": "integer" } }, "required": ["name"] } },
+        { "name": "set_resource_preview", "description": "Attach or skip a managed resource in preview environments.", "inputSchema": { "type": "object", "properties": { "application": { "type": "string" }, "kind": { "type": "string", "enum": ["databases", "caches", "queues"] }, "name": { "type": "string" }, "preview": { "type": "boolean", "default": true } }, "required": ["application", "kind", "name"] } },
         { "name": "delete_api_token", "description": "Delete an API token.", "inputSchema": { "type": "object", "properties": { "token": { "type": "integer" } }, "required": ["token"] } },
         { "name": "rotate_api_token", "description": "Rotate an API token; the new plaintext is returned once.", "inputSchema": { "type": "object", "properties": { "token": { "type": "integer" } }, "required": ["token"] } },
         { "name": "get_maintenance_status", "description": "Platform log-sink and build-cache settings.", "inputSchema": { "type": "object", "properties": {} } },
@@ -3723,6 +3724,19 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             }
             let result: Value = api.post("/tokens", &body).await?;
             pretty(result)
+        }
+        "set_resource_preview" => {
+            let application = required_string(&arguments, "application")?;
+            let kind = required_string(&arguments, "kind")?;
+            let name = required_string(&arguments, "name")?;
+            let preview = arguments.get("preview").and_then(Value::as_bool).unwrap_or(true);
+            let resource: Value = api
+                .post(
+                    &format!("/applications/{application}/resources/{kind}/{name}/preview"),
+                    &json!({ "preview": preview }),
+                )
+                .await?;
+            pretty(resource)
         }
         "delete_api_token" => {
             let token = arguments

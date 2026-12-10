@@ -7277,3 +7277,14 @@ Verified live:
   returned `organization: local`.
 - Deleted the tokens and the second organization. Control plane tests **231**;
   frontend types/build pass.
+
+## Preview toggles in CLI and MCP (loop 495)
+
+`stratus resource-preview <application> <databases|caches|queues> <name>
+[--skip]` and MCP `set_resource_preview` call the generic preview toggle.
+
+Verified live with a throwaway external cache:
+
+- CLI `--skip` set `spec.preview=false`.
+- MCP `set_resource_preview preview:true` set it back to `true`.
+- Cache deleted; no resources remained. MCP now exposes **273 tools**.

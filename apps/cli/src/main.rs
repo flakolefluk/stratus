@@ -1684,6 +1684,16 @@ enum Command {
         #[arg(long)]
         idempotency_key: Option<String>,
     },
+    /// Attach or skip a resource in preview environments.
+    ResourcePreview {
+        application: String,
+        /// databases, caches, or queues.
+        kind: String,
+        name: String,
+        /// Skip this resource in previews (default attaches it).
+        #[arg(long)]
+        skip: bool,
+    },
     /// Delete a managed cache.
     CacheDelete { cache: String },
     /// Stop a managed cache, keeping its volume.
@@ -7569,6 +7579,28 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                     text(&resource.spec, "evictionPolicy"),
                     ready(&resource.status),
                     endpoint(&resource.status),
+                );
+            }
+        }
+        Command::ResourcePreview {
+            application,
+            kind,
+            name,
+            skip,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/applications/{application}/resources/{kind}/{name}/preview"),
+                    &serde_json::json!({ "preview": !skip }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "{kind}/{name} {} previews",
+                    if skip { "skipped in" } else { "attached to" }
                 );
             }
         }
