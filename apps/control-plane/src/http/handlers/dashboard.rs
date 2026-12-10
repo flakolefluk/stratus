@@ -6,8 +6,8 @@ use k8s_openapi::api::core::v1::Secret;
 use kube::api::Api;
 
 use crate::models::{
-    Application, AuditLog, AuditSubscription, Bucket, Deployment, Membership, Organization, Preview, QueueAlertState,
-    ResourceGrant, User,
+    Application, AuditLog, AuditSubscription, Bucket, Deployment, Environment, Membership, Organization, Preview,
+    QueueAlertState, ResourceGrant, User,
 };
 use crate::services::backups::BackupTarget;
 use crate::services::environments::EnvironmentTarget;
@@ -1006,7 +1006,31 @@ pub async fn bucket_detail(
 
 /// One preview environment.
 pub async fn preview_detail(preview: Preview) -> Page {
-    inertia::render("Previews/Show", props! { preview => preview })
+    let database = preview_database(&preview).await;
+    inertia::render("Previews/Show", props! { preview => preview, database => database })
+}
+
+async fn preview_database(preview: &Preview) -> serde_json::Value {
+    let Ok(environment) = Environment::find_or_fail(preview.environment_id).await else {
+        return serde_json::Value::Null;
+    };
+    let Ok(target) = crate::services::environments::EnvironmentTarget::connect(namespace()).await else {
+        return serde_json::Value::Null;
+    };
+    let Ok(spec) = target.spec(&environment.slug).await else {
+        return serde_json::Value::Null;
+    };
+    let Some(url) = spec.pointer("/env/DATABASE_URL").and_then(serde_json::Value::as_str) else {
+        return serde_json::Value::Null;
+    };
+    let Some(parsed) = crate::services::preview_branches::BranchUrl::parse(url) else {
+        return serde_json::Value::Null;
+    };
+
+    serde_json::json!({
+        "name": parsed.database,
+        "branched": crate::services::preview_branches::is_branch_database(&parsed.database),
+    })
 }
 
 #[laravel::input]

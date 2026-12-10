@@ -6702,3 +6702,12 @@ and redirect back.
 
 Verified with a dashboard session: `/schedules` embedded the `ops` props, and
 both forms returned **302** redirects.
+
+## Preview database status (loop 444)
+
+The preview page shows the database name from the environment's `DATABASE_URL`
+and whether it is a branch (`_pr_`) or shared with the base environment; the
+"Refresh database branch" action only appears for branched databases.
+
+Verified with PR 7: the page embedded
+`"database":{"name":"siren","branched":false}` and rendered successfully.
