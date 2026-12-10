@@ -6923,3 +6923,8 @@ table renders.
 The shared audit timeline shows the client address under the actor when one was
 recorded, and `docs/05` now states where the Siren contract stands. Frontend
 types/build pass.
+
+## Inventory and performance reconciliation (loop 470)
+
+The gap inventory now records the 319-method Rust client and environment-scoped
+tokens; `docs/09` records 54 loops in ~3.7 h. No code changed.

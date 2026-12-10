@@ -103,16 +103,16 @@ grep -c 'Event stream stalled' ~/.local/share/opencode/log/opencode.log
 
 ### Post-compaction pass (loops 417-440)
 
-A fresh context after the loop-416 compaction shipped **49 loops** (417-465) in
-about **3.4 hours**, measured from the session database:
+A fresh context after the loop-416 compaction shipped **54 loops** (417-470) in
+about **3.7 hours**, measured from the session database:
 
 | Metric | Value |
 |---|---:|
-| Loops | **49** |
+| Loops | **54** |
 | Wall time | **~2.4 h** |
 | Per loop | **~6 min** |
-| Context growth | **~684k tokens** (34k → 718k) |
-| Context per hour | **~201k** |
+| Context growth | **~698k tokens** (34k → 732k) |
+| Context per hour | **~188k** |
 | Output tokens | **220k** |
 | Tool calls | **565** (104 min, ~72% of wall time) |
 | Hung builds / stalls | **0** |
