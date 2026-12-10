@@ -6727,3 +6727,8 @@ One CI run failed on `buildkit_backend_runs_buildctl_and_reads_digest` with
 The tests now use unique temp directories and retry only that transient error
 (20 × 50 ms); the local suite passes. The shared build target was removed and
 the pass is closed with the handoff in `docs/08`.
+
+## Inventory count reconciliation (loop 447)
+
+The gap inventory now records the generated Rust client at **317 methods** (the
+last OpenAPI additions) and the snapshot date; no code changed.
