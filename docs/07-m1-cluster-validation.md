@@ -6188,3 +6188,25 @@ Verified with a throwaway `sealcheck` git app:
   returned 200 afterwards.
 
 Tests are **319** (shared crate 5); fmt/clippy are clean.
+
+## Retained log export (loop 415)
+
+`GET /api/environments/{env}/logs/archive/export` streams retained chunks as
+newline-delimited JSON (newest first, same limit cap), with
+`application/x-ndjson` and an attachment filename; the logs page has a
+`download NDJSON` link, and CLI (`logs-archive-export`) / MCP
+(`export_log_archives`) print the same body.
+
+Verified on staging: the API returned one line for the captured startup chunk
+with the expected headers, and CLI/MCP produced the identical line. Test chunks
+were deleted afterwards.
+
+Tests stay at **319**; MCP exposes **238 tools**; fmt/clippy are clean.
+
+## Commit field on the dashboard deploy form (loop 416)
+
+The environment page's deploy form now accepts an optional 7-40 character hex
+commit alongside the prebuilt image. It posts to the existing web deploy route,
+which already validates `DeployRequest.commit` and passes it to the git build
+Job. `npm run types:check` and `npm run build` pass; the API/CLI/MCP behavior was
+verified in loop 411.

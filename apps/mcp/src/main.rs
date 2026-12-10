@@ -620,6 +620,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "export_log_archives",
+            "description": "Download retained log chunks as newline-delimited JSON.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "limit": { "type": "integer", "default": 200 }
+                },
+                "required": ["environment"]
+            }
+        },
+        {
             "name": "search_log_archives",
             "description": "Search retained log chunks for a case-insensitive substring.",
             "inputSchema": {
@@ -4540,6 +4552,14 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "export_log_archives" => {
+            let environment = required_string(&arguments, "environment")?;
+            let limit = arguments.get("limit").and_then(Value::as_i64).unwrap_or(200);
+            api.get_text(&format!(
+                "/environments/{environment}/logs/archive/export?limit={limit}"
+            ))
+            .await?
+        }
         "search_log_archives" => {
             let environment = required_string(&arguments, "environment")?;
             let query = required_string(&arguments, "query")?;
@@ -5517,6 +5537,7 @@ mod tests {
             "logs",
             "archive_logs",
             "list_log_archives",
+            "export_log_archives",
             "search_log_archives",
             "get_log_archive",
             "prune_log_archives",

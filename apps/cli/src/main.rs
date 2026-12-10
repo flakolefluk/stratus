@@ -569,6 +569,13 @@ enum Command {
         #[arg(long, default_value_t = 20)]
         limit: i64,
     },
+    /// Download retained log chunks as newline-delimited JSON.
+    LogsArchiveExport {
+        /// Environment slug; falls back to `env` in `.stratus`.
+        environment: Option<String>,
+        #[arg(long, default_value_t = 200)]
+        limit: i64,
+    },
     /// Search retained log chunks for a case-insensitive substring.
     LogsArchiveSearch {
         /// Environment slug; falls back to `env` in `.stratus`.
@@ -4138,6 +4145,20 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 .get(&format!("/environments/{environment}/logs/archive?limit={limit}"))
                 .await?;
             println!("{}", serde_json::to_string_pretty(&response)?);
+        }
+        Command::LogsArchiveExport { environment, limit } => {
+            let environment = match environment.or_else(|| config.env.clone()) {
+                Some(environment) => environment,
+                None => anyhow::bail!("pass <environment> or set `env = <slug>` in .stratus"),
+            };
+            print!(
+                "{}",
+                client
+                    .get_text(&format!(
+                        "/environments/{environment}/logs/archive/export?limit={limit}"
+                    ))
+                    .await?
+            );
         }
         Command::LogsArchiveSearch {
             environment,

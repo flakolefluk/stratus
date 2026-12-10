@@ -101,9 +101,9 @@ Stream stalls:
 grep -c 'Event stream stalled' ~/.local/share/opencode/log/opencode.log
 ```
 
-### Pass after the second compaction (loops 395-414)
+### Pass after the second compaction (loops 395-416)
 
-A fresh session shipped **20 loops** (395-414) on top of the 350-loop handoff:
+A fresh session shipped **22 loops** (395-416) on top of the 350-loop handoff:
 private registry pull credentials, registry retention/GC, staged domain
 changes, external Postgres/MySQL attachment, bundled SeaweedFS object storage,
 preview comments edited in place, `schedule:list` plus scheduler-run proof,
@@ -111,8 +111,8 @@ OTLP tracing, staged deploy commands applying to their own release, command-Job
 cleanup, Sentry error tracking, community files, git-source builds in an
 in-cluster Job, encrypted deployment snapshots, retained environment logs,
 commit-pinned git builds, commit-pinned deploy hooks, the dashboard archive
-panel, archive search, and sealed CR variables. Tests **319**, MCP **237
-tools**. The 2026-12-09
+panel, archive search, NDJSON log export, sealed CR variables, and the
+dashboard commit field. Tests **319**, MCP **238 tools**. The 2026-12-09
 stall (5 h 19 m on a stale cargo lock) is documented in `docs/08`; long builds
 now run through `scripts/build-watchdog.py`. The 395-407 pass reached
 ~3,300 messages before its first compaction and resumed in a fresh session for

@@ -6,9 +6,9 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **414 loops** (46-414 in the third run; 297-414 across the
-> last passes). The 350-loop handoff covered loops **351-394**; the 395-414
-> pass shipped 20 loops. Everything is pushed to
+> Snapshot after **416 loops** (46-416 in the third run; 297-416 across the
+> last passes). The 350-loop handoff covered loops **351-394**; the 395-416
+> pass shipped 22 loops. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head. The pass was closed deliberately
 > after loop 412; start the next pass in a fresh session.
@@ -18,8 +18,9 @@
 > Sentry error tracking, community files, git-source builds in an in-cluster
 > Job, encrypted deployment snapshots, retained environment logs, commit-pinned
 > git builds, commit-pinned deploy hooks, a **dashboard archive panel**, archive search, and
-> **sealed environment variables in the CR**. Remaining work is encrypting the
-> database copy of settings, SSO, importers, and environment-blocked HA. See `docs/09-session-performance.md` for the rules.
+> **sealed environment variables in the CR** and **NDJSON log export**. Remaining
+> work is encrypting the database copy of settings, SSO, importers, and
+> environment-blocked HA. See `docs/09-session-performance.md` for the rules.
 
 **What v0.1 has today:** repository builds pinned to a requested or resolved commit in a per-deployment Job, encrypted release snapshots, retained environment logs with a dashboard archive panel, scoped views, staged configuration (variables, resources, commands, probes, sizing), immutable releases with config snapshots, config-aware rollback, and config diffs, masked variable values, staged secrets that never touch the database, log drains, secret promotion out of the spec, organization-wide secrets, masked release snapshots, a `/docs` API reference, `.stratus` CLI defaults, preview PR comments, an environment doctor, Slack notifications, rate-limited public deploy hooks, gateway cache purge by host/tag/URL, complete managed Reverb (provisioning, cleanup, unique hosts, Pusher variables, allowed origins, export/import, preview parity), full dashboard CRUD, idle database/cache
 sleep, persistent caches, automated certificates (local CA or cert-manager),
@@ -58,12 +59,12 @@ events, routes, certificates, members, tokens, deployments, backups, buckets,
 users, invitations, runs, deliveries, slow queries, cache keys) documented in
 OpenAPI.
 
-### Pass checkpoint (loop 414)
+### Pass checkpoint (loop 415)
 
 - **No in-flight work.** Everything is pushed and the tree is clean; `git
   log --oneline -1` is authoritative.
 - **Tests 319/319** (domain 37, control plane 194, shared secrets 5, operator
-  26, gateway 46, CLI 4, MCP 4, wake proxy 4), MCP **237 tools**, **disk
+  26, gateway 46, CLI 4, MCP 4, wake proxy 4), MCP **238 tools**, **disk
   ~12 GB host / 4 GB Docker VM free** after removing the `stratus-target`
   directory,
   **6 pods** at rest (production wakes on request), **0 Jobs**, **deployments 183-188, 192-194, and 203-213
@@ -123,6 +124,12 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 416 shipped:** the dashboard deploy form has an optional commit input;
+  it posts to the existing validated deploy route. Frontend types/build pass.
+- **Loop 415 shipped:** retained-log NDJSON export. The API streams chunks with
+  `application/x-ndjson` and an attachment filename; the dashboard has a
+  download link; CLI (`logs-archive-export`) and MCP (`export_log_archives`)
+  expose it. Verified on staging.
 - **Loop 414 shipped:** sealed environment variables in the `Environment` CR.
   Sensitive values are AES-256-GCM (`enc:v1:`) on create and staged rollout,
   opened by the operator before building workloads and by the control plane's
@@ -181,13 +188,14 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **This pass shipped 20 loops (395-414).** Private-registry pulls, registry
+- **This pass shipped 22 loops (395-416).** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
   git-source builds in an in-cluster Job, encrypted deployment snapshots,
   retained environment logs, commit-pinned git builds, commit-pinned deploy
-  hooks, the dashboard archive panel, archive search, and sealed CR variables.
+  hooks, the dashboard archive panel, archive search, NDJSON log export, sealed
+  CR variables, and the dashboard commit field.
   The previous 44-loop run (351-394) ended with 282 tests; this pass took the
   total to **296**.
 - **Queue/hook state:** staging deploy hook enabled (rotation/revocation
@@ -743,20 +751,21 @@ OpenAPI.
    `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-414)**.
+5. Pick one candidate from **Next loop candidates (post-416)**.
 
-### New session bootstrap (loop 415+)
+### New session bootstrap (loop 417+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-414)**.
+> results, and continue the loop from **Next loop candidates (post-416)**.
 > Git-source builds run in an in-cluster Job and record the resolved commit,
 > deploy hooks can pin a commit, release snapshots and sensitive CR variables
-> are encrypted at rest, environment logs are retained and searchable. Start
-> with the remaining secrets-at-rest work (the Postgres copy of settings); the
-> other candidates are large or environment-blocked, so report if that changes.
+> are encrypted at rest, environment logs are retained, searchable, and
+> exportable. Start with the remaining secrets-at-rest work (the Postgres copy
+> of settings); the other candidates are large or environment-blocked, so
+> report if that changes.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of thousands of messages.
@@ -1819,7 +1828,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-414)
+### Next loop candidates (post-416)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
@@ -1832,9 +1841,9 @@ vertical slice.
    `STRATUS_SECRET_KEY`. Remaining: the Postgres copy of `settings.env`, a
    re-encrypt/rotation pass, and sealed box/KMS. `etcd` encryption remains the
    cluster operator's job.
-3. ~~**Log retention**~~ (done, loops 409/412/413: hourly chunks, daily prune,
-   API/CLI/MCP, dashboard panel, search). Follow-up: a long-term
-   object-storage sink.
+3. ~~**Log retention**~~ (done, loops 409/412/413/415: hourly chunks, daily
+   prune, API/CLI/MCP, dashboard panel, search, NDJSON export). Follow-up: a
+   long-term object-storage sink.
 4. **Generated Rust SDK** — the TypeScript client exists; the Rust side is the
    hand-written CLI/MCP. A generator over `packages/api/openapi.yaml` is the
    honest version.
@@ -1866,6 +1875,12 @@ vertical slice.
 > while the Job runs as uid 1000, so `git rev-parse HEAD` fails with "detected
 > dubious ownership". Use `git -c safe.directory=/src -C /src …` in any Job
 > step that reads the clone.
+>
+> **Staging's deploy command failed once with `127.0.0.1:5434`** while a
+> command Job in the same environment printed the correct
+> `stratus-postgres:5432` URL. It did not reproduce; if a deploy command fails
+> on a DB port, run `run_command` with `printenv DATABASE_URL` and retry before
+> changing code.
 >
 > **Sensitive CR env values are sealed.** Read `/spec/env` through
 > `services::secrets_at_rest::open_value` (control plane) or

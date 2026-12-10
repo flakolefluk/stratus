@@ -640,6 +640,47 @@ pub async fn logs_archive_index(environment: Environment, Query(query): Query<Lo
     }
 }
 
+/// Download retained chunks as newline-delimited JSON, newest first.
+pub async fn logs_archive_export(
+    environment: Environment,
+    Query(query): Query<LogArchiveQuery>,
+) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::View).await {
+        return response;
+    }
+
+    let archives = match crate::services::log_archive::list(&environment.slug, query.limit).await {
+        Ok(archives) => archives,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    let mut body = String::new();
+    for archive in archives {
+        let line = json!({
+            "captured_at": archive.captured_at,
+            "source": archive.source,
+            "container": archive.container,
+            "content": archive.content,
+        });
+        body.push_str(&serde_json::to_string(&line).unwrap_or_default());
+        body.push('\n');
+    }
+
+    let mut response = body.into_response();
+    let headers = response.headers_mut();
+    headers.insert(
+        "content-type",
+        "application/x-ndjson; charset=utf-8".parse().expect("valid header"),
+    );
+    headers.insert(
+        "content-disposition",
+        format!("attachment; filename=\"{}-logs.ndjson\"", environment.slug)
+            .parse()
+            .expect("valid header"),
+    );
+    response
+}
+
 /// Search retained chunks for a case-insensitive substring.
 pub async fn logs_archive_search(environment: Environment, Query(query): Query<LogArchiveSearchQuery>) -> Response {
     if let Err(response) = access::require_environment(&environment, Access::View).await {

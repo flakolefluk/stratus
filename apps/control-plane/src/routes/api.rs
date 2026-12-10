@@ -291,6 +291,10 @@ pub fn routes(route: &mut Router) {
         environments::logs_archive_search,
     );
     route.get(
+        "/environments/{environment}/logs/archive/export",
+        environments::logs_archive_export,
+    );
+    route.get(
         "/environments/{environment}/logs/archive/{archive}",
         environments::logs_archive_show,
     );

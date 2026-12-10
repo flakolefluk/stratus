@@ -225,6 +225,15 @@ export default function EnvironmentShow({
                         className="mt-1 rounded border px-3 py-2"
                     />
                 </label>
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Commit (optional)</span>
+                    <input
+                        type="text"
+                        name="commit"
+                        placeholder="7-40 hex SHA"
+                        className="mt-1 rounded border px-3 py-2"
+                    />
+                </label>
                 <button
                     type="submit"
                     className="rounded-lg border px-3 py-2 text-sm font-medium"

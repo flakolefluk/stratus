@@ -152,7 +152,15 @@ export default function EnvironmentLogs({
             </pre>
 
             <section className="mt-8">
-                <h2 className="text-xl font-semibold">Retained archive</h2>
+                <div className="flex flex-wrap items-baseline gap-3">
+                    <h2 className="text-xl font-semibold">Retained archive</h2>
+                    <a
+                        className="text-sm underline"
+                        href={`/environments/${environment.slug}/logs/archive/export`}
+                    >
+                        download NDJSON
+                    </a>
+                </div>
                 <p className="mt-1 text-sm text-neutral-500">
                     {retention_days === 0
                         ? 'Archiving is disabled (retention 0).'
