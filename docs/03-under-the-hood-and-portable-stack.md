@@ -282,3 +282,26 @@ This keeps the install self-contained without pretending we can operate every st
 - **Is it ElastiCache/RDS?** No, not by default. ElastiCache and RDS are Private Cloud options. Default MySQL and Valkey are Laravel-operated; Postgres is Neon.
 - **Can we run "the whole thing" on our own K8s?** Yes — if we invert the defaults: OSS primitives in-cluster, managed services as optional adapters.
 - **What's the honest tradeoff?** K8s gives portability but makes you the operator of Postgres/MySQL/Valkey. Bundle what you can operate well (Postgres, Valkey), require external for what you can't (object storage, MySQL in v0.1), and publish honest SLOs (especially for scale-to-zero).
+
+## 9. Implementation status (loop 464)
+
+The portable stack in this document is now mostly implemented on kind:
+
+- **Control plane** — Laravel Rust with Inertia/React, JSON:API, CLI, MCP, and a
+  generated Rust client.
+- **Data plane** — the operator reconciles Environment/Reverb/Preview/Database/
+  Cache/Queue CRDs; the gateway does host routing, TLS, wake, cache purge,
+  blocked path prefixes, and request body limits; the wake proxy sleeps and
+  wakes databases/caches.
+- **Builds** — per-deployment git Jobs with a generated Dockerfile, an ephemeral
+  rootless BuildKit, a shared cache PVC with quota, and an optional
+  per-application remote BuildKit address.
+- **Identity** — password/2FA sessions, OIDC SSO with PKCE and group→role,
+  scoped API tokens, and sign-out-everywhere.
+- **Secrets** — K8s Secrets for staged values; release snapshots, CR env, and
+  staged Postgres settings sealed with AES-256-GCM and rotatable.
+- **Integrations** — GitHub/GitLab/Bitbucket token + OAuth connection and
+  PR/MR webhooks, Forge/Heroku/Laravel Cloud import, S3 object storage, log
+  sinks and drains, Slack/email/HMAC notifications, Sentry/OTLP.
+- **Not yet** — first install on a real host, published multi-arch images,
+  SAML, bundled MySQL, SQS, and multi-node/HA validation.
