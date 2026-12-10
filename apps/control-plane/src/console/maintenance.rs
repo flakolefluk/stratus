@@ -997,3 +997,21 @@ pub async fn prune_log_sink_scheduled() -> laravel::Result<()> {
 
     Ok(())
 }
+
+/// Measure the shared BuildKit cache and clear it when over the limit.
+#[command("maintenance:prune-build-cache")]
+pub async fn prune_build_cache(#[arg(long)] dry_run: bool, console: &mut Console) -> laravel::Result<()> {
+    let report = crate::services::build_cache::prune(dry_run)
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))?;
+
+    console.info(serde_json::to_string_pretty(&report).unwrap_or_default());
+
+    Ok(())
+}
+
+pub async fn prune_build_cache_scheduled() -> laravel::Result<()> {
+    let _ = crate::services::build_cache::prune(false).await;
+
+    Ok(())
+}

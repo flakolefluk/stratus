@@ -6558,3 +6558,19 @@ Verified against a local list/delete stub with one old and one recent object:
 - Apply deleted only
   `/logs/logs/siren/2026-11-01/1-app.ndjson`; the recent object stayed.
 - The bucket resource and stub were removed.
+
+## Build cache quota (loop 433)
+
+`maintenance:prune-build-cache [--dry-run]` runs a short Job on the
+`STRATUS_BUILD_CACHE_PVC`, measures `/cache/buildkit`, and clears it when it
+exceeds `STRATUS_BUILD_CACHE_MAX_MB` (default 8000). A daily 04:10 task runs it;
+the report includes size, limit, and whether it pruned. BuildKit repopulates the
+cache on the next build.
+
+Verified with a throwaway 1 GiB PVC seeded with a 2 MB file and a 1 MB limit:
+
+- Dry run reported `size_mb=2`, `over_limit`, and left the file.
+- Apply reported `pruned`; a follow-up pod saw **0** entries in
+  `/cache/buildkit`.
+- The PVC, seed/check pods, Job, and override were removed; staging/production/
+  `ws` stayed 200/200/OK.
