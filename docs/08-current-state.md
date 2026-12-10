@@ -43,6 +43,11 @@
   queued runs); earlier milestones were green. One run (`Add a composite deploy
   action`) failed on a flaky **ETXTBSY** fake-`buildctl` test; loop 446 fixes it
   with unique temp dirs and a retry.
+- **Loop 500 shipped:** first real `helm install` and `helm upgrade` of the
+  chart in a throwaway namespace, with locally built images and an external
+  scratch database: 71 migrations on install, pod Ready, Service reachable;
+  upgrade rolled a new pod with config/secret checksums and logged "no pending
+  migrations". Added `operator.enabled` for shared clusters. Verified cleanup.
 - **Loop 499 shipped:** chart resource names are release-scoped (`<release>-*`
   for non-`stratus` releases), so a second release no longer collides on
   cluster-scoped RBAC. The default render is unchanged apart from no longer
@@ -59,7 +64,7 @@
   `ws.siren.local` OK; 7 pods at rest, 0 Jobs, only the `siren` application and
   PR 7 preview, no caches/databases/queues, no custom roles or org-scoped
   tokens left over.
-- **Disk:** **~7 GB host** after loop 498; the Linux image, scratch database,
+- **Disk:** **~5.6 GB host** after loop 500; the Linux images, scratch database,
   and temp build context were removed. Build in the Docker VM (not the external
   SSD, which is very slow for Cargo) and copy only the finished binary out.
 - **Disk note:** **~10 GB host** after removing the shared target and provider-test

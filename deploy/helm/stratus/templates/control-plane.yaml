@@ -81,6 +81,10 @@ spec:
       labels:
         {{- include "stratus.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: control-plane
+      annotations:
+        # Roll the pod when config or the sealing key changes.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
     spec:
       serviceAccountName: {{ include "stratus.fullname" . }}-control-plane
       securityContext:

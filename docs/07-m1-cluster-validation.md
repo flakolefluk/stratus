@@ -7356,3 +7356,29 @@ previous chart except that the Namespace resource is no longer rendered by
 default (install with `--create-namespace`, as every install path already
 does). Release `other` in `other-ns` renders `other-*` names and namespaces
 everything into `other-ns`. `helm lint` and `make yaml` pass.
+
+## First chart install and upgrade (loop 500)
+
+Built Linux control-plane and operator binaries from the pinned toolchain,
+packaged them into local images, and ran the real chart in a fresh namespace:
+
+```sh
+helm install stratus-test deploy/helm/stratus -n stratus-helm-test -f test-values.yaml
+```
+
+with `postgres.mode=external` pointing at a scratch database, external Valkey,
+and registry/BuildKit/object storage/ingress disabled. Results:
+
+- **Install:** control-plane pod **1/1 Ready**; the `migrate` init container ran
+  **71 migrations** from empty; the gateway pod was Ready; the in-cluster
+  Service answered `/up` and `/login` (FQDN from another pod, Host header set).
+- **Upgrade:** `helm upgrade --set-string controlPlane.env.STRATUS_HELM_TEST=2`
+  rolled a new pod through the new `checksum/config` annotation; its init
+  container logged **"No pending migrations found"** and the new pod was Ready.
+- **Cleanup:** `helm uninstall` removed the namespaces resources and the
+  release-scoped ClusterRoles; the scratch database and namespace were removed.
+
+Two chart fixes came out of it: the operator can be disabled
+(`operator.enabled=false`) when another operator already reconciles the cluster,
+and the control-plane/operator pod templates now carry config/secret checksums,
+so configuration changes roll pods on upgrade instead of leaving stale env.

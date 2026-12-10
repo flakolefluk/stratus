@@ -68,6 +68,7 @@ Object storage is always external (S3/R2) in v0.1.
 | `domain` | `apps.example.com` | Base domain for platform hostnames |
 | `namespace` | release namespace | Override the namespace templates use |
 | `createNamespace` | `false` | Render a Namespace resource (install also supports `--create-namespace`) |
+| `operator.enabled` | `true` | Disable when another operator already reconciles the cluster |
 | `controlPlane.migrations.enabled` | `true` | Run `migrate --force` in a `migrate` init container before the app starts |
 | `postgres.mode` | `bundled` | `bundled` or `external` |
 | `postgres.storage` | `10Gi` | CNPG volume size |

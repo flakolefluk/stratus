@@ -1,3 +1,4 @@
+{{- if .Values.operator.enabled }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -72,6 +73,8 @@ spec:
       labels:
         {{- include "stratus.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: operator
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
     spec:
       serviceAccountName: {{ include "stratus.fullname" . }}-operator
       securityContext:
@@ -120,3 +123,4 @@ spec:
               - key: {{ .Values.secrets.keyFile.key }}
                 path: {{ base .Values.secrets.keyFile.path }}
       {{- end }}
+{{- end }}
