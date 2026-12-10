@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 483**. Statuses below were checked against the tree
+> Snapshot at **loop 484**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -51,7 +51,7 @@ between you and that sentence.
 
 | # | Service | Status | What's actually missing |
 |---|---|---|---|
-| 1 | Identity & RBAC | **Partial** | OIDC SSO with PKCE, provisioning, and group-to-role mapping (loops 428/449); built-in owner/admin/manager/developer/member/finance/restricted/viewer roles (loops 481/482); SCIM 2.0 user provisioning (loop 483); SAML, SCIM groups/custom roles remain; tokens can be scoped to one application (450) or environment (453) |
+| 1 | Identity & RBAC | **Partial** | OIDC SSO with PKCE, provisioning, and group-to-role mapping (loops 428/449); built-in owner/admin/manager/developer/member/finance/restricted/viewer roles (loops 481/482); SCIM 2.0 user provisioning and role groups (loops 483/484); SAML and custom roles remain; tokens can be scoped to one application (450) or environment (453) |
 | 2 | Source control | **Partial** | GitHub (token/OAuth, pickers, detection, CLI/MCP), GitLab, and Bitbucket connection with CLI/MCP (loops 421-436). All three providers support token and OAuth connection; no provider gaps remain. |
 | 3 | App/env registry | **Done** | Staged config covers rollout settings and domain edits (with a badge on the app page) |
 | 4 | Deploy orchestrator | **Done** | Commit-pinned hooks and API deploys (loop 411); releases snapshot config (encrypted, masked in API/UI), rollback restores it, and releases diff config |

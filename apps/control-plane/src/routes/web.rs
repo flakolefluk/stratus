@@ -33,6 +33,14 @@ pub fn routes(route: &mut Router) {
     route
         .post("/scim/v2/Users", scim::create_user)
         .without_middleware::<PreventRequestForgery>();
+    route.get("/scim/v2/Groups", scim::groups);
+    route
+        .post("/scim/v2/Groups", scim::create_group)
+        .without_middleware::<PreventRequestForgery>();
+    route.get("/scim/v2/Groups/{id}", scim::group);
+    route
+        .patch("/scim/v2/Groups/{id}", scim::patch_group)
+        .without_middleware::<PreventRequestForgery>();
     route.get("/scim/v2/Users/{id}", scim::user);
     route
         .patch("/scim/v2/Users/{id}", scim::patch_user)

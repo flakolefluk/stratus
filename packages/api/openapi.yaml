@@ -5651,6 +5651,66 @@ paths:
         "404":
           description: Not found
 
+
+  /scim/v2/Groups:
+    get:
+      operationId: scimListGroups
+      summary: List role groups
+      security:
+        - ScimBearer: []
+      responses:
+        "200":
+          description: SCIM ListResponse of role groups
+    post:
+      operationId: scimCreateGroup
+      summary: Add members to a role group
+      security:
+        - ScimBearer: []
+      requestBody:
+        required: true
+        content:
+          application/scim+json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Group with its members
+        "400":
+          description: Unknown or non-assignable role group
+  /scim/v2/Groups/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: scimGetGroup
+      summary: Show a role group and its members
+      security:
+        - ScimBearer: []
+      responses:
+        "200":
+          description: SCIM Group
+        "404":
+          description: Not found
+    patch:
+      operationId: scimPatchGroup
+      summary: Add or remove members in a role group
+      security:
+        - ScimBearer: []
+      requestBody:
+        required: true
+        content:
+          application/scim+json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Group with its members
+        "404":
+          description: Not found
+
 components:
   securitySchemes:
     ScimBearer:

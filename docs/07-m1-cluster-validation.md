@@ -7067,3 +7067,20 @@ Verified live with `application/scim+json`:
   it with the default `member` role; DELETE **204** removed the membership and
   the user. No SCIM users remained.
 - Chart renders `scim.enabled`/token/org/env; control plane tests **221**.
+
+## SCIM 2.0 groups (loop 484)
+
+Role groups round-trip through SCIM. Six assignable groups exist:
+`viewer`, `finance`, `restricted`, `developer`, `member`, and `manager`;
+`owner`/`admin` are deliberately not assignable from an IdP. `POST` adds the
+listed members to the role, `PATCH` with `add`/`remove` on `members` moves them,
+and removing a member from a group demotes to `STRATUS_SCIM_DEFAULT_ROLE`.
+
+Verified live with a throwaway SCIM user:
+
+- `GET /scim/v2/Groups` → 6 groups.
+- `PATCH /Groups/manager` add → **200**, membership role `manager`.
+- `PATCH` remove → **200**, role fell back to `member`.
+- `POST /Groups` with `displayName: developer` → **200**, role `developer`.
+- `/Groups/admin` GET and PATCH → **404**.
+- Deleting the user left no SCIM users. Control plane tests **222**.

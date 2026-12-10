@@ -504,6 +504,221 @@ pub async fn delete_user(headers: HeaderMap, Params(id): Params<i64>) -> Respons
     StatusCode::NO_CONTENT.into_response()
 }
 
+const GROUP_SCHEMA: &str = "urn:ietf:params:scim:schemas:core:2.0:Group";
+
+/// Roles that an identity provider may assign through SCIM groups. Owner and
+/// admin are deliberately excluded from provisioning.
+fn assignable_role(value: &str) -> Option<Role> {
+    match Role::parse(value.trim().to_lowercase().as_str())? {
+        Role::Owner | Role::Admin => None,
+        role => Some(role),
+    }
+}
+
+fn assignable_roles() -> Vec<Role> {
+    vec![
+        Role::Viewer,
+        Role::Finance,
+        Role::Restricted,
+        Role::Developer,
+        Role::Member,
+        Role::Manager,
+    ]
+}
+
+async fn group_members(organization_id: i64, role: Role) -> laravel::Result<Vec<Value>> {
+    let memberships = Membership::query()
+        .filter(Membership::organization_id.eq(organization_id))
+        .filter(Membership::role.eq(role.as_str()))
+        .get()
+        .await?;
+    let mut members = Vec::new();
+    for membership in memberships {
+        if let Some(user) = User::query().filter(User::id.eq(membership.user_id)).first().await? {
+            members.push(json!({
+                "value": user.id.to_string(),
+                "display": user.email,
+                "type": "User",
+            }));
+        }
+    }
+    Ok(members)
+}
+
+fn group_json(role: Role, members: Vec<Value>) -> Value {
+    json!({
+        "schemas": [GROUP_SCHEMA],
+        "id": role.as_str(),
+        "displayName": role.as_str(),
+        "members": members,
+        "meta": {
+            "resourceType": "Group",
+            "location": format!("/scim/v2/Groups/{}", role.as_str()),
+        },
+    })
+}
+
+fn group_member_ids(payload: &Value) -> Vec<i64> {
+    payload
+        .get("members")
+        .and_then(Value::as_array)
+        .map(|members| {
+            members
+                .iter()
+                .filter_map(|member| {
+                    member
+                        .get("value")
+                        .and_then(Value::as_str)
+                        .and_then(|value| value.parse::<i64>().ok())
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// `GET /scim/v2/Groups`
+pub async fn groups(headers: HeaderMap) -> Response {
+    let organization_id = match authorize(&headers).await {
+        Ok(id) => id,
+        Err(response) => return response,
+    };
+
+    let mut resources = Vec::new();
+    for role in assignable_roles() {
+        let members = match group_members(organization_id, role).await {
+            Ok(members) => members,
+            Err(error) => return scim_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
+        };
+        resources.push(group_json(role, members));
+    }
+
+    scim_json(
+        StatusCode::OK,
+        json!({
+            "schemas": [LIST_SCHEMA],
+            "totalResults": resources.len(),
+            "startIndex": 1,
+            "itemsPerPage": resources.len(),
+            "Resources": resources,
+        }),
+    )
+}
+
+/// `GET /scim/v2/Groups/{id}`
+pub async fn group(headers: HeaderMap, Params(id): Params<String>) -> Response {
+    let organization_id = match authorize(&headers).await {
+        Ok(id) => id,
+        Err(response) => return response,
+    };
+    let Some(role) = assignable_role(&id) else {
+        return scim_error(StatusCode::NOT_FOUND, "group not found");
+    };
+
+    match group_members(organization_id, role).await {
+        Ok(members) => scim_json(StatusCode::OK, group_json(role, members)),
+        Err(error) => scim_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
+    }
+}
+
+/// `POST /scim/v2/Groups` — role groups are built in, so this adds the listed
+/// members to the requested role.
+pub async fn create_group(headers: HeaderMap, axum::Json(payload): axum::Json<Value>) -> Response {
+    let organization_id = match authorize(&headers).await {
+        Ok(id) => id,
+        Err(response) => return response,
+    };
+    let Some(name) = payload
+        .get("displayName")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+    else {
+        return scim_error(StatusCode::BAD_REQUEST, "displayName is required");
+    };
+    let Some(role) = assignable_role(name) else {
+        return scim_error(StatusCode::BAD_REQUEST, "unknown or non-assignable role group");
+    };
+
+    for user_id in group_member_ids(&payload) {
+        if let Err(error) = set_role(user_id, organization_id, role).await {
+            return scim_error(StatusCode::BAD_REQUEST, error.to_string());
+        }
+    }
+
+    match group_members(organization_id, role).await {
+        Ok(members) => scim_json(StatusCode::OK, group_json(role, members)),
+        Err(error) => scim_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
+    }
+}
+
+/// `PATCH /scim/v2/Groups/{id}` — add or remove members from a role group.
+pub async fn patch_group(
+    headers: HeaderMap,
+    Params(id): Params<String>,
+    axum::Json(payload): axum::Json<Value>,
+) -> Response {
+    let organization_id = match authorize(&headers).await {
+        Ok(id) => id,
+        Err(response) => return response,
+    };
+    let Some(role) = assignable_role(&id) else {
+        return scim_error(StatusCode::NOT_FOUND, "group not found");
+    };
+
+    let operations = payload.get("Operations").and_then(Value::as_array);
+    if let Some(operations) = operations {
+        for operation in operations {
+            let kind = operation.get("op").and_then(Value::as_str).unwrap_or("replace");
+            let path = operation.get("path").and_then(Value::as_str).unwrap_or("");
+            if path != "members" {
+                continue;
+            }
+            let value = operation.get("value").cloned().unwrap_or(Value::Null);
+            let members = if value.is_array() {
+                group_member_ids(&json!({ "members": value }))
+            } else {
+                Vec::new()
+            };
+            for user_id in members {
+                match kind.to_lowercase().as_str() {
+                    "add" => {
+                        if let Err(error) = set_role(user_id, organization_id, role).await {
+                            return scim_error(StatusCode::BAD_REQUEST, error.to_string());
+                        }
+                    }
+                    "remove" => {
+                        // A user removed from a role group falls back to the
+                        // SCIM default role instead of losing membership.
+                        if let Err(error) = set_role(user_id, organization_id, default_role()).await {
+                            return scim_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    for user_id in group_member_ids(&payload) {
+        if let Err(error) = set_role(user_id, organization_id, role).await {
+            return scim_error(StatusCode::BAD_REQUEST, error.to_string());
+        }
+    }
+
+    audit::record(
+        "scim.group.updated",
+        "group",
+        role.as_str(),
+        json!({ "organization_id": organization_id }),
+    )
+    .await;
+
+    match group_members(organization_id, role).await {
+        Ok(members) => scim_json(StatusCode::OK, group_json(role, members)),
+        Err(error) => scim_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
+    }
+}
+
 /// `GET /scim/v2/ServiceProviderConfig`
 pub async fn config(headers: HeaderMap) -> Response {
     if let Err(response) = authorize(&headers).await {
@@ -531,7 +746,7 @@ pub async fn config(headers: HeaderMap) -> Response {
 
 #[cfg(test)]
 mod tests {
-    use super::{email_from, filter_email, name_from, role_from_groups};
+    use super::{assignable_role, assignable_roles, email_from, filter_email, name_from, role_from_groups};
     use crate::services::access::Role;
     use serde_json::json;
 
@@ -545,6 +760,17 @@ mod tests {
         assert_eq!(email_from(&payload).as_deref(), Some("alice@example.test"));
         assert_eq!(name_from(&payload).as_deref(), Some("Alice Example"));
         assert_eq!(role_from_groups(&payload), Some(Role::Manager));
+    }
+
+    #[test]
+    fn groups_only_assign_non_admin_roles() {
+        assert_eq!(assignable_role("manager"), Some(Role::Manager));
+        assert_eq!(assignable_role("Viewer"), Some(Role::Viewer));
+        assert_eq!(assignable_role("finance"), Some(Role::Finance));
+        assert_eq!(assignable_role("admin"), None);
+        assert_eq!(assignable_role("owner"), None);
+        assert_eq!(assignable_role("superuser"), None);
+        assert_eq!(assignable_roles().len(), 6);
     }
 
     #[test]
