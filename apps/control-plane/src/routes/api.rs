@@ -232,6 +232,7 @@ pub fn routes(route: &mut Router) {
         environments::export_environments,
     );
     route.post("/applications/{application}/environments", environments::store);
+    route.post("/applications/{application}/duplicate", applications::duplicate);
     route.delete("/environments/{environment}", environments::destroy);
     route.get("/environments/{environment}/activity.csv", environments::activity_csv);
     route.patch("/environments/{environment}", environments::update);

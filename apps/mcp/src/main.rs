@@ -585,6 +585,7 @@ fn tools() -> Value {
                 "required": ["organization", "token", "application"]
             }
         },
+        { "name": "duplicate_application", "description": "Copy an application's config and environments (paused; no resources/domains/previews).", "inputSchema": { "type": "object", "properties": { "application": { "type": "string" }, "name": { "type": "string" }, "slug": { "type": "string" } }, "required": ["application", "name", "slug"] } },
         { "name": "create_api_token", "description": "Create an API token; the plaintext is returned once.", "inputSchema": { "type": "object", "properties": { "name": { "type": "string" }, "scopes": { "type": "array", "items": { "type": "string" } }, "application": { "type": "string", "description": "Restrict to one application slug" }, "user": { "type": "string" }, "expires_in_days": { "type": "integer" } }, "required": ["name"] } },
         { "name": "delete_api_token", "description": "Delete an API token.", "inputSchema": { "type": "object", "properties": { "token": { "type": "integer" } }, "required": ["token"] } },
         { "name": "rotate_api_token", "description": "Rotate an API token; the new plaintext is returned once.", "inputSchema": { "type": "object", "properties": { "token": { "type": "integer" } }, "required": ["token"] } },
@@ -3629,6 +3630,18 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .post(
                     &format!("/organizations/{organization}/importers/laravel-cloud/import"),
                     &json!({ "token": token, "application": application }),
+                )
+                .await?;
+            pretty(result)
+        }
+        "duplicate_application" => {
+            let application = required_string(&arguments, "application")?;
+            let name = required_string(&arguments, "name")?;
+            let slug = required_string(&arguments, "slug")?;
+            let result: Value = api
+                .post(
+                    &format!("/applications/{application}/duplicate"),
+                    &json!({ "name": name, "slug": slug }),
                 )
                 .await?;
             pretty(result)

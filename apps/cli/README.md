@@ -131,6 +131,7 @@ stratus ops-status
 stratus log-sink-run --dry-run
 stratus build-cache-prune --dry-run
 stratus token-create --name ci --scopes read --application siren
+stratus app-duplicate siren --name "Siren Copy" --slug siren-copy
 stratus usage-digest
 stratus schedules-retention-preview --days 30
 stratus usage-alerts

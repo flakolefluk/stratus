@@ -675,6 +675,29 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/BuildPlan"
+  /applications/{application}/duplicate:
+    parameters:
+      - $ref: "#/components/parameters/ApplicationSlug"
+    post:
+      operationId: duplicateApplication
+      summary: Copy an application's config and environments (paused; no resources)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, slug]
+              properties:
+                name:
+                  type: string
+                slug:
+                  type: string
+      responses:
+        "200":
+          description: Imported application and environments
+        "409":
+          description: Slug already used
   /applications/{application}/environments:
     parameters:
       - $ref: "#/components/parameters/ApplicationSlug"

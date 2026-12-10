@@ -165,6 +165,20 @@ impl Client {
         )
         .await
     }
+    /// Copy an application's config and environments (paused; no resources)
+    pub async fn duplicate_application(
+        &self,
+        application: &str,
+        body: &serde_json::Value,
+    ) -> Result<serde_json::Value, Error> {
+        self.request(
+            "POST",
+            &format!("/applications/{application}/duplicate"),
+            &[],
+            Some(body),
+        )
+        .await
+    }
     /// List environments for an application
     pub async fn list_environments(&self, application: &str) -> Result<serde_json::Value, Error> {
         self.request("GET", &format!("/applications/{application}/environments"), &[], None)

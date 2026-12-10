@@ -990,6 +990,14 @@ enum Command {
     },
     /// Send a sample route alert to the application's notification channels.
     AppRouteAlertTest { application: String },
+    /// Copy an application's configuration and environments.
+    AppDuplicate {
+        application: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        slug: String,
+    },
     /// Show usage and deployment summary for an application.
     AppOverview { application: String },
     /// List explicit members for an application.
@@ -4880,6 +4888,19 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             } else {
                 println!("route alert test sent for {application}: {result}");
             }
+        }
+        Command::AppDuplicate {
+            application,
+            name,
+            slug,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/applications/{application}/duplicate"),
+                    &serde_json::json!({ "name": name, "slug": slug }),
+                )
+                .await?;
+            println!("{}", serde_json::to_string_pretty(&result)?);
         }
         Command::AppOverview { application } => {
             let overview: serde_json::Value = client.get(&format!("/applications/{application}/overview")).await?;

@@ -6823,3 +6823,15 @@ changes to code/Cargo files and on demand.
 Verification is CI-only: this host has no Docker Hub access and no arm64
 emulation, so the local loop cannot build the amd64 images. The workflow result
 is checked in CI.
+
+## Application duplication (loop 455)
+
+`POST /api/applications/{application}/duplicate` copies the application's build
+config and non-preview environments (paused) by exporting the app with secrets
+and importing it under a new slug; managed resources, domains, previews, and
+Reverbs are intentionally not duplicated. CLI `app-duplicate` and MCP
+`duplicate_application` expose it (MCP now **269 tools**).
+
+Verified by duplicating `siren` into `siren-copy`: only `siren-copy-production`
+and `siren-copy-staging` were created (paused, 0 replicas) with sealed
+`APP_KEY`; the preview-derived environment was skipped. The copy was deleted.

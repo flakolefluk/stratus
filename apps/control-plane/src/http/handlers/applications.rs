@@ -671,6 +671,74 @@ pub struct UpdateApplication {
 
 #[laravel::input]
 #[validate(anyone)]
+pub struct DuplicateApplication {
+    #[validate(required, max_length(255))]
+    name: String,
+    #[validate(required, max_length(63))]
+    slug: String,
+}
+
+/// Copy an application's configuration and environments (resources, domains,
+/// previews, and Reverbs are not duplicated).
+pub async fn duplicate(application: Application, Valid(form): Valid<DuplicateApplication>) -> Response {
+    if let Err(response) = access::require_application(&application, Access::Manage).await {
+        return response;
+    }
+    if !valid_import_slug(&form.slug) {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "slug must be lowercase letters, digits, or hyphens",
+        )
+            .into_response();
+    }
+    match Application::query()
+        .filter(Application::slug.eq(form.slug.clone()))
+        .first()
+        .await
+    {
+        Ok(Some(_)) => return (StatusCode::CONFLICT, "application slug is already used").into_response(),
+        Ok(None) => {}
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    }
+
+    let mut manifest = match crate::services::application_export::build(&application, true).await {
+        Ok(manifest) => manifest,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+    let Some(object) = manifest.as_object_mut() else {
+        return (StatusCode::INTERNAL_SERVER_ERROR, "export produced no manifest").into_response();
+    };
+    object.insert(
+        "application".to_string(),
+        json!({
+            "name": form.name,
+            "slug": form.slug,
+            "region": application.region,
+            "repository": application.repository,
+            "branch": application.branch,
+            "root_directory": application.root_directory,
+            "framework": application.framework,
+            "runtime": application.runtime,
+            "build_commands": application.build_command_list(),
+        }),
+    );
+    if let Some(environments) = object.get_mut("environments").and_then(serde_json::Value::as_array_mut) {
+        for environment in environments {
+            environment["domains"] = json!([]);
+        }
+    }
+    object.insert(
+        "resources".to_string(),
+        json!({ "databases": [], "caches": [], "queues": [], "buckets": [] }),
+    );
+    // Keep `previews` so the importer skips preview-derived environments.
+    object.insert("reverbs".to_string(), json!([]));
+
+    import_manifest(application.organization_id, serde_json::Value::Object(object.clone())).await
+}
+
+#[laravel::input]
+#[validate(anyone)]
 pub struct AddApplicationMember {
     #[validate(required, max_length(255))]
     user: String,
