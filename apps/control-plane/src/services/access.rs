@@ -437,6 +437,32 @@ pub async fn authorize(organization_id: i64, required: Role) -> Result<(), Respo
     }
 }
 
+/// Require a permission in at least one organization. Used by endpoints whose
+/// records are global rather than organization-scoped, such as the audit log.
+pub async fn require_permission_anywhere(permission: Permission) -> Result<(), Response> {
+    let Some(organizations) = member_organization_ids()
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?
+    else {
+        return Ok(());
+    };
+
+    for organization in organizations {
+        if matches!(
+            organization_access(organization).await,
+            Ok(Some(access)) if access.can(permission)
+        ) {
+            return Ok(());
+        }
+    }
+
+    Err((
+        StatusCode::FORBIDDEN,
+        format!("requires the {permission} permission in an organization"),
+    )
+        .into_response())
+}
+
 /// Require one fine-grained organization permission.
 pub async fn authorize_permission(organization_id: i64, permission: Permission) -> Result<(), Response> {
     if !scope_allows_organization(organization_id) {

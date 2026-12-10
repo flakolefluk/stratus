@@ -43,6 +43,9 @@
   queued runs); earlier milestones were green. One run (`Add a composite deploy
   action`) failed on a flaky **ETXTBSY** fake-`buildctl` test; loop 446 fixes it
   with unique temp dirs and a retry.
+- **Loop 505 shipped:** audit log listing/export now require `audit:read` (via
+  `require_permission_anywhere`); pruning is platform-admin only. Verified with
+  an audit-only role: 200 read/export, 403 prune, 403 after clearing the set.
 - **Loop 504 shipped:** `scripts/sbom.py` generates one CycloneDX 1.5 SBOM from
   every `Cargo.lock` (711 components from 10 lockfiles), `make sbom` validates
   it, and CI plus the image workflow upload the artifact. Cosign signing and

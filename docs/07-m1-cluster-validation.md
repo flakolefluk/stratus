@@ -7477,3 +7477,16 @@ name/version pairs. CI has a dedicated SBOM job and uploads the artifact; the
 image workflow generates one alongside each multi-arch build. Signing
 (cSigstore/cosign) and registry attestations still need a signing identity and
 a published registry.
+
+## Audit access requires a permission (loop 505)
+
+`/api/audit-logs` and its CSV export were reachable by any API token. They now
+require `audit:read` in at least one organization (a custom role grant, or a
+built-in admin/owner default), and pruning is platform-admin only. The new
+`require_permission_anywhere` helper serves endpoints whose rows are global
+rather than organization-scoped; a role granted `audit:read` can therefore read
+across organizations, so grant it deliberately.
+
+Verified live with an audit-only custom role: listing and export returned
+**200**, prune returned **403**, and replacing the permission set with an empty
+list flipped listing to **403**. The role, user, and token were deleted.

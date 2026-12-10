@@ -1,6 +1,7 @@
 use laravel::prelude::*;
 
 use crate::models::AuditLog;
+use crate::services::access::{self, Permission};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -11,6 +12,10 @@ pub struct PruneAudit {
 }
 
 pub async fn prune(Valid(form): Valid<PruneAudit>) -> Response {
+    if let Err(response) = access::require_platform_admin().await {
+        return response;
+    }
+
     let cutoff = laravel::now().minus(i64::from(form.older_than_days).days());
     let dry_run = form.dry_run.unwrap_or(true);
 
@@ -66,11 +71,23 @@ pub struct AuditQuery {
 }
 
 pub async fn index(Query(query): Query<AuditQuery>) -> laravel::Result<Json<Vec<AuditLog>>> {
+    if let Err(response) = access::require_permission_anywhere(Permission::AuditRead).await {
+        return Err(laravel::abort_with(
+            response.status(),
+            "requires the audit:read permission",
+        ));
+    }
     Ok(Json(filtered(&query).await?))
 }
 
 /// Download the same filtered events as CSV.
 pub async fn export(Query(query): Query<AuditQuery>) -> Response {
+    if access::require_permission_anywhere(Permission::AuditRead)
+        .await
+        .is_err()
+    {
+        return (StatusCode::FORBIDDEN, "requires the audit:read permission").into_response();
+    }
     let events = match filtered(&query).await {
         Ok(events) => events,
         Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
