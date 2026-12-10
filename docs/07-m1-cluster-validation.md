@@ -6621,3 +6621,14 @@ Verified against a local Bitbucket stub:
   staging/production/`ws` stayed 200/200/OK.
 
 Tests: **341** (control plane 213); fmt/clippy are clean.
+
+## GitLab and Bitbucket CLI/MCP commands (loop 436)
+
+The CLI gained `gitlab-status/connect/disconnect/projects/branches` and
+`bitbucket-status/connect/disconnect/repos/branches`; MCP exposes the same ten
+operations (MCP now has **260 tools**).
+
+Verified against the live control plane with both providers disconnected: the
+CLI printed "not connected" for each, and MCP `get_gitlab_connection` returned
+`connected: false` with the public API base. The connect/project/branch flows
+were verified through the API/UI in loops 434 and 435.

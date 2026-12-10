@@ -430,6 +430,42 @@ enum Command {
         #[arg(long)]
         server: String,
     },
+    /// Show the organization's GitLab connection status.
+    GitlabStatus { organization: String },
+    /// Connect a GitLab token (validated, sealed at rest).
+    GitlabConnect {
+        organization: String,
+        #[arg(long)]
+        token: String,
+    },
+    /// Disconnect the organization's GitLab token.
+    GitlabDisconnect { organization: String },
+    /// List GitLab projects the token can see.
+    GitlabProjects { organization: String },
+    /// List branches for a GitLab project.
+    GitlabBranches {
+        organization: String,
+        #[arg(long)]
+        project: String,
+    },
+    /// Show the organization's Bitbucket connection status.
+    BitbucketStatus { organization: String },
+    /// Connect a Bitbucket access token (validated, sealed at rest).
+    BitbucketConnect {
+        organization: String,
+        #[arg(long)]
+        token: String,
+    },
+    /// Disconnect the organization's Bitbucket token.
+    BitbucketDisconnect { organization: String },
+    /// List Bitbucket repositories the token can see.
+    BitbucketRepos { organization: String },
+    /// List branches for a Bitbucket repository.
+    BitbucketBranches {
+        organization: String,
+        #[arg(long)]
+        repository: String,
+    },
     /// Import one Laravel Forge site as an application.
     ForgeImport {
         organization: String,
@@ -3848,6 +3884,111 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         "unsupported"
                     }
                 );
+            }
+        }
+        Command::GitlabStatus { organization } => {
+            let result: serde_json::Value = client.get(&format!("/organizations/{organization}/gitlab")).await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else if result["connected"].as_bool().unwrap_or(false) {
+                println!("connected as @{}", result["login"].as_str().unwrap_or("-"));
+            } else {
+                println!("{organization}: GitLab is not connected");
+            }
+        }
+        Command::GitlabConnect { organization, token } => {
+            let result: serde_json::Value = client
+                .put(
+                    &format!("/organizations/{organization}/gitlab"),
+                    &serde_json::json!({ "token": token }),
+                )
+                .await?;
+            println!("connected as @{}", result["login"].as_str().unwrap_or("-"));
+        }
+        Command::GitlabDisconnect { organization } => {
+            let _: serde_json::Value = client
+                .delete_json(&format!("/organizations/{organization}/gitlab"))
+                .await?;
+            println!("{organization}: GitLab disconnected");
+        }
+        Command::GitlabProjects { organization } => {
+            let result: serde_json::Value = client
+                .get(&format!("/organizations/{organization}/gitlab/projects"))
+                .await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                for project in result["projects"].as_array().into_iter().flatten() {
+                    println!(
+                        "{}  {}",
+                        project["path_with_namespace"].as_str().unwrap_or("-"),
+                        project["default_branch"].as_str().unwrap_or("-")
+                    );
+                }
+            }
+        }
+        Command::GitlabBranches { organization, project } => {
+            let result: serde_json::Value = client
+                .get(&format!(
+                    "/organizations/{organization}/gitlab/branches?project={project}"
+                ))
+                .await?;
+            for branch in result["branches"].as_array().into_iter().flatten() {
+                println!("{}", branch["name"].as_str().unwrap_or("-"));
+            }
+        }
+        Command::BitbucketStatus { organization } => {
+            let result: serde_json::Value = client.get(&format!("/organizations/{organization}/bitbucket")).await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else if result["connected"].as_bool().unwrap_or(false) {
+                println!("connected as @{}", result["login"].as_str().unwrap_or("-"));
+            } else {
+                println!("{organization}: Bitbucket is not connected");
+            }
+        }
+        Command::BitbucketConnect { organization, token } => {
+            let result: serde_json::Value = client
+                .put(
+                    &format!("/organizations/{organization}/bitbucket"),
+                    &serde_json::json!({ "token": token }),
+                )
+                .await?;
+            println!("connected as @{}", result["login"].as_str().unwrap_or("-"));
+        }
+        Command::BitbucketDisconnect { organization } => {
+            let _: serde_json::Value = client
+                .delete_json(&format!("/organizations/{organization}/bitbucket"))
+                .await?;
+            println!("{organization}: Bitbucket disconnected");
+        }
+        Command::BitbucketRepos { organization } => {
+            let result: serde_json::Value = client
+                .get(&format!("/organizations/{organization}/bitbucket/repositories"))
+                .await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                for repository in result["repositories"].as_array().into_iter().flatten() {
+                    println!(
+                        "{}  {}",
+                        repository["full_name"].as_str().unwrap_or("-"),
+                        repository["default_branch"].as_str().unwrap_or("-")
+                    );
+                }
+            }
+        }
+        Command::BitbucketBranches {
+            organization,
+            repository,
+        } => {
+            let result: serde_json::Value = client
+                .get(&format!(
+                    "/organizations/{organization}/bitbucket/branches?repository={repository}"
+                ))
+                .await?;
+            for branch in result["branches"].as_array().into_iter().flatten() {
+                println!("{}", branch["name"].as_str().unwrap_or("-"));
             }
         }
         Command::ForgePreview {

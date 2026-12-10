@@ -585,6 +585,16 @@ fn tools() -> Value {
                 "required": ["organization", "token", "application"]
             }
         },
+        { "name": "get_gitlab_connection", "description": "GitLab connection status.", "inputSchema": { "type": "object", "properties": { "organization": { "type": "string" } }, "required": ["organization"] } },
+        { "name": "connect_gitlab", "description": "Validate and store a GitLab token sealed at rest.", "inputSchema": { "type": "object", "properties": { "organization": { "type": "string" }, "token": { "type": "string" } }, "required": ["organization", "token"] } },
+        { "name": "disconnect_gitlab", "description": "Forget the organization's GitLab token.", "inputSchema": { "type": "object", "properties": { "organization": { "type": "string" } }, "required": ["organization"] } },
+        { "name": "list_gitlab_projects", "description": "GitLab projects the token can see.", "inputSchema": { "type": "object", "properties": { "organization": { "type": "string" } }, "required": ["organization"] } },
+        { "name": "list_gitlab_branches", "description": "Branches for a GitLab project.", "inputSchema": { "type": "object", "properties": { "organization": { "type": "string" }, "project": { "type": "string" } }, "required": ["organization", "project"] } },
+        { "name": "get_bitbucket_connection", "description": "Bitbucket connection status.", "inputSchema": { "type": "object", "properties": { "organization": { "type": "string" } }, "required": ["organization"] } },
+        { "name": "connect_bitbucket", "description": "Validate and store a Bitbucket token sealed at rest.", "inputSchema": { "type": "object", "properties": { "organization": { "type": "string" }, "token": { "type": "string" } }, "required": ["organization", "token"] } },
+        { "name": "disconnect_bitbucket", "description": "Forget the organization's Bitbucket token.", "inputSchema": { "type": "object", "properties": { "organization": { "type": "string" } }, "required": ["organization"] } },
+        { "name": "list_bitbucket_repositories", "description": "Bitbucket repositories the token can see.", "inputSchema": { "type": "object", "properties": { "organization": { "type": "string" } }, "required": ["organization"] } },
+        { "name": "list_bitbucket_branches", "description": "Branches for a Bitbucket repository.", "inputSchema": { "type": "object", "properties": { "organization": { "type": "string" }, "repository": { "type": "string" } }, "required": ["organization", "repository"] } },
         {
             "name": "list_applications",
             "description": "List applications.",
@@ -3611,6 +3621,82 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                     &format!("/organizations/{organization}/importers/laravel-cloud/import"),
                     &json!({ "token": token, "application": application }),
                 )
+                .await?;
+            pretty(result)
+        }
+        "get_gitlab_connection" => {
+            let organization = required_string(&arguments, "organization")?;
+            let result: Value = api.get(&format!("/organizations/{organization}/gitlab")).await?;
+            pretty(result)
+        }
+        "connect_gitlab" => {
+            let organization = required_string(&arguments, "organization")?;
+            let token = required_string(&arguments, "token")?;
+            let result: Value = api
+                .put(
+                    &format!("/organizations/{organization}/gitlab"),
+                    &json!({ "token": token }),
+                )
+                .await?;
+            pretty(result)
+        }
+        "disconnect_gitlab" => {
+            let organization = required_string(&arguments, "organization")?;
+            let result = api.delete(&format!("/organizations/{organization}/gitlab")).await?;
+            pretty(result)
+        }
+        "list_gitlab_projects" => {
+            let organization = required_string(&arguments, "organization")?;
+            let result: Value = api
+                .get(&format!("/organizations/{organization}/gitlab/projects"))
+                .await?;
+            pretty(result)
+        }
+        "list_gitlab_branches" => {
+            let organization = required_string(&arguments, "organization")?;
+            let project = required_string(&arguments, "project")?;
+            let result: Value = api
+                .get(&format!(
+                    "/organizations/{organization}/gitlab/branches?project={project}"
+                ))
+                .await?;
+            pretty(result)
+        }
+        "get_bitbucket_connection" => {
+            let organization = required_string(&arguments, "organization")?;
+            let result: Value = api.get(&format!("/organizations/{organization}/bitbucket")).await?;
+            pretty(result)
+        }
+        "connect_bitbucket" => {
+            let organization = required_string(&arguments, "organization")?;
+            let token = required_string(&arguments, "token")?;
+            let result: Value = api
+                .put(
+                    &format!("/organizations/{organization}/bitbucket"),
+                    &json!({ "token": token }),
+                )
+                .await?;
+            pretty(result)
+        }
+        "disconnect_bitbucket" => {
+            let organization = required_string(&arguments, "organization")?;
+            let result = api.delete(&format!("/organizations/{organization}/bitbucket")).await?;
+            pretty(result)
+        }
+        "list_bitbucket_repositories" => {
+            let organization = required_string(&arguments, "organization")?;
+            let result: Value = api
+                .get(&format!("/organizations/{organization}/bitbucket/repositories"))
+                .await?;
+            pretty(result)
+        }
+        "list_bitbucket_branches" => {
+            let organization = required_string(&arguments, "organization")?;
+            let repository = required_string(&arguments, "repository")?;
+            let result: Value = api
+                .get(&format!(
+                    "/organizations/{organization}/bitbucket/branches?repository={repository}"
+                ))
                 .await?;
             pretty(result)
         }

@@ -2,7 +2,7 @@
 
 Rust MCP server over stdio, backed by the control-plane API.
 
-**250 tools.** Beyond the list below: deployment approvals, canaries (header
+**260 tools.** Beyond the list below: deployment approvals, canaries (header
 and weighted), maintenance/pause/deploy-lock, one-off commands, database users/stats/slow-queries/tables/activity/terminate/extensions/maintenance/restart/backup-clone, cache stats/history/flush/restart/key browsing/value preview/pattern delete, bucket object list/put/get/delete/preview/copy/prefix-delete, invitations (resend), usage digest/alerts, backup alerts, notification delivery filters, failed-job list/retry/forget, read replicas with promotion,
 post-deploy commands, queue pause/resume/purge, worker bounds, backlog history, and depth alerts, scheduler run-now, deployment-history and notification retry/test, instance sizing, and JSON resources for usage,
 organizations, buckets, events, logs, and organization audit webhook subscriptions
@@ -43,6 +43,8 @@ Tools:
 - `preview_forge_import` / `import_forge_site`
 - `preview_heroku_import` / `import_heroku_app`
 - `preview_laravel_cloud_import` / `import_laravel_cloud_application`
+- `get_gitlab_connection` / `connect_gitlab` / `disconnect_gitlab` / `list_gitlab_projects` / `list_gitlab_branches`
+- `get_bitbucket_connection` / `connect_bitbucket` / `disconnect_bitbucket` / `list_bitbucket_repositories` / `list_bitbucket_branches`
 - `list_audit_subscriptions` / `create_audit_subscription` / `update_audit_subscription`
 - `delete_audit_subscription` / `test_audit_subscription` / `dispatch_audit_subscription`
 - `preview_retention` (audit, deployment, preview, and metric dry-run counts)
