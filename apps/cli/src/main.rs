@@ -802,6 +802,9 @@ enum Command {
         subject_id: Option<String>,
         #[arg(long)]
         actor: Option<String>,
+        /// Filter by client address.
+        #[arg(long)]
+        ip: Option<String>,
         /// Return events older than this id (pagination).
         #[arg(long)]
         before_id: Option<i64>,
@@ -5206,10 +5209,14 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             subject_type,
             subject_id,
             actor,
+            ip,
             before_id,
             days,
         } => {
             let mut path = format!("/audit-logs?limit={limit}");
+            if let Some(ip) = ip {
+                path.push_str(&format!("&ip={ip}"));
+            }
             for (key, value) in [
                 ("action", action),
                 ("subject_type", subject_type),

@@ -6904,3 +6904,9 @@ Verified: a token used from `x-real-ip: 203.0.113.50` listed
 
 The `/audit-logs` query documents the `ip` filter (exact or trailing `*`); the
 generated Rust client regenerates unchanged in method count.
+
+## Audit IP filter in CLI/MCP (loop 467)
+
+`stratus audit --ip 198.51.100.9` and MCP `list_audit_logs` accept the client
+address filter; verified both returned only the matching `application.created`
+row with its `ip`.
