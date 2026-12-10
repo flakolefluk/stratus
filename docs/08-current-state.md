@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **430 loops** (46-430 in the third run; 297-430 across the
+> Snapshot after **431 loops** (46-431 in the third run; 297-431 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-430. Everything is pushed to
+> resumed at 417 and has shipped 417-431. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -155,6 +155,9 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 431 shipped:** log sink retention — `logs:sink-prune` deletes sink
+  objects older than `STRATUS_LOG_SINK_RETENTION_DAYS` (30), daily 03:58.
+  Verified with a list/delete stub (only the old object deleted).
 - **Loop 430 shipped:** generated Rust SDK — `packages/api-client/generate-rust.py`
   emits 302 async methods from the OpenAPI document into a standalone crate;
   generated request/bearer test plus a live `smoke` example against staging.
@@ -289,7 +292,7 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **The post-compaction pass shipped loops 417-430; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
+- **The post-compaction pass shipped loops 417-431; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
@@ -858,9 +861,9 @@ OpenAPI.
    `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-430)**.
+5. Pick one candidate from **Next loop candidates (post-431)**.
 
-### New session bootstrap (loop 431+)
+### New session bootstrap (loop 432+)
 
 Start a fresh session in this directory and send exactly this:
 
@@ -1937,7 +1940,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-430)
+### Next loop candidates (post-431)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
@@ -1950,9 +1953,9 @@ vertical slice.
    `maintenance:reseal-secrets` rotates all three). Remaining: a sealed
    box/KMS-backed key instead of env vars. `etcd` encryption remains the
    cluster operator's job.
-3. ~~**Log retention**~~ (done, loops 409/412/413/415/420: hourly chunks, daily
-   prune, API/CLI/MCP, dashboard panel, search, NDJSON export, and an S3 sink).
-   Follow-up: sink object lifecycle/retention rules.
+3. ~~**Log retention**~~ (done, loops 409/412/413/415/420/431: hourly chunks,
+   daily prune, dashboard panel, search, NDJSON export, S3 sink, and sink
+   retention).
 4. ~~**Generated Rust SDK**~~ (done, loop 430: 302 generated methods, request
    test, live smoke, CI regeneration check). Follow-up: typed response models
    instead of `serde_json::Value`.

@@ -42,4 +42,5 @@ fn schedule(schedule: &mut laravel::schedule::Schedule) {
     schedule.call(tracking::archive_logs).hourly_at(15);
     schedule.call(tracking::prune_log_archives).daily_at("03:55");
     schedule.call(tracking::log_sink).hourly_at(50);
+    schedule.call(tracking::prune_log_sink).daily_at("03:58");
 }

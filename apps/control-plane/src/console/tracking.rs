@@ -50,6 +50,10 @@ pub async fn log_sink() -> laravel::Result<()> {
     track("log_sink", super::maintenance::sink_logs_scheduled()).await
 }
 
+pub async fn prune_log_sink() -> laravel::Result<()> {
+    track("prune_log_sink", super::maintenance::prune_log_sink_scheduled()).await
+}
+
 pub async fn prune_audit() -> laravel::Result<()> {
     track("prune_audit", super::maintenance::prune_audit_scheduled()).await
 }

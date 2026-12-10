@@ -967,3 +967,33 @@ pub async fn sink_logs_scheduled() -> laravel::Result<()> {
 
     Ok(())
 }
+
+/// Delete sink objects beyond the retention window.
+#[command("logs:sink-prune")]
+pub async fn prune_log_sink(
+    /// Bucket resource name; defaults to STRATUS_LOG_SINK_BUCKET.
+    #[arg(long)]
+    bucket: Option<String>,
+    /// Object key prefix; defaults to STRATUS_LOG_SINK_PREFIX or `logs/`.
+    #[arg(long)]
+    prefix: Option<String>,
+    /// Days to keep; defaults to STRATUS_LOG_SINK_RETENTION_DAYS or 30.
+    #[arg(long)]
+    older_than_days: Option<u32>,
+    #[arg(long)] dry_run: bool,
+    console: &mut Console,
+) -> laravel::Result<()> {
+    let report = crate::services::log_sink::prune(bucket.as_deref(), prefix.as_deref(), older_than_days, dry_run)
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))?;
+
+    console.info(serde_json::to_string_pretty(&report).unwrap_or_default());
+
+    Ok(())
+}
+
+pub async fn prune_log_sink_scheduled() -> laravel::Result<()> {
+    let _ = crate::services::log_sink::prune(None, None, None, false).await;
+
+    Ok(())
+}

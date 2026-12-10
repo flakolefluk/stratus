@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 
 use laravel::prelude::*;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::models::{Environment, LogArchive};
 use crate::services::s3::S3Target;
@@ -206,4 +206,94 @@ mod tests {
         assert_eq!(parsed["source"], "siren-abc");
         assert_eq!(parsed["content"], "line one\nline two\n");
     }
+}
+
+/// Days to keep sink objects; 0 disables pruning.
+pub fn retention_days() -> u32 {
+    std::env::var("STRATUS_LOG_SINK_RETENTION_DAYS")
+        .ok()
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(30)
+}
+
+/// Delete sink objects older than the retention window.
+pub async fn prune(
+    bucket: Option<&str>,
+    prefix: Option<&str>,
+    days: Option<u32>,
+    dry_run: bool,
+) -> Result<serde_json::Value, String> {
+    let bucket = bucket
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToString::to_string)
+        .or_else(configured_bucket);
+
+    let Some(bucket) = bucket else {
+        return Ok(json!({ "enabled": false, "reason": "STRATUS_LOG_SINK_BUCKET is not set" }));
+    };
+
+    let prefix = prefix.map(str::to_string).unwrap_or_else(configured_prefix);
+    let prefix = if prefix.is_empty() || prefix.ends_with('/') {
+        prefix
+    } else {
+        format!("{prefix}/")
+    };
+    let days = days.unwrap_or_else(retention_days);
+    if days == 0 {
+        return Ok(json!({ "enabled": true, "bucket": bucket, "disabled": "retention is 0" }));
+    }
+
+    let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days).days()).into();
+    let target = S3Target::connect(&namespace(), &bucket).await?;
+    let mut continuation: Option<String> = None;
+    let mut matched = 0;
+    let mut deleted = 0;
+    let mut bytes = 0;
+    let mut errors = Vec::new();
+
+    loop {
+        let (objects, next) = target.list(&prefix, continuation.as_deref(), 1000).await?;
+        for object in objects {
+            let Some(key) = object.get("key").and_then(Value::as_str) else {
+                continue;
+            };
+            let Some(modified) = object
+                .get("last_modified")
+                .and_then(Value::as_str)
+                .and_then(|value| value.parse::<laravel::time::Timestamp>().ok())
+            else {
+                continue;
+            };
+            if modified >= cutoff {
+                continue;
+            }
+
+            matched += 1;
+            bytes += object.get("size").and_then(Value::as_u64).unwrap_or(0);
+            if !dry_run {
+                match target.delete(key).await {
+                    Ok(()) => deleted += 1,
+                    Err(error) => errors.push(format!("{key}: {error}")),
+                }
+            }
+        }
+
+        continuation = next;
+        if continuation.is_none() {
+            break;
+        }
+    }
+
+    Ok(json!({
+        "enabled": true,
+        "bucket": bucket,
+        "prefix": prefix,
+        "days": days,
+        "dry_run": dry_run,
+        "matched": matched,
+        "deleted": deleted,
+        "bytes": bytes,
+        "errors": errors,
+    }))
 }

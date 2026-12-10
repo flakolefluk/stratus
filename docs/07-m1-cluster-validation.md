@@ -6544,3 +6544,17 @@ Verified:
 - CI gained fmt/test/regeneration steps for the client.
 
 Tests: **339** (generated client 1); fmt/clippy are clean.
+
+## Log sink retention (loop 431)
+
+`logs:sink-prune [--bucket] [--prefix] [--older-than-days] [--dry-run]` lists the
+sink prefix, parses object `LastModified`, and deletes objects older than
+`STRATUS_LOG_SINK_RETENTION_DAYS` (default 30; 0 disables). A daily 03:58 task
+runs it; the sink itself remains optional.
+
+Verified against a local list/delete stub with one old and one recent object:
+
+- Dry run matched the old object (100 bytes) and deleted nothing.
+- Apply deleted only
+  `/logs/logs/siren/2026-11-01/1-app.ndjson`; the recent object stayed.
+- The bucket resource and stub were removed.
