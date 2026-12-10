@@ -85,6 +85,7 @@ pub async fn store(Valid(form): Valid<CreateUser>) -> laravel::Result<Response> 
         email: form.email,
         password_hash,
         two_factor_enabled: false,
+        session_version: 0,
     })
     .await?;
 
@@ -292,6 +293,35 @@ pub async fn profile_page(session: Session) -> Response {
     let activity = crate::services::audit::actor_history(&user.email, 20).await;
 
     inertia::render("Profile", props! { user => user, activity => activity }).into_response()
+}
+
+/// Revoke every dashboard session for the signed-in user.
+pub async fn sign_out_everywhere(session: Session) -> Response {
+    let Some(id) = crate::http::handlers::auth::current_user_id(&session) else {
+        return Redirect::to("/login").into_response();
+    };
+    let mut user = match User::find_or_fail(id).await {
+        Ok(user) => user,
+        Err(_) => return Redirect::to("/login").into_response(),
+    };
+    let version = user.session_version + 1;
+    if let Err(error) = update!(user {
+        session_version: version
+    })
+    .await
+    {
+        return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+    }
+    audit::record(
+        "user.sessions_revoked",
+        "user",
+        &user.email,
+        json!({ "session_version": version }),
+    )
+    .await;
+    session.invalidate().ok();
+
+    Redirect::to("/login").into_response()
 }
 
 /// Download the signed-in user's audit trail as CSV.

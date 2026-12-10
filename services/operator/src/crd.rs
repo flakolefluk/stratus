@@ -169,6 +169,9 @@ pub struct EnvironmentSpec {
     /// Redirect plain HTTP to HTTPS for this environment.
     #[serde(default)]
     pub force_https: bool,
+    /// Path prefixes blocked at the edge (403).
+    #[serde(default)]
+    pub blocked_paths: Vec<String>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]

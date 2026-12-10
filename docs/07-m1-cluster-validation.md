@@ -6847,3 +6847,15 @@ Verified with headers `x-real-ip: 198.51.100.9` and
 `user-agent: audit-check`: the `application.created` row carried both values.
 (`x-forwarded-for` is stripped by the framework in this deployment, so
 `x-real-ip` is the working header.)
+
+## Gateway blocked paths (loop 458)
+
+Environments accept `blockedPaths` (comma-separated path prefixes in the UI,
+`blocked_paths` in the API/CLI/MCP). The gateway watches the CR and returns
+**403** when a request path starts with a blocked prefix, before CIDR,
+maintenance, and proxy handling.
+
+Verified on staging with a rebuilt gateway image: setting `["/blocked-path"]`
+stored the CR field and `/blocked-path` returned **403** while `/up` stayed
+**200**; clearing it restored normal 404 routing. The CRD was reapplied so the
+schema accepts the field. Gateway tests cover the prefix matcher (**47** total).

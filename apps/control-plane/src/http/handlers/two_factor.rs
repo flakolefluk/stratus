@@ -44,6 +44,7 @@ pub async fn verify(session: Session, Valid(form): Valid<LoginCodeForm>) -> lara
 
     session.regenerate()?;
     session.put(auth::SESSION_USER_KEY, user.id);
+    session.put(auth::SESSION_VERSION_KEY, user.session_version);
     session.forget(PENDING_KEY);
 
     Ok(Redirect::to("/").into_response())

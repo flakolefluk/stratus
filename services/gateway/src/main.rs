@@ -493,6 +493,10 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
         return (StatusCode::PERMANENT_REDIRECT, [(header::LOCATION, location)]).into_response();
     }
 
+    if target.blocks_path(parts.uri.path()) {
+        return (StatusCode::FORBIDDEN, "this path is blocked for the environment").into_response();
+    }
+
     if !target.allowed_cidrs.is_empty() {
         let allowed = client_ip(&parts.headers)
             .and_then(|ip| ip.parse::<std::net::IpAddr>().ok())

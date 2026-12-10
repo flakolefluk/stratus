@@ -229,6 +229,10 @@ spec:
                 forceHttps:
                   type: boolean
                   default: false
+                blockedPaths:
+                  type: array
+                  items:
+                    type: string
             status:
               type: object
               properties:

@@ -46,6 +46,11 @@ async fn handle(session: Session, request: Request, next: Next) -> laravel::Resu
             let user = User::query().filter(User::id.eq(user_id)).first().await?;
 
             if let Some(user) = user {
+                let version = session.get::<i64>(auth::SESSION_VERSION_KEY).unwrap_or(0);
+                if version != user.session_version {
+                    session.invalidate().ok();
+                    return Ok(Redirect::to("/login").into_response());
+                }
                 let actor = user.email.clone();
 
                 return Ok(access::with_user(Some(user), async {

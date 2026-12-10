@@ -333,6 +333,7 @@ pub async fn accept(
         email: email.clone(),
         password_hash: Some(password_hash),
         two_factor_enabled: false,
+        session_version: 0,
     })
     .await?;
 
@@ -359,6 +360,7 @@ pub async fn accept(
 
     session.regenerate()?;
     session.put(auth::SESSION_USER_KEY, user.id);
+    session.put(auth::SESSION_VERSION_KEY, user.session_version);
 
     Ok(Redirect::to("/").into_response())
 }

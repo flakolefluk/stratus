@@ -127,6 +127,7 @@ pub async fn callback(session: Session, Query(query): Query<CallbackQuery>) -> R
                 email: email.clone(),
                 password_hash: None,
                 two_factor_enabled: false,
+                session_version: 0,
             })
             .await
             {
@@ -193,6 +194,7 @@ pub async fn callback(session: Session, Query(query): Query<CallbackQuery>) -> R
         return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
     }
     session.put(SESSION_USER_KEY, user.id);
+    session.put(crate::http::handlers::auth::SESSION_VERSION_KEY, user.session_version);
     audit::record("user.oidc_login", "user", &email, json!({ "provider": config.issuer })).await;
 
     Redirect::to("/").into_response()

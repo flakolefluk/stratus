@@ -87,6 +87,19 @@ export default function Profile({
                     </button>
                 </form>
             </section>
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Sessions</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    Signing out everywhere invalidates every browser session for this account,
+                    including this one.
+                </p>
+                <form method="post" action="/profile/sign-out-everywhere" className="mt-3">
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        Sign out everywhere
+                    </button>
+                </form>
+            </section>
             <AuditTimeline
                 entries={activity}
                 csvHref="/profile/activity.csv"

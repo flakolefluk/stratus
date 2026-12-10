@@ -31,6 +31,8 @@ pub struct RouteTarget {
     pub rate_limit: Option<(f64, f64)>,
     /// Redirect plain HTTP to HTTPS for this environment.
     pub force_https: bool,
+    /// Path prefixes blocked at the edge (403).
+    pub blocked_paths: Vec<String>,
 }
 
 impl RouteTarget {
@@ -39,6 +41,13 @@ impl RouteTarget {
             upstream: upstream.into(),
             ..Default::default()
         }
+    }
+
+    /// Whether the path is blocked by one of the configured prefixes.
+    pub fn blocks_path(&self, path: &str) -> bool {
+        self.blocked_paths
+            .iter()
+            .any(|prefix| !prefix.is_empty() && path.starts_with(prefix.as_str()))
     }
 
     pub fn is_managed(&self) -> bool {
@@ -188,6 +197,7 @@ impl Routes {
 
 #[cfg(test)]
 mod tests {
+    use super::RouteTarget;
     use super::*;
 
     #[test]
@@ -283,6 +293,7 @@ mod tests {
                 allowed_cidrs: Vec::new(),
                 rate_limit: None,
                 force_https: false,
+                blocked_paths: Vec::new(),
             },
         );
 
@@ -290,5 +301,17 @@ mod tests {
         assert!(target.is_managed());
         assert!(target.scale_to_zero);
         assert_eq!(target.sleep_seconds, 30);
+    }
+
+    #[test]
+    fn blocked_paths_match_prefixes() {
+        let mut target = RouteTarget::static_upstream("http://upstream");
+        target.blocked_paths = vec!["/admin".to_string(), "/.env".to_string()];
+
+        assert!(target.blocks_path("/admin"));
+        assert!(target.blocks_path("/admin/users"));
+        assert!(target.blocks_path("/.env"));
+        assert!(!target.blocks_path("/about"));
+        assert!(target.blocks_path("/administrator"));
     }
 }

@@ -148,6 +148,7 @@ pub fn routes(route: &mut Router) {
         route.get("/profile/activity.csv", users::profile_activity_csv);
         route.post("/profile/password", users::change_password_web);
         route.post("/profile/two-factor", users::toggle_two_factor_web);
+        route.post("/profile/sign-out-everywhere", users::sign_out_everywhere);
         route.get("/users", users::index_page);
         route.get("/users/export", users::export);
         route.get("/tokens", tokens::index_page);
@@ -315,6 +316,10 @@ pub fn routes(route: &mut Router) {
         route.post("/environments/{environment}/delete", environments::destroy_web);
         route.post("/environments/{environment}/update", environments::update_web);
         route.post("/environments/{environment}/cidrs", environments::update_cidrs_web);
+        route.post(
+            "/environments/{environment}/blocked-paths",
+            environments::update_blocked_paths_web,
+        );
         route.post(
             "/environments/{environment}/scheduler/run",
             environments::run_scheduler_web,

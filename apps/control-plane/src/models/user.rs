@@ -12,6 +12,8 @@ pub struct User {
     pub password_hash: Option<String>,
     /// Require an emailed one-time code after the password.
     pub two_factor_enabled: bool,
+    /// Bumped to revoke every existing dashboard session.
+    pub session_version: i64,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

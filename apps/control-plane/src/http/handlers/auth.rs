@@ -13,6 +13,7 @@ use crate::services::two_factor;
 
 pub const SESSION_KEY: &str = "stratus.dashboard";
 pub const SESSION_USER_KEY: &str = "stratus.dashboard.user";
+pub const SESSION_VERSION_KEY: &str = "stratus.dashboard.session_version";
 
 /// The configured dashboard password, if the gate is enabled.
 pub fn password() -> Option<String> {

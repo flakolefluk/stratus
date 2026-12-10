@@ -73,6 +73,7 @@ pub struct UpdateEnvironment {
     env: Option<BTreeMap<String, String>>,
     secrets: Option<BTreeMap<String, String>>,
     resources: Option<Vec<String>>,
+    blocked_paths: Option<Vec<String>>,
     scheduler: Option<bool>,
     scheduler_command: Option<Vec<String>>,
     /// One-shot command run before the new image takes traffic; null clears.
@@ -995,6 +996,43 @@ pub struct UpdateCidrs {
     allowed_cidrs: String,
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct UpdateBlockedPaths {
+    #[validate(max_length(2048))]
+    blocked_paths: String,
+}
+
+/// Update edge-blocked path prefixes from the dashboard.
+pub async fn update_blocked_paths_web(environment: Environment, Valid(form): Valid<UpdateBlockedPaths>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Write).await {
+        return response;
+    }
+
+    let paths = form
+        .blocked_paths
+        .split(',')
+        .map(str::trim)
+        .filter(|path| !path.is_empty())
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
+    let spec = if paths.is_empty() {
+        serde_json::json!({ "blockedPaths": serde_json::Value::Null })
+    } else {
+        serde_json::json!({ "blockedPaths": paths })
+    };
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    if let Err(error) = target.update(&environment.slug, spec).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    Redirect::to(format!("/environments/{}", environment.slug)).into_response()
+}
+
 /// Update the allowlist from the dashboard, then return to the environment.
 pub async fn update_cidrs_web(environment: Environment, Valid(form): Valid<UpdateCidrs>) -> Response {
     if let Err(response) = access::require_environment(&environment, Access::Write).await {
@@ -1194,6 +1232,13 @@ async fn update_environment(
         match cidrs.filter(|cidrs| !cidrs.is_empty()) {
             Some(cidrs) => spec["allowedCidrs"] = serde_json::json!(cidrs),
             None => spec["allowedCidrs"] = serde_json::Value::Null,
+        }
+    }
+    if let Some(paths) = form.blocked_paths {
+        if paths.is_empty() {
+            spec["blockedPaths"] = serde_json::Value::Null;
+        } else {
+            spec["blockedPaths"] = serde_json::json!(paths);
         }
     }
     if let Some(sleep_timeout_seconds) = form.sleep_timeout_seconds {

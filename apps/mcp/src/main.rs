@@ -848,6 +848,7 @@ fn tools() -> Value {
                     "require_approval": { "type": "boolean" },
                     "security_headers": { "type": "boolean" },
                     "allowed_cidrs": { "type": "array", "items": { "type": "string" } },
+                    "blocked_paths": { "type": "array", "items": { "type": "string" }, "description": "Path prefixes blocked at the edge" },
                     "rate_limit_per_second": { "type": "integer" },
                     "rate_limit_burst": { "type": "integer" },
                     "force_https": { "type": "boolean" },

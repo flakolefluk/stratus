@@ -837,6 +837,31 @@ export default function EnvironmentShow({
                         Save allowlist
                     </button>
                 </form>
+
+                <form
+                    method="post"
+                    action={`/environments/${environment.slug}/blocked-paths`}
+                    className="mt-6"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">
+                            Edge-blocked path prefixes (comma-separated)
+                        </span>
+                        <input
+                            name="blocked_paths"
+                            defaultValue={(spec.blockedPaths ?? []).join(', ')}
+                            placeholder="/admin, /.env"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
+                    <button
+                        type="submit"
+                        className="mt-2 rounded-lg border px-3 py-2 text-sm font-medium"
+                    >
+                        Save blocked paths
+                    </button>
+                </form>
             </section>
 
             <section className="mt-10">

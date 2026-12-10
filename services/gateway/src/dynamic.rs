@@ -46,6 +46,7 @@ pub struct EnvironmentRoutes {
     pub allowed_cidrs: Vec<String>,
     pub rate_limit: Option<(f64, f64)>,
     pub force_https: bool,
+    pub blocked_paths: Vec<String>,
     /// The image the environment currently runs; a change purges its cache.
     pub image: Option<String>,
     /// `stratus.dev/cache-purged-at`; a change purges its cache.
@@ -97,6 +98,7 @@ pub fn routes_from_environments(items: &[EnvironmentRoutes]) -> Routes {
                     allowed_cidrs: item.allowed_cidrs.clone(),
                     rate_limit: item.rate_limit,
                     force_https: item.force_https,
+                    blocked_paths: item.blocked_paths.clone(),
                 },
             );
         }
@@ -134,6 +136,7 @@ pub fn routes_from_reverbs(items: &[ReverbRoutes]) -> Routes {
                     allowed_cidrs: Vec::new(),
                     rate_limit: None,
                     force_https: false,
+                    blocked_paths: Vec::new(),
                 },
             );
         }
@@ -242,6 +245,18 @@ pub async fn watch_routes(
                             .pointer("/spec/forceHttps")
                             .and_then(Value::as_bool)
                             .unwrap_or(false);
+                        let blocked_paths = object
+                            .data
+                            .pointer("/spec/blockedPaths")
+                            .and_then(Value::as_array)
+                            .map(|paths| {
+                                paths
+                                    .iter()
+                                    .filter_map(Value::as_str)
+                                    .map(ToString::to_string)
+                                    .collect()
+                            })
+                            .unwrap_or_default();
                         let rate_limit = object
                             .data
                             .pointer("/spec/rateLimitPerSecond")
@@ -302,6 +317,7 @@ pub async fn watch_routes(
                             allowed_cidrs,
                             rate_limit,
                             force_https,
+                            blocked_paths,
                             image,
                             purge,
                             purge_tag,
@@ -457,6 +473,7 @@ mod tests {
             allowed_cidrs: Vec::new(),
             rate_limit: None,
             force_https: false,
+            blocked_paths: Vec::new(),
             image: None,
             purge: None,
             purge_tag: None,
@@ -490,6 +507,7 @@ mod tests {
             allowed_cidrs: Vec::new(),
             rate_limit: None,
             force_https: false,
+            blocked_paths: Vec::new(),
             image: None,
             purge: None,
             purge_tag: None,
