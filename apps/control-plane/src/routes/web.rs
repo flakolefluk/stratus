@@ -29,7 +29,9 @@ pub fn routes(route: &mut Router) {
 
     route.middleware(require_dashboard_session).group(|route| {
         route.get("/auth/github", github::oauth_start);
+        route.get("/auth/gitlab", gitlab::oauth_start);
         route.get("/auth/github/callback", github::oauth_callback);
+        route.get("/auth/gitlab/callback", gitlab::oauth_callback);
         route.get("/", dashboard::index);
         route.get("/routes", routes::page);
         route.get("/routes/export", routes::export);

@@ -947,6 +947,7 @@ pub async fn organization_detail(
     let gitlab = serde_json::json!({
         "connected": organization.gitlab_token.is_some(),
         "login": organization.gitlab_login,
+        "oauth": crate::services::gitlab::oauth_config().is_some(),
     });
     let bitbucket = serde_json::json!({
         "connected": organization.bitbucket_token.is_some(),

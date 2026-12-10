@@ -6632,3 +6632,17 @@ Verified against the live control plane with both providers disconnected: the
 CLI printed "not connected" for each, and MCP `get_gitlab_connection` returned
 `connected: false` with the public API base. The connect/project/branch flows
 were verified through the API/UI in loops 434 and 435.
+
+## GitLab OAuth App install (loop 437)
+
+`STRATUS_GITLAB_OAUTH_CLIENT_ID`/`_SECRET` add a "Connect with GitLab" button to
+the organization page. `/auth/gitlab?organization=slug` checks admin access,
+stores state, and redirects to GitLab's authorize URL; the callback validates
+state, exchanges the code, validates the token with `GET /user`, and stores it
+sealed. `STRATUS_GITLAB_OAUTH_AUTHORIZE_URL`/`_TOKEN_URL` and
+`STRATUS_GITLAB_API_URL` support self-managed GitLab and tests.
+
+Verified against a local OAuth + API stub: following `/auth/gitlab` with a
+dashboard session completed the flow and landed on the organization page showing
+`@gluser`; the database stored `gitlab_login=gluser` and an `enc:v1:…` token.
+The connection was cleared and the stub/overrides removed.

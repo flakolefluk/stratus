@@ -172,3 +172,91 @@ mod tests {
         );
     }
 }
+
+/// GitLab OAuth App configuration.
+pub struct OAuthConfig {
+    pub client_id: String,
+    pub client_secret: String,
+    pub authorize_url: String,
+    pub token_url: String,
+    pub redirect_uri: String,
+    pub scopes: String,
+}
+
+pub fn oauth_config() -> Option<OAuthConfig> {
+    let client_id = std::env::var("STRATUS_GITLAB_OAUTH_CLIENT_ID").ok()?.trim().to_string();
+    let client_secret = std::env::var("STRATUS_GITLAB_OAUTH_CLIENT_SECRET")
+        .ok()?
+        .trim()
+        .to_string();
+    if client_id.is_empty() || client_secret.is_empty() {
+        return None;
+    }
+    let app_url = std::env::var("APP_URL")
+        .unwrap_or_else(|_| "http://localhost:8000".to_string())
+        .trim_end_matches('/')
+        .to_string();
+
+    Some(OAuthConfig {
+        client_id,
+        client_secret,
+        authorize_url: std::env::var("STRATUS_GITLAB_OAUTH_AUTHORIZE_URL")
+            .unwrap_or_else(|_| "https://gitlab.com/oauth/authorize".to_string()),
+        token_url: std::env::var("STRATUS_GITLAB_OAUTH_TOKEN_URL")
+            .unwrap_or_else(|_| "https://gitlab.com/oauth/token".to_string()),
+        redirect_uri: std::env::var("STRATUS_GITLAB_OAUTH_REDIRECT_URI")
+            .unwrap_or_else(|_| format!("{app_url}/auth/gitlab/callback")),
+        scopes: std::env::var("STRATUS_GITLAB_OAUTH_SCOPES").unwrap_or_else(|_| "read_api read_repository".to_string()),
+    })
+}
+
+impl OAuthConfig {
+    pub fn authorize_url(&self, state: &str) -> String {
+        format!(
+            "{}?client_id={}&redirect_uri={}&response_type=code&scope={}&state={}",
+            self.authorize_url,
+            encode(&self.client_id),
+            encode(&self.redirect_uri),
+            encode(&self.scopes),
+            encode(state)
+        )
+    }
+}
+
+pub async fn oauth_token(config: &OAuthConfig, code: &str) -> Result<String, String> {
+    let body = [
+        ("client_id", config.client_id.as_str()),
+        ("client_secret", config.client_secret.as_str()),
+        ("code", code),
+        ("grant_type", "authorization_code"),
+        ("redirect_uri", config.redirect_uri.as_str()),
+    ]
+    .iter()
+    .map(|(key, value)| format!("{}={}", encode(key), encode(value)))
+    .collect::<Vec<_>>()
+    .join("&");
+
+    let response = reqwest::Client::new()
+        .post(&config.token_url)
+        .header("accept", "application/json")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(body)
+        .send()
+        .await
+        .map_err(|error| error.to_string())?;
+    let status = response.status();
+    let text = response.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(format!(
+            "GitLab OAuth {status}: {}",
+            text.chars().take(200).collect::<String>()
+        ));
+    }
+
+    let value: Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+    value
+        .get("access_token")
+        .and_then(Value::as_str)
+        .map(ToString::to_string)
+        .ok_or_else(|| "GitLab OAuth response has no access_token".to_string())
+}
