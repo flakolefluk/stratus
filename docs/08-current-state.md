@@ -43,6 +43,10 @@
   queued runs); earlier milestones were green. One run (`Add a composite deploy
   action`) failed on a flaky **ETXTBSY** fake-`buildctl` test; loop 446 fixes it
   with unique temp dirs and a retry.
+- **Loop 503 shipped:** permission sets are exposed through the OpenAPI (create
+  + `PATCH`), the generated Rust client (**337 methods**), the CLI
+  (`--permission`, `role-update`), MCP (`update_role`, permissions on
+  `create_role`, **274 tools**), and the dashboard role form/table.
 - **Loop 502 shipped:** custom roles carry explicit permission sets (12-name
   catalog). All organization-level admin checks were reclassified (integrations,
   members, roles, settings, secrets, quotas, tokens), app access is derived from
@@ -70,7 +74,7 @@
   running it against a scratch database: 71 migrations from empty, then "no
   pending migrations" on the next rollout; pod Ready and Service reachable.
 - **Tests 368** (domain 37, control plane 235, generated Rust client 1, shared
-  secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **273 MCP
+  secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **274 MCP
   tools**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 7 pods at rest, 0 Jobs, only the `siren` application and

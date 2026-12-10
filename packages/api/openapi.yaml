@@ -4317,7 +4317,7 @@ paths:
           description: Custom roles
     post:
       operationId: createOrganizationRole
-      summary: Create a named custom role backed by a built-in role
+      summary: Create a named custom role with an explicit permission set
       requestBody:
         required: true
         content:
@@ -4332,6 +4332,24 @@ paths:
                 base_role:
                   type: string
                   enum: [viewer, finance, restricted, developer, member, manager]
+                permissions:
+                  type: array
+                  description: Omit to copy the base role's default permissions.
+                  items:
+                    type: string
+                    enum:
+                      - organization:manage
+                      - members:manage
+                      - roles:manage
+                      - tokens:manage
+                      - integrations:manage
+                      - audit:read
+                      - billing:read
+                      - billing:manage
+                      - secrets:manage
+                      - applications:manage
+                      - applications:write
+                      - deployments:deploy
       responses:
         "200":
           description: Created role
@@ -4346,6 +4364,28 @@ paths:
         required: true
         schema:
           type: string
+    patch:
+      operationId: updateOrganizationRolePermissions
+      summary: Replace a custom role's permissions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [permissions]
+              properties:
+                permissions:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        "200":
+          description: Updated role
+        "404":
+          description: Role not found
+        "422":
+          description: Unknown permission
     delete:
       operationId: deleteOrganizationRole
       summary: Delete a custom role that no member or invitation uses

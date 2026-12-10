@@ -45,6 +45,7 @@ type CustomRole = {
     slug: string;
     role: string;
     base_role: string;
+    permissions: string[];
 };
 
 type Invitation = {
@@ -982,6 +983,18 @@ export default function OrganizationShow({
                                 <option value="manager">manager</option>
                             </select>
                         </label>
+                        <label className="text-sm">
+                            <span className="block text-neutral-500">Permissions</span>
+                            <input
+                                type="text"
+                                name="permissions"
+                                placeholder="deployments:deploy, applications:write"
+                                className="mt-1 w-72 rounded border px-3 py-2 font-mono text-xs"
+                            />
+                            <span className="mt-1 block text-xs text-neutral-500">
+                                Comma-separated; blank copies the base role's defaults.
+                            </span>
+                        </label>
                         <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
                             Create
                         </button>
@@ -996,6 +1009,7 @@ export default function OrganizationShow({
                                 <th className="border-b py-2">Name</th>
                                 <th className="border-b py-2">Assigned as</th>
                                 <th className="border-b py-2">Base</th>
+                                <th className="border-b py-2">Permissions</th>
                                 <th className="border-b py-2" />
                             </tr>
                         </thead>
@@ -1005,6 +1019,24 @@ export default function OrganizationShow({
                                     <td className="border-b py-2">{role.name}</td>
                                     <td className="border-b py-2 font-mono text-xs">{role.role}</td>
                                     <td className="border-b py-2">{role.base_role}</td>
+                                    <td className="border-b py-2">
+                                        <form
+                                            method="post"
+                                            action={`/organizations/${organization.slug}/roles/${role.slug}/permissions`}
+                                            className="flex items-center gap-2"
+                                        >
+                                            <input type="hidden" name="_token" value={csrf_token} />
+                                            <input
+                                                type="text"
+                                                name="permissions"
+                                                defaultValue={role.permissions.join(', ')}
+                                                className="w-64 rounded border px-2 py-1 font-mono text-xs"
+                                            />
+                                            <button type="submit" className="text-xs underline">
+                                                Save
+                                            </button>
+                                        </form>
+                                    </td>
                                     <td className="border-b py-2 text-right">
                                         {can_invite ? (
                                             <form

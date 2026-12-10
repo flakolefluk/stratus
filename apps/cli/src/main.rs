@@ -202,6 +202,17 @@ enum Command {
         /// Built-in base role: viewer, finance, restricted, developer, member, or manager.
         #[arg(long, default_value = "developer")]
         base_role: String,
+        /// `domain:action` permission; repeat for more (defaults to the base role's set).
+        #[arg(long = "permission")]
+        permissions: Vec<String>,
+    },
+    /// Replace a custom role's permissions.
+    RoleUpdate {
+        organization: String,
+        role: String,
+        /// `domain:action` permission; repeat for more; omit to remove all.
+        #[arg(long = "permission")]
+        permissions: Vec<String>,
     },
     /// Delete a custom role that no member or invitation uses.
     RoleDelete { organization: String, role: String },
@@ -3060,13 +3071,24 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             } else if roles.is_empty() {
                 println!("no custom roles");
             } else {
-                println!("{:<24} {:<28} BASE", "NAME", "ASSIGNED AS");
+                println!("{:<24} {:<28} {:<12} PERMISSIONS", "NAME", "ASSIGNED AS", "BASE");
                 for role in &roles {
+                    let permissions = role["permissions"]
+                        .as_array()
+                        .map(|items| {
+                            items
+                                .iter()
+                                .filter_map(|item| item.as_str())
+                                .collect::<Vec<_>>()
+                                .join(",")
+                        })
+                        .unwrap_or_default();
                     println!(
-                        "{:<24} {:<28} {}",
+                        "{:<24} {:<28} {:<12} {}",
                         role["name"].as_str().unwrap_or("-"),
                         role["role"].as_str().unwrap_or("-"),
-                        role["base_role"].as_str().unwrap_or("-")
+                        role["base_role"].as_str().unwrap_or("-"),
+                        permissions
                     );
                 }
             }
@@ -3075,12 +3097,14 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             organization,
             name,
             base_role,
+            permissions,
         } => {
+            let mut body = serde_json::json!({ "name": name, "base_role": base_role });
+            if !permissions.is_empty() {
+                body["permissions"] = serde_json::json!(permissions);
+            }
             let role: serde_json::Value = client
-                .post(
-                    &format!("/organizations/{organization}/roles"),
-                    &serde_json::json!({ "name": name, "base_role": base_role }),
-                )
+                .post(&format!("/organizations/{organization}/roles"), &body)
                 .await?;
 
             if cli.json {
@@ -3092,6 +3116,24 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                     role["role"].as_str().unwrap_or("-"),
                     role["base_role"].as_str().unwrap_or("-")
                 );
+            }
+        }
+        Command::RoleUpdate {
+            organization,
+            role,
+            permissions,
+        } => {
+            let updated: serde_json::Value = client
+                .patch(
+                    &format!("/organizations/{organization}/roles/{role}"),
+                    &serde_json::json!({ "permissions": permissions }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&updated)?);
+            } else {
+                println!("updated {}", updated["role"].as_str().unwrap_or(&role));
             }
         }
         Command::RoleDelete { organization, role } => {

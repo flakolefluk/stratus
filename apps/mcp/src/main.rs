@@ -309,9 +309,30 @@ fn tools() -> Value {
                 "properties": {
                     "organization": { "type": "string" },
                     "name": { "type": "string" },
-                    "base_role": { "type": "string", "default": "developer" }
+                    "base_role": { "type": "string", "default": "developer" },
+                    "permissions": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "domain:action permissions; omit to copy the base role's defaults"
+                    }
                 },
                 "required": ["organization", "name"]
+            }
+        },
+        {
+            "name": "update_role",
+            "description": "Replace a custom role's permission set.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "role": { "type": "string" },
+                    "permissions": {
+                        "type": "array",
+                        "items": { "type": "string" }
+                    }
+                },
+                "required": ["organization", "role", "permissions"]
             }
         },
         {
@@ -3445,13 +3466,35 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .get("base_role")
                 .and_then(Value::as_str)
                 .unwrap_or("developer");
+            let permissions: Vec<&str> = arguments
+                .get("permissions")
+                .and_then(Value::as_array)
+                .map(|items| items.iter().filter_map(Value::as_str).collect())
+                .unwrap_or_default();
+            let mut body = json!({ "name": name, "base_role": base_role });
+            if !permissions.is_empty() {
+                body["permissions"] = json!(permissions);
+            }
             let role: Value = api
-                .post(
-                    &format!("/organizations/{organization}/roles"),
-                    &json!({ "name": name, "base_role": base_role }),
-                )
+                .post(&format!("/organizations/{organization}/roles"), &body)
                 .await?;
             pretty(role)
+        }
+        "update_role" => {
+            let organization = required_string(&arguments, "organization")?;
+            let role = required_string(&arguments, "role")?;
+            let permissions: Vec<&str> = arguments
+                .get("permissions")
+                .and_then(Value::as_array)
+                .map(|items| items.iter().filter_map(Value::as_str).collect())
+                .unwrap_or_default();
+            let updated: Value = api
+                .patch(
+                    &format!("/organizations/{organization}/roles/{role}"),
+                    &json!({ "permissions": permissions }),
+                )
+                .await?;
+            pretty(updated)
         }
         "delete_role" => {
             let organization = required_string(&arguments, "organization")?;

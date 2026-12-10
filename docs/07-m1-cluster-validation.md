@@ -7441,3 +7441,24 @@ viewer, `deployments:deploy`):
 
 The role, user, tokens, and test application were deleted afterwards.
 Control-plane tests are **235** (4 new permission tests).
+
+## Permission sets across the surfaces (loop 503)
+
+The permission catalog is now exposed everywhere a role is managed:
+
+- **OpenAPI:** `permissions` on role creation and
+  `PATCH /organizations/{organization}/roles/{role}`; the generated Rust client
+  regenerated to **337 methods**.
+- **CLI:** `role-create --permission ...` (repeatable) and `role-update <org>
+  <role> --permission ...`; the roles table shows the effective set.
+- **MCP:** `update_role` plus a `permissions` array on `create_role`
+  (**274 tools**).
+- **Dashboard:** the create form takes a comma-separated permission list and
+  each role row has an inline save form; the web handler accepts form posts.
+
+Verified live: the CLI created a viewer-based role with
+`deployments:deploy, integrations:manage`, the roles table showed it, and
+`role-update` replaced the set with `applications:write`. The MCP stdio server
+created, updated, listed, and deleted a role with permissions. The dashboard
+bundle includes the permission form and route; `npm run types:check` and
+`npm run build` pass.

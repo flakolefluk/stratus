@@ -28,6 +28,33 @@ pub struct UpdateRole {
     permissions: Vec<String>,
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct CreateRoleWeb {
+    #[validate(required, max_length(64))]
+    name: String,
+    #[validate(required, max_length(32))]
+    base_role: String,
+    /// Comma-separated `domain:action` permissions.
+    permissions: Option<String>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct UpdateRoleWeb {
+    /// Comma-separated `domain:action` permissions; blank removes all.
+    permissions: String,
+}
+
+fn split_permissions(value: &str) -> Vec<String> {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|permission| !permission.is_empty())
+        .map(ToString::to_string)
+        .collect()
+}
+
 /// Validate a submitted set, falling back to the base role's defaults.
 fn permission_set(base: Role, submitted: Option<&Vec<String>>) -> Result<Vec<Permission>, String> {
     let Some(submitted) = submitted else {
@@ -118,24 +145,33 @@ async fn list(organization_id: i64) -> laravel::Result<Vec<serde_json::Value>> {
 }
 
 pub async fn store(organization: Organization, Valid(form): Valid<CreateRole>) -> Response {
+    create_role(organization, form.name, form.base_role, form.permissions).await
+}
+
+async fn create_role(
+    organization: Organization,
+    name: String,
+    base_role: String,
+    submitted: Option<Vec<String>>,
+) -> Response {
     if let Err(response) = access::authorize_permission(organization.id, Permission::RolesManage).await {
         return response;
     }
-    let Some(base) = assignable(&form.base_role) else {
+    let Some(base) = assignable(&base_role) else {
         return (
             StatusCode::UNPROCESSABLE_ENTITY,
             "base_role must be an assignable built-in role",
         )
             .into_response();
     };
-    let Some(slug) = slugify(&form.name) else {
+    let Some(slug) = slugify(&name) else {
         return (
             StatusCode::UNPROCESSABLE_ENTITY,
             "name must produce a free, non-reserved slug",
         )
             .into_response();
     };
-    let permissions = match permission_set(base, form.permissions.as_ref()) {
+    let permissions = match permission_set(base, submitted.as_ref()) {
         Ok(permissions) => permissions,
         Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
     };
@@ -155,7 +191,7 @@ pub async fn store(organization: Organization, Valid(form): Valid<CreateRole>) -
         Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
     }
 
-    let name = form.name.trim().to_string();
+    let name = name.trim().to_string();
     let role = match create!(OrganizationRole {
         organization_id: organization.id,
         name: name.clone(),
@@ -187,6 +223,10 @@ pub async fn store(organization: Organization, Valid(form): Valid<CreateRole>) -
 
 /// `PATCH /organizations/{organization}/roles/{role}` — replace permissions.
 pub async fn update_permissions(params: Params<(String, String)>, Valid(form): Valid<UpdateRole>) -> Response {
+    replace_permissions(params, form.permissions).await
+}
+
+async fn replace_permissions(params: Params<(String, String)>, submitted: Vec<String>) -> Response {
     let (organization, role) = params.0;
     let Some(organization) = Organization::query()
         .filter(Organization::slug.eq(organization))
@@ -212,7 +252,7 @@ pub async fn update_permissions(params: Params<(String, String)>, Valid(form): V
         return (StatusCode::NOT_FOUND, "role not found").into_response();
     };
 
-    let permissions = match permission_set(Role::Viewer, Some(&form.permissions)) {
+    let permissions = match permission_set(Role::Viewer, Some(&submitted)) {
         Ok(permissions) => permissions,
         Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
     };
@@ -233,16 +273,16 @@ pub async fn update_permissions(params: Params<(String, String)>, Valid(form): V
         "organization.role_updated",
         "organization_role",
         &role.slug,
-        json!({ "organization": organization.slug, "permissions": form.permissions }),
+        json!({ "organization": organization.slug, "permissions": submitted }),
     )
     .await;
 
     Json(role_json(&role)).into_response()
 }
 
-pub async fn update_web(params: Params<(String, String)>, Valid(form): Valid<UpdateRole>) -> Response {
+pub async fn update_web(params: Params<(String, String)>, Valid(form): Valid<UpdateRoleWeb>) -> Response {
     let organization = params.0.0.clone();
-    let response = update_permissions(params, Valid(form)).await;
+    let response = replace_permissions(params, split_permissions(&form.permissions)).await;
     if response.status().is_success() {
         Redirect::to(format!("/organizations/{organization}")).into_response()
     } else {
@@ -250,8 +290,9 @@ pub async fn update_web(params: Params<(String, String)>, Valid(form): Valid<Upd
     }
 }
 
-pub async fn store_web(organization: Organization, Valid(form): Valid<CreateRole>) -> Response {
-    let response = store(organization.clone(), Valid(form)).await;
+pub async fn store_web(organization: Organization, Valid(form): Valid<CreateRoleWeb>) -> Response {
+    let submitted = form.permissions.as_deref().map(split_permissions);
+    let response = create_role(organization.clone(), form.name, form.base_role, submitted).await;
     if response.status().is_success() {
         Redirect::to(format!("/organizations/{}", organization.slug)).into_response()
     } else {

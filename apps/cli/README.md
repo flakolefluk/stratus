@@ -81,7 +81,7 @@ stratus env-metrics <environment>
 stratus preview-refresh <preview>
 stratus org-delete <org> --confirm --force
 stratus users / user-create [--password] / user-password / user-delete
-stratus members <org> / roles <org> / role-create <org> --name "Release manager" --base-role developer / role-delete <org> <role>
+stratus members <org> / roles <org> / role-create <org> --name "Release manager" --base-role developer --permission deployments:deploy / role-update <org> <role> --permission applications:write / role-delete <org> <role>
 stratus database-backup-upload siren-db siren-db-backup-123 --bucket siren-bucket
 stratus bucket-put-file siren-bucket --key images/logo.png --file ./logo.png
 stratus bucket-object-get siren-bucket --key notes.txt

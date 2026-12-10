@@ -163,7 +163,10 @@ pub fn routes(route: &mut Router) {
         );
         route.post("/organizations/{organization}/members", memberships::store_web);
         route.post("/organizations/{organization}/roles", custom_roles::store_web);
-        route.patch("/organizations/{organization}/roles/{role}", custom_roles::update_web);
+        route.post(
+            "/organizations/{organization}/roles/{role}/permissions",
+            custom_roles::update_web,
+        );
         route.post(
             "/organizations/{organization}/roles/{role}/delete",
             custom_roles::destroy_web,
