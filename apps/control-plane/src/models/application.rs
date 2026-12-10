@@ -32,6 +32,8 @@ pub struct Application {
     pub build_commands: Option<String>,
     /// Branch the base environment's database for every new preview.
     pub preview_database_branch: bool,
+    /// Optional remote BuildKit address for this application's builds.
+    pub buildkit_addr: Option<String>,
     /// Alert when a host records at least this many 5xx responses (0/null = env default).
     pub traffic_alert_5xx: Option<i32>,
     /// Alert when a host wake takes at least this many milliseconds (0/null = env default).

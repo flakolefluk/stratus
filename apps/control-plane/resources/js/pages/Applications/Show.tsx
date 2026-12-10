@@ -17,6 +17,7 @@ type Application = {
     root_directory?: string | null;
     framework?: string | null;
     build_commands?: string | null;
+    buildkit_addr?: string | null;
     preview_database_branch: boolean;
 };
 
@@ -255,6 +256,15 @@ export default function ApplicationShow({
                         <option value="">Share the base environment's database</option>
                         <option value="true">Branch a copy for each preview</option>
                     </select>
+                </label>
+                <label className="col-span-2 text-sm">
+                    <span className="block text-neutral-500">Remote BuildKit address (optional)</span>
+                    <input
+                        name="buildkit_addr"
+                        defaultValue={application.buildkit_addr ?? ''}
+                        placeholder="tcp://buildkit.example.com:1234"
+                        className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                    />
                 </label>
                 <label className="col-span-2 text-sm">
                     <span className="block text-neutral-500">Build commands (one per line)</span>

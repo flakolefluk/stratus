@@ -664,6 +664,9 @@ pub struct UpdateApplication {
     wake_alert_ms: Sometimes<Option<u64>>,
     /// Branch the base database for every new preview.
     preview_database_branch: Option<bool>,
+    /// Remote BuildKit address for this application's builds.
+    #[validate(max_length(255))]
+    buildkit_addr: Sometimes<Option<String>>,
 }
 
 #[laravel::input]
@@ -864,6 +867,7 @@ pub struct ApplicationSettings {
     traffic_alert_5xx: Option<String>,
     wake_alert_ms: Option<String>,
     preview_database_branch: Option<bool>,
+    buildkit_addr: Option<String>,
 }
 
 /// Send a sample route alert to the application's configured channels.
@@ -983,6 +987,7 @@ pub async fn settings_web(application: Application, Valid(form): Valid<Applicati
             traffic_alert_5xx,
             wake_alert_ms,
             preview_database_branch: form.preview_database_branch,
+            buildkit_addr: Sometimes::Present(form.buildkit_addr.filter(|value| !value.trim().is_empty())),
         }),
     )
     .await;
@@ -1086,6 +1091,9 @@ pub async fn update(mut application: Application, Valid(form): Valid<UpdateAppli
     }
     if let Sometimes::Present(value) = &form.wake_alert_ms {
         changes.insert("wake_alert_ms".to_string(), json!(value));
+    }
+    if let Sometimes::Present(value) = &form.buildkit_addr {
+        changes.insert("buildkit_addr".to_string(), json!(value));
     }
     for (field, key) in [
         (&form.root_directory, "root_directory"),
@@ -1196,6 +1204,17 @@ pub async fn update(mut application: Application, Valid(form): Valid<UpdateAppli
         .await
     {
         return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+    }
+
+    if let Sometimes::Present(value) = form.buildkit_addr {
+        let value = value
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(ToString::to_string);
+        if let Err(error) = update!(application { buildkit_addr: value }).await {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
     }
 
     for (field, key) in [
@@ -1983,6 +2002,7 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
         notifications_secret: None,
         build_commands: build_commands,
         preview_database_branch: false,
+        buildkit_addr: None,
         idempotency_key: None,
     })
     .await
@@ -2374,6 +2394,7 @@ pub async fn store(
         notifications_secret: None,
         build_commands: None,
         preview_database_branch: false,
+        buildkit_addr: None,
         idempotency_key,
     })
     .await
@@ -2432,6 +2453,7 @@ pub async fn store_web(Valid(form): Valid<StoreApplication>) -> laravel::Result<
         notifications_secret: None,
         build_commands: None,
         preview_database_branch: false,
+        buildkit_addr: None,
         idempotency_key: None,
     })
     .await?;

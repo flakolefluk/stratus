@@ -966,6 +966,9 @@ enum Command {
         /// Branch the base database for each new preview.
         #[arg(long, num_args = 0..=1, default_missing_value = "true")]
         preview_database_branch: Option<bool>,
+        /// Remote BuildKit address for this application's builds.
+        #[arg(long)]
+        buildkit_addr: Option<String>,
     },
     /// Send a sample route alert to the application's notification channels.
     AppRouteAlertTest { application: String },
@@ -2443,6 +2446,8 @@ struct UpdateApplication {
     wake_alert_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     preview_database_branch: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    buildkit_addr: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -4720,6 +4725,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             traffic_alert_5xx,
             wake_alert_ms,
             preview_database_branch,
+            buildkit_addr,
         } => {
             let notifications_secret = if clear_webhook_secret {
                 Some(String::new())
@@ -4742,6 +4748,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         traffic_alert_5xx,
                         wake_alert_ms,
                         preview_database_branch,
+                        buildkit_addr,
                     },
                 )
                 .await?;

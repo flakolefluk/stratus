@@ -6732,3 +6732,19 @@ the pass is closed with the handoff in `docs/08`.
 
 The gap inventory now records the generated Rust client at **317 methods** (the
 last OpenAPI additions) and the snapshot date; no code changed.
+
+## Per-application remote BuildKit (loop 448)
+
+Applications now carry an optional `buildkit_addr`. When set, deploys use a
+remote BuildKit daemon instead of the in-cluster build Job (prebuilt images
+still win); empty keeps the existing in-cluster/global behavior. The field is
+exposed in the application settings form, API, CLI (`app-update
+--buildkit-addr`), and MCP.
+
+Verified with a throwaway `buildercheck` app whose repository would normally
+build in a Job (`acme/app`): setting `tcp://127.0.0.1:1` made deployment **224**
+use the remote backend, create **0 Jobs**, and fail with
+`failed to list workers … connection error` against that address. The app and
+environment were deleted afterwards.
+
+Tests: **342** (control plane 214); fmt/clippy are clean.

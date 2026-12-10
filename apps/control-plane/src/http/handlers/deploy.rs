@@ -598,8 +598,13 @@ async fn start_deployment(
         .filter(|repository| !repository.trim().is_empty());
     let in_cluster = crate::services::build_job::wants_in_cluster(&build_mode, repository.as_deref());
 
+    let application_buildkit = remote_buildkit(application.buildkit_addr.as_deref());
+
     let backend = match image {
         Some(image) => BuildBackendKind::Prebuilt(PrebuiltBuildBackend::new(image)),
+        None if application_buildkit.is_some() => {
+            BuildBackendKind::BuildKit(BuildKitBackend::new(application_buildkit.expect("checked above"), true))
+        }
         None if in_cluster => {
             let Some(repository) = repository else {
                 return Err((
@@ -825,4 +830,22 @@ mod tests {
         assert!(!valid_commit("zad74f58"));
         assert!(!valid_commit(""));
     }
+
+    #[test]
+    fn application_builder_address_is_optional_and_trimmed() {
+        assert_eq!(remote_buildkit(None), None);
+        assert_eq!(remote_buildkit(Some("  ")), None);
+        assert_eq!(
+            remote_buildkit(Some(" tcp://builder:1234 ")),
+            Some("tcp://builder:1234".to_string())
+        );
+    }
+}
+
+/// Trim a configured application builder address; empty means "not set".
+fn remote_buildkit(configured: Option<&str>) -> Option<String> {
+    configured
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToString::to_string)
 }

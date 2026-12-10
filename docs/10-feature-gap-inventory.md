@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 447**. Statuses below were checked against the tree
+> Snapshot at **loop 448**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -104,7 +104,7 @@ Remaining: **sealed box/KMS key storage** (`schedule:list` shipped in 401).
 Done: autoscaling (HPA), scale-to-zero, managed queues + failed jobs, metrics
 dashboard, RBAC + tokens + audit, OpenAPI + MCP, email notifications.
 
-Remaining: **remote builders**, **SBOM/cosign** (cache quota/GC shipped in 433).
+Remote builders are per-application (448); remaining: **SBOM/cosign** (cache quota/GC shipped in 433).
 
 ### v1.0 — Multi-target
 Remaining: **multi-cluster targets** (the `Cluster` trait is an

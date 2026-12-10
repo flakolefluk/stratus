@@ -426,6 +426,9 @@ paths:
                 preview_database_branch:
                   type: boolean
                   description: Branch the base database for each new preview
+                buildkit_addr:
+                  type: [string, "null"]
+                  description: Remote BuildKit address for this application's builds
       responses:
         "200":
           description: Updated
@@ -5710,6 +5713,8 @@ components:
           type: [string, "null"]
         preview_database_branch:
           type: boolean
+        buildkit_addr:
+          type: [string, "null"]
         created_at:
           type: string
           format: date-time
