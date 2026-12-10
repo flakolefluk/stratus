@@ -37,7 +37,7 @@
 
 ### State at this handoff
 
-- **Context:** **~644k / 1,000,000 (64%)** after loops 479-497. The pass stopped
+- **Context:** **~658k / 1,000,000 (66%)** after loops 479-497. The pass stopped
   at a coherent boundary: the remaining candidates are large or environment-
   blocked. No in-flight work, no uncommitted files.
 - **HEAD:** run `git log -1`. CI is backlogged by the batched pushes (several

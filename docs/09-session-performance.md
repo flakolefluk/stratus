@@ -127,8 +127,8 @@ about **3.2 hours**:
 | Loops | **19** |
 | Wall time | **~3.2 h** |
 | Per loop | **~10 min** |
-| Context growth | **~494k tokens** (150k → 644k) |
-| Context per hour | **~154k** |
+| Context growth | **~508k tokens** (150k → 658k) |
+| Context per hour | **~159k** |
 | Message count | kept short by batching docs with code pushes |
 
 This pass added external Redis attachments, mounted sealing-key files, the full
