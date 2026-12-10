@@ -262,6 +262,9 @@ pub struct DatabaseSpec {
     /// repoints `<name>` at it. The old primary volume is retained.
     #[serde(default)]
     pub promoted_replica: Option<u32>,
+    /// Attach this database to preview environments.
+    #[serde(default = "default_true")]
+    pub preview: bool,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]
@@ -310,6 +313,9 @@ pub struct CacheSpec {
     pub external_host: Option<String>,
     #[serde(default)]
     pub external_port: Option<i32>,
+    /// Attach this cache to preview environments.
+    #[serde(default = "default_true")]
+    pub preview: bool,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]
@@ -353,6 +359,9 @@ pub struct QueueSpec {
     pub keep_awake: bool,
     #[serde(default)]
     pub command: Vec<String>,
+    /// Attach this queue's workers to preview environments.
+    #[serde(default = "default_true")]
+    pub preview: bool,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]
@@ -396,6 +405,10 @@ pub struct PreviewSpec {
     /// Idle timeout override; otherwise inherited from the base environment.
     #[serde(default)]
     pub sleep_timeout_seconds: Option<u32>,
+    /// Resource names to attach. When set (even empty), replaces the base
+    /// environment's resource list.
+    #[serde(default)]
+    pub resources: Option<Vec<String>>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]

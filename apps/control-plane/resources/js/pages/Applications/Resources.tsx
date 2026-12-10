@@ -44,12 +44,14 @@ function ResourceTable({
     rows,
     backups = false,
     resource,
+    application,
     csrf_token,
 }: {
     title: string;
     rows: Resource[];
     backups?: boolean;
-    resource?: 'database' | 'cache';
+    resource?: 'database' | 'cache' | 'queue';
+    application: string;
     csrf_token: string;
 }) {
     return (
@@ -64,6 +66,7 @@ function ResourceTable({
                         <tr>
                             <th className="border-b py-2">Name</th>
                             <th className="border-b py-2">Details</th>
+                            <th className="border-b py-2">Preview</th>
                             <th className="border-b py-2">Status</th>
                         </tr>
                     </thead>
@@ -106,6 +109,32 @@ function ResourceTable({
                                     ) : null}
                                 </td>
                                 <td className="border-b py-2">{details(row)}</td>
+                                <td className="border-b py-2">
+                                    {resource ? (
+                                        <form
+                                            method="post"
+                                            action={`/applications/${application}/resources/${
+                                                resource === 'database'
+                                                    ? 'databases'
+                                                    : resource === 'cache'
+                                                      ? 'caches'
+                                                      : 'queues'
+                                            }/${row.name}/preview`}
+                                        >
+                                            <input type="hidden" name="_token" value={csrf_token} />
+                                            <input
+                                                type="hidden"
+                                                name="preview"
+                                                value={row.spec.preview === false ? 'true' : 'false'}
+                                            />
+                                            <button type="submit" className="text-xs underline">
+                                                {row.spec.preview === false ? 'attach' : 'skip'}
+                                            </button>
+                                        </form>
+                                    ) : (
+                                        '—'
+                                    )}
+                                </td>
                                 <td className="border-b py-2">
                                     {row.status?.ready ? 'Ready' : 'Provisioning'}
                                 </td>
@@ -220,6 +249,7 @@ export default function ApplicationResources({
                 rows={databases}
                 backups
                 resource="database"
+                application={application.slug}
                 csrf_token={csrf_token}
             />
             <form
@@ -285,7 +315,13 @@ export default function ApplicationResources({
                 </button>
             </form>
 
-            <ResourceTable title="Caches" rows={caches} resource="cache" csrf_token={csrf_token} />
+            <ResourceTable
+                title="Caches"
+                rows={caches}
+                resource="cache"
+                application={application.slug}
+                csrf_token={csrf_token}
+            />
             <form
                 method="post"
                 action={`/applications/${application.slug}/queues`}
@@ -340,7 +376,13 @@ export default function ApplicationResources({
                 </button>
             </form>
 
-            <ResourceTable title="Queues" rows={queues} csrf_token={csrf_token} />
+            <ResourceTable
+                title="Queues"
+                rows={queues}
+                resource="queue"
+                application={application.slug}
+                csrf_token={csrf_token}
+            />
 
             <section className="mt-10">
                 <h2 className="text-xl font-semibold">Object storage buckets</h2>

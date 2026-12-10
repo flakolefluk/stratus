@@ -335,6 +335,10 @@ pub fn routes(route: &mut Router) {
         route.post("/buckets/{bucket}/delete", buckets::destroy_web);
         route.post("/applications/{application}/databases", databases::store_web);
         route.post("/applications/{application}/caches", caches::store_web);
+        route.post(
+            "/applications/{application}/resources/{kind}/{name}/preview",
+            applications::resource_preview_web,
+        );
         route.post("/applications/{application}/queues", queues::store_web);
         route.get("/previews/{preview}", dashboard::preview_detail);
         route.post("/previews/{preview}/delete", previews::destroy_web);

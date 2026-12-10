@@ -5265,6 +5265,37 @@ paths:
           description: Invalid signature
         "503":
           description: Webhook secret is not configured
+  /applications/{application}/resources/{kind}/{name}/preview:
+    post:
+      operationId: setResourcePreview
+      summary: Attach or skip a managed resource in preview environments
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [databases, caches, queues]
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [preview]
+              properties:
+                preview:
+                  type: boolean
+      responses:
+        "200":
+          description: Updated resource
+        "404":
+          description: Resource not found for this application
   /applications/{application}/activity.csv:
     parameters:
       - $ref: "#/components/parameters/ApplicationSlug"

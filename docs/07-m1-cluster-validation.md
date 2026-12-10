@@ -7237,3 +7237,22 @@ Verified live against the running control plane:
   `custom:cli-role`, and deleted it.
 - MCP created “MCP Role” (base viewer), listed it, and deleted it.
 - No custom roles remained.
+
+## Per-resource preview policies (loop 493)
+
+`Database`, `Cache`, and `Queue` CRs now carry `preview` (default true). When a
+preview is created, the control plane builds its resource list from the
+application's resources where `preview != false`, and `PreviewSpec.resources`
+replaces the derived environment's resource list. A generic
+`POST /applications/{app}/resources/{kind}/{name}/preview` (and the Resources
+page Preview column) toggles it.
+
+Verified live:
+
+- Created `keepcache` (default) and `skipcache`, then toggled `skipcache` with
+  `preview: false` → **200** with `spec.preview=false`.
+- Created preview PR 999; the `Preview` and derived `Environment` both listed
+  only `["keepcache"]`.
+- Deleted the preview and both caches; only the original PR 7 preview remains.
+- Operator tests **26** (including the resource override); control plane
+  **231**; frontend types/build pass.

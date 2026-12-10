@@ -425,6 +425,9 @@ spec:
                   type: integer
                   minimum: 0
                   maximum: 4
+                preview:
+                  type: boolean
+                  default: true
             status:
               type: object
               properties:
@@ -491,6 +494,9 @@ spec:
                   type: string
                 externalPort:
                   type: integer
+                preview:
+                  type: boolean
+                  default: true
             status:
               type: object
               properties:
@@ -567,6 +573,9 @@ spec:
                 keepAwake:
                   type: boolean
                   default: true
+                preview:
+                  type: boolean
+                  default: true
             status:
               type: object
               properties:
@@ -636,6 +645,10 @@ spec:
                   type: boolean
                 sleepTimeoutSeconds:
                   type: integer
+                resources:
+                  type: array
+                  items:
+                    type: string
             status:
               type: object
               properties:

@@ -671,6 +671,67 @@ pub struct UpdateApplication {
 
 #[laravel::input]
 #[validate(anyone)]
+pub struct PreviewResource {
+    preview: bool,
+}
+
+/// Toggle whether a managed resource is attached to preview environments.
+pub async fn resource_preview(
+    application: Application,
+    Params((_, kind, name)): Params<(String, String, String)>,
+    Valid(form): Valid<PreviewResource>,
+) -> Response {
+    if let Err(response) = access::require_application(&application, Access::Write).await {
+        return response;
+    }
+    let (kind, plural) = match kind.as_str() {
+        "databases" => ("Database", "databases"),
+        "caches" => ("Cache", "caches"),
+        "queues" => ("Queue", "queues"),
+        _ => return (StatusCode::UNPROCESSABLE_ENTITY, "unknown resource kind").into_response(),
+    };
+
+    let target = match crate::services::resources::ResourceTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+    let Some(resource) = target.get(kind, plural, &name).await.ok().flatten() else {
+        return (StatusCode::NOT_FOUND, "resource not found").into_response();
+    };
+    if resource
+        .pointer("/spec/application")
+        .and_then(serde_json::Value::as_str)
+        != Some(&application.slug)
+    {
+        return (StatusCode::NOT_FOUND, "resource not found").into_response();
+    }
+
+    match target
+        .update(kind, plural, &name, serde_json::json!({ "preview": form.preview }))
+        .await
+    {
+        Ok(Some(resource)) => Json(resource).into_response(),
+        Ok(None) => (StatusCode::NOT_FOUND, "resource not found").into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+pub async fn resource_preview_web(
+    application: Application,
+    Params((organization, kind, name)): Params<(String, String, String)>,
+    Valid(form): Valid<PreviewResource>,
+) -> Response {
+    let slug = application.slug.clone();
+    let response = resource_preview(application, Params((organization, kind, name)), Valid(form)).await;
+    if response.status().is_success() {
+        Redirect::to(format!("/applications/{slug}/resources")).into_response()
+    } else {
+        response
+    }
+}
+
+#[laravel::input]
+#[validate(anyone)]
 pub struct DuplicateApplication {
     #[validate(required, max_length(255))]
     name: String,

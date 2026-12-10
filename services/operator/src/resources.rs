@@ -121,6 +121,9 @@ pub fn environment_for_preview(preview: &Preview, base: Option<&Environment>) ->
     spec.scale_to_zero = preview.spec.scale_to_zero.unwrap_or(true);
     spec.sleep_timeout_seconds = preview.spec.sleep_timeout_seconds.unwrap_or(spec.sleep_timeout_seconds);
     spec.env.extend(preview.spec.env.clone());
+    if let Some(resources) = &preview.spec.resources {
+        spec.resources = resources.clone();
+    }
 
     if let Some(image) = &preview.spec.image {
         spec.image = Some(image.clone());
@@ -2432,6 +2435,7 @@ mod tests {
                 replicas: None,
                 scale_to_zero: None,
                 sleep_timeout_seconds: None,
+                resources: Some(vec!["keepcache".to_string()]),
             },
         );
         preview.metadata.uid = Some("preview-uid".to_string());
@@ -2450,6 +2454,7 @@ mod tests {
         assert_eq!(spec.env.get("APP_ENV").map(String::as_str), Some("production"));
         assert_eq!(spec.env.get("PREVIEW").map(String::as_str), Some("true"));
         assert_eq!(spec.hosts, vec!["pr-7.siren.local".to_string()]);
+        assert_eq!(spec.resources, vec!["keepcache".to_string()]);
         assert!(environment.metadata.owner_references.is_some());
         assert_eq!(
             environment
@@ -2477,6 +2482,7 @@ mod tests {
                 replicas: Some(0),
                 scale_to_zero: None,
                 sleep_timeout_seconds: Some(30),
+                resources: None,
             },
         );
         preview.metadata.namespace = Some("default".to_string());
@@ -2501,6 +2507,7 @@ mod tests {
                 external: false,
                 external_host: None,
                 external_port: None,
+                preview: true,
                 engine: "postgres".to_string(),
                 version: "17".to_string(),
                 storage_gb: 2,
@@ -2669,6 +2676,7 @@ mod tests {
                 alert_depth: None,
                 keep_awake: true,
                 command: vec!["/usr/local/bin/siren".to_string(), "queue:work".to_string()],
+                preview: true,
             },
         );
         queue.metadata.namespace = Some("default".to_string());
@@ -2694,6 +2702,7 @@ mod tests {
                 external: false,
                 external_host: None,
                 external_port: None,
+                preview: true,
                 engine: "postgres".to_string(),
                 version: "17".to_string(),
                 storage_gb: 2,
@@ -2780,6 +2789,7 @@ mod tests {
                 external: false,
                 external_host: None,
                 external_port: None,
+                preview: true,
                 engine: "postgres".to_string(),
                 version: "17".to_string(),
                 storage_gb: 2,
@@ -2875,6 +2885,7 @@ mod tests {
                 external: false,
                 external_host: None,
                 external_port: None,
+                preview: true,
                 engine: "postgres".to_string(),
                 version: "17".to_string(),
                 storage_gb: 1,
@@ -2899,6 +2910,7 @@ mod tests {
                 external: false,
                 external_host: None,
                 external_port: None,
+                preview: true,
                 paused: true,
                 sleep_after_seconds: None,
             },
@@ -2917,6 +2929,7 @@ mod tests {
                 external: false,
                 external_host: None,
                 external_port: None,
+                preview: true,
                 paused: false,
                 sleep_after_seconds: None,
             },
@@ -2978,6 +2991,7 @@ mod tests {
                 alert_depth: None,
                 keep_awake: true,
                 command: vec!["/usr/local/bin/siren".to_string(), "queue:work".to_string()],
+                preview: true,
             },
         );
         queue.metadata.uid = Some("queue-uid".to_string());
@@ -3014,6 +3028,7 @@ mod tests {
                 external: false,
                 external_host: None,
                 external_port: None,
+                preview: true,
                 engine: "postgres".to_string(),
                 version: "17".to_string(),
                 storage_gb: 1,
@@ -3060,6 +3075,7 @@ mod tests {
                 external: false,
                 external_host: None,
                 external_port: None,
+                preview: true,
                 engine: "postgres".to_string(),
                 version: "17".to_string(),
                 storage_gb: 1,
@@ -3084,6 +3100,7 @@ mod tests {
                 external: false,
                 external_host: None,
                 external_port: None,
+                preview: true,
                 paused: true,
                 sleep_after_seconds: Some(60),
             },
@@ -3102,6 +3119,7 @@ mod tests {
                 external: false,
                 external_host: None,
                 external_port: None,
+                preview: true,
                 paused: false,
                 sleep_after_seconds: Some(45),
             },
@@ -3151,6 +3169,7 @@ mod tests {
                 external: false,
                 external_host: None,
                 external_port: None,
+                preview: true,
                 paused: false,
                 sleep_after_seconds: None,
             },

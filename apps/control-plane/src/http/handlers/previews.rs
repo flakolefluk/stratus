@@ -278,6 +278,9 @@ async fn create_preview(application: Application, form: StorePreview) -> Result<
     }
 
     let env = (!env.is_empty()).then_some(env);
+    let resources = crate::services::previews::attachable_resources(&application.slug)
+        .await
+        .map_err(ResponseError::Cluster)?;
 
     target
         .apply(crate::services::previews::PreviewSpecInput {
@@ -292,6 +295,7 @@ async fn create_preview(application: Application, form: StorePreview) -> Result<
             replicas: form.replicas,
             scale_to_zero: form.scale_to_zero,
             sleep_timeout_seconds: form.sleep_timeout_seconds,
+            resources: Some(resources),
         })
         .await
         .map_err(ResponseError::Cluster)?;

@@ -199,6 +199,10 @@ pub fn routes(route: &mut Router) {
     route.delete("/tokens/{api_token}", tokens::destroy);
     route.post("/tokens/{api_token}/rotate", tokens::rotate);
     route.get("/applications/{application}/activity.csv", applications::activity_csv);
+    route.post(
+        "/applications/{application}/resources/{kind}/{name}/preview",
+        applications::resource_preview,
+    );
     route.patch("/applications/{application}", applications::update);
     route.post(
         "/applications/{application}/route-alerts/test",

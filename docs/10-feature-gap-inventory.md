@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 492**. Statuses below were checked against the tree
+> Snapshot at **loop 493**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -70,7 +70,7 @@ between you and that sentence.
 | 17 | Observability | **Partial** | OTLP tracing (402), Sentry error tracking (405), an hourly log archive with daily pruning (409), a dashboard archive panel (412), archive search (413), NDJSON export (415), an S3 sink (420), and sink retention (431); lifecycle rules handled by the prune task |
 | 18 | Metering | **Done** | Prometheus/OpenCost exports (post-1.0), storage/bandwidth rollups |
 | 19 | CLI / SDK / MCP | **Partial** | CLI has `.stratus` defaults; generated TypeScript and Rust clients ship (Rust 319 methods, loops 430/442/466). Remaining: typed Rust response models |
-| 20 | Previews | **Partial** | GitHub/GitLab/Bitbucket webhooks (451), in-place comments (400), and `preview_database_branch` (419). Remaining: per-resource cache/queue policies |
+| 20 | Previews | **Partial** | GitHub/GitLab/Bitbucket webhooks (451), in-place comments (400), `preview_database_branch` (419), and per-resource preview attachments for databases/caches/queues (loop 493). |
 | 21 | Backup/restore | **Done** | Restore-to-new-cluster, PITR verification |
 | 22 | Audit/compliance | **Done** | SSO, client IP/user-agent on audit rows (456), SOC2-style controls (v1.0) |
 

@@ -29,6 +29,32 @@ pub struct PreviewSpecInput<'a> {
     pub replicas: Option<i64>,
     pub scale_to_zero: Option<bool>,
     pub sleep_timeout_seconds: Option<i64>,
+    pub resources: Option<Vec<String>>,
+}
+
+/// Managed resources the application shares with previews.
+pub async fn attachable_resources(application: &str) -> Result<Vec<String>, String> {
+    let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
+    let target = super::resources::ResourceTarget::connect(namespace)
+        .await
+        .map_err(|error| error.to_string())?;
+    let mut names = Vec::new();
+
+    for (kind, plural) in [("Database", "databases"), ("Cache", "caches"), ("Queue", "queues")] {
+        for resource in target.list(kind, plural, application).await? {
+            let preview = resource
+                .pointer("/spec/preview")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(true);
+            if let Some(name) = resource.get("name").and_then(serde_json::Value::as_str)
+                && preview
+            {
+                names.push(name.to_string());
+            }
+        }
+    }
+
+    Ok(names)
 }
 
 impl PreviewTarget {
@@ -77,6 +103,9 @@ impl PreviewTarget {
         }
         if let Some(sleep_timeout_seconds) = input.sleep_timeout_seconds {
             spec["sleepTimeoutSeconds"] = json!(sleep_timeout_seconds);
+        }
+        if let Some(resources) = &input.resources {
+            spec["resources"] = json!(resources);
         }
 
         let body = json!({
