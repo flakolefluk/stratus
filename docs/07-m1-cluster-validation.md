@@ -6210,3 +6210,31 @@ commit alongside the prebuilt image. It posts to the existing web deploy route,
 which already validates `DeployRequest.commit` and passes it to the git build
 Job. `npm run types:check` and `npm run build` pass; the API/CLI/MCP behavior was
 verified in loop 411.
+
+## Sealed environment settings in Postgres (loop 417)
+
+Staged configuration lives in `environments.settings` under `pending`. The
+stored copy now seals sensitive `env` values with the same AES-256-GCM key as
+the CR (`enc:v1:`), while non-sensitive values stay readable. Reads go through
+`secrets_at_rest::open_pending`/`open_env`:
+`effective_env`, `pending_env`, the dashboard `pending` props, the variables
+API, and `GET /api/environments/{env}/pending` (which now masks sensitive
+values instead of returning them raw).
+
+Verified on a throwaway `sealcheck` environment under the `siren` app:
+
+- `PATCH /api/environments/sealcheck` with `DB_PASSWORD` and `PUBLIC_NOTE`
+  stored `DB_PASSWORD: enc:v1:…` and `PUBLIC_NOTE: visible` in
+  `environments.settings`.
+- `GET …/pending` returned `••••••••` for the password; `GET …/variables`
+  masked it and `?reveal=true` returned `loop417pass`.
+- Deploying the existing `siren:manual-180` image applied the sealed value to
+  the CR (`DB_PASSWORD: enc:v1:…`), the operator opened it for the pod
+  (`printenv DB_PASSWORD` printed `loop417pass`), and the deployment cleared the
+  pending patch.
+- Deleting the environment removed its CR, pod, and rows.
+
+CI now also runs `cargo fmt --check` for the control plane, operator, CLI, MCP,
+and gateway; a loop-415 formatting drift was fixed.
+
+Tests: **322** (control plane 196); fmt/clippy are clean.

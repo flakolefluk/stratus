@@ -1302,9 +1302,10 @@ paths:
     get:
       operationId: getPendingChanges
       summary: Staged configuration waiting for the next deploy
+      description: Sensitive `env` values are masked in the response.
       responses:
         "200":
-          description: Pending merge patch and a summary
+          description: Pending merge patch (sensitive values masked) and a summary
     delete:
       operationId: discardPendingChanges
       summary: Drop every staged change

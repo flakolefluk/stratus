@@ -39,8 +39,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.100
       - run: cargo check --manifest-path apps/cli/Cargo.toml
+      - run: cargo fmt --manifest-path apps/cli/Cargo.toml -- --check
       - run: cargo check --manifest-path apps/mcp/Cargo.toml
+      - run: cargo fmt --manifest-path apps/mcp/Cargo.toml -- --check
       - run: cargo check --manifest-path services/gateway/Cargo.toml
+      - run: cargo fmt --manifest-path services/gateway/Cargo.toml -- --check
       - run: cargo test --manifest-path services/gateway/Cargo.toml
 
   heavy:
@@ -56,6 +59,8 @@ jobs:
       - run: cargo clippy --manifest-path crates/secrets/Cargo.toml -- -D warnings
       - run: cargo test --manifest-path crates/secrets/Cargo.toml
       - run: cargo clippy --manifest-path apps/control-plane/Cargo.toml -- -D warnings
+      - run: cargo fmt --manifest-path apps/control-plane/Cargo.toml -- --check
       - run: cargo test --manifest-path apps/control-plane/Cargo.toml --lib
       - run: cargo clippy --manifest-path services/operator/Cargo.toml -- -D warnings
+      - run: cargo fmt --manifest-path services/operator/Cargo.toml -- --check
       - run: cargo test --manifest-path services/operator/Cargo.toml

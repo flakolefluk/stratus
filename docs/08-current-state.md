@@ -6,37 +6,38 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **416 loops** (46-416 in the third run; 297-416 across the
+> Snapshot after **417 loops** (46-417 in the third run; 297-417 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
-> pass shipped 22 loops. Everything is pushed to
+> pass shipped 22 loops and was closed deliberately; the post-compaction pass
+> resumed at 417. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
-> `git log --oneline -1` for the exact head. The pass was closed deliberately
-> after loop 416; start the next pass in a fresh session.
+> `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
 > domains, external databases, bundled object storage, preview comment editing,
 > `schedule:list`, OTLP tracing, staged deploy commands, command-Job cleanup,
 > Sentry error tracking, community files, git-source builds in an in-cluster
 > Job, encrypted deployment snapshots, retained environment logs (panel, search,
 > NDJSON export), commit-pinned git builds and deploy hooks, sealed CR
-> variables, the dashboard commit field, and the build watchdog. Remaining work
-> is encrypting the database copy of settings, SSO, importers, and
-> environment-blocked HA. See `docs/09-session-performance.md` for the rules.
+> variables, the dashboard commit field, and the build watchdog. This pass adds
+> sealed `pending` settings in Postgres (loop 417). Remaining work is key
+> rotation/reseal, SSO, importers, and environment-blocked HA. See
+> `docs/09-session-performance.md` for the rules.
 
 ### State at this handoff
 
-- **Context:** ~491k / 750k (65%) before compaction; ~3,800 messages. No
-  in-flight work, no uncommitted files, nothing unpushed.
-- **HEAD:** the handoff commit; run `git log -1`. The last code commit
-  `55cfcf1` is **CI green** (`48441822800`), and the docs-only handoff
-  `e69cb47` is green (`48443539270`). Pushes `48440341559` and `48441572493`
-  failed because `crates/secrets` joined the offline domain workspace;
-  `55cfcf1` excludes it and adds a dedicated CI step.
-- **Tests 319/319** (domain 37, control plane 194, shared secrets 5, operator
-  26, gateway 46, CLI 4, MCP 4, wake proxy 4), **238 MCP tools**.
-- **Live:** staging 200, production 200, `ws.siren.local` OK; 6 steady pods
-  (production wakes on request and scales back), 0 Jobs, only the `siren`
-  application. No throwaway CRs, secrets, images, or `log_archives` rows.
-- **Disk:** ~12 GB host / ~10.7 GB Docker. No `stratus-target` directory.
+- **Context:** fresh pass after compaction; loop 417 shipped. No in-flight
+  work, no uncommitted files.
+- **HEAD:** run `git log -1`. The pre-compaction code commit `55cfcf1` and the
+  handoff docs (`e69cb47`, `8ad1d2b`) are **CI green**; loop 417 adds CI
+  `cargo fmt --check` steps for the control plane, operator, CLI, MCP, and
+  gateway.
+- **Tests 322** (domain 37, control plane 196, shared secrets 5, operator 26,
+  gateway 46, CLI 4, MCP 4, wake proxy 4), **238 MCP tools**.
+- **Live:** staging 200, production 200 (scales to zero when idle),
+  `ws.siren.local` OK; 6 steady pods, 0 Jobs, no throwaway CRs or
+  `log_archives` rows.
+- **Disk:** ~12 GB host / ~8 GB after the release build. The shared target
+  holds the loop-417 build; remove it when the pass ends or disk gets tight.
   Long builds go through `scripts/build-watchdog.py`, which checks disk,
   clears stale target locks, and kills a build past its timeout.
 - **Operator key:** the operator now needs the same `STRATUS_SECRET_KEY` as the
@@ -147,6 +148,13 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 417 shipped:** staged `env` values in `environments.settings` are
+  sealed in Postgres (`enc:v1:` for sensitive keys); `open_pending`/`open_env`
+  feed the variables API, `effective_env`, the dashboard props, and
+  `GET …/pending` (now masked). Verified end-to-end with a throwaway
+  environment: DB ciphertext, API mask/reveal, CR ciphertext, pod plaintext,
+  pending cleared, full cleanup. CI gained `cargo fmt --check` for the control
+  plane, operator, CLI, MCP, and gateway.
 - **Loop 416 shipped:** the dashboard deploy form has an optional commit input;
   it posts to the existing validated deploy route. Frontend types/build pass.
 - **Loop 415 shipped:** retained-log NDJSON export. The API streams chunks with
@@ -211,14 +219,15 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **This pass shipped 22 loops (395-416).** Private-registry pulls, registry
+- **The post-compaction pass shipped loop 417 so far; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
   git-source builds in an in-cluster Job, encrypted deployment snapshots,
   retained environment logs, commit-pinned git builds, commit-pinned deploy
   hooks, the dashboard archive panel, archive search, NDJSON log export, sealed
-  CR variables, and the dashboard commit field.
+  CR variables, the dashboard commit field, and (in the next pass) sealed
+  `pending` settings in Postgres.
   The previous 44-loop run (351-394) ended with 282 tests; this pass took the
   total to **296**.
 - **Queue/hook state:** staging deploy hook enabled (rotation/revocation
@@ -779,20 +788,20 @@ OpenAPI.
    `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-416)**.
+5. Pick one candidate from **Next loop candidates (post-417)**.
 
-### New session bootstrap (loop 417+)
+### New session bootstrap (loop 418+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue the loop from **Next loop candidates (post-416)**.
+> results, and continue the loop from **Next loop candidates (post-417)**.
 > Git-source builds run in an in-cluster Job and record the resolved commit,
-> deploy hooks can pin a commit, release snapshots and sensitive CR variables
-> are encrypted at rest, environment logs are retained, searchable, and
-> exportable. Start with the remaining secrets-at-rest work (the Postgres copy
-> of settings); the other candidates are large or environment-blocked, so
+> deploy hooks can pin a commit, release snapshots, sensitive CR variables, and
+> staged settings in Postgres are encrypted at rest, environment logs are
+> retained, searchable, and exportable. Start with key rotation/reseal of those
+> three surfaces; the other candidates are large or environment-blocked, so
 > report if that changes.
 
 Do not carry this session forward. Everything needed is in the three files
@@ -1856,7 +1865,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-416)
+### Next loop candidates (post-417)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
@@ -1864,11 +1873,12 @@ vertical slice.
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410). Remaining polish: reuse a build cache across Jobs
    and run the full Siren build once disk headroom allows.
-2. **Secrets encryption at rest, part 2** — release snapshots (408) and
-   sensitive CR variables (414) are sealed; the operator shares
-   `STRATUS_SECRET_KEY`. Remaining: the Postgres copy of `settings.env`, a
-   re-encrypt/rotation pass, and sealed box/KMS. `etcd` encryption remains the
-   cluster operator's job.
+2. **Secrets encryption at rest, part 2** — release snapshots (408),
+   sensitive CR variables (414), and staged `settings` in Postgres (417) are
+   sealed; the operator shares `STRATUS_SECRET_KEY`. Remaining: a
+   re-encrypt/rotation pass across all three surfaces (with
+   `STRATUS_SECRET_KEY_PREVIOUS` fallback) and sealed box/KMS. `etcd`
+   encryption remains the cluster operator's job.
 3. ~~**Log retention**~~ (done, loops 409/412/413/415: hourly chunks, daily
    prune, API/CLI/MCP, dashboard panel, search, NDJSON export). Follow-up: a
    long-term object-storage sink.

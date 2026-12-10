@@ -68,7 +68,10 @@ pub fn pending_env(environment: &Environment) -> BTreeMap<String, Option<String>
     };
 
     env.iter()
-        .map(|(key, value)| (key.clone(), value.as_str().map(ToString::to_string)))
+        .map(|(key, value)| {
+            let value = value.as_str().map(crate::services::secrets_at_rest::open_value);
+            (key.clone(), value)
+        })
         .collect()
 }
 
@@ -176,8 +179,12 @@ pub fn effective_env(applied: &BTreeMap<String, String>, pending: &Value) -> BTr
     if let Some(env) = pending.get("env").and_then(Value::as_object) {
         for (key, value) in env {
             match value.as_str() {
-                Some(value) => variables.insert(key.clone(), value.to_string()),
-                None => variables.remove(key),
+                Some(value) => {
+                    variables.insert(key.clone(), crate::services::secrets_at_rest::open_value(value));
+                }
+                None => {
+                    variables.remove(key);
+                }
             };
         }
     }
@@ -263,7 +270,18 @@ async fn save(environment: &Environment, pending: Value) -> Result<(), String> {
     if is_empty(&pending) {
         settings.remove(PENDING);
     } else {
-        settings.insert(PENDING.to_string(), pending);
+        // Sensitive values are sealed before they reach Postgres; callers keep
+        // the plaintext patch for the response they are building.
+        let mut stored = pending;
+        if let Some(object) = stored.as_object_mut()
+            && let Some(env) = object.get("env").cloned()
+        {
+            object.insert(
+                "env".to_string(),
+                crate::services::secrets_at_rest::seal_pending_env(&env),
+            );
+        }
+        settings.insert(PENDING.to_string(), stored);
     }
 
     let mut environment = environment.clone();

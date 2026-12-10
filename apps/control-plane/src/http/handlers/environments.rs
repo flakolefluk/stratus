@@ -641,10 +641,7 @@ pub async fn logs_archive_index(environment: Environment, Query(query): Query<Lo
 }
 
 /// Download retained chunks as newline-delimited JSON, newest first.
-pub async fn logs_archive_export(
-    environment: Environment,
-    Query(query): Query<LogArchiveQuery>,
-) -> Response {
+pub async fn logs_archive_export(environment: Environment, Query(query): Query<LogArchiveQuery>) -> Response {
     if let Err(response) = access::require_environment(&environment, Access::View).await {
         return response;
     }
@@ -1492,6 +1489,9 @@ fn mask_pending(pending: &serde_json::Value, reveal: bool) -> serde_json::Value 
                             {
                                 json!(MASKED)
                             }
+                            serde_json::Value::String(value) => {
+                                json!(crate::services::secrets_at_rest::open_value(value))
+                            }
                             other => other.clone(),
                         };
                         (key.clone(), value)
@@ -2021,7 +2021,7 @@ pub async fn pending_changes(environment: Environment) -> Response {
     let pending = crate::services::config_staging::pending(&environment);
     Json(json!({
         "environment": environment.slug,
-        "pending": pending,
+        "pending": mask_pending(&pending, false),
         "summary": crate::services::config_staging::summary(&pending),
     }))
     .into_response()
