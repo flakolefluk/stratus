@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     applications, audit_logs, audit_subscriptions, backups, bitbucket, buckets, build_plans, caches, canary, commands,
     database_users, databases, deploy, deploy_hooks, deployments, domains, environment_members, environments,
-    failed_jobs, github, gitlab, health, importers, invitations, maintenance, memberships, metrics, organizations,
+    failed_jobs, github, gitlab, health, importers, invitations, maintenance, memberships, metrics, ops, organizations,
     previews, queues, registry, resource_grants, reverb, routes, scheduled_runs, search, tokens, usage, users,
 };
 
@@ -51,6 +51,12 @@ pub fn routes(route: &mut Router) {
     route.post("/audit-logs/prune", audit_logs::prune);
     route.post("/usage/alerts", usage::alerts);
     route.post("/usage/digest", usage::digest);
+
+    route.get("/maintenance", ops::status);
+    route.post("/maintenance/log-sink", ops::log_sink_run);
+    route.post("/maintenance/log-sink/prune", ops::log_sink_prune);
+    route.post("/maintenance/build-cache/prune", ops::build_cache_prune);
+    route.post("/maintenance/secrets/reseal", ops::secrets_reseal);
 
     route.get("/organizations", organizations::index_json);
     route.post("/organizations", organizations::store);

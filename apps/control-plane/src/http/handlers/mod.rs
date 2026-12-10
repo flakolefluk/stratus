@@ -27,6 +27,7 @@ pub mod invitations;
 pub mod maintenance;
 pub mod memberships;
 pub mod metrics;
+pub mod ops;
 pub mod organizations;
 pub mod pagination;
 pub mod password_resets;

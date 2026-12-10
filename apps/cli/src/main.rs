@@ -430,6 +430,30 @@ enum Command {
         #[arg(long)]
         server: String,
     },
+    /// Show platform maintenance settings.
+    OpsStatus,
+    /// Copy retained logs to the sink now (or dry-run).
+    LogSinkRun {
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Delete sink objects beyond retention (or dry-run).
+    LogSinkPrune {
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
+        older_than_days: Option<u32>,
+    },
+    /// Measure and prune the shared BuildKit cache.
+    BuildCachePrune {
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Re-seal secrets at rest with the current key.
+    SecretsReseal {
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Show the organization's GitLab connection status.
     GitlabStatus { organization: String },
     /// Connect a GitLab token (validated, sealed at rest).
@@ -3885,6 +3909,46 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                     }
                 );
             }
+        }
+        Command::OpsStatus => {
+            let result: serde_json::Value = client.get("/maintenance").await?;
+            println!("{}", serde_json::to_string_pretty(&result)?);
+        }
+        Command::LogSinkRun { dry_run } => {
+            let result: serde_json::Value = client
+                .post("/maintenance/log-sink", &serde_json::json!({ "dry_run": dry_run }))
+                .await?;
+            println!("{}", serde_json::to_string_pretty(&result)?);
+        }
+        Command::LogSinkPrune {
+            dry_run,
+            older_than_days,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    "/maintenance/log-sink/prune",
+                    &serde_json::json!({ "dry_run": dry_run, "older_than_days": older_than_days }),
+                )
+                .await?;
+            println!("{}", serde_json::to_string_pretty(&result)?);
+        }
+        Command::BuildCachePrune { dry_run } => {
+            let result: serde_json::Value = client
+                .post(
+                    "/maintenance/build-cache/prune",
+                    &serde_json::json!({ "dry_run": dry_run }),
+                )
+                .await?;
+            println!("{}", serde_json::to_string_pretty(&result)?);
+        }
+        Command::SecretsReseal { dry_run } => {
+            let result: serde_json::Value = client
+                .post(
+                    "/maintenance/secrets/reseal",
+                    &serde_json::json!({ "dry_run": dry_run }),
+                )
+                .await?;
+            println!("{}", serde_json::to_string_pretty(&result)?);
         }
         Command::GitlabStatus { organization } => {
             let result: serde_json::Value = client.get(&format!("/organizations/{organization}/gitlab")).await?;

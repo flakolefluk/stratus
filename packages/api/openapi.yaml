@@ -4522,6 +4522,79 @@ paths:
           description: Imported application and environments
         "409":
           description: Application slug already exists
+  /maintenance:
+    get:
+      operationId: getMaintenanceStatus
+      summary: Platform log-sink and build-cache settings
+      responses:
+        "200":
+          description: Sink bucket/prefix/retention and cache PVC/limit
+  /maintenance/log-sink:
+    post:
+      operationId: runLogSink
+      summary: Copy retained logs to the configured sink now
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dry_run:
+                  type: boolean
+      responses:
+        "200":
+          description: Sink report
+  /maintenance/log-sink/prune:
+    post:
+      operationId: pruneLogSink
+      summary: Delete sink objects beyond retention
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dry_run:
+                  type: boolean
+                older_than_days:
+                  type: integer
+      responses:
+        "200":
+          description: Prune report
+  /maintenance/build-cache/prune:
+    post:
+      operationId: pruneBuildCache
+      summary: Measure and prune the shared BuildKit cache
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dry_run:
+                  type: boolean
+      responses:
+        "200":
+          description: Cache report
+  /maintenance/secrets/reseal:
+    post:
+      operationId: resealSecrets
+      summary: Re-seal secrets at rest with the current key
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dry_run:
+                  type: boolean
+      responses:
+        "200":
+          description: Reseal report
   /organizations/{organization}/gitlab:
     parameters:
       - $ref: "#/components/parameters/OrganizationSlug"

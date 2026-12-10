@@ -6678,3 +6678,17 @@ bash, curl, and python3.
 Verified with a throwaway `actioncheck` app/environment: the action returned
 deployment **223** (`queued`), exported `deployment=223 queued`, and the
 deployment succeeded; the app and environment were deleted afterwards.
+
+## Platform maintenance API/CLI/MCP (loop 442)
+
+`GET /api/maintenance` reports the log-sink bucket/prefix/retention and the
+build-cache PVC/limit without secrets. Platform admins can run operations on
+demand: `POST /api/maintenance/log-sink` (with `dry_run`),
+`…/log-sink/prune`, `…/build-cache/prune`, and `…/secrets/reseal`. The CLI adds
+`ops-status`, `log-sink-run`, `log-sink-prune`, `build-cache-prune`, and
+`secrets-reseal`; MCP exposes five tools (now **265 tools**).
+
+Verified against the live control plane: status reported the defaults, the sink
+and cache runs returned `enabled: false` (nothing configured), and the reseal
+dry run reported 0 changes across 3 environments. CLI and MCP returned the same
+JSON.

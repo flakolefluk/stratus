@@ -585,6 +585,11 @@ fn tools() -> Value {
                 "required": ["organization", "token", "application"]
             }
         },
+        { "name": "get_maintenance_status", "description": "Platform log-sink and build-cache settings.", "inputSchema": { "type": "object", "properties": {} } },
+        { "name": "run_log_sink", "description": "Copy retained logs to the configured sink now.", "inputSchema": { "type": "object", "properties": { "dry_run": { "type": "boolean" } } } },
+        { "name": "prune_log_sink", "description": "Delete sink objects beyond retention.", "inputSchema": { "type": "object", "properties": { "dry_run": { "type": "boolean" }, "older_than_days": { "type": "integer", "minimum": 1 } } } },
+        { "name": "prune_build_cache", "description": "Measure and prune the shared BuildKit cache.", "inputSchema": { "type": "object", "properties": { "dry_run": { "type": "boolean" } } } },
+        { "name": "reseal_secrets", "description": "Re-seal staged settings, CR env values, and snapshots with the current key.", "inputSchema": { "type": "object", "properties": { "dry_run": { "type": "boolean" } } } },
         { "name": "get_gitlab_connection", "description": "GitLab connection status.", "inputSchema": { "type": "object", "properties": { "organization": { "type": "string" } }, "required": ["organization"] } },
         { "name": "connect_gitlab", "description": "Validate and store a GitLab token sealed at rest.", "inputSchema": { "type": "object", "properties": { "organization": { "type": "string" }, "token": { "type": "string" } }, "required": ["organization", "token"] } },
         { "name": "disconnect_gitlab", "description": "Forget the organization's GitLab token.", "inputSchema": { "type": "object", "properties": { "organization": { "type": "string" } }, "required": ["organization"] } },
@@ -3621,6 +3626,42 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                     &format!("/organizations/{organization}/importers/laravel-cloud/import"),
                     &json!({ "token": token, "application": application }),
                 )
+                .await?;
+            pretty(result)
+        }
+        "get_maintenance_status" => {
+            let result: Value = api.get("/maintenance").await?;
+            pretty(result)
+        }
+        "run_log_sink" => {
+            let dry_run = arguments.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
+            let result: Value = api
+                .post("/maintenance/log-sink", &json!({ "dry_run": dry_run }))
+                .await?;
+            pretty(result)
+        }
+        "prune_log_sink" => {
+            let dry_run = arguments.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
+            let older = arguments.get("older_than_days").and_then(Value::as_u64);
+            let result: Value = api
+                .post(
+                    "/maintenance/log-sink/prune",
+                    &json!({ "dry_run": dry_run, "older_than_days": older }),
+                )
+                .await?;
+            pretty(result)
+        }
+        "prune_build_cache" => {
+            let dry_run = arguments.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
+            let result: Value = api
+                .post("/maintenance/build-cache/prune", &json!({ "dry_run": dry_run }))
+                .await?;
+            pretty(result)
+        }
+        "reseal_secrets" => {
+            let dry_run = arguments.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
+            let result: Value = api
+                .post("/maintenance/secrets/reseal", &json!({ "dry_run": dry_run }))
                 .await?;
             pretty(result)
         }

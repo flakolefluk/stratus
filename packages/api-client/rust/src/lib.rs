@@ -1527,6 +1527,29 @@ impl Client {
         )
         .await
     }
+    /// Platform log-sink and build-cache settings
+    pub async fn get_maintenance_status(&self) -> Result<serde_json::Value, Error> {
+        self.request("GET", &"/maintenance", &[], None).await
+    }
+    /// Measure and prune the shared BuildKit cache
+    pub async fn prune_build_cache(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
+        self.request("POST", &"/maintenance/build-cache/prune", &[], Some(body))
+            .await
+    }
+    /// Copy retained logs to the configured sink now
+    pub async fn run_log_sink(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
+        self.request("POST", &"/maintenance/log-sink", &[], Some(body)).await
+    }
+    /// Delete sink objects beyond retention
+    pub async fn prune_log_sink(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
+        self.request("POST", &"/maintenance/log-sink/prune", &[], Some(body))
+            .await
+    }
+    /// Re-seal secrets at rest with the current key
+    pub async fn reseal_secrets(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
+        self.request("POST", &"/maintenance/secrets/reseal", &[], Some(body))
+            .await
+    }
     /// Re-send a stored notification delivery
     pub async fn retry_notification_delivery(&self, delivery: &str) -> Result<serde_json::Value, Error> {
         self.request("POST", &format!("/notification-deliveries/{delivery}/retry"), &[], None)

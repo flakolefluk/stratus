@@ -127,6 +127,9 @@ stratus gitlab-connect local --token glpat-...
 stratus gitlab-projects local
 stratus bitbucket-connect local --token bb-...
 stratus bitbucket-repos local
+stratus ops-status
+stratus log-sink-run --dry-run
+stratus build-cache-prune --dry-run
 stratus usage-digest
 stratus schedules-retention-preview --days 30
 stratus usage-alerts
