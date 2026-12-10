@@ -51,6 +51,17 @@ jobs:
       - run: cargo test --manifest-path packages/api-client/rust/Cargo.toml
       - run: python3 packages/api-client/generate-rust.py && cargo fmt --manifest-path packages/api-client/rust/Cargo.toml && git diff --exit-code -- packages/api-client/rust/src/lib.rs
 
+  sbom:
+    name: SBOM (CycloneDX)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/sbom.py --check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx
+          path: dist/sbom.cdx.json
+
   heavy:
     name: Control plane + operator
     runs-on: ubuntu-latest

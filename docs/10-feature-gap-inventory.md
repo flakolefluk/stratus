@@ -55,7 +55,7 @@ between you and that sentence.
 | 2 | Source control | **Partial** | GitHub (token/OAuth, pickers, detection, CLI/MCP), GitLab, and Bitbucket connection with CLI/MCP (loops 421-436). All three providers support token and OAuth connection; no provider gaps remain. |
 | 3 | App/env registry | **Done** | Staged config covers rollout settings and domain edits (with a badge on the app page) |
 | 4 | Deploy orchestrator | **Done** | Commit-pinned hooks and API deploys (loop 411); releases snapshot config (encrypted, masked in API/UI), rollback restores it, and releases diff config |
-| 5 | Build service | **Partial** | Git sources build in a Job from the generated Dockerfile (407), record the resolved commit (410), and share a BuildKit cache PVC across Jobs (426); remaining: cache quota/GC, remote builders, SBOM/cosign |
+| 5 | Build service | **Partial** | Git sources build in a Job from the generated Dockerfile (407), record the resolved commit (410), and share a BuildKit cache PVC across Jobs (426); remaining: cosign signing/attestations (CycloneDX SBOM generation shipped in 504) |
 | 6 | Runtime operator | **Done** | Multi-cluster; `App`/`Build` CRD path is unused by the deploy flow |
 | 7 | Gateway | **Partial** | Per-environment blocked path prefixes (458), body limits (460), CIDR allowlists, rate limits, cache purges by host/tag/URL; WAF suites/edge integrations remain integrate-don't-build |
 | 8 | Scheduler | **Done** | `schedule:list` runs from the dashboard/API (loop 401); scheduler CronJobs verified to run while the app sleeps |
@@ -104,13 +104,13 @@ Remaining: none for key delivery — mounted key files (loop 480) and Vault Tran
 Done: autoscaling (HPA), scale-to-zero, managed queues + failed jobs, metrics
 dashboard, RBAC + tokens + audit, OpenAPI + MCP, email notifications.
 
-Remote builders are per-application (448); remaining: **SBOM/cosign** (cache quota/GC shipped in 433).
+Remote builders are per-application (448) and CycloneDX SBOMs ship (504); remaining: **cosign signing/attestations** (cache quota/GC shipped in 433).
 
 ### v1.0 — Multi-target
 Remaining: **multi-cluster targets** (the `Cluster` trait is an
 `UnconfiguredCluster` stub), **HA Postgres/PITR on multiple nodes**,
 **remaining external adapters** (SQS, ECR; RDS/Neon/Aurora and ElastiCache attach via external database/cache), **bundled MySQL
-operator**, ~~**SAML**~~ (OIDC 428, SAML 485), **Terraform provider** (GitHub Action shipped in 440), **security hardening** (gVisor/Kata, cosign, SBOM).
+operator**, ~~**SAML**~~ (OIDC 428, SAML 485), **Terraform provider** (GitHub Action shipped in 440), **security hardening** (gVisor/Kata, cosign signing/attestations).
 
 ---
 
@@ -141,7 +141,7 @@ Dependency-first, cheapest unblockers first:
 10. ~~Error tracking/tracing~~ (402/405).
 11. ~~External MySQL/object storage~~ (398/399).
 12. ~~OIDC SSO~~ (428), ~~importers~~ (424/425/427).
-13. ~~**SAML**~~ (485), **remote builders**, **SBOM/cosign**.
+13. ~~**SAML**~~ (485), **remote builders**, ~~**CycloneDX SBOM**~~ (504), **cosign signing**.
 14. **Terraform provider** (GitHub Action shipped in 440).
 
 ---

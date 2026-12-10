@@ -43,6 +43,10 @@
   queued runs); earlier milestones were green. One run (`Add a composite deploy
   action`) failed on a flaky **ETXTBSY** fake-`buildctl` test; loop 446 fixes it
   with unique temp dirs and a retry.
+- **Loop 504 shipped:** `scripts/sbom.py` generates one CycloneDX 1.5 SBOM from
+  every `Cargo.lock` (711 components from 10 lockfiles), `make sbom` validates
+  it, and CI plus the image workflow upload the artifact. Cosign signing and
+  registry attestations remain blocked on a signing identity/published registry.
 - **Loop 503 shipped:** permission sets are exposed through the OpenAPI (create
   + `PATCH`), the generated Rust client (**337 methods**), the CLI
   (`--permission`, `role-update`), MCP (`update_role`, permissions on
@@ -2215,8 +2219,8 @@ vertical slice.
    first real install; deferred until the hosting choice is made.
 11. **Multi-cluster targets** — the control plane still uses one kube client;
     needs a second cluster to verify.
-12. **SBOM/cosign** — needs a scanner image in Zot plus registry-side
-    attestations.
+12. **Cosign signing** — the CycloneDX SBOM is generated (loop 504); signing and
+    registry-side attestations need a signing identity and a published registry.
 13. **Bundled MySQL operator / SQS adapter** — no runtime support or images
     yet.
 14. **Arbitrary custom permission sets** — custom roles currently alias one

@@ -7462,3 +7462,18 @@ Verified live: the CLI created a viewer-based role with
 created, updated, listed, and deleted a role with permissions. The dashboard
 bundle includes the permission form and route; `npm run types:check` and
 `npm run build` pass.
+
+## CycloneDX SBOM (loop 504)
+
+`scripts/sbom.py` merges every `Cargo.lock` in the repo (root, both apps, the
+CLI, MCP, four services, the shared crates, and the generated Rust client) into
+one CycloneDX 1.5 document. Components carry a `pkg:cargo/name@version` purl,
+the lockfile checksum as a SHA-256 hash, and the source/lockfile properties;
+exact duplicates are merged and path dependencies are included.
+
+`make sbom` writes `dist/sbom.cdx.json` and validates it. Against the current
+tree it produced **711 components from 10 lockfiles** with no duplicate
+name/version pairs. CI has a dedicated SBOM job and uploads the artifact; the
+image workflow generates one alongside each multi-arch build. Signing
+(cSigstore/cosign) and registry attestations still need a signing identity and
+a published registry.
