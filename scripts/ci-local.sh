@@ -22,6 +22,8 @@ fi
 # through every crate. Point STRATUS_CI_TARGET at a larger disk if needed.
 export CARGO_TARGET_DIR="${STRATUS_CI_TARGET:-${TMPDIR:-/tmp}/stratus-ci-target}"
 export CARGO_INCREMENTAL=0
+# Tests do not need debug symbols; this keeps the shared target much smaller.
+export CARGO_PROFILE_DEV_DEBUG=0
 
 step() {
     printf '\n==> %s\n' "$*"

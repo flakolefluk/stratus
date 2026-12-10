@@ -132,6 +132,7 @@ make check-heavy   # control plane + operator
 ## Verify
 
 ```sh
+make ci           # run the same checks as the CI workflow locally
 make test         # 37 domain tests
 make check-light  # CLI, MCP, gateway (gateway tests included)
 make check-heavy  # control plane + operator

@@ -237,7 +237,7 @@ fn read_materials() -> Vec<String> {
     if let Some(previous) = key_file("STRATUS_SECRET_KEY_PREVIOUS_FILE") {
         materials.extend(
             previous
-                .split(|character: char| character == ',' || character == '\n')
+                .split([',', '\n'])
                 .map(str::trim)
                 .filter(|key| !key.is_empty())
                 .map(ToString::to_string),

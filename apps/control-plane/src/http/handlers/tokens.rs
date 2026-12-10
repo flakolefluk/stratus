@@ -115,10 +115,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
         ));
     }
     let scoped_application = match application_id {
-        Some(id) => match crate::models::Application::find_or_fail(id).await {
-            Ok(application) => Some(application),
-            Err(_) => None,
-        },
+        Some(id) => crate::models::Application::find_or_fail(id).await.ok(),
         None => None,
     };
     let organization_id = match &organization {

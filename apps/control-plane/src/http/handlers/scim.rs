@@ -330,10 +330,10 @@ pub async fn create_user(headers: HeaderMap, body: Bytes) -> Response {
     let existing = User::query().filter(User::email.eq(email.clone())).first().await;
     let (user, created) = match existing {
         Ok(Some(mut user)) => {
-            if user.name != name {
-                if let Err(error) = update!(user { name }).await {
-                    return scim_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
-                }
+            if user.name != name
+                && let Err(error) = update!(user { name }).await
+            {
+                return scim_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
             }
             (user, false)
         }
@@ -446,16 +446,16 @@ pub async fn patch_user(
             .filter(|name| !name.is_empty())
             .map(ToString::to_string)
     });
-    if let Some(name) = name {
-        if let Err(error) = update!(user { name }).await {
-            return scim_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
-        }
+    if let Some(name) = name
+        && let Err(error) = update!(user { name }).await
+    {
+        return scim_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
     }
 
-    if active == Some(true) {
-        if let Err(error) = set_role(user.id, organization_id, default_role()).await {
-            return scim_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
-        }
+    if active == Some(true)
+        && let Err(error) = set_role(user.id, organization_id, default_role()).await
+    {
+        return scim_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
     }
 
     audit::record("scim.user.updated", "user", &user.id.to_string(), json!({})).await;
@@ -494,27 +494,27 @@ pub async fn replace_user(
         );
     }
 
-    if let Some(email) = email_from(&payload) {
-        if email != user.email {
-            if User::query()
-                .filter(User::email.eq(email.clone()))
-                .first()
-                .await
-                .ok()
-                .flatten()
-                .is_some()
-            {
-                return scim_error(StatusCode::CONFLICT, "another user already has that email");
-            }
-            if let Err(error) = update!(user { email }).await {
-                return scim_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
-            }
+    if let Some(email) = email_from(&payload)
+        && email != user.email
+    {
+        if User::query()
+            .filter(User::email.eq(email.clone()))
+            .first()
+            .await
+            .ok()
+            .flatten()
+            .is_some()
+        {
+            return scim_error(StatusCode::CONFLICT, "another user already has that email");
         }
-    }
-    if let Some(name) = name_from(&payload) {
-        if let Err(error) = update!(user { name }).await {
+        if let Err(error) = update!(user { email }).await {
             return scim_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
         }
+    }
+    if let Some(name) = name_from(&payload)
+        && let Err(error) = update!(user { name }).await
+    {
+        return scim_error(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
     }
     let role = role_from_groups(&payload).unwrap_or_else(default_role);
     if let Err(error) = set_role(user.id, organization_id, role).await {
