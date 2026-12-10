@@ -1,0 +1,96 @@
+//! Development-only mock IdP for exercising the SAML SP flow.
+//!
+//! `cargo run --example saml_stub -- metadata` prints IdP metadata signed with
+//! the test fixture key. `cargo run --example saml_stub -- respond <query>
+//! <sp-metadata-file>` validates the SP AuthnRequest and prints the
+//! `application/x-www-form-urlencoded` ACS body.
+
+use saml_rs::{
+    Attribute, AttributeValue, Attributes, AuthnRequest, BrowserInput, CertificatePem, Credentials, EntityId,
+    IdpConfig, IdpValidationPolicy, MetadataTrustPolicy, NameId, PrivateKeyPem, ReplayPolicy, RespondSso, Saml,
+    SamlValidationContext, SpDescriptor, SsoEndpoint, Subject,
+};
+use std::time::SystemTime;
+
+const IDP_KEY: &str = include_str!("../tests/fixtures/saml-idp-key.pem");
+const IDP_CERT: &str = include_str!("../tests/fixtures/saml-idp-cert.pem");
+const IDP_ENTITY: &str = "https://idp.example.test/metadata";
+
+fn idp() -> Saml<saml_rs::Idp> {
+    let credentials = Credentials {
+        signing_key: Some(PrivateKeyPem::new(IDP_KEY)),
+        signing_certificate: Some(CertificatePem::new(IDP_CERT)),
+        ..Credentials::default()
+    };
+    Saml::idp(
+        IdpConfig::builder(EntityId::try_new(IDP_ENTITY).unwrap())
+            .sso_endpoint(SsoEndpoint::redirect("https://idp.example.test/sso").unwrap())
+            .credentials(credentials)
+            .validation(IdpValidationPolicy::recommended())
+            .build()
+            .unwrap(),
+    )
+    .unwrap()
+}
+
+fn encode(value: &str) -> String {
+    let mut encoded = String::new();
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => encoded.push(byte as char),
+            _ => encoded.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    encoded
+}
+
+fn main() {
+    let args = std::env::args().collect::<Vec<_>>();
+    match args.get(1).map(String::as_str) {
+        Some("metadata") => {
+            println!("{}", idp().metadata_xml());
+        }
+        Some("respond") => {
+            let query = args.get(2).expect("query string");
+            let sp_metadata = std::fs::read_to_string(args.get(3).expect("SP metadata file")).unwrap();
+            let sp_entity = args
+                .get(4)
+                .map(String::as_str)
+                .unwrap_or("http://127.0.0.1:8000/auth/saml/metadata");
+            let sp = SpDescriptor::from_metadata_xml_for(
+                EntityId::try_new(sp_entity).unwrap(),
+                &sp_metadata,
+                MetadataTrustPolicy::UnsignedForCompatibility,
+            )
+            .unwrap();
+            let received = idp()
+                .receive_sso(
+                    &sp,
+                    BrowserInput::<AuthnRequest>::redirect(query),
+                    SamlValidationContext::new(SystemTime::now(), ReplayPolicy::DisabledForCompatibility),
+                )
+                .unwrap();
+            let attributes = Attributes::new(vec![
+                Attribute::new("groups", None, vec![AttributeValue::new("manager")]),
+                Attribute::new("displayName", None, vec![AttributeValue::new("SAML Live User")]),
+            ]);
+            let response = idp()
+                .respond_sso(
+                    &sp,
+                    &received,
+                    Subject::new(NameId::new("saml.live@example.test", None), Vec::new()),
+                    RespondSso::post().attributes(attributes),
+                )
+                .unwrap();
+            let form = response.post_form().unwrap();
+            let body = form
+                .fields()
+                .iter()
+                .map(|field| format!("{}={}", encode(field.name()), encode(field.value())))
+                .collect::<Vec<_>>()
+                .join("&");
+            println!("{body}");
+        }
+        _ => eprintln!("usage: saml_stub metadata | saml_stub respond <query> <sp-metadata-file> [sp-entity]"),
+    }
+}

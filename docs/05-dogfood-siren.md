@@ -306,4 +306,4 @@ secrets and sealed at-rest values, managed Postgres/Valkey/queues, Reverb,
 scale-to-zero wake, scheduler runs, backups/PITR, audit with client IP, SSO,
 and the provider importers. The remaining blockers for the same experience on a
 real VPS are install/publishing (signed multi-arch images, Helm OCI), public
-ACME/DNS, SAML, and multi-node HA validation.
+ACME/DNS and multi-node HA validation.

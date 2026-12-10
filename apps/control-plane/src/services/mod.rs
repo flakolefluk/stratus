@@ -59,6 +59,7 @@ pub mod reverb;
 pub mod route_alerts;
 pub mod route_traffic;
 pub mod s3;
+pub mod saml;
 pub mod secrets;
 pub mod secrets_at_rest;
 pub mod secrets_rotation;

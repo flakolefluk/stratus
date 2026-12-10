@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 484**. Statuses below were checked against the tree
+> Snapshot at **loop 485**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -22,7 +22,7 @@ rest is narrower and mostly additive.
 
 The honest read: v0.1 is close in feature count but carries install risk that
 only a real host will surface. v1.0 is genuinely far — dominated by
-multi-cluster targets, MySQL, SAML, and build isolation.
+multi-cluster targets, MySQL, and build isolation.
 
 ---
 
@@ -51,7 +51,7 @@ between you and that sentence.
 
 | # | Service | Status | What's actually missing |
 |---|---|---|---|
-| 1 | Identity & RBAC | **Partial** | OIDC SSO with PKCE, provisioning, and group-to-role mapping (loops 428/449); built-in owner/admin/manager/developer/member/finance/restricted/viewer roles (loops 481/482); SCIM 2.0 user provisioning and role groups (loops 483/484); SAML and custom roles remain; tokens can be scoped to one application (450) or environment (453) |
+| 1 | Identity & RBAC | **Partial** | OIDC SSO with PKCE, provisioning, and group-to-role mapping (loops 428/449); built-in owner/admin/manager/developer/member/finance/restricted/viewer roles (loops 481/482); SCIM 2.0 user provisioning and role groups (loops 483/484), SAML 2.0 SP login (loop 485); custom roles remain; tokens can be scoped to one application (450) or environment (453) |
 | 2 | Source control | **Partial** | GitHub (token/OAuth, pickers, detection, CLI/MCP), GitLab, and Bitbucket connection with CLI/MCP (loops 421-436). All three providers support token and OAuth connection; no provider gaps remain. |
 | 3 | App/env registry | **Done** | Staged config covers rollout settings and domain edits (with a badge on the app page) |
 | 4 | Deploy orchestrator | **Done** | Commit-pinned hooks and API deploys (loop 411); releases snapshot config (encrypted, masked in API/UI), rollback restores it, and releases diff config |
@@ -110,7 +110,7 @@ Remote builders are per-application (448); remaining: **SBOM/cosign** (cache quo
 Remaining: **multi-cluster targets** (the `Cluster` trait is an
 `UnconfiguredCluster` stub), **HA Postgres/PITR on multiple nodes**,
 **remaining external adapters** (SQS, ECR; RDS/Neon/Aurora and ElastiCache attach via external database/cache), **bundled MySQL
-operator**, **SAML** (OIDC shipped in 428), **Terraform provider** (GitHub Action shipped in 440), **security hardening** (gVisor/Kata, cosign, SBOM).
+operator**, ~~**SAML**~~ (OIDC 428, SAML 485), **Terraform provider** (GitHub Action shipped in 440), **security hardening** (gVisor/Kata, cosign, SBOM).
 
 ---
 
@@ -141,7 +141,7 @@ Dependency-first, cheapest unblockers first:
 10. ~~Error tracking/tracing~~ (402/405).
 11. ~~External MySQL/object storage~~ (398/399).
 12. ~~OIDC SSO~~ (428), ~~importers~~ (424/425/427).
-13. **SAML**, **remote builders**, **SBOM/cosign**.
+13. ~~**SAML**~~ (485), **remote builders**, **SBOM/cosign**.
 14. **Terraform provider** (GitHub Action shipped in 440).
 
 ---

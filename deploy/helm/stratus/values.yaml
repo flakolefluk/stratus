@@ -28,6 +28,22 @@ scim:
   organization: ""
   defaultRole: member
 
+saml:
+  # SAML 2.0 SP login at /auth/saml with metadata at /auth/saml/metadata.
+  # Set idpEntityId plus one metadata source (inline, file, or URL).
+  enabled: false
+  idpEntityId: ""
+  idpMetadata: ""
+  idpMetadataFile: ""
+  idpMetadataUrl: ""
+  label: SAML
+  organization: ""
+  defaultRole: member
+  groupsAttribute: groups
+  # Optional overrides; both default from APP_URL.
+  spEntityId: ""
+  acsUrl: ""
+
 controlPlane:
   replicas: 1
   resources:

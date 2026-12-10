@@ -7084,3 +7084,31 @@ Verified live with a throwaway SCIM user:
 - `POST /Groups` with `displayName: developer` → **200**, role `developer`.
 - `/Groups/admin` GET and PATCH → **404**.
 - Deleting the user left no SCIM users. Control plane tests **222**.
+
+## SAML 2.0 service-provider login (loop 485)
+
+`/auth/saml` starts an SP-initiated login (HTTP-Redirect AuthnRequest),
+`/auth/saml/metadata` publishes the SP descriptor, and `/auth/saml/acs`
+accepts the signed POST response. Assertions must be signed; `saml-rs` with the
+pure-Rust bergshamra verifier checks the signature, issuer, audience, subject
+confirmation, time window, and `InResponseTo` correlation. IdP metadata can be
+inline (`STRATUS_SAML_IDP_METADATA`), a file, or a URL; the org, default role,
+group attribute, label, SP entity ID, and ACS URL are configurable. Group
+values matching built-in roles promote (never demote) membership; owner/admin
+are not assignable. `saml-rs` adds no native-library build requirement.
+
+Verified live with a mock IdP using the test fixture RSA key:
+
+- Login page showed “Sign in with TestSAML”; `GET /auth/saml` → **302** to the
+  IdP with a `SAMLRequest`; SP metadata → **200**
+  `application/samlmetadata+xml`.
+- A signed response POST to the ACS → **302 `/`**, dashboard session **200**,
+  user `saml.live@example.test` provisioned with `manager` and display name
+  “SAML Live User”; audit had `user.saml_provisioned` and `user.saml_login`.
+- Missing request id → **400**; a tampered `SAMLResponse` → **302
+  /login?saml_error=provider** and no user.
+- An in-process round-trip test also signs a response with an IdP and verifies
+  it through `finish_async`.
+- Cleaned up the test user/membership and restored the baseline control plane.
+  Tests: control plane **226** (three attribute/role tests + the signed
+  round-trip).

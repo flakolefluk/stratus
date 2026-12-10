@@ -38,6 +38,9 @@ pub struct LoginQuery {
     /// Set when the OIDC callback failed.
     #[validate(max_length(64))]
     oidc_error: Option<String>,
+    /// Set when the SAML callback failed.
+    #[validate(max_length(64))]
+    saml_error: Option<String>,
 }
 
 pub async fn show_login(session: Session, Query(query): Query<LoginQuery>) -> Response {
@@ -49,13 +52,17 @@ pub async fn show_login(session: Session, Query(query): Query<LoginQuery>) -> Re
     }
 
     let sso = crate::services::oidc::config();
+    let saml = crate::services::saml::config();
     view(
         "auth.login",
         data! {
             reset => query.reset.is_some(),
             sso_enabled => sso.is_some(),
             sso_label => sso.map(|config| config.label).unwrap_or_default(),
-            sso_error => query.oidc_error.is_some()
+            sso_error => query.oidc_error.is_some(),
+            saml_enabled => saml.is_some(),
+            saml_label => saml.map(|config| config.label).unwrap_or_default(),
+            saml_error => query.saml_error.is_some()
         },
     )
     .into_response()

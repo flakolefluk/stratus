@@ -264,5 +264,5 @@ replaceable through the CRDs.
 
 What remains before the contract holds on an arbitrary host: publishing signed
 multi-arch images and a Helm OCI chart, a first install on a real VPS, public
-ACME/DNS, SAML, and multi-node HA validation. Until then, `docs/08` lists the
+ACME/DNS and multi-node HA validation. Until then, `docs/08` lists the
 exact local topology and restart recipe.

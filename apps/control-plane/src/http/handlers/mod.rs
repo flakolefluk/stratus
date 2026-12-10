@@ -37,6 +37,7 @@ pub mod registry;
 pub mod resource_grants;
 pub mod reverb;
 pub mod routes;
+pub mod saml;
 pub mod scheduled_runs;
 pub mod scim;
 pub mod search;

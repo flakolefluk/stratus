@@ -95,6 +95,14 @@
                 <p class="hint"><a href="/auth/oidc">Sign in with {{ sso_label }}</a></p>
             {% endif %}
 
+            {% if saml_error %}
+                <div class="error">SAML single sign-on failed. Try again.</div>
+            {% endif %}
+
+            {% if saml_enabled %}
+                <p class="hint"><a href="/auth/saml">Sign in with {{ saml_label }}</a></p>
+            {% endif %}
+
             <p class="hint"><a href="/forgot-password">Forgot password?</a></p>
         </main>
     </body>

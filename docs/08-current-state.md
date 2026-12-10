@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **484 loops** (46-484 in the third run; 297-484 across the
+> Snapshot after **485 loops** (46-485 in the third run; 297-485 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-484. Everything is pushed to
+> resumed at 417 and has shipped 417-485. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -38,7 +38,7 @@
   queued runs); earlier milestones were green. One run (`Add a composite deploy
   action`) failed on a flaky **ETXTBSY** fake-`buildctl` test; loop 446 fixes it
   with unique temp dirs and a retry.
-- **Tests 352** (domain 37, control plane 222, generated Rust client 1, shared
+- **Tests 356** (domain 37, control plane 226, generated Rust client 1, shared
   secrets 7, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **269 MCP
   tools**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
@@ -163,6 +163,12 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 485 shipped:** SAML 2.0 SP login — `/auth/saml` redirect, SP metadata,
+  signed-assertion ACS at `/auth/saml/acs`, IdP metadata inline/file/URL,
+  user provisioning and group-to-role promotion, login link, chart `saml.*`.
+  Uses `saml-rs` with the pure-Rust bergshamra verifier. Verified live with a
+  mock IdP: signed login 302, user/manager membership, session 200; tampered
+  response rejected.
 - **Loop 484 shipped:** SCIM 2.0 Groups — six assignable role groups
   (viewer/finance/restricted/developer/member/manager; owner/admin excluded),
   list/get, POST to add members, PATCH add/remove; removing from a group
@@ -430,7 +436,7 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **The post-compaction pass shipped loops 417-484; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
+- **The post-compaction pass shipped loops 417-485; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
@@ -999,15 +1005,15 @@ OpenAPI.
    `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-484)**.
+5. Pick one candidate from **Next loop candidates (post-485)**.
 
-### New session bootstrap (loop 485+)
+### New session bootstrap (loop 486+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue from **Next loop candidates (post-484)**.
+> results, and continue from **Next loop candidates (post-485)**.
 > Git-source builds run in an in-cluster Job with a shared BuildKit cache and
 > optional remote builder; GitHub/GitLab/Bitbucket connect via token or OAuth
 > with repo pickers and webhooks; Forge/Heroku/Laravel Cloud import; OIDC SSO
@@ -2079,7 +2085,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-484)
+### Next loop candidates (post-485)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.

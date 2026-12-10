@@ -44,6 +44,8 @@ Object storage is always external (S3/R2) in v0.1.
 | `postgres.storage` | `10Gi` | CNPG volume size |
 | `valkey.enabled` | `true` | Bundled Valkey |
 | `secrets.keyFile.secretName` | `""` | Mount a pre-existing Secret and read the sealing key from `secrets.keyFile.path` (KMS/CSI or external-secrets) |
+| `scim.enabled` | `false` | SCIM 2.0 user/group provisioning at `/scim/v2` |
+| `saml.enabled` | `false` | SAML 2.0 SP login at `/auth/saml` |
 | `registry.enabled` | `true` | Bundled Zot registry |
 | `buildkit.enabled` | `true` | Bundled rootless BuildKit |
 | `ingress.enabled` | `true` | Console ingress |

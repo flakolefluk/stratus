@@ -304,4 +304,4 @@ The portable stack in this document is now mostly implemented on kind:
   PR/MR webhooks, Forge/Heroku/Laravel Cloud import, S3 object storage, log
   sinks and drains, Slack/email/HMAC notifications, Sentry/OTLP.
 - **Not yet** — first install on a real host, published multi-arch images,
-  SAML, bundled MySQL, SQS, and multi-node/HA validation.
+  bundled MySQL, SQS, and multi-node/HA validation.

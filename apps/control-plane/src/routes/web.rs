@@ -5,7 +5,7 @@ use crate::http::handlers::{
     applications, audit_subscriptions, auth, backups, bitbucket, buckets, caches, canary, commands, dashboard,
     database_users, databases, deploy, deploy_hooks, deployments, domains, environment_members, environments,
     failed_jobs, github, gitlab, invitations, maintenance, memberships, ops, organizations, password_resets, previews,
-    queues, resource_grants, reverb, routes, scheduled_runs, scim, search, sso, tokens, two_factor, usage, users,
+    queues, resource_grants, reverb, routes, saml, scheduled_runs, scim, search, sso, tokens, two_factor, usage, users,
 };
 use crate::http::middleware::require_dashboard_session;
 
@@ -14,6 +14,11 @@ pub fn routes(route: &mut Router) {
     route.get("/docs/openapi.yaml", dashboard::openapi);
     route.get("/auth/oidc", sso::start);
     route.get("/auth/oidc/callback", sso::callback);
+    route.get("/auth/saml", saml::start);
+    route.get("/auth/saml/metadata", saml::metadata);
+    route
+        .post("/auth/saml/acs", saml::acs)
+        .without_middleware::<PreventRequestForgery>();
     route.get("/login", auth::show_login);
     route.post("/login", auth::login);
     route.get("/forgot-password", password_resets::show_forgot_password);

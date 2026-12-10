@@ -137,6 +137,38 @@ spec:
             - name: STRATUS_SCIM_DEFAULT_ROLE
               value: {{ .Values.scim.defaultRole | quote }}
             {{- end }}
+            {{- if .Values.saml.enabled }}
+            - name: STRATUS_SAML_IDP_ENTITY_ID
+              value: {{ .Values.saml.idpEntityId | quote }}
+            {{- if .Values.saml.idpMetadata }}
+            - name: STRATUS_SAML_IDP_METADATA
+              value: {{ .Values.saml.idpMetadata | quote }}
+            {{- end }}
+            {{- if .Values.saml.idpMetadataFile }}
+            - name: STRATUS_SAML_IDP_METADATA_FILE
+              value: {{ .Values.saml.idpMetadataFile | quote }}
+            {{- end }}
+            {{- if .Values.saml.idpMetadataUrl }}
+            - name: STRATUS_SAML_IDP_METADATA_URL
+              value: {{ .Values.saml.idpMetadataUrl | quote }}
+            {{- end }}
+            - name: STRATUS_SAML_LABEL
+              value: {{ .Values.saml.label | quote }}
+            - name: STRATUS_SAML_ORGANIZATION
+              value: {{ .Values.saml.organization | quote }}
+            - name: STRATUS_SAML_DEFAULT_ROLE
+              value: {{ .Values.saml.defaultRole | quote }}
+            - name: STRATUS_SAML_GROUPS_ATTRIBUTE
+              value: {{ .Values.saml.groupsAttribute | quote }}
+            {{- if .Values.saml.spEntityId }}
+            - name: STRATUS_SAML_SP_ENTITY_ID
+              value: {{ .Values.saml.spEntityId | quote }}
+            {{- end }}
+            {{- if .Values.saml.acsUrl }}
+            - name: STRATUS_SAML_ACS_URL
+              value: {{ .Values.saml.acsUrl | quote }}
+            {{- end }}
+            {{- end }}
           envFrom:
             - secretRef:
                 name: stratus-secrets

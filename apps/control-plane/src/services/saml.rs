@@ -1,0 +1,269 @@
+//! SAML 2.0 service-provider login.
+//!
+//! `saml-rs` verifies the signed assertion (via the pure-Rust bergshamra XML
+//! security stack), issuer, audience, subject confirmation, time window, and
+//! the `InResponseTo` correlation with the request we sent. The IdP metadata
+//! comes from an inline value, a mounted file, or a URL:
+//!
+//! - `STRATUS_SAML_IDP_ENTITY_ID`
+//! - `STRATUS_SAML_IDP_METADATA`, `_FILE`, or `_URL`
+//! - `STRATUS_SAML_SP_ENTITY_ID` (default `{APP_URL}/auth/saml/metadata`)
+//! - `STRATUS_SAML_ACS_URL` (default `{APP_URL}/auth/saml/acs`)
+//! - `STRATUS_SAML_LABEL` (login button label, default `SAML`)
+//! - `STRATUS_SAML_ORGANIZATION`, `STRATUS_SAML_DEFAULT_ROLE`
+//! - `STRATUS_SAML_GROUPS_ATTRIBUTE` (default `groups`)
+
+use std::time::SystemTime;
+
+use saml_rs::{
+    AcsEndpoint, AssertionSignaturePolicy, AuthnRequest, BrowserInput, EntityId, FormField, IdpDescriptor,
+    MetadataTrustPolicy, Pending, PendingSnapshot, RelayStateParam, ReplayPolicy, Saml, SamlValidationContext, Sp,
+    SpConfig, SpValidationPolicy, SsoResponse, SsoSession, StartSso,
+};
+
+#[derive(Clone)]
+pub struct Config {
+    pub idp_entity_id: String,
+    pub idp_metadata: Option<String>,
+    pub idp_metadata_file: Option<String>,
+    pub idp_metadata_url: Option<String>,
+    pub sp_entity_id: String,
+    pub acs_url: String,
+    pub label: String,
+    pub organization: Option<String>,
+    pub default_role: String,
+    pub groups_attribute: String,
+}
+
+fn value(name: &str) -> Option<String> {
+    std::env::var(name)
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+pub fn config() -> Option<Config> {
+    let idp_entity_id = value("STRATUS_SAML_IDP_ENTITY_ID")?;
+    let idp_metadata = value("STRATUS_SAML_IDP_METADATA");
+    let idp_metadata_file = value("STRATUS_SAML_IDP_METADATA_FILE");
+    let idp_metadata_url = value("STRATUS_SAML_IDP_METADATA_URL");
+    if idp_metadata.is_none() && idp_metadata_file.is_none() && idp_metadata_url.is_none() {
+        return None;
+    }
+
+    let app_url = std::env::var("APP_URL")
+        .unwrap_or_else(|_| "http://localhost:8000".to_string())
+        .trim_end_matches('/')
+        .to_string();
+
+    Some(Config {
+        idp_entity_id,
+        idp_metadata,
+        idp_metadata_file,
+        idp_metadata_url,
+        sp_entity_id: value("STRATUS_SAML_SP_ENTITY_ID").unwrap_or_else(|| format!("{app_url}/auth/saml/metadata")),
+        acs_url: value("STRATUS_SAML_ACS_URL").unwrap_or_else(|| format!("{app_url}/auth/saml/acs")),
+        label: value("STRATUS_SAML_LABEL").unwrap_or_else(|| "SAML".to_string()),
+        organization: value("STRATUS_SAML_ORGANIZATION"),
+        default_role: value("STRATUS_SAML_DEFAULT_ROLE").unwrap_or_else(|| "member".to_string()),
+        groups_attribute: value("STRATUS_SAML_GROUPS_ATTRIBUTE").unwrap_or_else(|| "groups".to_string()),
+    })
+}
+
+fn sp(config: &Config) -> Result<Saml<Sp>, String> {
+    let entity_id = EntityId::try_new(config.sp_entity_id.clone()).map_err(|error| error.to_string())?;
+    let acs = AcsEndpoint::post(config.acs_url.clone()).map_err(|error| error.to_string())?;
+    let validation = SpValidationPolicy {
+        assertions: AssertionSignaturePolicy::RequireSigned,
+        ..SpValidationPolicy::recommended()
+    };
+
+    Saml::sp(
+        SpConfig::builder(entity_id)
+            .acs_endpoint(acs)
+            .validation(validation)
+            .build()
+            .map_err(|error| error.to_string())?,
+    )
+    .map_err(|error| error.to_string())
+}
+
+async fn idp_metadata(config: &Config) -> Result<String, String> {
+    if let Some(xml) = &config.idp_metadata {
+        return Ok(xml.clone());
+    }
+    if let Some(path) = &config.idp_metadata_file {
+        return std::fs::read_to_string(path).map_err(|error| error.to_string());
+    }
+    if let Some(url) = &config.idp_metadata_url {
+        let response = reqwest::Client::new()
+            .get(url)
+            .header("accept", "application/xml")
+            .timeout(std::time::Duration::from_secs(10))
+            .send()
+            .await
+            .map_err(|error| error.to_string())?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(format!("IdP metadata request failed ({status})"));
+        }
+        return response.text().await.map_err(|error| error.to_string());
+    }
+
+    Err("no IdP metadata is configured".to_string())
+}
+
+async fn descriptor(config: &Config) -> Result<(Saml<Sp>, IdpDescriptor), String> {
+    let sp = sp(config)?;
+    let xml = idp_metadata(config).await?;
+    let entity_id = EntityId::try_new(config.idp_entity_id.clone()).map_err(|error| error.to_string())?;
+    let idp = IdpDescriptor::from_metadata_xml_for(entity_id, &xml, MetadataTrustPolicy::UnsignedForCompatibility)
+        .map_err(|error| error.to_string())?;
+    Ok((sp, idp))
+}
+
+/// SP metadata XML for the IdP to import.
+pub fn metadata(config: &Config) -> Result<String, String> {
+    sp(config).map(|sp| sp.metadata_xml().to_string())
+}
+
+/// Start a login: returns the IdP redirect URL and the AuthnRequest id.
+pub async fn start(config: &Config) -> Result<(String, String), String> {
+    let (sp, idp) = descriptor(config).await?;
+    let started = sp
+        .start_sso(&idp, StartSso::redirect())
+        .map_err(|error| error.to_string())?;
+    let url = started
+        .outbound
+        .redirect_url()
+        .map_err(|error| error.to_string())?
+        .to_string();
+    let request_id = started.pending.request_id().as_str().to_string();
+    Ok((url, request_id))
+}
+
+/// Verify an ACS POST, fetching URL metadata when configured.
+pub async fn finish_async(
+    config: &Config,
+    fields: Vec<(String, String)>,
+    request_id: &str,
+) -> Result<SsoSession, String> {
+    let (sp, idp) = descriptor(config).await?;
+    let snapshot = PendingSnapshot::<AuthnRequest>::authn_request(
+        request_id,
+        RelayStateParam::absent(),
+        config.idp_entity_id.clone(),
+        "post",
+        config.acs_url.clone(),
+        "post",
+    );
+    let pending = Pending::<AuthnRequest>::from_snapshot(snapshot).map_err(|error| error.to_string())?;
+    let fields = fields
+        .into_iter()
+        .map(|(name, value)| FormField::new(name, value))
+        .collect::<Vec<_>>();
+    let validation = SamlValidationContext::new(SystemTime::now(), ReplayPolicy::DisabledForCompatibility);
+
+    sp.finish_sso(&idp, &pending, BrowserInput::<SsoResponse>::post(fields), validation)
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Config, finish_async, sp, start};
+    use saml_rs::{
+        Attribute, AttributeValue, Attributes, AuthnRequest, BrowserInput, CertificatePem, Credentials, EntityId,
+        IdpConfig, IdpValidationPolicy, MetadataTrustPolicy, NameId, PrivateKeyPem, ReplayPolicy, RespondSso, Saml,
+        SamlValidationContext, SpDescriptor, SsoEndpoint, Subject,
+    };
+    use std::time::SystemTime;
+
+    const IDP_KEY: &str = include_str!("../../tests/fixtures/saml-idp-key.pem");
+    const IDP_CERT: &str = include_str!("../../tests/fixtures/saml-idp-cert.pem");
+
+    fn credentials() -> (Credentials, &'static str) {
+        (
+            Credentials {
+                signing_key: Some(PrivateKeyPem::new(IDP_KEY)),
+                signing_certificate: Some(CertificatePem::new(IDP_CERT)),
+                ..Credentials::default()
+            },
+            IDP_CERT,
+        )
+    }
+
+    #[tokio::test]
+    async fn signed_login_round_trip() {
+        let (creds, _cert) = credentials();
+        let idp_entity = "https://idp.example.test/metadata";
+        let sp_entity = "https://sp.example.test/metadata";
+        let acs_url = "https://sp.example.test/acs";
+
+        let idp = Saml::idp(
+            IdpConfig::builder(EntityId::try_new(idp_entity).unwrap())
+                .sso_endpoint(SsoEndpoint::redirect("https://idp.example.test/sso").unwrap())
+                .credentials(creds)
+                .validation(IdpValidationPolicy::recommended())
+                .build()
+                .unwrap(),
+        )
+        .unwrap();
+
+        let cfg = Config {
+            idp_entity_id: idp_entity.to_string(),
+            idp_metadata: Some(idp.metadata_xml().to_string()),
+            idp_metadata_file: None,
+            idp_metadata_url: None,
+            sp_entity_id: sp_entity.to_string(),
+            acs_url: acs_url.to_string(),
+            label: "SAML".to_string(),
+            organization: None,
+            default_role: "member".to_string(),
+            groups_attribute: "groups".to_string(),
+        };
+
+        let sp_facade = sp(&cfg).unwrap();
+        let sp_descriptor = SpDescriptor::from_metadata_xml_for(
+            EntityId::try_new(sp_entity).unwrap(),
+            sp_facade.metadata_xml(),
+            MetadataTrustPolicy::UnsignedForCompatibility,
+        )
+        .unwrap();
+
+        let (url, request_id) = start(&cfg).await.unwrap();
+        let query = reqwest::Url::parse(&url).unwrap().query().unwrap_or("").to_string();
+        let received = idp
+            .receive_sso(
+                &sp_descriptor,
+                BrowserInput::<AuthnRequest>::redirect(query),
+                SamlValidationContext::new(SystemTime::now(), ReplayPolicy::DisabledForCompatibility),
+            )
+            .unwrap();
+
+        let attributes = Attributes::new(vec![Attribute::new(
+            "groups",
+            None,
+            vec![AttributeValue::new("manager")],
+        )]);
+        let response = idp
+            .respond_sso(
+                &sp_descriptor,
+                &received,
+                Subject::new(NameId::new("SAML.User@Example.test", None), Vec::new()),
+                RespondSso::post().attributes(attributes),
+            )
+            .unwrap();
+        let fields = response
+            .post_form()
+            .unwrap()
+            .fields()
+            .iter()
+            .map(|field| (field.name().to_string(), field.value().to_string()))
+            .collect::<Vec<_>>();
+
+        let session = finish_async(&cfg, fields, &request_id).await.unwrap();
+        assert_eq!(session.name_id().value(), "SAML.User@Example.test");
+        let groups = session.attributes().get("groups").unwrap();
+        assert_eq!(groups.values()[0].as_str(), "manager");
+    }
+}
