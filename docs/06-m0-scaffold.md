@@ -127,7 +127,7 @@ make check-heavy   # control plane + operator
 | Audit | Done: filterable audit log and CSV export behind `audit:read`, admin-only pruning | — |
 | Observability | Done: metrics, live logs, retained log archives with a dashboard panel, search, NDJSON export, and an S3 sink, events, usage, email/HMAC/Slack notifications, log drains, OTLP tracing, Sentry error tracking | Sink lifecycle rules |
 | CLI/MCP | Done: full API surface | More prompts |
-| API docs | `/docs` reference rendered from the embedded OpenAPI, `/docs/openapi.yaml`, generated TypeScript client | Rust SDK |
+| API docs | `/docs` reference rendered from the embedded OpenAPI, `/docs/openapi.yaml`, generated TypeScript client, generated Rust client with typed response models (loop 506) | — |
 
 ## Verify
 

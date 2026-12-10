@@ -7490,3 +7490,28 @@ across organizations, so grant it deliberately.
 Verified live with an audit-only custom role: listing and export returned
 **200**, prune returned **403**, and replacing the permission set with an empty
 list flipped listing to **403**. The role, user, and token were deleted.
+
+## Typed Rust SDK models (loop 506)
+
+The generator now reads JSON response schemas instead of returning
+`serde_json::Value` for every operation. It resolves `$ref` schemas, arrays,
+nullable unions (`type: [string, "null"]`), and required/optional fields, and
+emits `serde` structs (`Debug, Clone, Serialize, Deserialize`). Operations
+without a response schema keep the `Value` path.
+
+Coverage: **15 models** (`Application`, `Environment`, `Deployment`, `Preview`,
+`Bucket`, `BuildPlan`, `ManagedResource`, `Backup`, `DomainCertificate`,
+`OrganizationRole`, `TokenSummary`, `TokenCreated`, `UsageReport`,
+`UsageTotal`, `CurrentUsage`) and **31 typed methods** out of 337. Roles and
+token responses gained schemas as part of this loop.
+
+Verified with three SDK tests (a mock-server typed application list, role/token
+deserialization) and a live smoke run against the control plane:
+
+```
+1 applications
+- Siren (siren)
+0 custom roles
+```
+
+`make ci` passes locally (370 tests, 3 SDK tests).

@@ -29,6 +29,16 @@ python3 packages/api-client/generate-rust.py
 cargo test --manifest-path packages/api-client/rust/Cargo.toml
 ```
 
-One async method per `operationId`, returning `serde_json::Value`. The crate is
-standalone (excluded from the root workspace) and has a `smoke` example for a
-live control plane.
+One async method per `operationId`. Operations with a JSON response schema
+return a generated `serde` model (15 models / 31 methods today); the rest
+return `serde_json::Value`. The crate is standalone (excluded from the root
+workspace) and has a `smoke` example for a live control plane:
+
+```sh
+STRATUS_API_URL=http://127.0.0.1:8000 STRATUS_TOKEN=... \
+STRATUS_ORGANIZATION=local \
+  cargo run --manifest-path packages/api-client/rust/Cargo.toml --example smoke
+```
+
+The CI workflow regenerates the client and fails if the checked-in file drifts;
+`make ci` runs that check locally along with the rest of the suite.

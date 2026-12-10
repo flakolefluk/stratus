@@ -48,6 +48,10 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 506 shipped:** the Rust SDK generator emits typed models for every
+  operation with a JSON response schema: 15 models, 31 typed methods (roles and
+  tokens included), with tests and a live smoke run. The rest keep
+  `serde_json::Value` until their schemas are written.
 - **Loop 505 shipped:** audit log listing/export now require `audit:read` (via
   `require_permission_anywhere`); pruning is platform-admin only. Verified with
   an audit-only role: 200 read/export, 403 prune, 403 after clearing the set.
@@ -86,7 +90,8 @@
   running it against a scratch database: 71 migrations from empty, then "no
   pending migrations" on the next rollout; pod Ready and Service reachable.
 - **Tests 368** (domain 37, control plane 235, generated Rust client 1, shared
-  secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **274 MCP
+  secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4; Rust client
+  models 3), **274 MCP
   tools**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 7 pods at rest, 0 Jobs, only the `siren` application and
