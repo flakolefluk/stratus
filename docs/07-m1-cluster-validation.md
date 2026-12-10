@@ -6945,3 +6945,10 @@ returns only the two matching rows.
 
 The audit page form adds a User agent filter next to Client IP; frontend
 types/build pass. This closes the pass at the context stop line.
+
+## Final pass note (loop 477)
+
+Live checks are steady (staging/production 200, `ws` OK, 6 idle pods, 0 Jobs)
+and the pass stops at the 750k context line. CI is backlogged by the batched
+pushes; the last completed runs were green and the only known failure was the
+fixed `ETXTBSY` fake-`buildctl` race.
