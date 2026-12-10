@@ -6812,3 +6812,14 @@ Verified live with a token scoped to `staging`: `/environments/staging/pending`
 returned **200** while `production` and `siren-pr-7` returned **403**; the
 database stored the derived `application_id` and `environment_id`. Test tokens
 were deleted.
+
+## Multi-arch image validation (loop 454)
+
+`.github/workflows/images.yml` builds the control plane, operator, gateway, and
+wake proxy for **linux/amd64 and linux/arm64** with buildx + QEMU, exporting OCI
+archives instead of pushing (publishing stays deferred). It runs on `main`
+changes to code/Cargo files and on demand.
+
+Verification is CI-only: this host has no Docker Hub access and no arm64
+emulation, so the local loop cannot build the amd64 images. The workflow result
+is checked in CI.

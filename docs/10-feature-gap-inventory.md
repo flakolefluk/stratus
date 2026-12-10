@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 451**. Statuses below were checked against the tree
+> Snapshot at **loop 454**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -36,7 +36,7 @@ between you and that sentence.
 |---|---|---|---|
 | 1 | **Never installed off kind** | The chart, secrets, storage classes, CNPG, Zot-on-PVC, and cert-manager have only ever run in the dev cluster. | `deploy/helm/stratus`, `docs/08` |
 | 2 | **No published images** | Values point at `ghcr.io/stratus/control-plane:0.1.0`; nothing publishes it. The repo is private, so pulls need credentials too. | `deploy/helm/stratus/values.yaml` |
-| 3 | **No multi-arch build** | Mac/kind and any ARM host are arm64; GitHub runners are amd64. Needs buildx or `ubuntu-24.04-arm`. | `.github/workflows/ci.yml` |
+| 3 | ~~**No multi-arch build**~~ | **Workflow added (454).** buildx + QEMU builds control plane/operator/gateway/wake proxy for amd64+arm64 to OCI archives; CI-only verification. | `.github/workflows/images.yml` |
 | 4 | ~~**Builds read a local directory, not a repo**~~ | **Done (loop 407).** `STRATUS_BUILD_IN_CLUSTER` set to `auto` or `true` clones the environment branch and builds the generated Dockerfile in a per-deployment Job (ConfigMap + ephemeral rootless BuildKit), records the digest, and cleans up. `commit_sha` records the resolved build commit (loop 410). | `services/build_job.rs`, `docs/07` |
 | 5 | ~~**No GitHub connect**~~ | **Done (loops 421-423, 429).** Token and OAuth App connection, repository/branch pickers, framework detection, and private clone tokens. GitLab/Bitbucket providers remain. | `services/github.rs`, `docs/07` |
 | 6 | **Public TLS + DNS untested** | Dev uses the local CA ClusterIssuer; the cert-manager bridge ships but has never talked to Let's Encrypt. No external-dns, so wildcard records are manual. | `certificates.rs`, `ingress.yaml` |
