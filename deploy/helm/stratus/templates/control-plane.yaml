@@ -131,6 +131,12 @@ spec:
             - name: STRATUS_SECRET_KEY_FILE
               value: {{ .Values.secrets.keyFile.path | quote }}
             {{- end }}
+            {{- if .Values.scim.enabled }}
+            - name: STRATUS_SCIM_ORGANIZATION
+              value: {{ .Values.scim.organization | quote }}
+            - name: STRATUS_SCIM_DEFAULT_ROLE
+              value: {{ .Values.scim.defaultRole | quote }}
+            {{- end }}
           envFrom:
             - secretRef:
                 name: stratus-secrets

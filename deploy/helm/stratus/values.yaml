@@ -20,6 +20,14 @@ secrets:
     key: STRATUS_SECRET_KEY
     path: /var/run/stratus-secrets/key
 
+scim:
+  # SCIM 2.0 user provisioning at /scim/v2. The token is the bearer credential
+  # your identity provider sends; leave empty to disable.
+  enabled: false
+  token: ""
+  organization: ""
+  defaultRole: member
+
 controlPlane:
   replicas: 1
   resources:

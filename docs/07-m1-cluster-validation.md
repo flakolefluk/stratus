@@ -7043,3 +7043,27 @@ Verified live with a token-bound user:
   application-level page stayed denied.
 - Cleaned up the token, the environment grant, and restored the user to
   `member`. Control plane tests **219**; frontend types pass.
+
+## SCIM 2.0 user provisioning (loop 483)
+
+`/scim/v2/Users` and `/scim/v2/ServiceProviderConfig` are enabled by
+`STRATUS_SCIM_TOKEN` (bearer) and provision into `STRATUS_SCIM_ORGANIZATION`
+(or the first organization) with `STRATUS_SCIM_DEFAULT_ROLE` (default
+`member`). Requests authenticate with SHA-256 comparison of the token; the web
+routes are exempted from CSRF. Users are passwordless (SSO sign-in). Create
+upserts by email, reads support `userName eq` / `emails.value eq` filters and
+`startIndex`/`count`, PATCH supports `active`, `name.formatted`, and role
+groups, and DELETE removes the membership and the user when unowned.
+
+Verified live with `application/scim+json`:
+
+- `ServiceProviderConfig` **200**; missing bearer **401** (SCIM error body).
+- Create `Scim.User@Example.test` with `groups: [{display: manager}]` →
+  **201**, role `manager` in the membership.
+- `filter=userName eq "scim.user@example.test"` → `totalResults: 1`.
+- PATCH `name.formatted` → **200** and a follow-up GET returned the new name
+  (caught and fixed a write-before-diff bug).
+- PATCH `active:false` removed the membership; `active:true` **200** re-added
+  it with the default `member` role; DELETE **204** removed the membership and
+  the user. No SCIM users remained.
+- Chart renders `scim.enabled`/token/org/env; control plane tests **221**.

@@ -1,10 +1,11 @@
+use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
     applications, audit_subscriptions, auth, backups, bitbucket, buckets, caches, canary, commands, dashboard,
     database_users, databases, deploy, deploy_hooks, deployments, domains, environment_members, environments,
     failed_jobs, github, gitlab, invitations, maintenance, memberships, ops, organizations, password_resets, previews,
-    queues, resource_grants, reverb, routes, scheduled_runs, search, sso, tokens, two_factor, usage, users,
+    queues, resource_grants, reverb, routes, scheduled_runs, scim, search, sso, tokens, two_factor, usage, users,
 };
 use crate::http::middleware::require_dashboard_session;
 
@@ -26,6 +27,19 @@ pub fn routes(route: &mut Router) {
     route.get("/invitations/{token}", invitations::show_page);
     route.post("/invitations/{token}", invitations::accept);
     route.post("/logout", auth::logout);
+
+    route.get("/scim/v2/ServiceProviderConfig", scim::config);
+    route.get("/scim/v2/Users", scim::users);
+    route
+        .post("/scim/v2/Users", scim::create_user)
+        .without_middleware::<PreventRequestForgery>();
+    route.get("/scim/v2/Users/{id}", scim::user);
+    route
+        .patch("/scim/v2/Users/{id}", scim::patch_user)
+        .without_middleware::<PreventRequestForgery>();
+    route
+        .delete("/scim/v2/Users/{id}", scim::delete_user)
+        .without_middleware::<PreventRequestForgery>();
 
     route.middleware(require_dashboard_session).group(|route| {
         route.get("/auth/github", github::oauth_start);

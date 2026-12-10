@@ -5556,8 +5556,107 @@ paths:
         "200":
           description: CSV attachment with queue and alerted_at
 
+
+  /scim/v2/ServiceProviderConfig:
+    get:
+      operationId: scimConfig
+      summary: SCIM service provider configuration
+      security:
+        - ScimBearer: []
+      responses:
+        "200":
+          description: Capabilities
+  /scim/v2/Users:
+    get:
+      operationId: scimListUsers
+      summary: List provisioned users
+      security:
+        - ScimBearer: []
+      parameters:
+        - name: filter
+          in: query
+          schema:
+            type: string
+          description: 'userName eq "..." or emails.value eq "..."'
+        - name: startIndex
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: count
+          in: query
+          schema:
+            type: integer
+            default: 100
+      responses:
+        "200":
+          description: SCIM ListResponse
+    post:
+      operationId: scimCreateUser
+      summary: Provision or update a user
+      security:
+        - ScimBearer: []
+      requestBody:
+        required: true
+        content:
+          application/scim+json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: Created
+        "200":
+          description: Existing user updated
+        "400":
+          description: Invalid payload
+  /scim/v2/Users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: scimGetUser
+      summary: Show a provisioned user
+      security:
+        - ScimBearer: []
+      responses:
+        "200":
+          description: SCIM User
+        "404":
+          description: Not found
+    patch:
+      operationId: scimPatchUser
+      summary: Update active state, name, or role group
+      security:
+        - ScimBearer: []
+      requestBody:
+        required: true
+        content:
+          application/scim+json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: SCIM User
+    delete:
+      operationId: scimDeleteUser
+      summary: Remove the membership (and the user when unowned)
+      security:
+        - ScimBearer: []
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+
 components:
   securitySchemes:
+    ScimBearer:
+      type: http
+      scheme: bearer
+      description: STRATUS_SCIM_TOKEN
     bearerAuth:
       type: http
       scheme: bearer

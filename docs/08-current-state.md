@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **482 loops** (46-482 in the third run; 297-482 across the
+> Snapshot after **483 loops** (46-483 in the third run; 297-483 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-482. Everything is pushed to
+> resumed at 417 and has shipped 417-483. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -38,7 +38,7 @@
   queued runs); earlier milestones were green. One run (`Add a composite deploy
   action`) failed on a flaky **ETXTBSY** fake-`buildctl` test; loop 446 fixes it
   with unique temp dirs and a retry.
-- **Tests 349** (domain 37, control plane 219, generated Rust client 1, shared
+- **Tests 351** (domain 37, control plane 221, generated Rust client 1, shared
   secrets 7, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **269 MCP
   tools**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
@@ -163,6 +163,12 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 483 shipped:** SCIM 2.0 user provisioning at `/scim/v2` (bearer
+  `STRATUS_SCIM_TOKEN`, org via `STRATUS_SCIM_ORGANIZATION`). Create/update,
+  list/filter, get, patch (active/name/groups), delete, ServiceProviderConfig;
+  SCIM users are passwordless and join with the requested role group or the
+  default. Chart `scim.*`, OpenAPI, CSRF exemption, audit. Verified live with
+  `application/scim+json`.
 - **Loop 482 shipped:** finance (read-only with usage visibility) and
   restricted (no application access except explicit app/environment grants)
   roles; the built-in role set now matches Laravel Cloud minus custom roles.
@@ -420,7 +426,7 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **The post-compaction pass shipped loops 417-482; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
+- **The post-compaction pass shipped loops 417-483; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
@@ -989,15 +995,15 @@ OpenAPI.
    `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-482)**.
+5. Pick one candidate from **Next loop candidates (post-483)**.
 
-### New session bootstrap (loop 483+)
+### New session bootstrap (loop 484+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue from **Next loop candidates (post-482)**.
+> results, and continue from **Next loop candidates (post-483)**.
 > Git-source builds run in an in-cluster Job with a shared BuildKit cache and
 > optional remote builder; GitHub/GitLab/Bitbucket connect via token or OAuth
 > with repo pickers and webhooks; Forge/Heroku/Laravel Cloud import; OIDC SSO
@@ -2069,7 +2075,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-482)
+### Next loop candidates (post-483)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.

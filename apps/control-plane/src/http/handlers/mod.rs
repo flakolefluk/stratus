@@ -38,6 +38,7 @@ pub mod resource_grants;
 pub mod reverb;
 pub mod routes;
 pub mod scheduled_runs;
+pub mod scim;
 pub mod search;
 pub mod sso;
 pub mod tokens;
