@@ -84,8 +84,10 @@ pub async fn require_api_token(request: Request, next: Next) -> laravel::Result<
         ));
     }
 
+    let used_at = laravel::now();
     let _ = update!(token {
-        last_used_at: Some(laravel::now())
+        last_used_at: Some(used_at),
+        last_used_ip: ip.clone()
     })
     .await;
 

@@ -6891,3 +6891,11 @@ plane 215, gateway 47, operator 26, MCP 269 tools), SSO, scoped tokens, sealed
 secrets/rotation, providers and importers, log sink, shared build cache, remote
 builders, application duplication, gateway blocked paths/body limits, and
 Bitbucket previews. No code changed.
+
+## API token last-used IP (loop 463)
+
+The auth middleware stores the caller's address on the token
+(`last_used_ip`), and the token API/UI show it next to the last-used timestamp.
+
+Verified: a token used from `x-real-ip: 203.0.113.50` listed
+`last_used_ip=203.0.113.50` and the database held the same value.

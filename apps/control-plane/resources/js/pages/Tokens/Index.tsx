@@ -3,6 +3,7 @@ type Token = {
     name: string;
     scopes: string;
     last_used_at: string | null;
+    last_used_ip: string | null;
     expires_at: string | null;
     days_remaining: number | null;
     days_since_used: number;
@@ -49,6 +50,7 @@ export default function TokensIndex({
                             <p className="text-xs text-neutral-500">
                                 scopes <span className="font-mono">{token.scopes}</span>
                                 {token.user ? ` · ${token.user}` : ''}
+                                {token.last_used_ip ? ` · from ${token.last_used_ip}` : ''}
                                 {token.application ? ` · app ${token.application}` : ''}
                                 {token.environment ? ` · env ${token.environment}` : ''}
                                 {token.expires_at ? ` · expires ${token.expires_at}` : ''}

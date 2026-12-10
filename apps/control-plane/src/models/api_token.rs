@@ -8,6 +8,8 @@ pub struct ApiToken {
     pub token_hash: String,
     pub scopes: String,
     pub last_used_at: Option<Timestamp>,
+    /// Client address of the most recent authenticated call.
+    pub last_used_ip: Option<String>,
     pub expires_at: Option<Timestamp>,
     pub user_id: Option<i64>,
     /// When set, the token can only touch this application's resources.
