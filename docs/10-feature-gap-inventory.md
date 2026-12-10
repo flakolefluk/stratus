@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 439**. Statuses below were checked against the tree
+> Snapshot at **loop 440**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -110,8 +110,7 @@ Remaining: **remote builders**, **SBOM/cosign** (cache quota/GC shipped in 433).
 Remaining: **multi-cluster targets** (the `Cluster` trait is an
 `UnconfiguredCluster` stub), **HA Postgres/PITR on multiple nodes**,
 **external adapters** (RDS, ElastiCache, SQS, Neon, ECR), **bundled MySQL
-operator**, **SAML** (OIDC shipped in 428), **Terraform provider + GitHub
-Action**, **security hardening** (gVisor/Kata, cosign, SBOM).
+operator**, **SAML** (OIDC shipped in 428), **Terraform provider** (GitHub Action shipped in 440), **security hardening** (gVisor/Kata, cosign, SBOM).
 
 ---
 
@@ -143,7 +142,7 @@ Dependency-first, cheapest unblockers first:
 11. ~~External MySQL/object storage~~ (398/399).
 12. ~~OIDC SSO~~ (428), ~~importers~~ (424/425/427).
 13. **SAML**, **remote builders**, **SBOM/cosign**.
-14. **Terraform provider + GitHub Action**.
+14. **Terraform provider** (GitHub Action shipped in 440).
 
 ---
 

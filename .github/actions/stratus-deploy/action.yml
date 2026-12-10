@@ -1,0 +1,36 @@
+name: Stratus deploy
+description: Trigger a Stratus deployment for an environment.
+inputs:
+  base-url:
+    description: Control-plane origin (for example https://stratus.example.com).
+    required: true
+  token:
+    description: Stratus API token.
+    required: true
+  environment:
+    description: Environment slug to deploy.
+    required: true
+  image:
+    description: Prebuilt image to deploy; omit to build from the configured repository.
+    required: false
+    default: ""
+  commit:
+    description: Optional 7-40 character commit SHA for git builds.
+    required: false
+    default: ""
+outputs:
+  deployment:
+    description: The created deployment id and status.
+    value: ${{ steps.deploy.outputs.deployment }}
+runs:
+  using: composite
+  steps:
+    - id: deploy
+      shell: bash
+      env:
+        STRATUS_BASE_URL: ${{ inputs.base-url }}
+        STRATUS_TOKEN: ${{ inputs.token }}
+        STRATUS_ENVIRONMENT: ${{ inputs.environment }}
+        STRATUS_IMAGE: ${{ inputs.image }}
+        STRATUS_COMMIT: ${{ inputs.commit }}
+      run: bash "${{ github.action_path }}/deploy.sh"

@@ -6667,3 +6667,14 @@ The ten GitLab/Bitbucket provider endpoints are documented in
 `packages/api/openapi.yaml`, and the generated Rust client now exposes **312
 methods** (up from 302). The generation check keeps the client in sync with the
 spec; the request test still passes.
+
+## Composite GitHub Action for deploys (loop 440)
+
+`.github/actions/stratus-deploy` triggers
+`POST /api/environments/{env}/deploy` with an optional prebuilt image and commit,
+prints the deployment JSON, and exports `deployment` (`id status`). It uses only
+bash, curl, and python3.
+
+Verified with a throwaway `actioncheck` app/environment: the action returned
+deployment **223** (`queued`), exported `deployment=223 queued`, and the
+deployment succeeded; the app and environment were deleted afterwards.
