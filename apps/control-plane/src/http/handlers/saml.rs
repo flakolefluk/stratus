@@ -13,6 +13,9 @@ use crate::services::access::Role;
 use crate::services::{audit, saml};
 
 const REQUEST_ID: &str = "stratus.saml.request_id";
+const SLO_REQUEST_ID: &str = "stratus.saml.slo_request_id";
+pub const NAME_ID_KEY: &str = "stratus.saml.name_id";
+pub const SESSION_INDEX_KEY: &str = "stratus.saml.session_index";
 
 /// `GET /auth/saml` — start SP-initiated login.
 pub async fn start(session: Session) -> Response {
@@ -88,6 +91,45 @@ pub async fn metadata() -> Response {
     }
 }
 
+/// `GET /auth/saml/logout` — start SP-initiated logout at the IdP.
+pub async fn start_logout(session: Session) -> Response {
+    let Some(config) = saml::config() else {
+        session.invalidate().ok();
+        return Redirect::to("/login").into_response();
+    };
+    let Some(name_id) = session.get::<String>(NAME_ID_KEY) else {
+        session.invalidate().ok();
+        return Redirect::to("/login").into_response();
+    };
+    let session_index = session.get::<String>(SESSION_INDEX_KEY);
+
+    match saml::start_logout(&config, &name_id, session_index).await {
+        Ok(started) => {
+            session.put(SLO_REQUEST_ID, started.request_id);
+            if let Some(url) = started.redirect_url {
+                return Redirect::to(url).into_response();
+            }
+            if let Some(action) = started.form_action {
+                return (
+                    [(axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8")],
+                    post_form_page(&action, &started.form_fields),
+                )
+                    .into_response();
+            }
+            (
+                StatusCode::BAD_GATEWAY,
+                "the identity provider has no usable SLO endpoint",
+            )
+                .into_response()
+        }
+        Err(error) => {
+            tracing::warn!(%error, "SAML logout start failed");
+            session.invalidate().ok();
+            Redirect::to("/login").into_response()
+        }
+    }
+}
+
 /// `POST /auth/saml/slo` — IdP-initiated single logout.
 pub async fn slo(session: Session, Form(form): Form<HashMap<String, String>>) -> Response {
     let Some(config) = saml::config() else {
@@ -95,6 +137,20 @@ pub async fn slo(session: Session, Form(form): Form<HashMap<String, String>>) ->
     };
 
     let fields = form.into_iter().collect::<Vec<_>>();
+    if let Some(request_id) = session.get::<String>(SLO_REQUEST_ID) {
+        session.forget(SLO_REQUEST_ID);
+        match saml::finish_logout_response(&config, fields, &request_id).await {
+            Ok(()) => {
+                session.invalidate().ok();
+                return Redirect::to("/login?logged_out=1").into_response();
+            }
+            Err(error) => {
+                tracing::warn!(%error, "SAML logout response rejected");
+                return Redirect::to("/login?saml_error=provider").into_response();
+            }
+        }
+    }
+
     match saml::respond_logout(&config, fields).await {
         Ok((Some(url), _, _)) => {
             session.invalidate().ok();
@@ -240,6 +296,10 @@ pub async fn acs(session: Session, Form(form): Form<HashMap<String, String>>) ->
     }
     session.put(SESSION_USER_KEY, user.id);
     session.put(SESSION_VERSION_KEY, user.session_version);
+    session.put(NAME_ID_KEY, response.name_id().value().to_string());
+    if let Some(index) = response.authn_session().session_index() {
+        session.put(SESSION_INDEX_KEY, index.as_str().to_string());
+    }
     audit::record(
         "user.saml_login",
         "user",

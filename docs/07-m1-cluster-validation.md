@@ -7179,3 +7179,25 @@ Verified live:
 - The in-process SLO round-trip test also signs a LogoutRequest with an IdP and
   checks the response. Control plane tests **229**.
 - Cleaned up the test user and restored the baseline control plane.
+
+## SAML SP-initiated single logout (loop 490)
+
+SAML logins store the assertion NameID and SessionIndex in the dashboard
+session. `/auth/saml/logout` starts SLO at the IdP (Redirect, falling back to
+POST), stores the pending request id, and the IdP's LogoutResponse to
+`/auth/saml/slo` completes through `finish_slo` and invalidates the local
+session. The regular dashboard logout routes through this path when a SAML
+session and SAML config are present.
+
+Verified live with the mock IdP:
+
+- Fresh IdP-initiated login → dashboard **200**.
+- `GET /auth/saml/logout` → **200** form to `https://idp.example.test/slo`
+  with a `SAMLRequest`; saving the session cookie was required because the
+  local session driver is cookie-based.
+- The mock IdP returned a signed LogoutResponse; posting it to
+  `/auth/saml/slo` → **302 `/login?logged_out=1`** and the old cookie got
+  **302** from `/`.
+- The in-process SP-initiated SLO round-trip test also passes. Control plane
+  tests **230**.
+- Cleaned up the test user and restored the baseline control plane.

@@ -121,6 +121,16 @@ pub async fn login(session: Session, Valid(form): Valid<LoginRequest>) -> larave
 }
 
 pub async fn logout(session: Session) -> laravel::Result<Redirect> {
+    // A SAML session logs out at the IdP first; the SLO response clears the
+    // local session. If SAML is disabled the local session is cleared now.
+    if session
+        .get::<String>(crate::http::handlers::saml::NAME_ID_KEY)
+        .is_some()
+        && crate::services::saml::config().is_some()
+    {
+        return Ok(Redirect::to("/auth/saml/logout"));
+    }
+
     session.invalidate()?;
 
     Ok(Redirect::to("/login"))

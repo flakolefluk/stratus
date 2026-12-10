@@ -7,8 +7,9 @@
 
 use saml_rs::{
     Attribute, AttributeValue, Attributes, AuthnRequest, BrowserInput, CertificatePem, Credentials, EntityId,
-    IdpConfig, IdpValidationPolicy, LogoutSubject, MetadataTrustPolicy, NameId, PrivateKeyPem, ReplayPolicy,
-    RespondSso, Saml, SamlValidationContext, SloEndpoint, SpDescriptor, SsoEndpoint, StartSlo, Subject,
+    FormField, IdpConfig, IdpValidationPolicy, LogoutRequest, LogoutSubject, MetadataTrustPolicy, NameId,
+    PrivateKeyPem, ReplayPolicy, RespondSlo, RespondSso, Saml, SamlValidationContext, SloEndpoint, SpDescriptor,
+    SsoEndpoint, StartSlo, Subject,
 };
 use std::time::SystemTime;
 
@@ -43,6 +44,34 @@ fn encode(value: &str) -> String {
         }
     }
     encoded
+}
+
+fn decode(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut decoded = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'%' if index + 2 < bytes.len() => {
+                if let Ok(byte) = u8::from_str_radix(&value[index + 1..index + 3], 16) {
+                    decoded.push(byte);
+                    index += 3;
+                    continue;
+                }
+                decoded.push(bytes[index]);
+                index += 1;
+            }
+            b'+' => {
+                decoded.push(b' ');
+                index += 1;
+            }
+            byte => {
+                decoded.push(byte);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&decoded).to_string()
 }
 
 fn main() {
@@ -139,6 +168,41 @@ fn main() {
                 .join("&");
             println!("{body}");
         }
+        Some("respond-logout") => {
+            let body = args.get(2).expect("logout request body");
+            let sp_metadata = std::fs::read_to_string(args.get(3).expect("SP metadata file")).unwrap();
+            let sp_entity = args
+                .get(4)
+                .map(String::as_str)
+                .unwrap_or("http://127.0.0.1:8000/auth/saml/metadata");
+            let sp = SpDescriptor::from_metadata_xml_for(
+                EntityId::try_new(sp_entity).unwrap(),
+                &sp_metadata,
+                MetadataTrustPolicy::UnsignedForCompatibility,
+            )
+            .unwrap();
+            let fields = body
+                .split('&')
+                .filter_map(|pair| pair.split_once('='))
+                .map(|(name, value)| FormField::new(decode(name), decode(value)))
+                .collect::<Vec<_>>();
+            let request = idp()
+                .receive_slo(
+                    &sp,
+                    BrowserInput::<LogoutRequest>::post(fields),
+                    SamlValidationContext::new(SystemTime::now(), ReplayPolicy::DisabledForCompatibility),
+                )
+                .unwrap();
+            let response = idp().respond_slo(&sp, &request, RespondSlo::post()).unwrap();
+            let form = response.post_form().unwrap();
+            let body = form
+                .fields()
+                .iter()
+                .map(|field| format!("{}={}", encode(field.name()), encode(field.value())))
+                .collect::<Vec<_>>()
+                .join("&");
+            println!("{body}");
+        }
         Some("logout") => {
             let sp_metadata = std::fs::read_to_string(args.get(2).expect("SP metadata file")).unwrap();
             let sp_entity = args
@@ -168,7 +232,7 @@ fn main() {
             println!("{body}");
         }
         _ => eprintln!(
-            "usage: saml_stub metadata | saml_stub respond <query> <sp-metadata-file> [sp-entity] | saml_stub respond-unsolicited <sp-metadata-file> [sp-entity] | saml_stub logout <sp-metadata-file> [sp-entity]"
+            "usage: saml_stub metadata | saml_stub respond <query> <sp-metadata-file> [sp-entity] | saml_stub respond-unsolicited <sp-metadata-file> [sp-entity] | saml_stub respond-logout <body> <sp-metadata-file> [sp-entity] | saml_stub logout <sp-metadata-file> [sp-entity]"
         ),
     }
 }

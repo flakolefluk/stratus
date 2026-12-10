@@ -18,9 +18,10 @@ use std::time::SystemTime;
 
 use saml_rs::{
     AcsEndpoint, AssertionSignaturePolicy, AuthnRequest, BrowserInput, CertificatePem, Credentials, EntityId,
-    FormField, IdpDescriptor, InMemoryReplayCache, LogoutRequest, MetadataTrustPolicy, Pending, PendingSnapshot,
-    PrivateKeyPem, RelayStateParam, ReplayPolicy, RespondSlo, Saml, SamlValidationContext, SloEndpoint, Sp, SpConfig,
-    SpValidationPolicy, SsoResponse, SsoSession, StartSso,
+    FormField, IdpDescriptor, InMemoryReplayCache, LogoutBinding, LogoutRequest, LogoutResponse, LogoutSubject,
+    MetadataTrustPolicy, NameId, Pending, PendingSnapshot, PrivateKeyPem, RelayStateParam, ReplayPolicy, RespondSlo,
+    Saml, SamlValidationContext, SessionIndex, SloEndpoint, Sp, SpConfig, SpValidationPolicy, SsoResponse, SsoSession,
+    StartSlo, StartSso,
 };
 
 #[derive(Clone)]
@@ -219,6 +220,80 @@ pub async fn finish_async(
         .map_err(|error| error.to_string())
 }
 
+pub struct StartedLogout {
+    pub redirect_url: Option<String>,
+    pub form_action: Option<String>,
+    pub form_fields: Vec<(String, String)>,
+    pub request_id: String,
+}
+
+/// Start SP-initiated logout (HTTP-Redirect or POST).
+pub async fn start_logout(
+    config: &Config,
+    name_id: &str,
+    session_index: Option<String>,
+) -> Result<StartedLogout, String> {
+    let (sp, idp) = descriptor(config).await?;
+    let session_indexes = session_index
+        .and_then(|value| SessionIndex::try_new(value).ok())
+        .into_iter()
+        .collect();
+    let subject = LogoutSubject::new(NameId::new(name_id, None), session_indexes);
+
+    if let Ok(started) = sp.start_slo(&idp, subject.clone(), StartSlo::redirect())
+        && let Ok(url) = started.outbound.redirect_url()
+    {
+        return Ok(StartedLogout {
+            redirect_url: Some(url.to_string()),
+            form_action: None,
+            form_fields: Vec::new(),
+            request_id: started.pending.id().as_str().to_string(),
+        });
+    }
+
+    let started = sp
+        .start_slo(&idp, subject, StartSlo::post())
+        .map_err(|error| error.to_string())?;
+    let form = started.outbound.post_form().map_err(|error| error.to_string())?;
+    Ok(StartedLogout {
+        redirect_url: None,
+        form_action: Some(form.action().as_str().to_string()),
+        form_fields: form
+            .fields()
+            .iter()
+            .map(|field| (field.name().to_string(), field.value().to_string()))
+            .collect(),
+        request_id: started.pending.id().as_str().to_string(),
+    })
+}
+
+/// Finish SP-initiated logout after the IdP returns a LogoutResponse.
+pub async fn finish_logout_response(
+    config: &Config,
+    fields: Vec<(String, String)>,
+    request_id: &str,
+) -> Result<(), String> {
+    let (sp, idp) = descriptor(config).await?;
+    let snapshot = PendingSnapshot::<LogoutRequest>::logout_request(
+        request_id,
+        RelayStateParam::absent(),
+        config.idp_entity_id.clone(),
+        LogoutBinding::Post,
+    );
+    let pending = Pending::<LogoutRequest>::from_snapshot(snapshot).map_err(|error| error.to_string())?;
+    let fields = fields
+        .into_iter()
+        .map(|(name, value)| FormField::new(name, value))
+        .collect::<Vec<_>>();
+    // LogoutResponse validation is idempotent and the response has no
+    // NotOnOrAfter to derive a replay deadline from; the pending request id
+    // already correlates it.
+    let validation = SamlValidationContext::new(SystemTime::now(), ReplayPolicy::DisabledForCompatibility);
+    sp.finish_slo(&idp, &pending, BrowserInput::<LogoutResponse>::post(fields), validation)
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
 /// Respond to an IdP-initiated LogoutRequest. Returns a redirect URL or a POST
 /// form to send the LogoutResponse back to the IdP.
 pub async fn respond_logout(
@@ -275,11 +350,14 @@ pub async fn finish_unsolicited_async(config: &Config, fields: Vec<(String, Stri
 
 #[cfg(test)]
 mod tests {
-    use super::{Config, finish_async, finish_unsolicited_async, respond_logout, sp, start};
+    use super::{
+        Config, finish_async, finish_logout_response, finish_unsolicited_async, respond_logout, sp, start, start_logout,
+    };
     use saml_rs::{
         Attribute, AttributeValue, Attributes, AuthnRequest, BrowserInput, CertificatePem, Credentials, EntityId,
-        IdpConfig, IdpValidationPolicy, LogoutSubject, MetadataTrustPolicy, NameId, PrivateKeyPem, ReplayPolicy,
-        RespondSso, Saml, SamlValidationContext, SloEndpoint, SpDescriptor, SsoEndpoint, StartSlo, Subject,
+        FormField, IdpConfig, IdpValidationPolicy, LogoutRequest, LogoutSubject, MetadataTrustPolicy, NameId,
+        PrivateKeyPem, ReplayPolicy, RespondSlo, RespondSso, Saml, SamlValidationContext, SloEndpoint, SpDescriptor,
+        SsoEndpoint, StartSlo, Subject,
     };
     use std::time::SystemTime;
 
@@ -295,6 +373,71 @@ mod tests {
             },
             IDP_CERT,
         )
+    }
+
+    #[tokio::test]
+    async fn sp_initiated_logout_round_trip() {
+        let (creds, _cert) = credentials();
+        let idp_entity = "https://idp.example.test/metadata";
+        let sp_entity = "https://sp.example.test/metadata";
+        let idp = Saml::idp(
+            IdpConfig::builder(EntityId::try_new(idp_entity).unwrap())
+                .sso_endpoint(SsoEndpoint::redirect("https://idp.example.test/sso").unwrap())
+                .slo_endpoint(SloEndpoint::post("https://idp.example.test/slo").unwrap())
+                .credentials(creds)
+                .validation(IdpValidationPolicy::recommended())
+                .build()
+                .unwrap(),
+        )
+        .unwrap();
+        let cfg = Config {
+            idp_entity_id: idp_entity.to_string(),
+            idp_metadata: Some(idp.metadata_xml().to_string()),
+            idp_metadata_file: None,
+            idp_metadata_url: None,
+            sp_entity_id: sp_entity.to_string(),
+            acs_url: "https://sp.example.test/acs".to_string(),
+            slo_url: "https://sp.example.test/slo".to_string(),
+            sp_key: Some(IDP_KEY.to_string()),
+            sp_cert: Some(IDP_CERT.to_string()),
+            label: "SAML".to_string(),
+            organization: None,
+            default_role: "member".to_string(),
+            groups_attribute: "groups".to_string(),
+        };
+        let sp_facade = sp(&cfg).unwrap();
+        let sp_descriptor = SpDescriptor::from_metadata_xml_for(
+            EntityId::try_new(sp_entity).unwrap(),
+            sp_facade.metadata_xml(),
+            MetadataTrustPolicy::UnsignedForCompatibility,
+        )
+        .unwrap();
+
+        let started = start_logout(&cfg, "saml.user@example.test", Some("session-1".to_string()))
+            .await
+            .unwrap();
+        let request_fields = started
+            .form_fields
+            .iter()
+            .map(|(name, value)| FormField::new(name, value))
+            .collect::<Vec<_>>();
+        let request = idp
+            .receive_slo(
+                &sp_descriptor,
+                BrowserInput::<LogoutRequest>::post(request_fields),
+                SamlValidationContext::new(SystemTime::now(), ReplayPolicy::DisabledForCompatibility),
+            )
+            .unwrap();
+        let response = idp.respond_slo(&sp_descriptor, &request, RespondSlo::post()).unwrap();
+        let fields = response
+            .post_form()
+            .unwrap()
+            .fields()
+            .iter()
+            .map(|field| (field.name().to_string(), field.value().to_string()))
+            .collect::<Vec<_>>();
+
+        finish_logout_response(&cfg, fields, &started.request_id).await.unwrap();
     }
 
     #[tokio::test]

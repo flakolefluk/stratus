@@ -22,6 +22,7 @@ pub fn routes(route: &mut Router) {
     route
         .post("/auth/saml/slo", saml::slo)
         .without_middleware::<PreventRequestForgery>();
+    route.get("/auth/saml/logout", saml::start_logout);
     route.get("/login", auth::show_login);
     route.post("/login", auth::login);
     route.get("/forgot-password", password_resets::show_forgot_password);
