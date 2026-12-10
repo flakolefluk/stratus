@@ -13,6 +13,12 @@ image:
   pullPolicy: IfNotPresent
 
 secrets:
+  # Unwrap `vault:v1:` key material through Vault Transit at startup. Put the
+  # ciphertext in the key file (or STRATUS_SECRET_KEY) and set these three.
+  kms:
+    url: ""
+    token: ""
+    transitKey: ""
   # Read the sealing key from a mounted file instead of the chart-managed
   # `STRATUS_SECRET_KEY` entry. Point this at a KMS/CSI or external-secrets
   # Secret when the key lives outside the cluster.

@@ -7,6 +7,8 @@
 //! `APP_KEY`); previous keys are tried on open so a rotation does not strand
 //! live environments.
 
+use std::sync::OnceLock;
+
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
 use base64::Engine;
@@ -118,7 +120,108 @@ pub fn open_with(key: &[u8; 32], payload: &str) -> Option<String> {
     String::from_utf8(plaintext).ok()
 }
 
+/// Key material resolved once at boot. When a `vault:v1:` ciphertext is
+/// configured, [`initialize`] unwraps it through Vault Transit and stores the
+/// plaintext here so `seal`/`open` stay synchronous.
+static RESOLVED: OnceLock<Vec<String>> = OnceLock::new();
+
+/// Resolve every configured key, unwrapping Vault Transit ciphertexts. Call
+/// once before serving; without this, only the environment value is used and a
+/// `vault:v1:` material fails to parse.
+///
+/// The context is a Vault server with a transit key: set `STRATUS_KMS_URL` (or
+/// `VAULT_ADDR`), `STRATUS_KMS_TOKEN` (or `VAULT_TOKEN`), and
+/// `STRATUS_KMS_TRANSIT_KEY` (or `VAULT_TRANSIT_KEY`). The key file or
+/// `STRATUS_SECRET_KEY` then holds the ciphertext instead of the key.
+pub async fn initialize() -> Result<(), String> {
+    let raw = read_materials();
+    let mut resolved = Vec::with_capacity(raw.len());
+    for material in raw {
+        resolved.push(unwrap(&material).await?);
+    }
+    let _ = RESOLVED.set(resolved);
+    Ok(())
+}
+
+fn env_first(names: &[&str]) -> Option<String> {
+    names
+        .iter()
+        .find_map(|name| std::env::var(name).ok())
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+/// Replace a `vault:v1:` ciphertext with the plaintext key material.
+async fn unwrap(material: &str) -> Result<String, String> {
+    let material = material.trim();
+    if !material.starts_with("vault:v1:") {
+        return Ok(material.to_string());
+    }
+    let base = env_first(&["STRATUS_KMS_URL", "VAULT_ADDR"])
+        .ok_or("a Vault Transit key is configured but STRATUS_KMS_URL/VAULT_ADDR is missing")?;
+    let token = env_first(&["STRATUS_KMS_TOKEN", "VAULT_TOKEN"])
+        .ok_or("a Vault Transit key is configured but STRATUS_KMS_TOKEN/VAULT_TOKEN is missing")?;
+    let transit = env_first(&[
+        "STRATUS_KMS_TRANSIT_KEY",
+        "VAULT_TRANSIT_KEY",
+        "STRATUS_SECRET_KEY_KMS_KEY",
+    ])
+    .ok_or("a Vault Transit key is configured but STRATUS_KMS_TRANSIT_KEY is missing")?;
+
+    let endpoint = format!(
+        "{}/v1/transit/decrypt/{}",
+        base.trim_end_matches('/'),
+        transit.trim_matches('/')
+    );
+    let response = reqwest::Client::new()
+        .post(&endpoint)
+        .header("X-Vault-Token", token)
+        .json(&serde_json::json!({ "ciphertext": material }))
+        .send()
+        .await
+        .map_err(|error| format!("Vault Transit decrypt request failed: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("Vault Transit decrypt returned HTTP {}", response.status()));
+    }
+    let body: serde_json::Value = response
+        .json()
+        .await
+        .map_err(|error| format!("Vault Transit decrypt response was not JSON: {error}"))?;
+    decode_plaintext(&body)
+}
+
+/// Turn Vault's `data.plaintext` (base64 of the key material) back into the
+/// syntax [`parse_key`] reads.
+fn decode_plaintext(body: &serde_json::Value) -> Result<String, String> {
+    let plaintext = body
+        .pointer("/data/plaintext")
+        .and_then(serde_json::Value::as_str)
+        .ok_or("Vault Transit decrypt response has no data.plaintext")?;
+    let bytes = BASE64
+        .decode(plaintext.trim())
+        .map_err(|error| format!("Vault Transit plaintext was not base64: {error}"))?;
+
+    Ok(match String::from_utf8(bytes.clone()) {
+        Ok(text) if !text.chars().any(char::is_control) && parse_key(text.trim()).is_some() => {
+            text.trim().to_string()
+        }
+        _ if bytes.len() == 32 => format!("base64:{}", BASE64.encode(&bytes)),
+        _ => return Err("Vault Transit plaintext is not a 32-byte key".to_string()),
+    })
+}
+
 fn keys() -> Vec<[u8; 32]> {
+    materials().iter().filter_map(|material| parse_key(material)).collect()
+}
+
+fn materials() -> Vec<String> {
+    if let Some(resolved) = RESOLVED.get() {
+        return resolved.clone();
+    }
+    read_materials()
+}
+
+fn read_materials() -> Vec<String> {
     let mut materials: Vec<String> = Vec::new();
     // A mounted file is authoritative so a KMS/CSI sidecar can rotate the key
     // without rewriting the pod environment. `STRATUS_SECRET_KEY_FILE` wins
@@ -158,7 +261,7 @@ fn keys() -> Vec<[u8; 32]> {
         materials.push(app_key);
     }
 
-    materials.iter().filter_map(|material| parse_key(material)).collect()
+    materials
 }
 
 /// Read a key (or comma/newline-separated keys) from a file path in `variable`.
@@ -238,6 +341,42 @@ mod tests {
         );
         assert_eq!(parse_key(&"0".repeat(64)), Some([0; 32]));
         assert_eq!(parse_key("short"), None);
+    }
+
+    #[test]
+    fn decodes_vault_plaintext_into_key_material() {
+        let body = serde_json::json!({
+            "data": { "plaintext": BASE64.encode("base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=") }
+        });
+        assert_eq!(
+            decode_plaintext(&body),
+            Ok("base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".to_string())
+        );
+
+        let raw = serde_json::json!({ "data": { "plaintext": BASE64.encode([0u8; 32]) } });
+        assert_eq!(
+            decode_plaintext(&raw),
+            Ok("base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=".to_string())
+        );
+
+        let short = serde_json::json!({ "data": { "plaintext": BASE64.encode("short") } });
+        assert!(decode_plaintext(&short).is_err());
+        assert!(decode_plaintext(&serde_json::json!({})).is_err());
+    }
+
+    #[tokio::test]
+    async fn unwrapped_material_passes_through() {
+        assert_eq!(unwrap("base64:abc").await, Ok("base64:abc".to_string()));
+    }
+
+    #[tokio::test]
+    async fn wrapped_material_requires_kms_configuration() {
+        unsafe {
+            std::env::remove_var("STRATUS_KMS_URL");
+            std::env::remove_var("VAULT_ADDR");
+        }
+        let error = unwrap("vault:v1:abcdef").await.unwrap_err();
+        assert!(error.contains("STRATUS_KMS_URL"), "{error}");
     }
 
     #[test]

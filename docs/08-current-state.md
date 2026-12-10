@@ -43,6 +43,12 @@
   queued runs); earlier milestones were green. One run (`Add a composite deploy
   action`) failed on a flaky **ETXTBSY** fake-`buildctl` test; loop 446 fixes it
   with unique temp dirs and a retry.
+- **Loop 501 shipped:** Vault Transit key unwrapping. `vault:v1:` material in
+  the key file or `STRATUS_SECRET_KEY` is decrypted once at startup
+  (`STRATUS_KMS_URL`, `STRATUS_KMS_TOKEN`, `STRATUS_KMS_TRANSIT_KEY`); a failed
+  unwrap aborts boot. Verified with a local Transit stub: one decrypt call,
+  sealed GitHub token written, then opened and sent to the GitHub stub. Chart
+  values `secrets.kms.*` wire it. Both binaries pin the `ring` rustls provider.
 - **Loop 500 shipped:** first real `helm install` and `helm upgrade` of the
   chart in a throwaway namespace, with locally built images and an external
   scratch database: 71 migrations on install, pod Ready, Service reachable;
@@ -57,8 +63,8 @@
   and its README documents upgrades. Verified by building the Linux image and
   running it against a scratch database: 71 migrations from empty, then "no
   pending migrations" on the next rollout; pod Ready and Service reachable.
-- **Tests 361** (domain 37, control plane 231, generated Rust client 1, shared
-  secrets 7, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **273 MCP
+- **Tests 364** (domain 37, control plane 231, generated Rust client 1, shared
+  secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **273 MCP
   tools**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 7 pods at rest, 0 Jobs, only the `siren` application and

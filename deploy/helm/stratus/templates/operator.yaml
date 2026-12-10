@@ -97,6 +97,8 @@ spec:
           envFrom:
             - secretRef:
                 name: {{ include "stratus.fullname" . }}-secrets
+            - configMapRef:
+                name: {{ include "stratus.fullname" . }}-config
           {{- if .Values.secrets.keyFile.secretName }}
           volumeMounts:
             - name: stratus-key-file

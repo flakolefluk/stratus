@@ -25,6 +25,15 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(EnvFilter::from_default_env())
         .init();
 
+    // Pin one rustls provider: kube and reqwest both enable rustls, and the
+    // crate features alone leave the choice ambiguous.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+
+    // Resolve a Vault Transit-wrapped sealing key before reconciling anything.
+    stratus_secrets::initialize()
+        .await
+        .map_err(|error| anyhow::anyhow!("failed to resolve the sealing key: {error}"))?;
+
     let client = Client::try_default().await?;
     let apps: Api<App> = Api::all(client.clone());
     let environments: Api<Environment> = Api::all(client.clone());

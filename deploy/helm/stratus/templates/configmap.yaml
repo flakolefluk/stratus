@@ -9,6 +9,10 @@ data:
   {{- range $key, $value := .Values.controlPlane.env }}
   {{ $key }}: {{ $value | quote }}
   {{- end }}
+  {{- if .Values.secrets.kms.url }}
+  STRATUS_KMS_URL: {{ .Values.secrets.kms.url | quote }}
+  STRATUS_KMS_TRANSIT_KEY: {{ .Values.secrets.kms.transitKey | quote }}
+  {{- end }}
   STRATUS_DEFAULT_REGION: "us-east-1"
   STRATUS_REGISTRY: {{ default (printf "%s-registry:5000" (include "stratus.fullname" .)) .Values.registry.url | quote }}
   STRATUS_BUILDKIT_ADDR: {{ default (printf "tcp://%s-buildkit:1234" (include "stratus.fullname" .)) .Values.buildkit.addr | quote }}

@@ -7382,3 +7382,27 @@ Two chart fixes came out of it: the operator can be disabled
 (`operator.enabled=false`) when another operator already reconciles the cluster,
 and the control-plane/operator pod templates now carry config/secret checksums,
 so configuration changes roll pods on upgrade instead of leaving stale env.
+
+## Vault Transit sealing key (loop 501)
+
+`stratus-secrets` can now unwrap `vault:v1:` key material through Vault
+Transit at startup. `STRATUS_KMS_URL`/`VAULT_ADDR`, `STRATUS_KMS_TOKEN`/
+`VAULT_TOKEN`, and `STRATUS_KMS_TRANSIT_KEY` (or `VAULT_TRANSIT_KEY`) drive a
+single `POST /v1/transit/decrypt/<key>` before the control plane or operator
+serves. The resolved key is cached in memory, so sealing stays synchronous;
+a failed unwrap aborts boot instead of silently sealing in plaintext.
+
+Verified live with a local Transit + GitHub stub:
+
+- the KMS-mode control plane made exactly **one** decrypt call at boot with the
+  configured token and `vault:v1:` ciphertext;
+- connecting GitHub stored `enc:v1:...` in Postgres;
+- listing repositories opened the sealed token and sent
+  `Authorization: Bearer kms-secret-token` to the stub, proving the unwrapped
+  key matches the wrap.
+- The GitHub token was disconnected afterwards and the normal key-file control
+  plane restarted.
+
+Adding the HTTP client unified two rustls providers in the operator and made it
+panic on startup; both binaries now install the `ring` provider explicitly
+before any TLS client or key unwrap.

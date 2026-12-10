@@ -59,7 +59,7 @@ between you and that sentence.
 | 6 | Runtime operator | **Done** | Multi-cluster; `App`/`Build` CRD path is unused by the deploy flow |
 | 7 | Gateway | **Partial** | Per-environment blocked path prefixes (458), body limits (460), CIDR allowlists, rate limits, cache purges by host/tag/URL; WAF suites/edge integrations remain integrate-don't-build |
 | 8 | Scheduler | **Done** | `schedule:list` runs from the dashboard/API (loop 401); scheduler CronJobs verified to run while the app sleeps |
-| 9 | Secrets | **Partial** | Masked + reveal-audited; staged values and organization-wide secrets live in K8s Secrets, the doctor promotes spec secrets, release snapshots are sealed at rest (408), sensitive `env` values are sealed in the `Environment` CR (414), staged settings are sealed in Postgres (417), and `maintenance:reseal-secrets` rotates/reseals all three (418). Remaining: the key can now come from a mounted file (KMS/CSI, external-secrets) via `STRATUS_SECRET_KEY_FILE`; a built-in KMS/transit client remains. |
+| 9 | Secrets | **Partial** | Masked + reveal-audited; staged values and organization-wide secrets live in K8s Secrets, the doctor promotes spec secrets, release snapshots are sealed at rest (408), sensitive `env` values are sealed in the `Environment` CR (414), staged settings are sealed in Postgres (417), and `maintenance:reseal-secrets` rotates/reseals all three (418). The key can come from a mounted file (`STRATUS_SECRET_KEY_FILE`) or a Vault Transit ciphertext (`vault:v1:` with `STRATUS_KMS_*`, loop 501); a failed unwrap aborts boot. |
 | 10 | Domains/TLS | **Done** | Public ACME proof, external-dns, automated wildcard |
 | 11 | Postgres | **Done** | HA validation, PITR drill on a real multi-node cluster |
 | 12 | MySQL | **Partial** | External MySQL via `external` + `url` (loop 398) and external Redis/ElastiCache (loop 479); bundled operator later |
@@ -81,7 +81,7 @@ between you and that sentence.
 | Gap | Why it matters now |
 |---|---|
 | ~~**Registry retention / GC**~~ | **Done (loop 396).** Environment images and the last 10 deployments per environment survive; everything else is deleted through the OCI API, with a daily task, CLI, API, and MCP surface. |
-| ~~**Secrets at rest**~~ | **Done (loops 408/414/417/418).** Release snapshots, sensitive CR env values, and staged Postgres settings are AES-256-GCM sealed; `maintenance:reseal-secrets` rotates all three. Remaining: sealed box/KMS key storage. |
+| ~~**Secrets at rest**~~ | **Done (loops 408/414/417/418).** Release snapshots, sensitive CR env values, and staged Postgres settings are AES-256-GCM sealed; `maintenance:reseal-secrets` rotates all three. Vault Transit unwrapping is built in (loop 501); sealed box storage remains a deployment choice. |
 | **Build isolation enforcement** | ADR-0003 calls it non-negotiable; today it is a rootless BuildKit pod, not a sandbox (no gVisor/Kata). |
 | ~~**Log retention**~~ | **Done (loops 409/412/413/415/420/431).** Hourly chunks, pruned daily, dashboard/search/export, an S3 sink, and sink retention. |
 | ~~**Error tracking**~~ | **Done (loops 402/405).** OTLP tracing and Sentry error tracking are wired. |
@@ -98,7 +98,7 @@ Done: worker/queue resources, scale-to-zero, scheduler resource + runs, Postgres
 + Valkey managed, env precedence/`${REF}`, health checks + rollback, deploy
 hooks + webhooks, previews.
 
-Remaining: **built-in KMS/transit client**; a mounted key file is supported (loop 480, `schedule:list` shipped in 401).
+Remaining: none for key delivery — mounted key files (loop 480) and Vault Transit unwrapping (loop 501) are done.
 
 ### v0.3 — Scale and polish
 Done: autoscaling (HPA), scale-to-zero, managed queues + failed jobs, metrics
