@@ -833,6 +833,9 @@ enum Command {
         /// Alert when a host wake takes this many milliseconds (0 clears).
         #[arg(long)]
         wake_alert_ms: Option<u64>,
+        /// Branch the base database for each new preview.
+        #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+        preview_database_branch: Option<bool>,
     },
     /// Send a sample route alert to the application's notification channels.
     AppRouteAlertTest { application: String },
@@ -2308,6 +2311,8 @@ struct UpdateApplication {
     traffic_alert_5xx: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     wake_alert_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    preview_database_branch: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -4216,6 +4221,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             build_commands,
             traffic_alert_5xx,
             wake_alert_ms,
+            preview_database_branch,
         } => {
             let notifications_secret = if clear_webhook_secret {
                 Some(String::new())
@@ -4237,6 +4243,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         build_commands,
                         traffic_alert_5xx,
                         wake_alert_ms,
+                        preview_database_branch,
                     },
                 )
                 .await?;

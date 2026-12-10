@@ -42,12 +42,12 @@ pub struct AppStatus {
 pub struct EnvironmentSpec {
     pub application: String,
     /// Organization slug whose shared secret is injected (lowest priority).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub organization: Option<String>,
     pub branch: String,
     #[serde(default = "default_replicas")]
     pub replicas: u32,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
     #[serde(default)]
     pub command: Vec<String>,
@@ -61,83 +61,83 @@ pub struct EnvironmentSpec {
     #[serde(default)]
     pub scheduler_command: Vec<String>,
     /// Command run as a one-shot Job before the new image takes traffic.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deploy_command: Option<String>,
     /// Command run as a one-shot Job after the new image is live.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post_deploy_command: Option<String>,
     /// Keep the environment awake only within this UTC window (`HH:MM`).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub awake_start_utc: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub awake_end_utc: Option<String>,
     /// Replicas used inside the optional replica schedule window.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheduled_replicas: Option<u32>,
     /// Start of the daily replica schedule (`HH:MM`, UTC).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule_start_utc: Option<String>,
     /// End of the daily replica schedule (`HH:MM`, UTC).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule_end_utc: Option<String>,
     #[serde(default)]
     pub scale_to_zero: bool,
     /// Secret name holding Basic-auth credentials for the environment's hosts.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub basic_auth_secret: Option<String>,
     /// Docker-registry Secrets used to pull a private environment image.
     #[serde(default)]
     pub image_pull_secrets: Vec<String>,
     /// Lower bound for the autoscaler; requires `max_replicas`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_replicas: Option<u32>,
     /// Enables a CPU autoscaler with this upper bound.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_replicas: Option<u32>,
     /// Target average CPU utilization percent for the autoscaler.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_cpu_percent: Option<u32>,
     #[serde(default = "default_sleep_timeout")]
     pub sleep_timeout_seconds: u32,
     #[serde(default)]
     pub hosts: Vec<String>,
     /// HTTP readiness path. Defaults to `/up`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health_path: Option<String>,
     /// Readiness probe initial delay in seconds.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health_initial_delay_seconds: Option<u32>,
     /// Readiness probe period in seconds.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health_period_seconds: Option<u32>,
     /// Container CPU request, e.g. `250m`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cpu_request: Option<String>,
     /// Container CPU limit, e.g. `1`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cpu_limit: Option<String>,
     /// Container memory request, e.g. `256Mi`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_request: Option<String>,
     /// Container memory limit, e.g. `512Mi`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_limit: Option<String>,
     /// Candidate image served only to canary requests (`x-stratus-canary`).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canary_image: Option<String>,
     /// Canary replica count. Defaults to 1.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canary_replicas: Option<u32>,
     /// Percentage of non-header traffic sent to the canary (0-100).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canary_weight: Option<u32>,
     /// Promote the canary automatically after enough healthy traffic.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canary_auto_promote: Option<bool>,
     /// Gateway canary counters when this canary started.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canary_start_requests: Option<u64>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canary_start_5xx: Option<u64>,
     /// Scale the workload to zero and answer with a paused page until resumed.
     #[serde(default)]
@@ -152,7 +152,7 @@ pub struct EnvironmentSpec {
     #[serde(default)]
     pub maintenance: bool,
     /// Optional maintenance page message.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub maintenance_message: Option<String>,
     /// Send HSTS/nosniff/frame/referrer headers from the gateway.
     #[serde(default = "default_true")]
@@ -161,10 +161,10 @@ pub struct EnvironmentSpec {
     #[serde(default)]
     pub allowed_cidrs: Vec<String>,
     /// Per-environment requests per second (0 disables).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rate_limit_per_second: Option<u32>,
     /// Per-environment token bucket burst.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rate_limit_burst: Option<u32>,
     /// Redirect plain HTTP to HTTPS for this environment.
     #[serde(default)]

@@ -8,7 +8,8 @@ pub fn configure() -> ApplicationBuilder {
     init_error_tracking();
 
     // Touching this file re-expands the `migrations!` macro after adding a
-    // migration file (Cargo does not track the directory itself).
+    // migration file (Cargo does not track the directory itself). Loop 419
+    // added the preview database branch column.
 
     Application::configure()
         .with_logging(|logging, _| {

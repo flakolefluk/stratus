@@ -112,6 +112,7 @@ stratus env-unlock production
 stratus org-update local --notification-email ops@example.com --usage-alert-threshold 70 --max-compute-seconds 3600
 stratus app-update siren --notifications-email ops@example.com
 stratus app-update siren --root-directory apps/siren --build-commands $'echo one\necho two'
+stratus app-update siren --preview-database-branch
 stratus usage-digest
 stratus schedules-retention-preview --days 30
 stratus usage-alerts

@@ -6269,3 +6269,31 @@ The dev key now lives only in `/tmp/start-cp.sh`; the operator screen uses the
 same value.
 
 Tests: **324** (control plane 197, shared secrets 6); fmt/clippy are clean.
+
+## Per-application preview database policy (loop 419)
+
+Applications now carry `preview_database_branch` (default `false`). When true,
+`create_preview` branches the base environment's database for every new preview
+unless the request sets `database_branch` explicitly; the GitHub/GitLab webhook
+path uses the application setting instead of only the
+`STRATUS_PREVIEW_DATABASE_BRANCH` env flag (which remains a fallback). The
+dashboard application settings form exposes it as "Preview databases", and the
+API/CLI/MCP update path accepts it.
+
+Verified with the `siren` app against staging:
+
+- Enabled the flag and created PR 999: a branch Job copied `siren` into
+  `siren_pr_999`, the derived environment got
+  `DATABASE_URL=…/siren_pr_999`, and its pod reached 1/1.
+- Disabled the flag and created PR 998: the derived environment inherited
+  `DATABASE_URL=…/siren` and no branch Job ran.
+- Deleting both previews dropped `siren_pr_999` and removed the derived
+  environments; the completed branch/drop Jobs were deleted.
+
+The check also exposed a latent bug: the operator's derived preview
+`Environment` serialized `Option` fields as explicit `null`, which the CRD
+rejects, so any *new* preview failed to reconcile. `EnvironmentSpec` now skips
+`None` fields when serializing. PR 7 (created before the stricter schema) had
+hidden this.
+
+Tests stay at **324**; fmt/clippy are clean.

@@ -1720,7 +1720,8 @@ fn tools() -> Value {
                     "framework": { "type": "string" },
                     "build_commands": { "type": "string", "description": "Newline-separated commands" },
                     "traffic_alert_5xx": { "type": "integer", "minimum": 0 },
-                    "wake_alert_ms": { "type": "integer", "minimum": 0 }
+                    "wake_alert_ms": { "type": "integer", "minimum": 0 },
+                    "preview_database_branch": { "type": "boolean", "description": "Branch the base database for each new preview" }
                 },
                 "required": ["application"]
             }
@@ -3547,6 +3548,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "build_commands",
                 "traffic_alert_5xx",
                 "wake_alert_ms",
+                "preview_database_branch",
             ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();

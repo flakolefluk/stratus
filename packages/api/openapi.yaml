@@ -423,6 +423,9 @@ paths:
                 build_commands:
                   type: [string, "null"]
                   description: Newline-separated build commands
+                preview_database_branch:
+                  type: boolean
+                  description: Branch the base database for each new preview
       responses:
         "200":
           description: Updated
@@ -5294,6 +5297,8 @@ components:
           type: [string, "null"]
         build_commands:
           type: [string, "null"]
+        preview_database_branch:
+          type: boolean
         created_at:
           type: string
           format: date-time

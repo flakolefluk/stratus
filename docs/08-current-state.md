@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **418 loops** (46-418 in the third run; 297-418 across the
+> Snapshot after **419 loops** (46-419 in the third run; 297-419 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-418. Everything is pushed to
+> resumed at 417 and has shipped 417-419. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -19,14 +19,14 @@
 > Job, encrypted deployment snapshots, retained environment logs (panel, search,
 > NDJSON export), commit-pinned git builds and deploy hooks, sealed CR
 > variables, the dashboard commit field, and the build watchdog. This pass adds
-> sealed `pending` settings in Postgres (417) and an idempotent rotation/reseal
-> pass for all three sealed surfaces (418). Remaining work is SSO, importers,
-> sealed box/KMS, and environment-blocked HA. See
+> sealed `pending` settings in Postgres (417), an idempotent rotation/reseal
+> pass (418), and a per-application preview database policy (419). Remaining
+> work is SSO, importers, sealed box/KMS, and environment-blocked HA. See
 > `docs/09-session-performance.md` for the rules.
 
 ### State at this handoff
 
-- **Context:** fresh pass after compaction; loops 417-418 shipped. No in-flight
+- **Context:** fresh pass after compaction; loops 417-419 shipped. No in-flight
   work, no uncommitted files.
 - **HEAD:** run `git log -1`. The pre-compaction code commit `55cfcf1` and the
   handoff docs (`e69cb47`, `8ad1d2b`) are **CI green**; loop 417 adds CI
@@ -152,6 +152,14 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 419 shipped:** per-application `preview_database_branch` (migration
+  2027_01_28). True branches the base database for each new preview unless the
+  request overrides it; the webhook path uses the setting with the env flag as
+  fallback. Dashboard "Preview databases" select, API/CLI/MCP included.
+  Verified: PR 999 got `siren_pr_999` and a 1/1 pod; PR 998 shared `siren` and
+  ran no branch Job; deleting both dropped the branch. The pass also fixed the
+  operator serializing `None` preview spec fields as `null`, which the CRD
+  rejected (new previews could not reconcile).
 - **Loop 418 shipped:** `maintenance:reseal-secrets [--dry-run]` re-seals
   `pending.env` in Postgres, CR `env` values (all CRs, including Reverb and
   previews), and deployment snapshots. Plaintext sensitive values are sealed,
@@ -232,7 +240,7 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **The post-compaction pass shipped loops 417-418; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
+- **The post-compaction pass shipped loops 417-419; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
@@ -801,9 +809,9 @@ OpenAPI.
    `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-418)**.
+5. Pick one candidate from **Next loop candidates (post-419)**.
 
-### New session bootstrap (loop 419+)
+### New session bootstrap (loop 420+)
 
 Start a fresh session in this directory and send exactly this:
 
@@ -812,10 +820,11 @@ Start a fresh session in this directory and send exactly this:
 > results, and continue the loop from **Next loop candidates (post-418)**.
 > Git-source builds run in an in-cluster Job and record the resolved commit,
 > deploy hooks can pin a commit, release snapshots, sensitive CR variables, and
-> staged settings in Postgres are encrypted at rest and a reseal/rotation pass
-> exists, environment logs are retained, searchable, and exportable. The
-> secrets-at-rest work is done except sealed box/KMS; the remaining candidates
-> are large or environment-blocked, so report before starting one.
+> staged settings in Postgres are encrypted at rest with a rotation pass,
+> previews can branch their database per application, and environment logs are
+> retained, searchable, and exportable. The secrets-at-rest work is done except
+> sealed box/KMS; the remaining candidates are large or environment-blocked, so
+> report before starting one.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of thousands of messages.
@@ -1878,7 +1887,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-418)
+### Next loop candidates (post-419)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
@@ -1897,10 +1906,10 @@ vertical slice.
 4. **Generated Rust SDK** — the TypeScript client exists; the Rust side is the
    hand-written CLI/MCP. A generator over `packages/api/openapi.yaml` is the
    honest version.
-5. **Preview resource replication policies** — previews currently inherit the
-   base environment's `resources` (including its database) unless
-   `STRATUS_PREVIEW_DATABASE_BRANCH` is on. Decide a per-type policy (branch the
-   database by default, share caches?) and make it visible in the UI.
+5. ~~**Preview resource replication policies**~~ (done, loop 419:
+   `preview_database_branch` per application branches the database and leaves
+   caches/queues shared; visible in the app settings). Follow-up: per-resource
+   fine-grained policy if users need a different cache policy.
 6. **SSO and importers** — SAML/OIDC plus Laravel Cloud/Forge/Heroku imports
    (current import is Stratus→Stratus).
 7. **Shared `ReverbCluster` CRD** — blocked until `laravel-rust-reverb` gains
@@ -1931,6 +1940,11 @@ vertical slice.
 > `stratus-postgres:5432` URL. It did not reproduce; if a deploy command fails
 > on a DB port, run `run_command` with `printenv DATABASE_URL` and retry before
 > changing code.
+>
+> **Preview environments are derived by the operator.** When adding fields to
+> `EnvironmentSpec`, keep `#[serde(skip_serializing_if = "Option::is_none")]`;
+> otherwise a derived preview sends `null` for unset fields and the CRD rejects
+> the apply.
 >
 > **Reseal before dropping a key.** After changing `STRATUS_SECRET_KEY`, set
 > the old value in `STRATUS_SECRET_KEY_PREVIOUS` for both the control plane and

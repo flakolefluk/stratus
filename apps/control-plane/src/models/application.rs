@@ -30,6 +30,8 @@ pub struct Application {
     pub idempotency_key: Option<String>,
     /// Newline-separated build commands; falls back to the runtime spec.
     pub build_commands: Option<String>,
+    /// Branch the base environment's database for every new preview.
+    pub preview_database_branch: bool,
     /// Alert when a host records at least this many 5xx responses (0/null = env default).
     pub traffic_alert_5xx: Option<i32>,
     /// Alert when a host wake takes at least this many milliseconds (0/null = env default).

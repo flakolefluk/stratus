@@ -17,6 +17,7 @@ type Application = {
     root_directory?: string | null;
     framework?: string | null;
     build_commands?: string | null;
+    preview_database_branch: boolean;
 };
 
 type Environment = {
@@ -218,6 +219,17 @@ export default function ApplicationShow({
                         placeholder="laravel-rust"
                         className="mt-1 w-full rounded border px-3 py-2"
                     />
+                </label>
+                <label className="col-span-2 text-sm">
+                    <span className="block text-neutral-500">Preview databases</span>
+                    <select
+                        name="preview_database_branch"
+                        defaultValue={application.preview_database_branch ? 'true' : ''}
+                        className="mt-1 w-full rounded border px-3 py-2"
+                    >
+                        <option value="">Share the base environment's database</option>
+                        <option value="true">Branch a copy for each preview</option>
+                    </select>
                 </label>
                 <label className="col-span-2 text-sm">
                     <span className="block text-neutral-500">Build commands (one per line)</span>

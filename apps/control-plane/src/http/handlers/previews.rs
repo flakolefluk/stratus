@@ -243,7 +243,14 @@ async fn create_preview(application: Application, form: StorePreview) -> Result<
 
     let mut env = form.env.clone().unwrap_or_default();
 
-    if form.database_branch.unwrap_or(false) {
+    let database_branch = form.database_branch.unwrap_or_else(|| {
+        application.preview_database_branch
+            || std::env::var("STRATUS_PREVIEW_DATABASE_BRANCH")
+                .ok()
+                .is_some_and(|value| value == "true" || value == "1")
+    });
+
+    if database_branch {
         let base_name = base_environment
             .clone()
             .or_else(|| std::env::var("STRATUS_PREVIEW_BASE_ENV").ok())
@@ -809,11 +816,7 @@ async fn preview_event(
                     environment,
                     image,
                     host: Some(host.clone()),
-                    database_branch: Some(
-                        std::env::var("STRATUS_PREVIEW_DATABASE_BRANCH")
-                            .ok()
-                            .is_some_and(|value| value == "true" || value == "1"),
-                    ),
+                    database_branch: None,
                     env,
                     replicas: None,
                     scale_to_zero: Some(true),

@@ -641,6 +641,8 @@ pub struct UpdateApplication {
     build_commands: Sometimes<Option<String>>,
     traffic_alert_5xx: Sometimes<Option<u32>>,
     wake_alert_ms: Sometimes<Option<u64>>,
+    /// Branch the base database for every new preview.
+    preview_database_branch: Option<bool>,
 }
 
 #[laravel::input]
@@ -840,6 +842,7 @@ pub struct ApplicationSettings {
     build_commands: Option<String>,
     traffic_alert_5xx: Option<String>,
     wake_alert_ms: Option<String>,
+    preview_database_branch: Option<bool>,
 }
 
 /// Send a sample route alert to the application's configured channels.
@@ -958,6 +961,7 @@ pub async fn settings_web(application: Application, Valid(form): Valid<Applicati
             build_commands: Sometimes::Present(form.build_commands.filter(|value| !value.trim().is_empty())),
             traffic_alert_5xx,
             wake_alert_ms,
+            preview_database_branch: form.preview_database_branch,
         }),
     )
     .await;
@@ -1158,6 +1162,15 @@ pub async fn update(mut application: Application, Valid(form): Valid<UpdateAppli
     if let Sometimes::Present(value) = form.wake_alert_ms
         && let Err(error) = update!(application {
             wake_alert_ms: value.map(|value| value as i64)
+        })
+        .await
+    {
+        return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+    }
+
+    if let Some(branch) = form.preview_database_branch
+        && let Err(error) = update!(application {
+            preview_database_branch: branch
         })
         .await
     {
@@ -1935,6 +1948,7 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
             .map(ToString::to_string),
         notifications_secret: None,
         build_commands: build_commands,
+        preview_database_branch: false,
         idempotency_key: None,
     })
     .await
@@ -2325,6 +2339,7 @@ pub async fn store(
         notifications_email: None,
         notifications_secret: None,
         build_commands: None,
+        preview_database_branch: false,
         idempotency_key,
     })
     .await
@@ -2382,6 +2397,7 @@ pub async fn store_web(Valid(form): Valid<StoreApplication>) -> laravel::Result<
         notifications_email: None,
         notifications_secret: None,
         build_commands: None,
+        preview_database_branch: false,
         idempotency_key: None,
     })
     .await?;
