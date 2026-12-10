@@ -6660,3 +6660,10 @@ Verified against a local OAuth + API stub: following `/auth/bitbucket` with a
 dashboard session completed and landed on the organization page showing
 `@bbuser`; the database stored `bitbucket_login=bbuser` and an `enc:v1:…`
 token. The connection and stub were removed.
+
+## GitLab/Bitbucket OpenAPI coverage (loop 439)
+
+The ten GitLab/Bitbucket provider endpoints are documented in
+`packages/api/openapi.yaml`, and the generated Rust client now exposes **312
+methods** (up from 302). The generation check keeps the client in sync with the
+spec; the request test still passes.

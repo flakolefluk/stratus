@@ -1678,6 +1678,54 @@ impl Client {
         )
         .await
     }
+    /// Bitbucket connection status (never returns the token)
+    pub async fn get_bitbucket_connection(&self, organization: &str) -> Result<serde_json::Value, Error> {
+        self.request("GET", &format!("/organizations/{organization}/bitbucket"), &[], None)
+            .await
+    }
+    /// Validate and store a Bitbucket token sealed at rest
+    pub async fn connect_bitbucket(
+        &self,
+        organization: &str,
+        body: &serde_json::Value,
+    ) -> Result<serde_json::Value, Error> {
+        self.request(
+            "PUT",
+            &format!("/organizations/{organization}/bitbucket"),
+            &[],
+            Some(body),
+        )
+        .await
+    }
+    /// Forget the Bitbucket token and login
+    pub async fn disconnect_bitbucket(&self, organization: &str) -> Result<serde_json::Value, Error> {
+        self.request("DELETE", &format!("/organizations/{organization}/bitbucket"), &[], None)
+            .await
+    }
+    /// Branches for one Bitbucket repository
+    pub async fn list_bitbucket_branches(
+        &self,
+        organization: &str,
+        query: &[(&str, &str)],
+    ) -> Result<serde_json::Value, Error> {
+        self.request(
+            "GET",
+            &format!("/organizations/{organization}/bitbucket/branches"),
+            query,
+            None,
+        )
+        .await
+    }
+    /// Repositories the connected Bitbucket token can see
+    pub async fn list_bitbucket_repositories(&self, organization: &str) -> Result<serde_json::Value, Error> {
+        self.request(
+            "GET",
+            &format!("/organizations/{organization}/bitbucket/repositories"),
+            &[],
+            None,
+        )
+        .await
+    }
     /// GitHub connection status (never returns the token)
     pub async fn get_github_connection(&self, organization: &str) -> Result<serde_json::Value, Error> {
         self.request("GET", &format!("/organizations/{organization}/github"), &[], None)
@@ -1730,6 +1778,49 @@ impl Client {
         self.request(
             "GET",
             &format!("/organizations/{organization}/github/repositories"),
+            &[],
+            None,
+        )
+        .await
+    }
+    /// GitLab connection status (never returns the token)
+    pub async fn get_gitlab_connection(&self, organization: &str) -> Result<serde_json::Value, Error> {
+        self.request("GET", &format!("/organizations/{organization}/gitlab"), &[], None)
+            .await
+    }
+    /// Validate and store a GitLab token sealed at rest
+    pub async fn connect_gitlab(
+        &self,
+        organization: &str,
+        body: &serde_json::Value,
+    ) -> Result<serde_json::Value, Error> {
+        self.request("PUT", &format!("/organizations/{organization}/gitlab"), &[], Some(body))
+            .await
+    }
+    /// Forget the GitLab token and login
+    pub async fn disconnect_gitlab(&self, organization: &str) -> Result<serde_json::Value, Error> {
+        self.request("DELETE", &format!("/organizations/{organization}/gitlab"), &[], None)
+            .await
+    }
+    /// Branches for one GitLab project
+    pub async fn list_gitlab_branches(
+        &self,
+        organization: &str,
+        query: &[(&str, &str)],
+    ) -> Result<serde_json::Value, Error> {
+        self.request(
+            "GET",
+            &format!("/organizations/{organization}/gitlab/branches"),
+            query,
+            None,
+        )
+        .await
+    }
+    /// Projects the connected GitLab token can see
+    pub async fn list_gitlab_projects(&self, organization: &str) -> Result<serde_json::Value, Error> {
+        self.request(
+            "GET",
+            &format!("/organizations/{organization}/gitlab/projects"),
             &[],
             None,
         )

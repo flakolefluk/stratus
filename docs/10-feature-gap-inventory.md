@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 438**. Statuses below were checked against the tree
+> Snapshot at **loop 439**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -85,7 +85,7 @@ between you and that sentence.
 | **Build isolation enforcement** | ADR-0003 calls it non-negotiable; today it is a rootless BuildKit pod, not a sandbox (no gVisor/Kata). |
 | ~~**Log retention**~~ | **Done (loops 409/412/413/415/420/431).** Hourly chunks, pruned daily, dashboard/search/export, an S3 sink, and sink retention. |
 | ~~**Error tracking**~~ | **Done (loops 402/405).** OTLP tracing and Sentry error tracking are wired. |
-| ~~**Generated SDKs**~~ | **Done (loop 430).** TypeScript schema types plus a generated Rust client (302 methods) checked in CI. |
+| ~~**Generated SDKs**~~ | **Done (loop 430).** TypeScript schema types plus a generated Rust client (312 methods) checked in CI. |
 | **Helm OCI publish + upgrade path** | `make install` advertises `oci://ghcr.io/stratus/charts`; nothing publishes it, and migrations on upgrade are unproven. |
 | ~~**Community files**~~ | **Done (loop 406).** Contributing workflow, private security reporting with the threat model, and the Contributor Covenant. |
 

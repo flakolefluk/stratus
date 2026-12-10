@@ -4522,6 +4522,128 @@ paths:
           description: Imported application and environments
         "409":
           description: Application slug already exists
+  /organizations/{organization}/gitlab:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationSlug"
+    get:
+      operationId: getGitlabConnection
+      summary: GitLab connection status (never returns the token)
+      responses:
+        "200":
+          description: Connected flag, login, and API base
+    put:
+      operationId: connectGitlab
+      summary: Validate and store a GitLab token sealed at rest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+      responses:
+        "200":
+          description: Connected login
+        "422":
+          description: GitLab rejected the token
+    delete:
+      operationId: disconnectGitlab
+      summary: Forget the GitLab token and login
+      responses:
+        "200":
+          description: Disconnected
+  /organizations/{organization}/gitlab/projects:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationSlug"
+    get:
+      operationId: listGitlabProjects
+      summary: Projects the connected GitLab token can see
+      responses:
+        "200":
+          description: Project list
+        "422":
+          description: GitLab is not connected
+  /organizations/{organization}/gitlab/branches:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationSlug"
+      - name: project
+        in: query
+        required: true
+        schema:
+          type: string
+        description: Project path with namespace
+    get:
+      operationId: listGitlabBranches
+      summary: Branches for one GitLab project
+      responses:
+        "200":
+          description: Branch list
+        "422":
+          description: GitLab is not connected
+  /organizations/{organization}/bitbucket:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationSlug"
+    get:
+      operationId: getBitbucketConnection
+      summary: Bitbucket connection status (never returns the token)
+      responses:
+        "200":
+          description: Connected flag, login, and API base
+    put:
+      operationId: connectBitbucket
+      summary: Validate and store a Bitbucket token sealed at rest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+      responses:
+        "200":
+          description: Connected login
+        "422":
+          description: Bitbucket rejected the token
+    delete:
+      operationId: disconnectBitbucket
+      summary: Forget the Bitbucket token and login
+      responses:
+        "200":
+          description: Disconnected
+  /organizations/{organization}/bitbucket/repositories:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationSlug"
+    get:
+      operationId: listBitbucketRepositories
+      summary: Repositories the connected Bitbucket token can see
+      responses:
+        "200":
+          description: Repository list
+        "422":
+          description: Bitbucket is not connected
+  /organizations/{organization}/bitbucket/branches:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationSlug"
+      - name: repository
+        in: query
+        required: true
+        schema:
+          type: string
+        description: Repository as workspace/name
+    get:
+      operationId: listBitbucketBranches
+      summary: Branches for one Bitbucket repository
+      responses:
+        "200":
+          description: Branch list
+        "422":
+          description: Bitbucket is not connected
   /organizations/{organization}/members:
     parameters:
       - name: organization
