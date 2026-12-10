@@ -4384,6 +4384,54 @@ paths:
           description: Framework, supported flag, Dockerfile presence, and root files
         "422":
           description: GitHub is not connected
+  /organizations/{organization}/importers/forge/preview:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationSlug"
+    post:
+      operationId: previewForgeImport
+      summary: List sites on a Forge server with repository and env key count
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, server]
+              properties:
+                token:
+                  type: string
+                server:
+                  type: string
+      responses:
+        "200":
+          description: Site list
+        "502":
+          description: Forge API rejected the token or request
+  /organizations/{organization}/importers/forge/import:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationSlug"
+    post:
+      operationId: importForgeSite
+      summary: Import one Forge site as an application with a paused environment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, server, site]
+              properties:
+                token:
+                  type: string
+                server:
+                  type: string
+                site:
+                  type: integer
+      responses:
+        "200":
+          description: Imported application and environments
+        "409":
+          description: Application or environment slug already exists
   /organizations/{organization}/members:
     parameters:
       - name: organization

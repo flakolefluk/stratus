@@ -117,6 +117,8 @@ stratus github-connect local --token ghp_...
 stratus github-repos local
 stratus github-branches local --repository acme/app
 stratus github-detect local --repository acme/app
+stratus forge-preview local --token forge_... --server 1
+stratus forge-import local --token forge_... --server 1 --site 7
 stratus usage-digest
 stratus schedules-retention-preview --days 30
 stratus usage-alerts

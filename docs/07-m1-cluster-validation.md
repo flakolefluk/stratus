@@ -6384,3 +6384,29 @@ throwaway `detectcheck` app picked `acme/app` and recorded
 `framework=laravel-rust`. The app and connection were removed afterwards.
 
 Tests: **329** (control plane 202); MCP **244 tools**; fmt/clippy are clean.
+
+## Laravel Forge site import (loop 424)
+
+`POST /api/organizations/{org}/importers/forge/preview` lists a Forge server's
+sites with repository, branch, project type, and env key count;
+`POST …/importers/forge/import` imports one site as an application plus a paused
+`<slug>-production` environment. The importer parses the site `.env` (comments,
+quotes, empty values), seals credential-like values before writing the
+`Environment` CR, and routes through the existing manifest import so the app is
+created transactionally with rollback. The Forge token is used for that request
+only and never stored. CLI `forge-preview`/`forge-import` and MCP
+`preview_forge_import`/`import_forge_site` expose the same flow;
+`STRATUS_FORGE_API_URL` overrides the API base.
+
+Verified against a local Forge stub:
+
+- Preview returned site 7 (`Acme`, `acme/app`, `main`, 3 env keys); a bad token
+  returned **502** with the Forge error.
+- Import created app `acme` and environment `acme-production` with
+  `paused=true`, `replicas=0`, `APP_ENV=production`, and
+  `DB_PASSWORD: enc:v1:…` in the CR.
+- CLI and MCP preview returned the same site; MCP now exposes **246 tools**.
+- The app and environment were deleted, the stub and API override removed, and
+  staging/production/`ws` stayed 200/200/OK.
+
+Tests: **332** (control plane 205); fmt/clippy are clean.

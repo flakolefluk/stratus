@@ -20,6 +20,7 @@ pub mod environments;
 pub mod failed_jobs;
 pub mod github;
 pub mod health;
+pub mod importers;
 pub mod invitations;
 pub mod maintenance;
 pub mod memberships;

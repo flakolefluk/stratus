@@ -32,6 +32,7 @@ pub mod environments;
 pub mod events;
 pub mod exports;
 pub mod failed_jobs;
+pub mod forge;
 pub mod github;
 pub mod idempotency;
 pub mod log_archive;

@@ -509,6 +509,33 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "preview_forge_import",
+            "description": "List sites on a Laravel Forge server with their repository and env key count.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "token": { "type": "string", "description": "Forge API token; used for this call only" },
+                    "server": { "type": "string", "description": "Forge server ID" }
+                },
+                "required": ["organization", "token", "server"]
+            }
+        },
+        {
+            "name": "import_forge_site",
+            "description": "Import one Forge site as an application with a paused environment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" },
+                    "token": { "type": "string" },
+                    "server": { "type": "string" },
+                    "site": { "type": "integer" }
+                },
+                "required": ["organization", "token", "server", "site"]
+            }
+        },
+        {
             "name": "list_applications",
             "description": "List applications.",
             "inputSchema": {
@@ -3460,6 +3487,34 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .get(&format!(
                     "/organizations/{organization}/github/detection?repository={repository}"
                 ))
+                .await?;
+            pretty(result)
+        }
+        "preview_forge_import" => {
+            let organization = required_string(&arguments, "organization")?;
+            let token = required_string(&arguments, "token")?;
+            let server = required_string(&arguments, "server")?;
+            let result: Value = api
+                .post(
+                    &format!("/organizations/{organization}/importers/forge/preview"),
+                    &json!({ "token": token, "server": server }),
+                )
+                .await?;
+            pretty(result)
+        }
+        "import_forge_site" => {
+            let organization = required_string(&arguments, "organization")?;
+            let token = required_string(&arguments, "token")?;
+            let server = required_string(&arguments, "server")?;
+            let site = arguments
+                .get("site")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| "missing integer `site`".to_string())?;
+            let result: Value = api
+                .post(
+                    &format!("/organizations/{organization}/importers/forge/import"),
+                    &json!({ "token": token, "server": server, "site": site }),
+                )
                 .await?;
             pretty(result)
         }

@@ -422,6 +422,24 @@ enum Command {
         #[arg(long)]
         repository: String,
     },
+    /// Preview sites on a Laravel Forge server.
+    ForgePreview {
+        organization: String,
+        #[arg(long)]
+        token: String,
+        #[arg(long)]
+        server: String,
+    },
+    /// Import one Laravel Forge site as an application.
+    ForgeImport {
+        organization: String,
+        #[arg(long)]
+        token: String,
+        #[arg(long)]
+        server: String,
+        #[arg(long)]
+        site: i64,
+    },
     /// Purge the gateway's cached responses for an environment.
     PurgeCache {
         environment: String,
@@ -3803,6 +3821,53 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                     }
                 );
             }
+        }
+        Command::ForgePreview {
+            organization,
+            token,
+            server,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/organizations/{organization}/importers/forge/preview"),
+                    &serde_json::json!({ "token": token, "server": server }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                for site in result["sites"].as_array().into_iter().flatten() {
+                    println!(
+                        "{}  {}  {}  env={}",
+                        site["id"]
+                            .as_i64()
+                            .map(|id| id.to_string())
+                            .unwrap_or_else(|| "-".to_string()),
+                        site["name"].as_str().unwrap_or("-"),
+                        site["repository"].as_str().unwrap_or("-"),
+                        site["env_keys"]
+                            .as_u64()
+                            .map(|keys| keys.to_string())
+                            .unwrap_or_else(|| "?".to_string()),
+                    );
+                }
+            }
+        }
+        Command::ForgeImport {
+            organization,
+            token,
+            server,
+            site,
+        } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/organizations/{organization}/importers/forge/import"),
+                    &serde_json::json!({ "token": token, "server": server, "site": site }),
+                )
+                .await?;
+
+            println!("{}", serde_json::to_string_pretty(&result)?);
         }
         Command::SecretsPromote { environment } => {
             let result: serde_json::Value = client

@@ -1729,6 +1729,19 @@ pub async fn import_preview(Valid(form): Valid<PreviewImport>) -> Response {
 
 /// Import an application manifest: app config plus paused environments.
 /// Managed resources and domains are reported as skipped.
+/// Import a manifest built by a provider importer (Forge, ...).
+pub async fn import_manifest(organization_id: i64, manifest: serde_json::Value) -> Response {
+    import(Valid(ImportApplication {
+        organization_id,
+        manifest,
+        slug: None,
+        name: None,
+        prefix: None,
+        confirm: true,
+    }))
+    .await
+}
+
 pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
     if !form.confirm {
         return (StatusCode::UNPROCESSABLE_ENTITY, "confirm must be true").into_response();
