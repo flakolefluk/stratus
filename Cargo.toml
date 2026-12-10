@@ -1,9 +1,10 @@
 [workspace]
 resolver = "2"
-members = ["crates/domain", "crates/secrets"]
+members = ["crates/domain"]
 # Binary crates are excluded while the machine is disk-constrained.
 # They are standalone crates for now; unify the workspace once dependencies are vendored.
 exclude = [
+  "crates/secrets",
   "apps/control-plane",
   "apps/cli",
   "apps/mcp",
