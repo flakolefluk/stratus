@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **477 loops** (46-477 in the third run; 297-477 across the
+> Snapshot after **478 loops** (46-478 in the third run; 297-478 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-477. Everything is pushed to
+> resumed at 417 and has shipped 417-478. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -158,7 +158,8 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
-- **Loop 477 shipped:** final candidate/CI-backlog note; pass ends here.
+- **Loop 478 shipped:** final live/CI state confirmed; pass ends here.
+- **Loop 477 shipped:** final candidate/CI-backlog note.
 - **Loop 476 shipped:** final pass-stats reconciliation.
 - **Loop 475 shipped:** audit page User agent field.
 - **Loop 474 shipped:** pass handoff/cleanup at the 750k stop line; target
@@ -394,7 +395,7 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **The post-compaction pass shipped loops 417-477; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
+- **The post-compaction pass shipped loops 417-478; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
