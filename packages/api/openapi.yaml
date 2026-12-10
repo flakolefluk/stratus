@@ -5655,6 +5655,24 @@ paths:
       responses:
         "200":
           description: Capabilities
+  /scim/v2/ResourceTypes:
+    get:
+      operationId: scimResourceTypes
+      summary: SCIM resource types
+      security:
+        - ScimBearer: []
+      responses:
+        "200":
+          description: User and Group resource types
+  /scim/v2/Schemas:
+    get:
+      operationId: scimSchemas
+      summary: SCIM core schemas
+      security:
+        - ScimBearer: []
+      responses:
+        "200":
+          description: User and Group schemas
   /scim/v2/Users:
     get:
       operationId: scimListUsers

@@ -719,6 +719,91 @@ pub async fn patch_group(
     }
 }
 
+/// `GET /scim/v2/ResourceTypes`
+pub async fn resource_types(headers: HeaderMap) -> Response {
+    if let Err(response) = authorize(&headers).await {
+        return response;
+    }
+    scim_json(
+        StatusCode::OK,
+        json!({
+            "schemas": [LIST_SCHEMA],
+            "totalResults": 2,
+            "startIndex": 1,
+            "itemsPerPage": 2,
+            "Resources": [
+                {
+                    "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ResourceType"],
+                    "id": "User",
+                    "name": "User",
+                    "endpoint": "/scim/v2/Users",
+                    "schema": USER_SCHEMA,
+                    "meta": { "resourceType": "ResourceType", "location": "/scim/v2/ResourceTypes/User" }
+                },
+                {
+                    "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ResourceType"],
+                    "id": "Group",
+                    "name": "Group",
+                    "endpoint": "/scim/v2/Groups",
+                    "schema": GROUP_SCHEMA,
+                    "meta": { "resourceType": "ResourceType", "location": "/scim/v2/ResourceTypes/Group" }
+                }
+            ]
+        }),
+    )
+}
+
+/// `GET /scim/v2/Schemas`
+pub async fn schemas(headers: HeaderMap) -> Response {
+    if let Err(response) = authorize(&headers).await {
+        return response;
+    }
+    scim_json(
+        StatusCode::OK,
+        json!({
+            "schemas": [LIST_SCHEMA],
+            "totalResults": 2,
+            "startIndex": 1,
+            "itemsPerPage": 2,
+            "Resources": [
+                {
+                    "schemas": ["urn:ietf:params:scim:schemas:core:2.0:Schema"],
+                    "id": USER_SCHEMA,
+                    "name": "User",
+                    "attributes": [
+                        { "name": "userName", "type": "string", "required": true, "uniqueness": "server" },
+                        { "name": "name", "type": "complex", "subAttributes": [
+                            { "name": "formatted", "type": "string" },
+                            { "name": "givenName", "type": "string" },
+                            { "name": "familyName", "type": "string" }
+                        ] },
+                        { "name": "emails", "type": "complex", "multiValued": true, "subAttributes": [
+                            { "name": "value", "type": "string" },
+                            { "name": "primary", "type": "boolean" }
+                        ] },
+                        { "name": "active", "type": "boolean" },
+                        { "name": "groups", "type": "complex", "multiValued": true, "mutability": "readOnly" }
+                    ],
+                    "meta": { "resourceType": "Schema", "location": "/scim/v2/Schemas/User" }
+                },
+                {
+                    "schemas": ["urn:ietf:params:scim:schemas:core:2.0:Schema"],
+                    "id": GROUP_SCHEMA,
+                    "name": "Group",
+                    "attributes": [
+                        { "name": "displayName", "type": "string", "required": true, "uniqueness": "server" },
+                        { "name": "members", "type": "complex", "multiValued": true, "subAttributes": [
+                            { "name": "value", "type": "string" },
+                            { "name": "display", "type": "string", "mutability": "readOnly" }
+                        ] }
+                    ],
+                    "meta": { "resourceType": "Schema", "location": "/scim/v2/Schemas/Group" }
+                }
+            ]
+        }),
+    )
+}
+
 /// `GET /scim/v2/ServiceProviderConfig`
 pub async fn config(headers: HeaderMap) -> Response {
     if let Err(response) = authorize(&headers).await {

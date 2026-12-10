@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 495**. Statuses below were checked against the tree
+> Snapshot at **loop 496**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -51,7 +51,7 @@ between you and that sentence.
 
 | # | Service | Status | What's actually missing |
 |---|---|---|---|
-| 1 | Identity & RBAC | **Partial** | OIDC SSO with PKCE, provisioning, and group-to-role mapping (loops 428/449); built-in owner/admin/manager/developer/member/finance/restricted/viewer roles (loops 481/482); SCIM 2.0 user provisioning and role groups (loops 483/484), SAML 2.0 SP (Redirect/POST), IdP-initiated login, SP/IdP single logout, and replay protection (loops 485-490); named custom roles with built-in bases (loop 491); arbitrary custom permission sets remain; tokens can be scoped to one application (450), environment (453), or organization (494) |
+| 1 | Identity & RBAC | **Partial** | OIDC SSO with PKCE, provisioning, and group-to-role mapping (loops 428/449); built-in owner/admin/manager/developer/member/finance/restricted/viewer roles (loops 481/482); SCIM 2.0 user provisioning, role groups, and discovery (loops 483/484/496), SAML 2.0 SP (Redirect/POST), IdP-initiated login, SP/IdP single logout, and replay protection (loops 485-490); named custom roles with built-in bases (loop 491); arbitrary custom permission sets remain; tokens can be scoped to one application (450), environment (453), or organization (494) |
 | 2 | Source control | **Partial** | GitHub (token/OAuth, pickers, detection, CLI/MCP), GitLab, and Bitbucket connection with CLI/MCP (loops 421-436). All three providers support token and OAuth connection; no provider gaps remain. |
 | 3 | App/env registry | **Done** | Staged config covers rollout settings and domain edits (with a badge on the app page) |
 | 4 | Deploy orchestrator | **Done** | Commit-pinned hooks and API deploys (loop 411); releases snapshot config (encrypted, masked in API/UI), rollback restores it, and releases diff config |

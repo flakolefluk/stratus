@@ -39,6 +39,8 @@ pub fn routes(route: &mut Router) {
     route.post("/logout", auth::logout);
 
     route.get("/scim/v2/ServiceProviderConfig", scim::config);
+    route.get("/scim/v2/ResourceTypes", scim::resource_types);
+    route.get("/scim/v2/Schemas", scim::schemas);
     route.get("/scim/v2/Users", scim::users);
     route
         .post("/scim/v2/Users", scim::create_user)

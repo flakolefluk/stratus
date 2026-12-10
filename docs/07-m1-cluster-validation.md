@@ -7288,3 +7288,12 @@ Verified live with a throwaway external cache:
 - CLI `--skip` set `spec.preview=false`.
 - MCP `set_resource_preview preview:true` set it back to `true`.
 - Cache deleted; no resources remained. MCP now exposes **273 tools**.
+
+## SCIM discovery endpoints (loop 496)
+
+`GET /scim/v2/ResourceTypes` and `/scim/v2/Schemas` (bearer-protected) describe
+the User and Group resources and fields (userName, name, emails, active,
+groups, displayName, members).
+
+Verified live with `scim-dev-token`: both returned **200** with two resources
+(`User`, `Group`); without a bearer they returned **401**.
