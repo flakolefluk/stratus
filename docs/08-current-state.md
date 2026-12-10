@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **429 loops** (46-429 in the third run; 297-429 across the
+> Snapshot after **430 loops** (46-430 in the third run; 297-430 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-429. Everything is pushed to
+> resumed at 417 and has shipped 417-430. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -34,8 +34,9 @@
   handoff docs (`e69cb47`, `8ad1d2b`) are **CI green**; loop 417 adds CI
   `cargo fmt --check` steps for the control plane, operator, CLI, MCP, and
   gateway.
-- **Tests 338** (domain 37, control plane 211, shared secrets 6, operator 26,
-  gateway 46, CLI 4, MCP 4, wake proxy 4), **250 MCP tools**.
+- **Tests 339** (domain 37, control plane 211, generated Rust client 1, shared
+  secrets 6, operator 26, gateway 46, CLI 4, MCP 4, wake proxy 4), **250 MCP
+  tools**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 steady pods, 0 Jobs, no throwaway CRs or
   `log_archives` rows.
@@ -154,6 +155,10 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 430 shipped:** generated Rust SDK — `packages/api-client/generate-rust.py`
+  emits 302 async methods from the OpenAPI document into a standalone crate;
+  generated request/bearer test plus a live `smoke` example against staging.
+  CI checks fmt/test/regeneration.
 - **Loop 429 shipped:** GitHub OAuth App install — organization button,
   `/auth/github` state + authorize, callback token exchange and `/user`
   validation, sealed storage; manual token stays as fallback. Verified against
@@ -284,7 +289,7 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **The post-compaction pass shipped loops 417-429; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
+- **The post-compaction pass shipped loops 417-430; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
@@ -853,9 +858,9 @@ OpenAPI.
    `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-429)**.
+5. Pick one candidate from **Next loop candidates (post-430)**.
 
-### New session bootstrap (loop 430+)
+### New session bootstrap (loop 431+)
 
 Start a fresh session in this directory and send exactly this:
 
@@ -1932,7 +1937,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-429)
+### Next loop candidates (post-430)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
@@ -1948,9 +1953,9 @@ vertical slice.
 3. ~~**Log retention**~~ (done, loops 409/412/413/415/420: hourly chunks, daily
    prune, API/CLI/MCP, dashboard panel, search, NDJSON export, and an S3 sink).
    Follow-up: sink object lifecycle/retention rules.
-4. **Generated Rust SDK** — the TypeScript client exists; the Rust side is the
-   hand-written CLI/MCP. A generator over `packages/api/openapi.yaml` is the
-   honest version.
+4. ~~**Generated Rust SDK**~~ (done, loop 430: 302 generated methods, request
+   test, live smoke, CI regeneration check). Follow-up: typed response models
+   instead of `serde_json::Value`.
 5. ~~**Preview resource replication policies**~~ (done, loop 419:
    `preview_database_branch` per application branches the database and leaves
    caches/queues shared; visible in the app settings). Follow-up: per-resource

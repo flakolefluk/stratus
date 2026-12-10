@@ -47,6 +47,9 @@ jobs:
       - run: cargo check --manifest-path services/gateway/Cargo.toml
       - run: cargo fmt --manifest-path services/gateway/Cargo.toml -- --check
       - run: cargo test --manifest-path services/gateway/Cargo.toml
+      - run: cargo fmt --manifest-path packages/api-client/rust/Cargo.toml -- --check
+      - run: cargo test --manifest-path packages/api-client/rust/Cargo.toml
+      - run: python3 packages/api-client/generate-rust.py && cargo fmt --manifest-path packages/api-client/rust/Cargo.toml && git diff --exit-code -- packages/api-client/rust/src/lib.rs
 
   heavy:
     name: Control plane + operator

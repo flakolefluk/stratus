@@ -6523,3 +6523,24 @@ Verified against a local OAuth + API stub:
   token.
 - Disconnecting cleared the token; the stub and overrides were removed and
   staging/production/`ws` stayed 200/200/OK.
+
+## Generated Rust API client (loop 430)
+
+`packages/api-client/generate-rust.py` converts `packages/api/openapi.yaml` to
+JSON with Ruby and emits one async method per `operationId` into
+`packages/api-client/rust/src/lib.rs` (**302 methods**). Methods infer path
+parameters from the template, accept a generic query slice and an optional JSON
+body, send the bearer token, and return `serde_json::Value`; errors carry the
+status and body. The crate is standalone (excluded from the root workspace) with
+a generated-code CI check (`generate → fmt → git diff --exit-code`).
+
+Verified:
+
+- The crate builds and its integration test starts a local HTTP server, calls
+  `get_pending_changes("staging")`, and asserts the generated request
+  (`GET /api/environments/staging/pending`, bearer token) and JSON response.
+- The `smoke` example ran against the live control plane and printed staging's
+  empty pending summary.
+- CI gained fmt/test/regeneration steps for the client.
+
+Tests: **339** (generated client 1); fmt/clippy are clean.

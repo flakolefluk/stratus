@@ -19,3 +19,16 @@ const deployments = await request('get', '/environments/staging/deployments');
 `src/index.ts` exports the generated `paths` types for narrowing responses.
 The CLI and MCP server are hand-written Rust clients; this package targets
 TypeScript integrations.
+
+## Rust client
+
+`packages/api-client/rust` is generated from the same OpenAPI document:
+
+```sh
+python3 packages/api-client/generate-rust.py
+cargo test --manifest-path packages/api-client/rust/Cargo.toml
+```
+
+One async method per `operationId`, returning `serde_json::Value`. The crate is
+standalone (excluded from the root workspace) and has a `smoke` example for a
+live control plane.

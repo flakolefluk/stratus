@@ -5,6 +5,7 @@ members = ["crates/domain"]
 # They are standalone crates for now; unify the workspace once dependencies are vendored.
 exclude = [
   "crates/secrets",
+  "packages/api-client/rust",
   "apps/control-plane",
   "apps/cli",
   "apps/mcp",
