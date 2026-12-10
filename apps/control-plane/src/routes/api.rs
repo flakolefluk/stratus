@@ -1,7 +1,7 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    applications, audit_logs, audit_subscriptions, backups, buckets, build_plans, caches, canary, commands,
+    applications, audit_logs, audit_subscriptions, backups, bitbucket, buckets, build_plans, caches, canary, commands,
     database_users, databases, deploy, deploy_hooks, deployments, domains, environment_members, environments,
     failed_jobs, github, gitlab, health, importers, invitations, maintenance, memberships, metrics, organizations,
     previews, queues, registry, resource_grants, reverb, routes, scheduled_runs, search, tokens, usage, users,
@@ -81,6 +81,14 @@ pub fn routes(route: &mut Router) {
     route.delete("/organizations/{organization}/gitlab", gitlab::disconnect);
     route.get("/organizations/{organization}/gitlab/projects", gitlab::projects);
     route.get("/organizations/{organization}/gitlab/branches", gitlab::branches);
+    route.get("/organizations/{organization}/bitbucket", bitbucket::status);
+    route.put("/organizations/{organization}/bitbucket", bitbucket::connect);
+    route.delete("/organizations/{organization}/bitbucket", bitbucket::disconnect);
+    route.get(
+        "/organizations/{organization}/bitbucket/repositories",
+        bitbucket::repositories,
+    );
+    route.get("/organizations/{organization}/bitbucket/branches", bitbucket::branches);
     route.post(
         "/organizations/{organization}/importers/forge/preview",
         importers::forge_preview,

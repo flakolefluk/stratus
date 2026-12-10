@@ -10,7 +10,7 @@ pub fn configure() -> ApplicationBuilder {
     // Touching this file re-expands the `migrations!` macro after adding a
     // migration file (Cargo does not track the directory itself). Loop 419
     // added the preview database branch column; loop 421 adds GitHub columns;
-    // loop 434 adds GitLab columns.
+    // loop 434 adds GitLab columns; loop 435 adds Bitbucket.
 
     Application::configure()
         .with_logging(|logging, _| {

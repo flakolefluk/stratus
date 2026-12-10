@@ -6598,3 +6598,26 @@ Verified against a local GitLab stub:
   staging/production/`ws` stayed 200/200/OK.
 
 Tests: **340** (control plane 212); fmt/clippy are clean.
+
+## Bitbucket connection and repository picker (loop 435)
+
+Organizations can store a Bitbucket access token (sealed, never serialized).
+`GET/PUT/DELETE /api/organizations/{org}/bitbucket` reports status, validates
+the token with `GET /user`, and disconnects;
+`GET …/bitbucket/repositories` and `…/bitbucket/branches?repository=workspace/name`
+list repositories and branches. The organization page has a Bitbucket section,
+and the application page lists repositories and sets
+`https://bitbucket.org/{workspace}/{repo}.git` plus the default branch. Build
+Jobs fall back to the Bitbucket token when GitHub/GitLab are not connected.
+`STRATUS_BITBUCKET_API_URL` overrides the API base.
+
+Verified against a local Bitbucket stub:
+
+- Connecting `bb-token` returned `bbuser` and stored `bitbucket_token` as
+  `enc:v1:…`; repositories and branches returned the stub data.
+- Picking `acme/bbapp` set `repository=https://bitbucket.org/acme/bbapp.git`
+  and `branch=main`; the organization page showed the connection.
+- Disconnecting cleared both columns; the stub and override were removed and
+  staging/production/`ws` stayed 200/200/OK.
+
+Tests: **341** (control plane 213); fmt/clippy are clean.

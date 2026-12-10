@@ -948,10 +948,14 @@ pub async fn organization_detail(
         "connected": organization.gitlab_token.is_some(),
         "login": organization.gitlab_login,
     });
+    let bitbucket = serde_json::json!({
+        "connected": organization.bitbucket_token.is_some(),
+        "login": organization.bitbucket_login,
+    });
 
     Ok(inertia::render(
         "Organizations/Show",
-        props! { org_secrets => org_secrets, can_manage_secrets => can_manage_secrets, organization => organization, applications => applications, members => members, usage => usage, invitations => invitations, can_invite => can_invite, invitation_url => invitation_url, exports => exports, subscriptions => subscriptions, audit_deliveries => audit_deliveries, can_manage_subscriptions => can_manage_subscriptions, activity => activity, github => github, gitlab => gitlab },
+        props! { org_secrets => org_secrets, can_manage_secrets => can_manage_secrets, organization => organization, applications => applications, members => members, usage => usage, invitations => invitations, can_invite => can_invite, invitation_url => invitation_url, exports => exports, subscriptions => subscriptions, audit_deliveries => audit_deliveries, can_manage_subscriptions => can_manage_subscriptions, activity => activity, github => github, gitlab => gitlab, bitbucket => bitbucket },
     ))
 }
 

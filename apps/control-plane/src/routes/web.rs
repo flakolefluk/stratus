@@ -1,10 +1,10 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    applications, audit_subscriptions, auth, backups, buckets, caches, canary, commands, dashboard, database_users,
-    databases, deploy, deploy_hooks, deployments, domains, environment_members, environments, failed_jobs, github,
-    gitlab, invitations, maintenance, memberships, organizations, password_resets, previews, queues, resource_grants,
-    reverb, routes, scheduled_runs, search, sso, tokens, two_factor, usage, users,
+    applications, audit_subscriptions, auth, backups, bitbucket, buckets, caches, canary, commands, dashboard,
+    database_users, databases, deploy, deploy_hooks, deployments, domains, environment_members, environments,
+    failed_jobs, github, gitlab, invitations, maintenance, memberships, organizations, password_resets, previews,
+    queues, resource_grants, reverb, routes, scheduled_runs, search, sso, tokens, two_factor, usage, users,
 };
 use crate::http::middleware::require_dashboard_session;
 
@@ -58,6 +58,15 @@ pub fn routes(route: &mut Router) {
         );
         route.post("/organizations/{organization}/github", github::connect_web);
         route.post("/organizations/{organization}/gitlab", gitlab::connect_web);
+        route.post("/organizations/{organization}/bitbucket", bitbucket::connect_web);
+        route.post(
+            "/organizations/{organization}/bitbucket/disconnect",
+            bitbucket::disconnect_web,
+        );
+        route.post(
+            "/applications/{application}/bitbucket-repository",
+            bitbucket::set_repository_web,
+        );
         route.post(
             "/organizations/{organization}/gitlab/disconnect",
             gitlab::disconnect_web,

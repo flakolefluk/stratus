@@ -614,10 +614,13 @@ async fn start_deployment(
             // global STRATUS_GIT_TOKEN remains the fallback for other providers.
             let token = match crate::services::github::token_for(application.organization_id).await {
                 Ok(Some(token)) => Some(token),
-                _ => crate::services::gitlab::token_for(application.organization_id)
-                    .await
-                    .ok()
-                    .flatten(),
+                _ => match crate::services::gitlab::token_for(application.organization_id).await {
+                    Ok(Some(token)) => Some(token),
+                    _ => crate::services::bitbucket::token_for(application.organization_id)
+                        .await
+                        .ok()
+                        .flatten(),
+                },
             };
             if let Some(token) = token {
                 backend.git_token = Some(token);

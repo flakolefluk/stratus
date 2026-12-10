@@ -20,6 +20,12 @@ type Application = {
     preview_database_branch: boolean;
 };
 
+type BitbucketRepository = {
+    full_name: string;
+    default_branch?: string | null;
+    private?: boolean;
+};
+
 type GitlabProject = {
     path_with_namespace: string;
     default_branch?: string | null;
@@ -80,6 +86,7 @@ export default function ApplicationShow({
     pending,
     github_repositories,
     gitlab_projects,
+    bitbucket_repositories,
     csrf_token,
 }: {
     application: Application;
@@ -93,6 +100,7 @@ export default function ApplicationShow({
     pending: Record<string, number>;
     github_repositories: GithubRepository[];
     gitlab_projects: GitlabProject[];
+    bitbucket_repositories: BitbucketRepository[];
     csrf_token: string;
 }) {
     return (
@@ -342,6 +350,33 @@ export default function ApplicationShow({
                     Save settings
                 </button>
             </form>
+
+            {bitbucket_repositories.length > 0 && (
+                <form
+                    method="post"
+                    action={`/applications/${application.slug}/bitbucket-repository`}
+                    className="mt-6 flex items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Use a Bitbucket repository</span>
+                        <select
+                            name="repository"
+                            defaultValue={application.repository ?? ''}
+                            className="mt-1 w-96 rounded border px-3 py-2 font-mono"
+                        >
+                            {bitbucket_repositories.map((repository) => (
+                                <option key={repository.full_name} value={repository.full_name}>
+                                    {repository.full_name}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        Use repository
+                    </button>
+                </form>
+            )}
 
             {gitlab_projects.length > 0 && (
                 <form

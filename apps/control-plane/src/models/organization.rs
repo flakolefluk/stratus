@@ -39,6 +39,11 @@ pub struct Organization {
     pub gitlab_token: Option<String>,
     /// Username of the connected GitLab account.
     pub gitlab_login: Option<String>,
+    /// Bitbucket access token; sealed at rest and never serialized.
+    #[serde(skip)]
+    pub bitbucket_token: Option<String>,
+    /// Username of the connected Bitbucket account.
+    pub bitbucket_login: Option<String>,
     pub usage_alerted_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

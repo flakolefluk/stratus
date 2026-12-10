@@ -3,6 +3,7 @@ pub mod audit_logs;
 pub mod audit_subscriptions;
 pub mod auth;
 pub mod backups;
+pub mod bitbucket;
 pub mod buckets;
 pub mod build_plans;
 pub mod caches;

@@ -195,6 +195,13 @@ pub async fn show(application: Application) -> laravel::Result<Page> {
         .await?;
 
     let has_notifications_secret = application.notifications_secret.is_some();
+    let bitbucket_repositories = match crate::services::bitbucket::token_for(application.organization_id).await {
+        Ok(Some(token)) => crate::services::bitbucket::BitbucketClient::new(token)
+            .repositories()
+            .await
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    };
     let gitlab_projects = match crate::services::gitlab::token_for(application.organization_id).await {
         Ok(Some(token)) => crate::services::gitlab::GitlabClient::new(token)
             .projects()
@@ -223,7 +230,7 @@ pub async fn show(application: Application) -> laravel::Result<Page> {
 
     Ok(inertia::render(
         "Applications/Show",
-        props! { application => application, environments => environments, previews => previews, organizations => organizations, members => members, deliveries => deliveries, has_notifications_secret => has_notifications_secret, activity => activity, pending => pending, github_repositories => github_repositories, gitlab_projects => gitlab_projects },
+        props! { application => application, environments => environments, previews => previews, organizations => organizations, members => members, deliveries => deliveries, has_notifications_secret => has_notifications_secret, activity => activity, pending => pending, github_repositories => github_repositories, gitlab_projects => gitlab_projects, bitbucket_repositories => bitbucket_repositories },
     ))
 }
 
