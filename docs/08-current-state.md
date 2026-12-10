@@ -43,10 +43,11 @@
 
 - **Context:** **~320k / 1,000,000 (32%)** after loops 498-505. Tree clean,
   nothing unpushed; no in-flight work.
-- **HEAD:** run `git log -1`. CI is backlogged by the batched pushes (several
-  queued runs); earlier milestones were green. One run (`Add a composite deploy
-  action`) failed on a flaky **ETXTBSY** fake-`buildctl` test; loop 446 fixes it
-  with unique temp dirs and a retry.
+- **HEAD:** run `git log -1`. **CI is account-blocked:** every job since the
+  loop-503 push fails in ~1s with "recent account payments have failed or your
+  spending limit needs to be increased". This is not a code failure; the same
+  workflows were green through loop 502. Restore GitHub Actions billing before
+  trusting CI again, and run the local checks in the meantime.
 - **Loop 505 shipped:** audit log listing/export now require `audit:read` (via
   `require_permission_anywhere`); pruning is platform-admin only. Verified with
   an audit-only role: 200 read/export, 403 prune, 403 after clearing the set.
@@ -2197,6 +2198,8 @@ vertical slice.
    verified with a local CA ClusterIssuer; a public ACME issuer still needs a
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
+4. **GitHub Actions billing.** Every run since loop 503 is rejected at startup
+   by the spending limit, so CI cannot gate anything until billing is restored.
 
 ### Next loop candidates (post-505)
 
