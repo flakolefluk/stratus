@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **465 loops** (46-465 in the third run; 297-465 across the
+> Snapshot after **466 loops** (46-466 in the third run; 297-466 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-465. Everything is pushed to
+> resumed at 417 and has shipped 417-466. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -158,6 +158,8 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 466 shipped:** OpenAPI documents the audit `ip` filter; SDK
+  regenerated.
 - **Loop 465 shipped:** pass handoff: state/tests/tools counts, live/disk, and
   the reset checklist refreshed.
 - **Loop 464 shipped:** `docs/03` implementation-status section (stack,
@@ -375,7 +377,7 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **The post-compaction pass shipped loops 417-465; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
+- **The post-compaction pass shipped loops 417-466; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
@@ -944,9 +946,9 @@ OpenAPI.
    `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-465)**.
+5. Pick one candidate from **Next loop candidates (post-466)**.
 
-### New session bootstrap (loop 466+)
+### New session bootstrap (loop 467+)
 
 Start a fresh session in this directory and send exactly this:
 
@@ -2023,7 +2025,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-465)
+### Next loop candidates (post-466)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.

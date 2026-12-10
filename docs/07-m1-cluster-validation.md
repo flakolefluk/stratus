@@ -6899,3 +6899,8 @@ The auth middleware stores the caller's address on the token
 
 Verified: a token used from `x-real-ip: 203.0.113.50` listed
 `last_used_ip=203.0.113.50` and the database held the same value.
+
+## OpenAPI audit IP filter (loop 466)
+
+The `/audit-logs` query documents the `ip` filter (exact or trailing `*`); the
+generated Rust client regenerates unchanged in method count.
