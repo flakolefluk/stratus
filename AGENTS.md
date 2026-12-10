@@ -127,11 +127,12 @@ ctx = [d["tokens"]["input"] + d["tokens"]["cache"]["read"] + d["tokens"]["cache"
 print(f"context: {ctx[-1]:,} tokens")'
 ```
 
-The model window for the default agent is 1,000,000 tokens, so **75% is
-750,000**. The counter reports the last completed request, so treat it as a
-lower bound. Right after a compaction it still shows the pre-compaction number
-until the next reply completes; read the curve in `seq` order, not the newest
-row.
+The model window for the default agent is **1,000,000 tokens**. The **75% stop
+line is 750,000 tokens** — 750,000 is already the 75% mark, so do **not** take
+75% of 750,000 (that gives 562,500 and stops far too early). The counter reports
+the last completed request, so treat it as a lower bound. Right after a
+compaction it still shows the pre-compaction number until the next reply
+completes; read the curve in `seq` order, not the newest row.
 
 Also watch the **message count**. Past ~3,000 messages the client is slow to
 load and render even when the context is small, and only a new session fixes
@@ -139,8 +140,8 @@ that. See `docs/09-session-performance.md`.
 
 - **One session per pass.** Start each pass in a fresh session; the handoff in
   `docs/08-current-state.md` is the only state that crosses the boundary.
-- **Under 75%** — start the next loop.
-- **At or over 75%** — do not start another loop:
+- **Under 750,000** — start the next loop.
+- **At or over 750,000** — do not start another loop:
   1. Stop looping and prepare for compaction: write in-flight work, verification
      status, disk, and the next candidate to `docs/08-current-state.md`.
   2. Compact if the harness gives you a compaction action, then re-read

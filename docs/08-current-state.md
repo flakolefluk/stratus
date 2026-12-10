@@ -30,9 +30,9 @@
 
 ### State at this handoff
 
-- **Context:** ~550k / 750k (~73%) after loops 417-445; the handoff loop takes
-  it past 75%. Start the next pass in a fresh session. No in-flight work, no
-  uncommitted files.
+- **Context:** ~563k / **1,000,000** (~56%) after loops 417-447. The stop line
+  is **750,000** (75% of the window), not 562,500; keep looping in this session
+  until 750,000. No in-flight work, no uncommitted files.
 - **HEAD:** run `git log -1`. Earlier milestones (`438`, `439`, `440`) have CI
   runs; the final pushes are queued/in progress. One run (`Add a composite
   deploy action`) failed on a flaky **ETXTBSY** fake-`buildctl` test; loop 446
