@@ -66,6 +66,27 @@ tokio::task_local! {
 }
 
 /// Run the request with the authenticated user available to handlers.
+tokio::task_local! {
+    /// Application id a bearer token is restricted to.
+    static TOKEN_APPLICATION: i64;
+}
+
+/// Run a request with the bearer token's application restriction.
+pub async fn with_token_application<F: Future>(application: Option<i64>, future: F) -> F::Output {
+    match application {
+        Some(application) => TOKEN_APPLICATION.scope(application, future).await,
+        None => future.await,
+    }
+}
+
+fn token_application() -> Option<i64> {
+    TOKEN_APPLICATION.try_with(|application| *application).ok()
+}
+
+fn scope_allows(application_id: i64) -> bool {
+    token_application().is_none_or(|scoped| scoped == application_id)
+}
+
 pub async fn with_user<F: Future>(user: Option<User>, future: F) -> F::Output {
     CURRENT_USER.scope(user, future).await
 }
@@ -255,6 +276,9 @@ pub async fn application_role(application: &Application) -> laravel::Result<Opti
 
 /// Whether the current dashboard user can see the application.
 pub async fn can_view_application(application: &Application) -> laravel::Result<bool> {
+    if !scope_allows(application.id) {
+        return Ok(false);
+    }
     if current_user().is_none() {
         return Ok(true);
     }
@@ -264,6 +288,9 @@ pub async fn can_view_application(application: &Application) -> laravel::Result<
 
 /// `Ok` for legacy sessions and for roles that meet `access`.
 pub async fn require_application(application: &Application, access: Access) -> Result<(), Response> {
+    if !scope_allows(application.id) {
+        return Err((StatusCode::FORBIDDEN, "token is scoped to another application").into_response());
+    }
     if current_user().is_none() {
         return Ok(());
     }
@@ -299,6 +326,9 @@ pub async fn environment_role(environment: &Environment) -> laravel::Result<Opti
 /// explicit environment grant can elevate it (for example, a contractor who
 /// can deploy to staging but not see the rest of the application).
 pub async fn require_environment(environment: &Environment, access: Access) -> Result<(), Response> {
+    if !scope_allows(environment.application_id) {
+        return Err((StatusCode::FORBIDDEN, "token is scoped to another application").into_response());
+    }
     if current_user().is_none() {
         return Ok(());
     }
@@ -415,6 +445,9 @@ pub async fn require_resource(kind: &str, plural: &str, name: &str, access: Acce
     let Some(application) = resource_application(kind, plural, name).await? else {
         return Ok(());
     };
+    if !scope_allows(application.id) {
+        return Err((StatusCode::FORBIDDEN, "token is scoped to another application").into_response());
+    }
     let application_role = application_role(&application)
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;

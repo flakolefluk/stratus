@@ -18,6 +18,9 @@ pub struct CreateToken {
     /// Bind the token to a user by id or email.
     #[validate(max_length(255))]
     user: Option<String>,
+    /// Restrict the token to one application (slug).
+    #[validate(max_length(255))]
+    application: Option<String>,
 }
 
 async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
@@ -35,6 +38,27 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
         },
         None => None,
     };
+    let application_id = match form
+        .application
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        Some(slug) => match crate::models::Application::query()
+            .filter(crate::models::Application::slug.eq(slug.to_string()))
+            .first()
+            .await?
+        {
+            Some(application) => Some(application.id),
+            None => {
+                return Err(laravel::abort_with(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "unknown application",
+                ));
+            }
+        },
+        None => None,
+    };
     let (plaintext, token_hash) = tokens::generate();
     let token = create!(ApiToken {
         name: form.name,
@@ -43,6 +67,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
         last_used_at: None,
         expires_at,
         user_id,
+        application_id,
     })
     .await?;
 
@@ -50,7 +75,12 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
         "token.created",
         "api_token",
         &token.id.to_string(),
-        json!({ "name": token.name, "scopes": scopes, "expires_at": token.expires_at }),
+        json!({
+            "name": token.name,
+            "scopes": scopes,
+            "expires_at": token.expires_at,
+            "application": form.application,
+        }),
     )
     .await;
 
@@ -59,6 +89,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
         "name": token.name,
         "scopes": scopes,
         "expires_at": token.expires_at,
+        "application": form.application,
         "token": plaintext,
     }))
 }
@@ -75,12 +106,19 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
         return Err(laravel::abort_with(response.status(), "administrator access required"));
     }
     let tokens = ApiToken::query().order_by(ApiToken::id.desc()).get().await?;
+    let applications = crate::models::Application::query().get().await?;
 
     Ok(Json(
         tokens
             .into_iter()
             .map(|token| {
                 let idle_days = days_since_used(&token);
+                let application = token.application_id.and_then(|id| {
+                    applications
+                        .iter()
+                        .find(|application| application.id == id)
+                        .map(|application| application.slug.clone())
+                });
                 json!({
                     "id": token.id,
                     "name": token.name,
@@ -90,6 +128,7 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
                     "days_remaining": days_remaining(token.expires_at.as_ref()),
                     "days_since_used": idle_days,
                     "stale": idle_days >= 30,
+                    "application": application,
                     "created_at": token.created_at,
                 })
             })
@@ -113,6 +152,7 @@ async fn render(created_token: Option<String>) -> laravel::Result<laravel::inert
     }
     let tokens = ApiToken::query().order_by(ApiToken::id.desc()).get().await?;
     let users = User::query().get().await?;
+    let applications = crate::models::Application::query().get().await?;
     let rows = tokens
         .into_iter()
         .map(|token| {
@@ -120,6 +160,12 @@ async fn render(created_token: Option<String>) -> laravel::Result<laravel::inert
                 .user_id
                 .and_then(|id| users.iter().find(|user| user.id == id))
                 .map(|user| user.email.clone());
+            let application = token.application_id.and_then(|id| {
+                applications
+                    .iter()
+                    .find(|application| application.id == id)
+                    .map(|application| application.slug.clone())
+            });
             let idle_days = days_since_used(&token);
             serde_json::json!({
                 "id": token.id,
@@ -131,6 +177,7 @@ async fn render(created_token: Option<String>) -> laravel::Result<laravel::inert
                 "days_since_used": idle_days,
                 "stale": idle_days >= 30,
                 "user": user,
+                "application": application,
             })
         })
         .collect::<Vec<_>>();

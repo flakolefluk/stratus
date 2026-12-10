@@ -6761,3 +6761,18 @@ Verified against a local provider whose userinfo switched groups:
 `sso-admin@example.com` (groups include `stratus-admins`) was provisioned as
 **admin**, and `sso-member@example.com` (only `users`) as **member**. Test users,
 memberships, audit rows, provider, and overrides were removed.
+
+## Application-scoped API tokens (loop 450)
+
+API tokens can be bound to one application (`application` on create). The auth
+middleware carries that restriction through the request; application,
+environment, preview, deployment, and managed-resource checks reject other
+applications with **403**, and application listings hide them.
+
+Verified with a throwaway `scopetest` application:
+
+- A token scoped to `siren` listed only `siren`; `/environments/staging/pending`
+  returned **200** and `/environments/scopetest-env/pending` returned **403**
+  (`token is scoped to another application`).
+- The unscoped token returned **200** for both. The test app and tokens were
+  deleted.

@@ -8,6 +8,7 @@ type Token = {
     days_since_used: number;
     stale: boolean;
     user: string | null;
+    application: string | null;
 };
 
 export default function TokensIndex({
@@ -47,6 +48,7 @@ export default function TokensIndex({
                             <p className="text-xs text-neutral-500">
                                 scopes <span className="font-mono">{token.scopes}</span>
                                 {token.user ? ` · ${token.user}` : ''}
+                                {token.application ? ` · app ${token.application}` : ''}
                                 {token.expires_at ? ` · expires ${token.expires_at}` : ''}
                                 {token.days_remaining !== null ? (
                                     <span
@@ -111,6 +113,14 @@ export default function TokensIndex({
                     <label className="text-sm">
                         <span className="block text-neutral-500">User (email or id)</span>
                         <input name="user" className="mt-1 w-full rounded border px-3 py-2" />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Application (optional)</span>
+                        <input
+                            name="application"
+                            placeholder="siren"
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
                     </label>
                     <label className="flex items-center gap-2 text-sm">
                         <input type="checkbox" name="scopes[]" value="read" defaultChecked />

@@ -10,6 +10,8 @@ pub struct ApiToken {
     pub last_used_at: Option<Timestamp>,
     pub expires_at: Option<Timestamp>,
     pub user_id: Option<i64>,
+    /// When set, the token can only touch this application's resources.
+    pub application_id: Option<i64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
