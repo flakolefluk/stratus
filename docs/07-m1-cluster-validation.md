@@ -7256,3 +7256,24 @@ Verified live:
 - Deleted the preview and both caches; only the original PR 7 preview remains.
 - Operator tests **26** (including the resource override); control plane
   **231**; frontend types/build pass.
+
+## Organization-scoped API tokens (loop 494)
+
+`api_tokens.organization_id` now restricts a bearer token to one organization.
+The token task-local carries organization/application/environment scope, and
+`role_in`, `member_organization_ids`, `authorize`, `require_membership`,
+`require_application`, `require_environment`, and `require_resource` all check
+it. Application/environment scopes still narrow further; an application scope
+with no explicit organization derives the application's organization.
+
+Verified live:
+
+- Created a second organization and a token scoped to `local`.
+- `GET /organizations` with the token listed only `local`.
+- `GET /organizations/second/roles` → **403** (`token is scoped to another
+  organization`).
+- `GET /applications/siren/environments` with the same token → **200**.
+- CLI `token-create --organization local` and MCP `create_api_token` both
+  returned `organization: local`.
+- Deleted the tokens and the second organization. Control plane tests **231**;
+  frontend types/build pass.

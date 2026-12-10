@@ -4975,6 +4975,18 @@ paths:
                 expires_in_days:
                   type: integer
                   minimum: 0
+                organization:
+                  type: string
+                  description: Restrict the token to one organization slug
+                application:
+                  type: string
+                  description: Restrict the token to one application slug
+                environment:
+                  type: string
+                  description: Restrict the token to one environment slug
+                user:
+                  type: string
+                  description: Bind the token to a user by email or id
       responses:
         "200":
           description: Token (plaintext returned once)

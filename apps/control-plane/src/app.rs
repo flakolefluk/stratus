@@ -11,7 +11,7 @@ pub fn configure() -> ApplicationBuilder {
     // migration file (Cargo does not track the directory itself). Loop 419
     // added the preview database branch column; loop 421 adds GitHub columns;
     // loop 434 adds GitLab columns; loop 435 adds Bitbucket; loop 448 adds a
-    // per-application BuildKit address; loop 491 adds organization custom roles.
+    // per-application BuildKit address; loop 491 adds organization custom roles; loop 494 adds organization token scope.
 
     Application::configure()
         .with_logging(|logging, _| {

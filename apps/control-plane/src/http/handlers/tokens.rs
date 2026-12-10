@@ -2,8 +2,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
-use crate::models::ApiToken;
-use crate::models::User;
+use crate::models::{ApiToken, Organization, User};
 use crate::services::access;
 use crate::services::{audit, tokens};
 
@@ -24,6 +23,9 @@ pub struct CreateToken {
     /// Restrict the token to one environment (slug).
     #[validate(max_length(255))]
     environment: Option<String>,
+    /// Restrict the token to one organization (slug).
+    #[validate(max_length(255))]
+    organization: Option<String>,
 }
 
 async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
@@ -62,6 +64,27 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
         },
         None => None,
     };
+    let organization = match form
+        .organization
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        Some(slug) => match Organization::query()
+            .filter(Organization::slug.eq(slug.to_string()))
+            .first()
+            .await?
+        {
+            Some(organization) => Some(organization),
+            None => {
+                return Err(laravel::abort_with(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "unknown organization",
+                ));
+            }
+        },
+        None => None,
+    };
     let application_id = match form
         .application
         .as_deref()
@@ -91,6 +114,27 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
             "environment belongs to another application",
         ));
     }
+    let scoped_application = match application_id {
+        Some(id) => match crate::models::Application::find_or_fail(id).await {
+            Ok(application) => Some(application),
+            Err(_) => None,
+        },
+        None => None,
+    };
+    let organization_id = match &organization {
+        Some(organization) => {
+            if let Some(application) = &scoped_application
+                && application.organization_id != organization.id
+            {
+                return Err(laravel::abort_with(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "application belongs to another organization",
+                ));
+            }
+            Some(organization.id)
+        }
+        None => scoped_application.map(|application| application.organization_id),
+    };
     let environment_id = environment.as_ref().map(|environment| environment.id);
     let (plaintext, token_hash) = tokens::generate();
     let token = create!(ApiToken {
@@ -101,6 +145,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
         last_used_ip: None,
         expires_at,
         user_id,
+        organization_id,
         application_id,
         environment_id,
     })
@@ -116,6 +161,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
             "expires_at": token.expires_at,
             "application": form.application,
             "environment": form.environment,
+            "organization": form.organization,
         }),
     )
     .await;
@@ -127,6 +173,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
         "expires_at": token.expires_at,
         "application": form.application,
         "environment": form.environment,
+        "organization": form.organization,
         "token": plaintext,
     }))
 }
@@ -143,6 +190,7 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
         return Err(laravel::abort_with(response.status(), "administrator access required"));
     }
     let tokens = ApiToken::query().order_by(ApiToken::id.desc()).get().await?;
+    let organizations = Organization::query().get().await?;
     let applications = crate::models::Application::query().get().await?;
     let environments = crate::models::Environment::query().get().await?;
 
@@ -151,6 +199,12 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
             .into_iter()
             .map(|token| {
                 let idle_days = days_since_used(&token);
+                let organization = token.organization_id.and_then(|id| {
+                    organizations
+                        .iter()
+                        .find(|organization| organization.id == id)
+                        .map(|organization| organization.slug.clone())
+                });
                 let application = token.application_id.and_then(|id| {
                     applications
                         .iter()
@@ -173,6 +227,7 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
                     "days_remaining": days_remaining(token.expires_at.as_ref()),
                     "days_since_used": idle_days,
                     "stale": idle_days >= 30,
+                    "organization": organization,
                     "application": application,
                     "environment": environment,
                     "created_at": token.created_at,

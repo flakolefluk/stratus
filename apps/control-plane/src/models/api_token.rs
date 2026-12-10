@@ -12,6 +12,8 @@ pub struct ApiToken {
     pub last_used_ip: Option<String>,
     pub expires_at: Option<Timestamp>,
     pub user_id: Option<i64>,
+    /// When set, the token can only touch this organization.
+    pub organization_id: Option<i64>,
     /// When set, the token can only touch this application's resources.
     pub application_id: Option<i64>,
     /// When set, the token can only touch this environment.

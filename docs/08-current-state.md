@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **493 loops** (46-493 in the third run; 297-493 across the
+> Snapshot after **494 loops** (46-494 in the third run; 297-494 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-493. Everything is pushed to
+> resumed at 417 and has shipped 417-494. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -163,6 +163,11 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 494 shipped:** organization-scoped API tokens — `api_tokens` gained
+  `organization_id`; the auth middleware propagates org scope and all org/app/
+  env checks enforce it. Create form/CLI/MCP/OpenAPI. Verified live: a
+  local-org token listed only `local`, got **403** on a second organization,
+  and still reached local applications.
 - **Loop 493 shipped:** per-resource preview policies — Database/Cache/Queue
   CRs carry `preview` (default true); preview creation computes the attachable
   resource list and the operator replaces the derived environment's resources.
@@ -468,7 +473,7 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **The post-compaction pass shipped loops 417-493; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
+- **The post-compaction pass shipped loops 417-494; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
@@ -1037,15 +1042,15 @@ OpenAPI.
    `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-493)**.
+5. Pick one candidate from **Next loop candidates (post-494)**.
 
-### New session bootstrap (loop 494+)
+### New session bootstrap (loop 495+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue from **Next loop candidates (post-493)**.
+> results, and continue from **Next loop candidates (post-494)**.
 > Git-source builds run in an in-cluster Job with a shared BuildKit cache and
 > optional remote builder; GitHub/GitLab/Bitbucket connect via token or OAuth
 > with repo pickers and webhooks; Forge/Heroku/Laravel Cloud import; OIDC SSO
@@ -2117,7 +2122,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-493)
+### Next loop candidates (post-494)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.

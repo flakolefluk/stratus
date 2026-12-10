@@ -316,6 +316,9 @@ enum Command {
         /// Comma-separated scopes (default read,write).
         #[arg(long)]
         scopes: Option<String>,
+        /// Restrict the token to one organization slug.
+        #[arg(long)]
+        organization: Option<String>,
         /// Restrict the token to one application slug.
         #[arg(long)]
         application: Option<String>,
@@ -3493,6 +3496,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
         Command::TokenCreate {
             name,
             scopes,
+            organization,
             application,
             user,
             expires_in_days,
@@ -3511,6 +3515,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                     &serde_json::json!({
                         "name": name,
                         "scopes": scopes,
+                        "organization": organization,
                         "application": application,
                         "user": user,
                         "expires_in_days": expires_in_days,

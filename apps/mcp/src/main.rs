@@ -620,7 +620,7 @@ fn tools() -> Value {
             }
         },
         { "name": "duplicate_application", "description": "Copy an application's config and environments (paused; no resources/domains/previews).", "inputSchema": { "type": "object", "properties": { "application": { "type": "string" }, "name": { "type": "string" }, "slug": { "type": "string" } }, "required": ["application", "name", "slug"] } },
-        { "name": "create_api_token", "description": "Create an API token; the plaintext is returned once.", "inputSchema": { "type": "object", "properties": { "name": { "type": "string" }, "scopes": { "type": "array", "items": { "type": "string" } }, "application": { "type": "string", "description": "Restrict to one application slug" }, "user": { "type": "string" }, "expires_in_days": { "type": "integer" } }, "required": ["name"] } },
+        { "name": "create_api_token", "description": "Create an API token; the plaintext is returned once.", "inputSchema": { "type": "object", "properties": { "name": { "type": "string" }, "scopes": { "type": "array", "items": { "type": "string" } }, "organization": { "type": "string", "description": "Restrict to one organization slug" }, "application": { "type": "string", "description": "Restrict to one application slug" }, "user": { "type": "string" }, "expires_in_days": { "type": "integer" } }, "required": ["name"] } },
         { "name": "delete_api_token", "description": "Delete an API token.", "inputSchema": { "type": "object", "properties": { "token": { "type": "integer" } }, "required": ["token"] } },
         { "name": "rotate_api_token", "description": "Rotate an API token; the new plaintext is returned once.", "inputSchema": { "type": "object", "properties": { "token": { "type": "integer" } }, "required": ["token"] } },
         { "name": "get_maintenance_status", "description": "Platform log-sink and build-cache settings.", "inputSchema": { "type": "object", "properties": {} } },
@@ -3716,7 +3716,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         "create_api_token" => {
             let name = required_string(&arguments, "name")?;
             let mut body = json!({ "name": name });
-            for field in ["scopes", "application", "user", "expires_in_days"] {
+            for field in ["scopes", "organization", "application", "user", "expires_in_days"] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();
                 }

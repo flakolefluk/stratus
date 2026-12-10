@@ -86,29 +86,41 @@ tokio::task_local! {
 }
 
 tokio::task_local! {
-    /// Application and environment ids a bearer token is restricted to.
-    static TOKEN_SCOPE: (Option<i64>, Option<i64>);
+    /// Organization, application, and environment ids a bearer token is
+    /// restricted to.
+    static TOKEN_SCOPE: (Option<i64>, Option<i64>, Option<i64>);
 }
 
-/// Run a request with the bearer token's application/environment restriction.
-pub async fn with_token_scope<F: Future>(application: Option<i64>, environment: Option<i64>, future: F) -> F::Output {
-    if application.is_none() && environment.is_none() {
+/// Run a request with the bearer token's scope restriction.
+pub async fn with_token_scope<F: Future>(
+    organization: Option<i64>,
+    application: Option<i64>,
+    environment: Option<i64>,
+    future: F,
+) -> F::Output {
+    if organization.is_none() && application.is_none() && environment.is_none() {
         future.await
     } else {
-        TOKEN_SCOPE.scope((application, environment), future).await
+        TOKEN_SCOPE
+            .scope((organization, application, environment), future)
+            .await
     }
 }
 
-fn token_scope() -> (Option<i64>, Option<i64>) {
-    TOKEN_SCOPE.try_with(|scope| *scope).unwrap_or((None, None))
+fn token_scope() -> (Option<i64>, Option<i64>, Option<i64>) {
+    TOKEN_SCOPE.try_with(|scope| *scope).unwrap_or((None, None, None))
+}
+
+fn scope_allows_organization(organization_id: i64) -> bool {
+    token_scope().0.is_none_or(|scoped| scoped == organization_id)
 }
 
 fn scope_allows(application_id: i64) -> bool {
-    token_scope().0.is_none_or(|scoped| scoped == application_id)
+    token_scope().1.is_none_or(|scoped| scoped == application_id)
 }
 
 fn scope_allows_environment(environment_id: i64, application_id: i64) -> bool {
-    let (application, environment) = token_scope();
+    let (_, application, environment) = token_scope();
     if let Some(environment) = environment {
         return environment == environment_id;
     }
@@ -126,6 +138,9 @@ pub fn current_user() -> Option<User> {
 }
 
 pub async fn role_in(organization_id: i64) -> laravel::Result<Option<Role>> {
+    if !scope_allows_organization(organization_id) {
+        return Ok(None);
+    }
     let Some(user) = current_user() else {
         return Ok(None);
     };
@@ -189,6 +204,7 @@ pub async fn member_organization_ids() -> laravel::Result<Option<Vec<i64>>> {
         memberships
             .into_iter()
             .map(|membership| membership.organization_id)
+            .filter(|organization_id| scope_allows_organization(*organization_id))
             .collect(),
     ))
 }
@@ -214,6 +230,9 @@ pub async fn require_platform_admin() -> Result<(), Response> {
 }
 
 pub async fn require_membership(organization_id: i64) -> Result<(), Response> {
+    if !scope_allows_organization(organization_id) {
+        return Err((StatusCode::FORBIDDEN, "token is scoped to another organization").into_response());
+    }
     if current_user().is_none() {
         return Ok(());
     }
@@ -227,6 +246,9 @@ pub async fn require_membership(organization_id: i64) -> Result<(), Response> {
 
 /// `Ok` for legacy tokens and for members whose role meets `required`.
 pub async fn authorize(organization_id: i64, required: Role) -> Result<(), Response> {
+    if !scope_allows_organization(organization_id) {
+        return Err((StatusCode::FORBIDDEN, "token is scoped to another organization").into_response());
+    }
     if current_user().is_none() {
         return Ok(());
     }
@@ -358,7 +380,7 @@ fn baseline_application_role(role: Role) -> Option<ApplicationRole> {
 
 /// Whether the current dashboard user can see the application.
 pub async fn can_view_application(application: &Application) -> laravel::Result<bool> {
-    if !scope_allows(application.id) {
+    if !scope_allows(application.id) || !scope_allows_organization(application.organization_id) {
         return Ok(false);
     }
     if current_user().is_none() {
@@ -370,6 +392,9 @@ pub async fn can_view_application(application: &Application) -> laravel::Result<
 
 /// `Ok` for legacy sessions and for roles that meet `access`.
 pub async fn require_application(application: &Application, access: Access) -> Result<(), Response> {
+    if !scope_allows_organization(application.organization_id) {
+        return Err((StatusCode::FORBIDDEN, "token is scoped to another organization").into_response());
+    }
     if !scope_allows(application.id) {
         return Err((StatusCode::FORBIDDEN, "token is scoped to another application").into_response());
     }
@@ -418,6 +443,9 @@ pub async fn require_environment(environment: &Environment, access: Access) -> R
     let application = Application::find_or_fail(environment.application_id)
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
+    if !scope_allows_organization(application.organization_id) {
+        return Err((StatusCode::FORBIDDEN, "token is scoped to another organization").into_response());
+    }
 
     let application_role = application_role(&application)
         .await
@@ -527,6 +555,9 @@ pub async fn require_resource(kind: &str, plural: &str, name: &str, access: Acce
     let Some(application) = resource_application(kind, plural, name).await? else {
         return Ok(());
     };
+    if !scope_allows_organization(application.organization_id) {
+        return Err((StatusCode::FORBIDDEN, "token is scoped to another organization").into_response());
+    }
     if !scope_allows(application.id) {
         return Err((StatusCode::FORBIDDEN, "token is scoped to another application").into_response());
     }

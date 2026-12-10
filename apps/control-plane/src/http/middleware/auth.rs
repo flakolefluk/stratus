@@ -101,6 +101,7 @@ pub async fn require_api_token(request: Request, next: Next) -> laravel::Result<
         .unwrap_or_else(|| token.name.clone());
 
     Ok(crate::services::access::with_token_scope(
+        token.organization_id,
         token.application_id,
         token.environment_id,
         crate::services::audit::with_request_context(ip, user_agent, async {

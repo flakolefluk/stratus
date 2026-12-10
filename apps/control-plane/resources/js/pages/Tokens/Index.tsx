@@ -9,6 +9,7 @@ type Token = {
     days_since_used: number;
     stale: boolean;
     user: string | null;
+    organization: string | null;
     application: string | null;
     environment: string | null;
 };
@@ -51,6 +52,7 @@ export default function TokensIndex({
                                 scopes <span className="font-mono">{token.scopes}</span>
                                 {token.user ? ` · ${token.user}` : ''}
                                 {token.last_used_ip ? ` · from ${token.last_used_ip}` : ''}
+                                {token.organization ? ` · org ${token.organization}` : ''}
                                 {token.application ? ` · app ${token.application}` : ''}
                                 {token.environment ? ` · env ${token.environment}` : ''}
                                 {token.expires_at ? ` · expires ${token.expires_at}` : ''}
@@ -117,6 +119,14 @@ export default function TokensIndex({
                     <label className="text-sm">
                         <span className="block text-neutral-500">User (email or id)</span>
                         <input name="user" className="mt-1 w-full rounded border px-3 py-2" />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Organization (optional)</span>
+                        <input
+                            name="organization"
+                            placeholder="local"
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
                     </label>
                     <label className="text-sm">
                         <span className="block text-neutral-500">Application (optional)</span>
