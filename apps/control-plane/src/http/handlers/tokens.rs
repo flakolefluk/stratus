@@ -21,6 +21,9 @@ pub struct CreateToken {
     /// Restrict the token to one application (slug).
     #[validate(max_length(255))]
     application: Option<String>,
+    /// Restrict the token to one environment (slug).
+    #[validate(max_length(255))]
+    environment: Option<String>,
 }
 
 async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
@@ -34,6 +37,27 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
             Some(user) => Some(user.id),
             None => {
                 return Err(laravel::abort_with(StatusCode::UNPROCESSABLE_ENTITY, "unknown user"));
+            }
+        },
+        None => None,
+    };
+    let environment = match form
+        .environment
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        Some(slug) => match crate::models::Environment::query()
+            .filter(crate::models::Environment::slug.eq(slug.to_string()))
+            .first()
+            .await?
+        {
+            Some(environment) => Some(environment),
+            None => {
+                return Err(laravel::abort_with(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "unknown environment",
+                ));
             }
         },
         None => None,
@@ -57,8 +81,17 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
                 ));
             }
         },
-        None => None,
+        None => environment.as_ref().map(|environment| environment.application_id),
     };
+    if let (Some(application), Some(environment)) = (application_id, environment.as_ref())
+        && application != environment.application_id
+    {
+        return Err(laravel::abort_with(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "environment belongs to another application",
+        ));
+    }
+    let environment_id = environment.as_ref().map(|environment| environment.id);
     let (plaintext, token_hash) = tokens::generate();
     let token = create!(ApiToken {
         name: form.name,
@@ -68,6 +101,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
         expires_at,
         user_id,
         application_id,
+        environment_id,
     })
     .await?;
 
@@ -80,6 +114,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
             "scopes": scopes,
             "expires_at": token.expires_at,
             "application": form.application,
+            "environment": form.environment,
         }),
     )
     .await;
@@ -90,6 +125,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
         "scopes": scopes,
         "expires_at": token.expires_at,
         "application": form.application,
+        "environment": form.environment,
         "token": plaintext,
     }))
 }
@@ -107,6 +143,7 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
     }
     let tokens = ApiToken::query().order_by(ApiToken::id.desc()).get().await?;
     let applications = crate::models::Application::query().get().await?;
+    let environments = crate::models::Environment::query().get().await?;
 
     Ok(Json(
         tokens
@@ -119,6 +156,12 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
                         .find(|application| application.id == id)
                         .map(|application| application.slug.clone())
                 });
+                let environment = token.environment_id.and_then(|id| {
+                    environments
+                        .iter()
+                        .find(|environment| environment.id == id)
+                        .map(|environment| environment.slug.clone())
+                });
                 json!({
                     "id": token.id,
                     "name": token.name,
@@ -129,6 +172,7 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
                     "days_since_used": idle_days,
                     "stale": idle_days >= 30,
                     "application": application,
+                    "environment": environment,
                     "created_at": token.created_at,
                 })
             })
@@ -153,6 +197,7 @@ async fn render(created_token: Option<String>) -> laravel::Result<laravel::inert
     let tokens = ApiToken::query().order_by(ApiToken::id.desc()).get().await?;
     let users = User::query().get().await?;
     let applications = crate::models::Application::query().get().await?;
+    let environments = crate::models::Environment::query().get().await?;
     let rows = tokens
         .into_iter()
         .map(|token| {
@@ -166,6 +211,12 @@ async fn render(created_token: Option<String>) -> laravel::Result<laravel::inert
                     .find(|application| application.id == id)
                     .map(|application| application.slug.clone())
             });
+            let environment = token.environment_id.and_then(|id| {
+                environments
+                    .iter()
+                    .find(|environment| environment.id == id)
+                    .map(|environment| environment.slug.clone())
+            });
             let idle_days = days_since_used(&token);
             serde_json::json!({
                 "id": token.id,
@@ -178,6 +229,7 @@ async fn render(created_token: Option<String>) -> laravel::Result<laravel::inert
                 "stale": idle_days >= 30,
                 "user": user,
                 "application": application,
+                "environment": environment,
             })
         })
         .collect::<Vec<_>>();

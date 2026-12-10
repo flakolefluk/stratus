@@ -70,8 +70,9 @@ pub async fn require_api_token(request: Request, next: Next) -> laravel::Result<
         .map(|user| user.email.clone())
         .unwrap_or_else(|| token.name.clone());
 
-    Ok(crate::services::access::with_token_application(
+    Ok(crate::services::access::with_token_scope(
         token.application_id,
+        token.environment_id,
         crate::services::access::with_user(user, async {
             crate::services::audit::with_actor(actor, next.run(request)).await
         }),

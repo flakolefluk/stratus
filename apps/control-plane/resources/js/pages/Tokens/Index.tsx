@@ -9,6 +9,7 @@ type Token = {
     stale: boolean;
     user: string | null;
     application: string | null;
+    environment: string | null;
 };
 
 export default function TokensIndex({
@@ -49,6 +50,7 @@ export default function TokensIndex({
                                 scopes <span className="font-mono">{token.scopes}</span>
                                 {token.user ? ` · ${token.user}` : ''}
                                 {token.application ? ` · app ${token.application}` : ''}
+                                {token.environment ? ` · env ${token.environment}` : ''}
                                 {token.expires_at ? ` · expires ${token.expires_at}` : ''}
                                 {token.days_remaining !== null ? (
                                     <span
@@ -119,6 +121,14 @@ export default function TokensIndex({
                         <input
                             name="application"
                             placeholder="siren"
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Environment (optional)</span>
+                        <input
+                            name="environment"
+                            placeholder="staging"
                             className="mt-1 w-full rounded border px-3 py-2"
                         />
                     </label>

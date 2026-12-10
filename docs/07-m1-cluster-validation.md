@@ -6800,3 +6800,15 @@ Verified against the live API: `token-create --name cli-token --scopes read
 --application siren` returned a plaintext token with `application=siren`, and
 the follow-up delete removed it (the first delete succeeded server-side with
 204; the CLI now uses the empty-response delete helper).
+
+## Environment-scoped API tokens (loop 453)
+
+Tokens can also be bound to one environment (`environment` on create); the
+application scope is derived from it. The auth middleware carries both
+restrictions through the request, so application, environment, preview,
+deployment, and resource checks reject other environments.
+
+Verified live with a token scoped to `staging`: `/environments/staging/pending`
+returned **200** while `production` and `siren-pr-7` returned **403**; the
+database stored the derived `application_id` and `environment_id`. Test tokens
+were deleted.

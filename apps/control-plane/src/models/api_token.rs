@@ -12,6 +12,8 @@ pub struct ApiToken {
     pub user_id: Option<i64>,
     /// When set, the token can only touch this application's resources.
     pub application_id: Option<i64>,
+    /// When set, the token can only touch this environment.
+    pub environment_id: Option<i64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

@@ -67,24 +67,34 @@ tokio::task_local! {
 
 /// Run the request with the authenticated user available to handlers.
 tokio::task_local! {
-    /// Application id a bearer token is restricted to.
-    static TOKEN_APPLICATION: i64;
+    /// Application and environment ids a bearer token is restricted to.
+    static TOKEN_SCOPE: (Option<i64>, Option<i64>);
 }
 
-/// Run a request with the bearer token's application restriction.
-pub async fn with_token_application<F: Future>(application: Option<i64>, future: F) -> F::Output {
-    match application {
-        Some(application) => TOKEN_APPLICATION.scope(application, future).await,
-        None => future.await,
+/// Run a request with the bearer token's application/environment restriction.
+pub async fn with_token_scope<F: Future>(application: Option<i64>, environment: Option<i64>, future: F) -> F::Output {
+    if application.is_none() && environment.is_none() {
+        future.await
+    } else {
+        TOKEN_SCOPE.scope((application, environment), future).await
     }
 }
 
-fn token_application() -> Option<i64> {
-    TOKEN_APPLICATION.try_with(|application| *application).ok()
+fn token_scope() -> (Option<i64>, Option<i64>) {
+    TOKEN_SCOPE.try_with(|scope| *scope).unwrap_or((None, None))
 }
 
 fn scope_allows(application_id: i64) -> bool {
-    token_application().is_none_or(|scoped| scoped == application_id)
+    token_scope().0.is_none_or(|scoped| scoped == application_id)
+}
+
+fn scope_allows_environment(environment_id: i64, application_id: i64) -> bool {
+    let (application, environment) = token_scope();
+    if let Some(environment) = environment {
+        return environment == environment_id;
+    }
+
+    application.is_none_or(|scoped| scoped == application_id)
 }
 
 pub async fn with_user<F: Future>(user: Option<User>, future: F) -> F::Output {
@@ -326,8 +336,8 @@ pub async fn environment_role(environment: &Environment) -> laravel::Result<Opti
 /// explicit environment grant can elevate it (for example, a contractor who
 /// can deploy to staging but not see the rest of the application).
 pub async fn require_environment(environment: &Environment, access: Access) -> Result<(), Response> {
-    if !scope_allows(environment.application_id) {
-        return Err((StatusCode::FORBIDDEN, "token is scoped to another application").into_response());
+    if !scope_allows_environment(environment.id, environment.application_id) {
+        return Err((StatusCode::FORBIDDEN, "token is scoped to another environment").into_response());
     }
     if current_user().is_none() {
         return Ok(());
