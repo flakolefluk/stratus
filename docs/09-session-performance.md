@@ -101,6 +101,25 @@ Stream stalls:
 grep -c 'Event stream stalled' ~/.local/share/opencode/log/opencode.log
 ```
 
+### Speed after the watchdog (loops 413-416)
+
+After the 2026-12-09 stall, the watchdog, warm target, batched CI, and disk
+preflight changed the throughput measured from the session DB:
+
+| Metric | Dec 9 (407-412) | 413-416 round |
+|---|---:|---:|
+| Active wall time | ~5.5 h | **~50 min** |
+| Loops shipped | 6 | **4 + CI fix** |
+| Per loop | ~55 min | **~12.5 min** |
+| Context growth/hour | ~34k | **~136k** |
+| Output tokens/hour | ~23k | **~54k** |
+| Dead time | 5 h 19 m hung build | **0** |
+
+The round's tool time was 41 min of 50 (83% utilization); the only long call
+was a 296 s target cleanup. The next ~2.5-3 h at that density would reach the
+75% context limit; the next candidate (database settings encryption) is larger
+than a single small loop.
+
 ### Pass after the second compaction (loops 395-416)
 
 A fresh session shipped **22 loops** (395-416) on top of the 350-loop handoff:
@@ -116,8 +135,8 @@ dashboard commit field. Tests **319**, MCP **238 tools**. The 2026-12-09
 stall (5 h 19 m on a stale cargo lock) is documented in `docs/08`; long builds
 now run through `scripts/build-watchdog.py`. The 395-407 pass reached
 ~3,300 messages before its first compaction and resumed in a fresh session for
-loop 407; the pass then continued to ~3,700 messages and was closed deliberately
-after loop 412, again confirming the message-count rule. The git build
+loop 407; the pass then continued to ~3,800 messages and was closed deliberately
+after loop 416, again confirming the message-count rule. The git build
 uses an ephemeral rootless BuildKit daemon inside the Job; BuildKit git
 contexts cannot carry the generated Dockerfile.
 

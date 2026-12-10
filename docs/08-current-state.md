@@ -22,6 +22,28 @@
 > is encrypting the database copy of settings, SSO, importers, and
 > environment-blocked HA. See `docs/09-session-performance.md` for the rules.
 
+### State at this handoff
+
+- **Context:** ~491k / 750k (65%) before compaction; ~3,800 messages. No
+  in-flight work, no uncommitted files, nothing unpushed.
+- **HEAD:** `e69cb47` (docs-only handoff). **CI green** on `e69cb47`
+  (`48443539270`) and on `55cfcf1` (`48441822800`). Pushes `48440341559` and
+  `48441572493` failed because `crates/secrets` joined the offline domain
+  workspace; `55cfcf1` excludes it and adds a dedicated CI step.
+- **Tests 319/319** (domain 37, control plane 194, shared secrets 5, operator
+  26, gateway 46, CLI 4, MCP 4, wake proxy 4), **238 MCP tools**.
+- **Live:** staging 200, production 200, `ws.siren.local` OK; 6 steady pods
+  (production wakes on request and scales back), 0 Jobs, only the `siren`
+  application. No throwaway CRs, secrets, images, or `log_archives` rows.
+- **Disk:** ~12 GB host / ~10.7 GB Docker. No `stratus-target` directory.
+  Long builds go through `scripts/build-watchdog.py`, which checks disk,
+  clears stale target locks, and kills a build past its timeout.
+- **Operator key:** the operator now needs the same `STRATUS_SECRET_KEY` as the
+  control plane; see the restart recipe. Its running screen has it.
+- **Known flake:** one staging deploy command failed with
+  `127.0.0.1:5434` while a command Job printed `stratus-postgres:5432`; it did
+  not reproduce. Retry/diagnose before changing code.
+
 **What v0.1 has today:** repository builds pinned to a requested or resolved commit in a per-deployment Job, encrypted release snapshots, retained environment logs with a dashboard archive panel, scoped views, staged configuration (variables, resources, commands, probes, sizing), immutable releases with config snapshots, config-aware rollback, and config diffs, masked variable values, staged secrets that never touch the database, log drains, secret promotion out of the spec, organization-wide secrets, masked release snapshots, a `/docs` API reference, `.stratus` CLI defaults, preview PR comments, an environment doctor, Slack notifications, rate-limited public deploy hooks, gateway cache purge by host/tag/URL, complete managed Reverb (provisioning, cleanup, unique hosts, Pusher variables, allowed origins, export/import, preview parity), full dashboard CRUD, idle database/cache
 sleep, persistent caches, automated certificates (local CA or cert-manager),
 access grants, usage metering/quotas/CSV/alerts, zero-downtime rollouts with
@@ -747,9 +769,13 @@ OpenAPI.
    URLs return `000`, restart the 18084/18443 forwards; they can drop between
    sessions.
 2. Confirm `/tmp/stratus-{control-plane,operator,cli,mcp}` and
-   `/tmp/stratus-token` exist; rebuild any that are missing.
+   `/tmp/stratus-token` exist; rebuild any that are missing. Build with
+   `scripts/build-watchdog.py`; the shared target was removed, so the first
+   build is cold.
 3. Start the control plane from `apps/control-plane` under
-   `screen -dmS stratus-cp …` (see **Restart**), verify `/api/health`.
+   `screen -dmS stratus-cp …` and the operator with the same
+   `STRATUS_SECRET_KEY` as the control plane (see **Restart**); verify
+   `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
 5. Pick one candidate from **Next loop candidates (post-416)**.
