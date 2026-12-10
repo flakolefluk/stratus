@@ -2324,6 +2324,11 @@ impl Client {
     pub async fn delete_user(&self, user: &str) -> Result<serde_json::Value, Error> {
         self.request("DELETE", &format!("/users/{user}"), &[], None).await
     }
+    /// Bitbucket pull-request webhook (previews)
+    pub async fn bitbucket_webhook(&self, token: &str) -> Result<serde_json::Value, Error> {
+        self.request("POST", &format!("/webhooks/bitbucket/{token}"), &[], None)
+            .await
+    }
     /// Start a deployment through a public deploy hook
     pub async fn trigger_deploy_hook(&self, token: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
         self.request("POST", &format!("/webhooks/deploy/{token}"), &[], Some(body))

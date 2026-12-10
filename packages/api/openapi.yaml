@@ -4525,6 +4525,21 @@ paths:
           description: Imported application and environments
         "409":
           description: Application slug already exists
+  /webhooks/bitbucket/{token}:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: bitbucketWebhook
+      summary: Bitbucket pull-request webhook (previews)
+      responses:
+        "200":
+          description: Preview action result
+        "401":
+          description: Invalid URL token
   /maintenance:
     get:
       operationId: getMaintenanceStatus
