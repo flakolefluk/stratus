@@ -6859,3 +6859,10 @@ Verified on staging with a rebuilt gateway image: setting `["/blocked-path"]`
 stored the CR field and `/blocked-path` returned **403** while `/up` stayed
 **200**; clearing it restored normal 404 routing. The CRD was reapplied so the
 schema accepts the field. Gateway tests cover the prefix matcher (**47** total).
+
+## Audit CSV and timelines include client details (loop 459)
+
+The audit CSV adds `ip` and `user_agent` columns, and subject/actor timelines
+include the same fields. Verified by downloading `/api/audit-logs/export`: the
+`application.created` row for `auditcheck` carried `198.51.100.9` and
+`audit-check`.

@@ -72,6 +72,8 @@ pub async fn subject_history(subject_type: &str, subject_id: &str, limit: u64) -
             json!({
                 "action": log.action,
                 "actor": log.actor,
+                "ip": log.ip,
+                "user_agent": log.user_agent,
                 "metadata": log
                     .metadata
                     .as_deref()
@@ -98,6 +100,8 @@ pub async fn actor_history(actor: &str, limit: u64) -> Vec<Value> {
             json!({
                 "action": log.action,
                 "actor": log.actor,
+                "ip": log.ip,
+                "user_agent": log.user_agent,
                 "subject_type": log.subject_type,
                 "subject_id": log.subject_id,
                 "metadata": log

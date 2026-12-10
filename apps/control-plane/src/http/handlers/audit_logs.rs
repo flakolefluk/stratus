@@ -70,13 +70,15 @@ pub async fn export(Query(query): Query<AuditQuery>) -> Response {
         Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
     };
 
-    let mut csv = String::from("id,created_at,actor,action,subject_type,subject_id,metadata\n");
+    let mut csv = String::from("id,created_at,actor,ip,user_agent,action,subject_type,subject_id,metadata\n");
     for event in events {
         csv.push_str(&format!(
-            "{},{},{},{},{},{},{}\n",
+            "{},{},{},{},{},{},{},{},{}\n",
             event.id,
             csv_field(&event.created_at.to_string()),
             csv_field(&event.actor),
+            csv_field(event.ip.as_deref().unwrap_or_default()),
+            csv_field(event.user_agent.as_deref().unwrap_or_default()),
             csv_field(&event.action),
             csv_field(&event.subject_type),
             csv_field(&event.subject_id),
