@@ -250,3 +250,19 @@ With the caveat: stateless apps, external storage for uploads, and the L2 list a
 - **Do I need app changes?** For a standard stateless Laravel app, no — same code, same build/deploy commands. You may need env/config changes (DB, cache, session, queue, URL, log). Local file uploads and SQLite are the two common exceptions; both are exceptions on Laravel Cloud too.
 - **What do I run?** The control plane (dashboard/API/DB/scheduler) and an agent/gateway on each target. One VPS is enough to start.
 - **What's the long-term shape?** Control plane anywhere, agents in your cloud accounts, outbound-only connections. Same software, your infrastructure.
+
+---
+
+## Current implementation notes (loop 468)
+
+The contract above is implemented for the single-cluster, Laravel Rust path:
+the control plane, operator, gateway, wake proxy, registry, Postgres/Valkey, and
+BuildKit run on one kind cluster; environments/domains/TLS/scale-to-zero,
+previews, managed resources, SSO, importers, and the CLI/API/MCP are live. The
+control plane is the only component operators interact with; the data plane is
+replaceable through the CRDs.
+
+What remains before the contract holds on an arbitrary host: publishing signed
+multi-arch images and a Helm OCI chart, a first install on a real VPS, public
+ACME/DNS, SAML, and multi-node HA validation. Until then, `docs/08` lists the
+exact local topology and restart recipe.

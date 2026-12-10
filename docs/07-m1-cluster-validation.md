@@ -6910,3 +6910,10 @@ generated Rust client regenerates unchanged in method count.
 `stratus audit --ip 198.51.100.9` and MCP `list_audit_logs` accept the client
 address filter; verified both returned only the matching `application.created`
 row with its `ip`.
+
+## Token table and deploy-contract notes (loop 468)
+
+`stratus tokens` shows a `LAST IP` column, and `docs/02` gained a current
+implementation note (single-cluster Laravel Rust path; publishing, first
+install, public ACME/DNS, SAML, and multi-node HA remain). Verified the CLI
+table renders.
