@@ -93,6 +93,36 @@ pub fn open_json(value: &str) -> Option<Value> {
     open_json_with(&encrypters(), value)
 }
 
+/// Bring a snapshot up to the current key without touching snapshots that
+/// already decrypt with it. Plaintext snapshots are sealed. `None` means a
+/// sealed snapshot no configured key opens.
+pub fn reseal(value: &str) -> Option<String> {
+    reseal_with(&encrypters(), value)
+}
+
+fn reseal_with(encrypters: &[Encrypter], value: &str) -> Option<String> {
+    let Some(payload) = value.strip_prefix(PREFIX) else {
+        return Some(
+            encrypters
+                .first()
+                .map_or_else(|| value.to_string(), |key| seal_with(key, value)),
+        );
+    };
+
+    let Some((current, previous)) = encrypters.split_first() else {
+        return Some(value.to_string());
+    };
+
+    if current.decrypt_string(payload).is_ok() {
+        return Some(value.to_string());
+    }
+
+    previous
+        .iter()
+        .find_map(|encrypter| encrypter.decrypt_string(payload).ok())
+        .map(|plaintext| seal_with(current, &plaintext))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,6 +155,29 @@ mod tests {
         let payload = seal_with(&old, "secret");
 
         assert_eq!(open_with(&[old, current], &payload).as_deref(), Some("secret"));
+    }
+
+    #[test]
+    fn reseal_moves_older_snapshots_to_the_current_key() {
+        let old = key();
+        let current = key();
+        let payload = seal_with(&old, "secret");
+
+        let resealed = reseal_with(&[current.clone(), old], &payload).expect("the old key opens it");
+        assert!(resealed.starts_with(PREFIX));
+        assert_ne!(resealed, payload);
+        assert_eq!(open_with(&[current.clone()], &resealed).as_deref(), Some("secret"));
+
+        assert_eq!(reseal_with(&[current.clone()], &resealed), Some(resealed.clone()));
+
+        let plain = reseal_with(&[current.clone()], "plain").expect("plaintext seals");
+        assert!(plain.starts_with(PREFIX));
+        assert_eq!(open_with(&[current.clone()], &plain).as_deref(), Some("plain"));
+
+        assert_eq!(reseal_with(&[], "plain"), Some("plain".to_string()));
+
+        let foreign = seal_with(&key(), "secret");
+        assert_eq!(reseal_with(&[current], &foreign), None);
     }
 
     #[test]

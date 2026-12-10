@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use k8s_openapi::api::apps::v1::Deployment as K8sDeployment;
-use kube::api::{Api, ApiResource, DeleteParams, DynamicObject, Patch, PatchParams};
+use kube::api::{Api, ApiResource, DeleteParams, DynamicObject, ListParams, Patch, PatchParams};
 use serde_json::json;
 
 use crate::services::audit;
@@ -169,6 +169,18 @@ impl EnvironmentTarget {
         .await;
 
         Ok(())
+    }
+
+    /// Names of every environment CR in the namespace, including Reverb
+    /// environments and previews that have no database row.
+    pub async fn names(&self) -> Result<Vec<String>, String> {
+        let list = self
+            .environments()
+            .list(&ListParams::default())
+            .await
+            .map_err(|error| error.to_string())?;
+
+        Ok(list.items.into_iter().filter_map(|item| item.metadata.name).collect())
     }
 
     pub async fn spec(&self, name: &str) -> Result<serde_json::Value, String> {

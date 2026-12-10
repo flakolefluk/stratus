@@ -52,6 +52,7 @@ pub mod route_traffic;
 pub mod s3;
 pub mod secrets;
 pub mod secrets_at_rest;
+pub mod secrets_rotation;
 pub mod snapshots;
 pub mod token_expiry;
 pub mod tokens;

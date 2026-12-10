@@ -176,11 +176,12 @@ pub async fn stage_secret_keys(environment: &Environment, keys: &BTreeMap<String
 /// Applied variables with pending edits applied, for display.
 pub fn effective_env(applied: &BTreeMap<String, String>, pending: &Value) -> BTreeMap<String, String> {
     let mut variables = applied.clone();
+    let pending = crate::services::secrets_at_rest::open_pending(pending);
     if let Some(env) = pending.get("env").and_then(Value::as_object) {
         for (key, value) in env {
             match value.as_str() {
                 Some(value) => {
-                    variables.insert(key.clone(), crate::services::secrets_at_rest::open_value(value));
+                    variables.insert(key.clone(), value.to_string());
                 }
                 None => {
                     variables.remove(key);

@@ -926,3 +926,17 @@ pub async fn prune_log_archives_scheduled() -> laravel::Result<()> {
 
     Ok(())
 }
+
+/// Re-seal staged settings, CR env values, and deployment snapshots with the
+/// current key. Run after setting a new `STRATUS_SECRET_KEY` and putting the
+/// retired key in `STRATUS_SECRET_KEY_PREVIOUS`, then drop the previous key.
+#[command("maintenance:reseal-secrets")]
+pub async fn reseal_secrets(#[arg(long)] dry_run: bool, console: &mut Console) -> laravel::Result<()> {
+    let report = crate::services::secrets_rotation::reseal_all(dry_run)
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+
+    console.info(serde_json::to_string_pretty(&report).unwrap_or_default());
+
+    Ok(())
+}

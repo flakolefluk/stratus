@@ -6238,3 +6238,34 @@ CI now also runs `cargo fmt --check` for the control plane, operator, CLI, MCP,
 and gateway; a loop-415 formatting drift was fixed.
 
 Tests: **322** (control plane 196); fmt/clippy are clean.
+
+## Secret rotation and reseal pass (loop 418)
+
+`maintenance:reseal-secrets [--dry-run]` re-seals three surfaces with the
+current key: staged `pending.env` in Postgres, sensitive `env` values in every
+`Environment` CR (including Reverb/preview CRs), and deployment config
+snapshots. Plaintext sensitive values are sealed, values sealed with
+`STRATUS_SECRET_KEY_PREVIOUS` move to the current key, and values already on the
+current key are untouched, so the pass is idempotent. Unopenable values are
+reported rather than dropped. Because the operator decrypts to the same
+plaintext, re-sealing does not change pod templates or roll out workloads.
+
+Verified live:
+
+- The first dry run found 12 plaintext sensitive CR values (staging,
+  production, PR 7). Applying sealed them; `APP_KEY` became `enc:v1:…` and the
+  staging pod still saw the original `base64:qODy…` value.
+- A staging deploy (deployment 218) captured a sealed config snapshot.
+- Rotated to a new `STRATUS_SECRET_KEY` with the old key in
+  `STRATUS_SECRET_KEY_PREVIOUS`, restarted the control plane and operator, and
+  confirmed reads still worked. The dry run then reported 12 CR values and 1
+  snapshot; applying moved them to the new key, and a second dry run reported
+  0.
+- Dropped the previous key, restarted both processes with only the new key,
+  and verified API reveal, masked deployment config, staging/production **200**,
+  and `ws.siren.local` **OK**.
+
+The dev key now lives only in `/tmp/start-cp.sh`; the operator screen uses the
+same value.
+
+Tests: **324** (control plane 197, shared secrets 6); fmt/clippy are clean.

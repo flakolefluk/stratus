@@ -51,6 +51,30 @@ pub fn open(value: &str) -> Option<String> {
     None
 }
 
+/// Bring a value up to the current key: plaintext is sealed, a value sealed
+/// with a previous key is re-sealed, and a value already sealed with the
+/// current key is returned unchanged (re-sealing it would churn every
+/// reconcile). `None` means a sealed value that no configured key opens.
+pub fn reseal(value: &str) -> Option<String> {
+    let Some(payload) = value.strip_prefix(PREFIX) else {
+        return Some(seal(value));
+    };
+
+    let keys = keys();
+    let Some((current, previous)) = keys.split_first() else {
+        return Some(value.to_string());
+    };
+
+    if open_with(current, payload).is_some() {
+        return Some(value.to_string());
+    }
+
+    previous
+        .iter()
+        .find_map(|key| open_with(key, payload))
+        .map(|plaintext| seal_with(current, &plaintext))
+}
+
 /// Seal with an explicit key, for tests and callers that manage keys.
 pub fn seal_with(key: &[u8; 32], plaintext: &str) -> String {
     let cipher = Aes256Gcm::new_from_slice(key).expect("a 32-byte key fits AES-256-GCM");
@@ -187,5 +211,34 @@ mod tests {
         );
         assert_eq!(parse_key(&"0".repeat(64)), Some([0; 32]));
         assert_eq!(parse_key("short"), None);
+    }
+
+    #[test]
+    fn reseal_moves_previous_key_values_forward() {
+        unsafe {
+            std::env::set_var("STRATUS_SECRET_KEY", format!("base64:{}", BASE64.encode([1u8; 32])));
+            std::env::set_var(
+                "STRATUS_SECRET_KEY_PREVIOUS",
+                format!("base64:{}", BASE64.encode([7u8; 32])),
+            );
+        }
+
+        let old = seal_with(&[7; 32], "secret");
+        let resealed = reseal(&old).expect("the previous key opens the value");
+        assert!(resealed.starts_with(PREFIX));
+        assert_ne!(resealed, old);
+        assert_eq!(open(&resealed), Some("secret".to_string()));
+
+        // A value already on the current key is left exactly as it is.
+        assert_eq!(reseal(&resealed), Some(resealed.clone()));
+
+        // Plaintext sensitive values are sealed by the pass.
+        let fresh = reseal("plain").expect("plaintext seals");
+        assert!(fresh.starts_with(PREFIX));
+        assert_eq!(open(&fresh), Some("plain".to_string()));
+
+        // A value no configured key opens is reported, not silently dropped.
+        let foreign = seal_with(&[9; 32], "secret");
+        assert_eq!(reseal(&foreign), None);
     }
 }
