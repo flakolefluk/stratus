@@ -295,3 +295,15 @@ This is the cost of making Siren the first dogfood. It is also the cost of provi
 3. **Does Siren need Inertia SSR?** Phase 0 has `INERTIA_SSR=false`. Recommendation: defer.
 4. **Does Siren need object storage?** Not for the spike. Recommendation: external S3 adapter, no uploads yet.
 5. **Where does Siren run?** A k3s VPS is enough for the pilot; the same chart scales to EKS later.
+
+---
+
+## Where the contract stands (loop 469)
+
+Every contract item above is exercised live on the local kind cluster: GitHub /
+GitLab / Bitbucket source + webhooks, previews with database branching, staged
+secrets and sealed at-rest values, managed Postgres/Valkey/queues, Reverb,
+scale-to-zero wake, scheduler runs, backups/PITR, audit with client IP, SSO,
+and the provider importers. The remaining blockers for the same experience on a
+real VPS are install/publishing (signed multi-arch images, Helm OCI), public
+ACME/DNS, SAML, and multi-node HA validation.

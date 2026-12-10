@@ -5,6 +5,8 @@ export type AuditEntry = {
     subject_id?: string;
     metadata: Record<string, unknown> | null;
     created_at: string;
+    ip?: string | null;
+    user_agent?: string | null;
 };
 
 function detail(entry: AuditEntry): string {
@@ -60,7 +62,12 @@ export default function AuditTimeline({
                         {entries.map((entry, index) => (
                             <tr key={index} className="border-b align-top">
                                 <td className="py-2 text-xs whitespace-nowrap">{entry.created_at}</td>
-                                <td className="text-xs whitespace-nowrap">{entry.actor}</td>
+                                <td className="text-xs whitespace-nowrap">
+                                    {entry.actor}
+                                    {entry.ip ? (
+                                        <span className="block text-neutral-500">{entry.ip}</span>
+                                    ) : null}
+                                </td>
                                 <td className="font-mono text-xs">{entry.action}</td>
                                 {showSubject ? (
                                     <td className="text-xs">

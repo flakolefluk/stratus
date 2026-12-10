@@ -6917,3 +6917,9 @@ row with its `ip`.
 implementation note (single-cluster Laravel Rust path; publishing, first
 install, public ACME/DNS, SAML, and multi-node HA remain). Verified the CLI
 table renders.
+
+## Audit timeline IP display (loop 469)
+
+The shared audit timeline shows the client address under the actor when one was
+recorded, and `docs/05` now states where the Siren contract stands. Frontend
+types/build pass.
