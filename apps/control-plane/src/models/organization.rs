@@ -29,6 +29,11 @@ pub struct Organization {
     pub export_bucket: Option<String>,
     /// Organization-specific audit retention; must not exceed the platform window.
     pub audit_retention_days: Option<i32>,
+    /// GitHub OAuth/PAT token; sealed at rest and never serialized.
+    #[serde(skip)]
+    pub github_token: Option<String>,
+    /// Login of the connected GitHub account.
+    pub github_login: Option<String>,
     pub usage_alerted_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **420 loops** (46-420 in the third run; 297-420 across the
+> Snapshot after **421 loops** (46-421 in the third run; 297-421 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-420. Everything is pushed to
+> resumed at 417 and has shipped 417-421. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -21,19 +21,20 @@
 > variables, the dashboard commit field, and the build watchdog. This pass adds
 > sealed `pending` settings in Postgres (417), an idempotent rotation/reseal
 > pass (418), a per-application preview database policy (419), and a long-term
-> S3 log-archive sink (420). Remaining work is SSO, importers, sealed box/KMS,
-> and environment-blocked HA. See `docs/09-session-performance.md` for the
-> rules.
+> S3 log-archive sink (420), and a GitHub token connection with a repository
+> picker feeding private builds (421). Remaining work is SSO, importers,
+> sealed box/KMS, and environment-blocked HA. See
+> `docs/09-session-performance.md` for the rules.
 
 ### State at this handoff
 
-- **Context:** fresh pass after compaction; loops 417-420 shipped. No in-flight
+- **Context:** fresh pass after compaction; loops 417-421 shipped. No in-flight
   work, no uncommitted files.
 - **HEAD:** run `git log -1`. The pre-compaction code commit `55cfcf1` and the
   handoff docs (`e69cb47`, `8ad1d2b`) are **CI green**; loop 417 adds CI
   `cargo fmt --check` steps for the control plane, operator, CLI, MCP, and
   gateway.
-- **Tests 327** (domain 37, control plane 200, shared secrets 6, operator 26,
+- **Tests 328** (domain 37, control plane 201, shared secrets 6, operator 26,
   gateway 46, CLI 4, MCP 4, wake proxy 4), **238 MCP tools**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 steady pods, 0 Jobs, no throwaway CRs or
@@ -153,6 +154,12 @@ OpenAPI.
   release that stages them (`staged_or_applied`), instead of one release late.
   Verified while probing git builds: deployment 202 ran the staged `true` after
   200/201 failed the stale default command.
+- **Loop 421 shipped:** GitHub connect. Organizations store a sealed token
+  (`github_token`/`github_login`); API status/connect/disconnect, repository and
+  branch discovery; dashboard connect form and an application repository
+  picker; in-cluster build Jobs use the organization token for the clone.
+  Verified against a local API stub including the build Job's authenticated
+  clone attempt; disconnected and removed the test app afterwards.
 - **Loop 420 shipped:** long-term log sink. `logs:sink` copies the last 26 h of
   retained chunks to an S3 bucket (`STRATUS_LOG_SINK_BUCKET`, prefix default
   `logs/`) as deterministic per-chunk NDJSON objects; scheduled hourly at :50
@@ -247,7 +254,7 @@ OpenAPI.
   a local envelope sink (2 envelopes).
 - **Loop 406 shipped:** `CONTRIBUTING.md`, `SECURITY.md`, and
   `CODE_OF_CONDUCT.md`, linked from the README.
-- **The post-compaction pass shipped loops 417-420; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
+- **The post-compaction pass shipped loops 417-421; the 395-416 pass shipped 22 loops.** Private-registry pulls, registry
   retention, staged domains, external databases, bundled SeaweedFS, preview
   comment editing, `schedule:list` + scheduler proof, OTLP tracing, staged
   deploy commands, command-Job cleanup, Sentry error tracking, community files,
@@ -816,9 +823,9 @@ OpenAPI.
    `/api/health` and that exactly one operator screen is running.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-420)**.
+5. Pick one candidate from **Next loop candidates (post-421)**.
 
-### New session bootstrap (loop 421+)
+### New session bootstrap (loop 422+)
 
 Start a fresh session in this directory and send exactly this:
 
@@ -829,8 +836,9 @@ Start a fresh session in this directory and send exactly this:
 > deploy hooks can pin a commit, release snapshots, sensitive CR variables, and
 > staged settings in Postgres are encrypted at rest with a rotation pass,
 > previews can branch their database per application, and environment logs are
-> retained, searchable, exportable, and sinkable to S3. The secrets-at-rest work
-> is done except sealed box/KMS; the remaining candidates are large or
+> retained, searchable, exportable, and sinkable to S3, and GitHub tokens can
+> be connected for repository picks and private builds. The secrets-at-rest
+> work is done except sealed box/KMS; the remaining candidates are large or
 > environment-blocked, so report before starting one.
 
 Do not carry this session forward. Everything needed is in the three files
@@ -1894,7 +1902,7 @@ vertical slice.
    real domain/DNS.
 3. **Multi-node / HA validation.** Single-node kind today.
 
-### Next loop candidates (post-420)
+### Next loop candidates (post-421)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
@@ -1919,10 +1927,13 @@ vertical slice.
    fine-grained policy if users need a different cache policy.
 6. **SSO and importers** — SAML/OIDC plus Laravel Cloud/Forge/Heroku imports
    (current import is Stratus→Stratus).
-7. **Shared `ReverbCluster` CRD** — blocked until `laravel-rust-reverb` gains
+7. **GitHub follow-ups** — OAuth App install flow, framework detection from the
+   repository, and CLI/MCP commands for the connection (API/dashboard shipped
+   in 421).
+8. **Shared `ReverbCluster` CRD** — blocked until `laravel-rust-reverb` gains
    Redis-backed presence (ADR-0006).
-8. **Multi-node/HA validation** — blocked on a second node (~9 GB).
-9. **Deployment/registry decisions** — publishing, private pulls, retention,
+9. **Multi-node/HA validation** — blocked on a second node (~9 GB).
+10. **Deployment/registry decisions** — publishing, private pulls, retention,
    first real install; deferred until the hosting choice is made.
 
 > Dev secrets were redacted from this file after the repo was published; the

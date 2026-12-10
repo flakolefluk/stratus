@@ -2,9 +2,9 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     applications, audit_subscriptions, auth, backups, buckets, caches, canary, commands, dashboard, database_users,
-    databases, deploy, deploy_hooks, deployments, domains, environment_members, environments, failed_jobs, invitations,
-    maintenance, memberships, organizations, password_resets, previews, queues, resource_grants, reverb, routes,
-    scheduled_runs, search, tokens, two_factor, usage, users,
+    databases, deploy, deploy_hooks, deployments, domains, environment_members, environments, failed_jobs, github,
+    invitations, maintenance, memberships, organizations, password_resets, previews, queues, resource_grants, reverb,
+    routes, scheduled_runs, search, tokens, two_factor, usage, users,
 };
 use crate::http::middleware::require_dashboard_session;
 
@@ -51,6 +51,15 @@ pub fn routes(route: &mut Router) {
         route.get(
             "/organizations/{organization}/activity.csv",
             dashboard::organization_activity_csv,
+        );
+        route.post("/organizations/{organization}/github", github::connect_web);
+        route.post(
+            "/organizations/{organization}/github/disconnect",
+            github::disconnect_web,
+        );
+        route.post(
+            "/applications/{application}/github-repository",
+            github::set_repository_web,
         );
         route.post("/organizations/{organization}/quotas", dashboard::update_quotas);
         route.post("/organizations/{organization}/secrets/add", dashboard::add_org_secret);

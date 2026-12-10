@@ -6322,3 +6322,33 @@ server (path-style):
   were removed afterwards.
 
 Tests: **327** (control plane 200); fmt/clippy are clean.
+
+## GitHub connect and repository picker (loop 421)
+
+Organizations can store a GitHub token (sealed at rest, never serialized) from
+the dashboard or API. `GET/PUT/DELETE /api/organizations/{org}/github` reports
+status, validates the token against `GET /user`, and disconnects;
+`GET …/github/repositories` lists pushable repositories and
+`GET …/github/branches?repository=owner/name` lists branches. The application
+settings page shows a repository picker backed by the connection and sets the
+repository plus its default branch. In-cluster build Jobs use the organization
+token for the clone (the global `STRATUS_GIT_TOKEN` remains the fallback), so
+private repositories build. `STRATUS_GITHUB_API_URL` overrides the API base for
+GitHub Enterprise and tests.
+
+Verified against a local GitHub API stub:
+
+- A bad token returned **422**; a good token connected as `octocat`, and the
+  database stored `github_token` as `enc:v1:…` with `github_login=octocat`.
+- Status, repositories, and branches returned the stub data; the organization
+  page showed "Connected as @octocat" and the application page embedded the
+  repository list.
+- The application picker set `repository=acme/app` and `branch=main` (fetched
+  default). A throwaway `ghcheck` deploy created a build Job that attempted an
+  authenticated clone with the stored token (real GitHub rejected the test
+  token), proving the token wiring; the app, environment, pod, and Job were
+  removed.
+- Disconnecting cleared both columns; the API base returned to the public
+  default and staging/production/`ws` stayed **200/200/OK**.
+
+Tests: **328** (control plane 201); fmt/clippy are clean.

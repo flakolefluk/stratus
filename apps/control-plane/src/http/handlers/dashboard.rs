@@ -939,10 +939,14 @@ pub async fn organization_detail(
     let activity = crate::services::audit_subscriptions::organization_history(organization.id, 20)
         .await
         .unwrap_or_default();
+    let github = serde_json::json!({
+        "connected": organization.github_token.is_some(),
+        "login": organization.github_login,
+    });
 
     Ok(inertia::render(
         "Organizations/Show",
-        props! { org_secrets => org_secrets, can_manage_secrets => can_manage_secrets, organization => organization, applications => applications, members => members, usage => usage, invitations => invitations, can_invite => can_invite, invitation_url => invitation_url, exports => exports, subscriptions => subscriptions, audit_deliveries => audit_deliveries, can_manage_subscriptions => can_manage_subscriptions, activity => activity },
+        props! { org_secrets => org_secrets, can_manage_secrets => can_manage_secrets, organization => organization, applications => applications, members => members, usage => usage, invitations => invitations, can_invite => can_invite, invitation_url => invitation_url, exports => exports, subscriptions => subscriptions, audit_deliveries => audit_deliveries, can_manage_subscriptions => can_manage_subscriptions, activity => activity, github => github },
     ))
 }
 

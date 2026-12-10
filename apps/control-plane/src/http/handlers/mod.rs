@@ -18,6 +18,7 @@ pub mod domains;
 pub mod environment_members;
 pub mod environments;
 pub mod failed_jobs;
+pub mod github;
 pub mod health;
 pub mod invitations;
 pub mod maintenance;

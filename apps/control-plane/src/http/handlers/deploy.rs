@@ -608,10 +608,14 @@ async fn start_deployment(
                 )
                     .into_response());
             };
-            BuildBackendKind::InCluster(
-                InClusterBuildBackend::new(namespace.clone(), repository, environment.branch.clone())
-                    .with_commit(commit.clone()),
-            )
+            let mut backend = InClusterBuildBackend::new(namespace.clone(), repository, environment.branch.clone())
+                .with_commit(commit.clone());
+            // A connected GitHub account supplies the clone token; the global
+            // STRATUS_GIT_TOKEN remains the fallback for other providers.
+            if let Ok(Some(token)) = crate::services::github::token_for(application.organization_id).await {
+                backend.git_token = Some(token);
+            }
+            BuildBackendKind::InCluster(backend)
         }
         None => BuildBackendKind::BuildKit(BuildKitBackend::new(
             std::env::var("STRATUS_BUILDKIT_ADDR").unwrap_or_else(|_| "tcp://127.0.0.1:1234".to_string()),

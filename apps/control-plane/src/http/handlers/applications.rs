@@ -195,6 +195,13 @@ pub async fn show(application: Application) -> laravel::Result<Page> {
         .await?;
 
     let has_notifications_secret = application.notifications_secret.is_some();
+    let github_repositories = match crate::services::github::token_for(application.organization_id).await {
+        Ok(Some(token)) => crate::services::github::GithubClient::new(token)
+            .repositories()
+            .await
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    };
     let activity = crate::services::audit::subject_history("application", &application.slug, 20).await;
 
     let pending = environments
@@ -209,7 +216,7 @@ pub async fn show(application: Application) -> laravel::Result<Page> {
 
     Ok(inertia::render(
         "Applications/Show",
-        props! { application => application, environments => environments, previews => previews, organizations => organizations, members => members, deliveries => deliveries, has_notifications_secret => has_notifications_secret, activity => activity, pending => pending },
+        props! { application => application, environments => environments, previews => previews, organizations => organizations, members => members, deliveries => deliveries, has_notifications_secret => has_notifications_secret, activity => activity, pending => pending, github_repositories => github_repositories },
     ))
 }
 

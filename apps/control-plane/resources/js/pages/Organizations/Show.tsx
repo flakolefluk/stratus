@@ -95,6 +95,7 @@ export default function OrganizationShow({
     org_secrets,
     can_manage_secrets,
     csrf_token,
+    github,
 }: {
     organization: Organization;
     applications: Application[];
@@ -118,6 +119,7 @@ export default function OrganizationShow({
     org_secrets: string[];
     can_manage_secrets: boolean;
     csrf_token: string;
+    github: { connected: boolean; login: string | null };
 }) {
     return (
         <main className="mx-auto max-w-4xl p-8">
@@ -577,6 +579,55 @@ export default function OrganizationShow({
                         ))}
                     </tbody>
                 </table>
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">GitHub</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    Connect a token with repository access to pick repositories and clone private
+                    repositories during builds. The token is stored sealed and never returned.
+                </p>
+                {github.connected ? (
+                    <div className="mt-3 flex items-center gap-3 text-sm">
+                        <span>
+                            Connected as <span className="font-mono">@{github.login}</span>
+                        </span>
+                        {can_manage_secrets && (
+                            <form
+                                method="post"
+                                action={`/organizations/${organization.slug}/github/disconnect`}
+                            >
+                                <input type="hidden" name="_token" value={csrf_token} />
+                                <button type="submit" className="text-xs underline">
+                                    Disconnect
+                                </button>
+                            </form>
+                        )}
+                    </div>
+                ) : can_manage_secrets ? (
+                    <form
+                        method="post"
+                        action={`/organizations/${organization.slug}/github`}
+                        className="mt-3 flex items-end gap-3"
+                    >
+                        <input type="hidden" name="_token" value={csrf_token} />
+                        <label className="text-sm">
+                            <span className="block text-neutral-500">Personal access token</span>
+                            <input
+                                type="password"
+                                name="token"
+                                autoComplete="off"
+                                required
+                                className="mt-1 w-96 rounded border px-3 py-2"
+                            />
+                        </label>
+                        <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                            Connect
+                        </button>
+                    </form>
+                ) : (
+                    <p className="mt-2 text-sm text-neutral-500">Not connected.</p>
+                )}
             </section>
 
             <section className="mt-10">

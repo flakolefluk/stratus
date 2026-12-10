@@ -20,6 +20,13 @@ type Application = {
     preview_database_branch: boolean;
 };
 
+type GithubRepository = {
+    full_name: string;
+    default_branch?: string | null;
+    private?: boolean;
+    language?: string | null;
+};
+
 type Environment = {
     id: number;
     name: string;
@@ -65,6 +72,7 @@ export default function ApplicationShow({
     has_notifications_secret,
     activity,
     pending,
+    github_repositories,
     csrf_token,
 }: {
     application: Application;
@@ -76,6 +84,7 @@ export default function ApplicationShow({
     has_notifications_secret: boolean;
     activity: AuditEntry[];
     pending: Record<string, number>;
+    github_repositories: GithubRepository[];
     csrf_token: string;
 }) {
     return (
@@ -325,6 +334,34 @@ export default function ApplicationShow({
                     Save settings
                 </button>
             </form>
+
+            {github_repositories.length > 0 && (
+                <form
+                    method="post"
+                    action={`/applications/${application.slug}/github-repository`}
+                    className="mt-6 flex items-end gap-3"
+                >
+                    <input type="hidden" name="_token" value={csrf_token} />
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Use a GitHub repository</span>
+                        <select
+                            name="repository"
+                            defaultValue={application.repository ?? ''}
+                            className="mt-1 w-96 rounded border px-3 py-2 font-mono"
+                        >
+                            {github_repositories.map((repository) => (
+                                <option key={repository.full_name} value={repository.full_name}>
+                                    {repository.full_name}
+                                    {repository.private ? ' (private)' : ''}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <button type="submit" className="rounded-lg border px-3 py-2 text-sm font-medium">
+                        Use repository
+                    </button>
+                </form>
+            )}
 
             <form
                 method="post"

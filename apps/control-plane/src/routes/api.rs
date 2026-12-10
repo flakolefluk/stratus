@@ -3,8 +3,8 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     applications, audit_logs, audit_subscriptions, backups, buckets, build_plans, caches, canary, commands,
     database_users, databases, deploy, deploy_hooks, deployments, domains, environment_members, environments,
-    failed_jobs, health, invitations, maintenance, memberships, metrics, organizations, previews, queues, registry,
-    resource_grants, reverb, routes, scheduled_runs, search, tokens, usage, users,
+    failed_jobs, github, health, invitations, maintenance, memberships, metrics, organizations, previews, queues,
+    registry, resource_grants, reverb, routes, scheduled_runs, search, tokens, usage, users,
 };
 
 pub fn routes(route: &mut Router) {
@@ -67,6 +67,14 @@ pub fn routes(route: &mut Router) {
         "/organizations/{organization}/activity.csv",
         crate::http::handlers::dashboard::organization_activity_csv,
     );
+    route.get("/organizations/{organization}/github", github::status);
+    route.put("/organizations/{organization}/github", github::connect);
+    route.delete("/organizations/{organization}/github", github::disconnect);
+    route.get(
+        "/organizations/{organization}/github/repositories",
+        github::repositories,
+    );
+    route.get("/organizations/{organization}/github/branches", github::branches);
     route.patch("/organizations/{organization}", organizations::update);
     route.delete("/organizations/{organization}", organizations::destroy);
 
