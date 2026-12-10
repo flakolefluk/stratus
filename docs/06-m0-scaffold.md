@@ -22,7 +22,7 @@
 - `preview.rs` — preview environment names and hostnames shared by the
   control plane and operator.
 
-The gateway has **41 passing tests** for routing, CR-based routes (Environment + Reverb), wake, WebSocket upgrades, connection tracking, event fan-out, sticky endpoint selection, the handshake key, response caching, and `www.`→apex redirects.
+The gateway has **47 passing tests** for routing, CR-based routes (Environment + Reverb), wake, WebSocket upgrades, connection tracking, event fan-out, sticky endpoint selection, the handshake key, response caching, blocked path prefixes, and `www.`→apex redirects.
 
 Run it:
 
@@ -117,7 +117,7 @@ make check-heavy   # control plane + operator
 | Staged config | Variables, resources, commands, probes, and sizing wait for the next deploy; scaling and edge switches apply now; deploy applies image + config in one patch, discard available | Staged secrets/domain changes |
 | Environment doctor | Spec-level blockers/warnings/info from the runtime rules, dashboard/CLI/MCP | App introspection (e.g. verifying `trust_proxies` in code) |
 | Previews | GitHub/GitLab webhooks, preview environments with their own host, optional pull-request comments, TTL cleanup, per-application database branching | Per-resource cache/queue policies |
-| Deploy hooks | Per-environment public webhook with rotate/revoke, rate limiting, CLI/MCP/dashboard | Commit-pinned hooks (needs a git source) |
+| Deploy hooks | Per-environment public webhook with rotate/revoke, rate limiting, optional commit pinning, CLI/MCP/dashboard | — |
 | Deploy orchestrator | `DeployJob` drives an in-cluster git build Job, local BuildKit, or prebuilt images through the operator; deploys and hooks can pin a commit, git builds record the resolved commit, built images roll out, health-check, use the plan deploy command, snapshot the applied config so rollbacks restore it, and diff configuration between releases | — |
 | Reverb provisioning | Operator reconciles a `Reverb` CR and the gateway routes it; the control plane creates `<env>-reverb` on enable, removes it on disable/destroy, sweeps orphans hourly, provisions clones with unique hosts, and rejects host conflicts, injects `PUSHER_*`, supports allowed origins, and is carried through export/import (ADR-0006) | Shared presence/Redis scaling |
 | Auth/RBAC | Done: sessions, roles, grants, tokens | Multi-tenant SSO |

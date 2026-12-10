@@ -6883,3 +6883,11 @@ body; clearing the limit restored normal routing.
 the audit page has a Client IP field. Verified: filtering
 `ip=198.51.100.9` returned only rows with that address and the matching CSV
 line.
+
+## Documentation status refresh (loop 462)
+
+README and `docs/06` were reconciled with the pass: current test counts (control
+plane 215, gateway 47, operator 26, MCP 269 tools), SSO, scoped tokens, sealed
+secrets/rotation, providers and importers, log sink, shared build cache, remote
+builders, application duplication, gateway blocked paths/body limits, and
+Bitbucket previews. No code changed.
