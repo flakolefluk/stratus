@@ -2,8 +2,6 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::thread;
 
-use serde_json::json;
-
 #[tokio::test]
 async fn calls_the_generated_path_with_auth_and_query() {
     let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
@@ -19,7 +17,7 @@ async fn calls_the_generated_path_with_auth_and_query() {
         );
         assert!(request.contains("authorization: Bearer test-token"), "{request}");
 
-        let body = r#"{"pending":{},"summary":{"total":0}}"#;
+        let body = r#"{"environment":"staging","pending":{},"summary":{"total":0,"changed":false,"sections":[]}}"#;
         write!(
             stream,
             "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{}",
@@ -31,7 +29,9 @@ async fn calls_the_generated_path_with_auth_and_query() {
 
     let client = stratus_api::Client::new(format!("http://{address}"), "test-token");
     let value = client.get_pending_changes("staging").await.expect("pending changes");
-    assert_eq!(value["summary"]["total"], json!(0));
+    assert_eq!(value.summary.total, 0);
+    assert!(!value.summary.changed);
+    assert!(value.pending.is_object());
     server.join().expect("server");
 }
 
@@ -86,6 +86,17 @@ fn decodes_roles_and_tokens() {
     )
     .expect("invitation");
     assert_eq!(invitation.role, "developer");
+
+    let domain: stratus_api::Domain = serde_json::from_str(
+        r#"{"id":2,"environment_id":3,"hostname":"app.example.test","kind":"custom","status":"active","created_at":"2026-12-10T00:00:00Z","updated_at":"2026-12-10T00:00:00Z"}"#,
+    )
+    .expect("domain");
+    assert_eq!(domain.hostname, "app.example.test");
+
+    let failed: stratus_api::FailedJobs =
+        serde_json::from_str(r#"{"available":true,"total":0,"jobs":[]}"#).expect("failed jobs");
+    assert!(failed.available);
+    assert_eq!(failed.total, 0);
 
     let token: stratus_api::TokenSummary = serde_json::from_str(
         r#"{"id":19,"name":"resume184","scopes":"read,write","last_used_at":null,"last_used_ip":null,"expires_at":null,"days_remaining":null,"days_since_used":0,"stale":false,"organization":null,"application":null,"environment":null,"created_at":"2026-12-07T01:25:36Z"}"#,

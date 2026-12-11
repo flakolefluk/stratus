@@ -93,6 +93,34 @@ pub struct DomainCertificate {
     pub ca: String,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Domain {
+    pub id: i64,
+    pub environment_id: i64,
+    pub hostname: String,
+    pub kind: String,
+    pub status: String,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct FailedJobs {
+    pub available: bool,
+    pub total: i64,
+    pub jobs: Vec<serde_json::Value>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct PendingChanges {
+    pub environment: String,
+    pub pending: serde_json::Value,
+    pub summary: PendingSummary,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct PendingSummary {
+    pub total: i64,
+    pub changed: bool,
+    pub sections: Vec<serde_json::Value>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Organization {
     pub id: i64,
     pub name: String,
@@ -1277,8 +1305,8 @@ impl Client {
             .await
     }
     /// List custom domains
-    pub async fn list_domains(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/environments/{environment}/domains"), &[], None)
+    pub async fn list_domains(&self, environment: &str) -> Result<Vec<Domain>, Error> {
+        self.request("GET", &format!("/environments/{environment}/domains"), &[], None)
             .await
     }
     /// Attach a custom domain
@@ -1310,12 +1338,8 @@ impl Client {
         .await
     }
     /// List failed queue jobs from the environment database
-    pub async fn list_failed_jobs(
-        &self,
-        environment: &str,
-        query: &[(&str, &str)],
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/environments/{environment}/failed-jobs"), query, None)
+    pub async fn list_failed_jobs(&self, environment: &str, query: &[(&str, &str)]) -> Result<FailedJobs, Error> {
+        self.request("GET", &format!("/environments/{environment}/failed-jobs"), query, None)
             .await
     }
     /// Retry the oldest failed jobs in an environment
@@ -1538,8 +1562,8 @@ impl Client {
             .await
     }
     /// Staged configuration waiting for the next deploy
-    pub async fn get_pending_changes(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/environments/{environment}/pending"), &[], None)
+    pub async fn get_pending_changes(&self, environment: &str) -> Result<PendingChanges, Error> {
+        self.request("GET", &format!("/environments/{environment}/pending"), &[], None)
             .await
     }
     /// Drop every staged change
