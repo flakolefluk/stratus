@@ -132,6 +132,7 @@ make check-heavy   # control plane + operator
 ## Verify
 
 ```sh
+make preflight    # check a cluster before installing Stratus
 make dev          # start the local control plane/operator against the dev cluster
 make dev-stop     # stop what `make dev` started
 make doctor       # check the local cluster, process, URL, and disk state

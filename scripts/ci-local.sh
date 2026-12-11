@@ -57,6 +57,7 @@ bash -n scripts/chart-publish.sh
 bash -n scripts/chart-sign.sh
 bash -n scripts/dev-check.sh
 bash -n scripts/dev.sh
+bash -n scripts/preflight.sh
 
 step "CLI, MCP, gateway, generated client"
 cargo check --manifest-path apps/cli/Cargo.toml

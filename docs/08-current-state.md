@@ -51,6 +51,11 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 518 shipped:** `make preflight` checks kubectl/helm, cluster/API, nodes,
+  storage/ingress classes, CNPG, cert-manager, and RBAC before an install;
+  verified on the dev cluster (2 expected warnings).
+- **Loop 517 shipped:** typed environment status/metrics/health/commands/app
+  members (32 models / 43 typed methods) and a `make dev` working-directory fix.
 - **Loop 516 shipped:** `make dev` now starts the local stack (env file,
   port-forwards, migrations, operator, control plane) and `make dev-stop` stops
   it; verified start/stop/restart plus Siren URLs.

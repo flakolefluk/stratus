@@ -64,6 +64,9 @@ chart-sign:
 doctor:
 	bash scripts/dev-check.sh
 
+preflight:
+	bash scripts/preflight.sh
+
 helm-lint:
 	$(HELM) lint deploy/helm/stratus
 

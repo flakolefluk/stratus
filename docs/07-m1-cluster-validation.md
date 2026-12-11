@@ -7661,3 +7661,15 @@ Verified: `make dev` wrote `.dev/env`, reported "No pending migrations found",
 started operator/control-plane, and served health plus Siren staging,
 production, and WebSocket checks. `make dev-stop` left no processes or listeners
 on `:8000`, and a second `make dev` came back healthy.
+
+## Install preflight (loop 518)
+
+`make preflight` checks a cluster before installing: kubectl/helm, kube context
+and API, nodes and OS, StorageClasses/default class, IngressClass, CNPG and
+cert-manager CRDs, and whether the credentials can create deployments.
+Failures exit non-zero; optional prerequisites are warnings
+(`STRATUS_PREFLIGHT_STRICT=1` promotes warnings).
+
+Verified against the dev cluster: cluster, Linux node, default `standard`
+StorageClass, cert-manager, and RBAC passed; CNPG and an IngressClass were
+reported as warnings (expected on this OrbStack cluster).
