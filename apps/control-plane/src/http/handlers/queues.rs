@@ -473,6 +473,10 @@ pub struct QueueAlertStateQuery {
 
 /// List queue backlog alert dedupe windows.
 pub async fn alert_states() -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     match QueueAlertState::query()
         .order_by(QueueAlertState::alerted_at.desc())
         .get()

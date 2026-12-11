@@ -48,6 +48,8 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 511 shipped:** global route/wake/traffic/alert reads require platform
+  admin; verified 403 for a viewer and 200 for admin on all six endpoints.
 - **Loop 510 shipped:** `make chart-publish` packages the chart, pushes it to an
   OCI registry, and reads the tag back. Verified against local Zot
   (`stratus/stratus:0.1.0`) including `helm template` from OCI; the tag was

@@ -7579,3 +7579,12 @@ The push produced `stratus/stratus:0.1.0`, `helm show chart` and `helm template`
 defaults to `ghcr.io/stratus/charts`, auto-enables `--plain-http` for localhost,
 and leaves registry login/credentials to the operator. CI now also packages the
 chart and checks the script syntax.
+
+## Global route and alert reads require admin (loop 511)
+
+The route table, wake history, traffic export, route alert history/states, and
+queue alert states were readable by any API token. They now require platform
+admin, matching the other global observability surfaces.
+
+Verified with a viewer token: all six returned **403**, while the admin token
+returned **200** for each. The throwaway user and token were deleted.

@@ -183,6 +183,10 @@ async fn filtered(query: &RouteQuery) -> Result<(Vec<Value>, usize), String> {
 }
 
 pub async fn index_json(Query(query): Query<RouteQuery>) -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     match filtered(&query).await {
         Ok((routes, total)) => Json(json!({
             "routes": routes,
@@ -382,6 +386,10 @@ pub struct WakeQuery {
 
 /// Recent scale-to-zero wakes recorded in the traffic samples.
 pub async fn wakes(Query(query): Query<WakeQuery>) -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     let hosts = match visible_hosts().await {
         Ok(hosts) => hosts,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
@@ -439,6 +447,10 @@ async fn visible_hosts() -> Result<Vec<String>, String> {
 
 /// Download the sampled gateway traffic as CSV.
 pub async fn traffic_export(Query(query): Query<TrafficExportQuery>) -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     let hosts = match visible_hosts().await {
         Ok(hosts) => hosts,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
@@ -480,6 +492,10 @@ pub async fn traffic_export(Query(query): Query<TrafficExportQuery>) -> Response
 
 /// Current alert dedupe windows, newest first.
 pub async fn alert_states() -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     let states = crate::models::RouteAlertState::query()
         .order_by(crate::models::RouteAlertState::alerted_at.desc())
         .limit(100)
@@ -626,6 +642,10 @@ pub const ALERT_HISTORY_ACTIONS: &[&str] = &[
 ];
 
 pub async fn alerts_history(Query(query): Query<AlertHistoryQuery>) -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     let alerts = crate::services::audit::recent_actions(ALERT_HISTORY_ACTIONS, query.limit as u64).await;
 
     Json(json!({ "alerts": alerts })).into_response()
