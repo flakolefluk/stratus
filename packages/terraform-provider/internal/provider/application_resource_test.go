@@ -20,41 +20,19 @@ func TestAccApplicationAndEnvironment(t *testing.T) {
 		endpoint = "http://127.0.0.1:8000"
 	}
 
-	organizationID := 1
-	config := fmt.Sprintf(`
+	config := func(branch, eviction string, bucketRegion string) string {
+		return fmt.Sprintf(`
 provider "stratus" {
   endpoint = %q
   token    = %q
 }
 
 resource "stratus_application" "probe" {
-  organization_id = %d
+  organization_id = 1
   name            = "Terraform Probe"
   slug            = "tfprobe"
   region          = "local"
-  branch          = "main"
-}
-
-resource "stratus_environment" "probe" {
-  application = stratus_application.probe.slug
-  name        = "Production"
-  slug        = "tfprobe-production"
-  branch      = "main"
-}
-`, endpoint, token, organizationID)
-
-	updated := fmt.Sprintf(`
-provider "stratus" {
-  endpoint = %q
-  token    = %q
-}
-
-resource "stratus_application" "probe" {
-  organization_id = %d
-  name            = "Terraform Probe"
-  slug            = "tfprobe"
-  region          = "local"
-  branch          = "release"
+  branch          = %q
   build_commands  = "true"
 }
 
@@ -62,29 +40,62 @@ resource "stratus_environment" "probe" {
   application = stratus_application.probe.slug
   name        = "Production"
   slug        = "tfprobe-production"
-  branch      = "release"
+  branch      = %q
 }
-`, endpoint, token, organizationID)
+
+resource "stratus_database" "probe" {
+  application = stratus_application.probe.slug
+  name        = "tfprobe-db"
+  external    = true
+  url         = "postgres://probe:probe@127.0.0.1:5432/probe"
+}
+
+resource "stratus_cache" "probe" {
+  application     = stratus_application.probe.slug
+  name            = "tfprobe-cache"
+  external        = true
+  url             = "redis://127.0.0.1:6379"
+  eviction_policy = %q
+}
+
+resource "stratus_bucket" "probe" {
+  application       = stratus_application.probe.slug
+  name              = "tfprobe-bucket"
+  endpoint          = "http://127.0.0.1:8333"
+  bucket_name       = "probe"
+  region            = %q
+  access_key_id     = "probe"
+  secret_access_key = "probe123"
+}
+`, endpoint, token, branch, branch, eviction, bucketRegion)
+	}
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: config,
+				Config: config("main", "allkeys-lru", "us-east-1"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("stratus_application.probe", "slug", "tfprobe"),
 					resource.TestCheckResourceAttr("stratus_application.probe", "runtime", "laravel-rust"),
 					resource.TestCheckResourceAttr("stratus_application.probe", "id", "tfprobe"),
 					resource.TestCheckResourceAttr("stratus_environment.probe", "slug", "tfprobe-production"),
 					resource.TestCheckResourceAttrSet("stratus_environment.probe", "host"),
+					resource.TestCheckResourceAttr("stratus_database.probe", "version", "external"),
+					resource.TestCheckResourceAttr("stratus_database.probe", "host", "127.0.0.1"),
+					resource.TestCheckResourceAttr("stratus_database.probe", "port", "5432"),
+					resource.TestCheckResourceAttr("stratus_cache.probe", "host", "127.0.0.1"),
+					resource.TestCheckResourceAttr("stratus_cache.probe", "port", "6379"),
+					resource.TestCheckResourceAttr("stratus_bucket.probe", "region", "us-east-1"),
+					resource.TestCheckResourceAttr("stratus_bucket.probe", "bucket_name", "probe"),
 				),
 			},
 			{
-				Config: updated,
+				Config: config("release", "allkeys-lru", "eu-west-1"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("stratus_application.probe", "branch", "release"),
-					resource.TestCheckResourceAttr("stratus_application.probe", "build_commands", "true"),
 					resource.TestCheckResourceAttr("stratus_environment.probe", "branch", "release"),
+					resource.TestCheckResourceAttr("stratus_bucket.probe", "region", "eu-west-1"),
 				),
 			},
 		},

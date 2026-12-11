@@ -45,7 +45,7 @@ Negative:
 
 ## Scope
 
-v0.1 covers `stratus_application` and `stratus_environment`. Managed
-databases, caches, queues, and buckets follow in later loops. Renaming an
+v0.1 covers `stratus_application`, `stratus_environment`, `stratus_database`,
+`stratus_cache`, and `stratus_bucket`. Queues follow in a later loop. Renaming an
 application or moving it between organizations replaces it because the API
 does not support those operations.

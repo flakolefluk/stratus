@@ -72,6 +72,15 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 602 shipped:** Terraform managed resources. `stratus_database`,
+  `stratus_cache`, and `stratus_bucket` create/read/update/delete; the
+  acceptance test now applies an external database, an external cache, and a
+  bucket alongside the app and environment, updates the branch and bucket
+  region, and destroys everything (PASS, 0.9 s). Fixed two API gaps:
+  `backup_schedule` on an external database now returns **422** instead of
+  being silently dropped (the provider blocks it at plan time), and deleting
+  an application now removes its `<resource>-env` Secrets (verified live).
+  Go tests: 6 functions; Rust tests unchanged at 404.
 - **Loop 601 shipped:** Terraform provider. `packages/terraform-provider`
   (Go 1.27.5, `terraform-plugin-framework` 1.19.0, ADR-0009) exposes
   `stratus_application` and `stratus_environment` over the JSON:API. The
@@ -2556,9 +2565,9 @@ vertical slice.
     12-hour expiry, failure annotation/audit, orphan and delete cleanup, CLI/
     MCP/OpenAPI/client). A real AWS account was not used; the stub covered the
     request shape and the refresh loop.
-18. ~~**Terraform provider**~~ (started, loop 601: Go provider with
-    application/environment resources, live acceptance test, CI job). Remaining:
-    managed-resource resources, environment import, and a published registry
+18. ~~**Terraform provider**~~ (loops 601-602: Go provider with application,
+    environment, database, cache, and bucket resources, live acceptance test,
+    CI job). Remaining: queues, environment import, and a published registry
     release.
 19. **Build isolation hardening** — RuntimeClass plumbing, gVisor tenant
     validation, BuildKit under gVisor, no service-account tokens,

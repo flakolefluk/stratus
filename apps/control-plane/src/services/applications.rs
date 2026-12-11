@@ -56,6 +56,11 @@ pub async fn delete_cascade(application: Application) -> Result<(), String> {
                 for item in items {
                     if let Some(name) = item.get("name").and_then(serde_json::Value::as_str) {
                         let _ = resources.delete(kind, plural, name).await;
+                        // The resource's connection Secret is not owned by the
+                        // CR, so deleting the app has to remove it too.
+                        if let Ok(store) = EnvironmentSecrets::connect(namespace()).await {
+                            let _ = store.delete_named(&format!("{name}-env")).await;
+                        }
                     }
                 }
             }

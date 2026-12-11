@@ -8067,3 +8067,26 @@ cluster (`TF_ACC=1`, endpoint `http://127.0.0.1:8000`, the dev token):
 Unit tests cover the client (bearer token, request paths, API errors, list +
 find) and pass without a cluster; `gofmt`, `go vet`, and `go test ./...` are
 clean. CI gained a `terraform-provider` job.
+
+### Managed resources (loop 602)
+
+The provider gained `stratus_database`, `stratus_cache`, and `stratus_bucket`.
+Managed databases update storage/extensions/retention/backup schedule/sleep/
+pool/read replicas in place; caches update size/eviction/sleep; buckets update
+endpoint/name/region/path-style/credentials. External databases and caches are
+attach-only, which the API enforces.
+
+The acceptance test now creates `tfprobe`, `tfprobe-production`, an external
+database (`postgres://…@127.0.0.1:5432`), an external cache
+(`redis://127.0.0.1:6379`), and a bucket, checks the parsed host/port and the
+bucket defaults, then updates the branch and the bucket region and destroys
+everything. **PASS** in 0.9 s; the app list returned to `siren`.
+
+Two API gaps surfaced and were fixed:
+
+- `CreateDatabase.backup_schedule` was accepted and silently dropped for
+  external databases. It now returns **422** "backups are not available for
+  external databases", and the provider blocks it at plan time.
+- Deleting an application left `<resource>-env` Secrets behind. The cascade
+  now deletes them along with the CRs; verified by deleting an app with an
+  external cache (`tf3`) and seeing both secrets go.

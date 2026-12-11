@@ -107,3 +107,56 @@ func TestFindEnvironmentListsByApplication(t *testing.T) {
 		t.Fatalf("missing = %+v, %v", missing, err)
 	}
 }
+
+func TestManagedResourcePaths(t *testing.T) {
+	var paths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.Method+" "+r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/applications/probe/databases":
+			_ = json.NewEncoder(w).Encode([]Database{{Name: "probe-db", Spec: DatabaseSpec{Application: "probe", Engine: "postgres", Version: "external", External: true}}})
+		case "/api/applications/probe/caches":
+			_ = json.NewEncoder(w).Encode([]Cache{{Name: "probe-cache", Spec: CacheSpec{Application: "probe", EvictionPolicy: "allkeys-lru", External: true}}})
+		case "/api/applications/probe/buckets":
+			_ = json.NewEncoder(w).Encode([]Bucket{{Name: "probe-bucket", Endpoint: "http://s3", Region: "us-east-1", BucketName: "probe"}})
+		case "/api/buckets/probe-bucket":
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	defer server.Close()
+
+	api := New(server.URL, "token")
+	ctx := context.Background()
+
+	database, err := api.FindDatabase(ctx, "probe", "probe-db")
+	if err != nil || database == nil || !database.Spec.External {
+		t.Fatalf("database = %+v, %v", database, err)
+	}
+	cache, err := api.FindCache(ctx, "probe", "probe-cache")
+	if err != nil || cache == nil || cache.Spec.EvictionPolicy != "allkeys-lru" {
+		t.Fatalf("cache = %+v, %v", cache, err)
+	}
+	bucket, err := api.FindBucket(ctx, "probe", "probe-bucket")
+	if err != nil || bucket == nil || bucket.Region != "us-east-1" {
+		t.Fatalf("bucket = %+v, %v", bucket, err)
+	}
+	if err := api.DeleteBucket(ctx, "probe-bucket"); err != nil {
+		t.Fatalf("delete bucket: %v", err)
+	}
+
+	want := []string{
+		"GET /api/applications/probe/databases",
+		"GET /api/applications/probe/caches",
+		"GET /api/applications/probe/buckets",
+		"DELETE /api/buckets/probe-bucket",
+	}
+	if len(paths) != len(want) {
+		t.Fatalf("paths = %v", paths)
+	}
+	for i := range want {
+		if paths[i] != want[i] {
+			t.Errorf("path %d = %q, want %q", i, paths[i], want[i])
+		}
+	}
+}

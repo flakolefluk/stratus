@@ -87,6 +87,9 @@ func (p *stratusProvider) Resources(_ context.Context) []func() resource.Resourc
 	return []func() resource.Resource{
 		NewApplicationResource,
 		NewEnvironmentResource,
+		NewDatabaseResource,
+		NewCacheResource,
+		NewBucketResource,
 	}
 }
 

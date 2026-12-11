@@ -78,6 +78,67 @@ resource "stratus_environment" "production" {
 update in place. `host` is derived by the control plane when omitted and
 reported back.
 
+### `stratus_database`
+
+```hcl
+resource "stratus_database" "main" {
+  application = stratus_application.web.slug
+  name        = "my-app-db"
+  engine      = "postgres"      # default
+  storage_gb  = 10
+}
+
+resource "stratus_database" "external" {
+  application = stratus_application.web.slug
+  name        = "shared-db"
+  external    = true
+  url         = var.database_url # write-only, sensitive
+}
+```
+
+Managed databases update `storage_gb`, `extensions`, `retention`,
+`backup_schedule`, `sleep_after_seconds`, `pool_size`, and `read_replicas` in
+place. External databases are attach-only: the API rejects updates and
+backup settings for them, and the provider blocks `backup_schedule` at plan
+time. `host` and `port` come from the database status.
+
+### `stratus_cache`
+
+```hcl
+resource "stratus_cache" "main" {
+  application = stratus_application.web.slug
+  name        = "my-app-cache"
+  size_mb     = 256
+}
+
+resource "stratus_cache" "external" {
+  application = stratus_application.web.slug
+  name        = "shared-redis"
+  external    = true
+  url         = var.redis_url # write-only, sensitive
+}
+```
+
+Managed caches update `size_mb`, `eviction_policy`, and
+`sleep_after_seconds`. External caches are attach-only.
+
+### `stratus_bucket`
+
+```hcl
+resource "stratus_bucket" "assets" {
+  application       = stratus_application.web.slug
+  name              = "assets"
+  endpoint          = "https://s3.example.com"
+  bucket_name       = "my-app-assets"
+  region            = "us-east-1"
+  access_key_id     = var.s3_access_key
+  secret_access_key = var.s3_secret_key
+}
+```
+
+`endpoint` falls back to the platform default (bundled object storage).
+Credentials rotate through an in-place update.
+
 ## Tests
 
 Unit tests (client request shape and provider schema) need nothing running:
@@ -100,6 +161,6 @@ in `~/.local/bin`.
 
 ## Scope
 
-v0.1 covers applications and environments. Managed databases, caches, queues,
-and buckets are next; the client (`internal/client`) is the only place that
-talks HTTP.
+v0.1 covers applications, environments, databases, caches, and buckets.
+Queues are next; the client (`internal/client`) is the only place that talks
+HTTP.

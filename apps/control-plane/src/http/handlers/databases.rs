@@ -614,6 +614,16 @@ async fn create(application: &Application, form: CreateDatabase) -> Result<Value
     let external = external_target(&form).map_err(CreateError::Invalid)?;
 
     if let Some(external) = external {
+        if form
+            .backup_schedule
+            .as_deref()
+            .is_some_and(|value| !value.trim().is_empty())
+        {
+            return Err(CreateError::Invalid(
+                "backups are not available for external databases".to_string(),
+            ));
+        }
+
         let secret = format!("{}-env", form.name);
         let values = BTreeMap::from([("DATABASE_URL".to_string(), external.url.clone())]);
         EnvironmentSecrets::connect(namespace())
