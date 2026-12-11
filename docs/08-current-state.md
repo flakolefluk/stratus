@@ -241,6 +241,13 @@
 - **Disk:** **~4.3 GB host** after removing the shared targets for this
   handoff; prune Docker images before the next large build. Build in the Docker VM (not the external SSD, which is very slow for
   Cargo) and copy only the finished binary out.
+- **Build note:** the internal disk is tight; `/Volumes/PortableSSD/tmp` is the
+  external scratch path on this machine. Point long builds there with
+  `STRATUS_TARGET_DIR=/Volumes/PortableSSD/tmp/stratus-target` (or
+  `STRATUS_CI_TARGET=.../stratus-ci-target` for `make ci`). It is exFAT, so
+  builds work but small-file inflation is heavy — an SDK-only target measured
+  **5.7 GB** — and the disk is slower. Docker/OrbStack images and the kind node
+  stay on the internal disk; do not try to move the VM to exFAT.
 - **Build note:** the gateway image is rebuilt from the Zot rust builder because
   Docker Hub rate limits appear intermittently (`docker build -f
   /tmp/gwlinux.Dockerfile` with `FROM
