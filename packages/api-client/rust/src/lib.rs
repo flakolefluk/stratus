@@ -93,6 +93,51 @@ pub struct DomainCertificate {
     pub ca: String,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Organization {
+    pub id: i64,
+    pub name: String,
+    pub slug: String,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+    pub max_applications: Option<i64>,
+    pub max_environments: Option<i64>,
+    pub max_databases: Option<i64>,
+    pub max_caches: Option<i64>,
+    pub max_queues: Option<i64>,
+    pub max_previews: Option<i64>,
+    pub audit_retention_days: Option<i64>,
+    pub max_compute_seconds: Option<i64>,
+    pub max_database_gib_seconds: Option<i64>,
+    pub max_cache_mib_seconds: Option<i64>,
+    pub max_queue_worker_seconds: Option<i64>,
+    pub notification_url: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Invitation {
+    pub id: i64,
+    pub email: String,
+    pub role: String,
+    pub expires_at: Option<String>,
+    pub accepted_at: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Membership {
+    pub id: i64,
+    pub role: String,
+    pub user_id: i64,
+    pub user: Option<User>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct User {
+    pub id: i64,
+    pub name: String,
+    pub email: String,
+    pub two_factor_enabled: bool,
+    pub session_version: Option<i64>,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct OrganizationRole {
     pub id: i64,
     pub name: String,
@@ -1748,8 +1793,8 @@ impl Client {
             .await
     }
     /// List organizations
-    pub async fn list_organizations(&self) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &"/organizations", &[], None).await
+    pub async fn list_organizations(&self) -> Result<Vec<Organization>, Error> {
+        self.request("GET", &"/organizations", &[], None).await
     }
     /// Create an organization
     pub async fn create_organization(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
@@ -2126,8 +2171,8 @@ impl Client {
         .await
     }
     /// List pending organization invitations
-    pub async fn list_invitations(&self, organization: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/organizations/{organization}/invitations"), &[], None)
+    pub async fn list_invitations(&self, organization: &str) -> Result<Vec<Invitation>, Error> {
+        self.request("GET", &format!("/organizations/{organization}/invitations"), &[], None)
             .await
     }
     /// Invite an email to the organization (admin or owner)
@@ -2175,8 +2220,8 @@ impl Client {
         .await
     }
     /// List organization members and roles
-    pub async fn list_members(&self, organization: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/organizations/{organization}/members"), &[], None)
+    pub async fn list_members(&self, organization: &str) -> Result<Vec<Membership>, Error> {
+        self.request("GET", &format!("/organizations/{organization}/members"), &[], None)
             .await
     }
     /// Add a user to the organization (admin or owner)
@@ -2600,8 +2645,8 @@ impl Client {
         self.request_value("GET", &"/usage/export", query, None).await
     }
     /// List users
-    pub async fn list_users(&self) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &"/users", &[], None).await
+    pub async fn list_users(&self) -> Result<Vec<User>, Error> {
+        self.request("GET", &"/users", &[], None).await
     }
     /// Create a user
     pub async fn create_user(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {

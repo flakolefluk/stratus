@@ -69,6 +69,24 @@ fn decodes_roles_and_tokens() {
     .expect("role");
     assert_eq!(role.permissions, vec!["deployments:deploy"]);
 
+    let user: stratus_api::User = serde_json::from_str(
+        r#"{"id":1,"name":"Alice Owner","email":"alice@example.test","two_factor_enabled":false,"session_version":0,"created_at":"2026-12-05T22:28:40Z","updated_at":"2026-12-05T22:28:40Z"}"#,
+    )
+    .expect("user");
+    assert_eq!(user.email, "alice@example.test");
+
+    let membership: stratus_api::Membership = serde_json::from_str(
+        r#"{"id":1,"role":"owner","user_id":1,"user":{"id":1,"name":"Alice Owner","email":"alice@example.test","two_factor_enabled":false,"session_version":0}}"#,
+    )
+    .expect("membership");
+    assert_eq!(membership.user.expect("nested user").name, "Alice Owner");
+
+    let invitation: stratus_api::Invitation = serde_json::from_str(
+        r#"{"id":3,"email":"new@example.test","role":"developer","expires_at":null,"accepted_at":null}"#,
+    )
+    .expect("invitation");
+    assert_eq!(invitation.role, "developer");
+
     let token: stratus_api::TokenSummary = serde_json::from_str(
         r#"{"id":19,"name":"resume184","scopes":"read,write","last_used_at":null,"last_used_ip":null,"expires_at":null,"days_remaining":null,"days_since_used":0,"stale":false,"organization":null,"application":null,"environment":null,"created_at":"2026-12-07T01:25:36Z"}"#,
     )

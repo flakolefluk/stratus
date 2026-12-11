@@ -274,6 +274,12 @@ paths:
       responses:
         "200":
           description: Organizations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Organization"
     post:
       operationId: createOrganization
       summary: Create an organization
@@ -4095,6 +4101,12 @@ paths:
       responses:
         "200":
           description: Users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
     post:
       operationId: createUser
       summary: Create a user
@@ -4876,6 +4888,12 @@ paths:
       responses:
         "200":
           description: Members
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Membership"
     post:
       operationId: addMember
       summary: Add a user to the organization (admin or owner)
@@ -4912,6 +4930,12 @@ paths:
       responses:
         "200":
           description: Invitations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Invitation"
     post:
       operationId: createInvitation
       summary: Invite an email to the organization (admin or owner)
@@ -6112,6 +6136,50 @@ components:
         updated_at:
           type: string
           format: date-time
+    User:
+      type: object
+      required: [id, name, email, two_factor_enabled]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        two_factor_enabled:
+          type: boolean
+        session_version:
+          type: integer
+        created_at:
+          type: string
+        updated_at:
+          type: string
+    Membership:
+      type: object
+      required: [id, role, user_id]
+      properties:
+        id:
+          type: integer
+        role:
+          type: string
+        user_id:
+          type: integer
+        user:
+          $ref: "#/components/schemas/User"
+    Invitation:
+      type: object
+      required: [id, email, role]
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+        role:
+          type: string
+        expires_at:
+          type: [string, "null"]
+        accepted_at:
+          type: [string, "null"]
     OrganizationRole:
       type: object
       required: [id, name, slug, role, base_role, permissions]
