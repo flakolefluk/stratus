@@ -53,7 +53,7 @@
 
 ### State at this handoff
 
-- **Context:** **~528k / 1,000,000 (53%)** after loops 532-578; **~580 session
+- **Context:** **~536k / 1,000,000 (54%)** after loops 532-582; **~600 session
   messages**. Compaction is not needed for this pass; start the next pass in a
   fresh session anyway. Tree is clean after the batch push with this handoff.
 - **HEAD:** run `git log -1`. **CI is account-blocked:** every job since the
@@ -61,6 +61,13 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 582 shipped:** chart `values.schema.json` and the pass handoff.
+- **Loop 581 shipped:** gateway/operator resource defaults and a
+  no-audit-checkpoint alert.
+- **Loop 580 shipped:** a gateway Grafana dashboard in the same ConfigMap.
+- **Loop 579 shipped:** `make chart-check` / `scripts/chart-check.sh` renders
+  default, hardened, external-dependency, and second-release variants, runs
+  `helm lint`, and is wired into CI.
 - **Loop 578 shipped:** final gate for observability/chart hardening: 249
   control-plane + 27 operator tests, clippy/fmt, `make doctor`, live
   `/metrics` (including the token guard), PDB lifecycle, and chart lint/render.
@@ -2506,6 +2513,9 @@ vertical slice.
 > **App PDBs come from the operator.** Environments with more than one replica
 > (or an HPA) get `<name>` PodDisruptionBudget with `maxUnavailable: 1`;
 > scaling back to one replica removes it.
+>
+> **Chart validation:** `make chart-check` runs lint plus four render
+> variants and parses the YAML; `values.schema.json` types the main values.
 >
 > **Chart hardening is opt-in except PDBs.** `networkPolicy.enabled`,
 > `autoscaling.controlPlane.enabled`, and ServiceMonitor/rules default off;

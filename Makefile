@@ -4,7 +4,7 @@ CARGO ?= $(HOME)/.cargo/bin/cargo
 KUBECTL ?= kubectl
 HELM ?= helm
 
-.PHONY: help test fmt clippy check check-light check-heavy dev cluster helm-lint yaml install clean
+.PHONY: help test fmt clippy check check-light check-heavy dev cluster helm-lint chart-check yaml install clean
 
 help:
 	@echo "Stratus — common targets"
@@ -14,6 +14,7 @@ help:
 	@echo "  make dev         Create a kind cluster and install the dev dependencies"
 	@echo "  make cluster     Create a k3d cluster (requires k3d)"
 	@echo "  make helm-lint   Lint the Helm chart (requires helm)"
+	@echo "  make chart-check Render and validate chart variants (requires helm)"
 	@echo "  make yaml        Parse all YAML files with Ruby"
 	@echo "  make install     Print the k3s install command"
 
@@ -69,6 +70,9 @@ preflight:
 
 helm-lint:
 	$(HELM) lint deploy/helm/stratus
+
+chart-check:
+	bash scripts/chart-check.sh
 
 yaml:
 	ruby -e 'require "yaml"; files = Dir.glob("{deploy/compose,deploy/dev/kind,deploy/helm/stratus/crds,packages}/**/*.{yaml,yml}").reject { |f| f.include?("node_modules") } + ["deploy/helm/stratus/values.yaml"]; files.each { |f| YAML.load_file(f); puts "ok #{f}" }'

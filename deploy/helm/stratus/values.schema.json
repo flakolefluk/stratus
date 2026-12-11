@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "Stratus chart values",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "domain": { "type": "string" },
+    "createNamespace": { "type": "boolean" },
+    "namespace": { "type": "string" },
+    "image": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "repository": { "type": "string" },
+        "tag": { "type": "string" },
+        "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] }
+      }
+    },
+    "secrets": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "dashboardPassword": { "type": "string" },
+        "kms": { "type": "object", "additionalProperties": true },
+        "keyFile": { "type": "object", "additionalProperties": true }
+      }
+    },
+    "controlPlane": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "replicas": { "type": "integer", "minimum": 1 },
+        "migrations": { "type": "object", "additionalProperties": true },
+        "resources": { "type": "object", "additionalProperties": true },
+        "env": { "type": "object", "additionalProperties": true }
+      }
+    },
+    "security": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "apiRateLimitPerMinute": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "token": { "type": "string" },
+        "serviceMonitor": { "type": "object", "additionalProperties": true },
+        "prometheusRule": { "type": "object", "additionalProperties": true },
+        "dashboard": { "type": "object", "additionalProperties": true }
+      }
+    },
+    "observability": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "otlpEndpoint": { "type": "string" },
+        "sentryDsn": { "type": "string" },
+        "serviceName": { "type": "string" },
+        "sampler": { "type": "string" },
+        "sampleRatio": { "type": "string" }
+      }
+    },
+    "gateway": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "replicas": { "type": "integer", "minimum": 1 },
+        "resources": { "type": "object", "additionalProperties": true },
+        "image": { "type": "object", "additionalProperties": true },
+        "service": { "type": "object", "additionalProperties": true },
+        "tls": { "type": "object", "additionalProperties": true },
+        "cache": { "type": "object", "additionalProperties": true }
+      }
+    },
+    "operator": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "replicas": { "type": "integer", "minimum": 1 },
+        "resources": { "type": "object", "additionalProperties": true },
+        "image": { "type": "object", "additionalProperties": true },
+        "wakeProxyImage": { "type": "object", "additionalProperties": true }
+      }
+    },
+    "postgres": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "mode": { "type": "string", "enum": ["bundled", "external"] },
+        "url": { "type": "string" },
+        "storage": { "type": "string" }
+      }
+    },
+    "valkey": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "url": { "type": "string" }
+      }
+    },
+    "registry": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "url": { "type": "string" }
+      }
+    },
+    "buildkit": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "addr": { "type": "string" }
+      }
+    },
+    "ingress": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "className": { "type": "string" },
+        "host": { "type": "string" }
+      }
+    },
+    "scim": { "type": "object", "additionalProperties": true },
+    "saml": { "type": "object", "additionalProperties": true },
+    "objectStorage": { "type": "object", "additionalProperties": true },
+    "common": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "priorityClassName": { "type": "string" },
+        "nodeSelector": { "type": "object", "additionalProperties": true },
+        "tolerations": { "type": "array" }
+      }
+    },
+    "podDisruptionBudgets": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean" }
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "ingressNamespace": { "type": "string" },
+        "monitoringNamespace": { "type": "string" },
+        "allowCIDRs": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "autoscaling": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "controlPlane": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "minReplicas": { "type": "integer", "minimum": 1 },
+            "maxReplicas": { "type": "integer", "minimum": 1 },
+            "targetCPUUtilizationPercentage": { "type": "integer", "minimum": 1, "maximum": 100 }
+          }
+        }
+      }
+    },
+    "topologySpreadConstraints": { "type": "array" },
+    "build": { "type": "object", "additionalProperties": true },
+    "logs": { "type": "object", "additionalProperties": true },
+    "resources": { "type": "object", "additionalProperties": true }
+  }
+}

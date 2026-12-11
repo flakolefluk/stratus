@@ -153,7 +153,13 @@ observability:
 
 gateway:
   replicas: 1
-  resources: {}
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
   image:
     repository: ghcr.io/stratus/gateway
     tag: "0.1.0"
@@ -189,7 +195,13 @@ operator:
   # a second release or a namespace-scoped install).
   enabled: true
   replicas: 1
-  resources: {}
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
   image:
     repository: ghcr.io/stratus/operator
     tag: "0.1.0"

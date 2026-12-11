@@ -55,4 +55,43 @@ data:
         }
       ]
     }
+  stratus-gateway.json: |-
+    {
+      "title": "Stratus gateway",
+      "uid": "stratus-gateway",
+      "schemaVersion": 39,
+      "refresh": "30s",
+      "panels": [
+        {
+          "type": "timeseries",
+          "title": "Gateway request rate",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+          "targets": [{ "expr": "sum(rate(stratus_gateway_requests_total[5m]))", "legendFormat": "requests/s" }]
+        },
+        {
+          "type": "timeseries",
+          "title": "Gateway 5xx",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+          "targets": [{ "expr": "sum(rate(stratus_gateway_responses_5xx_total[5m]))", "legendFormat": "5xx/s" }]
+        },
+        {
+          "type": "timeseries",
+          "title": "Cache hits",
+          "gridPos": { "h": 8, "w": 8, "x": 0, "y": 8 },
+          "targets": [{ "expr": "sum(rate(stratus_gateway_cache_hits_total[5m]))", "legendFormat": "hits/s" }]
+        },
+        {
+          "type": "timeseries",
+          "title": "Wakes",
+          "gridPos": { "h": 8, "w": 8, "x": 8, "y": 8 },
+          "targets": [{ "expr": "sum(rate(stratus_gateway_wakes_total[5m]))", "legendFormat": "wakes/s" }]
+        },
+        {
+          "type": "timeseries",
+          "title": "Upstream errors",
+          "gridPos": { "h": 8, "w": 8, "x": 16, "y": 8 },
+          "targets": [{ "expr": "sum(rate(stratus_gateway_upstream_errors_total[5m]))", "legendFormat": "errors/s" }]
+        }
+      ]
+    }
 {{- end }}

@@ -26,6 +26,7 @@ jobs:
       - run: ruby -e 'require "yaml"; files = Dir.glob("{deploy/compose,deploy/dev/kind,deploy/helm/stratus/crds,packages}/**/*.{yaml,yml}") + ["deploy/helm/stratus/values.yaml"]; files.each { |f| YAML.load_file(f); puts "ok " + f }'
       - uses: azure/setup-helm@v4
       - run: helm template stratus deploy/helm/stratus --namespace stratus-system --set secrets.dashboardPassword=ci-test >/dev/null
+      - run: bash scripts/chart-check.sh
       - run: helm package deploy/helm/stratus -d dist
 
   shell:
@@ -34,6 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sh -n deploy/install/k3s.sh
+      - run: bash -n scripts/chart-check.sh
       - run: bash -n scripts/chart-publish.sh
       - run: bash -n scripts/chart-sign.sh
 

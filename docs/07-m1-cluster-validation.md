@@ -7831,6 +7831,11 @@ memory/keys/clients and queue depth from the latest samples, the
   the control plane, a control-plane HPA, topology spread values, and seccomp
   `RuntimeDefault` on all three workloads.
 
+Chart validation: `make chart-check` (lint + default/hardened/external/
+second-release renders) passes, and `values.schema.json` types the main
+values. Gateway and operator now have resource defaults, and the alert set
+includes a missing-audit-checkpoint rule.
+
 Verified live after a release rebuild: `/metrics` returned
 `text/plain; version=0.0.4` with all series (`stratus_http_requests_total`,
 `stratus_audit_checkpoint_age_seconds`, `stratus_api_rate_limit_per_minute`,
