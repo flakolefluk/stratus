@@ -61,6 +61,13 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 596 shipped:** real gVisor validation: runsc installed in the kind
+  node, `RuntimeClass/gvisor` created, and a tenant command Job plus the
+  staging app pod ran with `/proc/version` `4.19.0-gvisor` while staging
+  stayed 200; the env override was then removed.
+- **Loop 595 shipped:** gVisor tarball verified and installed in the dev kind
+  node (`runsc` + shim + `gvisor-bin`), containerd configured with a `runsc`
+  handler, and a probe pod confirmed the sandbox.
 - **Loop 594 shipped:** ADR-0003 status update, docs, and the final gate.
 - **Loop 593 shipped:** live RuntimeClass verification: a `stratus-runc`
   RuntimeClass reached the staging Deployment and a command Job, and cleared
@@ -2541,6 +2548,14 @@ vertical slice.
 > **App PDBs come from the operator.** Environments with more than one replica
 > (or an HPA) get `<name>` PodDisruptionBudget with `maxUnavailable: 1`;
 > scaling back to one replica removes it.
+>
+> **gVisor is installed in the dev node.** `/usr/local/bin/runsc`, its shim,
+> `gvisor-bin/`, and `RuntimeClass/gvisor` (handler `runsc`) exist; containerd
+> has the `runsc` runtime stanza (backup at
+> `/etc/containerd/config.toml.pre-gvisor`). Set
+> `STRATUS_TENANT_RUNTIME_CLASS=gvisor` (and optionally
+> `STRATUS_BUILD_RUNTIME_CLASS=gvisor`) to use it. BuildKit under gVisor was
+> not exercised; tenant Deployments and command Jobs were.
 >
 > **Runtime isolation is opt-in.** `STRATUS_BUILD_RUNTIME_CLASS` applies to
 > build Jobs; `STRATUS_TENANT_RUNTIME_CLASS` applies to app/canary/queue/

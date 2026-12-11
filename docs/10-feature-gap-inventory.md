@@ -82,7 +82,7 @@ between you and that sentence.
 |---|---|
 | ~~**Registry retention / GC**~~ | **Done (loop 396).** Environment images and the last 10 deployments per environment survive; everything else is deleted through the OCI API, with a daily task, CLI, API, and MCP surface. |
 | ~~**Secrets at rest**~~ | **Done (loops 408/414/417/418).** Release snapshots, sensitive CR env values, and staged Postgres settings are AES-256-GCM sealed; `maintenance:reseal-secrets` rotates all three. Vault Transit unwrapping is built in (loop 501); sealed box storage remains a deployment choice. |
-| **Build isolation enforcement** | **Partial (loops 590-594).** RuntimeClass plumbing covers build, command, scheduler, and tenant app pods; the chart takes existing gVisor/Kata classes. Installing the sandbox runtime, egress allowlists, pids/disk quotas, and admission-time verification remain. |
+| **Build isolation enforcement** | **Partial (loops 590-594).** RuntimeClass plumbing covers build, command, scheduler, and tenant app pods; the chart takes existing gVisor/Kata classes. gVisor `runsc` is installed in the dev node and validated for tenant pods/commands; real-cluster runtime install, egress allowlists, pids/disk quotas, BuildKit-under-sandbox, and admission-time verification remain. |
 | ~~**Log retention**~~ | **Done (loops 409/412/413/415/420/431).** Hourly chunks, pruned daily, dashboard/search/export, an S3 sink, and sink retention. |
 | ~~**Error tracking**~~ | **Done (loops 402/405).** OTLP tracing and Sentry error tracking are wired. |
 | ~~**Generated SDKs**~~ | **Done (loop 430).** TypeScript schema types plus a generated Rust client (337 methods) checked in CI, with typed models for schema-backed operations (232 models / 271 methods, loops 506-560). |

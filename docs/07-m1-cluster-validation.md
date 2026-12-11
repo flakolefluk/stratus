@@ -7879,5 +7879,12 @@ Verified live with a `stratus-runc` RuntimeClass (handler `runc`, already
 present in kind): the staging Deployment and a `true` command Job both showed
 `runtimeClassName: stratus-runc`, staging stayed 200, and removing the env
 vars made server-side apply clear the field (new pod on the default runtime).
-The test RuntimeClass was deleted. ADR-0003 is now Accepted (partial), with
-egress allowlists, quotas, and image verification still pending.
+Then gVisor itself was installed into the dev kind node: the verified
+`gvisor.tar.bz2` (20261207.3) was copied in with `gvisor-bin/`, containerd
+gained a `runsc` runtime stanza, and `RuntimeClass/gvisor` was created. A
+probe pod reported `/proc/version` `4.19.0-gvisor`; with
+`STRATUS_TENANT_RUNTIME_CLASS=gvisor`, a command Job and the staging app pod
+both ran under gVisor while staging stayed **200**. The override was removed
+afterward; gVisor remains installed for future validation. BuildKit under
+gVisor was not exercised. ADR-0003 is Accepted (partial), with egress
+allowlists, quotas, image verification, and BuildKit-under-sandbox pending.
