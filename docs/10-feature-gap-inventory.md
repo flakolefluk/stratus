@@ -55,7 +55,7 @@ between you and that sentence.
 | 2 | Source control | **Partial** | GitHub (token/OAuth, pickers, detection, CLI/MCP), GitLab, and Bitbucket connection with CLI/MCP (loops 421-436). All three providers support token and OAuth connection; no provider gaps remain. |
 | 3 | App/env registry | **Done** | Staged config covers rollout settings and domain edits (with a badge on the app page) |
 | 4 | Deploy orchestrator | **Done** | Commit-pinned hooks and API deploys (loop 411); releases snapshot config (encrypted, masked in API/UI), rollback restores it, and releases diff config |
-| 5 | Build service | **Partial** | Git sources build in a Job from the generated Dockerfile (407), record the resolved commit (410), share a BuildKit cache PVC (426), and can run on an existing sandbox RuntimeClass via `isolation.buildRuntimeClass` (590-594); remaining: install gVisor/Kata, egress allowlists, and cosign signing/attestations. |
+| 5 | Build service | **Partial** | Git sources build in a Job from the generated Dockerfile (407), record the resolved commit (410), share a BuildKit cache PVC (426), and run on an existing sandbox RuntimeClass via `isolation.buildRuntimeClass` — validated under real gVisor BuildKit in loop 597. Remaining: egress allowlists, pids/disk quotas, and cosign signing/attestations. |
 | 6 | Runtime operator | **Done** | Multi-replica environments get an operator-managed PDB (loop 575); the `App`/`Build` CRD path is unused by the deploy flow. Multi-cluster remains separate. |
 | 7 | Gateway | **Partial** | Per-environment blocked path prefixes (458), body limits (460), CIDR allowlists, rate limits, cache purges by host/tag/URL; WAF suites/edge integrations remain integrate-don't-build |
 | 8 | Scheduler | **Done** | `schedule:list` runs from the dashboard/API (loop 401); scheduler CronJobs verified to run while the app sleeps |
@@ -82,7 +82,7 @@ between you and that sentence.
 |---|---|
 | ~~**Registry retention / GC**~~ | **Done (loop 396).** Environment images and the last 10 deployments per environment survive; everything else is deleted through the OCI API, with a daily task, CLI, API, and MCP surface. |
 | ~~**Secrets at rest**~~ | **Done (loops 408/414/417/418).** Release snapshots, sensitive CR env values, and staged Postgres settings are AES-256-GCM sealed; `maintenance:reseal-secrets` rotates all three. Vault Transit unwrapping is built in (loop 501); sealed box storage remains a deployment choice. |
-| **Build isolation enforcement** | **Partial (loops 590-594).** RuntimeClass plumbing covers build, command, scheduler, and tenant app pods; the chart takes existing gVisor/Kata classes. gVisor `runsc` is installed in the dev node and validated for tenant pods/commands; real-cluster runtime install, egress allowlists, pids/disk quotas, BuildKit-under-sandbox, and admission-time verification remain. |
+| **Build isolation enforcement** | **Partial (loops 590-597).** RuntimeClass plumbing covers build, command, scheduler, and tenant app pods; the chart takes existing gVisor/Kata classes. gVisor `runsc` is installed in the dev node and validated for tenant pods/commands and the in-cluster BuildKit build Job (image built and pushed under `4.19.0-gvisor`). Remaining: real-cluster runtime install, egress allowlists, pids/disk quotas, and admission-time verification. |
 | ~~**Log retention**~~ | **Done (loops 409/412/413/415/420/431).** Hourly chunks, pruned daily, dashboard/search/export, an S3 sink, and sink retention. |
 | ~~**Error tracking**~~ | **Done (loops 402/405).** OTLP tracing and Sentry error tracking are wired. |
 | ~~**Generated SDKs**~~ | **Done (loop 430).** TypeScript schema types plus a generated Rust client (337 methods) checked in CI, with typed models for schema-backed operations (232 models / 271 methods, loops 506-560). |
@@ -111,7 +111,7 @@ Remote builders are per-application (448) and CycloneDX SBOMs ship (504); remain
 Remaining: **multi-cluster targets** (the `Cluster` trait is an
 `UnconfiguredCluster` stub), **HA Postgres/PITR on multiple nodes**,
 **remaining external adapters** (SQS, ECR; RDS/Neon/Aurora and ElastiCache attach via external database/cache), **bundled MySQL
-operator**, ~~**SAML**~~ (OIDC 428, SAML 485), **Terraform provider** (GitHub Action shipped in 440), **security hardening** (gVisor/Kata, cosign signing/attestations).
+operator**, ~~**SAML**~~ (OIDC 428, SAML 485), **Terraform provider** (GitHub Action shipped in 440), **security hardening** (gVisor/Kata validated in the dev node including BuildKit, loops 595-597; egress allowlists and cosign signing/attestations pending).
 
 ---
 

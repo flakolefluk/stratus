@@ -52,24 +52,35 @@
 > NetworkPolicy/HPA/seccomp, chart validation, and gateway dashboards; loops
 > 583-589 added audit/token/platform dashboard parity; loops 590-596 added
 > RuntimeClass plumbing for builds and tenant workloads and validated tenant
-> commands/pods under real gVisor. Remaining work is install/publishing,
-> public ACME/DNS, large adapters (MySQL/SQS/ECR), keyless cosign, fresh-host
-> onboarding, multi-cluster, Terraform, BuildKit-under-gVisor and egress
-> hardening, and multi-node HA. See `docs/09-session-performance.md` for the
-> rules.
+> commands/pods under real gVisor; loop 597 validated the in-cluster BuildKit
+> build Job under gVisor (image built and pushed, tag pulled, deploy command
+> ran). Remaining work is install/publishing, public ACME/DNS, large adapters
+> (MySQL/SQS/ECR), keyless cosign, fresh-host onboarding, multi-cluster,
+> Terraform, build egress allowlists/quotas/admission checks, and multi-node
+> HA. See `docs/09-session-performance.md` for the rules.
 
 ### State at this handoff
 
-- **Context:** **~618k / 1,000,000 (62%)** after loops 532-596; **741 session
-  messages**. This is the prepared compaction handoff: **no in-flight work**,
-  nothing uncommitted, and the next pass should start in a fresh session after
-  compaction, re-read this file, run the resume checklist, and continue from
-  **Next loop candidates (post-596)**.
+- **Context:** **~65k / 1,000,000 (6%)** after loop 597 in a fresh session;
+  the handoff below is the loop-596 compaction checkpoint plus loop 597.
+  **No in-flight work**, nothing uncommitted. Continue from **Next loop
+  candidates (post-596)**.
 - **HEAD:** run `git log -1`. **CI is account-blocked:** every job since the
   loop-503 push fails in ~1s with "recent account payments have failed or your
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 597 shipped:** BuildKit under gVisor. With
+  `STRATUS_BUILD_RUNTIME_CLASS=gvisor`, a real in-cluster git build Job ran for
+  a throwaway app: pod `runtimeClassName=gvisor`, `/proc/version`
+  `4.19.0-gvisor` in the build container, BuildKit pulled the base image from
+  Zot, built, exported, and pushed
+  `host.docker.internal:5050/gvisorprobe:manual-225@sha256:f8df73a0…`, recorded
+  `stratus-commit: 0467205b…`, and the deploy-command Job completed. No code
+  change was needed. Cleanup removed the app, its CR/workloads, the registry
+  repository, and the override; baseline is 6 pods, 0 Jobs, staging/prod/HTTPS
+  200. Also found the operator had exited unnoticed (stuck `health_checking`
+  with no Deployment) and restarted it.
 - **Loop 596 shipped:** real gVisor validation: runsc installed in the kind
   node, `RuntimeClass/gvisor` created, and a tenant command Job plus the
   staging app pod ran with `/proc/version` `4.19.0-gvisor` while staging
@@ -327,9 +338,11 @@
   only the `siren` application and PR 7 preview, the operator `smoke` fixture,
   no caches/databases/queues, no custom roles or org-scoped tokens left over.
   `make doctor` passes; the stack runs under `make dev` (PIDs in `.dev/`).
-- **Disk:** **~3.4 GB host** after removing shared and per-crate targets for
-  this handoff; prune Docker images/build cache before the next large build. Build in the Docker VM (not the external SSD, which is very slow for
-  Cargo) and copy only the finished binary out.
+  Verified again after loop 597: health 200, staging/production/HTTPS 200, API
+  401/200, 0 Jobs, no managed resources.
+- **Disk:** **~7.1 GB host** after loop 597; prune Docker images/build cache
+  before the next large build. Build in the Docker VM (not the external SSD,
+  which is very slow for Cargo) and copy only the finished binary out.
 - **Build note:** internal disk remains the default for builds. If it gets
   tight, `/Volumes/PortableSSD/tmp` is an optional fallback:
   `STRATUS_TARGET_DIR=/Volumes/PortableSSD/tmp/stratus-target` (or
@@ -2503,8 +2516,8 @@ vertical slice.
     go-ahead (listed in the handoff's report-first set).
 18. **Terraform provider** — the GitHub Action ships (440); a provider is
     unblocked but large and not started.
-19. **Build isolation hardening** — RuntimeClass plumbing and gVisor tenant
-    validation are done (590-596). Remaining: BuildKit under gVisor, egress
+19. **Build isolation hardening** — RuntimeClass plumbing, gVisor tenant
+    validation, and BuildKit under gVisor are done (591-597). Remaining: egress
     allowlists/metadata blocking, pids/disk quotas, and admission-time image
     verification.
 20. ~~**CLI/MCP/dashboard parity**~~ (done, loops 583-589: audit checkpoint
@@ -2572,13 +2585,21 @@ vertical slice.
 > (or an HPA) get `<name>` PodDisruptionBudget with `maxUnavailable: 1`;
 > scaling back to one replica removes it.
 >
+> **The operator can exit and leave CRs unreconciled.** If a deploy sits at
+> `health_checking` with no Deployment, run `pgrep -fl stratus-operator` first;
+> restart it with `RUST_LOG=info STRATUS_SECRET_KEY_FILE=/tmp/stratus-key exec
+> /tmp/stratus-operator` and it reconciles immediately. Loop 597 hit this after
+> the operator had exited unnoticed. `make doctor` also checks the process.
+>
 > **gVisor is installed in the dev node.** `/usr/local/bin/runsc`, its shim,
 > `gvisor-bin/`, and `RuntimeClass/gvisor` (handler `runsc`) exist; containerd
 > has the `runsc` runtime stanza (backup at
 > `/etc/containerd/config.toml.pre-gvisor`). Set
 > `STRATUS_TENANT_RUNTIME_CLASS=gvisor` (and optionally
-> `STRATUS_BUILD_RUNTIME_CLASS=gvisor`) to use it. BuildKit under gVisor was
-> not exercised; tenant Deployments and command Jobs were.
+> `STRATUS_BUILD_RUNTIME_CLASS=gvisor`) to use it. Tenant Deployments, command
+> Jobs, and the in-cluster BuildKit build Job were all validated under gVisor
+> (loops 596/597); egress allowlists, quotas, and admission-time image checks
+> remain.
 >
 > gVisor is installed in the dev node; see the gotcha below. **Runtime
 > isolation is opt-in.** `STRATUS_BUILD_RUNTIME_CLASS` applies to

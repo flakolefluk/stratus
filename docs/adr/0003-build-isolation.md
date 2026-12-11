@@ -49,7 +49,7 @@ Runtime workloads get the same treatment at a lower intensity:
 - CPU/memory/pids/disk quotas; OOM isolation.
 - No privileged containers; no host PID/net namespaces.
 
-## Implementation status (loops 590-593)
+## Implementation status (loops 590-597)
 
 - Rootless BuildKit in a per-deployment Job with an ephemeral workspace, a
   wall-clock timeout, a shared cache, and no Docker socket.
@@ -59,6 +59,10 @@ Runtime workloads get the same treatment at a lower intensity:
   The chart exposes them as `isolation.buildRuntimeClass` and
   `isolation.tenantRuntimeClass`; installing gVisor/Kata and its RuntimeClass
   remains a cluster/deployment decision.
+- Tier 2 is exercised in the dev kind node: gVisor `runsc` +
+  `RuntimeClass/gvisor` run tenant Deployments, one-off command Jobs, and the
+  privileged rootless BuildKit build Job (`/proc/version` `4.19.0-gvisor`;
+  image built and pushed in loop 597).
 - Still pending from this ADR: egress allowlists/metadata blocking, pids/disk
   quotas, build-secret isolation beyond the git token, and admission-time image
   verification.

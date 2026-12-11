@@ -7885,6 +7885,46 @@ gained a `runsc` runtime stanza, and `RuntimeClass/gvisor` was created. A
 probe pod reported `/proc/version` `4.19.0-gvisor`; with
 `STRATUS_TENANT_RUNTIME_CLASS=gvisor`, a command Job and the staging app pod
 both ran under gVisor while staging stayed **200**. The override was removed
-afterward; gVisor remains installed for future validation. BuildKit under
-gVisor was not exercised. ADR-0003 is Accepted (partial), with egress
-allowlists, quotas, image verification, and BuildKit-under-sandbox pending.
+afterward; gVisor remains installed for future validation. ADR-0003 is
+Accepted (partial), with egress allowlists, quotas, and image verification
+pending.
+
+## BuildKit under gVisor (loop 597)
+
+The in-cluster build path was exercised with the build Job on the sandbox
+runtime (`STRATUS_BUILD_RUNTIME_CLASS=gvisor`). No code change was needed: the
+existing privileged, rootless `moby/buildkit:rootless` Job runs under `runsc`.
+
+Setup:
+
+- A throwaway application (`gvisorprobe`) pointed `repository` at a tiny bare
+  repository served by `git daemon` on the host
+  (`git://host.docker.internal/tiny.git`), with `build_commands` overridden to
+  create a stub binary so the build did not compile Siren.
+- The control plane ran with `STRATUS_BUILD_RUNTIME_CLASS=gvisor`; the build
+  base image was the local Zot copy of `stratus/rust:1.100-bookworm`.
+
+Result:
+
+- The Job pod carried `runtimeClassName: gvisor`; `cat /proc/version` inside
+  the **build** container returned `Linux version 4.19.0-gvisor`.
+- The clone init container ran, BuildKit pulled the base image from the HTTP
+  registry, ran the generated Dockerfile, exported the image, and pushed layers
+  plus manifest to Zot:
+  `host.docker.internal:5050/gvisorprobe:manual-225@sha256:f8df73a0…`.
+- `stratus-commit: 0467205b…` was recorded from the clone, and deployment 225
+  advanced to `health_checking` with the image set.
+- The registry reported the tag, the node pulled the image in 181 ms, and the
+  deploy-command Job completed.
+- The stub container then exited 0 (it does not serve HTTP), so the app pod
+  looped; that is the fixture, not a build failure.
+
+Cleanup: application deleted (CR, Deployment, Service, Jobs gone), the Zot
+repository deleted, the git daemon stopped, and the runtime-class override
+removed. Baseline restored: staging/production/HTTPS **200**, 0 Jobs, 6 pods.
+
+One operational finding: the operator process had exited between the resume
+check and the deploy, so the environment CR stayed unreconciled and
+deployment 225 sat at `health_checking` with no Deployment. Restarting the
+operator reconciled it immediately. Check `pgrep -fl stratus-operator` (or
+`make doctor`) before diagnosing a stuck rollout.
