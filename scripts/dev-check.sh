@@ -132,6 +132,21 @@ for binary in stratus-control-plane stratus-operator stratus-cli stratus-mcp; do
     fi
 done
 
+echo "== dev stack"
+if [ -f "$ROOT/.dev/env" ]; then
+    ok ".dev/env present"
+else
+    warn "no .dev/env (run make dev)"
+fi
+for process in control-plane operator; do
+    pid_file="$ROOT/.dev/$process.pid"
+    if [ -f "$pid_file" ] && kill -0 "$(cat "$pid_file")" 2>/dev/null; then
+        ok "make dev $process (pid $(cat "$pid_file"))"
+    else
+        warn "$process is not running under make dev"
+    fi
+done
+
 echo "== git"
 dirty="$(git status --porcelain | wc -l | tr -d ' ')"
 if [ "${dirty:-0}" -eq 0 ]; then
