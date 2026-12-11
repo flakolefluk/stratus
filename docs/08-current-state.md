@@ -2404,8 +2404,9 @@ vertical slice.
 15. **First real install** — the local stack is one command (`make dev`) and the
     target cluster has `make preflight` + `docs/12`, but acceptance still needs
     a host outside this Mac.
-16. **More typed Rust SDK responses** — 232 models / 271 typed methods today
-    (loops 506-541); the remaining operations need response schemas.
+16. ~~**More typed Rust SDK responses**~~ (done, loops 506-560: 232 models /
+    271 typed methods cover every JSON response; the remaining 68 operations
+    are `204`, CSV, text, NDJSON, SQL, or binary downloads).
 17. **ECR credential refresh** — AWS registries need a 12-hour token; static
     dockerconfigjson works today, automatic refresh is not built.
 

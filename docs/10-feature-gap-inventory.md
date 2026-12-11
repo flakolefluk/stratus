@@ -69,7 +69,7 @@ between you and that sentence.
 | 16 | WebSockets | **Partial** | Shared cluster + Redis presence (ADR-0006 defers it) |
 | 17 | Observability | **Partial** | OTLP tracing (402), Sentry error tracking (405), an hourly log archive with daily pruning (409), a dashboard archive panel (412), archive search (413), NDJSON export (415), an S3 sink (420), and sink retention (431); lifecycle rules handled by the prune task |
 | 18 | Metering | **Done** | Prometheus/OpenCost exports (post-1.0), storage/bandwidth rollups, `billing:read` gating on usage/cost endpoints (loop 507) |
-| 19 | CLI / SDK / MCP | **Partial** | CLI has `.stratus` defaults; generated TypeScript and Rust clients ship (337 methods, loops 430/442/466/503) with typed models for the 271 operations that have response schemas and 232 models (loops 506-560). Remaining: write response schemas for the other operations |
+| 19 | CLI / SDK / MCP | **Done** | CLI has `.stratus` defaults; generated TypeScript and Rust clients ship (339 methods, loops 430/442/466/503) with typed models for the 271 operations that return JSON and 232 models (loops 506-560); the other 68 endpoints are `204`/CSV/text/NDJSON/SQL/binary. |
 | 20 | Previews | **Partial** | GitHub/GitLab/Bitbucket webhooks (451), in-place comments (400), `preview_database_branch` (419), and per-resource preview attachments for databases/caches/queues (loop 493). |
 | 21 | Backup/restore | **Done** | Restore-to-new-cluster, PITR verification |
 | 22 | Audit/compliance | **Done** | SSO, client IP/user-agent on audit rows (456), `audit:read` gating on listings/exports and admin-only pruning (505), admin gating on global maintenance triggers (508), SOC2-style controls (v1.0) |
