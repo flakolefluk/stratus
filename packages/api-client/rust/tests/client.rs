@@ -98,6 +98,31 @@ fn decodes_roles_and_tokens() {
     assert!(failed.available);
     assert_eq!(failed.total, 0);
 
+    let status: stratus_api::EnvironmentStatus = serde_json::from_str(
+        r#"{"environment":"staging","ready":true,"hosts":["staging.siren.local"],"url":"staging.siren.local","replicas":{"desired":1,"scale_to_zero":false},"deployment":{"found":true,"desired":1,"generation":82,"observed_generation":82,"ready_replicas":1,"available_replicas":1,"updated_replicas":1,"unavailable_replicas":0,"rollout":"complete","ready":true},"resources":[]}"#,
+    )
+    .expect("status");
+    assert!(status.ready);
+    assert_eq!(status.hosts, vec!["staging.siren.local"]);
+
+    let metrics: stratus_api::EnvironmentMetrics = serde_json::from_str(
+        r#"{"environment":"staging","pods":{"total":1,"ready":1,"restarts":3},"deployment":{"found":true,"desired":1,"generation":82,"observed_generation":82,"ready_replicas":1,"available_replicas":1,"updated_replicas":1,"unavailable_replicas":0,"rollout":"complete","ready":true},"latest_deployment":{"id":218,"status":"succeeded","image":"siren:1"},"generated_at":"2026-12-11T01:45:57Z"}"#,
+    )
+    .expect("metrics");
+    assert_eq!(metrics.pods.restarts, 3);
+    assert_eq!(metrics.latest_deployment.expect("deployment").id, 218);
+
+    let health: stratus_api::HealthHistory =
+        serde_json::from_str(r#"{"environment":"staging","hours":6,"samples":[],"uptime_percent":null}"#)
+            .expect("health history");
+    assert_eq!(health.uptime_percent, None);
+
+    let command: stratus_api::Command = serde_json::from_str(
+        r#"{"name":"siren-staging-command-1","command":"php artisan migrate","status":"succeeded","started_at":"2026-12-10T01:00:00Z","finished_at":"2026-12-10T01:00:20Z"}"#,
+    )
+    .expect("command");
+    assert_eq!(command.status, "succeeded");
+
     let token: stratus_api::TokenSummary = serde_json::from_str(
         r#"{"id":19,"name":"resume184","scopes":"read,write","last_used_at":null,"last_used_ip":null,"expires_at":null,"days_remaining":null,"days_since_used":0,"stale":false,"organization":null,"application":null,"environment":null,"created_at":"2026-12-07T01:25:36Z"}"#,
     )

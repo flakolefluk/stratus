@@ -451,6 +451,12 @@ paths:
       responses:
         "200":
           description: Members
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApplicationMemberSummary"
     post:
       operationId: setApplicationMember
       summary: Add or update an application member
@@ -804,6 +810,10 @@ paths:
       responses:
         "200":
           description: Metrics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentMetrics"
   /environments/{environment}/lock:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -959,6 +969,12 @@ paths:
       responses:
         "200":
           description: Commands
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Command"
     post:
       operationId: runCommand
       summary: Run a one-off shell command in the environment image
@@ -1307,6 +1323,10 @@ paths:
       responses:
         "200":
           description: Uptime history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthHistory"
   /environments/{environment}/scheduler/run:
     parameters:
       - name: environment
@@ -1694,6 +1714,10 @@ paths:
       responses:
         "200":
           description: Status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentStatus"
   /environments/{environment}/members:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -6245,6 +6269,130 @@ components:
         jobs:
           type: array
           items: {}
+    EnvironmentReplicas:
+      type: object
+      required: [desired, scale_to_zero]
+      properties:
+        desired:
+          type: integer
+        scale_to_zero:
+          type: boolean
+    DeploymentStatus:
+      type: object
+      required: [found, desired, rollout, ready]
+      properties:
+        found:
+          type: boolean
+        desired:
+          type: integer
+        generation:
+          type: integer
+        observed_generation:
+          type: integer
+        ready_replicas:
+          type: integer
+        available_replicas:
+          type: integer
+        updated_replicas:
+          type: integer
+        unavailable_replicas:
+          type: integer
+        rollout:
+          type: string
+        ready:
+          type: boolean
+    EnvironmentStatus:
+      type: object
+      required: [environment, ready, hosts, replicas, deployment, resources]
+      properties:
+        environment:
+          type: string
+        ready:
+          type: boolean
+        hosts:
+          type: array
+          items:
+            type: string
+        url:
+          type: [string, "null"]
+        replicas:
+          $ref: "#/components/schemas/EnvironmentReplicas"
+        deployment:
+          $ref: "#/components/schemas/DeploymentStatus"
+        resources:
+          type: array
+          items: {}
+    PodMetrics:
+      type: object
+      required: [total, ready, restarts]
+      properties:
+        total:
+          type: integer
+        ready:
+          type: integer
+        restarts:
+          type: integer
+    LatestDeployment:
+      type: object
+      required: [id, status, image]
+      properties:
+        id:
+          type: integer
+        status:
+          type: string
+        image:
+          type: string
+    EnvironmentMetrics:
+      type: object
+      required: [environment, pods, deployment, generated_at]
+      properties:
+        environment:
+          type: string
+        pods:
+          $ref: "#/components/schemas/PodMetrics"
+        deployment:
+          $ref: "#/components/schemas/DeploymentStatus"
+        latest_deployment:
+          $ref: "#/components/schemas/LatestDeployment"
+        generated_at:
+          type: string
+    HealthHistory:
+      type: object
+      required: [environment, hours, samples, uptime_percent]
+      properties:
+        environment:
+          type: string
+        hours:
+          type: integer
+        samples:
+          type: array
+          items: {}
+        uptime_percent:
+          type: [number, "null"]
+    ApplicationMemberSummary:
+      type: object
+      required: [id, user_id, role]
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+        role:
+          type: string
+    Command:
+      type: object
+      required: [name, status]
+      properties:
+        name:
+          type: string
+        command:
+          type: [string, "null"]
+        status:
+          type: string
+        started_at:
+          type: [string, "null"]
+        finished_at:
+          type: [string, "null"]
     OrganizationRole:
       type: object
       required: [id, name, slug, role, base_role, permissions]

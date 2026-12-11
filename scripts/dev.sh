@@ -139,6 +139,9 @@ env_vars=(
     STRATUS_BUILD_BASE_IMAGE=host.docker.internal:5050/stratus/rust:1.100-bookworm
 )
 
+# Views and built assets are resolved relative to the application directory.
+cd "$ROOT/apps/control-plane"
+
 echo "dev: migrating"
 env "${env_vars[@]}" "$CP" migrate --force
 

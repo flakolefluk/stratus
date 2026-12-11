@@ -40,6 +40,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    let status = client.get_environment_status("staging").await?;
+    println!("staging ready: {}", status.ready);
+    let metrics = client.get_environment_metrics("staging").await?;
+    println!(
+        "staging pods: {} ready, {} restarts",
+        metrics.pods.ready, metrics.pods.restarts
+    );
+
     let pending = client.get_pending_changes("staging").await?;
     println!("{}", serde_json::to_string_pretty(&pending)?);
 

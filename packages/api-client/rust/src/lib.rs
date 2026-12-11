@@ -58,6 +58,12 @@ pub struct Environment {
     pub settings: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ApplicationMemberSummary {
+    pub id: i64,
+    pub user_id: i64,
+    pub role: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Preview {
     pub id: i64,
     pub application_id: i64,
@@ -93,6 +99,14 @@ pub struct DomainCertificate {
     pub ca: String,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Command {
+    pub name: String,
+    pub command: Option<String>,
+    pub status: String,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Domain {
     pub id: i64,
     pub environment_id: i64,
@@ -109,6 +123,46 @@ pub struct FailedJobs {
     pub jobs: Vec<serde_json::Value>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct HealthHistory {
+    pub environment: String,
+    pub hours: i64,
+    pub samples: Vec<serde_json::Value>,
+    pub uptime_percent: Option<f64>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct EnvironmentMetrics {
+    pub environment: String,
+    pub pods: PodMetrics,
+    pub deployment: DeploymentStatus,
+    pub latest_deployment: Option<LatestDeployment>,
+    pub generated_at: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct PodMetrics {
+    pub total: i64,
+    pub ready: i64,
+    pub restarts: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DeploymentStatus {
+    pub found: bool,
+    pub desired: i64,
+    pub generation: Option<i64>,
+    pub observed_generation: Option<i64>,
+    pub ready_replicas: Option<i64>,
+    pub available_replicas: Option<i64>,
+    pub updated_replicas: Option<i64>,
+    pub unavailable_replicas: Option<i64>,
+    pub rollout: String,
+    pub ready: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct LatestDeployment {
+    pub id: i64,
+    pub status: String,
+    pub image: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct PendingChanges {
     pub environment: String,
     pub pending: serde_json::Value,
@@ -119,6 +173,21 @@ pub struct PendingSummary {
     pub total: i64,
     pub changed: bool,
     pub sections: Vec<serde_json::Value>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct EnvironmentStatus {
+    pub environment: String,
+    pub ready: bool,
+    pub hosts: Vec<String>,
+    pub url: Option<String>,
+    pub replicas: EnvironmentReplicas,
+    pub deployment: DeploymentStatus,
+    pub resources: Vec<serde_json::Value>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct EnvironmentReplicas {
+    pub desired: i64,
+    pub scale_to_zero: bool,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Organization {
@@ -456,8 +525,8 @@ impl Client {
             .await
     }
     /// List explicit application members
-    pub async fn list_application_members(&self, application: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/applications/{application}/members"), &[], None)
+    pub async fn list_application_members(&self, application: &str) -> Result<Vec<ApplicationMemberSummary>, Error> {
+        self.request("GET", &format!("/applications/{application}/members"), &[], None)
             .await
     }
     /// Add or update an application member
@@ -1193,8 +1262,8 @@ impl Client {
             .await
     }
     /// List recent one-off command Jobs
-    pub async fn list_commands(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/environments/{environment}/commands"), &[], None)
+    pub async fn list_commands(&self, environment: &str) -> Result<Vec<Command>, Error> {
+        self.request("GET", &format!("/environments/{environment}/commands"), &[], None)
             .await
     }
     /// Run a one-off shell command in the environment image
@@ -1386,8 +1455,8 @@ impl Client {
         &self,
         environment: &str,
         query: &[(&str, &str)],
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<HealthHistory, Error> {
+        self.request(
             "GET",
             &format!("/environments/{environment}/health-history"),
             query,
@@ -1552,8 +1621,8 @@ impl Client {
         .await
     }
     /// Pod, restart, and deployment metrics summary
-    pub async fn get_environment_metrics(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/environments/{environment}/metrics"), &[], None)
+    pub async fn get_environment_metrics(&self, environment: &str) -> Result<EnvironmentMetrics, Error> {
+        self.request("GET", &format!("/environments/{environment}/metrics"), &[], None)
             .await
     }
     /// Scale an environment to zero and serve a paused page
@@ -1706,8 +1775,8 @@ impl Client {
         .await
     }
     /// Deployment and linked-resource readiness
-    pub async fn get_environment_status(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/environments/{environment}/status"), &[], None)
+    pub async fn get_environment_status(&self, environment: &str) -> Result<EnvironmentStatus, Error> {
+        self.request("GET", &format!("/environments/{environment}/status"), &[], None)
             .await
     }
     /// Allow deployments again
