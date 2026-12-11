@@ -21,6 +21,19 @@ use k8s_openapi::apimachinery::pkg::apis::meta::v1::{LabelSelector, ObjectMeta};
 use k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;
 use kube::{Resource, ResourceExt};
 
+/// Trim a RuntimeClass name from configuration; empty means the default runtime.
+fn normalized_runtime_class(value: Option<&str>) -> Option<String> {
+    value
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToString::to_string)
+}
+
+/// Kubernetes RuntimeClass for tenant application pods, when configured.
+fn tenant_runtime_class() -> Option<String> {
+    normalized_runtime_class(std::env::var("STRATUS_TENANT_RUNTIME_CLASS").ok().as_deref())
+}
+
 /// Decrypt sealed environment values before they reach a pod.
 fn env_vars(env: &std::collections::BTreeMap<String, String>) -> Vec<EnvVar> {
     env.iter()
@@ -374,6 +387,7 @@ pub fn deployment_for(environment: &Environment) -> Deployment {
                     ..Default::default()
                 }),
                 spec: Some(PodSpec {
+                    runtime_class_name: tenant_runtime_class(),
                     containers: vec![container],
                     image_pull_secrets: image_pull_secrets_for(environment),
                     security_context: Some(PodSecurityContext {
@@ -512,6 +526,7 @@ pub fn scheduler_cronjob_for(environment: &Environment) -> CronJob {
                             ..Default::default()
                         }),
                         spec: Some(PodSpec {
+                    runtime_class_name: tenant_runtime_class(),
                             restart_policy: Some("Never".to_string()),
                             containers: vec![container],
                             image_pull_secrets: image_pull_secrets_for(environment),
@@ -601,6 +616,7 @@ pub fn reverb_deployment_for(reverb: &Reverb) -> Deployment {
                     ..Default::default()
                 }),
                 spec: Some(PodSpec {
+                    runtime_class_name: tenant_runtime_class(),
                     containers: vec![container],
                     security_context: Some(PodSecurityContext {
                         run_as_non_root: Some(true),
@@ -772,6 +788,7 @@ pub fn queue_deployment_for(queue: &Queue, environment: &Environment) -> Deploym
                     ..Default::default()
                 }),
                 spec: Some(PodSpec {
+                    runtime_class_name: tenant_runtime_class(),
                     containers: vec![container],
                     image_pull_secrets: image_pull_secrets_for(environment),
                     ..Default::default()
@@ -3240,6 +3257,13 @@ mod tests {
         assert_eq!(scheduled_replicas(&env, 19 * 60), None);
         env.spec.scheduled_replicas = None;
         assert_eq!(scheduled_replicas(&env, 9 * 60), None);
+    }
+
+    #[test]
+    fn runtime_class_names_are_trimmed_and_empty_is_default() {
+        assert_eq!(normalized_runtime_class(Some(" runsc ")), Some("runsc".to_string()));
+        assert_eq!(normalized_runtime_class(Some("   ")), None);
+        assert_eq!(normalized_runtime_class(None), None);
     }
 
     #[test]

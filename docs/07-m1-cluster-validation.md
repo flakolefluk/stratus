@@ -7863,3 +7863,21 @@ disk ~10 GB after cleanup.
 - CLI/MCP already covered metrics (`get_metrics`, `stratus metrics`), audit
   checkpoint/verify, and the organization IP allowlist, so no new commands
   were needed there.
+
+## Build and tenant runtime isolation plumbing (loops 590-594)
+
+- Build Jobs read `STRATUS_BUILD_RUNTIME_CLASS`; one-off command and scheduler
+  Jobs read `STRATUS_TENANT_RUNTIME_CLASS`.
+- The operator stamps `STRATUS_TENANT_RUNTIME_CLASS` on application,
+  canary, queue, scheduler, and Reverb pods. Databases, caches, backups, and
+  the wake proxy keep the default runtime.
+- The chart exposes `isolation.buildRuntimeClass` and
+  `isolation.tenantRuntimeClass`; install the gVisor/Kata runtime and its
+  RuntimeClass separately.
+
+Verified live with a `stratus-runc` RuntimeClass (handler `runc`, already
+present in kind): the staging Deployment and a `true` command Job both showed
+`runtimeClassName: stratus-runc`, staging stayed 200, and removing the env
+vars made server-side apply clear the field (new pod on the default runtime).
+The test RuntimeClass was deleted. ADR-0003 is now Accepted (partial), with
+egress allowlists, quotas, and image verification still pending.

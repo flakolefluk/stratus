@@ -314,6 +314,7 @@ fi\n";
                     ..Default::default()
                 }),
                 spec: Some(PodSpec {
+                    runtime_class_name: crate::services::isolation::build_runtime_class(),
                     restart_policy: Some("Never".to_string()),
                     security_context: Some(PodSecurityContext {
                         fs_group: Some(1000),

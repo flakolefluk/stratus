@@ -53,7 +53,7 @@
 
 ### State at this handoff
 
-- **Context:** **~536k / 1,000,000 (54%)** after loops 532-582; **~600 session
+- **Context:** **~585k / 1,000,000 (58%)** after loops 532-594; **~650 session
   messages**. Compaction is not needed for this pass; start the next pass in a
   fresh session anyway. Tree is clean after the batch push with this handoff.
 - **HEAD:** run `git log -1`. **CI is account-blocked:** every job since the
@@ -61,6 +61,17 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 594 shipped:** ADR-0003 status update, docs, and the final gate.
+- **Loop 593 shipped:** live RuntimeClass verification: a `stratus-runc`
+  RuntimeClass reached the staging Deployment and a command Job, and cleared
+  from the Deployment after the env vars were removed.
+- **Loop 592 shipped:** chart `isolation.*` values, schema entry, README, and
+  env wiring for both binaries.
+- **Loop 591 shipped:** the operator stamps the tenant runtime class on app,
+  canary, queue, scheduler, and Reverb pods.
+- **Loop 590 shipped:** `STRATUS_BUILD_RUNTIME_CLASS` on build Jobs and
+  `STRATUS_TENANT_RUNTIME_CLASS` on one-off command/scheduler Jobs, with
+  trim/empty tests.
 - **Loop 589 shipped:** final parity gate and handoff.
 - **Loop 588 shipped:** live `/platform` verification (counts, checkpoint,
   rate limit) with a dashboard session.
@@ -292,16 +303,16 @@
   and its README documents upgrades. Verified by building the Linux image and
   running it against a scratch database: 71 migrations from empty, then "no
   pending migrations" on the next rollout; pod Ready and Service reachable.
-- **Tests 387** (domain 37, control plane 249, generated Rust client 5, shared
-  secrets 10, operator 27, gateway 47, CLI 4, MCP 4, wake proxy 4), **276 MCP
+- **Tests 389** (domain 37, control plane 250, generated Rust client 5, shared
+  secrets 10, operator 28, gateway 47, CLI 4, MCP 4, wake proxy 4), **276 MCP
   tools**; Rust client **232 models / 271 typed methods**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 pods at rest (production asleep after checks), 0 Jobs,
   only the `siren` application and PR 7 preview, the operator `smoke` fixture,
   no caches/databases/queues, no custom roles or org-scoped tokens left over.
   `make doctor` passes; the stack runs under `make dev` (PIDs in `.dev/`).
-- **Disk:** **~10 GB host** after removing shared and per-crate targets for
-  this handoff; prune Docker images before the next large build. Build in the Docker VM (not the external SSD, which is very slow for
+- **Disk:** **~3.4 GB host** after removing shared and per-crate targets for
+  this handoff; prune Docker images/build cache before the next large build. Build in the Docker VM (not the external SSD, which is very slow for
   Cargo) and copy only the finished binary out.
 - **Build note:** internal disk remains the default for builds. If it gets
   tight, `/Volumes/PortableSSD/tmp` is an optional fallback:
@@ -1358,8 +1369,8 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   operator, CLI, MCP. The gateway image was rebuilt and imported; it runs
   response caching, TLS termination, Basic-auth enforcement, gzip compression,
   and per-host request/5xx/wake metrics.
-- Tests: **387** total (domain 37, control plane 249, generated Rust client 5,
-  shared secrets 10, operator 27, gateway 47, CLI 4, MCP 4, wake proxy 4).
+- Tests: **389** total (domain 37, control plane 250, generated Rust client 5,
+  shared secrets 10, operator 28, gateway 47, CLI 4, MCP 4, wake proxy 4).
   MCP exposes **276 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
@@ -2530,6 +2541,11 @@ vertical slice.
 > **App PDBs come from the operator.** Environments with more than one replica
 > (or an HPA) get `<name>` PodDisruptionBudget with `maxUnavailable: 1`;
 > scaling back to one replica removes it.
+>
+> **Runtime isolation is opt-in.** `STRATUS_BUILD_RUNTIME_CLASS` applies to
+> build Jobs; `STRATUS_TENANT_RUNTIME_CLASS` applies to app/canary/queue/
+> scheduler/Reverb pods and command Jobs. Empty keeps the default runtime.
+> Databases, caches, backups, and the wake proxy never get the tenant class.
 >
 > **Chart validation:** `make chart-check` runs lint plus four render
 > variants and parses the YAML; `values.schema.json` types the main values.

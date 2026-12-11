@@ -111,6 +111,12 @@ controlPlane:
     QUEUE_CONNECTION: database
     BROADCAST_CONNECTION: log
 
+isolation:
+  # Existing RuntimeClass names for sandboxed runtimes (gVisor runsc, Kata).
+  # Empty keeps the default runtime. Install the runtime/handler separately.
+  buildRuntimeClass: ""
+  tenantRuntimeClass: ""
+
 security:
   # Requests allowed per API token per minute; 0 disables the fixed-window
   # limiter. Refused calls get 429 plus Retry-After and X-RateLimit-* headers.

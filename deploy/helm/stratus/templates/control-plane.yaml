@@ -142,6 +142,14 @@ spec:
             - name: STRATUS_METRICS_TOKEN
               value: {{ .Values.metrics.token | quote }}
             {{- end }}
+            {{- if .Values.isolation.buildRuntimeClass }}
+            - name: STRATUS_BUILD_RUNTIME_CLASS
+              value: {{ .Values.isolation.buildRuntimeClass | quote }}
+            {{- end }}
+            {{- if .Values.isolation.tenantRuntimeClass }}
+            - name: STRATUS_TENANT_RUNTIME_CLASS
+              value: {{ .Values.isolation.tenantRuntimeClass | quote }}
+            {{- end }}
             - name: STRATUS_BASE_DOMAIN
               value: {{ .Values.domain | quote }}
             - name: STRATUS_AUTO_CERTIFICATES

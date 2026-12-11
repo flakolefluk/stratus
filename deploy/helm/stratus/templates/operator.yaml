@@ -107,6 +107,10 @@ spec:
               value: info
             - name: STRATUS_WAKE_PROXY_IMAGE
               value: "{{ .Values.operator.wakeProxyImage.repository }}:{{ .Values.operator.wakeProxyImage.tag }}"
+            {{- if .Values.isolation.tenantRuntimeClass }}
+            - name: STRATUS_TENANT_RUNTIME_CLASS
+              value: {{ .Values.isolation.tenantRuntimeClass | quote }}
+            {{- end }}
             {{- if .Values.secrets.keyFile.secretName }}
             - name: STRATUS_SECRET_KEY_FILE
               value: {{ .Values.secrets.keyFile.path | quote }}

@@ -1,6 +1,6 @@
 # ADR-0003: Treat builds as untrusted and isolate them
 
-- Status: Proposed
+- Status: Accepted (partial)
 - Date: 2026-12-02
 - Deciders: project maintainers
 
@@ -48,6 +48,20 @@ Runtime workloads get the same treatment at a lower intensity:
 - Per-environment network; no cross-tenant traffic.
 - CPU/memory/pids/disk quotas; OOM isolation.
 - No privileged containers; no host PID/net namespaces.
+
+## Implementation status (loops 590-593)
+
+- Rootless BuildKit in a per-deployment Job with an ephemeral workspace, a
+  wall-clock timeout, a shared cache, and no Docker socket.
+- `STRATUS_BUILD_RUNTIME_CLASS` puts build Jobs on an existing sandbox
+  RuntimeClass; `STRATUS_TENANT_RUNTIME_CLASS` does the same for application
+  Deployments, canaries, queues, schedulers, Reverb, and one-off command Jobs.
+  The chart exposes them as `isolation.buildRuntimeClass` and
+  `isolation.tenantRuntimeClass`; installing gVisor/Kata and its RuntimeClass
+  remains a cluster/deployment decision.
+- Still pending from this ADR: egress allowlists/metadata blocking, pids/disk
+  quotas, build-secret isolation beyond the git token, and admission-time image
+  verification.
 
 ## Consequences
 

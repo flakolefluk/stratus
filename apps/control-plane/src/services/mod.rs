@@ -41,6 +41,7 @@ pub mod github;
 pub mod gitlab;
 pub mod heroku;
 pub mod http_metrics;
+pub mod isolation;
 pub mod idempotency;
 pub mod ip_allowlist;
 pub mod laravel_cloud;

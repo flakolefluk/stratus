@@ -125,6 +125,7 @@ impl CommandTarget {
                 ttl_seconds_after_finished: Some(3600),
                 template: PodTemplateSpec {
                     spec: Some(PodSpec {
+                        runtime_class_name: crate::services::isolation::tenant_runtime_class(),
                         restart_policy: Some("Never".to_string()),
                         containers: vec![Container {
                             name: "command".to_string(),
