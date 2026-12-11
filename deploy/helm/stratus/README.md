@@ -36,6 +36,21 @@ automatically for `127.0.0.1`/`localhost` and can be forced with
 published tag; it does not log in to a registry, so credentials remain an
 operator decision.
 
+## Signing
+
+`make chart-sign` signs the published tag with cosign and verifies it:
+
+```sh
+COSIGN_PASSWORD=... cosign generate-key-pair --output-key-prefix dist/keys/cosign
+STRATUS_CHART_REGISTRY=127.0.0.1:5050/stratus \
+STRATUS_COSIGN_KEY=dist/keys/cosign.key \
+STRATUS_COSIGN_PASSWORD=... make chart-sign
+```
+
+Keys live under `dist/` (gitignored). Signing is local by default: the script
+disables the public transparency log. CI keyless signing needs an OIDC identity,
+which remains an operator decision.
+
 ## Multiple releases
 
 Resource names default to `stratus-*`. A release with another name renders

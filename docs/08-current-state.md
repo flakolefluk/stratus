@@ -48,6 +48,9 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 514 shipped:** `make chart-sign` signs the published chart with a local
+  cosign key and verifies it (tlog disabled); verified against Zot. Keys live in
+  `dist/` and CI keyless signing remains an operator decision.
 - **Loop 513 shipped:** `make doctor` runs the resume checklist (tools, cluster,
   pods, Jobs, port-forwards, health, Siren URLs, disk, binaries, git state) and
   exits non-zero on failures. Verified green against the live environment.

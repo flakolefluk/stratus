@@ -7608,3 +7608,21 @@ non-zero; warnings do not.
 Verified against the live environment: all checks passed (6 pods, no Jobs,
 55432/56379/18084/18443 listening, health OK, staging/production 200, ws OK,
 7 GB free).
+
+## Cosign chart signing (loop 514)
+
+`make chart-sign` signs the published chart tag with a local cosign key and
+verifies it. Cosign needs `--use-signing-config=false --tlog-upload=false` to
+keep signing local with the current release (the newer signing-config path
+otherwise insists on a transparency log service).
+
+Verified against the local Zot tag:
+
+```sh
+STRATUS_CHART_REGISTRY=127.0.0.1:5050/stratus \
+STRATUS_COSIGN_KEY=dist/keys/cosign.key STRATUS_COSIGN_PASSWORD=... make chart-sign
+```
+
+Cosign pushed the signature to Zot and verified it against the public key.
+Signing keys live under `dist/` (gitignored); the public transparency log and
+CI keyless signing remain operator decisions.

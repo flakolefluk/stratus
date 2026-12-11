@@ -57,6 +57,9 @@ sbom:
 chart-publish:
 	bash scripts/chart-publish.sh
 
+chart-sign:
+	bash scripts/chart-sign.sh
+
 doctor:
 	bash scripts/dev-check.sh
 
