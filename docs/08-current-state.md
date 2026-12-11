@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **497 loops** (46-497 in the third run; 297-497 across the
+> Snapshot after **531 loops** (46-531 in the third run; 297-531 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-497. Everything is pushed to
+> resumed at 417 and has shipped 417-531. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -37,15 +37,19 @@
 > audit `audit:read` gating, and a CycloneDX SBOM. Loops 506-514 added typed
 > Rust SDK models (23 models / 38 methods), `billing:read` enforcement, admin
 > gating for global maintenance/observability endpoints, local Helm OCI
-> publish/sign verification, `make doctor`, and a local CI runner. Remaining work is
-> install/publishing, public ACME/DNS, large adapters (MySQL/SQS), cosign
-> signing, dev onboarding, multi-cluster, typed SDK responses, and multi-node
-> HA. See `docs/09-session-performance.md` for the rules.
+> publish/sign verification, `make doctor`, and a local CI runner. Loops
+> 516-531 added `make dev`/`make dev-stop`, the install preflight and runbook,
+> ADR-0008, installer hardening (check mode, required password), 43 typed SDK
+> models / 47 methods, search filtering by application grants, per-IP login
+> throttling, and the final gate. Remaining work is install/publishing, public
+> ACME/DNS, large adapters (MySQL/SQS/ECR), keyless cosign, fresh-host
+> onboarding, multi-cluster, more SDK schemas, and multi-node HA. See `docs/09-session-performance.md` for the rules.
 
 ### State at this handoff
 
-- **Context:** **~608k / 1,000,000 (61%)** after loops 498-531. Tree clean; the batch is
-  pushed with this handoff.
+- **Context:** **~611k / 1,000,000 (61%)** after loops 498-531; **6,026 session
+  messages**. Compaction is required: start a new session from the bootstrap
+  below. Tree clean; the batch is pushed with this handoff.
 - **HEAD:** run `git log -1`. **CI is account-blocked:** every job since the
   loop-503 push fails in ~1s with "recent account payments have failed or your
   spending limit needs to be increased". This is not a code failure; the same
@@ -155,12 +159,13 @@
   secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **274 MCP
   tools**; Rust client **43 models / 47 typed methods**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
-  `ws.siren.local` OK; 6 pods at rest, 0 Jobs, only the `siren` application and
-  PR 7 preview, no caches/databases/queues, no custom roles or org-scoped
-  tokens left over. `make doctor` passes.
-- **Disk:** **~5.4 GB host** after loop 531; build targets were removed. Build in
-  the Docker VM (not the external SSD, which is very slow for Cargo) and copy
-  only the finished binary out.
+  `ws.siren.local` OK; 6–7 pods (production is awake after checks), 0 Jobs, only
+  the `siren` application and PR 7 preview, no caches/databases/queues, no
+  custom roles or org-scoped tokens left over. `make doctor` passes; the stack
+  runs under `make dev` (PIDs in `.dev/`).
+- **Disk:** **~7.0 GB host** after clearing the shared target for compaction.
+  Build in the Docker VM (not the external SSD, which is very slow for Cargo)
+  and copy only the finished binary out.
 - **Build note:** the gateway image is rebuilt from the Zot rust builder because
   Docker Hub rate limits appear intermittently (`docker build -f
   /tmp/gwlinux.Dockerfile` with `FROM
@@ -2313,10 +2318,13 @@ vertical slice.
     yet.
 14. ~~**Arbitrary custom permission sets**~~ (done, loops 502/503/505: 12-name
     catalog, explicit sets, API PATCH, CLI/MCP/dashboard, audit gating).
-15. **`make dev` real bootstrap and first install** — the top structural v0.1
-    gap; needs a host outside this Mac for acceptance.
-16. **More typed Rust SDK responses** — 23 models / 38 typed methods today
-    (loops 506/509/512); the remaining operations need response schemas.
+15. **First real install** — the local stack is one command (`make dev`) and the
+    target cluster has `make preflight` + `docs/12`, but acceptance still needs
+    a host outside this Mac.
+16. **More typed Rust SDK responses** — 43 models / 47 typed methods today
+    (loops 506-529); the remaining operations need response schemas.
+17. **ECR credential refresh** — AWS registries need a 12-hour token; static
+    dockerconfigjson works today, automatic refresh is not built.
 
 > Dev secrets were redacted from this file after the repo was published; the
 > real local values live only in `/tmp/start-cp.sh`.

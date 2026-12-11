@@ -125,7 +125,7 @@ The pass continued from ~33k to ~472k context and shipped **17 loops**
 | Metric | Value |
 |---|---:|
 | Loops | **34** |
-| Context | **33k → 608k** |
+| Context | **33k → 611k** |
 | Tests | **370** (SDK 3) |
 | SDK models | **23 models / 38 typed methods** |
 
