@@ -1,0 +1,58 @@
+{{- if .Values.metrics.dashboard.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "stratus.fullname" . }}-dashboard
+  namespace: {{ include "stratus.namespace" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+    {{- with .Values.metrics.dashboard.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+data:
+  stratus.json: |-
+    {
+      "title": "Stratus control plane",
+      "uid": "stratus-control-plane",
+      "schemaVersion": 39,
+      "refresh": "30s",
+      "panels": [
+        {
+          "type": "timeseries",
+          "title": "Request rate",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+          "targets": [{ "expr": "sum(rate(stratus_http_requests_total[5m]))", "legendFormat": "requests/s" }]
+        },
+        {
+          "type": "timeseries",
+          "title": "5xx ratio",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+          "targets": [{ "expr": "sum(rate(stratus_http_responses_total{status_class=\"5xx\"}[5m])) / clamp_min(sum(rate(stratus_http_requests_total[5m])), 0.001)", "legendFormat": "5xx ratio" }]
+        },
+        {
+          "type": "stat",
+          "title": "Deployments by status",
+          "gridPos": { "h": 6, "w": 12, "x": 0, "y": 8 },
+          "targets": [{ "expr": "stratus_deployments", "legendFormat": "{{ "{{status}}" }}" }]
+        },
+        {
+          "type": "stat",
+          "title": "Audit checkpoint age",
+          "gridPos": { "h": 6, "w": 6, "x": 12, "y": 8 },
+          "targets": [{ "expr": "stratus_audit_checkpoint_age_seconds", "legendFormat": "seconds" }]
+        },
+        {
+          "type": "stat",
+          "title": "Queue depth",
+          "gridPos": { "h": 6, "w": 6, "x": 18, "y": 8 },
+          "targets": [{ "expr": "stratus_queue_depth", "legendFormat": "{{ "{{queue}}" }}" }]
+        },
+        {
+          "type": "timeseries",
+          "title": "Cache memory",
+          "gridPos": { "h": 8, "w": 24, "x": 0, "y": 14 },
+          "targets": [{ "expr": "stratus_cache_memory_bytes", "legendFormat": "{{ "{{cache}}" }}" }]
+        }
+      ]
+    }
+{{- end }}

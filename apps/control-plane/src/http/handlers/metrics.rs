@@ -3,7 +3,9 @@ use std::collections::BTreeMap;
 use axum::http::HeaderMap;
 use laravel::prelude::*;
 
-use crate::models::{Application, AuditCheckpoint, AuditLog, Deployment, Environment, Preview};
+use crate::models::{
+    Application, AuditCheckpoint, AuditLog, CacheStatSample, Deployment, Environment, Preview, QueueDepthSample,
+};
 
 pub async fn index() -> Response {
     if let Err(response) = crate::services::access::require_platform_admin().await {
@@ -139,6 +141,63 @@ async fn render() -> Result<String, String> {
         body.push_str("# HELP stratus_audit_checkpoint_up_to_id Newest audit id covered by a checkpoint\n");
         body.push_str("# TYPE stratus_audit_checkpoint_up_to_id gauge\n");
         body.push_str(&format!("stratus_audit_checkpoint_up_to_id {}\n", checkpoint.up_to_id));
+    }
+
+    if let Ok(samples) = CacheStatSample::query()
+        .order_by(CacheStatSample::sampled_at.desc())
+        .limit(5_000)
+        .get()
+        .await
+    {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut rows = Vec::new();
+        for sample in samples {
+            if !seen.insert(sample.cache.clone()) {
+                continue;
+            }
+            rows.push(sample);
+        }
+        body.push_str("# HELP stratus_cache_memory_bytes Latest sampled cache memory\n");
+        body.push_str("# TYPE stratus_cache_memory_bytes gauge\n");
+        for row in &rows {
+            body.push_str(&format!(
+                "stratus_cache_memory_bytes{{cache=\"{}\"}} {}\n",
+                row.cache, row.memory_bytes
+            ));
+        }
+        body.push_str("# HELP stratus_cache_keys Latest sampled cache key count\n");
+        body.push_str("# TYPE stratus_cache_keys gauge\n");
+        for row in &rows {
+            body.push_str(&format!("stratus_cache_keys{{cache=\"{}\"}} {}\n", row.cache, row.keys));
+        }
+        body.push_str("# HELP stratus_cache_clients Latest sampled cache client count\n");
+        body.push_str("# TYPE stratus_cache_clients gauge\n");
+        for row in &rows {
+            body.push_str(&format!(
+                "stratus_cache_clients{{cache=\"{}\"}} {}\n",
+                row.cache, row.connected_clients
+            ));
+        }
+    }
+
+    if let Ok(samples) = QueueDepthSample::query()
+        .order_by(QueueDepthSample::sampled_at.desc())
+        .limit(5_000)
+        .get()
+        .await
+    {
+        let mut seen = std::collections::BTreeSet::new();
+        body.push_str("# HELP stratus_queue_depth Latest sampled queue backlog\n");
+        body.push_str("# TYPE stratus_queue_depth gauge\n");
+        for sample in samples {
+            if !seen.insert(sample.queue.clone()) {
+                continue;
+            }
+            body.push_str(&format!(
+                "stratus_queue_depth{{queue=\"{}\"}} {}\n",
+                sample.queue, sample.depth
+            ));
+        }
     }
 
     if let Ok(total) = AuditLog::query().count().await {

@@ -67,7 +67,7 @@ between you and that sentence.
 | 14 | Object storage | **Done** | External S3 (including R2) and bundled SeaweedFS via `objectStorage.enabled` |
 | 15 | Managed queues | **Done** | SQS adapter, richer failed-job triage |
 | 16 | WebSockets | **Partial** | Shared cluster + Redis presence (ADR-0006 defers it) |
-| 17 | Observability | **Partial** | OTLP tracing (402), Sentry error tracking (405), retained logs (409-431), and a Prometheus `/metrics` endpoint with HTTP/status/duration/deployment/audit-checkpoint gauges, an opt-in ServiceMonitor, and PrometheusRule alerts (loops 561-565). Lifecycle rules remain with the prune tasks. |
+| 17 | Observability | **Partial** | OTLP tracing (402), Sentry error tracking (405), retained logs (409-431), and a Prometheus `/metrics` endpoint with HTTP/status/duration/deployment/audit-checkpoint gauges, an opt-in ServiceMonitor, PrometheusRule alerts, a Grafana dashboard ConfigMap, and latest cache/queue gauges (loops 561-572). Lifecycle rules remain with the prune tasks. |
 | 18 | Metering | **Done** | Prometheus/OpenCost exports (post-1.0), storage/bandwidth rollups, `billing:read` gating on usage/cost endpoints (loop 507) |
 | 19 | CLI / SDK / MCP | **Done** | CLI has `.stratus` defaults; generated TypeScript and Rust clients ship (339 methods, loops 430/442/466/503) with typed models for the 271 operations that return JSON and 232 models (loops 506-560); the other 68 endpoints are `204`/CSV/text/NDJSON/SQL/binary. |
 | 20 | Previews | **Partial** | GitHub/GitLab/Bitbucket webhooks (451), in-place comments (400), `preview_database_branch` (419), and per-resource preview attachments for databases/caches/queues (loop 493). |

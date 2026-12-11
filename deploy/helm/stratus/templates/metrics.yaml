@@ -23,6 +23,27 @@ spec:
       relabelings:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "stratus.fullname" . }}-gateway
+  namespace: {{ include "stratus.namespace" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+    {{- with .Values.metrics.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "stratus.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: gateway
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: {{ .Values.metrics.serviceMonitor.interval }}
+      scrapeTimeout: {{ .Values.metrics.serviceMonitor.scrapeTimeout }}
 {{- end }}
 {{- if .Values.metrics.prometheusRule.enabled }}
 ---
@@ -69,6 +90,35 @@ spec:
           annotations:
             summary: Audit integrity checkpoint is stale
             description: The newest audit checkpoint is older than the configured window; check the 03:02 task.
+        - alert: StratusGatewayDown
+          expr: up{namespace="{{ include "stratus.namespace" . }}", pod=~"{{ include "stratus.fullname" . }}-gateway-.*"} == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: Stratus gateway is not being scraped
+            description: Prometheus has failed to scrape the gateway for 5 minutes.
+        - alert: StratusGatewayHighErrorRate
+          expr: |
+            (
+              sum(rate(stratus_gateway_responses_5xx_total[5m]))
+              /
+              clamp_min(sum(rate(stratus_gateway_requests_total[5m])), 0.001)
+            ) > {{ .Values.metrics.prometheusRule.errorRateThreshold }}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Stratus gateway is returning more than {{ .Values.metrics.prometheusRule.errorRateThreshold }} 5xx responses
+            description: The gateway's 5xx ratio has stayed above the threshold for 10 minutes.
+        - alert: StratusQueueBacklog
+          expr: stratus_queue_depth > {{ .Values.metrics.prometheusRule.queueDepthThreshold }}
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Queue backlog is above the configured threshold
+            description: A managed queue has been above the threshold for 15 minutes.
         - alert: StratusNoSuccessfulDeployments
           expr: time() - stratus_deployments_last_succeeded_timestamp_seconds > {{ .Values.metrics.prometheusRule.deploymentStaleSeconds }}
           for: 1h

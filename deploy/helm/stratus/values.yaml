@@ -59,6 +59,12 @@ saml:
   spKey: ""
   spCert: ""
 
+common:
+  # Applied to the control plane, gateway, and operator pods.
+  priorityClassName: ""
+  nodeSelector: {}
+  tolerations: []
+
 podDisruptionBudgets:
   # Only rendered when the matching component has more than one replica.
   enabled: true
@@ -120,6 +126,12 @@ metrics:
     scrapeTimeout: 10s
     labels: {}
     relabelings: []
+  dashboard:
+    # ConfigMap with a Grafana dashboard JSON; label it for the dashboard
+    # sidecar (grafana_dashboard=1 by default).
+    enabled: false
+    labels:
+      grafana_dashboard: "1"
   prometheusRule:
     enabled: false
     labels: {}
@@ -127,6 +139,7 @@ metrics:
     errorRateThreshold: "0.05"
     auditCheckpointMaxAgeSeconds: 129600
     deploymentStaleSeconds: 86400
+    queueDepthThreshold: 100
 
 observability:
   # Export control-plane spans to an OTLP/HTTP collector. Empty disables it.
@@ -140,6 +153,7 @@ observability:
 
 gateway:
   replicas: 1
+  resources: {}
   image:
     repository: ghcr.io/stratus/gateway
     tag: "0.1.0"
@@ -175,6 +189,7 @@ operator:
   # a second release or a namespace-scoped install).
   enabled: true
   replicas: 1
+  resources: {}
   image:
     repository: ghcr.io/stratus/operator
     tag: "0.1.0"

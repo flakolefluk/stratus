@@ -53,7 +53,7 @@
 
 ### State at this handoff
 
-- **Context:** **~520k / 1,000,000 (52%)** after loops 532-568; **~500 session
+- **Context:** **~510k / 1,000,000 (51%)** after loops 532-574; **~560 session
   messages**. Compaction is not needed for this pass; start the next pass in a
   fresh session anyway. Tree is clean after the batch push with this handoff.
 - **HEAD:** run `git log -1`. **CI is account-blocked:** every job since the
@@ -61,7 +61,19 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
-- **Loop 568 shipped:** observability/chart docs and the pass handoff.
+- **Loop 574 shipped:** pass handoff and final gate for observability/chart
+  hardening.
+- **Loop 573 shipped:** chart README and docs for metrics, dashboard, alerts,
+  PDBs, NetworkPolicy, HPA, and common scheduling values.
+- **Loop 572 shipped:** gateway ServiceMonitor plus gateway-down, gateway-5xx,
+  and queue-backlog alerts.
+- **Loop 571 shipped:** shared priorityClass/nodeSelector/tolerations and
+  gateway/operator resource values.
+- **Loop 570 shipped:** opt-in Grafana dashboard ConfigMap
+  (`metrics.dashboard.enabled`).
+- **Loop 569 shipped:** latest cache memory/keys/clients and queue-depth gauges
+  from the sample tables.
+- **Loop 568 shipped:** observability/chart docs and the first handoff entry.
 - **Loop 567 shipped:** live `/metrics` verification (gauges, HTTP counters,
   audit checkpoint, rate-limit and build info), chart lint/render, and a
   server dry-run of PDBs/NetworkPolicy/HPA.
@@ -254,7 +266,7 @@
   only the `siren` application and PR 7 preview, the operator `smoke` fixture,
   no caches/databases/queues, no custom roles or org-scoped tokens left over.
   `make doctor` passes; the stack runs under `make dev` (PIDs in `.dev/`).
-- **Disk:** **~9.9 GB host** after removing shared and per-crate targets for
+- **Disk:** **~10 GB host** after removing shared and per-crate targets for
   this handoff; prune Docker images before the next large build. Build in the Docker VM (not the external SSD, which is very slow for
   Cargo) and copy only the finished binary out.
 - **Build note:** internal disk remains the default for builds. If it gets

@@ -126,3 +126,9 @@ Object storage is always external (S3/R2) in v0.1.
 | `networkPolicy.monitoringNamespace` | `monitoring` | Namespace allowed to scrape `/metrics` |
 | `autoscaling.controlPlane.enabled` | `false` | Render a CPU HPA for the control plane |
 | `topologySpreadConstraints` | `[]` | Applied to the control plane, gateway, and operator pods |
+| `common.priorityClassName` | `""` | PriorityClass for the control plane, gateway, and operator |
+| `common.nodeSelector` | `{}` | Node selector for those pods |
+| `common.tolerations` | `[]` | Tolerations for those pods |
+| `gateway.resources` / `operator.resources` | `{}` | Container resource requests/limits |
+| `metrics.dashboard.enabled` | `false` | Render a Grafana dashboard ConfigMap (`grafana_dashboard=1`) |
+| `metrics.prometheusRule.queueDepthThreshold` | `100` | Queue-depth alert threshold |
