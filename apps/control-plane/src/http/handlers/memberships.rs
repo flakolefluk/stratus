@@ -25,6 +25,13 @@ pub struct UpdateMember {
 }
 
 pub async fn index_json(organization: Organization) -> laravel::Result<Json<Vec<Value>>> {
+    if let Err(response) = access::require_membership(organization.id).await {
+        return Err(laravel::abort_with(
+            response.status(),
+            "you are not a member of this organization",
+        ));
+    }
+
     let memberships = Membership::query()
         .filter(Membership::organization_id.eq(organization.id))
         .get()

@@ -235,6 +235,9 @@ pub async fn export_certificates() -> Response {
 
 /// Download the route table matching the current filters as CSV.
 pub async fn export(mut query: Query<RouteQuery>) -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
     query.page = 1;
     query.per_page = 200;
     let (routes, _) = match filtered(&query).await {

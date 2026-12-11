@@ -7636,3 +7636,14 @@ domain 37, CLI 4, MCP 4, wake 4); MCP **274 tools**; Rust client **23 models /
 38 typed methods**. Disk ~7.3 GB after removing build targets and scratch keys.
 Remote HEAD before this handoff was `85afa8a`; the 16-commit batch is pushed
 with this handoff. CI remains billing-blocked.
+
+## Member directory and route CSV authorization (loop 515)
+
+`GET /organizations/{organization}/members` had no access check: any token could
+read the member names, emails, and roles of any organization by slug. It now
+requires membership. The route-table CSV export also now requires platform admin
+(its certificate CSV sibling already did).
+
+Verified: a non-member token got **403**, the admin **200**, and a viewer
+member **200** on the directory; the viewer got **403** and admin **200** on the
+route CSV. The throwaway user and token were deleted.
