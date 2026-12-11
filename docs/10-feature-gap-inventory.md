@@ -86,6 +86,7 @@ between you and that sentence.
 | ~~**Log retention**~~ | **Done (loops 409/412/413/415/420/431).** Hourly chunks, pruned daily, dashboard/search/export, an S3 sink, and sink retention. |
 | ~~**Error tracking**~~ | **Done (loops 402/405).** OTLP tracing and Sentry error tracking are wired. |
 | ~~**Generated SDKs**~~ | **Done (loop 430).** TypeScript schema types plus a generated Rust client (337 methods) checked in CI, with typed models for schema-backed operations (232 models / 271 methods, loops 506-560). |
+| **Terraform provider** | **Partial (loop 601).** `packages/terraform-provider` is a Go provider (ADR-0009) covering `stratus_application` and `stratus_environment` with plan/apply/destroy verified against the live API. Managed resources and a published registry release remain. |
 | **Chart production hardening** | **Done (loops 564-565).** PDBs for multi-replica components, opt-in NetworkPolicy, control-plane HPA, topology spread, and seccomp `RuntimeDefault` are in the chart and pass `helm lint` plus a server dry-run. |
 | **Helm OCI publish + upgrade path** | Install and upgrade were exercised end-to-end on the cluster (loop 500): migrations in an init container, `SERVER_HOST=0.0.0.0`, release-scoped names (499), config/secret checksums that roll pods, and `operator.enabled`. Local OCI packaging, push, read-back, template, and cosign signing/verification with a local key were verified (loops 510/514); public publishing and CI keyless signing still need credentials/identity. |
 | ~~**Community files**~~ | **Done (loop 406).** Contributing workflow, private security reporting with the threat model, and the Contributor Covenant. |
@@ -111,7 +112,7 @@ Remote builders are per-application (448) and CycloneDX SBOMs ship (504); remain
 Remaining: **multi-cluster targets** (the `Cluster` trait is an
 `UnconfiguredCluster` stub), **HA Postgres/PITR on multiple nodes**,
 **remaining external adapters** (SQS; ~~ECR~~ done in 599 with automatic token refresh — RDS/Neon/Aurora and ElastiCache attach via external database/cache), **bundled MySQL
-operator**, ~~**SAML**~~ (OIDC 428, SAML 485), **Terraform provider** (GitHub Action shipped in 440), **security hardening** (gVisor/Kata validated in the dev node including BuildKit, loops 595-597; egress allowlists and cosign signing/attestations pending).
+operator**, ~~**SAML**~~ (OIDC 428, SAML 485), **Terraform provider** (application/environment resources shipped in 601), **security hardening** (gVisor/Kata validated in the dev node including BuildKit, loops 595-597; egress allowlists and cosign signing/attestations pending).
 
 ---
 
@@ -143,7 +144,7 @@ Dependency-first, cheapest unblockers first:
 11. ~~External MySQL/object storage~~ (398/399).
 12. ~~OIDC SSO~~ (428), ~~importers~~ (424/425/427).
 13. ~~**SAML**~~ (485), **remote builders**, ~~**CycloneDX SBOM**~~ (504), **cosign signing**.
-14. **Terraform provider** (GitHub Action shipped in 440).
+14. ~~**Terraform provider**~~ (started in 601: application + environment resources verified with a live acceptance test; GitHub Action shipped in 440). Remaining: managed resources, import for environments, and a published registry release.
 
 ---
 

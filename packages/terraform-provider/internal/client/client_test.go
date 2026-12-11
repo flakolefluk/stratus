@@ -1,0 +1,109 @@
+package client
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func TestClientSendsTheTokenAndPaths(t *testing.T) {
+	var seen []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Method+" "+r.URL.Path)
+		if r.Header.Get("Authorization") != "Bearer probe-token" {
+			t.Errorf("authorization = %q", r.Header.Get("Authorization"))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method {
+		case http.MethodGet:
+			_ = json.NewEncoder(w).Encode([]Application{{ID: 1, Name: "Siren", Slug: "siren", Region: "local", Runtime: "laravel-rust"}})
+		case http.MethodPost:
+			_ = json.NewEncoder(w).Encode(Application{ID: 2, Name: "Probe", Slug: "probe", OrganizationID: 1, Region: "local"})
+		case http.MethodPatch, http.MethodDelete:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	defer server.Close()
+
+	api := New(server.URL+"/", "probe-token")
+	ctx := context.Background()
+
+	applications, err := api.ListApplications(ctx)
+	if err != nil || len(applications) != 1 || applications[0].Slug != "siren" {
+		t.Fatalf("list = %+v, %v", applications, err)
+	}
+
+	created, err := api.CreateApplication(ctx, CreateApplicationInput{OrganizationID: 1, Name: "Probe", Slug: "probe", Region: "local"})
+	if err != nil || created.Slug != "probe" {
+		t.Fatalf("create = %+v, %v", created, err)
+	}
+
+	if err := api.UpdateApplication(ctx, "probe", map[string]any{"branch": "release"}); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if err := api.DeleteApplication(ctx, "probe"); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+
+	want := []string{
+		"GET /api/applications",
+		"POST /api/applications",
+		"PATCH /api/applications/probe",
+		"DELETE /api/applications/probe",
+	}
+	if len(seen) != len(want) {
+		t.Fatalf("requests = %v", seen)
+	}
+	for i := range want {
+		if seen[i] != want[i] {
+			t.Errorf("request %d = %q, want %q", i, seen[i], want[i])
+		}
+	}
+}
+
+func TestClientSurfacesAPIErrors(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write([]byte(`{"message":"application slug is already used"}`))
+	}))
+	defer server.Close()
+
+	api := New(server.URL, "")
+	_, err := api.CreateApplication(context.Background(), CreateApplicationInput{OrganizationID: 1, Name: "x", Slug: "x", Region: "local"})
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	apiErr, ok := err.(*APIError)
+	if !ok {
+		t.Fatalf("error type = %T", err)
+	}
+	if apiErr.Status != http.StatusConflict || apiErr.NotFound() {
+		t.Fatalf("error = %+v", apiErr)
+	}
+}
+
+func TestFindEnvironmentListsByApplication(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/applications/siren/environments" {
+			t.Errorf("path = %q", r.URL.Path)
+		}
+		_ = json.NewEncoder(w).Encode([]Environment{
+			{ID: 1, Name: "Staging", Slug: "staging", Branch: "main", Status: "active"},
+			{ID: 2, Name: "Production", Slug: "production", Branch: "main", Status: "active"},
+		})
+	}))
+	defer server.Close()
+
+	api := New(server.URL, "")
+	environment, err := api.FindEnvironment(context.Background(), "siren", "production")
+	if err != nil || environment == nil || environment.Name != "Production" {
+		t.Fatalf("environment = %+v, %v", environment, err)
+	}
+
+	missing, err := api.FindEnvironment(context.Background(), "siren", "nope")
+	if err != nil || missing != nil {
+		t.Fatalf("missing = %+v, %v", missing, err)
+	}
+}

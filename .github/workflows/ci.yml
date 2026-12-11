@@ -56,6 +56,22 @@ jobs:
       - run: cargo test --manifest-path packages/api-client/rust/Cargo.toml
       - run: python3 packages/api-client/generate-rust.py && cargo fmt --manifest-path packages/api-client/rust/Cargo.toml && git diff --exit-code -- packages/api-client/rust/src/lib.rs
 
+  terraform-provider:
+    name: Terraform provider
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/terraform-provider
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.8"
+          cache-dependency-path: packages/terraform-provider/go.sum
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test ./...
+
   sbom:
     name: SBOM (CycloneDX)
     runs-on: ubuntu-latest

@@ -1,0 +1,227 @@
+package client
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// Client talks to the Stratus control-plane JSON:API.
+type Client struct {
+	Endpoint string
+	Token    string
+	HTTP     *http.Client
+}
+
+// New builds a client for one control plane.
+func New(endpoint, token string) *Client {
+	return &Client{
+		Endpoint: strings.TrimRight(endpoint, "/"),
+		Token:    token,
+		HTTP:     &http.Client{Timeout: 30 * time.Second},
+	}
+}
+
+// Application mirrors the fields the provider manages.
+type Application struct {
+	ID             int64   `json:"id"`
+	OrganizationID int64   `json:"organization_id"`
+	Name           string  `json:"name"`
+	Slug           string  `json:"slug"`
+	Region         string  `json:"region"`
+	Repository     *string `json:"repository"`
+	Branch         *string `json:"branch"`
+	Runtime        string  `json:"runtime"`
+	Framework      *string `json:"framework"`
+	BuildCommands  *string `json:"build_commands"`
+}
+
+// CreateApplicationInput is the POST /applications body.
+type CreateApplicationInput struct {
+	OrganizationID int64   `json:"organization_id"`
+	Name           string  `json:"name"`
+	Slug           string  `json:"slug"`
+	Region         string  `json:"region"`
+	Repository     *string `json:"repository,omitempty"`
+	Branch         *string `json:"branch,omitempty"`
+}
+
+// Environment mirrors an environment record; Settings is the raw JSON string.
+type Environment struct {
+	ID            int64  `json:"id"`
+	ApplicationID int64  `json:"application_id"`
+	Name          string `json:"name"`
+	Slug          string `json:"slug"`
+	Branch        string `json:"branch"`
+	Status        string `json:"status"`
+	Settings      string `json:"settings"`
+}
+
+// EnvironmentSettings is the JSON stored in Environment.Settings.
+type EnvironmentSettings struct {
+	Host  string  `json:"host"`
+	Image *string `json:"image"`
+}
+
+// CreateEnvironmentInput is the POST body for a new environment.
+type CreateEnvironmentInput struct {
+	Name   string  `json:"name"`
+	Slug   string  `json:"slug"`
+	Branch string  `json:"branch"`
+	Host   *string `json:"host,omitempty"`
+	Image  *string `json:"image,omitempty"`
+}
+
+// ListApplications returns every application visible to the token.
+func (c *Client) ListApplications(ctx context.Context) ([]Application, error) {
+	var applications []Application
+	if err := c.do(ctx, http.MethodGet, "/api/applications", nil, &applications); err != nil {
+		return nil, err
+	}
+	return applications, nil
+}
+
+// FindApplication returns the application with the given slug, or nil.
+func (c *Client) FindApplication(ctx context.Context, slug string) (*Application, error) {
+	applications, err := c.ListApplications(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range applications {
+		if applications[i].Slug == slug {
+			return &applications[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// CreateApplication creates an application and returns the stored record.
+func (c *Client) CreateApplication(ctx context.Context, input CreateApplicationInput) (*Application, error) {
+	var application Application
+	if err := c.do(ctx, http.MethodPost, "/api/applications", input, &application); err != nil {
+		return nil, err
+	}
+	return &application, nil
+}
+
+// UpdateApplication patches an application. Fields in patch must be API names.
+func (c *Client) UpdateApplication(ctx context.Context, slug string, patch map[string]any) error {
+	return c.do(ctx, http.MethodPatch, "/api/applications/"+slug, patch, nil)
+}
+
+// DeleteApplication removes an application and everything it owns.
+func (c *Client) DeleteApplication(ctx context.Context, slug string) error {
+	return c.do(ctx, http.MethodDelete, "/api/applications/"+slug, nil, nil)
+}
+
+// ListEnvironments returns the environments of one application.
+func (c *Client) ListEnvironments(ctx context.Context, application string) ([]Environment, error) {
+	var environments []Environment
+	path := fmt.Sprintf("/api/applications/%s/environments", application)
+	if err := c.do(ctx, http.MethodGet, path, nil, &environments); err != nil {
+		return nil, err
+	}
+	return environments, nil
+}
+
+// FindEnvironment returns the environment with the given slug, or nil.
+func (c *Client) FindEnvironment(ctx context.Context, application, slug string) (*Environment, error) {
+	environments, err := c.ListEnvironments(ctx, application)
+	if err != nil {
+		return nil, err
+	}
+	for i := range environments {
+		if environments[i].Slug == slug {
+			return &environments[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// CreateEnvironment creates an environment under an application.
+func (c *Client) CreateEnvironment(ctx context.Context, application string, input CreateEnvironmentInput) (*Environment, error) {
+	var environment Environment
+	path := fmt.Sprintf("/api/applications/%s/environments", application)
+	if err := c.do(ctx, http.MethodPost, path, input, &environment); err != nil {
+		return nil, err
+	}
+	return &environment, nil
+}
+
+// UpdateEnvironment patches an environment. Fields in patch must be API names.
+func (c *Client) UpdateEnvironment(ctx context.Context, slug string, patch map[string]any) error {
+	return c.do(ctx, http.MethodPatch, "/api/environments/"+slug, patch, nil)
+}
+
+// DeleteEnvironment removes an environment.
+func (c *Client) DeleteEnvironment(ctx context.Context, slug string) error {
+	return c.do(ctx, http.MethodDelete, "/api/environments/"+slug, nil, nil)
+}
+
+func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
+	var payload io.Reader
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return fmt.Errorf("encode request: %w", err)
+		}
+		payload = bytes.NewReader(encoded)
+	}
+
+	request, err := http.NewRequestWithContext(ctx, method, c.Endpoint+path, payload)
+	if err != nil {
+		return fmt.Errorf("build request: %w", err)
+	}
+	request.Header.Set("Accept", "application/json")
+	if body != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	if c.Token != "" {
+		request.Header.Set("Authorization", "Bearer "+c.Token)
+	}
+
+	response, err := c.HTTP.Do(request)
+	if err != nil {
+		return fmt.Errorf("%s %s: %w", method, path, err)
+	}
+	defer response.Body.Close()
+
+	raw, err := io.ReadAll(io.LimitReader(response.Body, 4<<20))
+	if err != nil {
+		return fmt.Errorf("read response: %w", err)
+	}
+
+	if response.StatusCode < 200 || response.StatusCode > 299 {
+		return &APIError{Method: method, Path: path, Status: response.StatusCode, Body: strings.TrimSpace(string(raw))}
+	}
+
+	if out == nil || len(bytes.TrimSpace(raw)) == 0 {
+		return nil
+	}
+	if err := json.Unmarshal(raw, out); err != nil {
+		return fmt.Errorf("decode response: %w", err)
+	}
+	return nil
+}
+
+// APIError is a non-2xx response from the control plane.
+type APIError struct {
+	Method string
+	Path   string
+	Status int
+	Body   string
+}
+
+func (e *APIError) Error() string {
+	return fmt.Sprintf("%s %s returned %d: %s", e.Method, e.Path, e.Status, e.Body)
+}
+
+// NotFound reports whether the error is a 404.
+func (e *APIError) NotFound() bool {
+	return e.Status == http.StatusNotFound
+}

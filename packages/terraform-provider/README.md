@@ -1,0 +1,105 @@
+# Stratus Terraform provider
+
+A small Terraform provider for the Stratus control-plane API. It is written in
+Go because Terraform providers speak the HashiCorp plugin protocol through the
+Go SDK; it is a client of the HTTP API, not a second backend (see ADR-0009).
+
+## Build
+
+```sh
+cd packages/terraform-provider
+go build -o /tmp/terraform-provider-stratus .
+```
+
+Terraform discovers a local build through a dev override:
+
+```hcl
+# ~/.terraformrc
+provider_installation {
+  dev_overrides {
+    "flakolefluk/stratus" = "/tmp"
+  }
+  direct {}
+}
+```
+
+Build the binary as `terraform-provider-stratus` in `/tmp` so the override
+finds it.
+
+## Configure
+
+```hcl
+terraform {
+  required_providers {
+    stratus = { source = "flakolefluk/stratus" }
+  }
+}
+
+provider "stratus" {
+  endpoint = "http://127.0.0.1:8000" # or STRATUS_ENDPOINT
+  token    = var.stratus_token       # or STRATUS_TOKEN
+}
+```
+
+## Resources
+
+### `stratus_application`
+
+```hcl
+resource "stratus_application" "web" {
+  organization_id = 1
+  name            = "My App"
+  slug            = "my-app"
+  region          = "local"
+  repository      = "owner/repo" # optional; a bare name uses the local source
+  branch          = "main"
+  build_commands  = "cargo build --release"
+}
+```
+
+`slug`, `name`, `region`, and `organization_id` replace the application when
+changed (the API has no rename or move). `repository`, `branch`, `framework`,
+and `build_commands` update in place. `runtime` is assigned by the control
+plane.
+
+### `stratus_environment`
+
+```hcl
+resource "stratus_environment" "production" {
+  application = stratus_application.web.slug
+  name        = "Production"
+  slug        = "my-app-production"
+  branch      = "main"
+  image       = "host.docker.internal:5050/my-app:1" # optional
+}
+```
+
+`application` and `slug` replace the environment. `branch`, `host`, and `image`
+update in place. `host` is derived by the control plane when omitted and
+reported back.
+
+## Tests
+
+Unit tests (client request shape and provider schema) need nothing running:
+
+```sh
+go test ./...
+```
+
+The acceptance test drives real `terraform plan/apply/destroy` against a live
+control plane and cleans up after itself:
+
+```sh
+TF_ACC=1 STRATUS_ENDPOINT=http://127.0.0.1:8000 \
+  STRATUS_TOKEN=$(cat /tmp/stratus-token) \
+  go test ./internal/provider -run TestAccApplicationAndEnvironment -v
+```
+
+It requires `terraform` on `PATH` (1.6+). The dev environment installed 1.17.3
+in `~/.local/bin`.
+
+## Scope
+
+v0.1 covers applications and environments. Managed databases, caches, queues,
+and buckets are next; the client (`internal/client`) is the only place that
+talks HTTP.

@@ -8044,3 +8044,26 @@ NetworkPolicy. This loop verifies that the objects are created, select the
 right pods, and are removed when disabled; it does not prove that
 `169.254.169.254` becomes unreachable. That needs Calico/Cilium (or another
 policy-capable CNI), tracked as the remaining egress item.
+
+## Terraform provider acceptance (loop 601)
+
+Go 1.27.5 (`brew install go`) and Terraform 1.17.3 (official SHA256-verified
+release into `~/.local/bin`) were installed, and
+`packages/terraform-provider` was scaffolded with
+`terraform-plugin-framework` v1.19.0. It exposes `stratus_application` and
+`stratus_environment` over the existing JSON:API.
+
+The acceptance test runs real `terraform plan/apply/destroy` against this
+cluster (`TF_ACC=1`, endpoint `http://127.0.0.1:8000`, the dev token):
+
+- Created `Terraform Probe` (`tfprobe`) and `tfprobe-production`, checked
+  `runtime = laravel-rust`, `id = tfprobe`, and that the environment host came
+  back from the control plane.
+- Updated the application branch to `release` and set `build_commands = true`;
+  the environment branch updated in place.
+- Destroyed both; the application list returned to just `siren`, and no
+  `Environment` CR was left behind.
+
+Unit tests cover the client (bearer token, request paths, API errors, list +
+find) and pass without a cluster; `gofmt`, `go vet`, and `go test ./...` are
+clean. CI gained a `terraform-provider` job.

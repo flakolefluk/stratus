@@ -72,6 +72,13 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 601 shipped:** Terraform provider. `packages/terraform-provider`
+  (Go 1.27.5, `terraform-plugin-framework` 1.19.0, ADR-0009) exposes
+  `stratus_application` and `stratus_environment` over the JSON:API. The
+  acceptance test ran real `terraform plan/apply/destroy` against this
+  cluster: create, update (branch + build_commands), destroy, clean. Unit
+  tests cover the client; `gofmt`/`go vet`/`go test` clean; CI has a
+  `terraform-provider` job. Terraform 1.17.3 is in `~/.local/bin`.
 - **Loop 600 shipped:** tenant egress policies. `STRATUS_BLOCK_METADATA=true`
   (chart `isolation.egress.blockMetadata`) makes the operator apply a
   per-environment NetworkPolicy (DNS to kube-system on 53, then
@@ -2549,8 +2556,10 @@ vertical slice.
     12-hour expiry, failure annotation/audit, orphan and delete cleanup, CLI/
     MCP/OpenAPI/client). A real AWS account was not used; the stub covered the
     request shape and the refresh loop.
-18. **Terraform provider** — the GitHub Action ships (440); a provider is
-    unblocked but large and not started.
+18. ~~**Terraform provider**~~ (started, loop 601: Go provider with
+    application/environment resources, live acceptance test, CI job). Remaining:
+    managed-resource resources, environment import, and a published registry
+    release.
 19. **Build isolation hardening** — RuntimeClass plumbing, gVisor tenant
     validation, BuildKit under gVisor, no service-account tokens,
     CPU/memory/disk caps, and metadata-blocking egress policies are done

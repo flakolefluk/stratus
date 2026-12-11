@@ -1,0 +1,268 @@
+package provider
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/flakolefluk/stratus/packages/terraform-provider/internal/client"
+)
+
+var (
+	_ resource.Resource                = &applicationResource{}
+	_ resource.ResourceWithImportState = &applicationResource{}
+)
+
+// NewApplicationResource returns the stratus_application resource.
+func NewApplicationResource() resource.Resource {
+	return &applicationResource{}
+}
+
+type applicationResource struct {
+	client *client.Client
+}
+
+type applicationModel struct {
+	ID             types.String `tfsdk:"id"`
+	OrganizationID types.Int64  `tfsdk:"organization_id"`
+	Name           types.String `tfsdk:"name"`
+	Slug           types.String `tfsdk:"slug"`
+	Region         types.String `tfsdk:"region"`
+	Repository     types.String `tfsdk:"repository"`
+	Branch         types.String `tfsdk:"branch"`
+	Framework      types.String `tfsdk:"framework"`
+	BuildCommands  types.String `tfsdk:"build_commands"`
+	Runtime        types.String `tfsdk:"runtime"`
+}
+
+func (r *applicationResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = "stratus_application"
+}
+
+func (r *applicationResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		Description: "A Stratus application: the unit that owns environments, builds, and deploys.",
+		Attributes: map[string]schema.Attribute{
+			"id": schema.StringAttribute{
+				Description: "Application slug (the same value as `slug`).",
+				Computed:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"organization_id": schema.Int64Attribute{
+				Description: "Numeric organization id that owns the application.",
+				Required:    true,
+				PlanModifiers: []planmodifier.Int64{
+					// Organization membership is not editable after creation.
+					int64planmodifier.RequiresReplace(),
+				},
+			},
+			"name": schema.StringAttribute{
+				Description: "Human-readable application name. Renaming replaces the application.",
+				Required:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
+			},
+			"slug": schema.StringAttribute{
+				Description: "Globally unique slug; also the API path and Kubernetes name.",
+				Required:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
+			},
+			"region": schema.StringAttribute{
+				Description: "Region label for the application.",
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString("local"),
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
+			},
+			"repository": schema.StringAttribute{
+				Description: "Git repository (`owner/name`, URL, or the local-source placeholder).",
+				Optional:    true,
+			},
+			"branch": schema.StringAttribute{
+				Description: "Default branch.",
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString("main"),
+			},
+			"framework": schema.StringAttribute{
+				Description: "Detected or configured framework, e.g. `laravel-rust`.",
+				Optional:    true,
+			},
+			"build_commands": schema.StringAttribute{
+				Description: "Newline-separated build commands that replace the runtime defaults.",
+				Optional:    true,
+			},
+			"runtime": schema.StringAttribute{
+				Description: "Runtime the control plane assigned (v0.1: `laravel-rust`).",
+				Computed:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+		},
+	}
+}
+
+func (r *applicationResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	if req.ProviderData == nil {
+		return
+	}
+	api, ok := apiClient(req.ProviderData)
+	if !ok {
+		resp.Diagnostics.AddError("Unexpected provider data", fmt.Sprintf("got %T", req.ProviderData))
+		return
+	}
+	r.client = api
+}
+
+func (r *applicationResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var plan applicationModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	input := client.CreateApplicationInput{
+		OrganizationID: plan.OrganizationID.ValueInt64(),
+		Name:           plan.Name.ValueString(),
+		Slug:           plan.Slug.ValueString(),
+		Region:         plan.Region.ValueString(),
+		Repository:     stringPointer(plan.Repository),
+		Branch:         stringPointer(plan.Branch),
+	}
+
+	application, err := r.client.CreateApplication(ctx, input)
+	if err != nil {
+		resp.Diagnostics.AddError("Could not create application", err.Error())
+		return
+	}
+
+	patch := map[string]any{}
+	if !plan.Framework.IsNull() {
+		patch["framework"] = plan.Framework.ValueString()
+	}
+	if !plan.BuildCommands.IsNull() {
+		patch["build_commands"] = plan.BuildCommands.ValueString()
+	}
+	if len(patch) > 0 {
+		if err := r.client.UpdateApplication(ctx, application.Slug, patch); err != nil {
+			resp.Diagnostics.AddError("Could not set application settings", err.Error())
+			return
+		}
+		application, err = r.client.FindApplication(ctx, application.Slug)
+		if err != nil || application == nil {
+			resp.Diagnostics.AddError("Could not read the application after creation", errorOrNil(err, "application not found"))
+			return
+		}
+	}
+
+	applyApplication(application, &plan)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func (r *applicationResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var state applicationModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	application, err := r.client.FindApplication(ctx, state.Slug.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Could not read application", err.Error())
+		return
+	}
+	if application == nil {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+
+	applyApplication(application, &state)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+func (r *applicationResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var plan applicationModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	patch := map[string]any{"branch": plan.Branch.ValueString()}
+	if !plan.Repository.IsNull() && !plan.Repository.IsUnknown() {
+		patch["repository"] = plan.Repository.ValueString()
+	}
+	if plan.Framework.IsNull() {
+		patch["framework"] = nil
+	} else {
+		patch["framework"] = plan.Framework.ValueString()
+	}
+	if plan.BuildCommands.IsNull() {
+		patch["build_commands"] = nil
+	} else {
+		patch["build_commands"] = plan.BuildCommands.ValueString()
+	}
+
+	if err := r.client.UpdateApplication(ctx, plan.Slug.ValueString(), patch); err != nil {
+		resp.Diagnostics.AddError("Could not update application", err.Error())
+		return
+	}
+
+	application, err := r.client.FindApplication(ctx, plan.Slug.ValueString())
+	if err != nil || application == nil {
+		resp.Diagnostics.AddError("Could not read the application after update", errorOrNil(err, "application not found"))
+		return
+	}
+
+	applyApplication(application, &plan)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func (r *applicationResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var state applicationModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if err := r.client.DeleteApplication(ctx, state.Slug.ValueString()); err != nil {
+		var apiErr *client.APIError
+		if errors.As(err, &apiErr) && apiErr.NotFound() {
+			return
+		}
+		resp.Diagnostics.AddError("Could not delete application", err.Error())
+	}
+}
+
+func (r *applicationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+func applyApplication(application *client.Application, model *applicationModel) {
+	model.ID = types.StringValue(application.Slug)
+	model.OrganizationID = types.Int64Value(application.OrganizationID)
+	model.Name = types.StringValue(application.Name)
+	model.Slug = types.StringValue(application.Slug)
+	model.Region = types.StringValue(application.Region)
+	model.Repository = stringValue(application.Repository)
+	model.Branch = stringValue(application.Branch)
+	model.Framework = stringValue(application.Framework)
+	model.BuildCommands = stringValue(application.BuildCommands)
+	model.Runtime = types.StringValue(application.Runtime)
+}

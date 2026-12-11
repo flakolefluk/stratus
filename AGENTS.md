@@ -19,6 +19,8 @@ A self-hosted, open-source Laravel Cloud built in **Laravel Rust**. Environments
 - `services/resource-manager/` — Rust DB/cache lifecycle and backup jobs.
 - `packages/runtime-specs/` — YAML specs per runtime/framework (v0.1: `laravel-rust.yaml`).
 - `packages/api-client/` — generated Rust/TS clients from OpenAPI (placeholder today).
+- `packages/terraform-provider/` — Go Terraform provider speaking the plugin
+  protocol over the control-plane API (ADR-0009; Go only lives here).
 - `deploy/helm/` — primary install: Kubernetes chart + CRDs.
 - `deploy/install/` — one-command k3s installer.
 - `deploy/compose/` — local dev dependencies only (Postgres, Valkey, registry).
