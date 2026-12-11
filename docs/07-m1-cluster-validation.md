@@ -7626,3 +7626,13 @@ STRATUS_COSIGN_KEY=dist/keys/cosign.key STRATUS_COSIGN_PASSWORD=... make chart-s
 Cosign pushed the signature to Zot and verified it against the public key.
 Signing keys live under `dist/` (gitignored); the public transparency log and
 CI keyless signing remain operator decisions.
+
+## Pass handoff (loops 498-514)
+
+Live state: staging/production **200**, `ws` **OK**, 6 pods at rest, 0 Jobs,
+only `siren` and PR 7, no leftover roles/users/tokens. `make doctor` passes.
+Tests **370** (control plane 235, secrets 10, SDK 3, operator 26, gateway 47,
+domain 37, CLI 4, MCP 4, wake 4); MCP **274 tools**; Rust client **23 models /
+38 typed methods**. Disk ~7.3 GB after removing build targets and scratch keys.
+Remote HEAD before this handoff was `85afa8a`; the 16-commit batch is pushed
+with this handoff. CI remains billing-blocked.

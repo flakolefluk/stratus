@@ -117,6 +117,31 @@ about **4.2 hours**, measured from the session database:
 | Tool calls | **565** (104 min, ~72% of wall time) |
 | Hung builds / stalls | **0** |
 
+### Install/publish/typed-SDK pass (loops 498-514)
+
+The pass continued from ~33k to ~472k context and shipped **17 loops**
+(498-514):
+
+| Metric | Value |
+|---|---:|
+| Loops | **17** |
+| Context | **33k → 472k** |
+| Tests | **370** (SDK 3) |
+| SDK models | **23 models / 38 typed methods** |
+
+It proved chart install/upgrade and migrations on the cluster, added Vault
+Transit key unwrapping, explicit custom-role permissions and their CLI/MCP/
+dashboard surfaces, `billing:read` and `audit:read` enforcement, admin gating
+for global maintenance/observability endpoints, typed Rust SDK models, local
+CycloneDX SBOM generation, local Helm OCI publish plus cosign signing, a local
+CI runner (`make ci`), and an environment doctor (`make doctor`).
+
+Build strategy: compile inside the Docker VM with the host cargo registry seeded
+read-only (the external SSD is pathologically slow for Cargo), copy only the
+finished Linux binary into a small image, and remove targets at the handoff.
+`make ci` uses a temp target with `CARGO_PROFILE_DEV_DEBUG=0`; free-space checks
+caught two close calls.
+
 ### Chart/permissions pass (loops 498-505)
 
 A fresh session after compaction shipped **8 loops** (498-505) from ~33k to

@@ -34,15 +34,18 @@
 > pass then proved chart install/upgrade on the cluster (migrations in an init
 > container, `SERVER_HOST`, release-scoped names), added Vault Transit key
 > unwrapping, explicit custom-role permission sets across API/CLI/MCP/dashboard,
-> audit `audit:read` gating, and a CycloneDX SBOM. Remaining work is
+> audit `audit:read` gating, and a CycloneDX SBOM. Loops 506-514 added typed
+> Rust SDK models (23 models / 38 methods), `billing:read` enforcement, admin
+> gating for global maintenance/observability endpoints, local Helm OCI
+> publish/sign verification, `make doctor`, and a local CI runner. Remaining work is
 > install/publishing, public ACME/DNS, large adapters (MySQL/SQS), cosign
 > signing, dev onboarding, multi-cluster, typed SDK responses, and multi-node
 > HA. See `docs/09-session-performance.md` for the rules.
 
 ### State at this handoff
 
-- **Context:** **~320k / 1,000,000 (32%)** after loops 498-505. Tree clean,
-  nothing unpushed; no in-flight work.
+- **Context:** **~472k / 1,000,000 (47%)** after loops 498-514. Tree clean;
+  sixteen commits are unpushed and go out with this handoff.
 - **HEAD:** run `git log -1`. **CI is account-blocked:** every job since the
   loop-503 push fails in ~1s with "recent account payments have failed or your
   spending limit needs to be increased". This is not a code failure; the same
@@ -114,23 +117,23 @@
   and its README documents upgrades. Verified by building the Linux image and
   running it against a scratch database: 71 migrations from empty, then "no
   pending migrations" on the next rollout; pod Ready and Service reachable.
-- **Tests 368** (domain 37, control plane 235, generated Rust client 1, shared
-  secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4; Rust client
-  models 3), **274 MCP
-  tools**.
+- **Tests 370** (domain 37, control plane 235, generated Rust client 3, shared
+  secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **274 MCP
+  tools**; Rust client **23 models / 38 typed methods**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
-  `ws.siren.local` OK; 7 pods at rest, 0 Jobs, only the `siren` application and
+  `ws.siren.local` OK; 6 pods at rest, 0 Jobs, only the `siren` application and
   PR 7 preview, no caches/databases/queues, no custom roles or org-scoped
-  tokens left over.
-- **Disk:** **~6.6 GB host** after loop 505; the Linux images, scratch database,
-  temp build context, and shared target were removed. Build in the Docker VM
-  (not the external SSD, which is very slow for Cargo) and copy only the
-  finished binary out.
-- **Disk note:** **~10 GB host** after removing the shared target and provider-test
-  scratch files at this handoff; Docker VM ~5 GB free. The gateway image is rebuilt from the Zot rust
-  builder because Docker Hub is blocked (`docker build -f /tmp/gwlinux.Dockerfile`
-  with `FROM 127.0.0.1:5050/stratus/rust:1.100-bookworm`, then
-  `FROM gateway:linux`). Long builds go through `scripts/build-watchdog.py`.
+  tokens left over. `make doctor` passes.
+- **Disk:** **~7.3 GB host** after loop 514; build targets and scratch keys were
+  removed. Build in the Docker VM (not the external SSD, which is very slow for
+  Cargo) and copy only the finished binary out.
+- **Build note:** the gateway image is rebuilt from the Zot rust builder because
+  Docker Hub rate limits appear intermittently (`docker build -f
+  /tmp/gwlinux.Dockerfile` with `FROM
+  127.0.0.1:5050/stratus/rust:1.100-bookworm`, then `FROM gateway:linux`).
+  Long builds go through `scripts/build-watchdog.py`. The watchdog writes to
+  `<temp>/opencode/stratus-target` (or `STRATUS_TARGET_DIR`), not the
+  `CARGO_TARGET_DIR` you exported.
 - **Operator key:** the operator needs the same sealing key as the control
   plane. After loop 418 the dev key was rotated; `/tmp/start-cp.sh` holds the
   current value. The key can also be read from a file: set
@@ -1135,15 +1138,15 @@ OpenAPI.
    Verify `/api/health` and exactly one operator process.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-497)**.
+5. Pick one candidate from **Next loop candidates (post-514)**.
 
-### New session bootstrap (loop 506+)
+### New session bootstrap (loop 515+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue from **Next loop candidates (post-505)**.
+> results, and continue from **Next loop candidates (post-514)**.
 > Git-source builds run in an in-cluster Job with a shared BuildKit cache and
 > optional remote builder; GitHub/GitLab/Bitbucket connect via token or OAuth
 > with repo pickers and webhooks; Forge/Heroku/Laravel Cloud import; OIDC SSO,
@@ -1156,10 +1159,12 @@ Start a fresh session in this directory and send exactly this:
 > preview, and audit surfaces; custom roles carry explicit permission sets
 > through API/CLI/MCP/dashboard; the audit log needs `audit:read`; the chart
 > installs and upgrades (init-container migrations, release-scoped names); the
-> sealing key can be a Vault Transit ciphertext; and CI emits a CycloneDX SBOM.
-> The remaining work is install/publishing, public ACME/DNS, bundled MySQL/SQS,
-> cosign signing, dev onboarding, multi-cluster, typed SDK responses, and
-> multi-node HA, so report before starting one.
+> sealing key can be a Vault Transit ciphertext; CI emits a CycloneDX SBOM;
+> `make ci` mirrors the workflow locally; `make doctor` checks the stack; and
+> Helm OCI publish/sign were verified against local Zot. The remaining work is
+> install/publishing, public ACME/DNS, bundled MySQL/SQS, keyless cosign,
+> dev onboarding, multi-cluster, complete SDK response schemas, and multi-node
+> HA, so report before starting one.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of thousands of messages.
@@ -2231,7 +2236,7 @@ vertical slice.
 4. **GitHub Actions billing.** Every run since loop 503 is rejected at startup
    by the spending limit, so CI cannot gate anything until billing is restored.
 
-### Next loop candidates (post-505)
+### Next loop candidates (post-514)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
@@ -2260,20 +2265,22 @@ vertical slice.
 8. **Shared `ReverbCluster` CRD** — blocked until `laravel-rust-reverb` gains
    Redis-backed presence (ADR-0006).
 9. **Multi-node/HA validation** — blocked on a second node (~9 GB).
-10. **Deployment/registry decisions** — publishing, private pulls, retention,
-   first real install; deferred until the hosting choice is made.
+10. **Deployment/registry decisions** — local OCI publish and cosign signing
+   are verified (loops 510/514); a public registry, keyless signing, and the
+   first real install still need the hosting decision.
 11. **Multi-cluster targets** — the control plane still uses one kube client;
     needs a second cluster to verify.
-12. **Cosign signing** — the CycloneDX SBOM is generated (loop 504); signing and
-    registry-side attestations need a signing identity and a published registry.
+12. **Keyless cosign / attestations** — local key signing and verification work
+    (loop 514); CI keyless signing and registry attestations need an OIDC
+    identity and a published registry.
 13. **Bundled MySQL operator / SQS adapter** — no runtime support or images
     yet.
 14. ~~**Arbitrary custom permission sets**~~ (done, loops 502/503/505: 12-name
     catalog, explicit sets, API PATCH, CLI/MCP/dashboard, audit gating).
 15. **`make dev` real bootstrap and first install** — the top structural v0.1
     gap; needs a host outside this Mac for acceptance.
-16. **Typed Rust SDK response models** — most OpenAPI operations still lack
-    response schemas (the client has 337 methods returning `serde_json::Value`).
+16. **More typed Rust SDK responses** — 23 models / 38 typed methods today
+    (loops 506/509/512); the remaining operations need response schemas.
 
 > Dev secrets were redacted from this file after the repo was published; the
 > real local values live only in `/tmp/start-cp.sh`.
