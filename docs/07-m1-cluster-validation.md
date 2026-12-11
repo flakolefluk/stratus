@@ -7773,8 +7773,8 @@ the real media type. Every operation that returns JSON gained a schema:
 - **SCIM 2.0:** users, groups, list envelopes, and the service-provider config.
 
 The client grew from **90 models / 85 typed methods** to **230 models / 260
-typed methods** (337 operations; 77 still return `Value` because their endpoint
-has no JSON body). `packages/api-client/rust/tests/client.rs` has a broad
+typed methods** (337 operations; 68 still return `Value` because their endpoint has no
+JSON body). `packages/api-client/rust/tests/client.rs` has a broad
 decode test for the new shapes, and the smoke example reads live variables,
 secrets, releases, maintenance, grants, and audit events. Control-plane code did
 not change in these loops, so the release binary from loop 542 remains current.
