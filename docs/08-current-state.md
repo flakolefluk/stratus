@@ -72,6 +72,13 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 603 shipped:** Terraform queues and environment import.
+  `stratus_queue` (environment, queue_name, worker bounds, fifo, keep_awake,
+  alert_depth, command) with in-place updates, and
+  `terraform import stratus_environment.x app/env`. The acceptance test now
+  applies the queue, updates `max_workers`, imports the environment with
+  `ImportStateVerify`, and destroys everything (PASS, 1.5 s; queue CR, worker
+  Deployment, and secrets all gone). Go tests: 6.
 - **Loop 602 shipped:** Terraform managed resources. `stratus_database`,
   `stratus_cache`, and `stratus_bucket` create/read/update/delete; the
   acceptance test now applies an external database, an external cache, and a
@@ -2565,10 +2572,10 @@ vertical slice.
     12-hour expiry, failure annotation/audit, orphan and delete cleanup, CLI/
     MCP/OpenAPI/client). A real AWS account was not used; the stub covered the
     request shape and the refresh loop.
-18. ~~**Terraform provider**~~ (loops 601-602: Go provider with application,
-    environment, database, cache, and bucket resources, live acceptance test,
-    CI job). Remaining: queues, environment import, and a published registry
-    release.
+18. ~~**Terraform provider**~~ (loops 601-603: applications, environments,
+    databases, caches, queues, buckets, environment import, live acceptance
+    test, CI job). Remaining: import for the managed resources and a published
+    registry release.
 19. **Build isolation hardening** — RuntimeClass plumbing, gVisor tenant
     validation, BuildKit under gVisor, no service-account tokens,
     CPU/memory/disk caps, and metadata-blocking egress policies are done

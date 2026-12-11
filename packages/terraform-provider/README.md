@@ -139,6 +139,37 @@ resource "stratus_bucket" "assets" {
 `endpoint` falls back to the platform default (bundled object storage).
 Credentials rotate through an in-place update.
 
+### `stratus_queue`
+
+```hcl
+resource "stratus_queue" "worker" {
+  application = stratus_application.web.slug
+  name        = "web-worker"
+  environment = stratus_environment.production.slug
+  queue_name  = "default" # also the default
+  max_workers = 4
+  min_workers = 1
+  keep_awake  = true
+  command     = ["/usr/local/bin/siren", "queue:work"]
+}
+```
+
+Workers autoscale between `min_workers` and `max_workers`; `queue_name`,
+worker bounds, `fifo`, `keep_awake`, `alert_depth`, and `command` update in
+place. `environment` and `name` replace the queue.
+
+## Import
+
+Environments are listed per application, so their import id is a pair:
+
+```sh
+terraform import stratus_environment.production siren/staging
+```
+
+Applications import by slug (`terraform import stratus_application.web my-app`),
+and databases, caches, queues, and buckets import by name once `application`
+is known; those resources do not implement import yet.
+
 ## Tests
 
 Unit tests (client request shape and provider schema) need nothing running:
@@ -161,6 +192,5 @@ in `~/.local/bin`.
 
 ## Scope
 
-v0.1 covers applications, environments, databases, caches, and buckets.
-Queues are next; the client (`internal/client`) is the only place that talks
-HTTP.
+v0.1 covers applications, environments, databases, caches, queues, and
+buckets. The client (`internal/client`) is the only place that talks HTTP.

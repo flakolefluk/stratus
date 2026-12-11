@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -15,7 +17,10 @@ import (
 	"github.com/flakolefluk/stratus/packages/terraform-provider/internal/client"
 )
 
-var _ resource.Resource = &environmentResource{}
+var (
+	_ resource.Resource                = &environmentResource{}
+	_ resource.ResourceWithImportState = &environmentResource{}
+)
 
 // NewEnvironmentResource returns the stratus_environment resource.
 func NewEnvironmentResource() resource.Resource {
@@ -187,6 +192,23 @@ func (r *environmentResource) Delete(ctx context.Context, req resource.DeleteReq
 		}
 		resp.Diagnostics.AddError("Could not delete environment", err.Error())
 	}
+}
+
+// ImportState accepts `<application>/<environment>` because the environment
+// list is scoped to its application.
+func (r *environmentResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	parts := strings.SplitN(req.ID, "/", 2)
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		resp.Diagnostics.AddError(
+			"Invalid import id",
+			"Use `<application-slug>/<environment-slug>`, for example `siren/staging`.",
+		)
+		return
+	}
+
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("application"), parts[0])...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), parts[1])...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("slug"), parts[1])...)
 }
 
 func applyEnvironment(environment *client.Environment, model *environmentModel) {

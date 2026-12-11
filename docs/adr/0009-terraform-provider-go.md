@@ -46,6 +46,8 @@ Negative:
 ## Scope
 
 v0.1 covers `stratus_application`, `stratus_environment`, `stratus_database`,
-`stratus_cache`, and `stratus_bucket`. Queues follow in a later loop. Renaming an
+`stratus_cache`, `stratus_queue`, and `stratus_bucket`. Environments import
+with `<application>/<environment>`; managed resources do not implement import
+yet. Renaming an
 application or moving it between organizations replaces it because the API
 does not support those operations.

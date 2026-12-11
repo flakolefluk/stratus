@@ -86,7 +86,7 @@ between you and that sentence.
 | ~~**Log retention**~~ | **Done (loops 409/412/413/415/420/431).** Hourly chunks, pruned daily, dashboard/search/export, an S3 sink, and sink retention. |
 | ~~**Error tracking**~~ | **Done (loops 402/405).** OTLP tracing and Sentry error tracking are wired. |
 | ~~**Generated SDKs**~~ | **Done (loop 430).** TypeScript schema types plus a generated Rust client (337 methods) checked in CI, with typed models for schema-backed operations (232 models / 271 methods, loops 506-560). |
-| **Terraform provider** | **Partial (loops 601-602).** `packages/terraform-provider` is a Go provider (ADR-0009) covering `stratus_application`, `stratus_environment`, `stratus_database`, `stratus_cache`, and `stratus_bucket` (loop 602) with plan/apply/destroy verified against the live API. Queues, environment import, and a published registry release remain. |
+| **Terraform provider** | **Partial (loops 601-603).** `packages/terraform-provider` is a Go provider (ADR-0009) covering `stratus_application`, `stratus_environment`, `stratus_database`, `stratus_cache`, `stratus_queue`, and `stratus_bucket`, with environment import (loop 603) and plan/apply/destroy verified against the live API. Import for managed resources and a published registry release remain. |
 | **Chart production hardening** | **Done (loops 564-565).** PDBs for multi-replica components, opt-in NetworkPolicy, control-plane HPA, topology spread, and seccomp `RuntimeDefault` are in the chart and pass `helm lint` plus a server dry-run. |
 | **Helm OCI publish + upgrade path** | Install and upgrade were exercised end-to-end on the cluster (loop 500): migrations in an init container, `SERVER_HOST=0.0.0.0`, release-scoped names (499), config/secret checksums that roll pods, and `operator.enabled`. Local OCI packaging, push, read-back, template, and cosign signing/verification with a local key were verified (loops 510/514); public publishing and CI keyless signing still need credentials/identity. |
 | ~~**Community files**~~ | **Done (loop 406).** Contributing workflow, private security reporting with the threat model, and the Contributor Covenant. |
@@ -144,7 +144,7 @@ Dependency-first, cheapest unblockers first:
 11. ~~External MySQL/object storage~~ (398/399).
 12. ~~OIDC SSO~~ (428), ~~importers~~ (424/425/427).
 13. ~~**SAML**~~ (485), **remote builders**, ~~**CycloneDX SBOM**~~ (504), **cosign signing**.
-14. ~~**Terraform provider**~~ (601-602: applications, environments, databases, caches, and buckets verified with a live acceptance test; GitHub Action shipped in 440). Remaining: queues, environment import, and a published registry release.
+14. ~~**Terraform provider**~~ (601-603: applications, environments, databases, caches, queues, buckets, and environment import verified with a live acceptance test; GitHub Action shipped in 440). Remaining: managed-resource import and a published registry release.
 
 ---
 

@@ -20,7 +20,7 @@ func TestAccApplicationAndEnvironment(t *testing.T) {
 		endpoint = "http://127.0.0.1:8000"
 	}
 
-	config := func(branch, eviction string, bucketRegion string) string {
+	config := func(branch, eviction string, maxWorkers int, bucketRegion string) string {
 		return fmt.Sprintf(`
 provider "stratus" {
   endpoint = %q
@@ -58,6 +58,15 @@ resource "stratus_cache" "probe" {
   eviction_policy = %q
 }
 
+resource "stratus_queue" "probe" {
+  application = stratus_application.probe.slug
+  name        = "tfprobe-worker"
+  environment = stratus_environment.probe.slug
+  max_workers = %d
+  min_workers = 1
+  keep_awake  = false
+}
+
 resource "stratus_bucket" "probe" {
   application       = stratus_application.probe.slug
   name              = "tfprobe-bucket"
@@ -67,14 +76,14 @@ resource "stratus_bucket" "probe" {
   access_key_id     = "probe"
   secret_access_key = "probe123"
 }
-`, endpoint, token, branch, branch, eviction, bucketRegion)
+`, endpoint, token, branch, branch, eviction, maxWorkers, bucketRegion)
 	}
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: config("main", "allkeys-lru", "us-east-1"),
+				Config: config("main", "allkeys-lru", 2, "us-east-1"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("stratus_application.probe", "slug", "tfprobe"),
 					resource.TestCheckResourceAttr("stratus_application.probe", "runtime", "laravel-rust"),
@@ -88,15 +97,25 @@ resource "stratus_bucket" "probe" {
 					resource.TestCheckResourceAttr("stratus_cache.probe", "port", "6379"),
 					resource.TestCheckResourceAttr("stratus_bucket.probe", "region", "us-east-1"),
 					resource.TestCheckResourceAttr("stratus_bucket.probe", "bucket_name", "probe"),
+					resource.TestCheckResourceAttr("stratus_queue.probe", "queue_name", "default"),
+					resource.TestCheckResourceAttr("stratus_queue.probe", "max_workers", "2"),
+					resource.TestCheckResourceAttr("stratus_queue.probe", "keep_awake", "false"),
 				),
 			},
 			{
-				Config: config("release", "allkeys-lru", "eu-west-1"),
+				Config: config("release", "allkeys-lru", 3, "eu-west-1"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("stratus_application.probe", "branch", "release"),
 					resource.TestCheckResourceAttr("stratus_environment.probe", "branch", "release"),
 					resource.TestCheckResourceAttr("stratus_bucket.probe", "region", "eu-west-1"),
+					resource.TestCheckResourceAttr("stratus_queue.probe", "max_workers", "3"),
 				),
+			},
+			{
+				ResourceName:      "stratus_environment.probe",
+				ImportState:       true,
+				ImportStateId:     "tfprobe/tfprobe-production",
+				ImportStateVerify: true,
 			},
 		},
 	})

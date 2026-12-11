@@ -8082,6 +8082,21 @@ database (`postgres://…@127.0.0.1:5432`), an external cache
 bucket defaults, then updates the branch and the bucket region and destroys
 everything. **PASS** in 0.9 s; the app list returned to `siren`.
 
+### Queues and environment import (loop 603)
+
+`stratus_queue` creates worker queues (`environment`, `queue_name`, worker
+bounds, fifo, keep_awake, alert depth, command) and updates the non-identity
+fields in place. `stratus_environment` now implements `terraform import` with
+`<application>/<environment>` because the API lists environments per
+application.
+
+The acceptance test creates the queue under `tfprobe-production`, checks
+`queue_name = default`, `max_workers = 2`, and `keep_awake = false`, raises
+`max_workers` to 3 in the update step, and then imports the environment with
+`tfprobe/tfprobe-production` (`ImportStateVerify` compares every attribute).
+**PASS** in 1.5 s; destroy removed the queue CR, its worker Deployment, and the
+secrets, leaving only `siren`.
+
 Two API gaps surfaced and were fixed:
 
 - `CreateDatabase.backup_schedule` was accepted and silently dropped for

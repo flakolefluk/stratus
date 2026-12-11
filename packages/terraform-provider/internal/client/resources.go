@@ -257,3 +257,85 @@ func IgnoreNotFound(err error) error {
 	}
 	return err
 }
+
+// Queue is a worker attachment for an environment.
+type Queue struct {
+	Name   string       `json:"name"`
+	Spec   QueueSpec    `json:"spec"`
+	Status *QueueStatus `json:"status"`
+}
+
+// QueueSpec mirrors the CR spec the API returns (camelCase).
+type QueueSpec struct {
+	Application string   `json:"application"`
+	Environment string   `json:"environment"`
+	Name        string   `json:"name"`
+	MaxWorkers  int64    `json:"maxWorkers"`
+	MinWorkers  int64    `json:"minWorkers"`
+	Fifo        bool     `json:"fifo"`
+	KeepAwake   bool     `json:"keepAwake"`
+	Command     []string `json:"command"`
+	AlertDepth  *int64   `json:"alertDepth"`
+}
+
+// QueueStatus reports the worker count.
+type QueueStatus struct {
+	Ready          bool   `json:"ready"`
+	DesiredWorkers *int64 `json:"desiredWorkers"`
+}
+
+// CreateQueueInput is the POST body for a queue.
+type CreateQueueInput struct {
+	Name        string   `json:"name"`
+	Environment string   `json:"environment"`
+	QueueName   *string  `json:"queue_name,omitempty"`
+	MaxWorkers  *int64   `json:"max_workers,omitempty"`
+	MinWorkers  *int64   `json:"min_workers,omitempty"`
+	AlertDepth  *int64   `json:"alert_depth,omitempty"`
+	Fifo        *bool    `json:"fifo,omitempty"`
+	KeepAwake   *bool    `json:"keep_awake,omitempty"`
+	Command     []string `json:"command,omitempty"`
+}
+
+// ListQueues returns the queues of an application.
+func (c *Client) ListQueues(ctx context.Context, application string) ([]Queue, error) {
+	var queues []Queue
+	if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/api/applications/%s/queues", application), nil, &queues); err != nil {
+		return nil, err
+	}
+	return queues, nil
+}
+
+// FindQueue returns the queue with the given name, or nil.
+func (c *Client) FindQueue(ctx context.Context, application, name string) (*Queue, error) {
+	queues, err := c.ListQueues(ctx, application)
+	if err != nil {
+		return nil, err
+	}
+	for i := range queues {
+		if queues[i].Name == name {
+			return &queues[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// CreateQueue attaches a worker queue.
+func (c *Client) CreateQueue(ctx context.Context, application string, input CreateQueueInput) (*Queue, error) {
+	var queue Queue
+	path := fmt.Sprintf("/api/applications/%s/queues", application)
+	if err := c.do(ctx, http.MethodPost, path, input, &queue); err != nil {
+		return nil, err
+	}
+	return &queue, nil
+}
+
+// UpdateQueue patches a queue.
+func (c *Client) UpdateQueue(ctx context.Context, name string, patch map[string]any) error {
+	return c.do(ctx, http.MethodPatch, "/api/queues/"+name, patch, nil)
+}
+
+// DeleteQueue removes a queue.
+func (c *Client) DeleteQueue(ctx context.Context, name string) error {
+	return c.do(ctx, http.MethodDelete, "/api/queues/"+name, nil, nil)
+}
