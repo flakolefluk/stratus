@@ -7647,3 +7647,17 @@ requires membership. The route-table CSV export also now requires platform admin
 Verified: a non-member token got **403**, the admin **200**, and a viewer
 member **200** on the directory; the viewer got **403** and admin **200** on the
 route CSV. The throwaway user and token were deleted.
+
+## One-command local stack (loop 516)
+
+`make dev` replaced the "documented but not started" stub. It creates
+`.dev/env` with a generated dashboard password (reusing `/tmp/stratus-key` so
+sealed values stay readable), starts any missing port-forwards, applies
+migrations, starts the operator, then runs the control plane in the foreground
+and waits for `/up`. `make dev-stop` stops exactly the processes and forwards it
+started; the generated APP_KEY survives a stop.
+
+Verified: `make dev` wrote `.dev/env`, reported "No pending migrations found",
+started operator/control-plane, and served health plus Siren staging,
+production, and WebSocket checks. `make dev-stop` left no processes or listeners
+on `:8000`, and a second `make dev` came back healthy.

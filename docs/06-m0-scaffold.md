@@ -132,6 +132,8 @@ make check-heavy   # control plane + operator
 ## Verify
 
 ```sh
+make dev          # start the local control plane/operator against the dev cluster
+make dev-stop     # stop what `make dev` started
 make doctor       # check the local cluster, process, URL, and disk state
 make ci           # run the same checks as the CI workflow locally
 make test         # 37 domain tests

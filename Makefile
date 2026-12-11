@@ -44,9 +44,10 @@ check-heavy:
 	$(CARGO) test --manifest-path services/operator/Cargo.toml
 
 dev:
-	@echo "M0: dev stack is documented but not started (disk-constrained environment)."
-	@echo "Run: kind create cluster --name stratus"
-	@echo "Then: kubectl apply -f deploy/compose/ (or helm install stratus deploy/helm/stratus)"
+	bash scripts/dev.sh
+
+dev-stop:
+	bash scripts/dev.sh --stop
 
 cluster:
 	k3d cluster create stratus --agents 1 --port "8080:80@loadbalancer" --port "8443:443@loadbalancer"

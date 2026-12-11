@@ -44,13 +44,16 @@
 
 ### State at this handoff
 
-- **Context:** **~500k / 1,000,000 (50%)** after loops 498-515. Tree clean;
+- **Context:** **~520k / 1,000,000 (52%)** after loops 498-516. Tree clean;
   sixteen commits are unpushed and go out with this handoff.
 - **HEAD:** run `git log -1`. **CI is account-blocked:** every job since the
   loop-503 push fails in ~1s with "recent account payments have failed or your
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 516 shipped:** `make dev` now starts the local stack (env file,
+  port-forwards, migrations, operator, control plane) and `make dev-stop` stops
+  it; verified start/stop/restart plus Siren URLs.
 - **Loop 515 shipped:** the member directory requires membership (it leaked
   names/emails/roles to any token) and the route CSV requires platform admin;
   verified 403/200 across non-member, viewer, and admin tokens.
