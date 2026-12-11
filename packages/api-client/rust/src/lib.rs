@@ -1435,8 +1435,8 @@ impl Client {
             .await
     }
     /// Show an organization
-    pub async fn get_organization(&self, organization: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/organizations/{organization}"), &[], None)
+    pub async fn get_organization(&self, organization: &str) -> Result<Organization, Error> {
+        self.request("GET", &format!("/organizations/{organization}"), &[], None)
             .await
     }
     /// Update an organization

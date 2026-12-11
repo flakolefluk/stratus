@@ -311,6 +311,10 @@ paths:
       responses:
         "200":
           description: Organization
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
     patch:
       operationId: updateOrganization
       summary: Update an organization
