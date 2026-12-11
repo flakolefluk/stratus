@@ -34,21 +34,22 @@ pub async fn results(query: &str) -> Result<Value, String> {
         }));
     }
 
-    let allowed = access::member_organization_ids()
-        .await
-        .map_err(|error| error.to_string())?;
-    let applications = Application::query()
+    // Search must respect application grants, not just organization membership:
+    // restricted members and app-scoped members should not discover other apps.
+    let mut applications = Vec::new();
+    for application in Application::query()
         .order_by(Application::slug.asc())
         .get()
         .await
         .map_err(|error| error.to_string())?
-        .into_iter()
-        .filter(|application| {
-            allowed
-                .as_ref()
-                .is_none_or(|allowed| allowed.contains(&application.organization_id))
-        })
-        .collect::<Vec<_>>();
+    {
+        if access::can_view_application(&application)
+            .await
+            .map_err(|error| error.to_string())?
+        {
+            applications.push(application);
+        }
+    }
     let visible_ids = applications
         .iter()
         .map(|application| application.id)

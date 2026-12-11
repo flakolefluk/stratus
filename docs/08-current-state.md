@@ -62,6 +62,11 @@
   verified on the dev cluster (2 expected warnings).
 - **Loop 517 shipped:** typed environment status/metrics/health/commands/app
   members (32 models / 43 typed methods) and a `make dev` working-directory fix.
+- **Loop 523 shipped:** search respects application grants (restricted members
+  no longer discover apps/environments/resources); verified empty for
+  restricted and populated for admin.
+- **Loop 522 shipped:** organization create/update return typed `Organization`
+  models (45 typed methods).
 - **Loop 521 shipped:** the final gate with the required dashboard password
   (`make ci` + chart render), docs refresh, and handoff.
 - **Loop 516 shipped:** `make dev` now starts the local stack (env file,

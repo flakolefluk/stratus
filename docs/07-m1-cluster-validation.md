@@ -7702,3 +7702,15 @@ and PR 7; no leftover users/roles/tokens. `make doctor` passes; `make preflight`
 reports 2 expected warnings (no CNPG/IngressClass on OrbStack). Tests **370**;
 MCP **274 tools**; Rust client **32 models / 43 typed methods**; disk ~5.0 GB.
 CI remains billing-blocked; `make ci` is the gate.
+
+## SDK organization responses and search grants (loops 522-523)
+
+Organization create/update now return the `Organization` model (45 typed
+methods). Search previously filtered only by organization membership, so a
+`restricted` member could discover application names, environments, resources,
+buckets, and domains. It now filters applications through
+`can_view_application`, which honors app/environment grants and token scope.
+
+Verified live: the admin search for "siren" returned the application and
+environments; a restricted member's search returned every section empty
+(`total: 0`).
