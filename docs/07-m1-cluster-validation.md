@@ -7714,3 +7714,12 @@ buckets, and domains. It now filters applications through
 Verified live: the admin search for "siren" returned the application and
 environments; a restricted member's search returned every section empty
 (`total: 0`).
+
+## Pass handoff (loops 522-531)
+
+Added typed organization/application overviews (43 models / 47 methods), search
+filtering by application grants, per-IP login throttling, `make doctor` dev-stack
+state, ADR-0008, and the inventory refresh. Verified live: restricted search is
+empty, login limits at 10 failures (429) and clears on success, admin search is
+populated. `make ci` is green; release binary rebuilt and `make dev` restarted.
+Tests 370; disk ~5.4 GB; tree clean; CI remains billing-blocked.

@@ -44,8 +44,8 @@
 
 ### State at this handoff
 
-- **Context:** **~571k / 1,000,000 (57%)** after loops 498-521. Tree clean;
-  three commits are unpushed and go out with this handoff.
+- **Context:** **~608k / 1,000,000 (61%)** after loops 498-531. Tree clean; the batch is
+  pushed with this handoff.
 - **HEAD:** run `git log -1`. **CI is account-blocked:** every job since the
   loop-503 push fails in ~1s with "recent account payments have failed or your
   spending limit needs to be increased". This is not a code failure; the same
@@ -62,6 +62,16 @@
   verified on the dev cluster (2 expected warnings).
 - **Loop 517 shipped:** typed environment status/metrics/health/commands/app
   members (32 models / 43 typed methods) and a `make dev` working-directory fix.
+- **Loop 531 shipped:** final gate — `make ci`, clippy fixes for login throttling,
+  release rebuild/restart, and handoff.
+- **Loop 530 shipped:** gap inventory refresh for all shipped work.
+- **Loop 529 shipped:** typed organization overview (43 models / 47 methods).
+- **Loop 528 shipped:** typed application overview.
+- **Loop 527 shipped:** per-IP dashboard login throttling (10 failures/15 min →
+  429; success clears); verified with CSRF sessions.
+- **Loop 526 shipped:** typed `getOrganization`.
+- **Loop 525 shipped:** ADR-0008 image/chart distribution.
+- **Loop 524 shipped:** `make doctor` reports the `make dev` process state.
 - **Loop 523 shipped:** search respects application grants (restricted members
   no longer discover apps/environments/resources); verified empty for
   restricted and populated for admin.
@@ -143,12 +153,12 @@
   pending migrations" on the next rollout; pod Ready and Service reachable.
 - **Tests 370** (domain 37, control plane 235, generated Rust client 3, shared
   secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **274 MCP
-  tools**; Rust client **23 models / 38 typed methods**.
+  tools**; Rust client **43 models / 47 typed methods**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 pods at rest, 0 Jobs, only the `siren` application and
   PR 7 preview, no caches/databases/queues, no custom roles or org-scoped
   tokens left over. `make doctor` passes.
-- **Disk:** **~5.0 GB host** after loop 521; build targets were removed. Build in
+- **Disk:** **~5.4 GB host** after loop 531; build targets were removed. Build in
   the Docker VM (not the external SSD, which is very slow for Cargo) and copy
   only the finished binary out.
 - **Build note:** the gateway image is rebuilt from the Zot rust builder because
@@ -1162,15 +1172,15 @@ OpenAPI.
    Verify `/api/health` and exactly one operator process.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-521)**.
+5. Pick one candidate from **Next loop candidates (post-531)**.
 
-### New session bootstrap (loop 522+)
+### New session bootstrap (loop 532+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue from **Next loop candidates (post-521)**.
+> results, and continue from **Next loop candidates (post-531)**.
 > Git-source builds run in an in-cluster Job with a shared BuildKit cache and
 > optional remote builder; GitHub/GitLab/Bitbucket connect via token or OAuth
 > with repo pickers and webhooks; Forge/Heroku/Laravel Cloud import; OIDC SSO,
@@ -2260,7 +2270,7 @@ vertical slice.
 4. **GitHub Actions billing.** Every run since loop 503 is rejected at startup
    by the spending limit, so CI cannot gate anything until billing is restored.
 
-### Next loop candidates (post-521)
+### Next loop candidates (post-531)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.

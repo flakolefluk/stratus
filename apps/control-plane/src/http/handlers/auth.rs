@@ -97,7 +97,7 @@ fn client_ip(headers: &HeaderMap) -> String {
 }
 
 async fn recent_attempts(ip: &str) -> laravel::Result<i64> {
-    let cutoff = laravel::now().minus(i64::from(LOGIN_ATTEMPT_WINDOW_MINUTES).minutes());
+    let cutoff = laravel::now().minus(LOGIN_ATTEMPT_WINDOW_MINUTES.minutes());
     DashboardLoginAttempt::query()
         .filter(DashboardLoginAttempt::ip.eq(ip.to_string()))
         .filter(DashboardLoginAttempt::created_at.gt(cutoff))
@@ -108,7 +108,7 @@ async fn recent_attempts(ip: &str) -> laravel::Result<i64> {
 
 async fn record_failure(ip: &str) {
     let _ = create!(DashboardLoginAttempt { ip: ip.to_string() }).await;
-    let cutoff = laravel::now().minus(i64::from(LOGIN_ATTEMPT_WINDOW_MINUTES).minutes());
+    let cutoff = laravel::now().minus(LOGIN_ATTEMPT_WINDOW_MINUTES.minutes());
     let _ = DashboardLoginAttempt::query()
         .filter(DashboardLoginAttempt::created_at.lt(cutoff))
         .delete()
