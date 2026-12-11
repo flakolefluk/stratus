@@ -158,6 +158,30 @@ Workers autoscale between `min_workers` and `max_workers`; `queue_name`,
 worker bounds, `fifo`, `keep_awake`, `alert_depth`, and `command` update in
 place. `environment` and `name` replace the queue.
 
+## Data sources
+
+Read existing records without managing them:
+
+```hcl
+data "stratus_organization" "local" {
+  slug = "local"
+}
+
+data "stratus_application" "web" {
+  slug = "my-app"
+}
+
+data "stratus_environment" "production" {
+  application = "my-app"
+  slug        = "my-app-production"
+}
+```
+
+`stratus_organization` exposes the numeric `id` that `stratus_application`
+needs; `stratus_application` exposes organization, runtime, branch, framework,
+and build commands; `stratus_environment` exposes name, branch, status, host,
+and image.
+
 ## Import
 
 Environments are listed per application, so their import id is a pair:

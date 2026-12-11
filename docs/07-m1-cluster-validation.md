@@ -8112,6 +8112,19 @@ crates plus **91 Go modules**, converting the `h1:` digest to a SHA-256 hex
 hash. `terraform-plugin-framework` and `terraform-plugin-testing` appear with
 `pkg:golang/...` purls.
 
+### Data sources (loop 605)
+
+`stratus_organization`, `stratus_application`, and `stratus_environment` read
+existing records. The organization data source supplies the numeric id that
+`stratus_application` requires, so a config can go from a slug to a created
+application without hard-coding ids.
+
+A new acceptance test reads `siren` and `staging` (creates nothing) and checks
+the org id/name, the application runtime/organization, and the environment
+branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provider
+set `ResourceData` but not `DataSourceData`, so every data source panicked with
+a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
+
 Two API gaps surfaced and were fixed:
 
 - `CreateDatabase.backup_schedule` was accepted and silently dropped for

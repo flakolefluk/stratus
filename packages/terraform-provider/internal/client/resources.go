@@ -339,3 +339,33 @@ func (c *Client) UpdateQueue(ctx context.Context, name string, patch map[string]
 func (c *Client) DeleteQueue(ctx context.Context, name string) error {
 	return c.do(ctx, http.MethodDelete, "/api/queues/"+name, nil, nil)
 }
+
+// Organization is a tenant boundary in the control plane.
+type Organization struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+}
+
+// ListOrganizations returns every organization visible to the token.
+func (c *Client) ListOrganizations(ctx context.Context) ([]Organization, error) {
+	var organizations []Organization
+	if err := c.do(ctx, http.MethodGet, "/api/organizations", nil, &organizations); err != nil {
+		return nil, err
+	}
+	return organizations, nil
+}
+
+// FindOrganization returns the organization with the given slug, or nil.
+func (c *Client) FindOrganization(ctx context.Context, slug string) (*Organization, error) {
+	organizations, err := c.ListOrganizations(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range organizations {
+		if organizations[i].Slug == slug {
+			return &organizations[i], nil
+		}
+	}
+	return nil, nil
+}

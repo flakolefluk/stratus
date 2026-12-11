@@ -81,6 +81,7 @@ func (p *stratusProvider) Configure(ctx context.Context, req provider.ConfigureR
 
 	api := client.New(endpoint, token)
 	resp.ResourceData = api
+	resp.DataSourceData = api
 }
 
 func (p *stratusProvider) Resources(_ context.Context) []func() resource.Resource {
@@ -95,7 +96,11 @@ func (p *stratusProvider) Resources(_ context.Context) []func() resource.Resourc
 }
 
 func (p *stratusProvider) DataSources(_ context.Context) []func() datasource.DataSource {
-	return nil
+	return []func() datasource.DataSource{
+		NewOrganizationDataSource,
+		NewApplicationDataSource,
+		NewEnvironmentDataSource,
+	}
 }
 
 func envOr(name, fallback string) string {

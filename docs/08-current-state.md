@@ -72,6 +72,11 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 605 shipped:** Terraform data sources. `stratus_organization`
+  (slug → numeric id), `stratus_application`, and `stratus_environment` read
+  existing records; a new read-only acceptance test checks `siren`/`staging`
+  and passes in 0.4 s. It caught a provider bug: `DataSourceData` was never
+  set, so data sources had a nil client. Both acceptance tests pass together.
 - **Loop 604 shipped:** managed-resource import and Go SBOM coverage.
   Databases, caches, queues, and buckets import with `<application>/<name>`;
   the acceptance test imports all five resources with `ImportStateVerify`
@@ -2578,10 +2583,9 @@ vertical slice.
     12-hour expiry, failure annotation/audit, orphan and delete cleanup, CLI/
     MCP/OpenAPI/client). A real AWS account was not used; the stub covered the
     request shape and the refresh loop.
-18. ~~**Terraform provider**~~ (loops 601-604: applications, environments,
-    databases, caches, queues, buckets, import for all of them, live acceptance
-    test, CI job). Remaining: a published registry release so installs skip
-    `dev_overrides`.
+18. ~~**Terraform provider**~~ (loops 601-605: six resources, three data
+    sources, import for all, live acceptance tests, CI job). Remaining: a
+    published registry release so installs skip `dev_overrides`.
 19. **Build isolation hardening** — RuntimeClass plumbing, gVisor tenant
     validation, BuildKit under gVisor, no service-account tokens,
     CPU/memory/disk caps, and metadata-blocking egress policies are done
