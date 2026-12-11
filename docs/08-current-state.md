@@ -53,7 +53,7 @@
 
 ### State at this handoff
 
-- **Context:** **~510k / 1,000,000 (51%)** after loops 532-574; **~560 session
+- **Context:** **~528k / 1,000,000 (53%)** after loops 532-578; **~580 session
   messages**. Compaction is not needed for this pass; start the next pass in a
   fresh session anyway. Tree is clean after the batch push with this handoff.
 - **HEAD:** run `git log -1`. **CI is account-blocked:** every job since the
@@ -61,6 +61,16 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 578 shipped:** final gate for observability/chart hardening: 249
+  control-plane + 27 operator tests, clippy/fmt, `make doctor`, live
+  `/metrics` (including the token guard), PDB lifecycle, and chart lint/render.
+- **Loop 577 shipped:** metrics bearer-token guard verified live (401 without or
+  with a wrong token, 200 with the configured value).
+- **Loop 576 shipped:** live operator PDB check — staging scaled to 2 replicas
+  created `staging` PDB (maxUnavailable 1), scaling back to 1 deleted it.
+- **Loop 575 shipped:** the operator creates a PodDisruptionBudget for
+  multi-replica (or autoscaled) environments and removes it when scaled back,
+  with a builder test.
 - **Loop 574 shipped:** pass handoff and final gate for observability/chart
   hardening.
 - **Loop 573 shipped:** chart README and docs for metrics, dashboard, alerts,
@@ -258,8 +268,8 @@
   and its README documents upgrades. Verified by building the Linux image and
   running it against a scratch database: 71 migrations from empty, then "no
   pending migrations" on the next rollout; pod Ready and Service reachable.
-- **Tests 386** (domain 37, control plane 249, generated Rust client 5, shared
-  secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **276 MCP
+- **Tests 387** (domain 37, control plane 249, generated Rust client 5, shared
+  secrets 10, operator 27, gateway 47, CLI 4, MCP 4, wake proxy 4), **276 MCP
   tools**; Rust client **232 models / 271 typed methods**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 pods at rest (production asleep after checks), 0 Jobs,
@@ -1324,8 +1334,8 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   operator, CLI, MCP. The gateway image was rebuilt and imported; it runs
   response caching, TLS termination, Basic-auth enforcement, gzip compression,
   and per-host request/5xx/wake metrics.
-- Tests: **386** total (domain 37, control plane 249, generated Rust client 5,
-  shared secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4).
+- Tests: **387** total (domain 37, control plane 249, generated Rust client 5,
+  shared secrets 10, operator 27, gateway 47, CLI 4, MCP 4, wake proxy 4).
   MCP exposes **276 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
@@ -2492,6 +2502,10 @@ vertical slice.
 > Set `STRATUS_METRICS_TOKEN` (chart `metrics.token`) to require a bearer token.
 > `/api/metrics` still requires a platform admin. ServiceMonitor and
 > PrometheusRule are opt-in because they need the Prometheus Operator CRDs.
+>
+> **App PDBs come from the operator.** Environments with more than one replica
+> (or an HPA) get `<name>` PodDisruptionBudget with `maxUnavailable: 1`;
+> scaling back to one replica removes it.
 >
 > **Chart hardening is opt-in except PDBs.** `networkPolicy.enabled`,
 > `autoscaling.controlPlane.enabled`, and ServiceMonitor/rules default off;

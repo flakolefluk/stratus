@@ -7820,6 +7820,9 @@ memory/keys/clients and queue depth from the latest samples, the
   range of the newest audit checkpoint, the configured token rate limit,
   build info, and process HTTP counters (total, in-flight, status classes,
   duration sum/count). A middleware records every web and API response.
+- **Operator PDBs:** environments with more than one replica (or an HPA) get a
+  PodDisruptionBudget with `maxUnavailable: 1`; scaling back to one replica
+  removes it. Verified by scaling staging to 2 and back.
 - **Chart:** opt-in ServiceMonitor for the control plane and gateway, a
   Grafana dashboard ConfigMap, and PrometheusRule alerts (control plane or
   gateway down, 5xx ratios, stale audit checkpoint, no recent successful
@@ -7834,4 +7837,6 @@ Verified live after a release rebuild: `/metrics` returned
 `stratus_build_info{version="0.1.0"}`, `stratus_queue_depth`, and the cache
 gauges); `/api/metrics` still requires the admin token. `helm lint` passes; hardened `helm template` renders 3 PDBs, the
 NetworkPolicy, and the HPA, and a server dry-run accepted them (only the CNPG
-CRD is absent on this cluster). Tests **386**; disk ~9.9 GB after cleanup.
+CRD is absent on this cluster). The metrics bearer guard was verified live:
+401 without/with a wrong token, 200 with the configured one. Tests **387**;
+disk ~10 GB after cleanup.

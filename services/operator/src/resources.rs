@@ -14,6 +14,7 @@ use k8s_openapi::api::core::v1::{
     SecretKeySelector, SecurityContext, Service, ServiceAccount, ServicePort, ServiceSpec, TCPSocketAction, Volume,
     VolumeMount, VolumeResourceRequirements,
 };
+use k8s_openapi::api::policy::v1::{PodDisruptionBudget, PodDisruptionBudgetSpec};
 use k8s_openapi::api::rbac::v1::{PolicyRule, Role, RoleBinding, RoleRef, Subject};
 use k8s_openapi::apimachinery::pkg::api::resource::Quantity;
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::{LabelSelector, ObjectMeta};
@@ -242,6 +243,30 @@ pub fn within_awake_window(minutes: u16, start: u16, end: u16) -> bool {
         minutes >= start && minutes < end
     } else {
         minutes >= start || minutes < end
+    }
+}
+
+/// A PDB that lets a multi-replica app lose one pod at a time.
+pub fn pod_disruption_budget_for(environment: &Environment) -> PodDisruptionBudget {
+    let namespace = environment.namespace().unwrap_or_else(|| "default".to_string());
+
+    PodDisruptionBudget {
+        metadata: ObjectMeta {
+            name: Some(environment.name_any()),
+            namespace: Some(namespace),
+            labels: Some(labels(environment)),
+            owner_references: environment.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(PodDisruptionBudgetSpec {
+            max_unavailable: Some(IntOrString::Int(1)),
+            selector: Some(LabelSelector {
+                match_labels: Some(labels(environment)),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        ..Default::default()
     }
 }
 
@@ -3215,6 +3240,20 @@ mod tests {
         assert_eq!(scheduled_replicas(&env, 19 * 60), None);
         env.spec.scheduled_replicas = None;
         assert_eq!(scheduled_replicas(&env, 9 * 60), None);
+    }
+
+    #[test]
+    fn a_multi_replica_environment_gets_one_at_a_time_disruptions() {
+        let env = environment();
+        let pdb = pod_disruption_budget_for(&env);
+        let spec = pdb.spec.expect("pdb spec");
+        assert_eq!(spec.max_unavailable, Some(IntOrString::Int(1)));
+        assert_eq!(
+            spec.selector
+                .and_then(|selector| selector.match_labels)
+                .and_then(|labels| labels.get("stratus.dev/environment").cloned()),
+            Some(env.name_any())
+        );
     }
 
     #[test]

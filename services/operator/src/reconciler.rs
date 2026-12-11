@@ -4,6 +4,7 @@ use std::time::Duration;
 use k8s_openapi::api::apps::v1::Deployment;
 use k8s_openapi::api::autoscaling::v2::HorizontalPodAutoscaler;
 use k8s_openapi::api::batch::v1::{CronJob, Job};
+use k8s_openapi::api::policy::v1::PodDisruptionBudget;
 use k8s_openapi::api::core::v1::{ConfigMap, PersistentVolumeClaim, Secret, Service, ServiceAccount};
 use k8s_openapi::api::rbac::v1::{Role, RoleBinding};
 use kube::ResourceExt;
@@ -24,7 +25,8 @@ use crate::resources::{
     database_env_secret_for, database_extensions_job, database_hba_configmap, database_pvc_for,
     database_replica_deployment_for_with_promotion, database_replica_pvc_for, database_replica_service_for,
     database_secret_for, database_service_for, database_wake_deployment_for, database_wal_pvc_for,
-    deployment_for_with_replicas, environment_for_preview, queue_deployment_for, reverb_deployment_for,
+    deployment_for_with_replicas, environment_for_preview, pod_disruption_budget_for, queue_deployment_for,
+    reverb_deployment_for,
     reverb_service_for, scheduled_replicas, scheduler_cronjob_for, service_for, wake_proxy_role,
     wake_proxy_role_binding, wake_proxy_service_account, within_awake_window,
 };
@@ -128,6 +130,20 @@ pub async fn reconcile_environment(environment: Arc<Environment>, ctx: Arc<Conte
             &Patch::Apply(deployment_for_with_replicas(&environment, replicas)),
         )
         .await?;
+
+    let budgets: Api<PodDisruptionBudget> = Api::namespaced(ctx.client.clone(), &namespace);
+    let protected = replicas.is_none() || replicas.unwrap_or(0) > 1;
+    if protected {
+        budgets
+            .patch(
+                &name,
+                &params,
+                &Patch::Apply(pod_disruption_budget_for(&environment)),
+            )
+            .await?;
+    } else {
+        let _ = budgets.delete(&name, &Default::default()).await;
+    }
 
     let services: Api<Service> = Api::namespaced(ctx.client.clone(), &namespace);
     services
