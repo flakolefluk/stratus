@@ -73,6 +73,19 @@
 - **Loop 555 shipped:** organization API IP allowlists (CIDR parser, migration,
   middleware enforcement, model/API/CLI/MCP/dashboard).
 - **Loop 554 shipped:** chart value `security.apiRateLimitPerMinute` and docs.
+- **Loop 552 shipped:** audit checkpoint API handlers, daily task, scheduled-run
+  entry, CLI/MCP commands, and OpenAPI paths.
+- **Loop 551 shipped:** audit checkpoint migration/model and the chained digest
+  service with prune-safe forgetting and tests.
+- **Loop 550 shipped:** organization form field for the API IP allowlist;
+  frontend types check.
+- **Loop 549 shipped:** allowlist create/update validation, model field,
+  OpenAPI schemas, and CLI/MCP flags.
+- **Loop 548 shipped:** IP allowlist CIDR parser with IPv4/IPv6 tests and
+  middleware enforcement for organization-scoped tokens.
+- **Loop 547 shipped:** chart `security.apiRateLimitPerMinute` and env wiring.
+- **Loop 546 shipped:** per-token rate-limit migration, fixed-window service,
+  middleware integration with response headers, and unit tests.
 - **Loop 553 shipped:** per-token API rate limiting (migration, fixed window,
   middleware, 429 + `Retry-After`/`X-RateLimit-*`, tests).
 - **Loop 545 shipped:** SCIM 2.0 response schemas (list/user/group/service
