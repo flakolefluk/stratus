@@ -72,7 +72,7 @@ between you and that sentence.
 | 19 | CLI / SDK / MCP | **Partial** | CLI has `.stratus` defaults; generated TypeScript and Rust clients ship (337 methods, loops 430/442/466/503) with typed models for the 31 operations that have response schemas (loop 506). Remaining: write response schemas for the other operations |
 | 20 | Previews | **Partial** | GitHub/GitLab/Bitbucket webhooks (451), in-place comments (400), `preview_database_branch` (419), and per-resource preview attachments for databases/caches/queues (loop 493). |
 | 21 | Backup/restore | **Done** | Restore-to-new-cluster, PITR verification |
-| 22 | Audit/compliance | **Done** | SSO, client IP/user-agent on audit rows (456), SOC2-style controls (v1.0) |
+| 22 | Audit/compliance | **Done** | SSO, client IP/user-agent on audit rows (456), `audit:read` gating on listings/exports and admin-only pruning (505), admin gating on global maintenance triggers (508), SOC2-style controls (v1.0) |
 
 ---
 
