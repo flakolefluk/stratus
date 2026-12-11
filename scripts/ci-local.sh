@@ -53,6 +53,9 @@ helm template stratus deploy/helm/stratus --namespace stratus-system >/dev/null
 step "Shell syntax"
 sh -n deploy/install/k3s.sh
 bash -n scripts/ci-local.sh
+bash -n scripts/chart-publish.sh
+bash -n scripts/chart-sign.sh
+bash -n scripts/dev-check.sh
 
 step "CLI, MCP, gateway, generated client"
 cargo check --manifest-path apps/cli/Cargo.toml
