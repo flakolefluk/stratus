@@ -124,7 +124,7 @@ spec:
             - name: gateway-tls
               mountPath: /tls
               readOnly: true
-              - name: gateway-certificates
+            - name: gateway-certificates
               mountPath: /certs
               readOnly: true
           {{- end }}

@@ -18,7 +18,8 @@ helm upgrade --install stratus deploy/helm/stratus \
   --namespace stratus-system \
   --create-namespace \
   --set domain=apps.example.com \
-  --set ingress.host=console.apps.example.com
+  --set ingress.host=console.apps.example.com \
+  --set secrets.dashboardPassword='choose-a-long-password' 
 ```
 
 ## Publishing
@@ -103,6 +104,7 @@ Object storage is always external (S3/R2) in v0.1.
 | `postgres.mode` | `bundled` | `bundled` or `external` |
 | `postgres.storage` | `10Gi` | CNPG volume size |
 | `valkey.enabled` | `true` | Bundled Valkey |
+| `secrets.dashboardPassword` | required | Dashboard login password; an empty value would disable the gate |
 | `secrets.kms.url` | `""` | Vault address used to unwrap `vault:v1:` key material |
 | `secrets.kms.transitKey` | `""` | Vault Transit key name (`vault write transit/keys/<name>`) |
 | `secrets.kms.token` | `""` | Vault token, stored in the chart Secret |

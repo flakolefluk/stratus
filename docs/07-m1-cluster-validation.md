@@ -7673,3 +7673,24 @@ Failures exit non-zero; optional prerequisites are warnings
 Verified against the dev cluster: cluster, Linux node, default `standard`
 StorageClass, cert-manager, and RBAC passed; CNPG and an IngressClass were
 reported as warnings (expected on this OrbStack cluster).
+
+## First-install runbook and chart TLS (loop 519)
+
+`docs/12-first-install.md` now records the verified install path: k3s, CNPG,
+cert-manager, preflight, image build/push, chart values, verification, upgrade,
+rollback, teardown, and known gaps.
+
+Rendering that runbook with `gateway.tls.enabled=true` exposed a chart bug: the
+gateway's second `volumeMounts` entry was nested under the first, producing
+invalid YAML. Fixed and verified with both the default and TLS-enabled renders.
+The chart also installed with no dashboard password, which silently disables
+the login gate; `secrets.dashboardPassword` is now required (Helm fails with a
+clear message), and the README/install command includes it.
+
+## Installer checks (loop 520)
+
+`deploy/install/k3s.sh` gained `--check` (preflight only), a required
+`STRATUS_DASHBOARD_PASSWORD`, preflight before the Helm install, and optional
+image repository/tag overrides for the four components. Verified locally:
+`--check` runs the preflight and exits 0, and the install path refuses to run
+without the password.

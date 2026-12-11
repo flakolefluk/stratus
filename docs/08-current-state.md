@@ -51,6 +51,12 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 520 shipped:** the installer gained `--check`, a required dashboard
+  password, preflight, and image overrides; verified check mode and the
+  password refusal.
+- **Loop 519 shipped:** first-install runbook; fixed invalid gateway YAML when
+  TLS is enabled (nested volumeMount) and made `secrets.dashboardPassword`
+  required so an install cannot silently disable the login gate.
 - **Loop 518 shipped:** `make preflight` checks kubectl/helm, cluster/API, nodes,
   storage/ingress classes, CNPG, cert-manager, and RBAC before an install;
   verified on the dev cluster (2 expected warnings).

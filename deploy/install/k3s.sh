@@ -13,6 +13,22 @@ DOMAIN="${STRATUS_DOMAIN:-apps.example.com}"
 NAMESPACE="${STRATUS_NAMESPACE:-stratus-system}"
 RELEASE="${STRATUS_RELEASE:-stratus}"
 CHART="${STRATUS_CHART:-deploy/helm/stratus}"
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
+
+case "${1:-}" in
+    --check|--preflight)
+        if [ -x "$ROOT/scripts/preflight.sh" ]; then
+            exec bash "$ROOT/scripts/preflight.sh"
+        fi
+        echo "scripts/preflight.sh not found; run make preflight from the repository" >&2
+        exit 1
+        ;;
+esac
+
+if [ -z "${STRATUS_DASHBOARD_PASSWORD:-}" ]; then
+    echo "STRATUS_DASHBOARD_PASSWORD is required (an empty value would disable the console login)." >&2
+    exit 1
+fi
 
 if ! command -v k3s >/dev/null 2>&1; then
     echo "k3s not found. Install it first:"
@@ -38,12 +54,31 @@ echo "Waiting for operators..."
 kubectl -n cnpg-system rollout status deployment/cnpg-controller-manager --timeout=180s
 kubectl -n cert-manager rollout status deployment/cert-manager-webhook --timeout=180s
 
+if [ -x "$ROOT/scripts/preflight.sh" ]; then
+    echo "Running preflight..."
+    bash "$ROOT/scripts/preflight.sh" || true
+fi
+
+helm_args="--set domain=$DOMAIN --set ingress.host=console.$DOMAIN --set secrets.dashboardPassword=$STRATUS_DASHBOARD_PASSWORD"
+if [ -n "${STRATUS_IMAGE_REPOSITORY:-}" ]; then
+    helm_args="$helm_args --set image.repository=$STRATUS_IMAGE_REPOSITORY --set image.tag=${STRATUS_IMAGE_TAG:-0.1.0}"
+fi
+if [ -n "${STRATUS_OPERATOR_IMAGE_REPOSITORY:-}" ]; then
+    helm_args="$helm_args --set operator.image.repository=$STRATUS_OPERATOR_IMAGE_REPOSITORY --set operator.image.tag=${STRATUS_IMAGE_TAG:-0.1.0}"
+fi
+if [ -n "${STRATUS_GATEWAY_IMAGE_REPOSITORY:-}" ]; then
+    helm_args="$helm_args --set gateway.image.repository=$STRATUS_GATEWAY_IMAGE_REPOSITORY --set gateway.image.tag=${STRATUS_IMAGE_TAG:-0.1.0}"
+fi
+if [ -n "${STRATUS_WAKE_PROXY_IMAGE_REPOSITORY:-}" ]; then
+    helm_args="$helm_args --set operator.wakeProxyImage.repository=$STRATUS_WAKE_PROXY_IMAGE_REPOSITORY --set operator.wakeProxyImage.tag=${STRATUS_IMAGE_TAG:-0.1.0}"
+fi
+
 echo "Installing Stratus..."
+# shellcheck disable=SC2086
 helm upgrade --install "$RELEASE" "$CHART" \
     --namespace "$NAMESPACE" \
     --create-namespace \
-    --set "domain=$DOMAIN" \
-    --set "ingress.host=console.$DOMAIN"
+    $helm_args
 
 echo
 echo "Stratus installed."

@@ -75,7 +75,7 @@ yaml:
 
 install:
 	@echo "curl -sfL https://get.k3s.io | sh -"
-	@echo "helm install stratus oci://ghcr.io/stratus/charts/stratus -n stratus-system --create-namespace --set domain=apps.example.com"
+	@echo "helm install stratus oci://ghcr.io/stratus/charts/stratus -n stratus-system --create-namespace --set domain=apps.example.com --set secrets.dashboardPassword=..."
 
 clean:
 	$(CARGO) clean --manifest-path crates/domain/Cargo.toml
