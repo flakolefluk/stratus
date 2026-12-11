@@ -515,6 +515,10 @@ paths:
       responses:
         "200":
           description: Overview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationOverview"
   /applications/{application}/notifications/test:
     parameters:
       - name: application
@@ -6405,6 +6409,74 @@ components:
           type: [string, "null"]
         finished_at:
           type: [string, "null"]
+    OverviewApplication:
+      type: object
+      required: [slug, name]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        notifications_url:
+          type: [string, "null"]
+    OverviewEnvironment:
+      type: object
+      required: [slug, branch, status]
+      properties:
+        slug:
+          type: string
+        branch:
+          type: string
+        status:
+          type: string
+    OverviewLatestDeployment:
+      type: object
+      required: [id, status, image]
+      properties:
+        id:
+          type: integer
+        status:
+          type: string
+        image:
+          type: string
+    OverviewDeployments:
+      type: object
+      required: [total, succeeded, failed]
+      properties:
+        total:
+          type: integer
+        succeeded:
+          type: integer
+        failed:
+          type: integer
+        latest:
+          $ref: "#/components/schemas/OverviewLatestDeployment"
+    OverviewResources:
+      type: object
+      required: [databases, caches, queues]
+      properties:
+        databases:
+          type: integer
+        caches:
+          type: integer
+        queues:
+          type: integer
+    ApplicationOverview:
+      type: object
+      required: [application, environments, previews, deployments, resources]
+      properties:
+        application:
+          $ref: "#/components/schemas/OverviewApplication"
+        environments:
+          type: array
+          items:
+            $ref: "#/components/schemas/OverviewEnvironment"
+        previews:
+          type: integer
+        deployments:
+          $ref: "#/components/schemas/OverviewDeployments"
+        resources:
+          $ref: "#/components/schemas/OverviewResources"
     OrganizationRole:
       type: object
       required: [id, name, slug, role, base_role, permissions]
