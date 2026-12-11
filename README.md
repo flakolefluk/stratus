@@ -180,7 +180,7 @@ M0 is scaffolded; M1 is next (Siren on k3s). The most useful contribution right 
 When code contributions open:
 
 - `make test` runs the dependency-free domain suite offline.
-- `make dev` targets a kind cluster + the full stack.
+- `make dev` starts the control plane and operator against the local dev cluster (`make dev-stop` stops them).
 - Siren lives in `tests/fixtures` as the reference app (sibling checkout, not a copy).
 - Every feature ships with unit, integration, and (where possible) end-to-end tests.
 - ADRs are required for irreversible architecture decisions.

@@ -44,7 +44,8 @@ npm run check
 npm run build
 
 # Local stack
-make dev          # kind cluster + control plane + Postgres + Valkey + operator + gateway + BuildKit
+make dev          # control plane + operator against the local dev cluster
+make dev-stop     # stop what `make dev` started
 ```
 
 Use the `laravel` CLI for app commands (`laravel route:list`, `laravel migrate`) or `cargo run -- <command>` when the CLI is not installed.

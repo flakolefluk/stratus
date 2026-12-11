@@ -1144,15 +1144,15 @@ OpenAPI.
    Verify `/api/health` and exactly one operator process.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-514)**.
+5. Pick one candidate from **Next loop candidates (post-516)**.
 
-### New session bootstrap (loop 515+)
+### New session bootstrap (loop 517+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue from **Next loop candidates (post-514)**.
+> results, and continue from **Next loop candidates (post-516)**.
 > Git-source builds run in an in-cluster Job with a shared BuildKit cache and
 > optional remote builder; GitHub/GitLab/Bitbucket connect via token or OAuth
 > with repo pickers and webhooks; Forge/Heroku/Laravel Cloud import; OIDC SSO,
@@ -2242,7 +2242,7 @@ vertical slice.
 4. **GitHub Actions billing.** Every run since loop 503 is rejected at startup
    by the spending limit, so CI cannot gate anything until billing is restored.
 
-### Next loop candidates (post-514)
+### Next loop candidates (post-516)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
