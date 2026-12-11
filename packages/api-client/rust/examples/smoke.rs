@@ -72,6 +72,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     let hook = client.get_deploy_hook("staging").await?;
     println!("staging deploy hook: {}", hook.enabled);
+
+    let variables = client.list_environment_variables("staging", &[]).await?;
+    println!(
+        "{} variables staged for staging",
+        variables.variables.as_object().map(|values| values.len()).unwrap_or(0)
+    );
+    let secret_keys = client.list_environment_secret_keys("staging").await?;
+    println!("{} secret keys", secret_keys.keys.len());
+    let releases = client.list_releases("staging").await?;
+    println!("{} releases", releases.len());
+    let maintenance = client.get_maintenance_status().await?;
+    println!(
+        "maintenance: log sink prefix {}, build cache {} MB",
+        maintenance.log_sink.prefix, maintenance.build_cache.limit_mb
+    );
+    let members = client.list_environment_members("staging").await?;
+    println!("{} environment grants", members.len());
+    let audit = client.list_audit_logs(&[("limit", "3")]).await?;
+    println!("{} recent audit events", audit.len());
     if let Some(application) = applications.first() {
         let deliveries = client
             .list_notification_deliveries(&application.slug, &[("limit", "5")])

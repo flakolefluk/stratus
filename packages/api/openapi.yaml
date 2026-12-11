@@ -26,6 +26,11 @@ paths:
       responses:
         "200":
           description: Number of alerts sent
+          description: Number of alerts sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CertificateAlerts"
         "403":
           description: Requires a platform administrator
   /routes/{host}/issue:
@@ -87,6 +92,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with host, sampled_at, requests, and wake_ms
+          content:
+            text/csv:
+              schema:
+                type: string
   /applications/{application}/route-alerts/test:
     parameters:
       - $ref: "#/components/parameters/ApplicationSlug"
@@ -658,6 +667,10 @@ paths:
       responses:
         "200":
           description: CSV attachment
+          content:
+            text/csv:
+              schema:
+                type: string
   /applications/{application}/log-drain/run:
     parameters:
       - $ref: "#/components/parameters/ApplicationSlug"
@@ -736,6 +749,11 @@ paths:
       responses:
         "200":
           description: Planned application/environment/resource/bucket names, conflicts, and creatable
+          description: Planned application/environment/resource/bucket names, conflicts, and creatable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportPreview"
   /applications/import:
     post:
       operationId: importApplication
@@ -762,6 +780,11 @@ paths:
       responses:
         "200":
           description: Created application, environment slugs, imported resource/domain/bucket counts, pending bucket credentials, and skipped conflicts/redacted keys
+          description: Created application, environment slugs, imported resource/domain/bucket counts, pending bucket credentials, and skipped conflicts/redacted keys
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationImport"
         "409":
           description: Application, environment, or resource name already exists, or quotas are exceeded
         "422":
@@ -819,6 +842,11 @@ paths:
       responses:
         "200":
           description: Imported application and environments
+          description: Imported application and environments
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationImport"
         "409":
           description: Slug already used
   /applications/{application}/environments:
@@ -1159,6 +1187,10 @@ paths:
       responses:
         "200":
           description: Plain-text logs
+          content:
+            text/plain:
+              schema:
+                type: string
         "404":
           description: Command not found
   /environments/{environment}/commands/{name}:
@@ -1357,6 +1389,10 @@ paths:
             application/x-ndjson:
               schema:
                 type: string
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
   /environments/{environment}/logs/archive/search:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -1457,6 +1493,11 @@ paths:
       responses:
         "200":
           description: Deployment queued
+          description: Deployment queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeployAccepted"
         "404":
           description: Release not found for this environment
         "409":
@@ -1653,6 +1694,11 @@ paths:
       responses:
         "200":
           description: Deployment queued
+          description: Deployment queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeployAccepted"
         "404":
           description: Unknown hook token
         "429":
@@ -1668,6 +1714,11 @@ paths:
       responses:
         "200":
           description: Number of resources removed
+          description: Number of resources removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReverbPrune"
   /registry/prune:
     post:
       operationId: pruneRegistry
@@ -1691,6 +1742,11 @@ paths:
       responses:
         "200":
           description: Per-application kept and deleted tags
+          description: Per-application kept and deleted tags
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistryPrune"
         "503":
           description: Registry unavailable
   /environments/{environment}/reverb:
@@ -1702,6 +1758,11 @@ paths:
       responses:
         "200":
           description: Reverb state
+          description: Reverb state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReverbStatus"
     post:
       operationId: enableEnvironmentReverb
       summary: Create the environment's Reverb resource and inject REVERB_* variables
@@ -1724,6 +1785,11 @@ paths:
       responses:
         "200":
           description: Reverb state
+          description: Reverb state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReverbStatus"
         "409":
           description: The requested host is already used by another Reverb resource
     delete:
@@ -1732,6 +1798,11 @@ paths:
       responses:
         "200":
           description: Reverb state
+          description: Reverb state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReverbStatus"
   /environments/{environment}/protection:
     parameters:
       - name: environment
@@ -1757,6 +1828,11 @@ paths:
       responses:
         "200":
           description: Protected
+          description: Protected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentProtection"
         "503":
           description: Cluster unavailable
     delete:
@@ -1793,6 +1869,11 @@ paths:
       responses:
         "200":
           description: Credentials stored and attached to the environment
+          description: Credentials stored and attached to the environment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistryAttach"
         "422":
           description: Server is not a registry host
         "503":
@@ -1853,6 +1934,11 @@ paths:
       responses:
         "200":
           description: Retried and failed counts plus per-job errors
+          description: Retried and failed counts plus per-job errors
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailedJobRetryAll"
         "422":
           description: confirm was not true
   /environments/{environment}/failed-jobs/{job}/retry:
@@ -1873,6 +1959,11 @@ paths:
       responses:
         "200":
           description: Payload queued and the row forgotten
+          description: Payload queued and the row forgotten
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailedJobRetry"
         "404":
           description: Job not found
         "422":
@@ -1904,6 +1995,11 @@ paths:
       responses:
         "200":
           description: Forgotten
+          description: Forgotten
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FailedJobForget"
         "404":
           description: Job not found
         "422":
@@ -1930,6 +2026,13 @@ paths:
       responses:
         "200":
           description: Members
+          description: Members
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EnvironmentMemberRow"
     post:
       operationId: setEnvironmentMember
       summary: Grant or update access to one environment
@@ -1951,6 +2054,11 @@ paths:
       responses:
         "200":
           description: Member
+          description: Member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationMemberSet"
         "422":
           description: Invalid role
   /environments/{environment}/members/{member}:
@@ -1998,6 +2106,11 @@ paths:
       responses:
         "200":
           description: Created
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Domain"
   /domains/{domain}/verify:
     parameters:
       - name: domain
@@ -2011,6 +2124,11 @@ paths:
       responses:
         "200":
           description: Domain with verified/pending status
+          description: Domain with verified/pending status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Domain"
   /domains/{domain}/certificate:
     parameters:
       - name: domain
@@ -2074,6 +2192,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with id, status, image, started_at, finished_at, and duration_seconds
+          content:
+            text/csv:
+              schema:
+                type: string
   /environments/{environment}/deployments/durations:
     parameters:
       - name: environment
@@ -2095,6 +2217,11 @@ paths:
       responses:
         "200":
           description: count, average_seconds, p50_seconds, p95_seconds, max_seconds, and histogram buckets
+          description: count, average_seconds, p50_seconds, p95_seconds, max_seconds, and histogram buckets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeploymentDurations"
   /environments/{environment}/deployments:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -2203,6 +2330,11 @@ paths:
       responses:
         "200":
           description: Updated
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Preview"
         "404":
           description: Preview not found
     delete:
@@ -2224,6 +2356,11 @@ paths:
       responses:
         "200":
           description: Refreshed
+          description: Refreshed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PreviewDatabase"
         "409":
           description: Preview has no database branch
   /previews/prune:
@@ -2250,6 +2387,11 @@ paths:
       responses:
         "200":
           description: Prune report
+          description: Prune report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PreviewPrune"
   /applications/{application}/buckets:
     parameters:
       - $ref: "#/components/parameters/ApplicationSlug"
@@ -2301,6 +2443,11 @@ paths:
       responses:
         "200":
           description: Bucket
+          description: Bucket
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bucket"
   /buckets/{bucket}:
     parameters:
       - name: bucket
@@ -2348,6 +2495,11 @@ paths:
       responses:
         "200":
           description: Updated bucket
+          description: Updated bucket
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bucket"
         "422":
           description: No fields, or only one of the two credential fields
   /buckets/{bucket}/objects/raw:
@@ -2376,6 +2528,11 @@ paths:
       responses:
         "200":
           description: Uploaded
+          description: Uploaded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BucketRawUpload"
         "413":
           description: File too large
         "502":
@@ -2404,6 +2561,11 @@ paths:
       responses:
         "200":
           description: Deleted count
+          description: Deleted count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BucketPrefixDelete"
         "422":
           description: confirm was not true or prefix was empty
   /buckets/{bucket}/objects/copy:
@@ -2432,6 +2594,11 @@ paths:
       responses:
         "200":
           description: Copy result
+          description: Copy result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BucketCopy"
   /buckets/{bucket}/objects/preview:
     parameters:
       - name: bucket
@@ -2450,6 +2617,11 @@ paths:
       responses:
         "200":
           description: Object text
+          description: Object text
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BucketPreview"
         "415":
           description: Object is not UTF-8 text
   /buckets/{bucket}/objects/presign-upload:
@@ -2484,6 +2656,11 @@ paths:
       responses:
         "200":
           description: bucket, key, expires_in, content_type, and the signed PUT url
+          description: bucket, key, expires_in, content_type, and the signed PUT url
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BucketPresign"
         "422":
           description: Invalid content type
   /buckets/{bucket}/objects/presign:
@@ -2512,6 +2689,11 @@ paths:
       responses:
         "200":
           description: bucket, key, expires_in, and the signed url
+          description: bucket, key, expires_in, and the signed url
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BucketPresign"
   /buckets/{bucket}/objects/download:
     parameters:
       - name: bucket
@@ -2531,6 +2713,10 @@ paths:
       responses:
         "200":
           description: Object bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
           content:
             application/octet-stream:
               schema:
@@ -2567,6 +2753,11 @@ paths:
       responses:
         "200":
           description: Object listing with an optional next_token
+          description: Object listing with an optional next_token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BucketObjects"
         "502":
           description: The S3 endpoint failed
     put:
@@ -2589,6 +2780,11 @@ paths:
       responses:
         "200":
           description: Uploaded
+          description: Uploaded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BucketUpload"
         "502":
           description: The S3 endpoint failed
     delete:
@@ -2656,6 +2852,11 @@ paths:
       responses:
         "200":
           description: Database
+          description: Database
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedResource"
         "404":
           description: Not found
     patch:
@@ -2696,6 +2897,11 @@ paths:
       responses:
         "200":
           description: Updated
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedResource"
         "404":
           description: Database not found
         "422":
@@ -2731,6 +2937,11 @@ paths:
       responses:
         "200":
           description: Restore Job started
+          description: Restore Job started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatabaseRestore"
         "422":
           description: Invalid to_time
   /databases/{database}/maintenance:
@@ -2758,6 +2969,11 @@ paths:
       responses:
         "200":
           description: Maintenance output
+          description: Maintenance output
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatabaseMaintenanceResult"
         "422":
           description: Invalid operation or table
   /databases/{database}/extensions:
@@ -2773,6 +2989,13 @@ paths:
       responses:
         "200":
           description: Extensions
+          description: Extensions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DatabaseExtension"
         "404":
           description: Database not found
   /databases/{database}/activity:
@@ -2788,6 +3011,13 @@ paths:
       responses:
         "200":
           description: Active sessions
+          description: Active sessions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DatabaseActivity"
         "403":
           description: Write access required
   /databases/{database}/parameters:
@@ -2803,6 +3033,11 @@ paths:
       responses:
         "200":
           description: Parameters with name, setting, unit, source, pending_restart, and requires_restart
+          description: Parameters with name, setting, unit, source, pending_restart, and requires_restart
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatabaseParameters"
   /databases/{database}/parameters/history:
     parameters:
       - name: database
@@ -2824,6 +3059,11 @@ paths:
       responses:
         "200":
           description: Audit entries with actor, parameter/value metadata, and timestamp
+          description: Audit entries with actor, parameter/value metadata, and timestamp
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatabaseParameterHistory"
   /databases/{database}/parameters/{name}:
     parameters:
       - name: database
@@ -2852,6 +3092,11 @@ paths:
       responses:
         "200":
           description: Updated parameter list
+          description: Updated parameter list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatabaseParameters"
         "422":
           description: Parameter is not editable or the value is invalid
   /databases/{database}/tables:
@@ -2867,6 +3112,13 @@ paths:
       responses:
         "200":
           description: Tables, largest first
+          description: Tables, largest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DatabaseTable"
         "404":
           description: Database not found
   /databases/{database}/activity/{pid}/terminate:
@@ -2896,6 +3148,11 @@ paths:
       responses:
         "200":
           description: Backend terminated
+          description: Backend terminated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatabaseTerminate"
         "404":
           description: Backend not found in this database
         "422":
@@ -2922,6 +3179,11 @@ paths:
       responses:
         "200":
           description: Statistics cleared
+          description: Statistics cleared
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatabaseReset"
         "422":
           description: confirm was not true
   /databases/{database}/slow-queries:
@@ -2944,6 +3206,11 @@ paths:
       responses:
         "200":
           description: Queries with calls, total/mean milliseconds, rows, and statement text
+          description: Queries with calls, total/mean milliseconds, rows, and statement text
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlowQueries"
         "503":
           description: pg_stat_statements is not loaded or the database is asleep
   /databases/{database}/stats:
@@ -2959,6 +3226,11 @@ paths:
       responses:
         "200":
           description: Stats
+          description: Stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatabaseStats"
         "503":
           description: The database is asleep or unreachable
   /databases/{database}/users:
@@ -2974,6 +3246,13 @@ paths:
       responses:
         "200":
           description: Users
+          description: Users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DatabaseUser"
     post:
       operationId: createDatabaseUser
       summary: Create a read-only or read-write database user
@@ -2993,6 +3272,11 @@ paths:
       responses:
         "200":
           description: Created; includes the connection URL
+          description: Created; includes the connection URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatabaseUser"
         "422":
           description: Invalid name or privileges
   /databases/{database}/users/{user}/rotate:
@@ -3013,6 +3297,11 @@ paths:
       responses:
         "200":
           description: New URL and privileges
+          description: New URL and privileges
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatabaseUser"
         "503":
           description: The database has no running pod or the role is missing
   /databases/{database}/users/{user}:
@@ -3046,6 +3335,11 @@ paths:
       responses:
         "200":
           description: Pods deleted; the Deployment recreates them
+          description: Pods deleted; the Deployment recreates them
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatabaseRestart"
   /databases/{database}/promote-replica:
     parameters:
       - name: database
@@ -3072,6 +3366,11 @@ paths:
       responses:
         "200":
           description: Promotion requested; poll status.promotionPhase
+          description: Promotion requested; poll status.promotionPhase
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DatabasePromote"
         "409":
           description: A different replica is already promoted
         "422":
@@ -3089,6 +3388,11 @@ paths:
       responses:
         "200":
           description: Paused
+          description: Paused
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedResource"
         "404":
           description: Database not found
   /databases/{database}/resume:
@@ -3104,6 +3408,11 @@ paths:
       responses:
         "200":
           description: Resumed
+          description: Resumed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedResource"
         "404":
           description: Database not found
   /databases/{database}/backups:
@@ -3153,6 +3462,11 @@ paths:
       responses:
         "200":
           description: Number deleted
+          description: Number deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupCleanup"
   /databases/{database}/backups/schedule:
     parameters:
       - name: database
@@ -3166,6 +3480,11 @@ paths:
       responses:
         "200":
           description: Schedule
+          description: Schedule
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupSchedule"
         "404":
           description: No schedule
   /databases/{database}/backups/{backup}/upload:
@@ -3196,6 +3515,11 @@ paths:
       responses:
         "200":
           description: Uploaded; returns the object key
+          description: Uploaded; returns the object key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupUpload"
         "502":
           description: The backup is unfinished/failed or S3 rejected the upload
   /databases/{database}/backups/{backup}/download:
@@ -3216,6 +3540,10 @@ paths:
       responses:
         "200":
           description: SQL dump
+          content:
+            application/sql:
+              schema:
+                type: string
           content:
             application/sql:
               schema:
@@ -3272,6 +3600,11 @@ paths:
       responses:
         "200":
           description: Clone created and restore Job started
+          description: Clone created and restore Job started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupClone"
         "409":
           description: Database name exists or the backup is not finished
         "422":
@@ -3307,6 +3640,11 @@ paths:
       responses:
         "200":
           description: Restore started
+          description: Restore started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupRestore"
   /databases/{database}/backups/{backup}/verify:
     parameters:
       - name: database
@@ -3325,6 +3663,11 @@ paths:
       responses:
         "200":
           description: Verification result with a table count
+          description: Verification result with a table count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupVerify"
         "503":
           description: Verification failed
   /caches/{cache}/stats:
@@ -3340,6 +3683,11 @@ paths:
       responses:
         "200":
           description: Stats
+          description: Stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CacheStats"
         "503":
           description: The cache is asleep or unreachable
   /caches/history/sample:
@@ -3349,6 +3697,11 @@ paths:
       responses:
         "200":
           description: Number sampled
+          description: Number sampled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CacheSample"
   /caches/{cache}/history:
     parameters:
       - name: cache
@@ -3367,6 +3720,11 @@ paths:
       responses:
         "200":
           description: Samples, oldest first
+          description: Samples, oldest first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CacheHistory"
   /caches/{cache}/keys/value:
     parameters:
       - name: cache
@@ -3385,6 +3743,11 @@ paths:
       responses:
         "200":
           description: Key type, TTL, existence, and truncated value
+          description: Key type, TTL, existence, and truncated value
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CacheValue"
         "404":
           description: Cache not found
   /caches/{cache}/keys/delete-pattern:
@@ -3415,6 +3778,11 @@ paths:
       responses:
         "200":
           description: Deleted count and whether more keys remain
+          description: Deleted count and whether more keys remain
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CachePatternDelete"
         "422":
           description: confirm was not true, pattern was empty, or it was a bare *
   /caches/{cache}/keys:
@@ -3441,6 +3809,11 @@ paths:
       responses:
         "200":
           description: Matching keys
+          description: Matching keys
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CacheKeys"
     delete:
       operationId: deleteCacheKey
       summary: Delete one key
@@ -3453,6 +3826,11 @@ paths:
       responses:
         "200":
           description: Deleted flag
+          description: Deleted flag
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CacheKeyDelete"
   /caches/{cache}/auto-upsize:
     parameters:
       - name: cache
@@ -3475,6 +3853,11 @@ paths:
       responses:
         "200":
           description: Decision with current/target MB, used percent, and sample count
+          description: Decision with current/target MB, used percent, and sample count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CacheUpsize"
         "503":
           description: Cache CR unavailable
   /caches/{cache}/flush:
@@ -3490,6 +3873,11 @@ paths:
       responses:
         "200":
           description: Flushed
+          description: Flushed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CacheFlush"
         "503":
           description: The cache is asleep or unreachable
   /applications/{application}/caches:
@@ -3543,6 +3931,11 @@ paths:
       responses:
         "200":
           description: Cache
+          description: Cache
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedResource"
         "404":
           description: Not found
     patch:
@@ -3566,6 +3959,11 @@ paths:
       responses:
         "200":
           description: Updated
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedResource"
         "404":
           description: Cache not found
         "422":
@@ -3594,6 +3992,11 @@ paths:
       responses:
         "200":
           description: Deployment comparison
+          description: Deployment comparison
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeploymentCompare"
         "404":
           description: Deployment not found
   /deployments/prune:
@@ -3613,6 +4016,11 @@ paths:
       responses:
         "200":
           description: Prune summary
+          description: Prune summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeploymentPrune"
   /deployments/{deployment}:
     parameters:
       - name: deployment
@@ -3683,6 +4091,11 @@ paths:
       responses:
         "200":
           description: Created
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedResource"
   /caches/{cache}/restart:
     parameters:
       - name: cache
@@ -3696,6 +4109,11 @@ paths:
       responses:
         "200":
           description: Pods deleted; the Deployment recreates them
+          description: Pods deleted; the Deployment recreates them
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CacheRestart"
   /caches/{cache}/pause:
     parameters:
       - name: cache
@@ -3709,6 +4127,11 @@ paths:
       responses:
         "200":
           description: Paused
+          description: Paused
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedResource"
         "404":
           description: Cache not found
   /caches/{cache}/resume:
@@ -3724,6 +4147,11 @@ paths:
       responses:
         "200":
           description: Resumed
+          description: Resumed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedResource"
         "404":
           description: Cache not found
   /queues/autoscale:
@@ -3742,6 +4170,11 @@ paths:
       responses:
         "200":
           description: Planned or applied changes
+          description: Planned or applied changes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueueChanges"
   /queues/{queue}/purge:
     parameters:
       - name: queue
@@ -3763,6 +4196,11 @@ paths:
       responses:
         "200":
           description: Purged job count
+          description: Purged job count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueuePurged"
         "422":
           description: confirm was not true
   /queues/{queue}/pause:
@@ -3778,6 +4216,11 @@ paths:
       responses:
         "200":
           description: Updated queue
+          description: Updated queue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedResource"
         "404":
           description: Queue not found
   /queues/{queue}/resume:
@@ -3793,6 +4236,11 @@ paths:
       responses:
         "200":
           description: Updated queue
+          description: Updated queue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedResource"
         "404":
           description: Queue not found
   /queues/alerts/states:
@@ -3802,6 +4250,11 @@ paths:
       responses:
         "200":
           description: Queue names and last alert timestamps
+          description: Queue names and last alert timestamps
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueueAlertStates"
     delete:
       operationId: clearAllQueueAlertStates
       summary: Clear every queue backlog alert dedupe window (platform admin)
@@ -3814,6 +4267,11 @@ paths:
       responses:
         "200":
           description: Number deleted
+          description: Number deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueueAlertCleared"
         "422":
           description: confirm was not true
   /queues/alerts/states/{queue}:
@@ -3835,6 +4293,11 @@ paths:
       responses:
         "200":
           description: Number deleted
+          description: Number deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueueAlertStateCleared"
         "422":
           description: confirm was not true
   /queues/alerts:
@@ -3844,6 +4307,11 @@ paths:
       responses:
         "200":
           description: Number sent
+          description: Number sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueueAlertsSent"
   /queues/history/sample:
     post:
       operationId: sampleQueueDepths
@@ -3851,6 +4319,11 @@ paths:
       responses:
         "200":
           description: Number sampled
+          description: Number sampled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueueSample"
   /queues/{queue}/scale-hint:
     parameters:
       - name: queue
@@ -3864,6 +4337,11 @@ paths:
       responses:
         "200":
           description: depth, 24h average/peak, jobs_per_worker, min/max/current/suggested workers, and action
+          description: depth, 24h average/peak, jobs_per_worker, min/max/current/suggested workers, and action
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueueScaleHint"
         "404":
           description: Queue not found
   /queues/{queue}/history/export:
@@ -3887,6 +4365,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with sampled_at and depth
+          content:
+            text/csv:
+              schema:
+                type: string
   /queues/{queue}/history:
     parameters:
       - name: queue
@@ -3905,6 +4387,13 @@ paths:
       responses:
         "200":
           description: Samples, oldest first
+          description: Samples, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/QueueDepthSample"
         "404":
           description: Queue not found
   /queues/{queue}/depth:
@@ -3920,6 +4409,11 @@ paths:
       responses:
         "200":
           description: Depth
+          description: Depth
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueueDepth"
         "404":
           description: Queue not found
   /queues/{queue}:
@@ -3935,6 +4429,11 @@ paths:
       responses:
         "200":
           description: Queue
+          description: Queue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedResource"
         "404":
           description: Not found
     patch:
@@ -3964,6 +4463,11 @@ paths:
       responses:
         "200":
           description: Updated
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedResource"
         "404":
           description: Queue not found
         "422":
@@ -3993,6 +4497,13 @@ paths:
       responses:
         "200":
           description: Grants
+          description: Grants
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ResourceGrant"
     post:
       operationId: setResourceGrant
       summary: Grant or update access to one managed resource
@@ -4013,6 +4524,11 @@ paths:
       responses:
         "200":
           description: Grant
+          description: Grant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationMemberSet"
   /resources/{kind}/{name}/grants/{grant}:
     parameters:
       - name: kind
@@ -4067,6 +4583,11 @@ paths:
       responses:
         "200":
           description: Number sent
+          description: Number sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SentCount"
   /usage/alerts:
     post:
       operationId: sendUsageAlerts
@@ -4074,6 +4595,11 @@ paths:
       responses:
         "200":
           description: Number sent
+          description: Number sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SentCount"
   /usage/digest:
     post:
       operationId: sendUsageDigest
@@ -4081,6 +4607,11 @@ paths:
       responses:
         "200":
           description: Number sent
+          description: Number sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SentCount"
   /usage/export:
     get:
       operationId: exportUsage
@@ -4098,6 +4629,10 @@ paths:
       responses:
         "200":
           description: CSV usage report
+          content:
+            text/csv:
+              schema:
+                type: string
           content:
             text/csv:
               schema:
@@ -4160,6 +4695,13 @@ paths:
       responses:
         "200":
           description: Audit events
+          description: Audit events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AuditLogRecord"
   /audit-logs/export:
     get:
       operationId: exportAuditLogs
@@ -4199,6 +4741,10 @@ paths:
       responses:
         "200":
           description: CSV attachment
+          content:
+            text/csv:
+              schema:
+                type: string
   /audit-logs/prune:
     post:
       operationId: pruneAuditLogs
@@ -4219,6 +4765,11 @@ paths:
       responses:
         "200":
           description: Prune report
+          description: Prune report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditPrune"
   /deployments/{deployment}/logs/search:
     parameters:
       - name: deployment
@@ -4252,6 +4803,11 @@ paths:
       responses:
         "200":
           description: Matching lines with numbers, total matches, line count, truncation flag, and merged context groups
+          description: Matching lines with numbers, total matches, line count, truncation flag, and merged context groups
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeploymentLogSearch"
         "404":
           description: No build logs for this deployment
         "422":
@@ -4288,6 +4844,11 @@ paths:
       responses:
         "200":
           description: Deployment queued
+          description: Deployment queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeployAccepted"
         "409":
           description: No stored image
   /deployments/{deployment}/approve:
@@ -4303,6 +4864,11 @@ paths:
       responses:
         "200":
           description: Deployment queued
+          description: Deployment queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeployAccepted"
         "409":
           description: Deployment is not awaiting approval
   /deployments/{deployment}/reject:
@@ -4318,6 +4884,11 @@ paths:
       responses:
         "200":
           description: Deployment cancelled
+          description: Deployment cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeployAccepted"
         "409":
           description: Deployment is not awaiting approval
   /deployments/{deployment}/cancel:
@@ -4333,6 +4904,11 @@ paths:
       responses:
         "200":
           description: Cancelled
+          description: Cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeployAccepted"
         "409":
           description: Already terminal
   /users:
@@ -4368,6 +4944,11 @@ paths:
       responses:
         "200":
           description: Created
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
         "409":
           description: Email already registered
   /users/{user}:
@@ -4383,6 +4964,11 @@ paths:
       responses:
         "200":
           description: User
+          description: User
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
     patch:
       operationId: updateUser
       summary: Update a user (name, email, or dashboard password)
@@ -4402,6 +4988,11 @@ paths:
       responses:
         "200":
           description: Updated
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
     delete:
       operationId: deleteUser
       summary: Delete a user and their memberships
@@ -4421,6 +5012,13 @@ paths:
       responses:
         "200":
           description: Subscriptions (secrets are never returned)
+          description: Subscriptions (secrets are never returned)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AuditSubscription"
     post:
       operationId: createAuditSubscription
       summary: Create an audit webhook with per-action filters (admin or owner)
@@ -4445,6 +5043,11 @@ paths:
       responses:
         "200":
           description: Created
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditSubscription"
         "403":
           description: Requires the admin role
         "422":
@@ -4483,6 +5086,11 @@ paths:
       responses:
         "200":
           description: Updated
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditSubscription"
         "404":
           description: Subscription not found
     delete:
@@ -4519,6 +5127,13 @@ paths:
       responses:
         "200":
           description: Delivered/failed attempts with status, event count, error, and timestamp
+          description: Delivered/failed attempts with status, event count, error, and timestamp
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AuditDelivery"
         "404":
           description: Subscription not found
   /organizations/{organization}/audit-subscriptions/{subscription}/test:
@@ -4539,6 +5154,11 @@ paths:
       responses:
         "200":
           description: Delivered
+          description: Delivered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditTestResult"
         "502":
           description: The webhook did not accept the event
   /organizations/{organization}/audit-subscriptions/{subscription}/dispatch:
@@ -4559,6 +5179,11 @@ paths:
       responses:
         "200":
           description: Delivery summary (`delivered` count)
+          description: Delivery summary (`delivered` count)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditDispatchResult"
         "502":
           description: The webhook did not accept the events
   /organizations/{organization}/roles:
@@ -4670,12 +5295,22 @@ paths:
       responses:
         "200":
           description: Secret key names
+          description: Secret key names
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationSecrets"
     put:
       operationId: setOrganizationSecrets
       summary: Set organization-wide secrets
       responses:
         "200":
           description: Secret key names
+          description: Secret key names
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationSecrets"
   /organizations/{organization}/secrets/{key}:
     parameters:
       - $ref: "#/components/parameters/OrganizationSlug"
@@ -4690,6 +5325,11 @@ paths:
       responses:
         "200":
           description: Secret key names
+          description: Secret key names
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationSecrets"
   /organizations/{organization}/github:
     parameters:
       - $ref: "#/components/parameters/OrganizationSlug"
@@ -4699,6 +5339,11 @@ paths:
       responses:
         "200":
           description: Connected flag, login, and API base
+          description: Connected flag, login, and API base
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitConnection"
     put:
       operationId: connectGithub
       summary: Validate and store a GitHub token sealed at rest
@@ -4715,6 +5360,11 @@ paths:
       responses:
         "200":
           description: Connected login
+          description: Connected login
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitConnection"
         "422":
           description: GitHub rejected the token
     delete:
@@ -4723,6 +5373,11 @@ paths:
       responses:
         "200":
           description: Disconnected
+          description: Disconnected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitConnection"
   /organizations/{organization}/github/repositories:
     parameters:
       - $ref: "#/components/parameters/OrganizationSlug"
@@ -4732,6 +5387,13 @@ paths:
       responses:
         "200":
           description: Repository list
+          description: Repository list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GithubRepository"
         "422":
           description: GitHub is not connected
   /organizations/{organization}/github/branches:
@@ -4749,6 +5411,13 @@ paths:
       responses:
         "200":
           description: Branch list
+          description: Branch list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Branch"
         "422":
           description: GitHub is not connected
   /organizations/{organization}/github/detection:
@@ -4766,6 +5435,11 @@ paths:
       responses:
         "200":
           description: Framework, supported flag, Dockerfile presence, and root files
+          description: Framework, supported flag, Dockerfile presence, and root files
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepositoryDetection"
         "422":
           description: GitHub is not connected
   /organizations/{organization}/importers/forge/preview:
@@ -4789,6 +5463,11 @@ paths:
       responses:
         "200":
           description: Site list
+          description: Site list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForgePreview"
         "502":
           description: Forge API rejected the token or request
   /organizations/{organization}/importers/forge/import:
@@ -4814,6 +5493,11 @@ paths:
       responses:
         "200":
           description: Imported application and environments
+          description: Imported application and environments
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationImport"
         "409":
           description: Application or environment slug already exists
   /organizations/{organization}/importers/heroku/preview:
@@ -4835,6 +5519,11 @@ paths:
       responses:
         "200":
           description: App list
+          description: App list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HerokuPreview"
         "502":
           description: Heroku API rejected the token
   /organizations/{organization}/importers/heroku/import:
@@ -4859,6 +5548,11 @@ paths:
       responses:
         "200":
           description: Imported application and environments
+          description: Imported application and environments
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationImport"
         "409":
           description: Application slug already exists
   /organizations/{organization}/importers/laravel-cloud/preview:
@@ -4880,6 +5574,11 @@ paths:
       responses:
         "200":
           description: Application list
+          description: Application list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CloudPreview"
         "502":
           description: Laravel Cloud API rejected the token
   /organizations/{organization}/importers/laravel-cloud/import:
@@ -4904,6 +5603,11 @@ paths:
       responses:
         "200":
           description: Imported application and environments
+          description: Imported application and environments
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationImport"
         "409":
           description: Application slug already exists
   /webhooks/bitbucket/{token}:
@@ -4919,6 +5623,11 @@ paths:
       responses:
         "200":
           description: Preview action result
+          description: Preview action result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PreviewWebhook"
         "401":
           description: Invalid URL token
   /maintenance:
@@ -4928,6 +5637,11 @@ paths:
       responses:
         "200":
           description: Sink bucket/prefix/retention and cache PVC/limit
+          description: Sink bucket/prefix/retention and cache PVC/limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaintenanceStatus"
   /maintenance/log-sink:
     post:
       operationId: runLogSink
@@ -4944,6 +5658,11 @@ paths:
       responses:
         "200":
           description: Sink report
+          description: Sink report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogSinkReport"
   /maintenance/log-sink/prune:
     post:
       operationId: pruneLogSink
@@ -4962,6 +5681,11 @@ paths:
       responses:
         "200":
           description: Prune report
+          description: Prune report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogSinkPrune"
   /maintenance/build-cache/prune:
     post:
       operationId: pruneBuildCache
@@ -4978,6 +5702,11 @@ paths:
       responses:
         "200":
           description: Cache report
+          description: Cache report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BuildCachePrune"
   /maintenance/secrets/reseal:
     post:
       operationId: resealSecrets
@@ -4994,6 +5723,11 @@ paths:
       responses:
         "200":
           description: Reseal report
+          description: Reseal report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SecretsReseal"
   /organizations/{organization}/gitlab:
     parameters:
       - $ref: "#/components/parameters/OrganizationSlug"
@@ -5003,6 +5737,11 @@ paths:
       responses:
         "200":
           description: Connected flag, login, and API base
+          description: Connected flag, login, and API base
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitConnection"
     put:
       operationId: connectGitlab
       summary: Validate and store a GitLab token sealed at rest
@@ -5019,6 +5758,11 @@ paths:
       responses:
         "200":
           description: Connected login
+          description: Connected login
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitConnection"
         "422":
           description: GitLab rejected the token
     delete:
@@ -5027,6 +5771,11 @@ paths:
       responses:
         "200":
           description: Disconnected
+          description: Disconnected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitConnection"
   /organizations/{organization}/gitlab/projects:
     parameters:
       - $ref: "#/components/parameters/OrganizationSlug"
@@ -5036,6 +5785,13 @@ paths:
       responses:
         "200":
           description: Project list
+          description: Project list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GitlabProject"
         "422":
           description: GitLab is not connected
   /organizations/{organization}/gitlab/branches:
@@ -5053,6 +5809,13 @@ paths:
       responses:
         "200":
           description: Branch list
+          description: Branch list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Branch"
         "422":
           description: GitLab is not connected
   /organizations/{organization}/bitbucket:
@@ -5064,6 +5827,11 @@ paths:
       responses:
         "200":
           description: Connected flag, login, and API base
+          description: Connected flag, login, and API base
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitConnection"
     put:
       operationId: connectBitbucket
       summary: Validate and store a Bitbucket token sealed at rest
@@ -5080,6 +5848,11 @@ paths:
       responses:
         "200":
           description: Connected login
+          description: Connected login
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitConnection"
         "422":
           description: Bitbucket rejected the token
     delete:
@@ -5088,6 +5861,11 @@ paths:
       responses:
         "200":
           description: Disconnected
+          description: Disconnected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitConnection"
   /organizations/{organization}/bitbucket/repositories:
     parameters:
       - $ref: "#/components/parameters/OrganizationSlug"
@@ -5097,6 +5875,13 @@ paths:
       responses:
         "200":
           description: Repository list
+          description: Repository list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/BitbucketRepository"
         "422":
           description: Bitbucket is not connected
   /organizations/{organization}/bitbucket/branches:
@@ -5114,6 +5899,13 @@ paths:
       responses:
         "200":
           description: Branch list
+          description: Branch list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Branch"
         "422":
           description: Bitbucket is not connected
   /organizations/{organization}/members:
@@ -5154,6 +5946,11 @@ paths:
       responses:
         "200":
           description: Added
+          description: Added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MembershipAdd"
         "403":
           description: Requires the admin role
         "409":
@@ -5196,6 +5993,11 @@ paths:
       responses:
         "200":
           description: Invitation created; includes the one-time URL
+          description: Invitation created; includes the one-time URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationCreated"
         "409":
           description: Already a user or pending invitation
   /organizations/{organization}/invitations/{invitation}/resend:
@@ -5216,6 +6018,11 @@ paths:
       responses:
         "200":
           description: New link
+          description: New link
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationCreated"
         "409":
           description: Invitation was already accepted
   /organizations/{organization}/invitations/{invitation}:
@@ -5256,6 +6063,11 @@ paths:
       responses:
         "200":
           description: Updated
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MembershipUpdate"
         "403":
           description: Requires the admin role
     delete:
@@ -5332,6 +6144,11 @@ paths:
       responses:
         "200":
           description: Rotated token
+          description: Rotated token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenCreated"
   /tokens/{token}:
     parameters:
       - name: token
@@ -5354,6 +6171,13 @@ paths:
       responses:
         "200":
           description: Releases
+          description: Releases
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Release"
   /environments/{environment}/clone:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -5377,6 +6201,11 @@ paths:
       responses:
         "200":
           description: Cloned
+          description: Cloned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Environment"
   /environments/{environment}/variables:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -5392,6 +6221,11 @@ paths:
       responses:
         "200":
           description: Variables
+          description: Variables
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentVariables"
     put:
       operationId: setEnvironmentVariables
       summary: Merge variables into an environment
@@ -5410,6 +6244,11 @@ paths:
       responses:
         "200":
           description: Merged variables
+          description: Merged variables
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentVariables"
         "422":
           description: Invalid variable name
   /environments/{environment}/variables/{key}:
@@ -5426,6 +6265,11 @@ paths:
       responses:
         "200":
           description: Remaining variables
+          description: Remaining variables
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentVariables"
   /environments/{environment}/variables/export:
     parameters:
       - name: environment
@@ -5439,6 +6283,10 @@ paths:
       responses:
         "200":
           description: text/plain .env attachment
+          content:
+            text/plain:
+              schema:
+                type: string
   /environments/{environment}/variables/import:
     parameters:
       - name: environment
@@ -5462,6 +6310,11 @@ paths:
       responses:
         "200":
           description: Variables after the merge
+          description: Variables after the merge
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentVariables"
         "422":
           description: Unparseable file or invalid key
   /environments/{environment}/variables/diff:
@@ -5483,6 +6336,11 @@ paths:
       responses:
         "200":
           description: only_left, only_right, changed, same_count, and differences
+          description: only_left, only_right, changed, same_count, and differences
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentVariableDiff"
         "404":
           description: Environment not found
         "422":
@@ -5496,6 +6354,11 @@ paths:
       responses:
         "200":
           description: Promoted key names; applied on the next deploy
+          description: Promoted key names; applied on the next deploy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SecretsPromote"
   /environments/{environment}/secrets:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -5505,6 +6368,11 @@ paths:
       responses:
         "200":
           description: Secret keys
+          description: Secret keys
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentSecrets"
     put:
       operationId: setEnvironmentSecrets
       summary: Merge secrets and restart the environment
@@ -5523,6 +6391,11 @@ paths:
       responses:
         "200":
           description: Secret keys after the merge
+          description: Secret keys after the merge
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentSecrets"
         "422":
           description: Invalid secret name
   /environments/{environment}/secrets/{key}:
@@ -5539,6 +6412,11 @@ paths:
       responses:
         "200":
           description: Remaining secret keys
+          description: Remaining secret keys
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentSecrets"
   /webhooks/gitlab:
     post:
       operationId: gitlabWebhook
@@ -5564,6 +6442,11 @@ paths:
       responses:
         "200":
           description: Preview created, updated, or deleted
+          description: Preview created, updated, or deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PreviewWebhook"
         "401":
           description: Invalid token
   /webhooks/github:
@@ -5635,6 +6518,11 @@ paths:
       responses:
         "200":
           description: Updated resource
+          description: Updated resource
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedResource"
         "404":
           description: Resource not found for this application
   /applications/{application}/activity.csv:
@@ -5646,6 +6534,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with created_at, actor, action, metadata
+          content:
+            text/csv:
+              schema:
+                type: string
   /databases/{database}/activity.csv:
     parameters:
       - name: database
@@ -5659,6 +6551,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with created_at, actor, action, metadata
+          content:
+            text/csv:
+              schema:
+                type: string
   /caches/{cache}/activity.csv:
     parameters:
       - name: cache
@@ -5672,6 +6568,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with created_at, actor, action, metadata
+          content:
+            text/csv:
+              schema:
+                type: string
   /queues/{queue}/activity.csv:
     parameters:
       - name: queue
@@ -5685,6 +6585,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with created_at, actor, action, metadata
+          content:
+            text/csv:
+              schema:
+                type: string
   /buckets/{bucket}/activity.csv:
     parameters:
       - name: bucket
@@ -5698,6 +6602,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with created_at, actor, action, metadata
+          content:
+            text/csv:
+              schema:
+                type: string
   /environments/{environment}/activity.csv:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -5707,6 +6615,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with created_at, actor, action, metadata
+          content:
+            text/csv:
+              schema:
+                type: string
   /organizations/{organization}/activity.csv:
     parameters:
       - name: organization
@@ -5720,6 +6632,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with created_at, action, actor, subject, metadata
+          content:
+            text/csv:
+              schema:
+                type: string
   /routes/{host}/activity.csv:
     parameters:
       - name: host
@@ -5733,6 +6649,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with created_at, actor, action, metadata
+          content:
+            text/csv:
+              schema:
+                type: string
   /environments/{environment}/health-history/export:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -5750,6 +6670,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with sampled_at and ready
+          content:
+            text/csv:
+              schema:
+                type: string
   /environments/{environment}/events/export:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -5767,6 +6691,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with event fields
+          content:
+            text/csv:
+              schema:
+                type: string
   /databases/{database}/slow-queries/export:
     parameters:
       - name: database
@@ -5788,6 +6716,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with query, calls, total_ms, mean_ms, rows
+          content:
+            text/csv:
+              schema:
+                type: string
   /caches/{cache}/keys/export:
     parameters:
       - name: cache
@@ -5814,6 +6746,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with key, type, ttl_seconds
+          content:
+            text/csv:
+              schema:
+                type: string
 
   /applications/export:
     get:
@@ -5822,6 +6758,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with name, slug, organization, region, runtime, branch, repository
+          content:
+            text/csv:
+              schema:
+                type: string
   /applications/{application}/environments/export:
     parameters:
       - $ref: "#/components/parameters/ApplicationSlug"
@@ -5831,6 +6771,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with name, slug, branch, status, created_at
+          content:
+            text/csv:
+              schema:
+                type: string
   /organizations/export:
     get:
       operationId: exportOrganizations
@@ -5838,6 +6782,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with name, slug, audit_retention_days, created_at
+          content:
+            text/csv:
+              schema:
+                type: string
   /organizations/{organization}/invitations/export:
     parameters:
       - name: organization
@@ -5851,6 +6799,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with email, role, expiry, and creation time
+          content:
+            text/csv:
+              schema:
+                type: string
   /organizations/{organization}/audit-deliveries/export:
     parameters:
       - name: organization
@@ -5864,6 +6816,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with webhook, event, status, events, error, created_at
+          content:
+            text/csv:
+              schema:
+                type: string
   /organizations/{organization}/members/export:
     parameters:
       - name: organization
@@ -5877,6 +6833,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with user id, name, email, role
+          content:
+            text/csv:
+              schema:
+                type: string
   /environments/{environment}/members/export:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -5886,6 +6846,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with user id, name, email, role
+          content:
+            text/csv:
+              schema:
+                type: string
   /environments/{environment}/deployments/export:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -5895,6 +6859,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with id, status, commit, image, timestamps, duration
+          content:
+            text/csv:
+              schema:
+                type: string
   /users/export:
     get:
       operationId: exportUsers
@@ -5902,6 +6870,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with id, name, email, two-factor, created_at
+          content:
+            text/csv:
+              schema:
+                type: string
   /tokens/export:
     get:
       operationId: exportTokens
@@ -5909,6 +6881,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with name, scopes, user, expiry, last use, stale
+          content:
+            text/csv:
+              schema:
+                type: string
   /databases/{database}/backups/export:
     parameters:
       - name: database
@@ -5922,6 +6898,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with name, status, started_at
+          content:
+            text/csv:
+              schema:
+                type: string
   /applications/{application}/buckets/export:
     parameters:
       - $ref: "#/components/parameters/ApplicationSlug"
@@ -5931,6 +6911,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with name, endpoint, region, bucket name, path style, created_at
+          content:
+            text/csv:
+              schema:
+                type: string
   /routes/export:
     get:
       operationId: exportRoutes
@@ -5951,6 +6935,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with host, application, environment, state, traffic
+          content:
+            text/csv:
+              schema:
+                type: string
   /certificates/export:
     get:
       operationId: exportCertificates
@@ -5958,6 +6946,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with host, issuer, expiry, days remaining, state
+          content:
+            text/csv:
+              schema:
+                type: string
   /scheduled-runs/export:
     get:
       operationId: exportScheduledRuns
@@ -5965,6 +6957,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with task, status, timestamps, error
+          content:
+            text/csv:
+              schema:
+                type: string
 
   /queues/alerts/states/export:
     get:
@@ -5973,6 +6969,10 @@ paths:
       responses:
         "200":
           description: CSV attachment with queue and alerted_at
+          content:
+            text/csv:
+              schema:
+                type: string
 
 
   /scim/v2/ServiceProviderConfig:
@@ -5984,6 +6984,11 @@ paths:
       responses:
         "200":
           description: Capabilities
+          description: Capabilities
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScimServiceConfig"
   /scim/v2/ResourceTypes:
     get:
       operationId: scimResourceTypes
@@ -5993,6 +6998,11 @@ paths:
       responses:
         "200":
           description: User and Group resource types
+          description: User and Group resource types
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScimList"
   /scim/v2/Schemas:
     get:
       operationId: scimSchemas
@@ -6002,6 +7012,11 @@ paths:
       responses:
         "200":
           description: User and Group schemas
+          description: User and Group schemas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScimList"
   /scim/v2/Users:
     get:
       operationId: scimListUsers
@@ -6027,6 +7042,11 @@ paths:
       responses:
         "200":
           description: SCIM ListResponse
+          description: SCIM ListResponse
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScimList"
     post:
       operationId: scimCreateUser
       summary: Provision or update a user
@@ -6041,6 +7061,11 @@ paths:
       responses:
         "201":
           description: Created
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScimUser"
         "200":
           description: Existing user updated
         "400":
@@ -6060,6 +7085,11 @@ paths:
       responses:
         "200":
           description: SCIM User
+          description: SCIM User
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScimUser"
         "404":
           description: Not found
     put:
@@ -6076,6 +7106,11 @@ paths:
       responses:
         "200":
           description: SCIM User
+          description: SCIM User
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScimUser"
         "404":
           description: Not found
         "409":
@@ -6094,6 +7129,11 @@ paths:
       responses:
         "200":
           description: SCIM User
+          description: SCIM User
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScimUser"
     delete:
       operationId: scimDeleteUser
       summary: Remove the membership (and the user when unowned)
@@ -6115,6 +7155,11 @@ paths:
       responses:
         "200":
           description: SCIM ListResponse of role groups
+          description: SCIM ListResponse of role groups
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScimList"
     post:
       operationId: scimCreateGroup
       summary: Add members to a role group
@@ -6129,6 +7174,11 @@ paths:
       responses:
         "200":
           description: Group with its members
+          description: Group with its members
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScimGroup"
         "400":
           description: Unknown or non-assignable role group
   /scim/v2/Groups/{id}:
@@ -6146,6 +7196,11 @@ paths:
       responses:
         "200":
           description: SCIM Group
+          description: SCIM Group
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScimGroup"
         "404":
           description: Not found
     patch:
@@ -6162,6 +7217,11 @@ paths:
       responses:
         "200":
           description: Group with its members
+          description: Group with its members
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScimGroup"
         "404":
           description: Not found
 
@@ -7011,7 +8071,7 @@ components:
         spec:
           type: object
         status:
-          type: object
+          type: [object, "null"]
     CreateDatabase:
       type: object
       required: [name]
@@ -7831,3 +8891,1824 @@ components:
           $ref: "#/components/schemas/User"
         role:
           type: string
+    DatabaseRestore:
+      type: object
+      required: [restore, target, to_time]
+      properties:
+        restore:
+          type: string
+        target:
+          type: string
+        to_time:
+          type: string
+    DatabaseMaintenanceResult:
+      type: object
+      required: [database, operation, output]
+      properties:
+        database:
+          type: string
+        operation:
+          type: string
+        table:
+          type: [string, "null"]
+        output:
+          type: string
+    DatabaseExtension:
+      type: object
+      required: [name, version]
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+    DatabaseActivity:
+      type: object
+      required: [client, state, wait_event, query, seconds]
+      properties:
+        pid:
+          type: [integer, "null"]
+        client:
+          type: string
+        state:
+          type: string
+        wait_event:
+          type: string
+        query:
+          type: string
+        seconds:
+          type: integer
+    DatabaseParameter:
+      type: object
+      required: [name, setting, pending_restart, source, requires_restart]
+      properties:
+        name:
+          type: string
+        setting:
+          type: string
+        unit:
+          type: [string, "null"]
+        pending_restart:
+          type: boolean
+        source:
+          type: string
+        requires_restart:
+          type: boolean
+    DatabaseParameters:
+      type: object
+      required: [database, parameters]
+      properties:
+        database:
+          type: string
+        parameters:
+          type: array
+          items:
+            $ref: "#/components/schemas/DatabaseParameter"
+    AuditChange:
+      type: object
+      required: [actor, created_at]
+      properties:
+        actor:
+          type: string
+        metadata:
+          type: object
+        created_at:
+          type: string
+    DatabaseParameterHistory:
+      type: object
+      required: [database, changes]
+      properties:
+        database:
+          type: string
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditChange"
+    DatabaseTable:
+      type: object
+      required: [schema, table, rows, size_bytes, size]
+      properties:
+        schema:
+          type: string
+        table:
+          type: string
+        rows:
+          type: integer
+        size_bytes:
+          type: integer
+        size:
+          type: string
+    DatabaseTerminate:
+      type: object
+      required: [database, pid, terminated]
+      properties:
+        database:
+          type: string
+        pid:
+          type: integer
+        terminated:
+          type: boolean
+    DatabaseReset:
+      type: object
+      required: [database, reset]
+      properties:
+        database:
+          type: string
+        reset:
+          type: boolean
+    SlowQuery:
+      type: object
+      properties:
+        queryid:
+          type: [integer, "null"]
+        calls:
+          type: integer
+        total_ms:
+          type: number
+        mean_ms:
+          type: number
+        rows:
+          type: integer
+        query:
+          type: string
+    SlowQueries:
+      type: object
+      required: [available]
+      properties:
+        available:
+          type: boolean
+        queries:
+          type: array
+          items:
+            $ref: "#/components/schemas/SlowQuery"
+        error:
+          type: [string, "null"]
+    DatabaseStats:
+      type: object
+      required: [database, size_bytes, connections, active_connections, tables, cache_hit_percent, uptime_seconds, replicas, replica_lag_bytes]
+      properties:
+        database:
+          type: string
+        size_bytes:
+          type: integer
+        connections:
+          type: integer
+        active_connections:
+          type: integer
+        tables:
+          type: integer
+        cache_hit_percent:
+          type: number
+        uptime_seconds:
+          type: integer
+        replicas:
+          type: integer
+        replica_lag_bytes:
+          type: integer
+    DatabaseUser:
+      type: object
+      required: [name, privileges, url]
+      properties:
+        name:
+          type: string
+        privileges:
+          type: string
+        url:
+          type: string
+        created_at:
+          type: [string, "null"]
+    DatabaseRestart:
+      type: object
+      required: [database, restarted]
+      properties:
+        database:
+          type: string
+        restarted:
+          type: integer
+    DatabasePromote:
+      type: object
+      required: [database, replica, promoted]
+      properties:
+        database:
+          type: string
+        replica:
+          type: integer
+        promoted:
+          type: boolean
+        status:
+          type: object
+    BackupCleanup:
+      type: object
+      required: [database, deleted]
+      properties:
+        database:
+          type: string
+        deleted:
+          type: integer
+    BackupSchedule:
+      type: object
+      required: [database, schedule, suspended, active]
+      properties:
+        database:
+          type: string
+        schedule:
+          type: string
+        suspended:
+          type: boolean
+        last_schedule_time:
+          type: [string, "null"]
+        last_successful_time:
+          type: [string, "null"]
+        active:
+          type: array
+          items:
+            type: string
+    BackupUpload:
+      type: object
+      required: [backup, bucket, key]
+      properties:
+        backup:
+          type: string
+        bucket:
+          type: string
+        key:
+          type: string
+    BackupClone:
+      type: object
+      required: [clone, source, backup, restore, status]
+      properties:
+        clone:
+          type: string
+        source:
+          type: string
+        backup:
+          type: string
+        restore:
+          type: string
+        status:
+          type: string
+    BackupRestore:
+      type: object
+      required: [restore, status]
+      properties:
+        restore:
+          type: string
+        status:
+          type: string
+    BackupVerify:
+      type: object
+      required: [backup, verified, tables]
+      properties:
+        backup:
+          type: string
+        verified:
+          type: boolean
+        tables:
+          type: integer
+    CacheStats:
+      type: object
+      required: [memory_bytes, keys, connected_clients, commands_processed, keyspace_hits, keyspace_misses, uptime_seconds]
+      properties:
+        memory_human:
+          type: [string, "null"]
+        memory_bytes:
+          type: integer
+        keys:
+          type: integer
+        connected_clients:
+          type: integer
+        commands_processed:
+          type: integer
+        keyspace_hits:
+          type: integer
+        keyspace_misses:
+          type: integer
+        uptime_seconds:
+          type: integer
+    CacheKey:
+      type: object
+      required: [key, type, ttl_seconds]
+      properties:
+        key:
+          type: string
+        type:
+          type: string
+        ttl_seconds:
+          type: integer
+    CacheKeys:
+      type: object
+      required: [cache, pattern, keys]
+      properties:
+        cache:
+          type: string
+        pattern:
+          type: string
+        keys:
+          type: array
+          items:
+            $ref: "#/components/schemas/CacheKey"
+    CacheValue:
+      type: object
+      required: [key, type, ttl_seconds, exists, truncated, value]
+      properties:
+        key:
+          type: string
+        type:
+          type: string
+        ttl_seconds:
+          type: integer
+        exists:
+          type: boolean
+        truncated:
+          type: boolean
+        value:
+          type: string
+    CachePatternDelete:
+      type: object
+      required: [cache, pattern, deleted, more]
+      properties:
+        cache:
+          type: string
+        pattern:
+          type: string
+        deleted:
+          type: integer
+        more:
+          type: boolean
+    CacheKeyDelete:
+      type: object
+      required: [cache, key, deleted]
+      properties:
+        cache:
+          type: string
+        key:
+          type: string
+        deleted:
+          type: boolean
+    CacheFlush:
+      type: object
+      required: [cache, flushed]
+      properties:
+        cache:
+          type: string
+        flushed:
+          type: boolean
+    CacheRestart:
+      type: object
+      required: [cache, restarted]
+      properties:
+        cache:
+          type: string
+        restarted:
+          type: integer
+    CacheSample:
+      type: object
+      required: [sampled]
+      properties:
+        sampled:
+          type: integer
+    CacheStatSample:
+      type: object
+      required: [id, cache, memory_bytes, keys, connected_clients, sampled_at, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+        cache:
+          type: string
+        memory_bytes:
+          type: integer
+        keys:
+          type: integer
+        connected_clients:
+          type: integer
+        sampled_at:
+          type: string
+        created_at:
+          type: string
+        updated_at:
+          type: string
+    CacheHistory:
+      type: object
+      required: [cache, hours, samples]
+      properties:
+        cache:
+          type: string
+        hours:
+          type: integer
+        samples:
+          type: array
+          items:
+            $ref: "#/components/schemas/CacheStatSample"
+    CacheUpsize:
+      type: object
+      required: [cache, current_mb, samples, used_percent, threshold_percent, upsize]
+      properties:
+        cache:
+          type: string
+        current_mb:
+          type: integer
+        samples:
+          type: integer
+        used_percent:
+          type: number
+        threshold_percent:
+          type: integer
+        target_mb:
+          type: [integer, "null"]
+        upsize:
+          type: boolean
+    QueueChange:
+      type: object
+      required: [queue, environment, depth, workers, desired, min, max]
+      properties:
+        queue:
+          type: string
+        environment:
+          type: string
+        depth:
+          type: integer
+        workers:
+          type: integer
+        desired:
+          type: integer
+        min:
+          type: integer
+        max:
+          type: integer
+    QueueChanges:
+      type: object
+      required: [dry_run, changes]
+      properties:
+        dry_run:
+          type: boolean
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/QueueChange"
+    QueueScaleHint:
+      type: object
+      required: [queue, environment, paused, depth, jobs_per_worker, min_workers, max_workers, current_workers, suggested_workers, action]
+      properties:
+        queue:
+          type: string
+        environment:
+          type: string
+        paused:
+          type: boolean
+        depth:
+          type: integer
+        average_depth_24h:
+          type: [integer, "null"]
+        peak_depth_24h:
+          type: [integer, "null"]
+        jobs_per_worker:
+          type: integer
+        min_workers:
+          type: integer
+        max_workers:
+          type: integer
+        current_workers:
+          type: integer
+        suggested_workers:
+          type: integer
+        drain_per_minute:
+          type: [number, "null"]
+        eta_minutes:
+          type: [number, "null"]
+        action:
+          type: string
+    QueueDepthSample:
+      type: object
+      required: [id, queue, depth, sampled_at, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+        queue:
+          type: string
+        depth:
+          type: integer
+        sampled_at:
+          type: string
+        created_at:
+          type: string
+        updated_at:
+          type: string
+    QueueAlertState:
+      type: object
+      required: [id, queue, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+        queue:
+          type: string
+        alerted_at:
+          type: [string, "null"]
+        created_at:
+          type: string
+        updated_at:
+          type: string
+    QueueAlertStates:
+      type: object
+      required: [states]
+      properties:
+        states:
+          type: array
+          items:
+            $ref: "#/components/schemas/QueueAlertState"
+    QueueAlertCleared:
+      type: object
+      required: [deleted]
+      properties:
+        deleted:
+          type: integer
+    QueueAlertStateCleared:
+      type: object
+      required: [queue, deleted]
+      properties:
+        queue:
+          type: string
+        deleted:
+          type: integer
+    QueueAlertsSent:
+      type: object
+      required: [sent]
+      properties:
+        sent:
+          type: integer
+    QueueSample:
+      type: object
+      required: [sampled]
+      properties:
+        sampled:
+          type: integer
+    QueuePurged:
+      type: object
+      required: [queue, purged]
+      properties:
+        queue:
+          type: string
+        purged:
+          type: integer
+    QueueDepth:
+      type: object
+      required: [queue, depth]
+      properties:
+        queue:
+          type: string
+        depth:
+          type: integer
+    CertificateAlerts:
+      type: object
+      required: [sent]
+      properties:
+        sent:
+          type: integer
+    BucketObject:
+      type: object
+      required: [key, size]
+      properties:
+        key:
+          type: string
+        size:
+          type: integer
+        last_modified:
+          type: [string, "null"]
+    BucketObjects:
+      type: object
+      required: [bucket, bucket_name, prefix, objects]
+      properties:
+        bucket:
+          type: string
+        bucket_name:
+          type: string
+        prefix:
+          type: string
+        objects:
+          type: array
+          items:
+            $ref: "#/components/schemas/BucketObject"
+        next_token:
+          type: [string, "null"]
+    BucketUpload:
+      type: object
+      required: [key, status]
+      properties:
+        key:
+          type: string
+        status:
+          type: string
+    BucketRawUpload:
+      type: object
+      required: [key, size, status]
+      properties:
+        key:
+          type: string
+        size:
+          type: integer
+        status:
+          type: string
+    BucketPrefixDelete:
+      type: object
+      required: [bucket, prefix, deleted]
+      properties:
+        bucket:
+          type: string
+        prefix:
+          type: string
+        deleted:
+          type: integer
+    BucketCopy:
+      type: object
+      required: [bucket, from, to, bytes, moved]
+      properties:
+        bucket:
+          type: string
+        from:
+          type: string
+        to:
+          type: string
+        bytes:
+          type: integer
+        moved:
+          type: boolean
+    BucketPreview:
+      type: object
+      required: [bucket, key, size_bytes, truncated, text]
+      properties:
+        bucket:
+          type: string
+        key:
+          type: string
+        size_bytes:
+          type: integer
+        truncated:
+          type: boolean
+        text:
+          type: string
+    BucketPresign:
+      type: object
+      required: [bucket, key, expires_in, url]
+      properties:
+        bucket:
+          type: string
+        key:
+          type: string
+        expires_in:
+          type: integer
+        content_type:
+          type: [string, "null"]
+        url:
+          type: string
+    EnvironmentMemberRow:
+      type: object
+      required: [id, user_id, role]
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+        role:
+          type: string
+        user:
+          $ref: "#/components/schemas/User"
+    EnvironmentProtection:
+      type: object
+      required: [protected]
+      properties:
+        protected:
+          type: boolean
+        username:
+          type: [string, "null"]
+        secret:
+          type: [string, "null"]
+    RegistryAttach:
+      type: object
+      required: [server, secret]
+      properties:
+        server:
+          type: string
+        secret:
+          type: string
+    ReverbStatus:
+      type: object
+      required: [enabled, name]
+      properties:
+        enabled:
+          type: boolean
+        name:
+          type: string
+        hosts:
+          type: array
+          items:
+            type: string
+        replicas:
+          type: [integer, "null"]
+        allowed_origins:
+          type: array
+          items:
+            type: string
+        ready_replicas:
+          type: [integer, "null"]
+        url:
+          type: [string, "null"]
+        image:
+          type: [string, "null"]
+    ReverbPrune:
+      type: object
+      required: [removed]
+      properties:
+        removed:
+          type: integer
+    FailedJobRetry:
+      type: object
+      required: [retried, queue]
+      properties:
+        retried:
+          type: integer
+        queue:
+          type: string
+    FailedJobForget:
+      type: object
+      required: [forgotten]
+      properties:
+        forgotten:
+          type: integer
+    FailedJobError:
+      type: object
+      required: [id, error]
+      properties:
+        id:
+          type: integer
+        error:
+          type: string
+    FailedJobRetryAll:
+      type: object
+      required: [retried, failed, errors]
+      properties:
+        retried:
+          type: integer
+        failed:
+          type: integer
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/FailedJobError"
+    EnvironmentVariables:
+      type: object
+      required: [environment, variables, effective, pending, summary, revealed, masked_keys, pending_secrets]
+      properties:
+        environment:
+          type: string
+        variables:
+          type: object
+        effective:
+          type: object
+        pending:
+          type: object
+        summary:
+          $ref: "#/components/schemas/PendingSummary"
+        revealed:
+          type: boolean
+        masked_keys:
+          type: array
+          items:
+            type: string
+        pending_secrets:
+          type: array
+          items:
+            type: string
+    EnvironmentSecrets:
+      type: object
+      required: [environment, keys]
+      properties:
+        environment:
+          type: string
+        keys:
+          type: array
+          items:
+            type: string
+    VariablePair:
+      type: object
+      required: [key]
+      properties:
+        key:
+          type: string
+        value:
+          type: [string, "null"]
+    VariableChange:
+      type: object
+      required: [key]
+      properties:
+        key:
+          type: string
+        left:
+          type: [string, "null"]
+        right:
+          type: [string, "null"]
+    SecretDiff:
+      type: object
+      required: [only_left, only_right, same_count, differences]
+      properties:
+        only_left:
+          type: array
+          items:
+            type: string
+        only_right:
+          type: array
+          items:
+            type: string
+        same_count:
+          type: integer
+        differences:
+          type: integer
+    EnvironmentVariableDiff:
+      type: object
+      required: [only_left, only_right, changed, same_count, differences, environment, with, secrets]
+      properties:
+        only_left:
+          type: array
+          items:
+            $ref: "#/components/schemas/VariablePair"
+        only_right:
+          type: array
+          items:
+            $ref: "#/components/schemas/VariablePair"
+        changed:
+          type: array
+          items:
+            $ref: "#/components/schemas/VariableChange"
+        same_count:
+          type: integer
+        differences:
+          type: integer
+        environment:
+          type: string
+        with:
+          type: string
+        secrets:
+          $ref: "#/components/schemas/SecretDiff"
+    SecretsPromote:
+      type: object
+      required: [environment, promoted, pending]
+      properties:
+        environment:
+          type: string
+        promoted:
+          type: array
+          items:
+            type: string
+        pending:
+          type: boolean
+    PreviewDatabase:
+      type: object
+      required: [preview, database]
+      properties:
+        preview:
+          type: string
+        database:
+          type: string
+        previous:
+          type: [string, "null"]
+    PreviewPruneRow:
+      type: object
+      required: [id, application, pull_request, host, created_at]
+      properties:
+        id:
+          type: integer
+        application:
+          type: string
+        pull_request:
+          type: integer
+        host:
+          type: string
+        created_at:
+          type: string
+    PreviewPrune:
+      type: object
+      required: [dry_run, pruned, previews]
+      properties:
+        dry_run:
+          type: boolean
+        older_than_days:
+          type: [integer, "null"]
+        pruned:
+          type: integer
+        previews:
+          type: array
+          items:
+            $ref: "#/components/schemas/PreviewPruneRow"
+    PreviewWebhook:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+        preview_id:
+          type: [integer, "null"]
+        environment:
+          type: [string, "null"]
+        pull_request:
+          type: [integer, "null"]
+        reason:
+          type: [string, "null"]
+        repository:
+          type: [string, "null"]
+        event:
+          type: [string, "null"]
+        action:
+          type: [string, "null"]
+    ImportApplication:
+      type: object
+      required: [slug, name, exists]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        exists:
+          type: boolean
+    ImportDomain:
+      type: object
+      required: [hostname, exists]
+      properties:
+        hostname:
+          type: string
+        exists:
+          type: boolean
+    ImportEnvironment:
+      type: object
+      required: [old_slug, slug, host, exists, domains]
+      properties:
+        old_slug:
+          type: string
+        slug:
+          type: string
+        host:
+          type: string
+        exists:
+          type: boolean
+        domains:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportDomain"
+    ImportResource:
+      type: object
+      required: [old, name, exists]
+      properties:
+        old:
+          type: string
+        name:
+          type: string
+        exists:
+          type: boolean
+    ImportBucket:
+      type: object
+      required: [old, name, exists, credentials]
+      properties:
+        old:
+          type: string
+        name:
+          type: string
+        exists:
+          type: boolean
+        credentials:
+          type: boolean
+    ImportReverb:
+      type: object
+      required: [environment, name, host_conflict, replicas, exists]
+      properties:
+        environment:
+          type: string
+        name:
+          type: string
+        host:
+          type: [string, "null"]
+        host_conflict:
+          type: boolean
+        replicas:
+          type: integer
+        exists:
+          type: boolean
+    ImportPreview:
+      type: object
+      required: [application, environments, skipped_previews, resources, buckets, reverbs, conflicts, creatable]
+      properties:
+        application:
+          $ref: "#/components/schemas/ImportApplication"
+        environments:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportEnvironment"
+        skipped_previews:
+          type: array
+          items:
+            type: string
+        resources:
+          type: object
+        buckets:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportBucket"
+        reverbs:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportReverb"
+        conflicts:
+          type: array
+          items:
+            type: string
+        creatable:
+          type: boolean
+    ImportSkipped:
+      type: object
+      required: [domains, buckets, previews, redacted_env_keys]
+      properties:
+        domains:
+          type: array
+          items:
+            type: string
+        buckets:
+          type: array
+          items:
+            type: string
+        previews:
+          type: array
+          items:
+            type: string
+        redacted_env_keys:
+          type: array
+          items:
+            type: string
+    ApplicationImport:
+      type: object
+      required: [application, environments, resources, domains, buckets, reverbs, pending_bucket_credentials, skipped]
+      properties:
+        application:
+          $ref: "#/components/schemas/Application"
+        environments:
+          type: array
+          items:
+            type: string
+        resources:
+          type: integer
+        domains:
+          type: integer
+        buckets:
+          type: integer
+        reverbs:
+          type: integer
+        pending_bucket_credentials:
+          type: array
+          items:
+            type: string
+        skipped:
+          $ref: "#/components/schemas/ImportSkipped"
+    MembershipAdd:
+      type: object
+      required: [id, role, user]
+      properties:
+        id:
+          type: integer
+        role:
+          type: string
+        user:
+          $ref: "#/components/schemas/User"
+    MembershipUpdate:
+      type: object
+      required: [id, role]
+      properties:
+        id:
+          type: integer
+        role:
+          type: string
+    InvitationCreated:
+      type: object
+      required: [id, email, role, url]
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+        role:
+          type: string
+        expires_at:
+          type: [string, "null"]
+        url:
+          type: string
+    AuditLogRecord:
+      type: object
+      required: [id, actor, action, subject_type, subject_id, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+        actor:
+          type: string
+        action:
+          type: string
+        subject_type:
+          type: string
+        subject_id:
+          type: string
+        metadata:
+          type: [string, "null"]
+        ip:
+          type: [string, "null"]
+        user_agent:
+          type: [string, "null"]
+        created_at:
+          type: string
+        updated_at:
+          type: string
+    AuditPrune:
+      type: object
+      required: [dry_run, older_than_days, deleted]
+      properties:
+        dry_run:
+          type: boolean
+        older_than_days:
+          type: integer
+        deleted:
+          type: integer
+        matched:
+          type: [integer, "null"]
+    AuditSubscription:
+      type: object
+      required: [id, organization_id, url, actions, actors, active, has_secret, last_audit_id, created_at]
+      properties:
+        id:
+          type: integer
+        organization_id:
+          type: integer
+        url:
+          type: string
+        actions:
+          type: string
+        actors:
+          type: string
+        active:
+          type: boolean
+        has_secret:
+          type: boolean
+        last_audit_id:
+          type: integer
+        last_delivered_at:
+          type: [string, "null"]
+        created_at:
+          type: string
+    AuditDelivery:
+      type: object
+      required: [id, event, created_at]
+      properties:
+        id:
+          type: integer
+        event:
+          type: string
+        status: {}
+        events: {}
+        error: {}
+        created_at:
+          type: string
+    AuditTestResult:
+      type: object
+      required: [id, status, delivered]
+      properties:
+        id:
+          type: integer
+        status:
+          type: integer
+        delivered:
+          type: boolean
+    AuditDispatchResult:
+      type: object
+      required: [id, delivered]
+      properties:
+        id:
+          type: integer
+        delivered:
+          type: integer
+    OrganizationSecrets:
+      type: object
+      required: [organization, keys]
+      properties:
+        organization:
+          type: string
+        keys:
+          type: array
+          items:
+            type: string
+    GitConnection:
+      type: object
+      required: [connected]
+      properties:
+        connected:
+          type: boolean
+        organization:
+          type: [string, "null"]
+        login:
+          type: [string, "null"]
+        api_url:
+          type: [string, "null"]
+    GithubRepository:
+      type: object
+      properties:
+        full_name:
+          type: [string, "null"]
+        private:
+          type: [boolean, "null"]
+        default_branch:
+          type: [string, "null"]
+    GitlabProject:
+      type: object
+      properties:
+        path_with_namespace:
+          type: [string, "null"]
+        default_branch:
+          type: [string, "null"]
+        web_url:
+          type: [string, "null"]
+    BitbucketRepository:
+      type: object
+      properties:
+        full_name:
+          type: [string, "null"]
+        default_branch:
+          type: [string, "null"]
+        web_url:
+          type: [string, "null"]
+        private:
+          type: [boolean, "null"]
+    Branch:
+      type: object
+      properties:
+        name:
+          type: [string, "null"]
+    RepositoryDetection:
+      type: object
+      required: [repository, framework, supported, dockerfile, files]
+      properties:
+        repository:
+          type: string
+        framework:
+          type: string
+        supported:
+          type: boolean
+        dockerfile:
+          type: boolean
+        files:
+          type: array
+          items:
+            type: string
+    ForgeSite:
+      type: object
+      properties:
+        id:
+          type: [integer, "null"]
+        name:
+          type: [string, "null"]
+        repository:
+          type: [string, "null"]
+        branch:
+          type: [string, "null"]
+        project_type:
+          type: [string, "null"]
+        env_keys:
+          type: [integer, "null"]
+    ForgePreview:
+      type: object
+      required: [organization, server, sites]
+      properties:
+        organization:
+          type: string
+        server:
+          type: integer
+        sites:
+          type: array
+          items:
+            $ref: "#/components/schemas/ForgeSite"
+    HerokuApp:
+      type: object
+      properties:
+        id:
+          type: [string, "null"]
+        name:
+          type: [string, "null"]
+        region:
+          type: [string, "null"]
+        stack:
+          type: [string, "null"]
+        web_url:
+          type: [string, "null"]
+        env_keys:
+          type: [integer, "null"]
+    HerokuPreview:
+      type: object
+      required: [organization, apps]
+      properties:
+        organization:
+          type: string
+        apps:
+          type: array
+          items:
+            $ref: "#/components/schemas/HerokuApp"
+    CloudApp:
+      type: object
+      properties:
+        id:
+          type: [string, "null"]
+        name:
+          type: [string, "null"]
+        slug:
+          type: [string, "null"]
+        region:
+          type: [string, "null"]
+        repository:
+          type: [string, "null"]
+        framework:
+          type: [string, "null"]
+        environments:
+          type: [integer, "null"]
+    CloudPreview:
+      type: object
+      required: [organization, applications]
+      properties:
+        organization:
+          type: string
+        applications:
+          type: array
+          items:
+            $ref: "#/components/schemas/CloudApp"
+    DeploymentSummary:
+      type: object
+      required: [id, status, commit_sha, triggered_by, created_at]
+      properties:
+        id:
+          type: integer
+        status:
+          type: string
+        commit_sha:
+          type: string
+        image:
+          type: [string, "null"]
+        digest:
+          type: [string, "null"]
+        triggered_by:
+          type: string
+        started_at:
+          type: [string, "null"]
+        finished_at:
+          type: [string, "null"]
+        created_at:
+          type: string
+    ConfigChange:
+      type: object
+      required: [key, from, to]
+      properties:
+        key:
+          type: string
+        from: {}
+        to: {}
+    ConfigChanges:
+      type: object
+      required: [available, same, changes]
+      properties:
+        available:
+          type: boolean
+        same:
+          type: boolean
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConfigChange"
+    DeploymentCompare:
+      type: object
+      required: [from, to, same_image, same_digest, same_commit, same_environment, config]
+      properties:
+        from:
+          $ref: "#/components/schemas/DeploymentSummary"
+        to:
+          $ref: "#/components/schemas/DeploymentSummary"
+        same_image:
+          type: boolean
+        same_digest:
+          type: boolean
+        same_commit:
+          type: boolean
+        same_environment:
+          type: boolean
+        config:
+          $ref: "#/components/schemas/ConfigChanges"
+    DeploymentPrune:
+      type: object
+      required: [older_than_days, matched, deleted, kept_latest, dry_run]
+      properties:
+        older_than_days:
+          type: integer
+        matched:
+          type: integer
+        deleted:
+          type: integer
+        kept_latest:
+          type: integer
+        dry_run:
+          type: boolean
+    LogMatch:
+      type: object
+      required: [line, text]
+      properties:
+        line:
+          type: integer
+        text:
+          type: string
+    LogGroupLine:
+      type: object
+      required: [line, text, matched]
+      properties:
+        line:
+          type: integer
+        text:
+          type: string
+        matched:
+          type: boolean
+    LogGroup:
+      type: object
+      required: [start_line, end_line, lines]
+      properties:
+        start_line:
+          type: integer
+        end_line:
+          type: integer
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/LogGroupLine"
+    DeploymentLogSearch:
+      type: object
+      required: [query, total_lines, match_count, truncated, matches, groups]
+      properties:
+        query:
+          type: string
+        total_lines:
+          type: integer
+        match_count:
+          type: integer
+        truncated:
+          type: boolean
+        matches:
+          type: array
+          items:
+            $ref: "#/components/schemas/LogMatch"
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/LogGroup"
+    DeployAccepted:
+      type: object
+      required: [deployment_id]
+      properties:
+        deployment_id:
+          type: integer
+        image:
+          type: [string, "null"]
+        commit:
+          type: [string, "null"]
+        status:
+          type: [string, "null"]
+    DeploymentDurations:
+      type: object
+      required: [count]
+      properties:
+        count:
+          type: integer
+        average_seconds:
+          type: [integer, "null"]
+        p50_seconds:
+          type: [integer, "null"]
+        p95_seconds:
+          type: [integer, "null"]
+        max_seconds:
+          type: [integer, "null"]
+        buckets:
+          type: [object, "null"]
+        environment:
+          type: [string, "null"]
+        days:
+          type: [integer, "null"]
+    MaintenanceLogSink:
+      type: object
+      required: [prefix, retention_days]
+      properties:
+        bucket:
+          type: [string, "null"]
+        prefix:
+          type: string
+        retention_days:
+          type: integer
+    MaintenanceBuildCache:
+      type: object
+      required: [limit_mb]
+      properties:
+        pvc:
+          type: [string, "null"]
+        limit_mb:
+          type: integer
+    MaintenanceStatus:
+      type: object
+      required: [log_sink, build_cache]
+      properties:
+        log_sink:
+          $ref: "#/components/schemas/MaintenanceLogSink"
+        build_cache:
+          $ref: "#/components/schemas/MaintenanceBuildCache"
+    LogSinkReport:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+        reason:
+          type: [string, "null"]
+        bucket:
+          type: [string, "null"]
+        prefix:
+          type: [string, "null"]
+        dry_run:
+          type: [boolean, "null"]
+        window_hours:
+          type: [integer, "null"]
+        environments: {}
+        objects:
+          type: [integer, "null"]
+        bytes:
+          type: [integer, "null"]
+        skipped: {}
+    LogSinkPrune:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+        reason:
+          type: [string, "null"]
+        disabled:
+          type: [string, "null"]
+        bucket:
+          type: [string, "null"]
+        prefix:
+          type: [string, "null"]
+        days:
+          type: [integer, "null"]
+        dry_run:
+          type: [boolean, "null"]
+        matched:
+          type: [integer, "null"]
+        deleted:
+          type: [integer, "null"]
+        bytes:
+          type: [integer, "null"]
+        errors: {}
+    BuildCachePrune:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+        reason:
+          type: [string, "null"]
+        pvc:
+          type: [string, "null"]
+        limit_mb:
+          type: [integer, "null"]
+        size_mb:
+          type: [integer, "null"]
+        dry_run:
+          type: [boolean, "null"]
+        pruned:
+          type: [boolean, "null"]
+        logs:
+          type: array
+          items:
+            type: string
+    SecretsReseal:
+      type: object
+      required: [dry_run, environments, settings_values, cr_values, snapshot_values, unopenable]
+      properties:
+        dry_run:
+          type: boolean
+        environments:
+          type: integer
+        settings_values:
+          type: integer
+        cr_values:
+          type: integer
+        snapshot_values:
+          type: integer
+        unopenable:
+          type: integer
+    Release:
+      type: object
+      required: [id, commit_sha, created_at]
+      properties:
+        id:
+          type: integer
+        image:
+          type: [string, "null"]
+        digest:
+          type: [string, "null"]
+        commit_sha:
+          type: string
+        created_at:
+          type: string
+    RegistryPruneReport:
+      type: object
+      required: [application, repository, present, kept, deleted]
+      properties:
+        application:
+          type: string
+        repository:
+          type: string
+        present:
+          type: boolean
+        kept:
+          type: array
+          items:
+            type: string
+        deleted:
+          type: array
+          items:
+            type: string
+        errors:
+          type: array
+          items:
+            type: object
+    RegistryPrune:
+      type: object
+      required: [keep, dry_run, applications]
+      properties:
+        keep:
+          type: integer
+        dry_run:
+          type: boolean
+        applications:
+          type: array
+          items:
+            $ref: "#/components/schemas/RegistryPruneReport"
+    SentCount:
+      type: object
+      required: [sent]
+      properties:
+        sent:
+          type: integer
+    ScimList:
+      type: object
+      required: [schemas, totalResults, startIndex, itemsPerPage, Resources]
+      properties:
+        schemas:
+          type: array
+          items:
+            type: string
+        totalResults:
+          type: integer
+        startIndex:
+          type: integer
+        itemsPerPage:
+          type: integer
+        Resources:
+          type: array
+          items: {}
+    ScimName:
+      type: object
+      required: [formatted]
+      properties:
+        formatted:
+          type: string
+    ScimEmail:
+      type: object
+      required: [value, primary]
+      properties:
+        value:
+          type: string
+        primary:
+          type: boolean
+    ScimRoleGroup:
+      type: object
+      required: [value, display, type]
+      properties:
+        value:
+          type: string
+        display:
+          type: string
+        type:
+          type: string
+    ScimMeta:
+      type: object
+      required: [resourceType]
+      properties:
+        resourceType:
+          type: string
+        created:
+          type: [string, "null"]
+        lastModified:
+          type: [string, "null"]
+        location:
+          type: [string, "null"]
+    ScimUser:
+      type: object
+      required: [schemas, id, userName, name, emails, active, groups, meta]
+      properties:
+        schemas:
+          type: array
+          items:
+            type: string
+        id:
+          type: string
+        userName:
+          type: string
+        name:
+          $ref: "#/components/schemas/ScimName"
+        emails:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScimEmail"
+        active:
+          type: boolean
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScimRoleGroup"
+        meta:
+          $ref: "#/components/schemas/ScimMeta"
+    ScimGroupMember:
+      type: object
+      required: [value]
+      properties:
+        value:
+          type: string
+        display:
+          type: [string, "null"]
+        type:
+          type: [string, "null"]
+    ScimGroup:
+      type: object
+      required: [schemas, id, displayName, members, meta]
+      properties:
+        schemas:
+          type: array
+          items:
+            type: string
+        id:
+          type: string
+        displayName:
+          type: string
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScimGroupMember"
+        meta:
+          $ref: "#/components/schemas/ScimMeta"
+    ScimCapability:
+      type: object
+      required: [supported]
+      properties:
+        supported:
+          type: boolean
+        maxOperations:
+          type: [integer, "null"]
+        maxPayloadSize:
+          type: [integer, "null"]
+        maxResults:
+          type: [integer, "null"]
+    ScimAuthScheme:
+      type: object
+      required: [type, name, description, primary]
+      properties:
+        type:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        primary:
+          type: boolean
+    ScimServiceConfig:
+      type: object
+      required: [schemas, patch, bulk, filter, changePassword, sort, etag, authenticationSchemes]
+      properties:
+        schemas:
+          type: array
+          items:
+            type: string
+        patch:
+          $ref: "#/components/schemas/ScimCapability"
+        bulk:
+          $ref: "#/components/schemas/ScimCapability"
+        filter:
+          $ref: "#/components/schemas/ScimCapability"
+        changePassword:
+          $ref: "#/components/schemas/ScimCapability"
+        sort:
+          $ref: "#/components/schemas/ScimCapability"
+        etag:
+          $ref: "#/components/schemas/ScimCapability"
+        authenticationSchemes:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScimAuthScheme"

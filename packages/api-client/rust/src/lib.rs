@@ -25,6 +25,70 @@ pub struct Application {
     pub updated_at: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ApplicationImport {
+    pub application: Application,
+    pub environments: Vec<String>,
+    pub resources: i64,
+    pub domains: i64,
+    pub buckets: i64,
+    pub reverbs: i64,
+    pub pending_bucket_credentials: Vec<String>,
+    pub skipped: ImportSkipped,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ImportSkipped {
+    pub domains: Vec<String>,
+    pub buckets: Vec<String>,
+    pub previews: Vec<String>,
+    pub redacted_env_keys: Vec<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ImportPreview {
+    pub application: ImportApplication,
+    pub environments: Vec<ImportEnvironment>,
+    pub skipped_previews: Vec<String>,
+    pub resources: serde_json::Value,
+    pub buckets: Vec<ImportBucket>,
+    pub reverbs: Vec<ImportReverb>,
+    pub conflicts: Vec<String>,
+    pub creatable: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ImportApplication {
+    pub slug: String,
+    pub name: String,
+    pub exists: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ImportEnvironment {
+    pub old_slug: String,
+    pub slug: String,
+    pub host: String,
+    pub exists: bool,
+    pub domains: Vec<ImportDomain>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ImportDomain {
+    pub hostname: String,
+    pub exists: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ImportBucket {
+    pub old: String,
+    pub name: String,
+    pub exists: bool,
+    pub credentials: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ImportReverb {
+    pub environment: String,
+    pub name: String,
+    pub host: Option<String>,
+    pub host_conflict: bool,
+    pub replicas: i64,
+    pub exists: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Bucket {
     pub id: i64,
     pub application_id: i64,
@@ -45,7 +109,7 @@ pub struct BuildPlan {
 pub struct ManagedResource {
     pub name: String,
     pub spec: serde_json::Value,
-    pub status: serde_json::Value,
+    pub status: Option<serde_json::Value>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Environment {
@@ -153,10 +217,379 @@ pub struct Preview {
     pub status: String,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct AuditLogRecord {
+    pub id: i64,
+    pub actor: String,
+    pub action: String,
+    pub subject_type: String,
+    pub subject_id: String,
+    pub metadata: Option<String>,
+    pub ip: Option<String>,
+    pub user_agent: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct AuditPrune {
+    pub dry_run: bool,
+    pub older_than_days: i64,
+    pub deleted: i64,
+    pub matched: Option<i64>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct SentCount {
+    pub sent: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct BucketObjects {
+    pub bucket: String,
+    pub bucket_name: String,
+    pub prefix: String,
+    pub objects: Vec<BucketObject>,
+    pub next_token: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct BucketObject {
+    pub key: String,
+    pub size: i64,
+    pub last_modified: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct BucketUpload {
+    pub key: String,
+    pub status: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct BucketCopy {
+    pub bucket: String,
+    pub from: String,
+    pub to: String,
+    pub bytes: i64,
+    pub moved: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct BucketPrefixDelete {
+    pub bucket: String,
+    pub prefix: String,
+    pub deleted: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct BucketPresign {
+    pub bucket: String,
+    pub key: String,
+    pub expires_in: i64,
+    pub content_type: Option<String>,
+    pub url: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct BucketPreview {
+    pub bucket: String,
+    pub key: String,
+    pub size_bytes: i64,
+    pub truncated: bool,
+    pub text: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct BucketRawUpload {
+    pub key: String,
+    pub size: i64,
+    pub status: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CacheSample {
+    pub sampled: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CacheUpsize {
+    pub cache: String,
+    pub current_mb: i64,
+    pub samples: i64,
+    pub used_percent: f64,
+    pub threshold_percent: i64,
+    pub target_mb: Option<i64>,
+    pub upsize: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CacheFlush {
+    pub cache: String,
+    pub flushed: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CacheHistory {
+    pub cache: String,
+    pub hours: i64,
+    pub samples: Vec<CacheStatSample>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CacheStatSample {
+    pub id: i64,
+    pub cache: String,
+    pub memory_bytes: i64,
+    pub keys: i64,
+    pub connected_clients: i64,
+    pub sampled_at: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CacheKeys {
+    pub cache: String,
+    pub pattern: String,
+    pub keys: Vec<CacheKey>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CacheKey {
+    pub key: String,
+    #[serde(rename = "type")]
+    pub type_: String,
+    pub ttl_seconds: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CacheKeyDelete {
+    pub cache: String,
+    pub key: String,
+    pub deleted: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CachePatternDelete {
+    pub cache: String,
+    pub pattern: String,
+    pub deleted: i64,
+    pub more: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CacheValue {
+    pub key: String,
+    #[serde(rename = "type")]
+    pub type_: String,
+    pub ttl_seconds: i64,
+    pub exists: bool,
+    pub truncated: bool,
+    pub value: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CacheRestart {
+    pub cache: String,
+    pub restarted: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CacheStats {
+    pub memory_human: Option<String>,
+    pub memory_bytes: i64,
+    pub keys: i64,
+    pub connected_clients: i64,
+    pub commands_processed: i64,
+    pub keyspace_hits: i64,
+    pub keyspace_misses: i64,
+    pub uptime_seconds: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CertificateAlerts {
+    pub sent: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DatabaseActivity {
+    pub pid: Option<i64>,
+    pub client: String,
+    pub state: String,
+    pub wait_event: String,
+    pub query: String,
+    pub seconds: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DatabaseTerminate {
+    pub database: String,
+    pub pid: i64,
+    pub terminated: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Backup {
     pub name: String,
     pub status: String,
     pub started_at: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct BackupCleanup {
+    pub database: String,
+    pub deleted: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct BackupSchedule {
+    pub database: String,
+    pub schedule: String,
+    pub suspended: bool,
+    pub last_schedule_time: Option<String>,
+    pub last_successful_time: Option<String>,
+    pub active: Vec<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct BackupClone {
+    pub clone: String,
+    pub source: String,
+    pub backup: String,
+    pub restore: String,
+    pub status: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct BackupRestore {
+    pub restore: String,
+    pub status: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct BackupUpload {
+    pub backup: String,
+    pub bucket: String,
+    pub key: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct BackupVerify {
+    pub backup: String,
+    pub verified: bool,
+    pub tables: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DatabaseExtension {
+    pub name: String,
+    pub version: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DatabaseMaintenanceResult {
+    pub database: String,
+    pub operation: String,
+    pub table: Option<String>,
+    pub output: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DatabaseParameters {
+    pub database: String,
+    pub parameters: Vec<DatabaseParameter>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DatabaseParameter {
+    pub name: String,
+    pub setting: String,
+    pub unit: Option<String>,
+    pub pending_restart: bool,
+    pub source: String,
+    pub requires_restart: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DatabaseParameterHistory {
+    pub database: String,
+    pub changes: Vec<AuditChange>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct AuditChange {
+    pub actor: String,
+    pub metadata: Option<serde_json::Value>,
+    pub created_at: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DatabasePromote {
+    pub database: String,
+    pub replica: i64,
+    pub promoted: bool,
+    pub status: Option<serde_json::Value>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DatabaseRestart {
+    pub database: String,
+    pub restarted: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DatabaseRestore {
+    pub restore: String,
+    pub target: String,
+    pub to_time: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct SlowQueries {
+    pub available: bool,
+    pub queries: Option<Vec<SlowQuery>>,
+    pub error: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct SlowQuery {
+    pub queryid: Option<i64>,
+    pub calls: Option<i64>,
+    pub total_ms: Option<f64>,
+    pub mean_ms: Option<f64>,
+    pub rows: Option<i64>,
+    pub query: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DatabaseReset {
+    pub database: String,
+    pub reset: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DatabaseStats {
+    pub database: String,
+    pub size_bytes: i64,
+    pub connections: i64,
+    pub active_connections: i64,
+    pub tables: i64,
+    pub cache_hit_percent: f64,
+    pub uptime_seconds: i64,
+    pub replicas: i64,
+    pub replica_lag_bytes: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DatabaseTable {
+    pub schema: String,
+    pub table: String,
+    pub rows: i64,
+    pub size_bytes: i64,
+    pub size: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DatabaseUser {
+    pub name: String,
+    pub privileges: String,
+    pub url: String,
+    pub created_at: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DeploymentCompare {
+    pub from: DeploymentSummary,
+    pub to: DeploymentSummary,
+    pub same_image: bool,
+    pub same_digest: bool,
+    pub same_commit: bool,
+    pub same_environment: bool,
+    pub config: ConfigChanges,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DeploymentSummary {
+    pub id: i64,
+    pub status: String,
+    pub commit_sha: String,
+    pub image: Option<String>,
+    pub digest: Option<String>,
+    pub triggered_by: String,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+    pub created_at: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ConfigChanges {
+    pub available: bool,
+    pub same: bool,
+    pub changes: Vec<ConfigChange>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ConfigChange {
+    pub key: String,
+    pub from: serde_json::Value,
+    pub to: serde_json::Value,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DeploymentPrune {
+    pub older_than_days: i64,
+    pub matched: i64,
+    pub deleted: i64,
+    pub kept_latest: i64,
+    pub dry_run: bool,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Deployment {
@@ -170,12 +603,55 @@ pub struct Deployment {
     pub failure_reason: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DeployAccepted {
+    pub deployment_id: i64,
+    pub image: Option<String>,
+    pub commit: Option<String>,
+    pub status: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DeploymentLogSearch {
+    pub query: String,
+    pub total_lines: i64,
+    pub match_count: i64,
+    pub truncated: bool,
+    pub matches: Vec<LogMatch>,
+    pub groups: Vec<LogGroup>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct LogMatch {
+    pub line: i64,
+    pub text: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct LogGroup {
+    pub start_line: i64,
+    pub end_line: i64,
+    pub lines: Vec<LogGroupLine>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct LogGroupLine {
+    pub line: i64,
+    pub text: String,
+    pub matched: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct DomainCertificate {
     pub hostname: String,
     pub issuer: String,
     pub expires_at: String,
     pub certificate: String,
     pub ca: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Domain {
+    pub id: i64,
+    pub environment_id: i64,
+    pub hostname: String,
+    pub kind: String,
+    pub status: String,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct HealthSample {
@@ -227,6 +703,17 @@ pub struct DeployHook {
     pub rate_limit_per_minute: Option<i64>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DeploymentDurations {
+    pub count: i64,
+    pub average_seconds: Option<i64>,
+    pub p50_seconds: Option<i64>,
+    pub p95_seconds: Option<i64>,
+    pub max_seconds: Option<i64>,
+    pub buckets: Option<serde_json::Value>,
+    pub environment: Option<String>,
+    pub days: Option<i64>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct EnvironmentDoctor {
     pub environment: String,
     pub doctor: DoctorReport,
@@ -250,16 +737,6 @@ pub struct DoctorCheck {
     pub message: String,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct Domain {
-    pub id: i64,
-    pub environment_id: i64,
-    pub hostname: String,
-    pub kind: String,
-    pub status: String,
-    pub created_at: Option<String>,
-    pub updated_at: Option<String>,
-}
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct EnvironmentEvent {
     pub name: Option<String>,
     #[serde(rename = "type")]
@@ -279,6 +756,26 @@ pub struct FailedJobs {
     pub jobs: Vec<serde_json::Value>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct FailedJobRetryAll {
+    pub retried: i64,
+    pub failed: i64,
+    pub errors: Vec<FailedJobError>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct FailedJobError {
+    pub id: i64,
+    pub error: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct FailedJobForget {
+    pub forgotten: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct FailedJobRetry {
+    pub retried: i64,
+    pub queue: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct HealthHistory {
     pub environment: String,
     pub hours: i64,
@@ -295,6 +792,13 @@ pub struct EnvironmentMaintenance {
     pub environment: String,
     pub enabled: bool,
     pub message: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct EnvironmentMemberRow {
+    pub id: i64,
+    pub user_id: i64,
+    pub role: String,
+    pub user: Option<User>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct EnvironmentMetrics {
@@ -362,6 +866,12 @@ pub struct Pod {
     pub started_at: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct EnvironmentProtection {
+    pub protected: bool,
+    pub username: Option<String>,
+    pub secret: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct CachePurge {
     pub purged: bool,
     pub environment: String,
@@ -369,15 +879,50 @@ pub struct CachePurge {
     pub path: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RegistryAttach {
+    pub server: String,
+    pub secret: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Release {
+    pub id: i64,
+    pub image: Option<String>,
+    pub digest: Option<String>,
+    pub commit_sha: String,
+    pub created_at: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct EnvironmentRestart {
     pub status: String,
     pub environment: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ReverbStatus {
+    pub enabled: bool,
+    pub name: String,
+    pub hosts: Option<Vec<String>>,
+    pub replicas: Option<i64>,
+    pub allowed_origins: Option<Vec<String>>,
+    pub ready_replicas: Option<i64>,
+    pub url: Option<String>,
+    pub image: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SchedulerRun {
     pub status: String,
     pub job: String,
     pub command: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct EnvironmentSecrets {
+    pub environment: String,
+    pub keys: Vec<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct SecretsPromote {
+    pub environment: String,
+    pub promoted: Vec<String>,
+    pub pending: bool,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct EnvironmentStatus {
@@ -393,6 +938,109 @@ pub struct EnvironmentStatus {
 pub struct EnvironmentReplicas {
     pub desired: i64,
     pub scale_to_zero: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct EnvironmentVariables {
+    pub environment: String,
+    pub variables: serde_json::Value,
+    pub effective: serde_json::Value,
+    pub pending: serde_json::Value,
+    pub summary: PendingSummary,
+    pub revealed: bool,
+    pub masked_keys: Vec<String>,
+    pub pending_secrets: Vec<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct EnvironmentVariableDiff {
+    pub only_left: Vec<VariablePair>,
+    pub only_right: Vec<VariablePair>,
+    pub changed: Vec<VariableChange>,
+    pub same_count: i64,
+    pub differences: i64,
+    pub environment: String,
+    pub with: String,
+    pub secrets: SecretDiff,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct VariablePair {
+    pub key: String,
+    pub value: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct VariableChange {
+    pub key: String,
+    pub left: Option<String>,
+    pub right: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct SecretDiff {
+    pub only_left: Vec<String>,
+    pub only_right: Vec<String>,
+    pub same_count: i64,
+    pub differences: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct MaintenanceStatus {
+    pub log_sink: MaintenanceLogSink,
+    pub build_cache: MaintenanceBuildCache,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct MaintenanceLogSink {
+    pub bucket: Option<String>,
+    pub prefix: String,
+    pub retention_days: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct MaintenanceBuildCache {
+    pub pvc: Option<String>,
+    pub limit_mb: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct BuildCachePrune {
+    pub enabled: bool,
+    pub reason: Option<String>,
+    pub pvc: Option<String>,
+    pub limit_mb: Option<i64>,
+    pub size_mb: Option<i64>,
+    pub dry_run: Option<bool>,
+    pub pruned: Option<bool>,
+    pub logs: Option<Vec<String>>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct LogSinkReport {
+    pub enabled: bool,
+    pub reason: Option<String>,
+    pub bucket: Option<String>,
+    pub prefix: Option<String>,
+    pub dry_run: Option<bool>,
+    pub window_hours: Option<i64>,
+    pub environments: Option<serde_json::Value>,
+    pub objects: Option<i64>,
+    pub bytes: Option<i64>,
+    pub skipped: Option<serde_json::Value>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct LogSinkPrune {
+    pub enabled: bool,
+    pub reason: Option<String>,
+    pub disabled: Option<String>,
+    pub bucket: Option<String>,
+    pub prefix: Option<String>,
+    pub days: Option<i64>,
+    pub dry_run: Option<bool>,
+    pub matched: Option<i64>,
+    pub deleted: Option<i64>,
+    pub bytes: Option<i64>,
+    pub errors: Option<serde_json::Value>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct SecretsReseal {
+    pub dry_run: bool,
+    pub environments: i64,
+    pub settings_values: i64,
+    pub cr_values: i64,
+    pub snapshot_values: i64,
+    pub unopenable: i64,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct NotificationRetry {
@@ -422,6 +1070,121 @@ pub struct Organization {
     pub notification_url: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct AuditSubscription {
+    pub id: i64,
+    pub organization_id: i64,
+    pub url: String,
+    pub actions: String,
+    pub actors: String,
+    pub active: bool,
+    pub has_secret: bool,
+    pub last_audit_id: i64,
+    pub last_delivered_at: Option<String>,
+    pub created_at: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct AuditDelivery {
+    pub id: i64,
+    pub event: String,
+    pub status: Option<serde_json::Value>,
+    pub events: Option<serde_json::Value>,
+    pub error: Option<serde_json::Value>,
+    pub created_at: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct AuditDispatchResult {
+    pub id: i64,
+    pub delivered: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct AuditTestResult {
+    pub id: i64,
+    pub status: i64,
+    pub delivered: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct GitConnection {
+    pub connected: bool,
+    pub organization: Option<String>,
+    pub login: Option<String>,
+    pub api_url: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Branch {
+    pub name: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct BitbucketRepository {
+    pub full_name: Option<String>,
+    pub default_branch: Option<String>,
+    pub web_url: Option<String>,
+    pub private: Option<bool>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RepositoryDetection {
+    pub repository: String,
+    pub framework: String,
+    pub supported: bool,
+    pub dockerfile: bool,
+    pub files: Vec<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct GithubRepository {
+    pub full_name: Option<String>,
+    pub private: Option<bool>,
+    pub default_branch: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct GitlabProject {
+    pub path_with_namespace: Option<String>,
+    pub default_branch: Option<String>,
+    pub web_url: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ForgePreview {
+    pub organization: String,
+    pub server: i64,
+    pub sites: Vec<ForgeSite>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ForgeSite {
+    pub id: Option<i64>,
+    pub name: Option<String>,
+    pub repository: Option<String>,
+    pub branch: Option<String>,
+    pub project_type: Option<String>,
+    pub env_keys: Option<i64>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct HerokuPreview {
+    pub organization: String,
+    pub apps: Vec<HerokuApp>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct HerokuApp {
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub region: Option<String>,
+    pub stack: Option<String>,
+    pub web_url: Option<String>,
+    pub env_keys: Option<i64>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CloudPreview {
+    pub organization: String,
+    pub applications: Vec<CloudApp>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CloudApp {
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub slug: Option<String>,
+    pub region: Option<String>,
+    pub repository: Option<String>,
+    pub framework: Option<String>,
+    pub environments: Option<i64>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Invitation {
     pub id: i64,
     pub email: String,
@@ -430,11 +1193,30 @@ pub struct Invitation {
     pub accepted_at: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct InvitationCreated {
+    pub id: i64,
+    pub email: String,
+    pub role: String,
+    pub expires_at: Option<String>,
+    pub url: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Membership {
     pub id: i64,
     pub role: String,
     pub user_id: i64,
     pub user: Option<User>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct MembershipAdd {
+    pub id: i64,
+    pub role: String,
+    pub user: User,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct MembershipUpdate {
+    pub id: i64,
+    pub role: String,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct OrganizationOverview {
@@ -482,6 +1264,139 @@ pub struct OrganizationRole {
     pub role: String,
     pub base_role: String,
     pub permissions: Vec<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct OrganizationSecrets {
+    pub organization: String,
+    pub keys: Vec<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct PreviewPrune {
+    pub dry_run: bool,
+    pub older_than_days: Option<i64>,
+    pub pruned: i64,
+    pub previews: Vec<PreviewPruneRow>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct PreviewPruneRow {
+    pub id: i64,
+    pub application: String,
+    pub pull_request: i64,
+    pub host: String,
+    pub created_at: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct PreviewDatabase {
+    pub preview: String,
+    pub database: String,
+    pub previous: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct QueueAlertsSent {
+    pub sent: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct QueueAlertStates {
+    pub states: Vec<QueueAlertState>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct QueueAlertState {
+    pub id: i64,
+    pub queue: String,
+    pub alerted_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct QueueAlertCleared {
+    pub deleted: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct QueueAlertStateCleared {
+    pub queue: String,
+    pub deleted: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct QueueChanges {
+    pub dry_run: bool,
+    pub changes: Vec<QueueChange>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct QueueChange {
+    pub queue: String,
+    pub environment: String,
+    pub depth: i64,
+    pub workers: i64,
+    pub desired: i64,
+    pub min: i64,
+    pub max: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct QueueSample {
+    pub sampled: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct QueueDepth {
+    pub queue: String,
+    pub depth: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct QueueDepthSample {
+    pub id: i64,
+    pub queue: String,
+    pub depth: i64,
+    pub sampled_at: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct QueuePurged {
+    pub queue: String,
+    pub purged: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct QueueScaleHint {
+    pub queue: String,
+    pub environment: String,
+    pub paused: bool,
+    pub depth: i64,
+    pub average_depth_24h: Option<i64>,
+    pub peak_depth_24h: Option<i64>,
+    pub jobs_per_worker: i64,
+    pub min_workers: i64,
+    pub max_workers: i64,
+    pub current_workers: i64,
+    pub suggested_workers: i64,
+    pub drain_per_minute: Option<f64>,
+    pub eta_minutes: Option<f64>,
+    pub action: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RegistryPrune {
+    pub keep: i64,
+    pub dry_run: bool,
+    pub applications: Vec<RegistryPruneReport>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RegistryPruneReport {
+    pub application: String,
+    pub repository: String,
+    pub present: bool,
+    pub kept: Vec<String>,
+    pub deleted: Vec<String>,
+    pub errors: Option<Vec<serde_json::Value>>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ResourceGrant {
+    pub id: i64,
+    pub kind: String,
+    pub name: String,
+    pub user_id: i64,
+    pub role: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ReverbPrune {
+    pub removed: i64,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct RoutePage {
@@ -621,6 +1536,89 @@ pub struct ScheduledTaskResult {
     pub status: String,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ScimList {
+    pub schemas: Vec<String>,
+    pub totalResults: i64,
+    pub startIndex: i64,
+    pub itemsPerPage: i64,
+    pub Resources: Vec<serde_json::Value>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ScimGroup {
+    pub schemas: Vec<String>,
+    pub id: String,
+    pub displayName: String,
+    pub members: Vec<ScimGroupMember>,
+    pub meta: ScimMeta,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ScimGroupMember {
+    pub value: String,
+    pub display: Option<String>,
+    #[serde(rename = "type")]
+    pub type_: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ScimMeta {
+    pub resourceType: String,
+    pub created: Option<String>,
+    pub lastModified: Option<String>,
+    pub location: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ScimServiceConfig {
+    pub schemas: Vec<String>,
+    pub patch: ScimCapability,
+    pub bulk: ScimCapability,
+    pub filter: ScimCapability,
+    pub changePassword: ScimCapability,
+    pub sort: ScimCapability,
+    pub etag: ScimCapability,
+    pub authenticationSchemes: Vec<ScimAuthScheme>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ScimCapability {
+    pub supported: bool,
+    pub maxOperations: Option<i64>,
+    pub maxPayloadSize: Option<i64>,
+    pub maxResults: Option<i64>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ScimAuthScheme {
+    #[serde(rename = "type")]
+    pub type_: String,
+    pub name: String,
+    pub description: String,
+    pub primary: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ScimUser {
+    pub schemas: Vec<String>,
+    pub id: String,
+    pub userName: String,
+    pub name: ScimName,
+    pub emails: Vec<ScimEmail>,
+    pub active: bool,
+    pub groups: Vec<ScimRoleGroup>,
+    pub meta: ScimMeta,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ScimName {
+    pub formatted: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ScimEmail {
+    pub value: String,
+    pub primary: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ScimRoleGroup {
+    pub value: String,
+    pub display: String,
+    #[serde(rename = "type")]
+    pub type_: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct TokenSummary {
     pub id: i64,
     pub name: String,
@@ -670,6 +1668,17 @@ pub struct CurrentUsage {
     pub kind: Option<String>,
     pub quantity: Option<f64>,
     pub unit: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct PreviewWebhook {
+    pub status: String,
+    pub preview_id: Option<i64>,
+    pub environment: Option<String>,
+    pub pull_request: Option<i64>,
+    pub reason: Option<String>,
+    pub repository: Option<String>,
+    pub event: Option<String>,
+    pub action: Option<String>,
 }
 
 #[derive(Debug)]
@@ -784,13 +1793,12 @@ impl Client {
         self.request_value("GET", &"/applications/export", &[], None).await
     }
     /// Import an application manifest as an app with resources, buckets, domains, and paused environments
-    pub async fn import_application(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/applications/import", &[], Some(body))
-            .await
+    pub async fn import_application(&self, body: &serde_json::Value) -> Result<ApplicationImport, Error> {
+        self.request("POST", &"/applications/import", &[], Some(body)).await
     }
     /// Dry-run an application import and report name conflicts
-    pub async fn preview_application_import(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/applications/import/preview", &[], Some(body))
+    pub async fn preview_application_import(&self, body: &serde_json::Value) -> Result<ImportPreview, Error> {
+        self.request("POST", &"/applications/import/preview", &[], Some(body))
             .await
     }
     /// Update repository, branch, or deployment notifications
@@ -809,8 +1817,8 @@ impl Client {
             .await
     }
     /// Attach an external S3-compatible bucket
-    pub async fn create_bucket(&self, application: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/applications/{application}/buckets"), &[], Some(body))
+    pub async fn create_bucket(&self, application: &str, body: &serde_json::Value) -> Result<Bucket, Error> {
+        self.request("POST", &format!("/applications/{application}/buckets"), &[], Some(body))
             .await
     }
     /// Download an application's attached buckets as CSV
@@ -853,8 +1861,8 @@ impl Client {
         &self,
         application: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<ApplicationImport, Error> {
+        self.request(
             "POST",
             &format!("/applications/{application}/duplicate"),
             &[],
@@ -989,8 +1997,8 @@ impl Client {
             .await
     }
     /// Create a queue worker
-    pub async fn create_queue(&self, application: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/applications/{application}/queues"), &[], Some(body))
+    pub async fn create_queue(&self, application: &str, body: &serde_json::Value) -> Result<ManagedResource, Error> {
+        self.request("POST", &format!("/applications/{application}/queues"), &[], Some(body))
             .await
     }
     /// Attach or skip a managed resource in preview environments
@@ -1000,8 +2008,8 @@ impl Client {
         kind: &str,
         name: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<ManagedResource, Error> {
+        self.request(
             "POST",
             &format!("/applications/{application}/resources/{kind}/{name}/preview"),
             &[],
@@ -1020,20 +2028,20 @@ impl Client {
         .await
     }
     /// List audit events
-    pub async fn list_audit_logs(&self, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &"/audit-logs", query, None).await
+    pub async fn list_audit_logs(&self, query: &[(&str, &str)]) -> Result<Vec<AuditLogRecord>, Error> {
+        self.request("GET", &"/audit-logs", query, None).await
     }
     /// Download filtered audit events as CSV
     pub async fn export_audit_logs(&self, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
         self.request_value("GET", &"/audit-logs/export", query, None).await
     }
     /// List or delete audit events older than N days
-    pub async fn prune_audit_logs(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/audit-logs/prune", &[], Some(body)).await
+    pub async fn prune_audit_logs(&self, body: &serde_json::Value) -> Result<AuditPrune, Error> {
+        self.request("POST", &"/audit-logs/prune", &[], Some(body)).await
     }
     /// Email organizations whose databases have failed or stale backups
-    pub async fn send_backup_alerts(&self) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/backups/alert", &[], None).await
+    pub async fn send_backup_alerts(&self) -> Result<SentCount, Error> {
+        self.request("POST", &"/backups/alert", &[], None).await
     }
     /// Show an attached bucket
     pub async fn get_bucket(&self, bucket: &str) -> Result<Bucket, Error> {
@@ -1045,8 +2053,8 @@ impl Client {
             .await
     }
     /// Update bucket settings or rotate credentials
-    pub async fn update_bucket(&self, bucket: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("PATCH", &format!("/buckets/{bucket}"), &[], Some(body))
+    pub async fn update_bucket(&self, bucket: &str, body: &serde_json::Value) -> Result<Bucket, Error> {
+        self.request("PATCH", &format!("/buckets/{bucket}"), &[], Some(body))
             .await
     }
     /// Download a bucket's audit timeline as CSV
@@ -1055,13 +2063,13 @@ impl Client {
             .await
     }
     /// List objects in an attached bucket
-    pub async fn list_bucket_objects(&self, bucket: &str, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/buckets/{bucket}/objects"), query, None)
+    pub async fn list_bucket_objects(&self, bucket: &str, query: &[(&str, &str)]) -> Result<BucketObjects, Error> {
+        self.request("GET", &format!("/buckets/{bucket}/objects"), query, None)
             .await
     }
     /// Upload a text object
-    pub async fn put_bucket_object(&self, bucket: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("PUT", &format!("/buckets/{bucket}/objects"), &[], Some(body))
+    pub async fn put_bucket_object(&self, bucket: &str, body: &serde_json::Value) -> Result<BucketUpload, Error> {
+        self.request("PUT", &format!("/buckets/{bucket}/objects"), &[], Some(body))
             .await
     }
     /// Delete an object
@@ -1070,8 +2078,8 @@ impl Client {
             .await
     }
     /// Copy or move an object to another key
-    pub async fn copy_bucket_object(&self, bucket: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/buckets/{bucket}/objects/copy"), &[], Some(body))
+    pub async fn copy_bucket_object(&self, bucket: &str, body: &serde_json::Value) -> Result<BucketCopy, Error> {
+        self.request("POST", &format!("/buckets/{bucket}/objects/copy"), &[], Some(body))
             .await
     }
     /// Delete every object under a prefix
@@ -1079,8 +2087,8 @@ impl Client {
         &self,
         bucket: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<BucketPrefixDelete, Error> {
+        self.request(
             "POST",
             &format!("/buckets/{bucket}/objects/delete-prefix"),
             &[],
@@ -1098,30 +2106,18 @@ impl Client {
             .await
     }
     /// Create a presigned download URL for a bucket object
-    pub async fn presign_bucket_object(
-        &self,
-        bucket: &str,
-        query: &[(&str, &str)],
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/buckets/{bucket}/objects/presign"), query, None)
+    pub async fn presign_bucket_object(&self, bucket: &str, query: &[(&str, &str)]) -> Result<BucketPresign, Error> {
+        self.request("GET", &format!("/buckets/{bucket}/objects/presign"), query, None)
             .await
     }
     /// Create a presigned PUT URL for uploading a bucket object
-    pub async fn presign_bucket_upload(
-        &self,
-        bucket: &str,
-        query: &[(&str, &str)],
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/buckets/{bucket}/objects/presign-upload"), query, None)
+    pub async fn presign_bucket_upload(&self, bucket: &str, query: &[(&str, &str)]) -> Result<BucketPresign, Error> {
+        self.request("GET", &format!("/buckets/{bucket}/objects/presign-upload"), query, None)
             .await
     }
     /// Return a UTF-8 text preview (up to 64 KiB)
-    pub async fn preview_bucket_object(
-        &self,
-        bucket: &str,
-        query: &[(&str, &str)],
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/buckets/{bucket}/objects/preview"), query, None)
+    pub async fn preview_bucket_object(&self, bucket: &str, query: &[(&str, &str)]) -> Result<BucketPreview, Error> {
+        self.request("GET", &format!("/buckets/{bucket}/objects/preview"), query, None)
             .await
     }
     /// Upload binary object bytes (25 MB limit)
@@ -1130,21 +2126,21 @@ impl Client {
         bucket: &str,
         query: &[(&str, &str)],
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("PUT", &format!("/buckets/{bucket}/objects/raw"), query, Some(body))
+    ) -> Result<BucketRawUpload, Error> {
+        self.request("PUT", &format!("/buckets/{bucket}/objects/raw"), query, Some(body))
             .await
     }
     /// Record a stat sample for every cache now
-    pub async fn sample_cache_stats(&self) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/caches/history/sample", &[], None).await
+    pub async fn sample_cache_stats(&self) -> Result<CacheSample, Error> {
+        self.request("POST", &"/caches/history/sample", &[], None).await
     }
     /// Show one managed cache
-    pub async fn get_cache(&self, cache: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/caches/{cache}"), &[], None).await
+    pub async fn get_cache(&self, cache: &str) -> Result<ManagedResource, Error> {
+        self.request("GET", &format!("/caches/{cache}"), &[], None).await
     }
     /// Update a cache's size or eviction policy
-    pub async fn update_cache(&self, cache: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("PATCH", &format!("/caches/{cache}"), &[], Some(body))
+    pub async fn update_cache(&self, cache: &str, body: &serde_json::Value) -> Result<ManagedResource, Error> {
+        self.request("PATCH", &format!("/caches/{cache}"), &[], Some(body))
             .await
     }
     /// Delete a managed cache
@@ -1158,28 +2154,26 @@ impl Client {
             .await
     }
     /// Grow a cache when three samples stay at or above 90% of its size
-    pub async fn auto_upsize_cache(&self, cache: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/caches/{cache}/auto-upsize"), &[], Some(body))
+    pub async fn auto_upsize_cache(&self, cache: &str, body: &serde_json::Value) -> Result<CacheUpsize, Error> {
+        self.request("POST", &format!("/caches/{cache}/auto-upsize"), &[], Some(body))
             .await
     }
     /// Delete all keys in a cache
-    pub async fn flush_cache(&self, cache: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/caches/{cache}/flush"), &[], None)
-            .await
+    pub async fn flush_cache(&self, cache: &str) -> Result<CacheFlush, Error> {
+        self.request("POST", &format!("/caches/{cache}/flush"), &[], None).await
     }
     /// Sampled memory/key/client history for a cache
-    pub async fn get_cache_history(&self, cache: &str, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/caches/{cache}/history"), query, None)
+    pub async fn get_cache_history(&self, cache: &str, query: &[(&str, &str)]) -> Result<CacheHistory, Error> {
+        self.request("GET", &format!("/caches/{cache}/history"), query, None)
             .await
     }
     /// Scan keys with their type and TTL
-    pub async fn list_cache_keys(&self, cache: &str, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/caches/{cache}/keys"), query, None)
-            .await
+    pub async fn list_cache_keys(&self, cache: &str, query: &[(&str, &str)]) -> Result<CacheKeys, Error> {
+        self.request("GET", &format!("/caches/{cache}/keys"), query, None).await
     }
     /// Delete one key
-    pub async fn delete_cache_key(&self, cache: &str, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
-        self.request_value("DELETE", &format!("/caches/{cache}/keys"), query, None)
+    pub async fn delete_cache_key(&self, cache: &str, query: &[(&str, &str)]) -> Result<CacheKeyDelete, Error> {
+        self.request("DELETE", &format!("/caches/{cache}/keys"), query, None)
             .await
     }
     /// Delete up to a limit of keys matching a glob pattern
@@ -1187,8 +2181,8 @@ impl Client {
         &self,
         cache: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/caches/{cache}/keys/delete-pattern"), &[], Some(body))
+    ) -> Result<CachePatternDelete, Error> {
+        self.request("POST", &format!("/caches/{cache}/keys/delete-pattern"), &[], Some(body))
             .await
     }
     /// Download cached keys matching a pattern as CSV
@@ -1197,46 +2191,43 @@ impl Client {
             .await
     }
     /// Show a key's type, TTL, and value preview
-    pub async fn get_cache_key(&self, cache: &str, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/caches/{cache}/keys/value"), query, None)
+    pub async fn get_cache_key(&self, cache: &str, query: &[(&str, &str)]) -> Result<CacheValue, Error> {
+        self.request("GET", &format!("/caches/{cache}/keys/value"), query, None)
             .await
     }
     /// Stop a managed cache while keeping its volume
-    pub async fn pause_cache(&self, cache: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/caches/{cache}/pause"), &[], None)
-            .await
+    pub async fn pause_cache(&self, cache: &str) -> Result<ManagedResource, Error> {
+        self.request("POST", &format!("/caches/{cache}/pause"), &[], None).await
     }
     /// Restart a cache's pods
-    pub async fn restart_cache(&self, cache: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/caches/{cache}/restart"), &[], None)
+    pub async fn restart_cache(&self, cache: &str) -> Result<CacheRestart, Error> {
+        self.request("POST", &format!("/caches/{cache}/restart"), &[], None)
             .await
     }
     /// Start a paused cache
-    pub async fn resume_cache(&self, cache: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/caches/{cache}/resume"), &[], None)
+    pub async fn resume_cache(&self, cache: &str) -> Result<ManagedResource, Error> {
+        self.request("POST", &format!("/caches/{cache}/resume"), &[], None)
             .await
     }
     /// Live memory, key, client, and hit statistics
-    pub async fn get_cache_stats(&self, cache: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/caches/{cache}/stats"), &[], None)
-            .await
+    pub async fn get_cache_stats(&self, cache: &str) -> Result<CacheStats, Error> {
+        self.request("GET", &format!("/caches/{cache}/stats"), &[], None).await
     }
     /// Email/webhook owners about certificates close to expiry
-    pub async fn send_certificate_alerts(&self, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/certificates/alerts", query, None).await
+    pub async fn send_certificate_alerts(&self, query: &[(&str, &str)]) -> Result<CertificateAlerts, Error> {
+        self.request("POST", &"/certificates/alerts", query, None).await
     }
     /// Download routed hosts' certificate state as CSV
     pub async fn export_certificates(&self) -> Result<serde_json::Value, Error> {
         self.request_value("GET", &"/certificates/export", &[], None).await
     }
     /// Show one managed database
-    pub async fn get_database(&self, database: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/databases/{database}"), &[], None)
-            .await
+    pub async fn get_database(&self, database: &str) -> Result<ManagedResource, Error> {
+        self.request("GET", &format!("/databases/{database}"), &[], None).await
     }
     /// Update a database's storage, extensions, or backup retention
-    pub async fn update_database(&self, database: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("PATCH", &format!("/databases/{database}"), &[], Some(body))
+    pub async fn update_database(&self, database: &str, body: &serde_json::Value) -> Result<ManagedResource, Error> {
+        self.request("PATCH", &format!("/databases/{database}"), &[], Some(body))
             .await
     }
     /// Delete a managed database
@@ -1245,8 +2236,8 @@ impl Client {
             .await
     }
     /// List active queries with state, wait event, and duration
-    pub async fn list_database_activity(&self, database: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/databases/{database}/activity"), &[], None)
+    pub async fn list_database_activity(&self, database: &str) -> Result<Vec<DatabaseActivity>, Error> {
+        self.request("GET", &format!("/databases/{database}/activity"), &[], None)
             .await
     }
     /// Download a database's audit timeline as CSV
@@ -1260,8 +2251,8 @@ impl Client {
         database: &str,
         pid: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<DatabaseTerminate, Error> {
+        self.request(
             "POST",
             &format!("/databases/{database}/activity/{pid}/terminate"),
             &[],
@@ -1280,8 +2271,8 @@ impl Client {
             .await
     }
     /// Apply the database's backup retention now
-    pub async fn cleanup_backups(&self, database: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/databases/{database}/backups/cleanup"), &[], None)
+    pub async fn cleanup_backups(&self, database: &str) -> Result<BackupCleanup, Error> {
+        self.request("POST", &format!("/databases/{database}/backups/cleanup"), &[], None)
             .await
     }
     /// Download a database's backups as CSV
@@ -1290,8 +2281,8 @@ impl Client {
             .await
     }
     /// Show the database's automatic backup schedule
-    pub async fn get_backup_schedule(&self, database: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/databases/{database}/backups/schedule"), &[], None)
+    pub async fn get_backup_schedule(&self, database: &str) -> Result<BackupSchedule, Error> {
+        self.request("GET", &format!("/databases/{database}/backups/schedule"), &[], None)
             .await
     }
     /// Delete a backup Job
@@ -1305,8 +2296,8 @@ impl Client {
         database: &str,
         backup: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<BackupClone, Error> {
+        self.request(
             "POST",
             &format!("/databases/{database}/backups/{backup}/clone"),
             &[],
@@ -1330,8 +2321,8 @@ impl Client {
         database: &str,
         backup: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<BackupRestore, Error> {
+        self.request(
             "POST",
             &format!("/databases/{database}/backups/{backup}/restore"),
             &[],
@@ -1345,8 +2336,8 @@ impl Client {
         database: &str,
         backup: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<BackupUpload, Error> {
+        self.request(
             "POST",
             &format!("/databases/{database}/backups/{backup}/upload"),
             &[],
@@ -1355,8 +2346,8 @@ impl Client {
         .await
     }
     /// Restore a backup into a scratch database and verify it
-    pub async fn verify_backup(&self, database: &str, backup: &str) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    pub async fn verify_backup(&self, database: &str, backup: &str) -> Result<BackupVerify, Error> {
+        self.request(
             "POST",
             &format!("/databases/{database}/backups/{backup}/verify"),
             &[],
@@ -1365,8 +2356,8 @@ impl Client {
         .await
     }
     /// List installed PostgreSQL extensions and versions
-    pub async fn list_database_extensions(&self, database: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/databases/{database}/extensions"), &[], None)
+    pub async fn list_database_extensions(&self, database: &str) -> Result<Vec<DatabaseExtension>, Error> {
+        self.request("GET", &format!("/databases/{database}/extensions"), &[], None)
             .await
     }
     /// Run VACUUM (ANALYZE) or ANALYZE on a database or table
@@ -1374,13 +2365,13 @@ impl Client {
         &self,
         database: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/databases/{database}/maintenance"), &[], Some(body))
+    ) -> Result<DatabaseMaintenanceResult, Error> {
+        self.request("POST", &format!("/databases/{database}/maintenance"), &[], Some(body))
             .await
     }
     /// List allowlisted PostgreSQL settings with current values
-    pub async fn list_database_parameters(&self, database: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/databases/{database}/parameters"), &[], None)
+    pub async fn list_database_parameters(&self, database: &str) -> Result<DatabaseParameters, Error> {
+        self.request("GET", &format!("/databases/{database}/parameters"), &[], None)
             .await
     }
     /// Recent parameter changes recorded for a database
@@ -1388,8 +2379,8 @@ impl Client {
         &self,
         database: &str,
         query: &[(&str, &str)],
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/databases/{database}/parameters/history"), query, None)
+    ) -> Result<DatabaseParameterHistory, Error> {
+        self.request("GET", &format!("/databases/{database}/parameters/history"), query, None)
             .await
     }
     /// Apply an allowlisted PostgreSQL setting with ALTER SYSTEM and reload
@@ -1398,8 +2389,8 @@ impl Client {
         database: &str,
         name: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<DatabaseParameters, Error> {
+        self.request(
             "PUT",
             &format!("/databases/{database}/parameters/{name}"),
             &[],
@@ -1408,8 +2399,8 @@ impl Client {
         .await
     }
     /// Stop a managed database while keeping its data
-    pub async fn pause_database(&self, database: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/databases/{database}/pause"), &[], None)
+    pub async fn pause_database(&self, database: &str) -> Result<ManagedResource, Error> {
+        self.request("POST", &format!("/databases/{database}/pause"), &[], None)
             .await
     }
     /// Promote a read replica to primary
@@ -1417,8 +2408,8 @@ impl Client {
         &self,
         database: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<DatabasePromote, Error> {
+        self.request(
             "POST",
             &format!("/databases/{database}/promote-replica"),
             &[],
@@ -1427,8 +2418,8 @@ impl Client {
         .await
     }
     /// Restart a managed database's pods
-    pub async fn restart_database(&self, database: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/databases/{database}/restart"), &[], None)
+    pub async fn restart_database(&self, database: &str) -> Result<DatabaseRestart, Error> {
+        self.request("POST", &format!("/databases/{database}/restart"), &[], None)
             .await
     }
     /// Recover a copy of the database as of an RFC3339 time from the WAL archive
@@ -1436,8 +2427,8 @@ impl Client {
         &self,
         database: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<DatabaseRestore, Error> {
+        self.request(
             "POST",
             &format!("/databases/{database}/restore-to-time"),
             &[],
@@ -1446,13 +2437,13 @@ impl Client {
         .await
     }
     /// Start a paused database
-    pub async fn resume_database(&self, database: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/databases/{database}/resume"), &[], None)
+    pub async fn resume_database(&self, database: &str) -> Result<ManagedResource, Error> {
+        self.request("POST", &format!("/databases/{database}/resume"), &[], None)
             .await
     }
     /// Top statements by total execution time from pg_stat_statements
-    pub async fn list_slow_queries(&self, database: &str, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/databases/{database}/slow-queries"), query, None)
+    pub async fn list_slow_queries(&self, database: &str, query: &[(&str, &str)]) -> Result<SlowQueries, Error> {
+        self.request("GET", &format!("/databases/{database}/slow-queries"), query, None)
             .await
     }
     /// Download the slow-query report as CSV
@@ -1470,12 +2461,8 @@ impl Client {
         .await
     }
     /// Clear pg_stat_statements for a managed database
-    pub async fn reset_slow_queries(
-        &self,
-        database: &str,
-        body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    pub async fn reset_slow_queries(&self, database: &str, body: &serde_json::Value) -> Result<DatabaseReset, Error> {
+        self.request(
             "POST",
             &format!("/databases/{database}/slow-queries/reset"),
             &[],
@@ -1484,27 +2471,23 @@ impl Client {
         .await
     }
     /// Size, connections, tables, cache hit ratio, uptime, and replicas
-    pub async fn get_database_stats(&self, database: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/databases/{database}/stats"), &[], None)
+    pub async fn get_database_stats(&self, database: &str) -> Result<DatabaseStats, Error> {
+        self.request("GET", &format!("/databases/{database}/stats"), &[], None)
             .await
     }
     /// List user tables with row counts and total sizes
-    pub async fn list_database_tables(&self, database: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/databases/{database}/tables"), &[], None)
+    pub async fn list_database_tables(&self, database: &str) -> Result<Vec<DatabaseTable>, Error> {
+        self.request("GET", &format!("/databases/{database}/tables"), &[], None)
             .await
     }
     /// List extra database users and their connection URLs
-    pub async fn list_database_users(&self, database: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/databases/{database}/users"), &[], None)
+    pub async fn list_database_users(&self, database: &str) -> Result<Vec<DatabaseUser>, Error> {
+        self.request("GET", &format!("/databases/{database}/users"), &[], None)
             .await
     }
     /// Create a read-only or read-write database user
-    pub async fn create_database_user(
-        &self,
-        database: &str,
-        body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/databases/{database}/users"), &[], Some(body))
+    pub async fn create_database_user(&self, database: &str, body: &serde_json::Value) -> Result<DatabaseUser, Error> {
+        self.request("POST", &format!("/databases/{database}/users"), &[], Some(body))
             .await
     }
     /// Drop a database user and its credentials
@@ -1513,17 +2496,17 @@ impl Client {
             .await
     }
     /// Rotate a database user's password and update its Secret
-    pub async fn rotate_database_user(&self, database: &str, user: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/databases/{database}/users/{user}/rotate"), &[], None)
+    pub async fn rotate_database_user(&self, database: &str, user: &str) -> Result<DatabaseUser, Error> {
+        self.request("POST", &format!("/databases/{database}/users/{user}/rotate"), &[], None)
             .await
     }
     /// Compare two deployments' image, digest, commit, and environment
-    pub async fn compare_deployments(&self, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &"/deployments/compare", query, None).await
+    pub async fn compare_deployments(&self, query: &[(&str, &str)]) -> Result<DeploymentCompare, Error> {
+        self.request("GET", &"/deployments/compare", query, None).await
     }
     /// Delete terminal deployment history older than the retention window
-    pub async fn prune_deployments(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/deployments/prune", &[], Some(body)).await
+    pub async fn prune_deployments(&self, body: &serde_json::Value) -> Result<DeploymentPrune, Error> {
+        self.request("POST", &"/deployments/prune", &[], Some(body)).await
     }
     /// Show a deployment
     pub async fn get_deployment(&self, deployment: &str) -> Result<Deployment, Error> {
@@ -1531,13 +2514,13 @@ impl Client {
             .await
     }
     /// Release a deployment that is awaiting approval
-    pub async fn approve_deployment(&self, deployment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/deployments/{deployment}/approve"), &[], None)
+    pub async fn approve_deployment(&self, deployment: &str) -> Result<DeployAccepted, Error> {
+        self.request("POST", &format!("/deployments/{deployment}/approve"), &[], None)
             .await
     }
     /// Cancel a queued or running deployment
-    pub async fn cancel_deployment(&self, deployment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/deployments/{deployment}/cancel"), &[], None)
+    pub async fn cancel_deployment(&self, deployment: &str) -> Result<DeployAccepted, Error> {
+        self.request("POST", &format!("/deployments/{deployment}/cancel"), &[], None)
             .await
     }
     /// Read build logs for a deployment
@@ -1550,18 +2533,18 @@ impl Client {
         &self,
         deployment: &str,
         query: &[(&str, &str)],
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/deployments/{deployment}/logs/search"), query, None)
+    ) -> Result<DeploymentLogSearch, Error> {
+        self.request("GET", &format!("/deployments/{deployment}/logs/search"), query, None)
             .await
     }
     /// Reject a deployment that is awaiting approval
-    pub async fn reject_deployment(&self, deployment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/deployments/{deployment}/reject"), &[], None)
+    pub async fn reject_deployment(&self, deployment: &str) -> Result<DeployAccepted, Error> {
+        self.request("POST", &format!("/deployments/{deployment}/reject"), &[], None)
             .await
     }
     /// Retry a deployment using its stored image
-    pub async fn retry_deployment(&self, deployment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/deployments/{deployment}/retry"), &[], None)
+    pub async fn retry_deployment(&self, deployment: &str) -> Result<DeployAccepted, Error> {
+        self.request("POST", &format!("/deployments/{deployment}/retry"), &[], None)
             .await
     }
     /// Remove a custom domain
@@ -1580,8 +2563,8 @@ impl Client {
             .await
     }
     /// Check DNS resolution for a custom domain
-    pub async fn verify_domain(&self, domain: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/domains/{domain}/verify"), &[], None)
+    pub async fn verify_domain(&self, domain: &str) -> Result<Domain, Error> {
+        self.request("POST", &format!("/domains/{domain}/verify"), &[], None)
             .await
     }
     /// Record readiness samples for every environment now
@@ -1629,12 +2612,8 @@ impl Client {
         .await
     }
     /// Clone an environment
-    pub async fn clone_environment(
-        &self,
-        environment: &str,
-        body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/environments/{environment}/clone"), &[], Some(body))
+    pub async fn clone_environment(&self, environment: &str, body: &serde_json::Value) -> Result<Environment, Error> {
+        self.request("POST", &format!("/environments/{environment}/clone"), &[], Some(body))
             .await
     }
     /// List recent one-off command Jobs
@@ -1711,8 +2690,8 @@ impl Client {
         &self,
         environment: &str,
         query: &[(&str, &str)],
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<DeploymentDurations, Error> {
+        self.request(
             "GET",
             &format!("/environments/{environment}/deployments/durations"),
             query,
@@ -1755,8 +2734,8 @@ impl Client {
             .await
     }
     /// Attach a custom domain
-    pub async fn create_domain(&self, environment: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/environments/{environment}/domains"), &[], Some(body))
+    pub async fn create_domain(&self, environment: &str, body: &serde_json::Value) -> Result<Domain, Error> {
+        self.request("POST", &format!("/environments/{environment}/domains"), &[], Some(body))
             .await
     }
     /// Recent Kubernetes events for an environment
@@ -1792,8 +2771,8 @@ impl Client {
         &self,
         environment: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<FailedJobRetryAll, Error> {
+        self.request(
             "POST",
             &format!("/environments/{environment}/failed-jobs/retry-all"),
             &[],
@@ -1807,8 +2786,8 @@ impl Client {
         environment: &str,
         job: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<FailedJobForget, Error> {
+        self.request(
             "POST",
             &format!("/environments/{environment}/failed-jobs/{job}/forget"),
             &[],
@@ -1817,8 +2796,8 @@ impl Client {
         .await
     }
     /// Push a failed job's payload back onto its queue
-    pub async fn retry_failed_job(&self, environment: &str, job: &str) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    pub async fn retry_failed_job(&self, environment: &str, job: &str) -> Result<FailedJobRetry, Error> {
+        self.request(
             "POST",
             &format!("/environments/{environment}/failed-jobs/{job}/retry"),
             &[],
@@ -1968,8 +2947,8 @@ impl Client {
             .await
     }
     /// List explicit environment grants
-    pub async fn list_environment_members(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/environments/{environment}/members"), &[], None)
+    pub async fn list_environment_members(&self, environment: &str) -> Result<Vec<EnvironmentMemberRow>, Error> {
+        self.request("GET", &format!("/environments/{environment}/members"), &[], None)
             .await
     }
     /// Grant or update access to one environment
@@ -1977,8 +2956,8 @@ impl Client {
         &self,
         environment: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/environments/{environment}/members"), &[], Some(body))
+    ) -> Result<ApplicationMemberSet, Error> {
+        self.request("POST", &format!("/environments/{environment}/members"), &[], Some(body))
             .await
     }
     /// Download explicit environment grants as CSV
@@ -2026,8 +3005,8 @@ impl Client {
         &self,
         environment: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<EnvironmentProtection, Error> {
+        self.request(
             "POST",
             &format!("/environments/{environment}/protection"),
             &[],
@@ -2054,8 +3033,8 @@ impl Client {
         &self,
         environment: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("PUT", &format!("/environments/{environment}/registry"), &[], Some(body))
+    ) -> Result<RegistryAttach, Error> {
+        self.request("PUT", &format!("/environments/{environment}/registry"), &[], Some(body))
             .await
     }
     /// Remove the environment's registry credentials
@@ -2064,8 +3043,8 @@ impl Client {
             .await
     }
     /// List succeeded releases
-    pub async fn list_releases(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/environments/{environment}/releases"), &[], None)
+    pub async fn list_releases(&self, environment: &str) -> Result<Vec<Release>, Error> {
+        self.request("GET", &format!("/environments/{environment}/releases"), &[], None)
             .await
     }
     /// Restart the environment's pods
@@ -2079,8 +3058,8 @@ impl Client {
             .await
     }
     /// Managed Reverb state for an environment
-    pub async fn get_environment_reverb(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/environments/{environment}/reverb"), &[], None)
+    pub async fn get_environment_reverb(&self, environment: &str) -> Result<ReverbStatus, Error> {
+        self.request("GET", &format!("/environments/{environment}/reverb"), &[], None)
             .await
     }
     /// Create the environment's Reverb resource and inject REVERB_* variables
@@ -2088,13 +3067,13 @@ impl Client {
         &self,
         environment: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/environments/{environment}/reverb"), &[], Some(body))
+    ) -> Result<ReverbStatus, Error> {
+        self.request("POST", &format!("/environments/{environment}/reverb"), &[], Some(body))
             .await
     }
     /// Delete the environment's Reverb resource and remove its variables
-    pub async fn disable_environment_reverb(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("DELETE", &format!("/environments/{environment}/reverb"), &[], None)
+    pub async fn disable_environment_reverb(&self, environment: &str) -> Result<ReverbStatus, Error> {
+        self.request("DELETE", &format!("/environments/{environment}/reverb"), &[], None)
             .await
     }
     /// Redeploy a succeeded release (defaults to the latest)
@@ -2102,8 +3081,8 @@ impl Client {
         &self,
         environment: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<DeployAccepted, Error> {
+        self.request(
             "POST",
             &format!("/environments/{environment}/rollback"),
             &[],
@@ -2117,8 +3096,8 @@ impl Client {
             .await
     }
     /// List secret keys (values are never returned)
-    pub async fn list_environment_secret_keys(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/environments/{environment}/secrets"), &[], None)
+    pub async fn list_environment_secret_keys(&self, environment: &str) -> Result<EnvironmentSecrets, Error> {
+        self.request("GET", &format!("/environments/{environment}/secrets"), &[], None)
             .await
     }
     /// Merge secrets and restart the environment
@@ -2126,13 +3105,13 @@ impl Client {
         &self,
         environment: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("PUT", &format!("/environments/{environment}/secrets"), &[], Some(body))
+    ) -> Result<EnvironmentSecrets, Error> {
+        self.request("PUT", &format!("/environments/{environment}/secrets"), &[], Some(body))
             .await
     }
     /// Move sensitive variables from the spec into the environment Secret
-    pub async fn promote_environment_secrets(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    pub async fn promote_environment_secrets(&self, environment: &str) -> Result<SecretsPromote, Error> {
+        self.request(
             "POST",
             &format!("/environments/{environment}/secrets/promote"),
             &[],
@@ -2141,8 +3120,8 @@ impl Client {
         .await
     }
     /// Remove one secret and restart the environment
-    pub async fn delete_environment_secret(&self, environment: &str, key: &str) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    pub async fn delete_environment_secret(&self, environment: &str, key: &str) -> Result<EnvironmentSecrets, Error> {
+        self.request(
             "DELETE",
             &format!("/environments/{environment}/secrets/{key}"),
             &[],
@@ -2165,8 +3144,8 @@ impl Client {
         &self,
         environment: &str,
         query: &[(&str, &str)],
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/environments/{environment}/variables"), query, None)
+    ) -> Result<EnvironmentVariables, Error> {
+        self.request("GET", &format!("/environments/{environment}/variables"), query, None)
             .await
     }
     /// Merge variables into an environment
@@ -2175,8 +3154,8 @@ impl Client {
         environment: &str,
         query: &[(&str, &str)],
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<EnvironmentVariables, Error> {
+        self.request(
             "PUT",
             &format!("/environments/{environment}/variables"),
             query,
@@ -2189,8 +3168,8 @@ impl Client {
         &self,
         environment: &str,
         query: &[(&str, &str)],
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<EnvironmentVariableDiff, Error> {
+        self.request(
             "GET",
             &format!("/environments/{environment}/variables/diff"),
             query,
@@ -2213,8 +3192,8 @@ impl Client {
         &self,
         environment: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<EnvironmentVariables, Error> {
+        self.request(
             "POST",
             &format!("/environments/{environment}/variables/import"),
             &[],
@@ -2223,8 +3202,12 @@ impl Client {
         .await
     }
     /// Remove one environment variable
-    pub async fn delete_environment_variable(&self, environment: &str, key: &str) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    pub async fn delete_environment_variable(
+        &self,
+        environment: &str,
+        key: &str,
+    ) -> Result<EnvironmentVariables, Error> {
+        self.request(
             "DELETE",
             &format!("/environments/{environment}/variables/{key}"),
             &[],
@@ -2233,27 +3216,26 @@ impl Client {
         .await
     }
     /// Platform log-sink and build-cache settings
-    pub async fn get_maintenance_status(&self) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &"/maintenance", &[], None).await
+    pub async fn get_maintenance_status(&self) -> Result<MaintenanceStatus, Error> {
+        self.request("GET", &"/maintenance", &[], None).await
     }
     /// Measure and prune the shared BuildKit cache
-    pub async fn prune_build_cache(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/maintenance/build-cache/prune", &[], Some(body))
+    pub async fn prune_build_cache(&self, body: &serde_json::Value) -> Result<BuildCachePrune, Error> {
+        self.request("POST", &"/maintenance/build-cache/prune", &[], Some(body))
             .await
     }
     /// Copy retained logs to the configured sink now
-    pub async fn run_log_sink(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/maintenance/log-sink", &[], Some(body))
-            .await
+    pub async fn run_log_sink(&self, body: &serde_json::Value) -> Result<LogSinkReport, Error> {
+        self.request("POST", &"/maintenance/log-sink", &[], Some(body)).await
     }
     /// Delete sink objects beyond retention
-    pub async fn prune_log_sink(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/maintenance/log-sink/prune", &[], Some(body))
+    pub async fn prune_log_sink(&self, body: &serde_json::Value) -> Result<LogSinkPrune, Error> {
+        self.request("POST", &"/maintenance/log-sink/prune", &[], Some(body))
             .await
     }
     /// Re-seal secrets at rest with the current key
-    pub async fn reseal_secrets(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/maintenance/secrets/reseal", &[], Some(body))
+    pub async fn reseal_secrets(&self, body: &serde_json::Value) -> Result<SecretsReseal, Error> {
+        self.request("POST", &"/maintenance/secrets/reseal", &[], Some(body))
             .await
     }
     /// Re-send a stored notification delivery
@@ -2312,8 +3294,8 @@ impl Client {
         .await
     }
     /// List the organization's audit webhook subscriptions
-    pub async fn list_audit_subscriptions(&self, organization: &str) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    pub async fn list_audit_subscriptions(&self, organization: &str) -> Result<Vec<AuditSubscription>, Error> {
+        self.request(
             "GET",
             &format!("/organizations/{organization}/audit-subscriptions"),
             &[],
@@ -2326,8 +3308,8 @@ impl Client {
         &self,
         organization: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<AuditSubscription, Error> {
+        self.request(
             "POST",
             &format!("/organizations/{organization}/audit-subscriptions"),
             &[],
@@ -2341,8 +3323,8 @@ impl Client {
         organization: &str,
         subscription: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<AuditSubscription, Error> {
+        self.request(
             "PATCH",
             &format!("/organizations/{organization}/audit-subscriptions/{subscription}"),
             &[],
@@ -2370,8 +3352,8 @@ impl Client {
         organization: &str,
         subscription: &str,
         query: &[(&str, &str)],
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<Vec<AuditDelivery>, Error> {
+        self.request(
             "GET",
             &format!("/organizations/{organization}/audit-subscriptions/{subscription}/deliveries"),
             query,
@@ -2384,8 +3366,8 @@ impl Client {
         &self,
         organization: &str,
         subscription: &str,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<AuditDispatchResult, Error> {
+        self.request(
             "POST",
             &format!("/organizations/{organization}/audit-subscriptions/{subscription}/dispatch"),
             &[],
@@ -2398,8 +3380,8 @@ impl Client {
         &self,
         organization: &str,
         subscription: &str,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<AuditTestResult, Error> {
+        self.request(
             "POST",
             &format!("/organizations/{organization}/audit-subscriptions/{subscription}/test"),
             &[],
@@ -2408,8 +3390,8 @@ impl Client {
         .await
     }
     /// Bitbucket connection status (never returns the token)
-    pub async fn get_bitbucket_connection(&self, organization: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/organizations/{organization}/bitbucket"), &[], None)
+    pub async fn get_bitbucket_connection(&self, organization: &str) -> Result<GitConnection, Error> {
+        self.request("GET", &format!("/organizations/{organization}/bitbucket"), &[], None)
             .await
     }
     /// Validate and store a Bitbucket token sealed at rest
@@ -2417,8 +3399,8 @@ impl Client {
         &self,
         organization: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<GitConnection, Error> {
+        self.request(
             "PUT",
             &format!("/organizations/{organization}/bitbucket"),
             &[],
@@ -2427,8 +3409,8 @@ impl Client {
         .await
     }
     /// Forget the Bitbucket token and login
-    pub async fn disconnect_bitbucket(&self, organization: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("DELETE", &format!("/organizations/{organization}/bitbucket"), &[], None)
+    pub async fn disconnect_bitbucket(&self, organization: &str) -> Result<GitConnection, Error> {
+        self.request("DELETE", &format!("/organizations/{organization}/bitbucket"), &[], None)
             .await
     }
     /// Branches for one Bitbucket repository
@@ -2436,8 +3418,8 @@ impl Client {
         &self,
         organization: &str,
         query: &[(&str, &str)],
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<Vec<Branch>, Error> {
+        self.request(
             "GET",
             &format!("/organizations/{organization}/bitbucket/branches"),
             query,
@@ -2446,8 +3428,8 @@ impl Client {
         .await
     }
     /// Repositories the connected Bitbucket token can see
-    pub async fn list_bitbucket_repositories(&self, organization: &str) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    pub async fn list_bitbucket_repositories(&self, organization: &str) -> Result<Vec<BitbucketRepository>, Error> {
+        self.request(
             "GET",
             &format!("/organizations/{organization}/bitbucket/repositories"),
             &[],
@@ -2456,31 +3438,23 @@ impl Client {
         .await
     }
     /// GitHub connection status (never returns the token)
-    pub async fn get_github_connection(&self, organization: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/organizations/{organization}/github"), &[], None)
+    pub async fn get_github_connection(&self, organization: &str) -> Result<GitConnection, Error> {
+        self.request("GET", &format!("/organizations/{organization}/github"), &[], None)
             .await
     }
     /// Validate and store a GitHub token sealed at rest
-    pub async fn connect_github(
-        &self,
-        organization: &str,
-        body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("PUT", &format!("/organizations/{organization}/github"), &[], Some(body))
+    pub async fn connect_github(&self, organization: &str, body: &serde_json::Value) -> Result<GitConnection, Error> {
+        self.request("PUT", &format!("/organizations/{organization}/github"), &[], Some(body))
             .await
     }
     /// Forget the GitHub token and login
-    pub async fn disconnect_github(&self, organization: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("DELETE", &format!("/organizations/{organization}/github"), &[], None)
+    pub async fn disconnect_github(&self, organization: &str) -> Result<GitConnection, Error> {
+        self.request("DELETE", &format!("/organizations/{organization}/github"), &[], None)
             .await
     }
     /// Branches for one repository
-    pub async fn list_github_branches(
-        &self,
-        organization: &str,
-        query: &[(&str, &str)],
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    pub async fn list_github_branches(&self, organization: &str, query: &[(&str, &str)]) -> Result<Vec<Branch>, Error> {
+        self.request(
             "GET",
             &format!("/organizations/{organization}/github/branches"),
             query,
@@ -2493,8 +3467,8 @@ impl Client {
         &self,
         organization: &str,
         query: &[(&str, &str)],
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<RepositoryDetection, Error> {
+        self.request(
             "GET",
             &format!("/organizations/{organization}/github/detection"),
             query,
@@ -2503,8 +3477,8 @@ impl Client {
         .await
     }
     /// Repositories the connected token can push to
-    pub async fn list_github_repositories(&self, organization: &str) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    pub async fn list_github_repositories(&self, organization: &str) -> Result<Vec<GithubRepository>, Error> {
+        self.request(
             "GET",
             &format!("/organizations/{organization}/github/repositories"),
             &[],
@@ -2513,31 +3487,23 @@ impl Client {
         .await
     }
     /// GitLab connection status (never returns the token)
-    pub async fn get_gitlab_connection(&self, organization: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/organizations/{organization}/gitlab"), &[], None)
+    pub async fn get_gitlab_connection(&self, organization: &str) -> Result<GitConnection, Error> {
+        self.request("GET", &format!("/organizations/{organization}/gitlab"), &[], None)
             .await
     }
     /// Validate and store a GitLab token sealed at rest
-    pub async fn connect_gitlab(
-        &self,
-        organization: &str,
-        body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("PUT", &format!("/organizations/{organization}/gitlab"), &[], Some(body))
+    pub async fn connect_gitlab(&self, organization: &str, body: &serde_json::Value) -> Result<GitConnection, Error> {
+        self.request("PUT", &format!("/organizations/{organization}/gitlab"), &[], Some(body))
             .await
     }
     /// Forget the GitLab token and login
-    pub async fn disconnect_gitlab(&self, organization: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("DELETE", &format!("/organizations/{organization}/gitlab"), &[], None)
+    pub async fn disconnect_gitlab(&self, organization: &str) -> Result<GitConnection, Error> {
+        self.request("DELETE", &format!("/organizations/{organization}/gitlab"), &[], None)
             .await
     }
     /// Branches for one GitLab project
-    pub async fn list_gitlab_branches(
-        &self,
-        organization: &str,
-        query: &[(&str, &str)],
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    pub async fn list_gitlab_branches(&self, organization: &str, query: &[(&str, &str)]) -> Result<Vec<Branch>, Error> {
+        self.request(
             "GET",
             &format!("/organizations/{organization}/gitlab/branches"),
             query,
@@ -2546,8 +3512,8 @@ impl Client {
         .await
     }
     /// Projects the connected GitLab token can see
-    pub async fn list_gitlab_projects(&self, organization: &str) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    pub async fn list_gitlab_projects(&self, organization: &str) -> Result<Vec<GitlabProject>, Error> {
+        self.request(
             "GET",
             &format!("/organizations/{organization}/gitlab/projects"),
             &[],
@@ -2560,8 +3526,8 @@ impl Client {
         &self,
         organization: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<ApplicationImport, Error> {
+        self.request(
             "POST",
             &format!("/organizations/{organization}/importers/forge/import"),
             &[],
@@ -2574,8 +3540,8 @@ impl Client {
         &self,
         organization: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<ForgePreview, Error> {
+        self.request(
             "POST",
             &format!("/organizations/{organization}/importers/forge/preview"),
             &[],
@@ -2588,8 +3554,8 @@ impl Client {
         &self,
         organization: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<ApplicationImport, Error> {
+        self.request(
             "POST",
             &format!("/organizations/{organization}/importers/heroku/import"),
             &[],
@@ -2602,8 +3568,8 @@ impl Client {
         &self,
         organization: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<HerokuPreview, Error> {
+        self.request(
             "POST",
             &format!("/organizations/{organization}/importers/heroku/preview"),
             &[],
@@ -2616,8 +3582,8 @@ impl Client {
         &self,
         organization: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<ApplicationImport, Error> {
+        self.request(
             "POST",
             &format!("/organizations/{organization}/importers/laravel-cloud/import"),
             &[],
@@ -2630,8 +3596,8 @@ impl Client {
         &self,
         organization: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<CloudPreview, Error> {
+        self.request(
             "POST",
             &format!("/organizations/{organization}/importers/laravel-cloud/preview"),
             &[],
@@ -2649,8 +3615,8 @@ impl Client {
         &self,
         organization: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<InvitationCreated, Error> {
+        self.request(
             "POST",
             &format!("/organizations/{organization}/invitations"),
             &[],
@@ -2679,8 +3645,8 @@ impl Client {
         .await
     }
     /// Regenerate a pending invitation's one-time link
-    pub async fn resend_invitation(&self, organization: &str, invitation: &str) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    pub async fn resend_invitation(&self, organization: &str, invitation: &str) -> Result<InvitationCreated, Error> {
+        self.request(
             "POST",
             &format!("/organizations/{organization}/invitations/{invitation}/resend"),
             &[],
@@ -2694,8 +3660,8 @@ impl Client {
             .await
     }
     /// Add a user to the organization (admin or owner)
-    pub async fn add_member(&self, organization: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    pub async fn add_member(&self, organization: &str, body: &serde_json::Value) -> Result<MembershipAdd, Error> {
+        self.request(
             "POST",
             &format!("/organizations/{organization}/members"),
             &[],
@@ -2714,8 +3680,8 @@ impl Client {
         .await
     }
     /// Change a member's role (admin or owner)
-    pub async fn update_member(&self, organization: &str, membership: &str) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    pub async fn update_member(&self, organization: &str, membership: &str) -> Result<MembershipUpdate, Error> {
+        self.request(
             "PATCH",
             &format!("/organizations/{organization}/members/{membership}"),
             &[],
@@ -2778,18 +3744,22 @@ impl Client {
         .await
     }
     /// List the organization-wide secrets injected into every environment
-    pub async fn list_organization_secrets(&self, organization: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/organizations/{organization}/secrets"), &[], None)
+    pub async fn list_organization_secrets(&self, organization: &str) -> Result<OrganizationSecrets, Error> {
+        self.request("GET", &format!("/organizations/{organization}/secrets"), &[], None)
             .await
     }
     /// Set organization-wide secrets
-    pub async fn set_organization_secrets(&self, organization: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("PUT", &format!("/organizations/{organization}/secrets"), &[], None)
+    pub async fn set_organization_secrets(&self, organization: &str) -> Result<OrganizationSecrets, Error> {
+        self.request("PUT", &format!("/organizations/{organization}/secrets"), &[], None)
             .await
     }
     /// Remove one organization-wide secret
-    pub async fn remove_organization_secret(&self, organization: &str, key: &str) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    pub async fn remove_organization_secret(
+        &self,
+        organization: &str,
+        key: &str,
+    ) -> Result<OrganizationSecrets, Error> {
+        self.request(
             "DELETE",
             &format!("/organizations/{organization}/secrets/{key}"),
             &[],
@@ -2798,12 +3768,12 @@ impl Client {
         .await
     }
     /// List or delete previews older than N days
-    pub async fn prune_previews(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/previews/prune", &[], Some(body)).await
+    pub async fn prune_previews(&self, body: &serde_json::Value) -> Result<PreviewPrune, Error> {
+        self.request("POST", &"/previews/prune", &[], Some(body)).await
     }
     /// Update a preview's branch, host, image, env vars, or scale settings
-    pub async fn update_preview(&self, preview: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("PATCH", &format!("/previews/{preview}"), &[], Some(body))
+    pub async fn update_preview(&self, preview: &str, body: &serde_json::Value) -> Result<Preview, Error> {
+        self.request("PATCH", &format!("/previews/{preview}"), &[], Some(body))
             .await
     }
     /// Delete a preview and its derived environment
@@ -2812,22 +3782,21 @@ impl Client {
             .await
     }
     /// Copy the base database into a fresh preview branch
-    pub async fn refresh_preview_database(&self, preview: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/previews/{preview}/database/refresh"), &[], None)
+    pub async fn refresh_preview_database(&self, preview: &str) -> Result<PreviewDatabase, Error> {
+        self.request("POST", &format!("/previews/{preview}/database/refresh"), &[], None)
             .await
     }
     /// Send queue backlog alerts now
-    pub async fn send_queue_alerts(&self) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/queues/alerts", &[], None).await
+    pub async fn send_queue_alerts(&self) -> Result<QueueAlertsSent, Error> {
+        self.request("POST", &"/queues/alerts", &[], None).await
     }
     /// List queue backlog alert dedupe windows
-    pub async fn list_queue_alert_states(&self) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &"/queues/alerts/states", &[], None).await
+    pub async fn list_queue_alert_states(&self) -> Result<QueueAlertStates, Error> {
+        self.request("GET", &"/queues/alerts/states", &[], None).await
     }
     /// Clear every queue backlog alert dedupe window (platform admin)
-    pub async fn clear_all_queue_alert_states(&self, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
-        self.request_value("DELETE", &"/queues/alerts/states", query, None)
-            .await
+    pub async fn clear_all_queue_alert_states(&self, query: &[(&str, &str)]) -> Result<QueueAlertCleared, Error> {
+        self.request("DELETE", &"/queues/alerts/states", query, None).await
     }
     /// Download queue backlog alert dedupe windows as CSV
     pub async fn export_queue_alert_states(&self) -> Result<serde_json::Value, Error> {
@@ -2839,25 +3808,25 @@ impl Client {
         &self,
         queue: &str,
         query: &[(&str, &str)],
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("DELETE", &format!("/queues/alerts/states/{queue}"), query, None)
+    ) -> Result<QueueAlertStateCleared, Error> {
+        self.request("DELETE", &format!("/queues/alerts/states/{queue}"), query, None)
             .await
     }
     /// Recompute queue worker counts from backlog depth
-    pub async fn autoscale_queues(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/queues/autoscale", &[], Some(body)).await
+    pub async fn autoscale_queues(&self, body: &serde_json::Value) -> Result<QueueChanges, Error> {
+        self.request("POST", &"/queues/autoscale", &[], Some(body)).await
     }
     /// Record a backlog sample for every queue now
-    pub async fn sample_queue_depths(&self) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/queues/history/sample", &[], None).await
+    pub async fn sample_queue_depths(&self) -> Result<QueueSample, Error> {
+        self.request("POST", &"/queues/history/sample", &[], None).await
     }
     /// Show one queue worker
-    pub async fn get_queue(&self, queue: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/queues/{queue}"), &[], None).await
+    pub async fn get_queue(&self, queue: &str) -> Result<ManagedResource, Error> {
+        self.request("GET", &format!("/queues/{queue}"), &[], None).await
     }
     /// Update a queue worker's replicas, queue, command, FIFO, or keep-awake
-    pub async fn update_queue(&self, queue: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("PATCH", &format!("/queues/{queue}"), &[], Some(body))
+    pub async fn update_queue(&self, queue: &str, body: &serde_json::Value) -> Result<ManagedResource, Error> {
+        self.request("PATCH", &format!("/queues/{queue}"), &[], Some(body))
             .await
     }
     /// Delete a queue worker
@@ -2871,13 +3840,12 @@ impl Client {
             .await
     }
     /// Read the pending job depth from the queue's Valkey
-    pub async fn get_queue_depth(&self, queue: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/queues/{queue}/depth"), &[], None)
-            .await
+    pub async fn get_queue_depth(&self, queue: &str) -> Result<QueueDepth, Error> {
+        self.request("GET", &format!("/queues/{queue}/depth"), &[], None).await
     }
     /// Sampled backlog history for a queue
-    pub async fn get_queue_history(&self, queue: &str, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/queues/{queue}/history"), query, None)
+    pub async fn get_queue_history(&self, queue: &str, query: &[(&str, &str)]) -> Result<Vec<QueueDepthSample>, Error> {
+        self.request("GET", &format!("/queues/{queue}/history"), query, None)
             .await
     }
     /// Download a queue's sampled backlog history as CSV
@@ -2886,32 +3854,31 @@ impl Client {
             .await
     }
     /// Stop a queue's workers without deleting the queue
-    pub async fn pause_queue(&self, queue: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/queues/{queue}/pause"), &[], None)
-            .await
+    pub async fn pause_queue(&self, queue: &str) -> Result<ManagedResource, Error> {
+        self.request("POST", &format!("/queues/{queue}/pause"), &[], None).await
     }
     /// Delete every pending job in a queue
-    pub async fn purge_queue(&self, queue: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/queues/{queue}/purge"), &[], Some(body))
+    pub async fn purge_queue(&self, queue: &str, body: &serde_json::Value) -> Result<QueuePurged, Error> {
+        self.request("POST", &format!("/queues/{queue}/purge"), &[], Some(body))
             .await
     }
     /// Resume a paused queue's workers
-    pub async fn resume_queue(&self, queue: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/queues/{queue}/resume"), &[], None)
+    pub async fn resume_queue(&self, queue: &str) -> Result<ManagedResource, Error> {
+        self.request("POST", &format!("/queues/{queue}/resume"), &[], None)
             .await
     }
     /// Suggest a worker count from the current backlog and 24h history
-    pub async fn queue_scale_hint(&self, queue: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/queues/{queue}/scale-hint"), &[], None)
+    pub async fn queue_scale_hint(&self, queue: &str) -> Result<QueueScaleHint, Error> {
+        self.request("GET", &format!("/queues/{queue}/scale-hint"), &[], None)
             .await
     }
     /// Report or delete old image tags, keeping environment and recent deployment images
-    pub async fn prune_registry(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/registry/prune", &[], Some(body)).await
+    pub async fn prune_registry(&self, body: &serde_json::Value) -> Result<RegistryPrune, Error> {
+        self.request("POST", &"/registry/prune", &[], Some(body)).await
     }
     /// List explicit grants on a managed resource
-    pub async fn list_resource_grants(&self, kind: &str, name: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/resources/{kind}/{name}/grants"), &[], None)
+    pub async fn list_resource_grants(&self, kind: &str, name: &str) -> Result<Vec<ResourceGrant>, Error> {
+        self.request("GET", &format!("/resources/{kind}/{name}/grants"), &[], None)
             .await
     }
     /// Grant or update access to one managed resource
@@ -2920,8 +3887,8 @@ impl Client {
         kind: &str,
         name: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/resources/{kind}/{name}/grants"), &[], Some(body))
+    ) -> Result<ApplicationMemberSet, Error> {
+        self.request("POST", &format!("/resources/{kind}/{name}/grants"), &[], Some(body))
             .await
     }
     /// Remove a managed-resource grant
@@ -2930,8 +3897,8 @@ impl Client {
             .await
     }
     /// Delete Reverb resources whose environment no longer exists
-    pub async fn prune_reverbs(&self) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/reverbs/prune", &[], None).await
+    pub async fn prune_reverbs(&self) -> Result<ReverbPrune, Error> {
+        self.request("POST", &"/reverbs/prune", &[], None).await
     }
     /// List gateway hosts mapped to applications and environments
     pub async fn list_routes(&self, query: &[(&str, &str)]) -> Result<RoutePage, Error> {
@@ -3007,57 +3974,54 @@ impl Client {
             .await
     }
     /// List role groups
-    pub async fn scim_list_groups(&self) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &"/scim/v2/Groups", &[], None).await
+    pub async fn scim_list_groups(&self) -> Result<ScimList, Error> {
+        self.request("GET", &"/scim/v2/Groups", &[], None).await
     }
     /// Add members to a role group
-    pub async fn scim_create_group(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/scim/v2/Groups", &[], Some(body)).await
+    pub async fn scim_create_group(&self, body: &serde_json::Value) -> Result<ScimGroup, Error> {
+        self.request("POST", &"/scim/v2/Groups", &[], Some(body)).await
     }
     /// Show a role group and its members
-    pub async fn scim_get_group(&self, id: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/scim/v2/Groups/{id}"), &[], None)
-            .await
+    pub async fn scim_get_group(&self, id: &str) -> Result<ScimGroup, Error> {
+        self.request("GET", &format!("/scim/v2/Groups/{id}"), &[], None).await
     }
     /// Add or remove members in a role group
-    pub async fn scim_patch_group(&self, id: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("PATCH", &format!("/scim/v2/Groups/{id}"), &[], Some(body))
+    pub async fn scim_patch_group(&self, id: &str, body: &serde_json::Value) -> Result<ScimGroup, Error> {
+        self.request("PATCH", &format!("/scim/v2/Groups/{id}"), &[], Some(body))
             .await
     }
     /// SCIM resource types
-    pub async fn scim_resource_types(&self) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &"/scim/v2/ResourceTypes", &[], None).await
+    pub async fn scim_resource_types(&self) -> Result<ScimList, Error> {
+        self.request("GET", &"/scim/v2/ResourceTypes", &[], None).await
     }
     /// SCIM core schemas
-    pub async fn scim_schemas(&self) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &"/scim/v2/Schemas", &[], None).await
+    pub async fn scim_schemas(&self) -> Result<ScimList, Error> {
+        self.request("GET", &"/scim/v2/Schemas", &[], None).await
     }
     /// SCIM service provider configuration
-    pub async fn scim_config(&self) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &"/scim/v2/ServiceProviderConfig", &[], None)
-            .await
+    pub async fn scim_config(&self) -> Result<ScimServiceConfig, Error> {
+        self.request("GET", &"/scim/v2/ServiceProviderConfig", &[], None).await
     }
     /// List provisioned users
-    pub async fn scim_list_users(&self, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &"/scim/v2/Users", query, None).await
+    pub async fn scim_list_users(&self, query: &[(&str, &str)]) -> Result<ScimList, Error> {
+        self.request("GET", &"/scim/v2/Users", query, None).await
     }
     /// Provision or update a user
-    pub async fn scim_create_user(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/scim/v2/Users", &[], Some(body)).await
+    pub async fn scim_create_user(&self, body: &serde_json::Value) -> Result<ScimUser, Error> {
+        self.request("POST", &"/scim/v2/Users", &[], Some(body)).await
     }
     /// Show a provisioned user
-    pub async fn scim_get_user(&self, id: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/scim/v2/Users/{id}"), &[], None)
-            .await
+    pub async fn scim_get_user(&self, id: &str) -> Result<ScimUser, Error> {
+        self.request("GET", &format!("/scim/v2/Users/{id}"), &[], None).await
     }
     /// Replace a provisioned user's name, email, active state, and role
-    pub async fn scim_replace_user(&self, id: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("PUT", &format!("/scim/v2/Users/{id}"), &[], Some(body))
+    pub async fn scim_replace_user(&self, id: &str, body: &serde_json::Value) -> Result<ScimUser, Error> {
+        self.request("PUT", &format!("/scim/v2/Users/{id}"), &[], Some(body))
             .await
     }
     /// Update active state, name, or role group
-    pub async fn scim_patch_user(&self, id: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("PATCH", &format!("/scim/v2/Users/{id}"), &[], Some(body))
+    pub async fn scim_patch_user(&self, id: &str, body: &serde_json::Value) -> Result<ScimUser, Error> {
+        self.request("PATCH", &format!("/scim/v2/Users/{id}"), &[], Some(body))
             .await
     }
     /// Remove the membership (and the user when unowned)
@@ -3083,8 +4047,8 @@ impl Client {
             .await
     }
     /// Rotate a token, returning the new plaintext once
-    pub async fn rotate_token(&self, token: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/tokens/{token}/rotate"), &[], None)
+    pub async fn rotate_token(&self, token: &str) -> Result<TokenCreated, Error> {
+        self.request("POST", &format!("/tokens/{token}/rotate"), &[], None)
             .await
     }
     /// Hourly usage totals over the last N days
@@ -3092,16 +4056,16 @@ impl Client {
         self.request("GET", &"/usage", query, None).await
     }
     /// Send usage threshold alerts now
-    pub async fn send_usage_alerts(&self) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/usage/alerts", &[], None).await
+    pub async fn send_usage_alerts(&self) -> Result<SentCount, Error> {
+        self.request("POST", &"/usage/alerts", &[], None).await
     }
     /// Live resource usage from the CRs
     pub async fn get_current_usage(&self) -> Result<Vec<CurrentUsage>, Error> {
         self.request("GET", &"/usage/current", &[], None).await
     }
     /// Email the 30-day usage digest to organizations with a notification email
-    pub async fn send_usage_digest(&self) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/usage/digest", &[], None).await
+    pub async fn send_usage_digest(&self) -> Result<SentCount, Error> {
+        self.request("POST", &"/usage/digest", &[], None).await
     }
     /// Download the usage report as CSV
     pub async fn export_usage(&self, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
@@ -3112,34 +4076,33 @@ impl Client {
         self.request("GET", &"/users", &[], None).await
     }
     /// Create a user
-    pub async fn create_user(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/users", &[], Some(body)).await
+    pub async fn create_user(&self, body: &serde_json::Value) -> Result<User, Error> {
+        self.request("POST", &"/users", &[], Some(body)).await
     }
     /// Download the user directory as CSV
     pub async fn export_users(&self) -> Result<serde_json::Value, Error> {
         self.request_value("GET", &"/users/export", &[], None).await
     }
     /// Show one user
-    pub async fn get_user(&self, user: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/users/{user}"), &[], None).await
+    pub async fn get_user(&self, user: &str) -> Result<User, Error> {
+        self.request("GET", &format!("/users/{user}"), &[], None).await
     }
     /// Update a user (name, email, or dashboard password)
-    pub async fn update_user(&self, user: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("PATCH", &format!("/users/{user}"), &[], Some(body))
-            .await
+    pub async fn update_user(&self, user: &str, body: &serde_json::Value) -> Result<User, Error> {
+        self.request("PATCH", &format!("/users/{user}"), &[], Some(body)).await
     }
     /// Delete a user and their memberships
     pub async fn delete_user(&self, user: &str) -> Result<serde_json::Value, Error> {
         self.request_value("DELETE", &format!("/users/{user}"), &[], None).await
     }
     /// Bitbucket pull-request webhook (previews)
-    pub async fn bitbucket_webhook(&self, token: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/webhooks/bitbucket/{token}"), &[], None)
+    pub async fn bitbucket_webhook(&self, token: &str) -> Result<PreviewWebhook, Error> {
+        self.request("POST", &format!("/webhooks/bitbucket/{token}"), &[], None)
             .await
     }
     /// Start a deployment through a public deploy hook
-    pub async fn trigger_deploy_hook(&self, token: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/webhooks/deploy/{token}"), &[], Some(body))
+    pub async fn trigger_deploy_hook(&self, token: &str, body: &serde_json::Value) -> Result<DeployAccepted, Error> {
+        self.request("POST", &format!("/webhooks/deploy/{token}"), &[], Some(body))
             .await
     }
     /// GitHub pull-request webhook
@@ -3147,8 +4110,8 @@ impl Client {
         self.request("POST", &"/webhooks/github", &[], Some(body)).await
     }
     /// GitLab merge-request webhook
-    pub async fn gitlab_webhook(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/webhooks/gitlab", &[], Some(body)).await
+    pub async fn gitlab_webhook(&self, body: &serde_json::Value) -> Result<PreviewWebhook, Error> {
+        self.request("POST", &"/webhooks/gitlab", &[], Some(body)).await
     }
 }
 

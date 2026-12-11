@@ -7747,3 +7747,35 @@ returned `{"sampled":4}`. The release binary was rebuilt (3 m 51 s) and the
 `make dev` stack restarted. `cargo clippy -D warnings` and
 `cargo test --lib` (235) pass for the control plane; the generated client has
 4 tests. Tests **371**; MCP **274 tools**; disk **5.1 GB** after the build.
+
+## Every JSON response typed (loops 543-545)
+
+The remaining 242 operations without response schemas were audited. 68 are
+`204 No Content`, CSV, plain text, NDJSON, SQL dumps, or octet-stream
+downloads and cannot return a JSON model; their OpenAPI responses now document
+the real media type. Every operation that returns JSON gained a schema:
+
+- **Resources:** databases (stats, tables, activity, parameters, extensions,
+  slow queries, users, restores, maintenance), backups (start/schedule/clone/
+  restore/verify/upload), caches (stats, keys, values, history, pattern deletes,
+  auto-upsize), queues (scale hints, depth, history, alert states, autoscale
+  changes), buckets (objects, presigns, copy, prefix deletes, previews), domains,
+  and previews (database refresh, prune, webhook replies).
+- **Environments and applications:** clone, variables/effective/pending with
+  masked keys, variable and secret diffs, secrets promote, protection, registry,
+  Reverb status/prune, failed-job retry/forget/purge, member grants, import
+  preview/apply, and application duplication.
+- **Organization and platform:** members, invitations, audit logs and
+  subscriptions with delivery history, organization secrets, GitHub/GitLab/
+  Bitbucket status/repositories/branches/detection, Forge/Heroku/Laravel Cloud
+  previews, deployment compare/log search/durations, deploy actions, log sink,
+  build-cache prune, secrets reseal, releases, and registry prune.
+- **SCIM 2.0:** users, groups, list envelopes, and the service-provider config.
+
+The client grew from **90 models / 85 typed methods** to **230 models / 260
+typed methods** (337 operations; 77 still return `Value` because their endpoint
+has no JSON body). `packages/api-client/rust/tests/client.rs` has a broad
+decode test for the new shapes, and the smoke example reads live variables,
+secrets, releases, maintenance, grants, and audit events. Control-plane code did
+not change in these loops, so the release binary from loop 542 remains current.
+Tests **372** (client 5); `make doctor` green; disk ~7 GB.

@@ -273,3 +273,300 @@ fn decodes_scheduled_runs_and_retention_preview() {
         serde_json::from_str(r#"{"purged":true,"environment":"staging","tag":null,"path":null}"#).expect("purge");
     assert!(purge.purged);
 }
+
+#[test]
+fn decodes_resource_environment_and_platform_surfaces() {
+    use serde_json::json;
+
+    let record: stratus_api::ManagedResource = serde_json::from_value(json!({
+        "name": "siren-db", "spec": {"engine": "postgres"}, "status": null
+    }))
+    .expect("managed resource");
+    assert!(record.status.is_none());
+
+    let stats: stratus_api::DatabaseStats = serde_json::from_value(json!({
+        "database": "siren", "size_bytes": 1048576, "connections": 3,
+        "active_connections": 1, "tables": 7, "cache_hit_percent": 98.5,
+        "uptime_seconds": 3600, "replicas": 1, "replica_lag_bytes": 512
+    }))
+    .expect("database stats");
+    assert_eq!(stats.tables, 7);
+
+    let parameters: stratus_api::DatabaseParameters = serde_json::from_value(json!({
+        "database": "siren",
+        "parameters": [{"name": "work_mem", "setting": "4MB", "unit": null,
+                        "pending_restart": false, "source": "default",
+                        "requires_restart": false}]
+    }))
+    .expect("parameters");
+    assert_eq!(parameters.parameters[0].name, "work_mem");
+
+    let slow: stratus_api::SlowQueries = serde_json::from_value(json!({
+        "available": true,
+        "queries": [{"queryid": 1, "calls": 4, "total_ms": 12.5,
+                     "mean_ms": 3.1, "rows": 9, "query": "select 1"}]
+    }))
+    .expect("slow queries");
+    assert_eq!(slow.queries.as_ref().expect("queries")[0].calls, Some(4));
+
+    let cache: stratus_api::CacheStats = serde_json::from_value(json!({
+        "memory_human": "1.2M", "memory_bytes": 1258291, "keys": 3,
+        "connected_clients": 2, "commands_processed": 10,
+        "keyspace_hits": 8, "keyspace_misses": 2, "uptime_seconds": 60
+    }))
+    .expect("cache stats");
+    assert_eq!(cache.keys, 3);
+
+    let keys: stratus_api::CacheKeys = serde_json::from_value(json!({
+        "cache": "siren-cache", "pattern": "*",
+        "keys": [{"key": "session:1", "type": "string", "ttl_seconds": 60}]
+    }))
+    .expect("cache keys");
+    assert_eq!(keys.keys[0].ttl_seconds, 60);
+
+    let value: stratus_api::CacheValue = serde_json::from_value(json!({
+        "key": "session:1", "type": "string", "ttl_seconds": 60,
+        "exists": true, "truncated": false, "value": "abc"
+    }))
+    .expect("cache value");
+    assert!(value.exists);
+
+    let history: stratus_api::CacheHistory = serde_json::from_value(json!({
+        "cache": "siren-cache", "hours": 24,
+        "samples": [{"id": 1, "cache": "siren-cache", "memory_bytes": 100,
+                     "keys": 2, "connected_clients": 1,
+                     "sampled_at": "2026-12-11T00:00:00Z",
+                     "created_at": "2026-12-11T00:00:00Z",
+                     "updated_at": "2026-12-11T00:00:00Z"}]
+    }))
+    .expect("cache history");
+    assert_eq!(history.samples.len(), 1);
+
+    let hint: stratus_api::QueueScaleHint = serde_json::from_value(json!({
+        "queue": "siren-queue", "environment": "staging", "paused": false,
+        "depth": 40, "average_depth_24h": 20, "peak_depth_24h": 60,
+        "jobs_per_worker": 20, "min_workers": 1, "max_workers": 3,
+        "current_workers": 1, "suggested_workers": 2,
+        "drain_per_minute": null, "eta_minutes": null, "action": "scale_up"
+    }))
+    .expect("scale hint");
+    assert_eq!(hint.action, "scale_up");
+
+    let states: stratus_api::QueueAlertStates = serde_json::from_value(json!({
+        "states": [{"id": 1, "queue": "siren-queue", "alerted_at": null,
+                    "created_at": "2026-12-11T00:00:00Z",
+                    "updated_at": "2026-12-11T00:00:00Z"}]
+    }))
+    .expect("alert states");
+    assert_eq!(states.states[0].queue, "siren-queue");
+
+    let objects: stratus_api::BucketObjects = serde_json::from_value(json!({
+        "bucket": "siren-assets", "bucket_name": "siren-assets", "prefix": "",
+        "objects": [{"key": "a.txt", "size": 10, "last_modified": null}],
+        "next_token": null
+    }))
+    .expect("bucket objects");
+    assert_eq!(objects.objects[0].key, "a.txt");
+
+    let presign: stratus_api::BucketPresign = serde_json::from_value(json!({
+        "bucket": "siren-assets", "key": "a.txt", "expires_in": 900,
+        "content_type": null, "url": "https://example.test/a.txt"
+    }))
+    .expect("presign");
+    assert_eq!(presign.expires_in, 900);
+
+    let variables: stratus_api::EnvironmentVariables = serde_json::from_value(json!({
+        "environment": "staging", "variables": {"APP_ENV": "production"},
+        "effective": {"APP_ENV": "production"},
+        "pending": {"env": {}},
+        "summary": {"total": 0, "changed": false, "sections": []},
+        "revealed": false, "masked_keys": [], "pending_secrets": []
+    }))
+    .expect("variables");
+    assert!(!variables.revealed);
+
+    let secrets: stratus_api::EnvironmentSecrets = serde_json::from_value(json!({
+        "environment": "staging", "keys": ["APP_KEY"]
+    }))
+    .expect("secrets");
+    assert_eq!(secrets.keys, vec!["APP_KEY"]);
+
+    let diff: stratus_api::EnvironmentVariableDiff = serde_json::from_value(json!({
+        "only_left": [{"key": "A", "value": "1"}],
+        "only_right": [],
+        "changed": [{"key": "B", "left": "1", "right": "2"}],
+        "same_count": 3, "differences": 2,
+        "environment": "staging", "with": "production",
+        "secrets": {"only_left": [], "only_right": ["APP_KEY"],
+                    "same_count": 1, "differences": 1}
+    }))
+    .expect("variable diff");
+    assert_eq!(diff.with, "production");
+
+    let reverb: stratus_api::ReverbStatus = serde_json::from_value(json!({
+        "enabled": true, "name": "staging-reverb", "hosts": ["ws.siren.local"],
+        "replicas": 1, "allowed_origins": [], "ready_replicas": 1,
+        "url": null, "image": "siren:linux"
+    }))
+    .expect("reverb");
+    assert!(reverb.enabled);
+
+    let retry_all: stratus_api::FailedJobRetryAll = serde_json::from_value(json!({
+        "retried": 2, "failed": 1, "errors": [{"id": 9, "error": "gone"}]
+    }))
+    .expect("retry all");
+    assert_eq!(retry_all.failed, 1);
+
+    let preview: stratus_api::Preview = serde_json::from_value(json!({
+        "id": 7, "application_id": 1, "environment_id": 3,
+        "pull_request": 7, "branch": "pr-7", "host": "pr-7.siren.local",
+        "status": "ready"
+    }))
+    .expect("preview");
+    assert_eq!(preview.pull_request, 7);
+
+    let plan: stratus_api::ImportPreview = serde_json::from_value(json!({
+        "application": {"slug": "copy", "name": "Copy", "exists": false},
+        "environments": [{"old_slug": "production", "slug": "copy-production",
+                          "host": "copy-production.siren.local", "exists": false,
+                          "domains": []}],
+        "skipped_previews": [], "resources": {},
+        "buckets": [], "reverbs": [], "conflicts": [], "creatable": true
+    }))
+    .expect("import preview");
+    assert!(plan.creatable);
+
+    let connection: stratus_api::GitConnection = serde_json::from_value(json!({
+        "organization": "local", "connected": false, "login": null,
+        "api_url": "https://api.github.com"
+    }))
+    .expect("connection");
+    assert!(!connection.connected);
+
+    let repo: stratus_api::GithubRepository = serde_json::from_value(json!({
+        "full_name": "siren/app", "private": true, "default_branch": "main"
+    }))
+    .expect("repo");
+    assert_eq!(repo.default_branch.as_deref(), Some("main"));
+
+    let detection: stratus_api::RepositoryDetection = serde_json::from_value(json!({
+        "repository": "siren", "framework": "laravel-rust", "supported": true,
+        "dockerfile": true, "files": ["Cargo.toml"]
+    }))
+    .expect("detection");
+    assert!(detection.supported);
+
+    let compare: stratus_api::DeploymentCompare = serde_json::from_value(json!({
+        "from": {"id": 1, "status": "succeeded", "commit_sha": "aaa",
+                 "triggered_by": "api", "created_at": "2026-12-11T00:00:00Z",
+                 "image": "siren:1", "digest": "sha256:1", "started_at": null,
+                 "finished_at": null},
+        "to": {"id": 2, "status": "succeeded", "commit_sha": "bbb",
+               "triggered_by": "api", "created_at": "2026-12-11T01:00:00Z",
+               "image": "siren:2", "digest": "sha256:2", "started_at": null,
+               "finished_at": null},
+        "same_image": false, "same_digest": false, "same_commit": false,
+        "same_environment": true,
+        "config": {"available": true, "same": false,
+                   "changes": [{"key": "env.APP_ENV", "from": "staging", "to": "production"}]}
+    }))
+    .expect("compare");
+    assert_eq!(compare.config.changes[0].key, "env.APP_ENV");
+
+    let search: stratus_api::DeploymentLogSearch = serde_json::from_value(json!({
+        "query": "error", "total_lines": 10, "match_count": 1, "truncated": false,
+        "matches": [{"line": 4, "text": "error: boom"}],
+        "groups": [{"start_line": 3, "end_line": 5, "lines": [
+            {"line": 4, "text": "error: boom", "matched": true}]}]
+    }))
+    .expect("log search");
+    assert_eq!(search.groups.len(), 1);
+
+    let durations: stratus_api::DeploymentDurations = serde_json::from_value(json!({
+        "count": 2, "average_seconds": 10, "p50_seconds": 10,
+        "p95_seconds": 18, "max_seconds": 18,
+        "buckets": {"under_30s": 2}, "environment": "staging", "days": 7
+    }))
+    .expect("durations");
+    assert_eq!(durations.count, 2);
+
+    let maintenance: stratus_api::MaintenanceStatus = serde_json::from_value(json!({
+        "log_sink": {"bucket": null, "prefix": "logs/", "retention_days": 30},
+        "build_cache": {"pvc": null, "limit_mb": 8000}
+    }))
+    .expect("maintenance");
+    assert_eq!(maintenance.build_cache.limit_mb, 8000);
+
+    let record: stratus_api::AuditLogRecord = serde_json::from_value(json!({
+        "id": 1, "actor": "api", "action": "application.created",
+        "subject_type": "application", "subject_id": "siren",
+        "metadata": "{}", "ip": null, "user_agent": null,
+        "created_at": "2026-12-11T00:00:00Z",
+        "updated_at": "2026-12-11T00:00:00Z"
+    }))
+    .expect("audit record");
+    assert_eq!(record.action, "application.created");
+
+    let subscription: stratus_api::AuditSubscription = serde_json::from_value(json!({
+        "id": 5, "organization_id": 1, "url": "https://example.test/hook",
+        "actions": "deployment.*", "actors": "", "active": true,
+        "has_secret": true, "last_audit_id": 10,
+        "last_delivered_at": null, "created_at": "2026-12-11T00:00:00Z"
+    }))
+    .expect("subscription");
+    assert!(subscription.active);
+
+    let scim_user: stratus_api::ScimUser = serde_json::from_value(json!({
+        "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+        "id": "1", "userName": "alice@example.test",
+        "name": {"formatted": "Alice Owner"},
+        "emails": [{"value": "alice@example.test", "primary": true}],
+        "active": true,
+        "groups": [{"value": "developer", "display": "developer", "type": "direct"}],
+        "meta": {"resourceType": "User",
+                 "created": "2026-12-11T00:00:00Z",
+                 "lastModified": "2026-12-11T00:00:00Z",
+                 "location": "/scim/v2/Users/1"}
+    }))
+    .expect("scim user");
+    assert_eq!(scim_user.name.formatted, "Alice Owner");
+
+    let scim_group: stratus_api::ScimGroup = serde_json::from_value(json!({
+        "schemas": ["urn:ietf:params:scim:schemas:core:2.0:Group"],
+        "id": "developer", "displayName": "developer",
+        "members": [{"value": "1", "display": "alice@example.test", "type": "User"}],
+        "meta": {"resourceType": "Group", "location": "/scim/v2/Groups/developer"}
+    }))
+    .expect("scim group");
+    assert_eq!(scim_group.members[0].value, "1");
+
+    let list: stratus_api::ScimList = serde_json::from_value(json!({
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:ListResponse"],
+        "totalResults": 1, "startIndex": 1, "itemsPerPage": 1,
+        "Resources": [{"id": "1"}]
+    }))
+    .expect("scim list");
+    assert_eq!(list.totalResults, 1);
+
+    let config: stratus_api::ScimServiceConfig = serde_json::from_value(json!({
+        "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig"],
+        "patch": {"supported": true},
+        "bulk": {"supported": false, "maxOperations": 0, "maxPayloadSize": 0},
+        "filter": {"supported": true, "maxResults": 500},
+        "changePassword": {"supported": false},
+        "sort": {"supported": false},
+        "etag": {"supported": false},
+        "authenticationSchemes": [{"type": "oauthbearertoken", "name": "Bearer",
+                                   "description": "STRATUS_SCIM_TOKEN", "primary": true}]
+    }))
+    .expect("scim config");
+    assert!(config.patch.supported);
+
+    let prune: stratus_api::RegistryPrune = serde_json::from_value(json!({
+        "keep": 10, "dry_run": true,
+        "applications": [{"application": "siren", "repository": "siren",
+                          "present": false, "kept": [], "deleted": []}]
+    }))
+    .expect("registry prune");
+    assert!(prune.dry_run);
+}

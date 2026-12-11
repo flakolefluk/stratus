@@ -45,7 +45,8 @@
 > for scheduled runs, routes and alerts, environment lifecycle/maintenance/
 > canary, commands/pods/events, deploy hooks, notifications, doctor, cache
 > purge, members, log drains, and health sampling — 90 models / 85 typed
-> methods. Remaining work is install/publishing, public
+> methods; loops 543-545 then added schemas for every remaining JSON
+> response — 230 models / 260 typed methods. Remaining work is install/publishing, public
 > ACME/DNS, large adapters (MySQL/SQS/ECR), keyless cosign, fresh-host
 > onboarding, multi-cluster, more SDK schemas, and multi-node HA. See `docs/09-session-performance.md` for the rules.
 
@@ -59,7 +60,17 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
-- **Loop 542 shipped:** the final gate for this pass: control-plane clippy and
+- **Loop 545 shipped:** SCIM 2.0 response schemas (list/user/group/service
+  config), registry prune, resource preview/grants, and the three alert senders;
+  every non-JSON endpoint (CSV, text, NDJSON, SQL, octet-stream) now documents
+  its content type. A broad decode test covers the new models, and the live
+  smoke reads variables/secrets/releases/maintenance/members/audit.
+- **Loop 544 shipped:** typed organization, audit, member/invitation, import
+  preview/apply, connection/picker, deployment compare/search/duration,
+  prune, and platform maintenance responses.
+- **Loop 543 shipped:** typed database, backup, cache, queue, bucket, domain,
+  and preview responses, including the stats/history/key/parameter surfaces.
+- **Loop 542 shipped:** the final gate for the first pass: control-plane clippy and
   235 lib tests pass, the release binary was rebuilt (3 m 51 s) and `make dev`
   restarted, the canary start shape was verified live on staging (then
   aborted), the SDK regenerates cleanly, and `make doctor` is green. The
@@ -78,7 +89,8 @@
   members (32 models / 43 typed methods) and a `make dev` working-directory fix.
 - **Loop 541 shipped:** typed `setApplicationMember`, `runLogDrain`,
   `sampleEnvironmentHealth`, and `testRouteAlert` responses; the generated Rust
-  client is **90 models / 85 typed methods**.
+  client is **230 models / 260 typed methods** across every JSON response
+  (loops 543-545).
 - **Loop 540 shipped:** typed environment doctor and cache-purge responses.
 - **Loop 539 shipped:** typed deploy-hook state, notification deliveries, test
   delivery, and retry responses; the earlier "Delivered channels" shape is
@@ -190,9 +202,9 @@
   and its README documents upgrades. Verified by building the Linux image and
   running it against a scratch database: 71 migrations from empty, then "no
   pending migrations" on the next rollout; pod Ready and Service reachable.
-- **Tests 371** (domain 37, control plane 235, generated Rust client 4, shared
+- **Tests 372** (domain 37, control plane 235, generated Rust client 5, shared
   secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **274 MCP
-  tools**; Rust client **90 models / 85 typed methods**.
+  tools**; Rust client **230 models / 260 typed methods**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 pods at rest (production asleep after checks), 0 Jobs,
   only the `siren` application and PR 7 preview, the operator `smoke` fixture,
@@ -1236,7 +1248,7 @@ Start a fresh session in this directory and send exactly this:
 > sealing key can be a Vault Transit ciphertext; CI emits a CycloneDX SBOM;
 > `make ci` mirrors the workflow locally; `make doctor` checks the stack;
 > `make dev`/`make dev-stop` run it; `make preflight` and `docs/12` cover an
-> install; ADR-0008 covers distribution; the SDK has 90 models / 85 typed
+> install; ADR-0008 covers distribution; the SDK has 230 models / 260 typed
 > methods; search honors app grants; and dashboard login is per-IP throttled.
 > The remaining work is install/publishing, public ACME/DNS, bundled MySQL/SQS,
 > ECR refresh, keyless cosign, multi-cluster, more SDK schemas, and multi-node
@@ -1249,7 +1261,7 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   operator, CLI, MCP. The gateway image was rebuilt and imported; it runs
   response caching, TLS termination, Basic-auth enforcement, gzip compression,
   and per-host request/5xx/wake metrics.
-- Tests: **371** total (domain 37, control plane 235, generated Rust client 4,
+- Tests: **372** total (domain 37, control plane 235, generated Rust client 5,
   shared secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4).
   MCP exposes **274 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
@@ -2357,7 +2369,7 @@ vertical slice.
 15. **First real install** — the local stack is one command (`make dev`) and the
     target cluster has `make preflight` + `docs/12`, but acceptance still needs
     a host outside this Mac.
-16. **More typed Rust SDK responses** — 90 models / 85 typed methods today
+16. **More typed Rust SDK responses** — 230 models / 260 typed methods today
     (loops 506-541); the remaining operations need response schemas.
 17. **ECR credential refresh** — AWS registries need a 12-hour token; static
     dockerconfigjson works today, automatic refresh is not built.
