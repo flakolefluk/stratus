@@ -17,7 +17,10 @@ import (
 	"github.com/flakolefluk/stratus/packages/terraform-provider/internal/client"
 )
 
-var _ resource.Resource = &queueResource{}
+var (
+	_ resource.Resource                = &queueResource{}
+	_ resource.ResourceWithImportState = &queueResource{}
+)
 
 // NewQueueResource returns the stratus_queue resource.
 func NewQueueResource() resource.Resource {
@@ -40,6 +43,10 @@ type queueModel struct {
 	Fifo        types.Bool   `tfsdk:"fifo"`
 	KeepAwake   types.Bool   `tfsdk:"keep_awake"`
 	Command     types.List   `tfsdk:"command"`
+}
+
+func (r *queueResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	setImportState(ctx, req, resp)
 }
 
 func (r *queueResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {

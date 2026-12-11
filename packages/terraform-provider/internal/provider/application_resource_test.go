@@ -117,6 +117,33 @@ resource "stratus_bucket" "probe" {
 				ImportStateId:     "tfprobe/tfprobe-production",
 				ImportStateVerify: true,
 			},
+			{
+				ResourceName:            "stratus_database.probe",
+				ImportState:             true,
+				ImportStateId:           "tfprobe/tfprobe-db",
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"url"},
+			},
+			{
+				ResourceName:            "stratus_cache.probe",
+				ImportState:             true,
+				ImportStateId:           "tfprobe/tfprobe-cache",
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"url"},
+			},
+			{
+				ResourceName:      "stratus_queue.probe",
+				ImportState:       true,
+				ImportStateId:     "tfprobe/tfprobe-worker",
+				ImportStateVerify: true,
+			},
+			{
+				ResourceName:            "stratus_bucket.probe",
+				ImportState:             true,
+				ImportStateId:           "tfprobe/tfprobe-bucket",
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"access_key_id", "secret_access_key"},
+			},
 		},
 	})
 }

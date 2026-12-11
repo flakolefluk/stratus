@@ -166,9 +166,20 @@ Environments are listed per application, so their import id is a pair:
 terraform import stratus_environment.production siren/staging
 ```
 
-Applications import by slug (`terraform import stratus_application.web my-app`),
-and databases, caches, queues, and buckets import by name once `application`
-is known; those resources do not implement import yet.
+Applications and environments import with a pair, and so do the managed
+resources:
+
+```sh
+terraform import stratus_application.web my-app
+terraform import stratus_environment.production siren/staging
+terraform import stratus_database.main siren/siren-db
+terraform import stratus_cache.main siren/siren-cache
+terraform import stratus_queue.worker siren/siren-worker
+terraform import stratus_bucket.assets siren/assets
+```
+
+Write-only attributes (`url`, bucket credentials) are not returned by the API,
+so use `ImportStateVerifyIgnore` in tests for them.
 
 ## Tests
 

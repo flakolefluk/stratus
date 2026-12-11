@@ -72,6 +72,12 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 604 shipped:** managed-resource import and Go SBOM coverage.
+  Databases, caches, queues, and buckets import with `<application>/<name>`;
+  the acceptance test imports all five resources with `ImportStateVerify`
+  (write-only fields ignored) and passes in 1.7 s. `scripts/sbom.py` now reads
+  every `go.sum`: 802 components (711 Rust + 91 Go, `pkg:golang/...` purls with
+  SHA-256 hashes).
 - **Loop 603 shipped:** Terraform queues and environment import.
   `stratus_queue` (environment, queue_name, worker bounds, fifo, keep_awake,
   alert_depth, command) with in-place updates, and
@@ -2572,10 +2578,10 @@ vertical slice.
     12-hour expiry, failure annotation/audit, orphan and delete cleanup, CLI/
     MCP/OpenAPI/client). A real AWS account was not used; the stub covered the
     request shape and the refresh loop.
-18. ~~**Terraform provider**~~ (loops 601-603: applications, environments,
-    databases, caches, queues, buckets, environment import, live acceptance
-    test, CI job). Remaining: import for the managed resources and a published
-    registry release.
+18. ~~**Terraform provider**~~ (loops 601-604: applications, environments,
+    databases, caches, queues, buckets, import for all of them, live acceptance
+    test, CI job). Remaining: a published registry release so installs skip
+    `dev_overrides`.
 19. **Build isolation hardening** — RuntimeClass plumbing, gVisor tenant
     validation, BuildKit under gVisor, no service-account tokens,
     CPU/memory/disk caps, and metadata-blocking egress policies are done

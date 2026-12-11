@@ -19,7 +19,10 @@ import (
 	"github.com/flakolefluk/stratus/packages/terraform-provider/internal/client"
 )
 
-var _ resource.Resource = &databaseResource{}
+var (
+	_ resource.Resource                = &databaseResource{}
+	_ resource.ResourceWithImportState = &databaseResource{}
+)
 
 // NewDatabaseResource returns the stratus_database resource.
 func NewDatabaseResource() resource.Resource {
@@ -47,6 +50,10 @@ type databaseModel struct {
 	URL               types.String `tfsdk:"url"`
 	Host              types.String `tfsdk:"host"`
 	Port              types.Int64  `tfsdk:"port"`
+}
+
+func (r *databaseResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	setImportState(ctx, req, resp)
 }
 
 func (r *databaseResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {

@@ -2,8 +2,11 @@ package provider
 
 import (
 	"context"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -87,4 +90,31 @@ func stringList(ctx context.Context, value types.List) ([]string, diag.Diagnosti
 	var items []string
 	diags := value.ElementsAs(ctx, &items, false)
 	return items, diags
+}
+
+// ImportID splits `<application>/<name>` into its parts.
+func ImportID(id string) (string, string, bool) {
+	parts := strings.SplitN(id, "/", 2)
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return "", "", false
+	}
+	return parts[0], parts[1], true
+}
+
+// setImportState seeds application, id, and name from a two-part import id.
+func setImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) (string, bool) {
+	application, name, ok := ImportID(req.ID)
+	if !ok {
+		resp.Diagnostics.AddError(
+			"Invalid import id",
+			"Use `<application-slug>/<resource-name>`, for example `siren/siren-db`.",
+		)
+		return "", false
+	}
+
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("application"), application)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), name)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("name"), name)...)
+
+	return application, !resp.Diagnostics.HasError()
 }

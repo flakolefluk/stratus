@@ -8097,6 +8097,21 @@ The acceptance test creates the queue under `tfprobe-production`, checks
 **PASS** in 1.5 s; destroy removed the queue CR, its worker Deployment, and the
 secrets, leaving only `siren`.
 
+### Managed-resource import and the Go SBOM (loop 604)
+
+Databases, caches, queues, and buckets now implement `terraform import` with
+`<application>/<name>`; write-only attributes (`url`, bucket credentials) are
+listed in `ImportStateVerifyIgnore` because the API never returns them.
+
+The acceptance test imports all five resources after the update step
+(environment, database, cache, queue, bucket) with `ImportStateVerify`, and
+passes in 1.7 s.
+
+`scripts/sbom.py` also scans every `go.sum` now: CycloneDX 1.5 with 711 Rust
+crates plus **91 Go modules**, converting the `h1:` digest to a SHA-256 hex
+hash. `terraform-plugin-framework` and `terraform-plugin-testing` appear with
+`pkg:golang/...` purls.
+
 Two API gaps surfaced and were fixed:
 
 - `CreateDatabase.backup_schedule` was accepted and silently dropped for

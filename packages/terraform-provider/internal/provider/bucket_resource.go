@@ -14,7 +14,10 @@ import (
 	"github.com/flakolefluk/stratus/packages/terraform-provider/internal/client"
 )
 
-var _ resource.Resource = &bucketResource{}
+var (
+	_ resource.Resource                = &bucketResource{}
+	_ resource.ResourceWithImportState = &bucketResource{}
+)
 
 // NewBucketResource returns the stratus_bucket resource.
 func NewBucketResource() resource.Resource {
@@ -35,6 +38,10 @@ type bucketModel struct {
 	PathStyle       types.Bool   `tfsdk:"path_style"`
 	AccessKeyID     types.String `tfsdk:"access_key_id"`
 	SecretAccessKey types.String `tfsdk:"secret_access_key"`
+}
+
+func (r *bucketResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	setImportState(ctx, req, resp)
 }
 
 func (r *bucketResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {

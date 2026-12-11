@@ -38,8 +38,8 @@ Negative:
 
 - A second toolchain (Go) is needed to work on that package, and `go.sum`
   becomes another dependency surface to review.
-- `scripts/sbom.py` currently scans `Cargo.lock` only, so the provider's Go
-  modules are not in the CycloneDX SBOM yet.
+- ~~`scripts/sbom.py` scans `Cargo.lock` only.~~ It also reads `go.sum` since
+  loop 604; the provider's Go modules are CycloneDX components.
 - The provider must track API changes; it is not generated from OpenAPI like
   the Rust client.
 
@@ -47,7 +47,7 @@ Negative:
 
 v0.1 covers `stratus_application`, `stratus_environment`, `stratus_database`,
 `stratus_cache`, `stratus_queue`, and `stratus_bucket`. Environments import
-with `<application>/<environment>`; managed resources do not implement import
-yet. Renaming an
+with `<application>/<environment>`; managed resources import with
+`<application>/<name>`. Renaming an
 application or moving it between organizations replaces it because the API
 does not support those operations.

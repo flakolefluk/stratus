@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Generate a CycloneDX 1.5 SBOM from every Cargo.lock in the repository.
+"""Generate a CycloneDX 1.5 SBOM from every Cargo.lock and go.sum in the repo.
 
-Each workspace (the root, every app, service, and the shared crates) has its own
-lockfile, so the SBOM merges them and de-duplicates exact name/version pairs.
-The output is a standard CycloneDX JSON document that scanners and registry
+Each Rust workspace (the root, every app, service, and the shared crates) has
+its own lockfile, so the SBOM merges them and de-duplicates exact
+name/version pairs. Go modules come from the provider's `go.sum` (the h1 hash
+is a base64 SHA-256 of the module zip, converted to hex for CycloneDX). The
+output is a standard CycloneDX JSON document that scanners and registry
 attestations can consume.
 
 Usage:
@@ -11,6 +13,7 @@ Usage:
 """
 
 import argparse
+import base64
 import json
 import pathlib
 import sys
@@ -84,6 +87,42 @@ def component(package: dict, lockfile: pathlib.Path) -> dict:
     return entry
 
 
+def go_components() -> dict:
+    """Parse every go.sum into {purl: component}."""
+    found = {}
+    for path in sorted(ROOT.rglob("go.sum")):
+        if any(part in SKIP_DIRS for part in path.relative_to(ROOT).parts):
+            continue
+        for raw in path.read_text().splitlines():
+            parts = raw.split()
+            if len(parts) != 3:
+                continue
+            module, version, digest = parts
+            if version.endswith("/go.mod") or not digest.startswith("h1:"):
+                continue
+            purl = "pkg:golang/{}@{}".format(module, version)
+            if purl in found:
+                continue
+            entry = {
+                "type": "library",
+                "bom-ref": purl,
+                "name": module,
+                "version": version,
+                "purl": purl,
+                "properties": [
+                    {"name": "stratus:lockfile", "value": str(path.relative_to(ROOT))},
+                ],
+            }
+            try:
+                entry["hashes"] = [
+                    {"alg": "SHA-256", "content": base64.b64decode(digest[3:]).hex()},
+                ]
+            except (ValueError, base64.binascii.Error):
+                pass
+            found[purl] = entry
+    return found
+
+
 def build() -> dict:
     components = {}
     files = lockfiles()
@@ -101,7 +140,9 @@ def build() -> dict:
                     existing.append(lock)
                     components[key]["properties"][0]["value"] = ", ".join(existing)
 
+    go = go_components()
     ordered = [components[key] for key in sorted(components)]
+    ordered.extend(go[purl] for purl in sorted(go))
     return {
         "bomFormat": "CycloneDX",
         "specVersion": "1.5",
@@ -134,7 +175,12 @@ def main() -> int:
 
     components = document["components"]
     locks = len(lockfiles())
-    print("wrote {} ({} components from {} lockfiles)".format(output.relative_to(ROOT), len(components), locks))
+    go_modules = len(go_components())
+    print(
+        "wrote {} ({} components: {} from {} Cargo.lock files, {} Go modules)".format(
+            output.relative_to(ROOT), len(components), len(components) - go_modules, locks, go_modules
+        )
+    )
 
     if arguments.check:
         if not components:
@@ -142,6 +188,10 @@ def main() -> int:
             return 1
         if any(not component.get("purl") for component in components):
             print("SBOM component without a purl", file=sys.stderr)
+            return 1
+        refs = [component["bom-ref"] for component in components]
+        if len(refs) != len(set(refs)):
+            print("SBOM has duplicate bom-refs", file=sys.stderr)
             return 1
     return 0
 

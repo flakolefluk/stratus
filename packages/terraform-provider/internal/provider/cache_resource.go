@@ -16,7 +16,10 @@ import (
 	"github.com/flakolefluk/stratus/packages/terraform-provider/internal/client"
 )
 
-var _ resource.Resource = &cacheResource{}
+var (
+	_ resource.Resource                = &cacheResource{}
+	_ resource.ResourceWithImportState = &cacheResource{}
+)
 
 // NewCacheResource returns the stratus_cache resource.
 func NewCacheResource() resource.Resource {
@@ -38,6 +41,10 @@ type cacheModel struct {
 	URL               types.String `tfsdk:"url"`
 	Host              types.String `tfsdk:"host"`
 	Port              types.Int64  `tfsdk:"port"`
+}
+
+func (r *cacheResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	setImportState(ctx, req, resp)
 }
 
 func (r *cacheResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
