@@ -66,7 +66,11 @@ Runtime workloads get the same treatment at a lower intensity:
 - Build and command pods carry no service-account token and run with explicit
   CPU, memory, and ephemeral-storage requests/limits (loop 598); the memory
   and disk limits are enforced by the kubelet (OOM kill, eviction).
-- Still pending from this ADR: egress allowlists/metadata blocking, per-process
+- Opt-in egress policies (`isolation.egress.blockMetadata`) apply DNS plus
+  "everything except link-local" per environment and per Job component, and
+  are removed when disabled (loop 600). They need a CNI that enforces
+  NetworkPolicy; denial has not been proven on kindnet.
+- Still pending from this ADR: enforcement proof on Calico/Cilium, per-process
   (pids) limits (a kubelet setting, not a pod field), build-secret isolation
   beyond the git token, and admission-time image verification.
 

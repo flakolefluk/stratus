@@ -72,6 +72,15 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 600 shipped:** tenant egress policies. `STRATUS_BLOCK_METADATA=true`
+  (chart `isolation.egress.blockMetadata`) makes the operator apply a
+  per-environment NetworkPolicy (DNS to kube-system on 53, then
+  `0.0.0.0/0` except `169.254.0.0/16`) and the control plane apply
+  `stratus-{build,command}-egress`; disabling deletes them. Verified on kind:
+  four environment policies with the right selector/rules while staging stayed
+  200, a command created its policy, and removal cleaned all five. **kindnet
+  does not enforce NetworkPolicy**, so denial itself needs Calico/Cilium.
+  Tests **404**.
 - **Loop 599 shipped:** automatic AWS ECR tokens. `PUT
   /environments/{env}/registry/ecr` signs `GetAuthorizationToken` (SigV4,
   service `ecr`), writes the docker login, and stores the keys in
@@ -353,8 +362,8 @@
   and its README documents upgrades. Verified by building the Linux image and
   running it against a scratch database: 71 migrations from empty, then "no
   pending migrations" on the next rollout; pod Ready and Service reachable.
-- **Tests 401** (domain 37, control plane 262, generated Rust client 5, shared
-  secrets 10, operator 28, gateway 47, CLI 4, MCP 4, wake proxy 4), **277 MCP
+- **Tests 404** (domain 37, control plane 264, generated Rust client 5, shared
+  secrets 10, operator 29, gateway 47, CLI 4, MCP 4, wake proxy 4), **277 MCP
   tools**; Rust client **232 models / 272 typed methods** (340 methods).
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 pods at rest (production asleep after checks), 0 Jobs,
@@ -2543,10 +2552,11 @@ vertical slice.
 18. **Terraform provider** — the GitHub Action ships (440); a provider is
     unblocked but large and not started.
 19. **Build isolation hardening** — RuntimeClass plumbing, gVisor tenant
-    validation, BuildKit under gVisor, no service-account tokens, and
-    CPU/memory/disk caps are done (591-598). Remaining: egress
-    allowlists/metadata blocking (needs a policy-capable CNI), per-process
-    (pids) limits (kubelet config), and admission-time image verification.
+    validation, BuildKit under gVisor, no service-account tokens,
+    CPU/memory/disk caps, and metadata-blocking egress policies are done
+    (591-600). Remaining: proving egress denial on a policy-capable CNI
+    (Calico/Cilium; kindnet ignores NetworkPolicy), per-process (pids) limits
+    (kubelet config), and admission-time image verification.
 20. ~~**CLI/MCP/dashboard parity**~~ (done, loops 583-589: audit checkpoint
     panel, token rate window, platform metrics page).
 21. ~~**Observability + chart hardening**~~ (done, loops 561-582: /metrics,
@@ -2627,6 +2637,14 @@ vertical slice.
 > Jobs, and the in-cluster BuildKit build Job were all validated under gVisor
 > (loops 596/597); egress allowlists, per-process limits, and admission-time
 > image checks remain.
+>
+> **Egress policies are an allow-list.** `STRATUS_BLOCK_METADATA=true`
+> (chart `isolation.egress.blockMetadata`) applies one NetworkPolicy per
+> environment plus `stratus-{build,command}-egress` for Jobs: DNS to
+> kube-system on 53, then all egress except `169.254.0.0/16`. Turning it off
+> deletes them on the next reconcile/Job. **kindnet does not enforce
+> NetworkPolicy** — verify denial on Calico/Cilium before claiming the
+> protection.
 >
 > **ECR tokens refresh themselves.** `PUT /environments/{env}/registry/ecr`
 > stores the keys in `<env>-ecr` (labels `stratus.dev/registry=ecr`,

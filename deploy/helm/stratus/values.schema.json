@@ -64,6 +64,13 @@
             "ephemeralStorageRequest": { "type": "string" },
             "ephemeralStorageLimit": { "type": "string" }
           }
+        },
+        "egress": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "blockMetadata": { "type": "boolean" }
+          }
         }
       }
     },

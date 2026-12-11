@@ -150,6 +150,10 @@ spec:
             - name: STRATUS_TENANT_RUNTIME_CLASS
               value: {{ .Values.isolation.tenantRuntimeClass | quote }}
             {{- end }}
+            {{- if .Values.isolation.egress.blockMetadata }}
+            - name: STRATUS_BLOCK_METADATA
+              value: "true"
+            {{- end }}
             - name: STRATUS_BUILD_CPU_REQUEST
               value: {{ .Values.isolation.build.cpuRequest | quote }}
             - name: STRATUS_BUILD_CPU_LIMIT

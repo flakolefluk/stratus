@@ -111,6 +111,10 @@ spec:
             - name: STRATUS_TENANT_RUNTIME_CLASS
               value: {{ .Values.isolation.tenantRuntimeClass | quote }}
             {{- end }}
+            {{- if .Values.isolation.egress.blockMetadata }}
+            - name: STRATUS_BLOCK_METADATA
+              value: "true"
+            {{- end }}
             {{- if .Values.secrets.keyFile.secretName }}
             - name: STRATUS_SECRET_KEY_FILE
               value: {{ .Values.secrets.keyFile.path | quote }}

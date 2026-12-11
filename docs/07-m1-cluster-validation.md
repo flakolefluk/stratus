@@ -8010,3 +8010,37 @@ SigV4 `Authorization` header and `X-Amz-Target`:
 
 The dev environment is back on the normal control plane (no
 `STRATUS_ECR_ENDPOINT`); a real AWS account was not needed for this loop.
+
+## Tenant egress policies (loop 600)
+
+Tenant pods can now be kept away from cloud metadata addresses with an
+allow-list policy:
+
+- `STRATUS_BLOCK_METADATA=true` (chart `isolation.egress.blockMetadata`)
+  makes the operator apply a NetworkPolicy per environment selecting
+  `stratus.dev/application` + `stratus.dev/environment`, and makes the
+  control plane apply `stratus-build-egress` / `stratus-command-egress` for
+  Job components.
+- Rules: DNS to `kube-system` on 53/UDP and 53/TCP, then `0.0.0.0/0` except
+  `169.254.0.0/16` (where metadata services answer). NetworkPolicy egress is an
+  allow-list, so that is the only way to express "block link-local".
+- Disabling removes the policies: the operator deletes the environment ones on
+  the next reconcile, and the build/command path deletes its component policy.
+
+Verified on kind:
+
+- With the flag on, policies appeared for `staging`, `production`,
+  `smoke`, and `siren-pr-7` with the expected selector, `policyTypes:
+  [Egress]`, the two DNS rules, and the `0.0.0.0/0 except 169.254.0.0/16`
+  rule; the staging pod matched the selector and staging stayed **200**.
+- A one-off command created `stratus-command-egress` selecting
+  `stratus.dev/component=command`.
+- After removing the flag and restarting, the operator deleted the
+  environment policies and the next command removed the command policy; no
+  NetworkPolicy remained and staging/production stayed **200**.
+
+**Enforcement caveat:** the dev cluster's CNI is kindnet, which ignores
+NetworkPolicy. This loop verifies that the objects are created, select the
+right pods, and are removed when disabled; it does not prove that
+`169.254.169.254` becomes unreachable. That needs Calico/Cilium (or another
+policy-capable CNI), tracked as the remaining egress item.

@@ -112,6 +112,10 @@ impl BuildBackend for InClusterBuildBackend {
         let buildkitd_name = format!("{name}-buildkitd");
         let git_name = format!("{name}-git");
 
+        // Best effort: the build must not fail because its egress policy could
+        // not be applied (for example on a cluster without NetworkPolicy).
+        let _ = crate::services::egress::ensure("build").await;
+
         let registry = registry_host(&plan.image);
         let buildkitd_toml = if self.insecure_registry {
             registry

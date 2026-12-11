@@ -107,6 +107,9 @@ impl CommandTarget {
             .as_nanos();
         let name = format!("{environment}-command-{stamp}");
 
+        // Best effort: a missing egress policy must not block the command.
+        let _ = crate::services::egress::ensure("command").await;
+
         let job = command_job(
             &self.namespace,
             &name,

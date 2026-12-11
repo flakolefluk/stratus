@@ -125,6 +125,11 @@ isolation:
     memoryLimit: 4Gi
     ephemeralStorageRequest: 2Gi
     ephemeralStorageLimit: 10Gi
+  # Block cloud metadata (169.254.0.0/16) from tenant app pods and build/
+  # command Jobs with an egress allow-list. Requires a CNI that enforces
+  # NetworkPolicy (Calico, Cilium); kindnet ignores it.
+  egress:
+    blockMetadata: false
   # Caps for one-off environment commands (`/environments/{env}/commands`).
   commands:
     cpuRequest: 100m

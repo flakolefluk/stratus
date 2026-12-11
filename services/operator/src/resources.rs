@@ -14,6 +14,9 @@ use k8s_openapi::api::core::v1::{
     SecretKeySelector, SecurityContext, Service, ServiceAccount, ServicePort, ServiceSpec, TCPSocketAction, Volume,
     VolumeMount, VolumeResourceRequirements,
 };
+use k8s_openapi::api::networking::v1::{
+    IPBlock, NetworkPolicy, NetworkPolicyEgressRule, NetworkPolicyPeer, NetworkPolicyPort, NetworkPolicySpec,
+};
 use k8s_openapi::api::policy::v1::{PodDisruptionBudget, PodDisruptionBudgetSpec};
 use k8s_openapi::api::rbac::v1::{PolicyRule, Role, RoleBinding, RoleRef, Subject};
 use k8s_openapi::apimachinery::pkg::api::resource::Quantity;
@@ -32,6 +35,85 @@ fn normalized_runtime_class(value: Option<&str>) -> Option<String> {
 /// Kubernetes RuntimeClass for tenant application pods, when configured.
 fn tenant_runtime_class() -> Option<String> {
     normalized_runtime_class(std::env::var("STRATUS_TENANT_RUNTIME_CLASS").ok().as_deref())
+}
+
+/// Whether tenant pods get the metadata-blocking egress policy.
+pub fn block_metadata() -> bool {
+    std::env::var("STRATUS_BLOCK_METADATA")
+        .map(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+        .unwrap_or(false)
+}
+
+/// The egress policy for an environment's application pods.
+///
+/// NetworkPolicy egress rules are allow-lists, so "block the metadata service"
+/// means "allow everything except link-local". DNS goes to kube-system
+/// explicitly because a deny-by-default egress policy would otherwise break
+/// name resolution. Enforcement needs a policy-capable CNI (Calico, Cilium);
+/// kindnet ignores NetworkPolicy.
+pub fn egress_network_policy_for(environment: &Environment) -> NetworkPolicy {
+    let name = environment.name_any();
+    let namespace = environment.namespace().unwrap_or_else(|| "default".to_string());
+    let labels = labels(environment);
+
+    NetworkPolicy {
+        metadata: ObjectMeta {
+            name: Some(name),
+            namespace: Some(namespace),
+            labels: Some(labels.clone()),
+            owner_references: environment.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(NetworkPolicySpec {
+            pod_selector: LabelSelector {
+                match_labels: Some(BTreeMap::from([
+                    (
+                        "stratus.dev/application".to_string(),
+                        environment.spec.application.clone(),
+                    ),
+                    ("stratus.dev/environment".to_string(), environment.name_any()),
+                ])),
+                ..Default::default()
+            },
+            policy_types: Some(vec!["Egress".to_string()]),
+            egress: Some(vec![
+                dns_egress_rule("UDP"),
+                dns_egress_rule("TCP"),
+                NetworkPolicyEgressRule {
+                    to: Some(vec![NetworkPolicyPeer {
+                        ip_block: Some(IPBlock {
+                            cidr: "0.0.0.0/0".to_string(),
+                            except: Some(vec!["169.254.0.0/16".to_string()]),
+                        }),
+                        ..Default::default()
+                    }]),
+                    ..Default::default()
+                },
+            ]),
+            ..Default::default()
+        }),
+    }
+}
+
+fn dns_egress_rule(protocol: &str) -> NetworkPolicyEgressRule {
+    NetworkPolicyEgressRule {
+        ports: Some(vec![NetworkPolicyPort {
+            port: Some(IntOrString::Int(53)),
+            protocol: Some(protocol.to_string()),
+            ..Default::default()
+        }]),
+        to: Some(vec![NetworkPolicyPeer {
+            namespace_selector: Some(LabelSelector {
+                match_labels: Some(BTreeMap::from([(
+                    "kubernetes.io/metadata.name".to_string(),
+                    "kube-system".to_string(),
+                )])),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }]),
+        ..Default::default()
+    }
 }
 
 /// Decrypt sealed environment values before they reach a pod.
@@ -2354,6 +2436,43 @@ mod tests {
                 == Some("siren-db-env"))
         );
         assert!(deployment.metadata.owner_references.is_some());
+    }
+
+    #[test]
+    fn egress_policy_blocks_metadata_and_allows_dns() {
+        let environment = environment();
+        let policy = egress_network_policy_for(&environment);
+        let spec = policy.spec.expect("policy spec");
+
+        assert_eq!(policy.metadata.name.as_deref(), Some("production"));
+        assert_eq!(spec.policy_types, Some(vec!["Egress".to_string()]));
+        let selector = spec.pod_selector.match_labels.expect("selector");
+        assert_eq!(
+            selector.get("stratus.dev/application").map(String::as_str),
+            Some("siren")
+        );
+        assert_eq!(
+            selector.get("stratus.dev/environment").map(String::as_str),
+            Some("production")
+        );
+
+        let rules = spec.egress.expect("egress rules");
+        assert_eq!(rules.len(), 3);
+
+        let general = rules.last().expect("general rule");
+        let block = general
+            .to
+            .as_ref()
+            .and_then(|peers| peers.first())
+            .and_then(|peer| peer.ip_block.as_ref())
+            .expect("ip block");
+        assert_eq!(block.cidr, "0.0.0.0/0");
+        assert_eq!(block.except, Some(vec!["169.254.0.0/16".to_string()]));
+
+        for rule in &rules[..2] {
+            let port = &rule.ports.as_ref().expect("ports")[0];
+            assert_eq!(port.port, Some(IntOrString::Int(53)));
+        }
     }
 
     #[test]
