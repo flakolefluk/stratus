@@ -455,7 +455,8 @@ fn tools() -> Value {
                     "max_databases": { "type": "integer" },
                     "max_caches": { "type": "integer" },
                     "max_queues": { "type": "integer" },
-                    "max_previews": { "type": "integer" }
+                    "max_previews": { "type": "integer" },
+                    "api_ip_allowlist": { "type": "string", "description": "Comma-separated IPv4/IPv6 addresses or CIDR blocks allowed to use the API." }
                 },
                 "required": ["name", "slug"]
             }
@@ -482,7 +483,8 @@ fn tools() -> Value {
                     "notification_url": { "type": "string" },
                     "notification_email": { "type": "string" },
                     "usage_alert_threshold": { "type": "integer", "minimum": 0, "maximum": 100 },
-                    "audit_retention_days": { "type": "integer", "description": "Audit retention in days; cannot exceed the platform window." }
+                    "audit_retention_days": { "type": "integer", "description": "Audit retention in days; cannot exceed the platform window." },
+                    "api_ip_allowlist": { "type": "string", "description": "Comma-separated IPv4/IPv6 addresses or CIDR blocks allowed to use the API." }
                 },
                 "required": ["organization"]
             }
@@ -2486,6 +2488,16 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "audit_checkpoint",
+            "description": "Hash and store the audit rows since the newest integrity checkpoint.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
+            "name": "audit_verify",
+            "description": "Recompute the newest audit integrity checkpoint and report whether it matches.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
             "name": "list_audit_logs",            "description": "List recent audit events, optionally filtered.",
             "inputSchema": {
                 "type": "object",
@@ -3599,6 +3611,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "notification_email",
                 "usage_alert_threshold",
                 "audit_retention_days",
+                "api_ip_allowlist",
             ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();
@@ -4568,6 +4581,14 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             });
             let result: Value = api.post("/audit-logs/prune", &body).await?;
             pretty(result)
+        }
+        "audit_checkpoint" => {
+            let report: Value = api.post("/audit-logs/checkpoint", &json!({})).await?;
+            pretty(report)
+        }
+        "audit_verify" => {
+            let report: Value = api.get("/audit-logs/verify").await?;
+            pretty(report)
         }
         "list_audit_logs" => {
             let limit = arguments.get("limit").and_then(Value::as_i64).unwrap_or(50);
@@ -6175,6 +6196,8 @@ mod tests {
             "list_route_wakes",
             "remove_route_certificate",
             "list_audit_logs",
+            "audit_checkpoint",
+            "audit_verify",
             "cancel_deployment",
             "list_queues",
             "autoscale_queues",

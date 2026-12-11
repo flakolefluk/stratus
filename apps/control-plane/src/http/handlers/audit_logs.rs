@@ -35,12 +35,15 @@ pub async fn prune(Valid(form): Valid<PruneAudit>) -> Response {
     }
 
     match AuditLog::query().filter(AuditLog::created_at.lt(cutoff)).delete().await {
-        Ok(deleted) => Json(serde_json::json!({
-            "dry_run": false,
-            "older_than_days": form.older_than_days,
-            "deleted": deleted,
-        }))
-        .into_response(),
+        Ok(deleted) => {
+            let _ = crate::services::audit_integrity::forget_pruned().await;
+            Json(serde_json::json!({
+                "dry_run": false,
+                "older_than_days": form.older_than_days,
+                "deleted": deleted,
+            }))
+            .into_response()
+        }
         Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
     }
 }
@@ -191,5 +194,29 @@ mod tests {
         assert_eq!(csv_field("a,b"), "\"a,b\"");
         assert_eq!(csv_field("say \"hi\""), "\"say \"\"hi\"\"\"");
         assert_eq!(csv_field("line\nbreak"), "\"line\nbreak\"");
+    }
+}
+
+/// Hash and store the audit rows since the newest checkpoint (admin).
+pub async fn checkpoint() -> Response {
+    if let Err(response) = access::require_platform_admin().await {
+        return response;
+    }
+
+    match crate::services::audit_integrity::checkpoint().await {
+        Ok(report) => Json(report).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Recompute the newest checkpoint and report whether the range still matches.
+pub async fn verify() -> Response {
+    if access::require_permission_anywhere(Permission::AuditRead).await.is_err() {
+        return (StatusCode::FORBIDDEN, "requires the audit:read permission").into_response();
+    }
+
+    match crate::services::audit_integrity::verify().await {
+        Ok(report) => Json(report).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }

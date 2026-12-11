@@ -7779,3 +7779,33 @@ decode test for the new shapes, and the smoke example reads live variables,
 secrets, releases, maintenance, grants, and audit events. Control-plane code did
 not change in these loops, so the release binary from loop 542 remains current.
 Tests **372** (client 5); `make doctor` green; disk ~7 GB.
+
+## API security and audit integrity (loops 546-560)
+
+Three hardening surfaces shipped without touching the blocked install,
+publishing, ACME, MySQL/SQS, cosign, multi-cluster, or multi-node items:
+
+- **Per-token API rate limiting.** A fixed one-minute window stored on
+  `api_tokens` (`window_started_at`, `window_count`) works across replicas.
+  `STRATUS_API_RATE_LIMIT_PER_MINUTE` (chart `security.apiRateLimitPerMinute`,
+  default 600, `0` disables) refuses extra calls with 429 and
+  `Retry-After`/`X-RateLimit-*` headers; accepted calls carry the same limit
+  headers. Unit tests cover window rollover, refusal, and fresh state.
+- **Organization API IP allowlists.** `organizations.api_ip_allowlist` holds a
+  comma-separated list of IPv4/IPv6 addresses and CIDR blocks; org-scoped
+  tokens from other addresses get 403. Invalid entries are rejected on create
+  and update; the parser tests IPv4, IPv6, zero prefixes, mixed families, and
+  invalid input. Exposed through API, CLI (`--api-ip-allowlist`), MCP, and the
+  organization form.
+- **Tamper-evident audit checkpoints.** `audit_checkpoints` stores a chained
+  SHA-256 digest of each range plus row counts. `POST /audit-logs/checkpoint`
+  (admin) hashes new events; `GET /audit-logs/verify` (`audit:read`)
+  recomputes the newest range and reports digest/count mismatches and
+  uncheckpointed rows. A daily 03:02 task creates one, retention pruning drops
+  checkpoints that would reference deleted rows, and CLI/MCP expose both.
+
+Verified live after a release rebuild: an org-scoped token was refused from an
+address outside the allowlist and accepted from one inside it; a checkpoint
+verified, and changing a row made verification fail; a temporarily low rate
+limit returned 429 with `Retry-After`. Tests **385**; MCP **276 tools**; SDK
+**232 models / 271 typed methods**; `make doctor` green.

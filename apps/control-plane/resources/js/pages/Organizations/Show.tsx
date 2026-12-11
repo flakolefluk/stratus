@@ -21,6 +21,7 @@ type Organization = {
     usage_alert_threshold: number;
     export_bucket?: string | null;
     audit_retention_days?: number | null;
+    api_ip_allowlist?: string | null;
 };
 
 type Member = {
@@ -261,6 +262,18 @@ export default function OrganizationShow({
                                     : String(organization.audit_retention_days)
                             }
                             className="mt-1 w-full rounded border px-3 py-2"
+                        />
+                    </label>
+                    <label className="col-span-3 text-sm">
+                        <span className="block text-neutral-500">
+                            API IP allowlist (comma-separated addresses or CIDRs; blank allows all)
+                        </span>
+                        <input
+                            type="text"
+                            name="api_ip_allowlist"
+                            defaultValue={organization.api_ip_allowlist ?? ''}
+                            placeholder="203.0.113.0/24, 2001:db8::/32"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
                         />
                     </label>
                     <label className="col-span-3 text-sm">

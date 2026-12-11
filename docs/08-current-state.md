@@ -46,13 +46,14 @@
 > canary, commands/pods/events, deploy hooks, notifications, doctor, cache
 > purge, members, log drains, and health sampling — 90 models / 85 typed
 > methods; loops 543-545 then added schemas for every remaining JSON
-> response — 230 models / 269 typed methods. Remaining work is install/publishing, public
+> response — 232 models / 271 typed methods; loops 546-560 added per-token
+> API rate limits, organization IP allowlists, and audit integrity checkpoints. Remaining work is install/publishing, public
 > ACME/DNS, large adapters (MySQL/SQS/ECR), keyless cosign, fresh-host
 > onboarding, multi-cluster, more SDK schemas, and multi-node HA. See `docs/09-session-performance.md` for the rules.
 
 ### State at this handoff
 
-- **Context:** **~352k / 1,000,000 (35%)** after loops 532-545; **349 session
+- **Context:** **~446k / 1,000,000 (45%)** after loops 532-560; **473 session
   messages**. Compaction is not needed for this pass; start the next pass in a
   fresh session anyway. Tree is clean after the batch push with this handoff.
 - **HEAD:** run `git log -1`. **CI is account-blocked:** every job since the
@@ -60,6 +61,20 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 560 shipped:** pass handoff and final verification (below).
+- **Loop 559 shipped:** live sweep: org allowlist 403/200, checkpoint verify,
+  rate-limit 429 headers, `make doctor`, release restart.
+- **Loop 558 shipped:** docs, chart values (security), and OpenAPI for the new
+  surfaces; control-plane tests 248.
+- **Loop 557 shipped:** audit checkpoint HTTP endpoints, daily 03:02 task,
+  CLI `audit-checkpoint`/`audit-verify`, MCP tools, OpenAPI + generated client.
+- **Loop 556 shipped:** tamper-evident audit checkpoints (migration, model,
+  digest service, prune-safe forgetting, unit tests).
+- **Loop 555 shipped:** organization API IP allowlists (CIDR parser, migration,
+  middleware enforcement, model/API/CLI/MCP/dashboard).
+- **Loop 554 shipped:** chart value `security.apiRateLimitPerMinute` and docs.
+- **Loop 553 shipped:** per-token API rate limiting (migration, fixed window,
+  middleware, 429 + `Retry-After`/`X-RateLimit-*`, tests).
 - **Loop 545 shipped:** SCIM 2.0 response schemas (list/user/group/service
   config), registry prune, resource preview/grants, and the three alert senders;
   every non-JSON endpoint (CSV, text, NDJSON, SQL, octet-stream) now documents
@@ -89,8 +104,8 @@
   members (32 models / 43 typed methods) and a `make dev` working-directory fix.
 - **Loop 541 shipped:** typed `setApplicationMember`, `runLogDrain`,
   `sampleEnvironmentHealth`, and `testRouteAlert` responses; the generated Rust
-  client is **230 models / 269 typed methods** across every JSON response
-  (loops 543-545).
+  client is **232 models / 271 typed methods** across every JSON response
+  (loops 543-545), plus `checkpointAuditLogs` and `verifyAuditLogs`.
 - **Loop 540 shipped:** typed environment doctor and cache-purge responses.
 - **Loop 539 shipped:** typed deploy-hook state, notification deliveries, test
   delivery, and retry responses; the earlier "Delivered channels" shape is
@@ -202,16 +217,16 @@
   and its README documents upgrades. Verified by building the Linux image and
   running it against a scratch database: 71 migrations from empty, then "no
   pending migrations" on the next rollout; pod Ready and Service reachable.
-- **Tests 372** (domain 37, control plane 235, generated Rust client 5, shared
-  secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **274 MCP
-  tools**; Rust client **230 models / 269 typed methods**.
+- **Tests 385** (domain 37, control plane 248, generated Rust client 5, shared
+  secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **276 MCP
+  tools**; Rust client **232 models / 271 typed methods**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 pods at rest (production asleep after checks), 0 Jobs,
   only the `siren` application and PR 7 preview, the operator `smoke` fixture,
   no caches/databases/queues, no custom roles or org-scoped tokens left over.
   `make doctor` passes; the stack runs under `make dev` (PIDs in `.dev/`).
-- **Disk:** **~7.4 GB host** after removing the shared targets for this
-  handoff. Build in the Docker VM (not the external SSD, which is very slow for
+- **Disk:** **~4.3 GB host** after removing the shared targets for this
+  handoff; prune Docker images before the next large build. Build in the Docker VM (not the external SSD, which is very slow for
   Cargo) and copy only the finished binary out.
 - **Build note:** the gateway image is rebuilt from the Zot rust builder because
   Docker Hub rate limits appear intermittently (`docker build -f
@@ -1248,7 +1263,7 @@ Start a fresh session in this directory and send exactly this:
 > sealing key can be a Vault Transit ciphertext; CI emits a CycloneDX SBOM;
 > `make ci` mirrors the workflow locally; `make doctor` checks the stack;
 > `make dev`/`make dev-stop` run it; `make preflight` and `docs/12` cover an
-> install; ADR-0008 covers distribution; the SDK has 230 models / 269 typed
+> install; ADR-0008 covers distribution; the SDK has 232 models / 271 typed
 > methods; search honors app grants; and dashboard login is per-IP throttled.
 > The remaining work is install/publishing, public ACME/DNS, bundled MySQL/SQS,
 > ECR refresh, keyless cosign, multi-cluster, more SDK schemas, and multi-node
@@ -1261,9 +1276,9 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   operator, CLI, MCP. The gateway image was rebuilt and imported; it runs
   response caching, TLS termination, Basic-auth enforcement, gzip compression,
   and per-host request/5xx/wake metrics.
-- Tests: **372** total (domain 37, control plane 235, generated Rust client 5,
+- Tests: **385** total (domain 37, control plane 248, generated Rust client 5,
   shared secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4).
-  MCP exposes **274 tools**.
+  MCP exposes **276 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
@@ -2369,7 +2384,7 @@ vertical slice.
 15. **First real install** — the local stack is one command (`make dev`) and the
     target cluster has `make preflight` + `docs/12`, but acceptance still needs
     a host outside this Mac.
-16. **More typed Rust SDK responses** — 230 models / 269 typed methods today
+16. **More typed Rust SDK responses** — 232 models / 271 typed methods today
     (loops 506-541); the remaining operations need response schemas.
 17. **ECR credential refresh** — AWS registries need a 12-hour token; static
     dockerconfigjson works today, automatic refresh is not built.
@@ -2406,6 +2421,22 @@ vertical slice.
 > `EnvironmentSpec`, keep `#[serde(skip_serializing_if = "Option::is_none")]`;
 > otherwise a derived preview sends `null` for unset fields and the CRD rejects
 > the apply.
+>
+> **API tokens have a per-minute window.** `STRATUS_API_RATE_LIMIT_PER_MINUTE`
+> (default 600, `0` disables) is stored on `api_tokens` as
+> `window_started_at`/`window_count`; refused calls get 429 with
+> `Retry-After` and `X-RateLimit-*`. A restart does not reset the window.
+>
+> **Organization IP allowlists only cover organization-scoped tokens.** The
+> auth middleware checks `token.organization_id`; platform-admin tokens (no
+> organization) are exempt. An allowlist that does not match the client
+> address denies requests even when `x-real-ip` is missing.
+>
+> **Audit checkpoints are range-based.** `POST /audit-logs/checkpoint` hashes
+> `(from_id, up_to_id]` seeded by the previous digest; `GET /audit-logs/verify`
+> recomputes the newest range. Retention pruning removes checkpoints whose
+> range starts before the oldest retained row, so verification is only
+> meaningful for retained history.
 >
 > **OIDC uses `userinfo`, not the ID token.** `STRATUS_OIDC_*` enables the
 > login link; the access token is checked against `userinfo_endpoint` and the

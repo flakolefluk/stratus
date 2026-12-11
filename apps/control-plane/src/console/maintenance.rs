@@ -137,6 +137,9 @@ pub async fn prune_audit_scheduled() -> laravel::Result<()> {
         .delete()
         .await?;
 
+    crate::services::audit_integrity::forget_pruned()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
     prune_organization_retention().await?;
 
     Ok(())
@@ -1014,4 +1017,11 @@ pub async fn prune_build_cache_scheduled() -> laravel::Result<()> {
     let _ = crate::services::build_cache::prune(false).await;
 
     Ok(())
+}
+
+pub async fn audit_checkpoint_scheduled() -> laravel::Result<()> {
+    crate::services::audit_integrity::checkpoint()
+        .await
+        .map(|_| ())
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))
 }

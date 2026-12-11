@@ -1,6 +1,7 @@
 pub mod api_token;
 pub mod application;
 pub mod application_member;
+pub mod audit_checkpoint;
 pub mod audit_log;
 pub mod audit_subscription;
 pub mod bucket;
@@ -34,6 +35,7 @@ pub mod user;
 pub use api_token::ApiToken;
 pub use application::Application;
 pub use application_member::ApplicationMember;
+pub use audit_checkpoint::AuditCheckpoint;
 pub use audit_log::AuditLog;
 pub use audit_subscription::AuditSubscription;
 pub use bucket::Bucket;

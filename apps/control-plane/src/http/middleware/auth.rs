@@ -68,6 +68,22 @@ pub async fn require_api_token(request: Request, next: Next) -> laravel::Result<
         return Err(laravel::abort_with(StatusCode::UNAUTHORIZED, "token has expired"));
     }
 
+    if let Some(organization_id) = token.organization_id
+        && let Some(organization) = crate::models::Organization::query()
+            .filter(crate::models::Organization::id.eq(organization_id))
+            .first()
+            .await?
+        && !crate::services::ip_allowlist::allows(
+            organization.api_ip_allowlist.as_deref().unwrap_or(""),
+            ip.as_deref().unwrap_or(""),
+        )
+    {
+        return Err(laravel::abort_with(
+            StatusCode::FORBIDDEN,
+            "this organization does not allow API access from this address",
+        ));
+    }
+
     let scope = if request.path().starts_with("/api/tokens") {
         "write"
     } else {
@@ -85,11 +101,53 @@ pub async fn require_api_token(request: Request, next: Next) -> laravel::Result<
     }
 
     let used_at = laravel::now();
-    let _ = update!(token {
-        last_used_at: Some(used_at),
-        last_used_ip: ip.clone()
-    })
-    .await;
+    let limit = crate::services::api_rate_limit::window_limit();
+    let slot = (limit > 0).then(|| {
+        crate::services::api_rate_limit::take_slot(
+            crate::services::api_rate_limit::unix_now(),
+            token.window_started_at,
+            token.window_count,
+            limit,
+        )
+    });
+
+    if let Some((start, count, Some(retry_after))) = slot {
+        let _ = update!(token {
+            window_started_at: Some(start),
+            window_count: Some(count)
+        })
+        .await;
+
+        let mut response = Response::new((StatusCode::TOO_MANY_REQUESTS, "api rate limit exceeded"));
+        let headers = response.headers_mut();
+        for (name, value) in [
+            ("x-ratelimit-limit", limit),
+            ("x-ratelimit-remaining", 0),
+            ("retry-after", retry_after),
+        ] {
+            if let Ok(value) = value.to_string().parse() {
+                headers.insert(name, value);
+            }
+        }
+
+        return Ok(response);
+    }
+
+    if let Some((start, count, None)) = slot {
+        let _ = update!(token {
+            last_used_at: Some(used_at),
+            last_used_ip: ip.clone(),
+            window_started_at: Some(start),
+            window_count: Some(count)
+        })
+        .await;
+    } else {
+        let _ = update!(token {
+            last_used_at: Some(used_at),
+            last_used_ip: ip.clone()
+        })
+        .await;
+    }
 
     let user = match token.user_id {
         Some(id) => User::query().filter(User::id.eq(id)).first().await?,
@@ -100,7 +158,7 @@ pub async fn require_api_token(request: Request, next: Next) -> laravel::Result<
         .map(|user| user.email.clone())
         .unwrap_or_else(|| token.name.clone());
 
-    Ok(crate::services::access::with_token_scope(
+    let mut response = crate::services::access::with_token_scope(
         token.organization_id,
         token.application_id,
         token.environment_id,
@@ -111,5 +169,19 @@ pub async fn require_api_token(request: Request, next: Next) -> laravel::Result<
             .await
         }),
     )
-    .await)
+    .await;
+
+    if let Some((_, count, None)) = slot {
+        let headers = response.headers_mut();
+        for (name, value) in [
+            ("x-ratelimit-limit", limit),
+            ("x-ratelimit-remaining", (limit - i64::from(count)).max(0)),
+        ] {
+            if let Ok(value) = value.to_string().parse() {
+                headers.insert(name, value);
+            }
+        }
+    }
+
+    Ok(response)
 }

@@ -230,11 +230,35 @@ pub struct AuditLogRecord {
     pub updated_at: String,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct AuditCheckpointResult {
+    pub created: bool,
+    pub id: Option<i64>,
+    pub from_id: i64,
+    pub up_to_id: i64,
+    pub rows: i64,
+    pub digest: String,
+    pub message: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct AuditPrune {
     pub dry_run: bool,
     pub older_than_days: i64,
     pub deleted: i64,
     pub matched: Option<i64>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct AuditVerifyResult {
+    pub ok: bool,
+    pub reason: Option<String>,
+    pub checkpoint_id: Option<i64>,
+    pub from_id: Option<i64>,
+    pub up_to_id: Option<i64>,
+    pub expected_rows: Option<i64>,
+    pub actual_rows: Option<i64>,
+    pub expected_digest: Option<String>,
+    pub actual_digest: Option<String>,
+    pub uncheckpointed: i64,
+    pub checked_at: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SentCount {
@@ -1063,6 +1087,7 @@ pub struct Organization {
     pub max_queues: Option<i64>,
     pub max_previews: Option<i64>,
     pub audit_retention_days: Option<i64>,
+    pub api_ip_allowlist: Option<String>,
     pub max_compute_seconds: Option<i64>,
     pub max_database_gib_seconds: Option<i64>,
     pub max_cache_mib_seconds: Option<i64>,
@@ -2031,6 +2056,10 @@ impl Client {
     pub async fn list_audit_logs(&self, query: &[(&str, &str)]) -> Result<Vec<AuditLogRecord>, Error> {
         self.request("GET", &"/audit-logs", query, None).await
     }
+    /// Hash and store the audit rows since the newest integrity checkpoint
+    pub async fn checkpoint_audit_logs(&self) -> Result<AuditCheckpointResult, Error> {
+        self.request("POST", &"/audit-logs/checkpoint", &[], None).await
+    }
     /// Download filtered audit events as CSV
     pub async fn export_audit_logs(&self, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
         self.request_value("GET", &"/audit-logs/export", query, None).await
@@ -2038,6 +2067,10 @@ impl Client {
     /// List or delete audit events older than N days
     pub async fn prune_audit_logs(&self, body: &serde_json::Value) -> Result<AuditPrune, Error> {
         self.request("POST", &"/audit-logs/prune", &[], Some(body)).await
+    }
+    /// Recompute the newest audit checkpoint and report whether it matches
+    pub async fn verify_audit_logs(&self) -> Result<AuditVerifyResult, Error> {
+        self.request("GET", &"/audit-logs/verify", &[], None).await
     }
     /// Email organizations whose databases have failed or stale backups
     pub async fn send_backup_alerts(&self) -> Result<SentCount, Error> {

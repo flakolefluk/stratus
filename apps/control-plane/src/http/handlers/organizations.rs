@@ -167,6 +167,8 @@ pub struct StoreOrganization {
     usage_alert_threshold: Option<i32>,
     #[validate(max_length(63))]
     export_bucket: Option<String>,
+    #[validate(max_length(4096))]
+    api_ip_allowlist: Option<String>,
 }
 
 #[laravel::input]
@@ -195,6 +197,8 @@ pub struct UpdateOrganization {
     #[validate(max_length(63))]
     export_bucket: Sometimes<Option<String>>,
     audit_retention_days: Sometimes<Option<i32>>,
+    #[validate(max_length(4096))]
+    api_ip_allowlist: Sometimes<Option<String>>,
 }
 
 /// Download the caller's visible organizations as CSV.
@@ -401,6 +405,10 @@ pub async fn store(Valid(form): Valid<StoreOrganization>) -> Response {
             .export_bucket
             .map(|bucket| bucket.trim().to_string())
             .filter(|bucket| !bucket.is_empty()),
+        api_ip_allowlist: form
+            .api_ip_allowlist
+            .map(|list| list.trim().to_string())
+            .filter(|list| !list.is_empty()),
     })
     .await
     {
@@ -475,6 +483,20 @@ pub async fn update(mut organization: Organization, Valid(form): Valid<UpdateOrg
             .into_response();
     }
     set_limit!(audit_retention_days, form.audit_retention_days);
+
+    if let Sometimes::Present(list) = form.api_ip_allowlist {
+        let list = list.map(|list| list.trim().to_string()).filter(|list| !list.is_empty());
+        if let Some(invalid) = list.as_deref().and_then(crate::services::ip_allowlist::invalid_entry) {
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!("{invalid} is not an IP address or CIDR block"),
+            )
+                .into_response();
+        }
+        if let Err(error) = update!(organization { api_ip_allowlist: list }).await {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    }
 
     if let Sometimes::Present(url) = form.notification_url {
         let url = url.map(|url| url.trim().to_string()).filter(|url| !url.is_empty());

@@ -50,6 +50,8 @@ pub fn routes(route: &mut Router) {
     route.get("/audit-logs", audit_logs::index);
     route.get("/audit-logs/export", audit_logs::export);
     route.post("/audit-logs/prune", audit_logs::prune);
+    route.post("/audit-logs/checkpoint", audit_logs::checkpoint);
+    route.get("/audit-logs/verify", audit_logs::verify);
     route.post("/usage/alerts", usage::alerts);
     route.post("/usage/digest", usage::digest);
 

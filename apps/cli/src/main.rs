@@ -867,6 +867,10 @@ enum Command {
         #[arg(long)]
         output: Option<String>,
     },
+    /// Hash and store the audit rows since the newest checkpoint.
+    AuditCheckpoint,
+    /// Recompute the newest audit checkpoint and report whether it matches.
+    AuditVerify,
     /// Dry-run or delete audit events older than N days.
     AuditPrune {
         #[arg(long)]
@@ -918,6 +922,9 @@ enum Command {
         max_queues: Option<u32>,
         #[arg(long)]
         max_previews: Option<u32>,
+        /// Comma-separated IPv4/IPv6 addresses or CIDRs allowed to use the API.
+        #[arg(long)]
+        api_ip_allowlist: Option<String>,
     },
     /// Show usage summary for an organization.
     OrgOverview { organization: String },
@@ -960,6 +967,9 @@ enum Command {
         /// Audit retention in days (cannot exceed the platform window).
         #[arg(long)]
         audit_retention_days: Option<i32>,
+        /// Comma-separated IPv4/IPv6 addresses or CIDRs allowed to use the API.
+        #[arg(long)]
+        api_ip_allowlist: Option<String>,
     },
     /// Delete an empty organization.
     OrgDelete {
@@ -2238,6 +2248,8 @@ struct StoreOrganization {
     max_caches: Option<u32>,
     max_queues: Option<u32>,
     max_previews: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    api_ip_allowlist: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2274,6 +2286,8 @@ struct UpdateOrganization {
     usage_alert_threshold: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     audit_retention_days: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    api_ip_allowlist: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -5445,6 +5459,35 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 None => print!("{body}"),
             }
         }
+        Command::AuditCheckpoint => {
+            let response: serde_json::Value = client.post("/audit-logs/checkpoint", &serde_json::json!({})).await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else if response["created"].as_bool() == Some(true) {
+                println!(
+                    "checkpoint {} covers rows {}-{} ({} rows)",
+                    response["id"], response["from_id"], response["up_to_id"], response["rows"]
+                );
+            } else {
+                println!("no new audit events to checkpoint");
+            }
+        }
+        Command::AuditVerify => {
+            let response: serde_json::Value = client.get("/audit-logs/verify").await?;
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&response)?);
+            } else if response["ok"].as_bool() == Some(true) {
+                println!(
+                    "audit checkpoint {} verified ({} rows, {} uncheckpointed)",
+                    response["checkpoint_id"], response["actual_rows"], response["uncheckpointed"]
+                );
+            } else {
+                println!(
+                    "audit checkpoint failed: {} (expected {} rows, found {})",
+                    response["reason"], response["expected_rows"], response["actual_rows"]
+                );
+            }
+        }
         Command::AuditPrune { older_than_days, apply } => {
             let response: serde_json::Value = client
                 .post(
@@ -5497,6 +5540,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             max_caches,
             max_queues,
             max_previews,
+            api_ip_allowlist,
         } => {
             let organization: Organization = client
                 .post(
@@ -5510,6 +5554,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         max_caches,
                         max_queues,
                         max_previews,
+                        api_ip_allowlist,
                     },
                 )
                 .await?;
@@ -5559,6 +5604,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             notification_email,
             usage_alert_threshold,
             audit_retention_days,
+            api_ip_allowlist,
         } => {
             let organization: Organization = client
                 .patch(
@@ -5580,6 +5626,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         notification_email,
                         usage_alert_threshold,
                         audit_retention_days,
+                        api_ip_allowlist,
                     },
                 )
                 .await?;

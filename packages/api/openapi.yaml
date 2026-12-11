@@ -4765,11 +4765,36 @@ paths:
       responses:
         "200":
           description: Prune report
-          description: Prune report
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuditPrune"
+  /audit-logs/checkpoint:
+    post:
+      operationId: checkpointAuditLogs
+      summary: Hash and store the audit rows since the newest integrity checkpoint
+      responses:
+        "200":
+          description: Checkpoint report (or a no-new-events result)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditCheckpointResult"
+        "403":
+          description: Requires a platform administrator
+  /audit-logs/verify:
+    get:
+      operationId: verifyAuditLogs
+      summary: Recompute the newest audit checkpoint and report whether it matches
+      responses:
+        "200":
+          description: Verification report with digests, row counts, and uncheckpointed rows
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditVerifyResult"
+        "403":
+          description: Requires the audit:read permission
   /deployments/{deployment}/logs/search:
     parameters:
       - name: deployment
@@ -7314,6 +7339,12 @@ components:
         audit_retention_days:
           type: integer
           description: Organization audit retention override (cannot exceed the platform window)
+        api_ip_allowlist:
+          type: string
+          maxLength: 4096
+        api_ip_allowlist:
+          type: [string, "null"]
+          description: Comma-separated IPv4/IPv6 addresses or CIDR blocks allowed to use the API; empty allows every address.
         max_compute_seconds:
           type: integer
           description: Rolling 30-day compute seconds cap
@@ -7396,6 +7427,9 @@ components:
           type: [integer, "null"]
         audit_retention_days:
           type: [integer, "null"]
+        api_ip_allowlist:
+          type: [string, "null"]
+          maxLength: 4096
     Application:
       type: object
       required: [id, name, slug, region, runtime, branch]
@@ -10712,3 +10746,47 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ScimAuthScheme"
+    AuditCheckpointResult:
+      type: object
+      required: [created, from_id, up_to_id, rows, digest]
+      properties:
+        created:
+          type: boolean
+        id:
+          type: [integer, "null"]
+        from_id:
+          type: integer
+        up_to_id:
+          type: integer
+        rows:
+          type: integer
+        digest:
+          type: string
+        message:
+          type: [string, "null"]
+    AuditVerifyResult:
+      type: object
+      required: [ok, uncheckpointed]
+      properties:
+        ok:
+          type: boolean
+        reason:
+          type: [string, "null"]
+        checkpoint_id:
+          type: [integer, "null"]
+        from_id:
+          type: [integer, "null"]
+        up_to_id:
+          type: [integer, "null"]
+        expected_rows:
+          type: [integer, "null"]
+        actual_rows:
+          type: [integer, "null"]
+        expected_digest:
+          type: [string, "null"]
+        actual_digest:
+          type: [string, "null"]
+        uncheckpointed:
+          type: integer
+        checked_at:
+          type: [string, "null"]

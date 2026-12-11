@@ -119,6 +119,8 @@ spec:
           env:
             - name: APP_URL
               value: "https://{{ .Values.ingress.host }}"
+            - name: STRATUS_API_RATE_LIMIT_PER_MINUTE
+              value: {{ .Values.security.apiRateLimitPerMinute | quote }}
             - name: STRATUS_BASE_DOMAIN
               value: {{ .Values.domain | quote }}
             - name: STRATUS_AUTO_CERTIFICATES

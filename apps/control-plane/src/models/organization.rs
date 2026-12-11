@@ -29,6 +29,9 @@ pub struct Organization {
     pub export_bucket: Option<String>,
     /// Organization-specific audit retention; must not exceed the platform window.
     pub audit_retention_days: Option<i32>,
+    /// Comma-separated IPv4/IPv6 addresses and CIDR blocks allowed to call the
+    /// API with this organization's tokens; empty allows every address.
+    pub api_ip_allowlist: Option<String>,
     /// GitHub OAuth/PAT token; sealed at rest and never serialized.
     #[serde(skip)]
     pub github_token: Option<String>,

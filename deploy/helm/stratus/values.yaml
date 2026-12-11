@@ -84,6 +84,11 @@ controlPlane:
     QUEUE_CONNECTION: database
     BROADCAST_CONNECTION: log
 
+security:
+  # Requests allowed per API token per minute; 0 disables the fixed-window
+  # limiter. Refused calls get 429 plus Retry-After and X-RateLimit-* headers.
+  apiRateLimitPerMinute: 600
+
 observability:
   # Export control-plane spans to an OTLP/HTTP collector. Empty disables it.
   otlpEndpoint: ""

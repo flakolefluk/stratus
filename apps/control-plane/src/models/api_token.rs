@@ -18,6 +18,10 @@ pub struct ApiToken {
     pub application_id: Option<i64>,
     /// When set, the token can only touch this environment.
     pub environment_id: Option<i64>,
+    /// Start of the current per-minute rate-limit window.
+    pub window_started_at: Option<i64>,
+    /// Requests already spent in the current window.
+    pub window_count: Option<i32>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

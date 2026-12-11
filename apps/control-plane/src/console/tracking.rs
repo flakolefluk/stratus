@@ -62,6 +62,10 @@ pub async fn prune_audit() -> laravel::Result<()> {
     track("prune_audit", super::maintenance::prune_audit_scheduled()).await
 }
 
+pub async fn audit_checkpoint() -> laravel::Result<()> {
+    track("audit_checkpoint", super::maintenance::audit_checkpoint_scheduled()).await
+}
+
 pub async fn prune_registry() -> laravel::Result<()> {
     track("prune_registry", super::maintenance::prune_registry_scheduled()).await
 }
