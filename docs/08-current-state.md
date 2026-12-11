@@ -6,10 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **541 loops** (46-541 in the third run; 297-541 across the
+> Snapshot after **596 loops** (46-596 in the third run; 297-596 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-541. Everything is pushed to
+> resumed at 417 and has shipped 417-596. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -45,17 +45,26 @@
 > for scheduled runs, routes and alerts, environment lifecycle/maintenance/
 > canary, commands/pods/events, deploy hooks, notifications, doctor, cache
 > purge, members, log drains, and health sampling — 90 models / 85 typed
-> methods; loops 543-545 then added schemas for every remaining JSON
-> response — 232 models / 271 typed methods; loops 546-560 added per-token
-> API rate limits, organization IP allowlists, and audit integrity checkpoints. Remaining work is install/publishing, public
-> ACME/DNS, large adapters (MySQL/SQS/ECR), keyless cosign, fresh-host
-> onboarding, multi-cluster, more SDK schemas, and multi-node HA. See `docs/09-session-performance.md` for the rules.
+> methods; loops 543-545 added schemas for every remaining JSON response —
+> 232 models / 271 typed methods; loops 546-560 added per-token API rate
+> limits, organization IP allowlists, and audit integrity checkpoints; loops
+> 561-582 added Prometheus metrics, ServiceMonitors/rules/dashboards, PDBs,
+> NetworkPolicy/HPA/seccomp, chart validation, and gateway dashboards; loops
+> 583-589 added audit/token/platform dashboard parity; loops 590-596 added
+> RuntimeClass plumbing for builds and tenant workloads and validated tenant
+> commands/pods under real gVisor. Remaining work is install/publishing,
+> public ACME/DNS, large adapters (MySQL/SQS/ECR), keyless cosign, fresh-host
+> onboarding, multi-cluster, Terraform, BuildKit-under-gVisor and egress
+> hardening, and multi-node HA. See `docs/09-session-performance.md` for the
+> rules.
 
 ### State at this handoff
 
-- **Context:** **~585k / 1,000,000 (58%)** after loops 532-594; **~650 session
-  messages**. Compaction is not needed for this pass; start the next pass in a
-  fresh session anyway. Tree is clean after the batch push with this handoff.
+- **Context:** **~618k / 1,000,000 (62%)** after loops 532-596; **741 session
+  messages**. This is the prepared compaction handoff: **no in-flight work**,
+  nothing uncommitted, and the next pass should start in a fresh session after
+  compaction, re-read this file, run the resume checklist, and continue from
+  **Next loop candidates (post-596)**.
 - **HEAD:** run `git log -1`. **CI is account-blocked:** every job since the
   loop-503 push fails in ~1s with "recent account payments have failed or your
   spending limit needs to be increased". This is not a code failure; the same
@@ -1339,15 +1348,15 @@ OpenAPI.
    Verify `/api/health` and exactly one operator process.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-541)**.
+5. Pick one candidate from **Next loop candidates (post-596)**.
 
-### New session bootstrap (loop 542+)
+### New session bootstrap (loop 597+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue from **Next loop candidates (post-541)**.
+> results, and continue from **Next loop candidates (post-596)**.
 > Git-source builds run in an in-cluster Job with a shared BuildKit cache and
 > optional remote builder; GitHub/GitLab/Bitbucket connect via token or OAuth
 > with repo pickers and webhooks; Forge/Heroku/Laravel Cloud import; OIDC SSO,
@@ -1366,8 +1375,9 @@ Start a fresh session in this directory and send exactly this:
 > install; ADR-0008 covers distribution; the SDK has 232 models / 271 typed
 > methods; search honors app grants; and dashboard login is per-IP throttled.
 > The remaining work is install/publishing, public ACME/DNS, bundled MySQL/SQS,
-> ECR refresh, keyless cosign, multi-cluster, more SDK schemas, and multi-node
-> HA, so report before starting one.
+> ECR refresh, keyless cosign, multi-cluster, Terraform, BuildKit-under-gVisor
+> and egress hardening, and multi-node HA, so report before starting one.
+> gVisor `runsc` is installed in the dev kind node with `RuntimeClass/gvisor`.
 
 Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of thousands of messages.
@@ -1382,9 +1392,10 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
-- Disk: **~7.4 GB free** after removing the build targets at this handoff.
-  Rebuild cold with the watchdog before starting a loop.
-- Scheduled maintenance runs at 03:00 (audit), 03:05 (idempotency keys),
+- Disk: **~7.3 GB free** after removing the build targets at this handoff.
+  Rebuild cold with the watchdog before starting a loop; prune Docker images
+  or use the external target if it drops below ~4 GB.
+- Scheduled maintenance runs at 03:00 (audit), 03:02 (audit checkpoint), 03:05 (idempotency keys),
   03:15 (deployment history), 03:30 (previews), 03:45 (certificate renewal),
   04:00 (backup verification),
   04:15 (backup alerts), 04:30 (certificate expiry alerts), 04:45 (token
@@ -2440,7 +2451,7 @@ vertical slice.
 4. **GitHub Actions billing.** Every run since loop 503 is rejected at startup
    by the spending limit, so CI cannot gate anything until billing is restored.
 
-### Next loop candidates (post-541)
+### Next loop candidates (post-596)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
@@ -2465,7 +2476,7 @@ vertical slice.
    SAML 485-490, SCIM 483/484/496/497, named custom roles 491/492/495, explicit
    permission sets 502/503/505).
 7. ~~**GitHub follow-ups**~~ (done: connection/pickers 421-423, OAuth install
-   429). Remaining: GitLab/Bitbucket providers.
+   429; GitLab 434/436, Bitbucket 435/436).
 8. **Shared `ReverbCluster` CRD** — blocked until `laravel-rust-reverb` gains
    Redis-backed presence (ADR-0006).
 9. **Multi-node/HA validation** — blocked on a second node (~9 GB).
@@ -2488,7 +2499,19 @@ vertical slice.
     271 typed methods cover every JSON response; the remaining 68 operations
     are `204`, CSV, text, NDJSON, SQL, or binary downloads).
 17. **ECR credential refresh** — AWS registries need a 12-hour token; static
-    dockerconfigjson works today, automatic refresh is not built.
+    dockerconfigjson works today, automatic refresh is not built. Needs a
+    go-ahead (listed in the handoff's report-first set).
+18. **Terraform provider** — the GitHub Action ships (440); a provider is
+    unblocked but large and not started.
+19. **Build isolation hardening** — RuntimeClass plumbing and gVisor tenant
+    validation are done (590-596). Remaining: BuildKit under gVisor, egress
+    allowlists/metadata blocking, pids/disk quotas, and admission-time image
+    verification.
+20. ~~**CLI/MCP/dashboard parity**~~ (done, loops 583-589: audit checkpoint
+    panel, token rate window, platform metrics page).
+21. ~~**Observability + chart hardening**~~ (done, loops 561-582: /metrics,
+    ServiceMonitors/rules/dashboards, PDB/NetworkPolicy/HPA/seccomp,
+    chart-check, value schema).
 
 > Dev secrets were redacted from this file after the repo was published; the
 > real local values live only in `/tmp/start-cp.sh`.
@@ -2557,7 +2580,8 @@ vertical slice.
 > `STRATUS_BUILD_RUNTIME_CLASS=gvisor`) to use it. BuildKit under gVisor was
 > not exercised; tenant Deployments and command Jobs were.
 >
-> **Runtime isolation is opt-in.** `STRATUS_BUILD_RUNTIME_CLASS` applies to
+> gVisor is installed in the dev node; see the gotcha below. **Runtime
+> isolation is opt-in.** `STRATUS_BUILD_RUNTIME_CLASS` applies to
 > build Jobs; `STRATUS_TENANT_RUNTIME_CLASS` applies to app/canary/queue/
 > scheduler/Reverb pods and command Jobs. Empty keeps the default runtime.
 > Databases, caches, backups, and the wake proxy never get the tenant class.
