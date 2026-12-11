@@ -52,7 +52,7 @@
 
 ### State at this handoff
 
-- **Context:** **~182k / 1,000,000 (18%)** after loops 532-541; **167 session
+- **Context:** **~352k / 1,000,000 (35%)** after loops 532-545; **349 session
   messages**. Compaction is not needed for this pass; start the next pass in a
   fresh session anyway. Tree is clean after the batch push with this handoff.
 - **HEAD:** run `git log -1`. **CI is account-blocked:** every job since the
