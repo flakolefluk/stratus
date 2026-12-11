@@ -7845,3 +7845,18 @@ NetworkPolicy, and the HPA, and a server dry-run accepted them (only the CNPG
 CRD is absent on this cluster). The metrics bearer guard was verified live:
 401 without/with a wrong token, 200 with the configured one. Tests **387**;
 disk ~10 GB after cleanup.
+
+## CLI/MCP/dashboard parity (loops 583-586)
+
+- The audit page now shows the newest integrity checkpoint (id, covered rows,
+  age) with a CSRF-protected create form and a `?verify=1` report. Verified
+  with a dashboard session: the page returned the checkpoint JSON, creating
+  one advanced the id, and verify reported `ok: true` with two uncheckpointed
+  rows.
+- Token listings expose the per-minute window: `rate_limit_per_minute`,
+  `rate_limit_used`, `rate_limit_remaining`, and `rate_limit_reset_seconds`
+  in the API/OpenAPI model, the dashboard token rows, and the CLI `tokens`
+  table (RATE column). Verified live (`2/600`).
+- CLI/MCP already covered metrics (`get_metrics`, `stratus metrics`), audit
+  checkpoint/verify, and the organization IP allowlist, so no new commands
+  were needed there.

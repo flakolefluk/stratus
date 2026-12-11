@@ -7849,7 +7849,7 @@ components:
             type: string
     TokenSummary:
       type: object
-      required: [id, name, scopes, days_since_used, stale, created_at]
+      required: [id, name, scopes, days_since_used, stale, rate_limit_per_minute, rate_limit_used, rate_limit_remaining, rate_limit_reset_seconds, created_at]
       properties:
         id:
           type: integer
@@ -7875,6 +7875,14 @@ components:
           type: [string, "null"]
         environment:
           type: [string, "null"]
+        rate_limit_per_minute:
+          type: integer
+        rate_limit_used:
+          type: integer
+        rate_limit_remaining:
+          type: integer
+        rate_limit_reset_seconds:
+          type: integer
         created_at:
           type: string
     TokenCreated:

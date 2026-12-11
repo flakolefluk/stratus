@@ -250,6 +250,7 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
                         .find(|environment| environment.id == id)
                         .map(|environment| environment.slug.clone())
                 });
+                let (limit, used, reset) = rate_window(&token);
                 json!({
                     "id": token.id,
                     "name": token.name,
@@ -263,11 +264,29 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
                     "organization": organization,
                     "application": application,
                     "environment": environment,
+                    "rate_limit_per_minute": limit,
+                    "rate_limit_used": used,
+                    "rate_limit_remaining": (limit - used).max(0),
+                    "rate_limit_reset_seconds": reset,
                     "created_at": token.created_at,
                 })
             })
             .collect(),
     ))
+}
+
+fn rate_window(token: &ApiToken) -> (i64, i64, i64) {
+    let limit = crate::services::api_rate_limit::window_limit();
+    let now = crate::services::api_rate_limit::unix_now();
+    let (used, reset) = match token.window_started_at {
+        Some(started) if now.saturating_sub(started) < crate::services::api_rate_limit::WINDOW_SECONDS => (
+            i64::from(token.window_count.unwrap_or(0)),
+            crate::services::api_rate_limit::WINDOW_SECONDS - now.saturating_sub(started),
+        ),
+        _ => (0, 0),
+    };
+
+    (limit, used, reset)
 }
 
 fn days_since_used(token: &ApiToken) -> i64 {
@@ -308,6 +327,7 @@ async fn render(created_token: Option<String>) -> laravel::Result<laravel::inert
                     .map(|environment| environment.slug.clone())
             });
             let idle_days = days_since_used(&token);
+            let (limit, used, reset) = rate_window(&token);
             serde_json::json!({
                 "id": token.id,
                 "name": token.name,
@@ -321,6 +341,10 @@ async fn render(created_token: Option<String>) -> laravel::Result<laravel::inert
                 "user": user,
                 "application": application,
                 "environment": environment,
+                "rate_limit_per_minute": limit,
+                "rate_limit_used": used,
+                "rate_limit_remaining": (limit - used).max(0),
+                "rate_limit_reset_seconds": reset,
             })
         })
         .collect::<Vec<_>>();

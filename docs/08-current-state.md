@@ -61,6 +61,16 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 586 shipped:** parity pass handoff: dashboard audit checkpoint/verify
+  and token rate-limit visibility verified with a dashboard session, CLI
+  tokens table, and live API.
+- **Loop 585 shipped:** live verification of `/audit?verify=1`, the
+  checkpoint POST, and token rate fields in API/CLI/dashboard.
+- **Loop 584 shipped:** token rate-limit visibility: `rate_limit_*` fields on
+  the token API/OpenAPI model, dashboard token rows, and the CLI `tokens`
+  table.
+- **Loop 583 shipped:** audit page integrity panel: latest checkpoint, a
+  create-checkpoint form, and an on-demand verify report (`?verify=1`).
 - **Loop 582 shipped:** chart `values.schema.json` and the pass handoff.
 - **Loop 581 shipped:** gateway/operator resource defaults and a
   no-audit-checkpoint alert.

@@ -3552,11 +3552,16 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                             token["scopes"].as_str().unwrap_or("-").to_string(),
                             token["last_used_ip"].as_str().unwrap_or("-").to_string(),
                             token["expires_at"].as_str().unwrap_or("-").to_string(),
+                            format!(
+                                "{}/{}",
+                                token["rate_limit_used"].as_i64().unwrap_or(0),
+                                token["rate_limit_per_minute"].as_i64().unwrap_or(0)
+                            ),
                         ]
                     })
                     .collect::<Vec<_>>();
 
-                print_table(&["ID", "NAME", "SCOPES", "LAST IP", "EXPIRES"], &rows);
+                print_table(&["ID", "NAME", "SCOPES", "LAST IP", "EXPIRES", "RATE"], &rows);
             }
         }
         Command::TokenCreate {

@@ -12,6 +12,10 @@ type Token = {
     organization: string | null;
     application: string | null;
     environment: string | null;
+    rate_limit_per_minute: number;
+    rate_limit_used: number;
+    rate_limit_remaining: number;
+    rate_limit_reset_seconds: number;
 };
 
 export default function TokensIndex({
@@ -55,6 +59,11 @@ export default function TokensIndex({
                                 {token.organization ? ` · org ${token.organization}` : ''}
                                 {token.application ? ` · app ${token.application}` : ''}
                                 {token.environment ? ` · env ${token.environment}` : ''}
+                                {' · '}
+                                rate {token.rate_limit_used}/{token.rate_limit_per_minute} per min
+                                {token.rate_limit_reset_seconds > 0
+                                    ? ` (resets in ${token.rate_limit_reset_seconds}s)`
+                                    : ''}
                                 {token.expires_at ? ` · expires ${token.expires_at}` : ''}
                                 {token.days_remaining !== null ? (
                                     <span

@@ -1,3 +1,22 @@
+type Checkpoint = {
+    id: number;
+    up_to_id: number;
+    row_count: number;
+    digest: string;
+    created_at: string;
+    age_seconds: number;
+};
+
+type Verify = {
+    ok: boolean;
+    reason?: string | null;
+    expected_rows?: number | null;
+    actual_rows?: number | null;
+    uncheckpointed: number;
+    expected_digest?: string | null;
+    actual_digest?: string | null;
+};
+
 type Event = {
     id: number;
     action: string;
@@ -16,6 +35,9 @@ export default function AuditIndex({
     days,
     before_id,
     next_before,
+    checkpoint,
+    verify,
+    csrf_token,
 }: {
     events: Event[];
     action: string;
@@ -25,6 +47,9 @@ export default function AuditIndex({
     days: number;
     before_id: number | null;
     next_before: number | null;
+    checkpoint: Checkpoint | null;
+    verify: Verify | null;
+    csrf_token: string;
 }) {
     return (
         <main className="mx-auto max-w-5xl p-8">
@@ -36,6 +61,46 @@ export default function AuditIndex({
             <p className="mt-1 text-sm text-neutral-500">
                 {before_id ? 'Older events, newest first.' : 'The 200 most recent events, newest first.'}
             </p>
+
+            <section className="mt-6 rounded-lg border p-4 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 className="font-medium">Integrity checkpoint</h2>
+                        {checkpoint ? (
+                            <p className="mt-1 text-neutral-500">
+                                #{checkpoint.id} covers rows up to {checkpoint.up_to_id} ({checkpoint.row_count} rows), created{' '}
+                                {checkpoint.created_at} ({checkpoint.age_seconds}s ago).
+                            </p>
+                        ) : (
+                            <p className="mt-1 text-neutral-500">No checkpoint has been created yet.</p>
+                        )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <form method="post" action="/audit/checkpoint">
+                            <input type="hidden" name="_token" value={csrf_token} />
+                            <button type="submit" className="rounded-lg border px-3 py-2 font-medium">
+                                Create checkpoint
+                            </button>
+                        </form>
+                        <a className="rounded-lg border px-3 py-2 font-medium" href="/audit?verify=1">
+                            Verify newest
+                        </a>
+                    </div>
+                </div>
+                {verify ? (
+                    <p
+                        className={
+                            verify.ok
+                                ? 'mt-3 rounded border border-green-300 bg-green-50 p-3'
+                                : 'mt-3 rounded border border-amber-300 bg-amber-50 p-3'
+                        }
+                    >
+                        {verify.ok
+                            ? `Verified ${verify.actual_rows ?? 0} rows; ${verify.uncheckpointed} uncheckpointed.`
+                            : `Verification failed: ${verify.reason ?? 'digest or row count mismatch'} (expected ${verify.expected_rows ?? '?'} rows, found ${verify.actual_rows ?? '?'}).`}
+                    </p>
+                ) : null}
+            </section>
 
             <form method="get" action="/audit" className="mt-6 flex items-end gap-3">
                 <label className="text-sm">

@@ -6,8 +6,8 @@ use k8s_openapi::api::core::v1::Secret;
 use kube::api::Api;
 
 use crate::models::{
-    Application, AuditLog, AuditSubscription, Bucket, Deployment, Environment, Membership, Organization,
-    OrganizationRole, Preview, QueueAlertState, ResourceGrant, User,
+    Application, AuditCheckpoint, AuditLog, AuditSubscription, Bucket, Deployment, Environment, Membership,
+    Organization, OrganizationRole, Preview, QueueAlertState, ResourceGrant, User,
 };
 use crate::services::backups::BackupTarget;
 use crate::services::environments::EnvironmentTarget;
@@ -285,6 +285,8 @@ pub struct AuditPageQuery {
     subject_id: Option<String>,
     days: Option<u32>,
     before_id: Option<i64>,
+    /// Recompute the newest integrity checkpoint for this page load.
+    verify: Option<bool>,
 }
 
 /// Recent audit events with optional action/actor filters.
@@ -331,10 +333,32 @@ pub async fn audit(Query(query): Query<AuditPageQuery>) -> laravel::Result<Page>
         .then(|| events.last().map(|event| event.id))
         .flatten();
 
+    let checkpoint = AuditCheckpoint::query()
+        .order_by(AuditCheckpoint::id.desc())
+        .first()
+        .await?
+        .map(|checkpoint| {
+            serde_json::json!({
+                "id": checkpoint.id,
+                "up_to_id": checkpoint.up_to_id,
+                "row_count": checkpoint.row_count,
+                "digest": checkpoint.digest,
+                "created_at": checkpoint.created_at,
+                "age_seconds": laravel::now().timestamp().as_second() - checkpoint.created_at.as_second(),
+            })
+        });
+    let verify = if query.verify.unwrap_or(false) {
+        crate::services::audit_integrity::verify().await.ok()
+    } else {
+        None
+    };
+
     Ok(inertia::render(
         "Audit/Index",
         props! {
             events => events,
+            checkpoint => checkpoint,
+            verify => verify,
             action => query.action.unwrap_or_default(),
             actor => query.actor.unwrap_or_default(),
             subject_type => query.subject_type.unwrap_or_default(),
@@ -344,6 +368,18 @@ pub async fn audit(Query(query): Query<AuditPageQuery>) -> laravel::Result<Page>
             next_before => next_before,
         },
     ))
+}
+
+/// Create an audit integrity checkpoint from the dashboard.
+pub async fn audit_checkpoint_web() -> Response {
+    if let Err(response) = access::require_platform_admin().await {
+        return response;
+    }
+
+    match crate::services::audit_integrity::checkpoint().await {
+        Ok(_) => Redirect::to("/audit").into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
 }
 
 /// Rollout and pod status for one environment.

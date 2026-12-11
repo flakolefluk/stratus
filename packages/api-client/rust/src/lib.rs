@@ -1657,6 +1657,10 @@ pub struct TokenSummary {
     pub organization: Option<String>,
     pub application: Option<String>,
     pub environment: Option<String>,
+    pub rate_limit_per_minute: i64,
+    pub rate_limit_used: i64,
+    pub rate_limit_remaining: i64,
+    pub rate_limit_reset_seconds: i64,
     pub created_at: String,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
