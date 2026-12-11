@@ -1025,3 +1025,126 @@ pub async fn audit_checkpoint_scheduled() -> laravel::Result<()> {
         .map(|_| ())
         .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))
 }
+
+/// Refresh ECR registry tokens that are close to expiring.
+pub async fn refresh_ecr_registry(dry_run: bool) -> Result<serde_json::Value, String> {
+    let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
+    let store = crate::services::secrets::EnvironmentSecrets::connect(namespace)
+        .await
+        .map_err(|error| error.to_string())?;
+
+    let settings = store.ecr_all().await?;
+    let now = crate::services::ecr::now();
+
+    // A deleted environment can leave its registry secrets behind; refresh
+    // must not call AWS for it, and the secrets should not outlive the app.
+    let mut orphans = Vec::new();
+    let mut live = Vec::new();
+    for setting in settings {
+        let exists = crate::models::Environment::query()
+            .filter(crate::models::Environment::slug.eq(setting.environment.clone()))
+            .first()
+            .await
+            .map_err(|error| error.to_string())?
+            .is_some();
+
+        if exists {
+            live.push(setting);
+        } else if !dry_run {
+            let _ = store.delete_registry(&setting.environment).await;
+            let _ = store.delete_ecr(&setting.environment).await;
+            orphans.push(setting.environment);
+        } else {
+            orphans.push(setting.environment);
+        }
+    }
+
+    let due = live
+        .into_iter()
+        .filter(|setting| setting.needs_refresh(now))
+        .collect::<Vec<_>>();
+
+    let mut refreshed = Vec::new();
+    let mut failed = Vec::new();
+
+    if !dry_run {
+        for setting in due {
+            match crate::services::ecr::fetch_token(
+                &setting.region,
+                &setting.access_key_id,
+                &setting.secret_access_key,
+                setting.session_token.as_deref(),
+            )
+            .await
+            {
+                Ok(token) => {
+                    if let Err(error) = store
+                        .apply_registry(&setting.environment, &setting.server, &token.username, &token.password)
+                        .await
+                    {
+                        let _ = store.set_ecr_error(&setting.environment, &error).await;
+                        failed.push(serde_json::json!({ "environment": setting.environment, "error": error }));
+                        continue;
+                    }
+
+                    let _ = store.set_ecr_expiry(&setting.environment, token.expires_at).await;
+                    crate::services::audit::record(
+                        "environment.registry_ecr_refreshed",
+                        "environment",
+                        &setting.environment,
+                        serde_json::json!({ "server": setting.server, "expires_at": token.expires_at }),
+                    )
+                    .await;
+                    refreshed.push(serde_json::json!({
+                        "environment": setting.environment,
+                        "expires_at": token.expires_at,
+                    }));
+                }
+                Err(error) => {
+                    let _ = store.set_ecr_error(&setting.environment, &error).await;
+                    crate::services::audit::record(
+                        "environment.registry_ecr_refresh_failed",
+                        "environment",
+                        &setting.environment,
+                        serde_json::json!({ "server": setting.server, "error": error }),
+                    )
+                    .await;
+                    failed.push(serde_json::json!({ "environment": setting.environment, "error": error }));
+                }
+            }
+        }
+
+        return Ok(serde_json::json!({
+            "dry_run": false,
+            "refreshed": refreshed,
+            "failed": failed,
+            "orphans_removed": orphans,
+        }));
+    }
+
+    let due = due.into_iter().map(|setting| setting.environment).collect::<Vec<_>>();
+    Ok(serde_json::json!({
+        "dry_run": true,
+        "would_refresh": due,
+        "orphans": orphans,
+    }))
+}
+
+pub async fn refresh_ecr_registry_scheduled() -> laravel::Result<()> {
+    refresh_ecr_registry(false)
+        .await
+        .map(|_| ())
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))
+}
+
+/// Refresh ECR registry tokens now, or print what a refresh would do.
+#[command("maintenance:refresh-ecr")]
+pub async fn refresh_ecr(#[arg(long)] dry_run: bool, console: &mut Console) -> laravel::Result<()> {
+    let report = refresh_ecr_registry(dry_run)
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))?;
+
+    console.info(serde_json::to_string_pretty(&report).unwrap_or_default());
+
+    Ok(())
+}

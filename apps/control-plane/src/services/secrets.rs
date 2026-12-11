@@ -14,6 +14,51 @@ pub fn org_secret_name(organization: &str) -> String {
     format!("org-{organization}-secrets")
 }
 
+/// ECR settings stored next to an environment's pull secret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EcrSettings {
+    pub environment: String,
+    pub server: String,
+    pub region: String,
+    pub access_key_id: String,
+    pub secret_access_key: String,
+    pub session_token: Option<String>,
+    /// Unix seconds at which the current token stops working.
+    pub expires_at: i64,
+}
+
+impl EcrSettings {
+    /// Refresh when the token has less than this many seconds left.
+    pub fn needs_refresh(&self, now: i64) -> bool {
+        self.expires_at - now < 2 * 3600
+    }
+}
+
+fn settings_from(environment: &str, secret: &Secret) -> Option<EcrSettings> {
+    let data = secret.data.as_ref()?;
+    let value = |key: &str| {
+        data.get(key)
+            .map(|value| String::from_utf8_lossy(&value.0).to_string())
+            .filter(|value| !value.is_empty())
+    };
+
+    Some(EcrSettings {
+        environment: environment.to_string(),
+        server: value("server")?,
+        region: value("region")?,
+        access_key_id: value("access_key_id")?,
+        secret_access_key: value("secret_access_key")?,
+        session_token: value("session_token"),
+        expires_at: secret
+            .metadata
+            .annotations
+            .as_ref()
+            .and_then(|annotations| annotations.get("stratus.dev/expires-at"))
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0),
+    })
+}
+
 pub struct EnvironmentSecrets {
     client: kube::Client,
     namespace: String,
@@ -166,6 +211,149 @@ impl EnvironmentSecrets {
         self.delete_named(&format!("{environment}-registry")).await
     }
 
+    /// Create or replace the ECR settings used by the token refresh.
+    pub async fn apply_ecr(
+        &self,
+        environment: &str,
+        server: &str,
+        region: &str,
+        access_key_id: &str,
+        secret_access_key: &str,
+        session_token: Option<&str>,
+        expires_at: i64,
+    ) -> Result<(), String> {
+        let secrets: Api<Secret> = Api::namespaced(self.client.clone(), &self.namespace);
+        let name = format!("{environment}-ecr");
+        let mut values = BTreeMap::from([
+            ("server".to_string(), server.to_string()),
+            ("region".to_string(), region.to_string()),
+            ("access_key_id".to_string(), access_key_id.to_string()),
+            ("secret_access_key".to_string(), secret_access_key.to_string()),
+        ]);
+        if let Some(token) = session_token.map(str::trim).filter(|value| !value.is_empty()) {
+            values.insert("session_token".to_string(), token.to_string());
+        }
+
+        let metadata = ObjectMeta {
+            name: Some(name.clone()),
+            namespace: Some(self.namespace.clone()),
+            labels: Some(BTreeMap::from([
+                ("stratus.dev/environment".to_string(), environment.to_string()),
+                ("stratus.dev/registry".to_string(), "ecr".to_string()),
+            ])),
+            annotations: Some(BTreeMap::from([(
+                "stratus.dev/expires-at".to_string(),
+                expires_at.to_string(),
+            )])),
+            ..Default::default()
+        };
+
+        if secrets
+            .get_opt(&name)
+            .await
+            .map_err(|error| error.to_string())?
+            .is_some()
+        {
+            secrets
+                .patch(
+                    &name,
+                    &PatchParams::default(),
+                    &Patch::Merge(json!({
+                        "metadata": { "labels": metadata.labels, "annotations": metadata.annotations },
+                        "stringData": values,
+                    })),
+                )
+                .await
+                .map_err(|error| error.to_string())?;
+        } else {
+            let secret = Secret {
+                metadata,
+                string_data: Some(values),
+                type_: Some("Opaque".to_string()),
+                ..Default::default()
+            };
+            secrets
+                .create(&Default::default(), &secret)
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+
+        Ok(())
+    }
+
+    pub async fn delete_ecr(&self, environment: &str) -> Result<(), String> {
+        self.delete_named(&format!("{environment}-ecr")).await
+    }
+
+    /// The environment's ECR settings, if it pulls from an ECR registry.
+    pub async fn ecr(&self, environment: &str) -> Result<Option<EcrSettings>, String> {
+        let secrets: Api<Secret> = Api::namespaced(self.client.clone(), &self.namespace);
+        let name = format!("{environment}-ecr");
+        let Some(secret) = secrets.get_opt(&name).await.map_err(|error| error.to_string())? else {
+            return Ok(None);
+        };
+
+        Ok(settings_from(environment, &secret))
+    }
+
+    /// Every environment with ECR settings, for the scheduled refresh.
+    pub async fn ecr_all(&self) -> Result<Vec<EcrSettings>, String> {
+        let secrets: Api<Secret> = Api::namespaced(self.client.clone(), &self.namespace);
+        let list = secrets
+            .list(&kube::api::ListParams::default().labels("stratus.dev/registry=ecr"))
+            .await
+            .map_err(|error| error.to_string())?;
+
+        Ok(list
+            .items
+            .iter()
+            .filter_map(|secret| {
+                let environment = secret
+                    .metadata
+                    .labels
+                    .as_ref()
+                    .and_then(|labels| labels.get("stratus.dev/environment"))
+                    .cloned()?;
+                settings_from(&environment, secret)
+            })
+            .collect())
+    }
+
+    /// Move the recorded expiry after a successful refresh.
+    pub async fn set_ecr_expiry(&self, environment: &str, expires_at: i64) -> Result<(), String> {
+        let secrets: Api<Secret> = Api::namespaced(self.client.clone(), &self.namespace);
+        secrets
+            .patch(
+                &format!("{environment}-ecr"),
+                &PatchParams::default(),
+                &Patch::Merge(json!({
+                    "metadata": { "annotations": { "stratus.dev/expires-at": expires_at.to_string() } }
+                })),
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+
+        Ok(())
+    }
+
+    /// Record a refresh failure without discarding the credentials.
+    pub async fn set_ecr_error(&self, environment: &str, message: &str) -> Result<(), String> {
+        let secrets: Api<Secret> = Api::namespaced(self.client.clone(), &self.namespace);
+        let message: String = message.chars().take(400).collect();
+        secrets
+            .patch(
+                &format!("{environment}-ecr"),
+                &PatchParams::default(),
+                &Patch::Merge(json!({
+                    "metadata": { "annotations": { "stratus.dev/last-error": message } }
+                })),
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+
+        Ok(())
+    }
+
     /// Registry server recorded on the environment's pull secret, if any.
     pub async fn registry_server(&self, environment: &str) -> Option<String> {
         let secrets: Api<Secret> = Api::namespaced(self.client.clone(), &self.namespace);
@@ -262,5 +450,63 @@ impl EnvironmentSecrets {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use k8s_openapi::ByteString;
+
+    fn secret(expires_at: &str) -> Secret {
+        Secret {
+            metadata: ObjectMeta {
+                name: Some("staging-ecr".to_string()),
+                annotations: Some(BTreeMap::from([(
+                    "stratus.dev/expires-at".to_string(),
+                    expires_at.to_string(),
+                )])),
+                ..Default::default()
+            },
+            data: Some(BTreeMap::from([
+                (
+                    "server".to_string(),
+                    ByteString("123.dkr.ecr.us-east-1.amazonaws.com".into()),
+                ),
+                ("region".to_string(), ByteString("us-east-1".into())),
+                ("access_key_id".to_string(), ByteString("AKIAEXAMPLE".into())),
+                ("secret_access_key".to_string(), ByteString("shhh".into())),
+            ])),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn reads_ecr_settings_from_the_secret() {
+        let settings = settings_from("staging", &secret("2000000000")).expect("settings");
+
+        assert_eq!(settings.environment, "staging");
+        assert_eq!(settings.server, "123.dkr.ecr.us-east-1.amazonaws.com");
+        assert_eq!(settings.region, "us-east-1");
+        assert_eq!(settings.access_key_id, "AKIAEXAMPLE");
+        assert_eq!(settings.session_token, None);
+        assert_eq!(settings.expires_at, 2_000_000_000);
+    }
+
+    #[test]
+    fn refreshes_only_when_the_token_is_close_to_expiring() {
+        let settings = settings_from("staging", &secret("2000000000")).expect("settings");
+
+        assert!(!settings.needs_refresh(2_000_000_000 - 3 * 3600));
+        assert!(settings.needs_refresh(2_000_000_000 - 3600));
+        assert!(settings.needs_refresh(2_000_000_001));
+    }
+
+    #[test]
+    fn ignores_secrets_without_credentials() {
+        let mut incomplete = secret("2000000000");
+        incomplete.data.as_mut().unwrap().remove("region");
+
+        assert!(settings_from("staging", &incomplete).is_none());
     }
 }

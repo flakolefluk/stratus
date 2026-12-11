@@ -656,6 +656,23 @@ enum Command {
     },
     /// Remove an environment's registry credentials.
     RegistryClear { environment: String },
+    /// Attach AWS ECR credentials; temporary tokens refresh automatically.
+    RegistryEcr {
+        environment: String,
+        /// AWS region of the registry, e.g. `us-east-1`.
+        #[arg(long)]
+        region: String,
+        /// Registry host, e.g. `123456789012.dkr.ecr.us-east-1.amazonaws.com`.
+        #[arg(long)]
+        server: String,
+        #[arg(long)]
+        access_key_id: String,
+        #[arg(long)]
+        secret_access_key: String,
+        /// Temporary session token, for assumed roles.
+        #[arg(long)]
+        session_token: Option<String>,
+    },
     /// Report or delete old image tags from the registry.
     RegistryPrune {
         /// Restrict the prune to one application slug.
@@ -3931,6 +3948,35 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("{environment} now pulls its image from {server}");
+            }
+        }
+        Command::RegistryEcr {
+            environment,
+            region,
+            server,
+            access_key_id,
+            secret_access_key,
+            session_token,
+        } => {
+            let mut body = serde_json::json!({
+                "region": region,
+                "server": server,
+                "access_key_id": access_key_id,
+                "secret_access_key": secret_access_key,
+            });
+            if let Some(token) = session_token {
+                body["session_token"] = serde_json::json!(token);
+            }
+
+            let result: serde_json::Value = client
+                .put(&format!("/environments/{environment}/registry/ecr"), &body)
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                let expires = result["expires_at"].as_i64().unwrap_or_default();
+                println!("{environment} now pulls from {server} with a temporary ECR token (expires {expires})");
             }
         }
         Command::RegistryPrune {

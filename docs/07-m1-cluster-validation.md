@@ -7970,3 +7970,43 @@ staging/production/HTTPS **200**.
 Not covered by this loop: per-process (`pids`) limits need kubelet
 configuration rather than a pod field, and egress allowlists need a
 NetworkPolicy-capable CNI (kindnet does not enforce policies).
+
+## ECR registry tokens (loop 599)
+
+ECR logins are temporary: the password expires after 12 hours, so a static
+dockerconfigjson stops working the next day. The control plane now fetches and
+refreshes them itself.
+
+- `PUT /api/environments/{env}/registry/ecr` takes `region`, `server`,
+  `access_key_id`, `secret_access_key` (and an optional `session_token`),
+  signs `GetAuthorizationToken` with SigV4 (service `ecr`), writes the
+  dockerconfigjson Secret, attaches it as `imagePullSecrets`, and stores the
+  keys in `<env>-ecr` with `stratus.dev/expires-at`.
+- `maintenance:refresh-ecr [--dry-run]` and an hourly `:35` scheduled task
+  refresh any environment whose token has less than two hours left, record
+  `environment.registry_ecr_refreshed` / `..._refresh_failed`, and keep the
+  last error on the Secret annotation.
+- Deleting an application now deletes its `<env>-registry` and `<env>-ecr`
+  Secrets, and the refresh removes secrets that outlived their environment
+  instead of calling AWS for them.
+- CLI `registry-ecr` and MCP `set_environment_registry_ecr`; OpenAPI and the
+  generated Rust client cover the new operation (340 methods / 272 typed).
+
+Verified with a local ECR stub (`STRATUS_ECR_ENDPOINT`) that checks the
+SigV4 `Authorization` header and `X-Amz-Target`:
+
+- Attaching credentials returned **200**, wrote `AWS:stub-ecr-password` into
+  the dockerconfigjson Secret, set `<env>-ecr` labels/expiry, and attached
+  `imagePullSecrets` to the CR.
+- With the expiry forced 60 s out, `maintenance:refresh-ecr --dry-run` listed
+  the environment without calling ECR; the real run made one stub call, moved
+  `expires-at` forward, and audited `environment.registry_ecr_refreshed`.
+- A stub rejection produced `failed` with the ECR message, stored
+  `stratus.dev/last-error`, and audited the failure; the API returned **502**
+  for provider failures and **422** for an invalid region.
+- Deleting the application removed both registry Secrets. A hand-made secret
+  for a nonexistent environment was reported as an orphan and deleted instead
+  of triggering a call.
+
+The dev environment is back on the normal control plane (no
+`STRATUS_ECR_ENDPOINT`); a real AWS account was not needed for this loop.

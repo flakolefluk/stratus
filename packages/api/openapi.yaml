@@ -1884,6 +1884,51 @@ paths:
       responses:
         "204":
           description: Credentials removed
+  /environments/{environment}/registry/ecr:
+    parameters:
+      - name: environment
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      operationId: setEnvironmentRegistryEcr
+      summary: Attach AWS ECR credentials and fetch a temporary token
+      description: The control plane stores the keys and rewrites the docker login before the 12-hour token expires.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [region, server, access_key_id, secret_access_key]
+              properties:
+                region:
+                  type: string
+                  description: AWS region, e.g. us-east-1
+                server:
+                  type: string
+                  description: Registry host, e.g. 123456789012.dkr.ecr.us-east-1.amazonaws.com
+                access_key_id:
+                  type: string
+                secret_access_key:
+                  type: string
+                session_token:
+                  type: string
+                  description: Temporary session token, for assumed roles
+      responses:
+        "200":
+          description: Token fetched and attached to the environment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistryAttach"
+        "422":
+          description: Region or server is invalid
+        "502":
+          description: ECR rejected the credentials or could not be reached
+        "503":
+          description: Cluster unavailable
   /environments/{environment}/failed-jobs:
     parameters:
       - name: environment
@@ -9630,6 +9675,12 @@ components:
           type: string
         secret:
           type: string
+        region:
+          type: string
+          description: ECR region, when the credentials are ECR
+        expires_at:
+          type: integer
+          description: Unix seconds at which the ECR token stops working
     ReverbStatus:
       type: object
       required: [enabled, name]

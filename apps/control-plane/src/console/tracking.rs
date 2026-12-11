@@ -210,3 +210,11 @@ pub async fn export_csvs() -> laravel::Result<()> {
     })
     .await
 }
+
+pub async fn registry_ecr_refresh() -> laravel::Result<()> {
+    track(
+        "registry_ecr_refresh",
+        super::maintenance::refresh_ecr_registry_scheduled(),
+    )
+    .await
+}

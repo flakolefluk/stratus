@@ -2755,6 +2755,22 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "set_environment_registry_ecr",
+            "description": "Attach AWS ECR registry credentials; temporary tokens refresh automatically before they expire.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "environment": { "type": "string" },
+                    "region": { "type": "string", "description": "AWS region, e.g. us-east-1" },
+                    "server": { "type": "string", "description": "Registry host, e.g. 123456789012.dkr.ecr.us-east-1.amazonaws.com" },
+                    "access_key_id": { "type": "string" },
+                    "secret_access_key": { "type": "string" },
+                    "session_token": { "type": "string", "description": "Temporary session token, for assumed roles" }
+                },
+                "required": ["environment", "region", "server", "access_key_id", "secret_access_key"]
+            }
+        },
+        {
             "name": "clear_environment_registry",
             "description": "Remove an environment's private registry credentials.",
             "inputSchema": {
@@ -4878,6 +4894,26 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .await?;
             pretty(result)
         }
+        "set_environment_registry_ecr" => {
+            let environment = required_string(&arguments, "environment")?;
+            let region = required_string(&arguments, "region")?;
+            let server = required_string(&arguments, "server")?;
+            let access_key_id = required_string(&arguments, "access_key_id")?;
+            let secret_access_key = required_string(&arguments, "secret_access_key")?;
+            let result: Value = api
+                .put(
+                    &format!("/environments/{environment}/registry/ecr"),
+                    &json!({
+                        "region": region,
+                        "server": server,
+                        "access_key_id": access_key_id,
+                        "secret_access_key": secret_access_key,
+                        "session_token": arguments.get("session_token").cloned().unwrap_or(Value::Null),
+                    }),
+                )
+                .await?;
+            pretty(result)
+        }
         "clear_environment_registry" => {
             let environment = required_string(&arguments, "environment")?;
             let result = api.delete(&format!("/environments/{environment}/registry")).await?;
@@ -6205,6 +6241,7 @@ mod tests {
             "restore_database_to_time",
             "unprotect_environment",
             "set_environment_registry",
+            "set_environment_registry_ecr",
             "clear_environment_registry",
             "prune_registry",
             "create_queue",

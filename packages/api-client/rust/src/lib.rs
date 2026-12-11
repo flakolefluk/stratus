@@ -906,6 +906,8 @@ pub struct CachePurge {
 pub struct RegistryAttach {
     pub server: String,
     pub secret: String,
+    pub region: Option<String>,
+    pub expires_at: Option<i64>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Release {
@@ -3078,6 +3080,20 @@ impl Client {
     pub async fn clear_environment_registry(&self, environment: &str) -> Result<serde_json::Value, Error> {
         self.request_value("DELETE", &format!("/environments/{environment}/registry"), &[], None)
             .await
+    }
+    /// Attach AWS ECR credentials and fetch a temporary token
+    pub async fn set_environment_registry_ecr(
+        &self,
+        environment: &str,
+        body: &serde_json::Value,
+    ) -> Result<RegistryAttach, Error> {
+        self.request(
+            "PUT",
+            &format!("/environments/{environment}/registry/ecr"),
+            &[],
+            Some(body),
+        )
+        .await
     }
     /// List succeeded releases
     pub async fn list_releases(&self, environment: &str) -> Result<Vec<Release>, Error> {

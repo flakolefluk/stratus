@@ -2977,6 +2977,118 @@ pub async fn set_registry(environment: Environment, Valid(form): Valid<RegistryC
     Json(json!({ "server": server, "secret": secret })).into_response()
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct EcrRegistryCredentials {
+    /// AWS region of the registry, e.g. `us-east-1`.
+    #[validate(required, max_length(64))]
+    region: String,
+    /// Registry host, e.g. `123456789012.dkr.ecr.us-east-1.amazonaws.com`.
+    #[validate(required, max_length(255))]
+    server: String,
+    #[validate(required, max_length(128))]
+    access_key_id: String,
+    #[validate(required, max_length(512))]
+    secret_access_key: String,
+    /// Temporary session token, for assumed roles.
+    #[validate(max_length(2048))]
+    session_token: Option<String>,
+}
+
+/// Attach ECR credentials and fetch the first temporary token.
+pub async fn set_registry_ecr(environment: Environment, Valid(form): Valid<EcrRegistryCredentials>) -> Response {
+    if let Err(response) = access::require_environment(&environment, Access::Manage).await {
+        return response;
+    }
+
+    let region = form.region.trim().to_string();
+    if !valid_region(&region) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "region must be an AWS region name").into_response();
+    }
+
+    let server = form.server.trim().to_string();
+    if !valid_registry_server(&server) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "server must be a registry host").into_response();
+    }
+
+    let token = match crate::services::ecr::fetch_token(
+        &region,
+        form.access_key_id.trim(),
+        form.secret_access_key.trim(),
+        form.session_token.as_deref(),
+    )
+    .await
+    {
+        Ok(token) => token,
+        Err(error) => return (StatusCode::BAD_GATEWAY, error).into_response(),
+    };
+
+    let store = match EnvironmentSecrets::connect(namespace()).await {
+        Ok(store) => store,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    if let Err(error) = store
+        .apply_registry(&environment.slug, &server, &token.username, &token.password)
+        .await
+    {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    if let Err(error) = store
+        .apply_ecr(
+            &environment.slug,
+            &server,
+            &region,
+            form.access_key_id.trim(),
+            form.secret_access_key.trim(),
+            form.session_token.as_deref(),
+            token.expires_at,
+        )
+        .await
+    {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    let target = match EnvironmentTarget::connect(namespace()).await {
+        Ok(target) => target,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    };
+
+    let secret = format!("{}-registry", environment.slug);
+    if let Err(error) = target
+        .update(&environment.slug, json!({ "imagePullSecrets": [secret] }))
+        .await
+    {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    audit::record(
+        "environment.registry_ecr_set",
+        "environment",
+        &environment.slug,
+        json!({ "server": server, "region": region, "expires_at": token.expires_at }),
+    )
+    .await;
+
+    Json(json!({
+        "server": server,
+        "region": region,
+        "secret": secret,
+        "expires_at": token.expires_at,
+    }))
+    .into_response()
+}
+
+/// An AWS region is lowercase letters, digits, and hyphens.
+fn valid_region(region: &str) -> bool {
+    !region.is_empty()
+        && region.len() <= 63
+        && region
+            .chars()
+            .all(|character| character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-')
+}
+
 /// A registry host is `host` or `host:port`, without a scheme or path.
 fn valid_registry_server(server: &str) -> bool {
     !server.is_empty() && !server.contains(char::is_whitespace) && !server.contains("://") && !server.contains('/')
@@ -2994,6 +3106,10 @@ pub async fn clear_registry(environment: Environment) -> Response {
     };
 
     if let Err(error) = store.delete_registry(&environment.slug).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+
+    if let Err(error) = store.delete_ecr(&environment.slug).await {
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
 
@@ -3205,6 +3321,16 @@ mod tests {
         assert!(!valid_registry_server("ghcr.io/owner"));
         assert!(!valid_registry_server("ghcr io"));
         assert!(!valid_registry_server(""));
+    }
+
+    #[test]
+    fn accepts_only_aws_region_names() {
+        assert!(valid_region("us-east-1"));
+        assert!(valid_region("eu-west-3"));
+        assert!(valid_region("ap-southeast-2"));
+        assert!(!valid_region("US-EAST-1"));
+        assert!(!valid_region("us_east_1"));
+        assert!(!valid_region(""));
     }
 
     #[test]

@@ -56,7 +56,7 @@
 > build Job under gVisor (image built and pushed, tag pulled, deploy command
 > ran); loop 598 removed tenant service-account tokens and added CPU, memory,
 > and ephemeral-storage caps for builds and commands. Remaining work is
-> install/publishing, public ACME/DNS, large adapters (MySQL/SQS/ECR), keyless
+> install/publishing, public ACME/DNS, large adapters (MySQL/SQS), keyless
 > cosign, fresh-host onboarding, multi-cluster, Terraform, build egress
 > allowlists, per-process limits, admission checks, and multi-node HA. See
 > `docs/09-session-performance.md` for the rules.
@@ -72,6 +72,17 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 599 shipped:** automatic AWS ECR tokens. `PUT
+  /environments/{env}/registry/ecr` signs `GetAuthorizationToken` (SigV4,
+  service `ecr`), writes the docker login, and stores the keys in
+  `<env>-ecr`; `maintenance:refresh-ecr [--dry-run]` plus an hourly `:35` task
+  rewrites the login before the 12-hour token expires, audits success/failure,
+  records the last error, deletes secrets that outlived their environment, and
+  app deletion now removes the registry secrets. CLI `registry-ecr`, MCP
+  `set_environment_registry_ecr`, OpenAPI, and the generated client (340
+  methods / 272 typed) included. Verified against a local ECR stub: attach,
+  dry run, refresh, failure (502/422), orphan cleanup, and delete cleanup.
+  Tests **401**, MCP **277 tools**.
 - **Loop 598 shipped:** tenant workload hardening. Application, canary,
   queue, scheduler, Reverb, command, and build pods run with
   `automountServiceAccountToken: false`; build and command containers get
@@ -342,9 +353,9 @@
   and its README documents upgrades. Verified by building the Linux image and
   running it against a scratch database: 71 migrations from empty, then "no
   pending migrations" on the next rollout; pod Ready and Service reachable.
-- **Tests 393** (domain 37, control plane 254, generated Rust client 5, shared
-  secrets 10, operator 28, gateway 47, CLI 4, MCP 4, wake proxy 4), **276 MCP
-  tools**; Rust client **232 models / 271 typed methods**.
+- **Tests 401** (domain 37, control plane 262, generated Rust client 5, shared
+  secrets 10, operator 28, gateway 47, CLI 4, MCP 4, wake proxy 4), **277 MCP
+  tools**; Rust client **232 models / 272 typed methods** (340 methods).
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 pods at rest (production asleep after checks), 0 Jobs,
   only the `siren` application and PR 7 preview, the operator `smoke` fixture,
@@ -432,7 +443,7 @@ OpenAPI.
   earlier git-context probe (removed). The throwaway `gitbuild`, `snapcheck`,
   `commitcheck`, and `pincheck` apps, their pods, and the registry tags were
   removed; test log chunks were deleted.
-- **Loop 395 shipped:** private registry pull credentials. `PUT/DELETE
+- **Loop 395 shipped:** private registry pull credentials (and automatic ECR token refresh). `PUT/DELETE
   /api/environments/{env}/registry` writes a dockerconfigjson Secret and
   patches `spec.imagePullSecrets`; operator applies it to the Deployment,
   canary, scheduler, and queue pods, the control plane to deploy/post-deploy
@@ -1428,8 +1439,9 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   (approval reminders), every minute (queue
   autoscale), every five minutes (abandoned deployments, queue depth
   sampling/alerts, environment health + alerts, cache stats, cache auto-upsize,
-  audit webhook dispatch), hourly at :05 (usage collection), 09:00 (usage
-  digest), and 01:00 (per-database `pg_basebackup`).
+  audit webhook dispatch), hourly at :05 (usage collection), hourly at :35
+  (ECR token refresh), 09:00 (usage digest), and 01:00 (per-database
+  `pg_basebackup`).
 - cert-manager v1.17.1 is installed in the `cert-manager` namespace with a
   `stratus-ca` ClusterIssuer; the control plane runs with
   `STRATUS_CERT_MANAGER_ISSUER=stratus-ca`.
@@ -2523,9 +2535,11 @@ vertical slice.
 16. ~~**More typed Rust SDK responses**~~ (done, loops 506-560: 232 models /
     271 typed methods cover every JSON response; the remaining 68 operations
     are `204`, CSV, text, NDJSON, SQL, or binary downloads).
-17. **ECR credential refresh** — AWS registries need a 12-hour token; static
-    dockerconfigjson works today, automatic refresh is not built. Needs a
-    go-ahead (listed in the handoff's report-first set).
+17. ~~**ECR credential refresh**~~ (done, loop 599: SigV4
+    `GetAuthorizationToken`, `<env>-ecr` settings, hourly refresh before the
+    12-hour expiry, failure annotation/audit, orphan and delete cleanup, CLI/
+    MCP/OpenAPI/client). A real AWS account was not used; the stub covered the
+    request shape and the refresh loop.
 18. **Terraform provider** — the GitHub Action ships (440); a provider is
     unblocked but large and not started.
 19. **Build isolation hardening** — RuntimeClass plumbing, gVisor tenant
@@ -2613,6 +2627,15 @@ vertical slice.
 > Jobs, and the in-cluster BuildKit build Job were all validated under gVisor
 > (loops 596/597); egress allowlists, per-process limits, and admission-time
 > image checks remain.
+>
+> **ECR tokens refresh themselves.** `PUT /environments/{env}/registry/ecr`
+> stores the keys in `<env>-ecr` (labels `stratus.dev/registry=ecr`,
+> `stratus.dev/environment`) and writes `<env>-registry`. The hourly
+> `maintenance:refresh-ecr` (:35, `--dry-run` supported) rewrites the docker
+> login when the token has under two hours left; failures land in
+> `stratus.dev/last-error` and the audit log. `STRATUS_ECR_ENDPOINT` points the
+> call at a stub. Deleting the application removes both registry Secrets, and
+> the refresh deletes secrets whose environment no longer exists.
 >
 > **Tenant pods have no Kubernetes API token.** App, canary, queue, scheduler,
 > Reverb, command, and build pods set `automountServiceAccountToken: false`.
