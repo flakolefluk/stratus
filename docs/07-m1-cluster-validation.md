@@ -7544,3 +7544,22 @@ Verified with a viewer token: all sixteen endpoints returned **403** (previews
 with a valid `older_than_days` body), while the admin token read `/api/metrics`
 and `/api/scheduled-runs` with **200**. The throwaway user and token were
 deleted.
+
+## More typed SDK models (loop 509)
+
+Organization, user, membership, and invitation responses gained schemas, taking
+the generated client to **19 models / 35 typed methods** (from 15/31). Membership
+embeds the `User` model; the generator resolves the nested `$ref`.
+
+Verified with the extended SDK test and a live smoke run:
+
+```
+1 organizations
+- Local (local)
+3 users
+3 members, 0 pending invitations
+1 applications
+- Siren (siren)
+```
+
+`make ci` passes locally.

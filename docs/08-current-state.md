@@ -48,6 +48,9 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 509 shipped:** typed SDK coverage extended to organizations, users,
+  members, and invitations — **19 models / 35 typed methods** — with nested
+  `$ref` resolution and a live smoke run.
 - **Loop 508 shipped:** sixteen global maintenance/trigger endpoints (alerts,
   samples, autoscale, prunes, certificate issue/remove, metrics, scheduled-run
   reads) now require platform admin; verified 403 with a viewer token and 200
