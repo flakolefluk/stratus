@@ -7588,3 +7588,11 @@ admin, matching the other global observability surfaces.
 
 Verified with a viewer token: all six returned **403**, while the admin token
 returned **200** for each. The throwaway user and token were deleted.
+
+## Typed pending changes, domains, failed jobs (loop 512)
+
+The staged-config, domain, and failed-job responses now have schemas, taking the
+client to **23 models / 38 typed methods**. The pending-changes mock test now
+asserts the typed summary, and the live smoke prints the model.
+
+`make ci` passes locally.

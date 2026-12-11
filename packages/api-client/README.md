@@ -30,7 +30,7 @@ cargo test --manifest-path packages/api-client/rust/Cargo.toml
 ```
 
 One async method per `operationId`. Operations with a JSON response schema
-return a generated `serde` model (19 models / 35 methods today); the rest
+return a generated `serde` model (23 models / 38 methods today); the rest
 return `serde_json::Value`. The crate is standalone (excluded from the root
 workspace) and has a `smoke` example for a live control plane:
 
