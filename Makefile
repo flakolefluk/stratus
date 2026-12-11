@@ -57,6 +57,9 @@ sbom:
 chart-publish:
 	bash scripts/chart-publish.sh
 
+doctor:
+	bash scripts/dev-check.sh
+
 helm-lint:
 	$(HELM) lint deploy/helm/stratus
 

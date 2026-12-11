@@ -48,6 +48,9 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 513 shipped:** `make doctor` runs the resume checklist (tools, cluster,
+  pods, Jobs, port-forwards, health, Siren URLs, disk, binaries, git state) and
+  exits non-zero on failures. Verified green against the live environment.
 - **Loop 512 shipped:** typed pending changes, domains, and failed jobs —
   **23 models / 38 typed methods**; SDK tests and live smoke updated.
 - **Loop 511 shipped:** global route/wake/traffic/alert reads require platform

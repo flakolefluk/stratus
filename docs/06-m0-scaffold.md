@@ -132,6 +132,7 @@ make check-heavy   # control plane + operator
 ## Verify
 
 ```sh
+make doctor       # check the local cluster, process, URL, and disk state
 make ci           # run the same checks as the CI workflow locally
 make test         # 37 domain tests
 make check-light  # CLI, MCP, gateway (gateway tests included)

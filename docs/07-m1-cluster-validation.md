@@ -7596,3 +7596,15 @@ client to **23 models / 38 typed methods**. The pending-changes mock test now
 asserts the typed summary, and the live smoke prints the model.
 
 `make ci` passes locally.
+
+## Local environment doctor (loop 513)
+
+`make doctor` runs the resume checklist automatically: required tools, kube
+context/API, the expected pods, leftover Jobs, the four port-forwards,
+control-plane health, Siren staging/production/WebSocket URLs, free disk, the
+`/tmp` binaries, and the tree's dirtiness/unpushed commits. Failures exit
+non-zero; warnings do not.
+
+Verified against the live environment: all checks passed (6 pods, no Jobs,
+55432/56379/18084/18443 listening, health OK, staging/production 200, ws OK,
+7 GB free).
