@@ -7928,3 +7928,45 @@ check and the deploy, so the environment CR stayed unreconciled and
 deployment 225 sat at `health_checking` with no Deployment. Restarting the
 operator reconciled it immediately. Check `pgrep -fl stratus-operator` (or
 `make doctor`) before diagnosing a stuck rollout.
+
+## Tenant workload hardening (loop 598)
+
+Tenant pods and Jobs no longer receive a Kubernetes API token, and the code
+the platform runs (builds, one-off commands) is capped in CPU, memory, and
+disk:
+
+- `automountServiceAccountToken: false` on application Deployments (and their
+  canary), queue workers, scheduler CronJobs, Reverb, command Jobs, and build
+  Jobs. No tenant container can read a service-account token.
+- Command Jobs add `runAsNonRoot` at the pod level and
+  `allowPrivilegeEscalation: false` on the container.
+- Build and command containers get requests and limits for CPU, memory, and
+  ephemeral storage (`services/limits.rs`), defaulting to
+  500m/1Gi/2Gi → 2/4Gi/10Gi for builds and 100m/128Mi/512Mi → 1/1Gi/5Gi for
+  commands. Every value is overridable with `STRATUS_BUILD_*` /
+  `STRATUS_COMMAND_*`; the chart exposes them as `isolation.build.*` and
+  `isolation.commands.*`.
+
+Verified live on kind:
+
+- The staging Deployment rolled to the new template; the pod reports
+  `automountServiceAccountToken: false`, `ls
+  /var/run/secrets/kubernetes.io/serviceaccount` fails, and staging stayed
+  **200**.
+- A real in-cluster build (`hardenprobe`) ran with `automount=false` and the
+  documented caps on both the clone and build containers; the image built,
+  pushed, and the commit was recorded.
+- A one-off command printed `uid=1000(app)` and the missing token directory,
+  and completed.
+- Ephemeral-storage enforcement was proven: with
+  `STRATUS_COMMAND_EPHEMERAL_LIMIT=64Mi`, a command that wrote 400 MB was
+  **evicted** — "Pod ephemeral local storage usage exceeds the total limit of
+  containers 64Mi". The override was removed afterwards.
+
+Cleanup: the probe application, its CR/workloads, command Jobs, and the Zot
+repository were deleted; the git daemon was stopped. Baseline: 6 pods, 0 Jobs,
+staging/production/HTTPS **200**.
+
+Not covered by this loop: per-process (`pids`) limits need kubelet
+configuration rather than a pod field, and egress allowlists need a
+NetworkPolicy-capable CNI (kindnet does not enforce policies).

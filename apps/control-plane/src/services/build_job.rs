@@ -315,6 +315,8 @@ fi\n";
                 }),
                 spec: Some(PodSpec {
                     runtime_class_name: crate::services::isolation::build_runtime_class(),
+                    // A build never needs to talk to the Kubernetes API.
+                    automount_service_account_token: Some(false),
                     restart_policy: Some("Never".to_string()),
                     security_context: Some(PodSecurityContext {
                         fs_group: Some(1000),
@@ -325,6 +327,7 @@ fi\n";
                         image: Some(builder_image.to_string()),
                         image_pull_policy: Some("IfNotPresent".to_string()),
                         command: Some(vec!["sh".to_string(), "-c".to_string(), clone_script.to_string()]),
+                        resources: Some(crate::services::limits::build_resources()),
                         env: Some(vec![
                             EnvVar {
                                 name: "REPOSITORY".to_string(),
@@ -404,6 +407,7 @@ fi\n";
                             run_as_group: Some(1000),
                             ..Default::default()
                         }),
+                        resources: Some(crate::services::limits::build_resources()),
                         ..Default::default()
                     }],
                     volumes: Some(
@@ -748,6 +752,17 @@ mod tests {
         assert!(script.contains("dockerfile=/dockerfile"));
         assert!(script.contains("registry.insecure=true"));
         assert_eq!(pod.volumes.as_ref().expect("volumes").len(), 3);
+        assert_eq!(pod.automount_service_account_token, Some(false));
+
+        for container in init.iter().chain(std::iter::once(build)) {
+            let resources = container.resources.as_ref().expect("resource caps");
+            let limits = resources.limits.as_ref().expect("limits");
+            assert!(limits.contains_key("cpu"));
+            assert!(limits.contains_key("memory"));
+            assert!(limits.contains_key("ephemeral-storage"));
+            let requests = resources.requests.as_ref().expect("requests");
+            assert!(requests.contains_key("ephemeral-storage"));
+        }
     }
 
     #[test]

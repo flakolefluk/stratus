@@ -150,6 +150,30 @@ spec:
             - name: STRATUS_TENANT_RUNTIME_CLASS
               value: {{ .Values.isolation.tenantRuntimeClass | quote }}
             {{- end }}
+            - name: STRATUS_BUILD_CPU_REQUEST
+              value: {{ .Values.isolation.build.cpuRequest | quote }}
+            - name: STRATUS_BUILD_CPU_LIMIT
+              value: {{ .Values.isolation.build.cpuLimit | quote }}
+            - name: STRATUS_BUILD_MEMORY_REQUEST
+              value: {{ .Values.isolation.build.memoryRequest | quote }}
+            - name: STRATUS_BUILD_MEMORY_LIMIT
+              value: {{ .Values.isolation.build.memoryLimit | quote }}
+            - name: STRATUS_BUILD_EPHEMERAL_REQUEST
+              value: {{ .Values.isolation.build.ephemeralStorageRequest | quote }}
+            - name: STRATUS_BUILD_EPHEMERAL_LIMIT
+              value: {{ .Values.isolation.build.ephemeralStorageLimit | quote }}
+            - name: STRATUS_COMMAND_CPU_REQUEST
+              value: {{ .Values.isolation.commands.cpuRequest | quote }}
+            - name: STRATUS_COMMAND_CPU_LIMIT
+              value: {{ .Values.isolation.commands.cpuLimit | quote }}
+            - name: STRATUS_COMMAND_MEMORY_REQUEST
+              value: {{ .Values.isolation.commands.memoryRequest | quote }}
+            - name: STRATUS_COMMAND_MEMORY_LIMIT
+              value: {{ .Values.isolation.commands.memoryLimit | quote }}
+            - name: STRATUS_COMMAND_EPHEMERAL_REQUEST
+              value: {{ .Values.isolation.commands.ephemeralStorageRequest | quote }}
+            - name: STRATUS_COMMAND_EPHEMERAL_LIMIT
+              value: {{ .Values.isolation.commands.ephemeralStorageLimit | quote }}
             - name: STRATUS_BASE_DOMAIN
               value: {{ .Values.domain | quote }}
             - name: STRATUS_AUTO_CERTIFICATES

@@ -116,6 +116,23 @@ isolation:
   # Empty keeps the default runtime. Install the runtime/handler separately.
   buildRuntimeClass: ""
   tenantRuntimeClass: ""
+  # Resource and disk caps for build Jobs. Kubernetes enforces the memory
+  # limit (OOM kill) and the ephemeral-storage limit (eviction).
+  build:
+    cpuRequest: 500m
+    cpuLimit: "2"
+    memoryRequest: 1Gi
+    memoryLimit: 4Gi
+    ephemeralStorageRequest: 2Gi
+    ephemeralStorageLimit: 10Gi
+  # Caps for one-off environment commands (`/environments/{env}/commands`).
+  commands:
+    cpuRequest: 100m
+    cpuLimit: "1"
+    memoryRequest: 128Mi
+    memoryLimit: 1Gi
+    ephemeralStorageRequest: 512Mi
+    ephemeralStorageLimit: 5Gi
 
 security:
   # Requests allowed per API token per minute; 0 disables the fixed-window

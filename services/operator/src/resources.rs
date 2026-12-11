@@ -388,6 +388,8 @@ pub fn deployment_for(environment: &Environment) -> Deployment {
                 }),
                 spec: Some(PodSpec {
                     runtime_class_name: tenant_runtime_class(),
+                    // Tenant pods never get a Kubernetes API token.
+                    automount_service_account_token: Some(false),
                     containers: vec![container],
                     image_pull_secrets: image_pull_secrets_for(environment),
                     security_context: Some(PodSecurityContext {
@@ -526,7 +528,8 @@ pub fn scheduler_cronjob_for(environment: &Environment) -> CronJob {
                             ..Default::default()
                         }),
                         spec: Some(PodSpec {
-                    runtime_class_name: tenant_runtime_class(),
+                            runtime_class_name: tenant_runtime_class(),
+                            automount_service_account_token: Some(false),
                             restart_policy: Some("Never".to_string()),
                             containers: vec![container],
                             image_pull_secrets: image_pull_secrets_for(environment),
@@ -617,6 +620,7 @@ pub fn reverb_deployment_for(reverb: &Reverb) -> Deployment {
                 }),
                 spec: Some(PodSpec {
                     runtime_class_name: tenant_runtime_class(),
+                    automount_service_account_token: Some(false),
                     containers: vec![container],
                     security_context: Some(PodSecurityContext {
                         run_as_non_root: Some(true),
@@ -789,6 +793,7 @@ pub fn queue_deployment_for(queue: &Queue, environment: &Environment) -> Deploym
                 }),
                 spec: Some(PodSpec {
                     runtime_class_name: tenant_runtime_class(),
+                    automount_service_account_token: Some(false),
                     containers: vec![container],
                     image_pull_secrets: image_pull_secrets_for(environment),
                     ..Default::default()
@@ -2365,6 +2370,7 @@ mod tests {
             .expect("pod spec");
         let secrets = pod.image_pull_secrets.expect("pull secrets");
         assert_eq!(secrets[0].name, "production-registry");
+        assert_eq!(pod.automount_service_account_token, Some(false));
 
         let scheduler = scheduler_cronjob_for(&environment);
         let pod = scheduler
@@ -2378,6 +2384,7 @@ mod tests {
             .expect("pod spec");
         let secrets = pod.image_pull_secrets.expect("pull secrets");
         assert_eq!(secrets[0].name, "production-registry");
+        assert_eq!(pod.automount_service_account_token, Some(false));
     }
 
     #[test]
@@ -2445,7 +2452,9 @@ mod tests {
 
         let deployment = reverb_deployment_for(&reverb);
         let spec = deployment.spec.expect("deployment spec");
-        let container = &spec.template.spec.unwrap().containers[0];
+        let pod = spec.template.spec.expect("pod spec");
+        assert_eq!(pod.automount_service_account_token, Some(false));
+        let container = &pod.containers[0];
 
         assert_eq!(container.image.as_deref(), Some("siren:linux"));
         assert_eq!(
@@ -3041,7 +3050,9 @@ mod tests {
 
         let deployment = queue_deployment_for(&queue, &environment);
         let spec = deployment.spec.unwrap();
-        let container = &spec.template.spec.unwrap().containers[0];
+        let pod = spec.template.spec.unwrap();
+        assert_eq!(pod.automount_service_account_token, Some(false));
+        let container = &pod.containers[0];
 
         assert_eq!(spec.replicas, Some(2));
         assert_eq!(

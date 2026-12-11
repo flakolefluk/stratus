@@ -8,7 +8,8 @@ use std::collections::BTreeMap;
 
 use k8s_openapi::api::batch::v1::{Job, JobSpec};
 use k8s_openapi::api::core::v1::{
-    Container, EnvFromSource, EnvVar, LocalObjectReference, PodSpec, PodTemplateSpec, SecretEnvSource,
+    Container, EnvFromSource, EnvVar, LocalObjectReference, PodSecurityContext, PodSpec, PodTemplateSpec,
+    SecretEnvSource, SecurityContext,
 };
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use kube::api::{Api, DeleteParams, ListParams, LogParams, Patch, PatchParams, PropagationPolicy};
@@ -106,44 +107,16 @@ impl CommandTarget {
             .as_nanos();
         let name = format!("{environment}-command-{stamp}");
 
-        let job = Job {
-            metadata: ObjectMeta {
-                name: Some(name.clone()),
-                namespace: Some(self.namespace.clone()),
-                labels: Some(BTreeMap::from([
-                    ("stratus.dev/command".to_string(), environment.to_string()),
-                    ("stratus.dev/component".to_string(), "command".to_string()),
-                ])),
-                annotations: Some(BTreeMap::from([(
-                    "stratus.dev/command-line".to_string(),
-                    command.to_string(),
-                )])),
-                ..Default::default()
-            },
-            spec: Some(JobSpec {
-                backoff_limit: Some(0),
-                ttl_seconds_after_finished: Some(3600),
-                template: PodTemplateSpec {
-                    spec: Some(PodSpec {
-                        runtime_class_name: crate::services::isolation::tenant_runtime_class(),
-                        restart_policy: Some("Never".to_string()),
-                        containers: vec![Container {
-                            name: "command".to_string(),
-                            image: Some(image),
-                            command: Some(vec!["sh".to_string(), "-c".to_string(), command.to_string()]),
-                            env: Some(env),
-                            env_from: Some(env_from),
-                            ..Default::default()
-                        }],
-                        image_pull_secrets: pull_secrets,
-                        ..Default::default()
-                    }),
-                    ..Default::default()
-                },
-                ..Default::default()
-            }),
-            ..Default::default()
-        };
+        let job = command_job(
+            &self.namespace,
+            &name,
+            environment,
+            &image,
+            command,
+            env,
+            env_from,
+            pull_secrets,
+        );
 
         self.jobs()
             .patch(
@@ -295,5 +268,115 @@ impl CommandTarget {
         }
 
         Ok(())
+    }
+}
+
+/// The command Job manifest. Kept free-standing so its hardening (no API
+/// token, no privilege escalation, resource and disk caps) is unit-testable.
+#[allow(clippy::too_many_arguments)]
+fn command_job(
+    namespace: &str,
+    name: &str,
+    environment: &str,
+    image: &str,
+    command: &str,
+    env: Vec<EnvVar>,
+    env_from: Vec<EnvFromSource>,
+    pull_secrets: Option<Vec<LocalObjectReference>>,
+) -> Job {
+    Job {
+        metadata: ObjectMeta {
+            name: Some(name.to_string()),
+            namespace: Some(namespace.to_string()),
+            labels: Some(BTreeMap::from([
+                ("stratus.dev/command".to_string(), environment.to_string()),
+                ("stratus.dev/component".to_string(), "command".to_string()),
+            ])),
+            annotations: Some(BTreeMap::from([(
+                "stratus.dev/command-line".to_string(),
+                command.to_string(),
+            )])),
+            ..Default::default()
+        },
+        spec: Some(JobSpec {
+            backoff_limit: Some(0),
+            ttl_seconds_after_finished: Some(3600),
+            template: PodTemplateSpec {
+                spec: Some(PodSpec {
+                    runtime_class_name: crate::services::isolation::tenant_runtime_class(),
+                    // Commands run tenant code; they never receive a
+                    // service-account token, and they cannot exceed their
+                    // resource or disk caps.
+                    automount_service_account_token: Some(false),
+                    restart_policy: Some("Never".to_string()),
+                    security_context: Some(PodSecurityContext {
+                        run_as_non_root: Some(true),
+                        ..Default::default()
+                    }),
+                    containers: vec![Container {
+                        name: "command".to_string(),
+                        image: Some(image.to_string()),
+                        command: Some(vec!["sh".to_string(), "-c".to_string(), command.to_string()]),
+                        env: Some(env),
+                        env_from: Some(env_from),
+                        resources: Some(crate::services::limits::command_resources()),
+                        security_context: Some(SecurityContext {
+                            allow_privilege_escalation: Some(false),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }],
+                    image_pull_secrets: pull_secrets,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn command_jobs_run_without_tokens_or_privilege_and_with_caps() {
+        let job = command_job(
+            "default",
+            "env-command-1",
+            "env",
+            "example.test/app:1",
+            "true",
+            Vec::new(),
+            Vec::new(),
+            None,
+        );
+
+        let pod = job.spec.expect("job spec").template.spec.expect("pod spec");
+        assert_eq!(pod.automount_service_account_token, Some(false));
+        assert_eq!(
+            pod.security_context
+                .as_ref()
+                .and_then(|context| context.run_as_non_root),
+            Some(true)
+        );
+
+        let container = pod.containers.first().expect("container");
+        let resources = container.resources.as_ref().expect("resources");
+        let limits = resources.limits.as_ref().expect("limits");
+        assert!(limits.contains_key("cpu"));
+        assert!(limits.contains_key("memory"));
+        assert!(limits.contains_key("ephemeral-storage"));
+        let requests = resources.requests.as_ref().expect("requests");
+        assert!(requests.contains_key("ephemeral-storage"));
+        assert_eq!(
+            container
+                .security_context
+                .as_ref()
+                .and_then(|context| context.allow_privilege_escalation),
+            Some(false)
+        );
     }
 }

@@ -54,22 +54,32 @@
 > RuntimeClass plumbing for builds and tenant workloads and validated tenant
 > commands/pods under real gVisor; loop 597 validated the in-cluster BuildKit
 > build Job under gVisor (image built and pushed, tag pulled, deploy command
-> ran). Remaining work is install/publishing, public ACME/DNS, large adapters
-> (MySQL/SQS/ECR), keyless cosign, fresh-host onboarding, multi-cluster,
-> Terraform, build egress allowlists/quotas/admission checks, and multi-node
-> HA. See `docs/09-session-performance.md` for the rules.
+> ran); loop 598 removed tenant service-account tokens and added CPU, memory,
+> and ephemeral-storage caps for builds and commands. Remaining work is
+> install/publishing, public ACME/DNS, large adapters (MySQL/SQS/ECR), keyless
+> cosign, fresh-host onboarding, multi-cluster, Terraform, build egress
+> allowlists, per-process limits, admission checks, and multi-node HA. See
+> `docs/09-session-performance.md` for the rules.
 
 ### State at this handoff
 
-- **Context:** **~65k / 1,000,000 (6%)** after loop 597 in a fresh session;
-  the handoff below is the loop-596 compaction checkpoint plus loop 597.
-  **No in-flight work**, nothing uncommitted. Continue from **Next loop
+- **Context:** **~150k / 1,000,000 (15%)** after loops 597-598 in a fresh
+  session; the handoff below is the loop-596 compaction checkpoint plus 597 and
+  598. **No in-flight work**, nothing uncommitted. Continue from **Next loop
   candidates (post-596)**.
 - **HEAD:** run `git log -1`. **CI is account-blocked:** every job since the
   loop-503 push fails in ~1s with "recent account payments have failed or your
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 598 shipped:** tenant workload hardening. Application, canary,
+  queue, scheduler, Reverb, command, and build pods run with
+  `automountServiceAccountToken: false`; build and command containers get
+  CPU/memory/ephemeral-storage requests and limits (`services/limits.rs`,
+  chart `isolation.build.*` / `isolation.commands.*`). Verified live: staging
+  rolled with no token mount and stayed 200; a real build ran capped; a
+  command ran as uid 1000 without a token; and a 400 MB write was evicted
+  under a 64 MiB ephemeral limit (override removed afterwards). Tests **393**.
 - **Loop 597 shipped:** BuildKit under gVisor. With
   `STRATUS_BUILD_RUNTIME_CLASS=gvisor`, a real in-cluster git build Job ran for
   a throwaway app: pod `runtimeClassName=gvisor`, `/proc/version`
@@ -332,7 +342,7 @@
   and its README documents upgrades. Verified by building the Linux image and
   running it against a scratch database: 71 migrations from empty, then "no
   pending migrations" on the next rollout; pod Ready and Service reachable.
-- **Tests 389** (domain 37, control plane 250, generated Rust client 5, shared
+- **Tests 393** (domain 37, control plane 254, generated Rust client 5, shared
   secrets 10, operator 28, gateway 47, CLI 4, MCP 4, wake proxy 4), **276 MCP
   tools**; Rust client **232 models / 271 typed methods**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
@@ -2519,9 +2529,10 @@ vertical slice.
 18. **Terraform provider** — the GitHub Action ships (440); a provider is
     unblocked but large and not started.
 19. **Build isolation hardening** — RuntimeClass plumbing, gVisor tenant
-    validation, and BuildKit under gVisor are done (591-597). Remaining: egress
-    allowlists/metadata blocking, pids/disk quotas, and admission-time image
-    verification.
+    validation, BuildKit under gVisor, no service-account tokens, and
+    CPU/memory/disk caps are done (591-598). Remaining: egress
+    allowlists/metadata blocking (needs a policy-capable CNI), per-process
+    (pids) limits (kubelet config), and admission-time image verification.
 20. ~~**CLI/MCP/dashboard parity**~~ (done, loops 583-589: audit checkpoint
     panel, token rate window, platform metrics page).
 21. ~~**Observability + chart hardening**~~ (done, loops 561-582: /metrics,
@@ -2600,8 +2611,18 @@ vertical slice.
 > `STRATUS_TENANT_RUNTIME_CLASS=gvisor` (and optionally
 > `STRATUS_BUILD_RUNTIME_CLASS=gvisor`) to use it. Tenant Deployments, command
 > Jobs, and the in-cluster BuildKit build Job were all validated under gVisor
-> (loops 596/597); egress allowlists, quotas, and admission-time image checks
-> remain.
+> (loops 596/597); egress allowlists, per-process limits, and admission-time
+> image checks remain.
+>
+> **Tenant pods have no Kubernetes API token.** App, canary, queue, scheduler,
+> Reverb, command, and build pods set `automountServiceAccountToken: false`.
+> Builds and commands also carry CPU/memory/ephemeral-storage requests and
+> limits (`STRATUS_BUILD_*`, `STRATUS_COMMAND_*`; chart `isolation.build.*` and
+> `isolation.commands.*`). Kubernetes enforces the memory limit (OOM kill) and
+> the ephemeral-storage limit (eviction), so a runaway build or command is
+> killed instead of starving the node or filling its disk. Check with
+> `kubectl get pod … -o jsonpath='{.spec.automountServiceAccountToken}'` and
+> `kubectl exec … -- ls /var/run/secrets/kubernetes.io/serviceaccount`.
 >
 > gVisor is installed in the dev node; see the gotcha below. **Runtime
 > isolation is opt-in.** `STRATUS_BUILD_RUNTIME_CLASS` applies to

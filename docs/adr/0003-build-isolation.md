@@ -63,9 +63,12 @@ Runtime workloads get the same treatment at a lower intensity:
   `RuntimeClass/gvisor` run tenant Deployments, one-off command Jobs, and the
   privileged rootless BuildKit build Job (`/proc/version` `4.19.0-gvisor`;
   image built and pushed in loop 597).
-- Still pending from this ADR: egress allowlists/metadata blocking, pids/disk
-  quotas, build-secret isolation beyond the git token, and admission-time image
-  verification.
+- Build and command pods carry no service-account token and run with explicit
+  CPU, memory, and ephemeral-storage requests/limits (loop 598); the memory
+  and disk limits are enforced by the kubelet (OOM kill, eviction).
+- Still pending from this ADR: egress allowlists/metadata blocking, per-process
+  (pids) limits (a kubelet setting, not a pod field), build-secret isolation
+  beyond the git token, and admission-time image verification.
 
 ## Consequences
 

@@ -119,6 +119,8 @@ Object storage is always external (S3/R2) in v0.1.
 | `security.apiRateLimitPerMinute` | `600` | Per-token API requests per minute; `0` disables |
 | `isolation.buildRuntimeClass` | `""` | RuntimeClass for build Jobs (e.g. `gvisor`, validated with an in-cluster BuildKit build); install the runtime separately |
 | `isolation.tenantRuntimeClass` | `""` | RuntimeClass for app pods and command/scheduler Jobs (gVisor/Kata) |
+| `isolation.build.*` | 500m/1Gi/2Gi requests, 2/4Gi/10Gi limits | CPU, memory, and ephemeral-storage caps for build Jobs; the memory and disk limits are enforced (OOM kill, eviction) |
+| `isolation.commands.*` | 100m/128Mi/512Mi requests, 1/1Gi/5Gi limits | Caps for one-off environment commands |
 | `metrics.token` | `""` | Require this bearer token on `/metrics`; empty leaves the in-cluster endpoint open |
 | `metrics.serviceMonitor.enabled` | `false` | Render a Prometheus Operator ServiceMonitor (needs the CRDs) |
 | `metrics.prometheusRule.enabled` | `false` | Render alerts for control-plane down, 5xx ratio, stale audit checkpoints, and stale deploys |
