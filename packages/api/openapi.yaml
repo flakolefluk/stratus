@@ -292,6 +292,10 @@ paths:
       responses:
         "200":
           description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
         "409":
           description: Slug already used
   /organizations/{organization}:
@@ -319,6 +323,10 @@ paths:
       responses:
         "200":
           description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
         "409":
           description: Slug already used
     delete:
