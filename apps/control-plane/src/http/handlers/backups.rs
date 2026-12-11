@@ -77,6 +77,10 @@ pub async fn store(Params(database): Params<String>) -> Response {
 
 /// Email organizations whose databases have failed or stale backups.
 pub async fn alert() -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     match crate::services::backups::send_alerts().await {
         Ok(sent) => {
             crate::services::audit::record("backup.alerts_sent", "backup", "alerts", json!({ "sent": sent })).await;

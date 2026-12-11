@@ -7530,3 +7530,17 @@ Verified live with a throwaway user and token:
   **200**;
 - replacing the permission set with `[]` → **403**;
 - built-in `viewer` → **403**; built-in `developer` → **200**.
+
+## Global maintenance triggers require admin (loop 508)
+
+A sweep found write/trigger endpoints that only required any API token: backup
+alerts, cache/queue/route/health samples, queue autoscale and alerts, route
+alerts, certificate issue/remove, deployment and preview prunes, usage alerts
+and digest, plus the control-plane metrics and scheduled-run reads. They now
+call `require_platform_admin`; the scheduler paths call services directly and
+are unaffected.
+
+Verified with a viewer token: all sixteen endpoints returned **403** (previews
+with a valid `older_than_days` body), while the admin token read `/api/metrics`
+and `/api/scheduled-runs` with **200**. The throwaway user and token were
+deleted.

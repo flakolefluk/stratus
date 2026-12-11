@@ -5,6 +5,10 @@ use laravel::prelude::*;
 use crate::models::{Application, Deployment, Environment, Preview};
 
 pub async fn index() -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     let applications = match Application::query().get().await {
         Ok(applications) => applications.len(),
         Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),

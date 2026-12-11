@@ -296,6 +296,10 @@ async fn host_application(host: &str) -> Result<Application, Response> {
 
 /// Issue or renew a certificate for a host in the route table.
 pub async fn issue_certificate(Params(host): Params<String>) -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     let application = match host_application(&host).await {
         Ok(application) => application,
         Err(response) => return response,
@@ -331,6 +335,10 @@ pub async fn issue_certificate_web(Params(host): Params<String>) -> Response {
 /// hosts stay on plain HTTP until a certificate is issued again; custom domains
 /// are reissued by the scheduled renewal if the domain still exists.
 pub async fn remove_certificate(Params(host): Params<String>) -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     let application = match host_application(&host).await {
         Ok(application) => application,
         Err(response) => return response,
@@ -625,6 +633,10 @@ pub async fn alerts_history(Query(query): Query<AlertHistoryQuery>) -> Response 
 
 /// Deliver gateway threshold alerts now.
 pub async fn alerts() -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     match crate::services::route_alerts::send_alerts().await {
         Ok(sent) => {
             crate::services::audit::record("route.alerts_sent", "routes", "alerts", json!({ "sent": sent })).await;
@@ -637,6 +649,10 @@ pub async fn alerts() -> Response {
 
 /// Record a traffic sample for every routed host now.
 pub async fn sample() -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     match crate::services::route_traffic::sample().await {
         Ok(sampled) => Json(json!({ "sampled": sampled })).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),

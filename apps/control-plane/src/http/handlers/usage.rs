@@ -151,6 +151,10 @@ pub async fn page(Query(query): Query<UsageQuery>) -> laravel::Result<Page> {
 }
 
 pub async fn alerts() -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     match crate::services::usage::send_alerts().await {
         Ok(sent) => {
             crate::services::audit::record(
@@ -168,6 +172,10 @@ pub async fn alerts() -> Response {
 }
 
 pub async fn digest() -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     match crate::services::usage::send_digests().await {
         Ok(sent) => {
             crate::services::audit::record(

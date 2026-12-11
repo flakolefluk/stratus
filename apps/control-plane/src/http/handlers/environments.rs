@@ -2438,6 +2438,10 @@ pub async fn events_export(environment: Environment, Query(query): Query<EventQu
 
 /// Sample every environment's readiness now.
 pub async fn sample_health() -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     match crate::services::environment_health::sample().await {
         Ok(sampled) => Json(json!({ "sampled": sampled })).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),

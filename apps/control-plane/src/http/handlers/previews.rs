@@ -517,6 +517,10 @@ pub async fn refresh_database(preview: Preview) -> Response {
 }
 
 pub async fn prune(Valid(form): Valid<PrunePreviews>) -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     let dry_run = form.dry_run.unwrap_or(true);
 
     match crate::services::previews::prune(

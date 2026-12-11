@@ -636,6 +636,10 @@ pub async fn auto_upsize_web(Params(cache): Params<String>, Valid(form): Valid<A
 }
 
 pub async fn sample() -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     match crate::services::cache_history::sample().await {
         Ok(sampled) => Json(json!({ "sampled": sampled })).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),

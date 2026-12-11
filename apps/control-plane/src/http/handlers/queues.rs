@@ -283,6 +283,10 @@ pub struct AutoscaleQueues {
 }
 
 pub async fn autoscale(Valid(form): Valid<AutoscaleQueues>) -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     let dry_run = form.dry_run.unwrap_or(false);
 
     match autoscale::apply(dry_run).await {
@@ -447,6 +451,10 @@ pub async fn export_history(Params(queue): Params<String>, Query(query): Query<H
 
 /// Send queue backlog alerts now.
 pub async fn alerts() -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     match crate::services::queue_alerts::send_alerts().await {
         Ok(sent) => {
             crate::services::audit::record("queue.alerts_sent", "queue", "alerts", json!({ "sent": sent })).await;
@@ -584,6 +592,10 @@ pub async fn clear_alert_state_web(
 
 /// Sample every queue's depth now.
 pub async fn sample() -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     match crate::services::queue_history::sample().await {
         Ok(sampled) => Json(json!({ "sampled": sampled })).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),

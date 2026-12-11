@@ -477,6 +477,10 @@ pub struct PruneDeployments {
 
 /// Delete terminal deployment history older than the retention window.
 pub async fn prune(Valid(form): Valid<PruneDeployments>) -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     let days = form
         .older_than_days
         .unwrap_or_else(deployment_retention::retention_days);

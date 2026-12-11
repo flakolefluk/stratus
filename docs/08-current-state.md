@@ -48,6 +48,10 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 508 shipped:** sixteen global maintenance/trigger endpoints (alerts,
+  samples, autoscale, prunes, certificate issue/remove, metrics, scheduled-run
+  reads) now require platform admin; verified 403 with a viewer token and 200
+  for the admin reads.
 - **Loop 507 shipped:** usage/cost endpoints enforce `billing:read` (custom
   roles, finance, manager/developer/member defaults; viewers/restricted lose
   it). Verified 200→403→200 across a custom role, viewer, and developer.

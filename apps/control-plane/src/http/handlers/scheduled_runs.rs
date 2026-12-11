@@ -153,6 +153,10 @@ pub async fn run_web(Params(task): Params<String>, Valid(form): Valid<RunTask>) 
 }
 
 pub async fn index_json() -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     match latest().await {
         Ok(rows) => Json(json!({ "runs": rows })).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
@@ -293,6 +297,10 @@ pub async fn retention_preview_json(Query(query): Query<RetentionPreviewQuery>) 
 }
 
 pub async fn page(Query(query): Query<PreviewPageQuery>) -> Response {
+    if let Err(response) = crate::services::access::require_platform_admin().await {
+        return response;
+    }
+
     let rows = match latest().await {
         Ok(rows) => rows,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
