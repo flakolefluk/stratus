@@ -364,6 +364,10 @@ paths:
       responses:
         "200":
           description: Overview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationOverview"
   /applications:
     get:
       operationId: listApplications
@@ -6477,6 +6481,76 @@ components:
           $ref: "#/components/schemas/OverviewDeployments"
         resources:
           $ref: "#/components/schemas/OverviewResources"
+    OrganizationUsage:
+      type: object
+      required: [kind, unit, label, used]
+      properties:
+        kind:
+          type: string
+        unit:
+          type: string
+        label:
+          type: string
+        used:
+          type: number
+        limit:
+          type: [number, "null"]
+        percent:
+          type: [number, "null"]
+    OverviewOrganization:
+      type: object
+      required: [slug, name]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+    OrganizationOverviewApplication:
+      type: object
+      required: [slug, name, environments, previews]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        environments:
+          type: integer
+        previews:
+          type: integer
+    OrganizationOverviewTotals:
+      type: object
+      required: [applications, environments, previews, deployments, databases, caches, queues]
+      properties:
+        applications:
+          type: integer
+        environments:
+          type: integer
+        previews:
+          type: integer
+        deployments:
+          type: integer
+        databases:
+          type: integer
+        caches:
+          type: integer
+        queues:
+          type: integer
+    OrganizationOverview:
+      type: object
+      required: [usage, organization, applications, totals]
+      properties:
+        usage:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrganizationUsage"
+        organization:
+          $ref: "#/components/schemas/OverviewOrganization"
+        applications:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrganizationOverviewApplication"
+        totals:
+          $ref: "#/components/schemas/OrganizationOverviewTotals"
     OrganizationRole:
       type: object
       required: [id, name, slug, role, base_role, permissions]

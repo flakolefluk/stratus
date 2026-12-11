@@ -274,6 +274,44 @@ pub struct User {
     pub updated_at: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct OrganizationOverview {
+    pub usage: Vec<OrganizationUsage>,
+    pub organization: OverviewOrganization,
+    pub applications: Vec<OrganizationOverviewApplication>,
+    pub totals: OrganizationOverviewTotals,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct OrganizationUsage {
+    pub kind: String,
+    pub unit: String,
+    pub label: String,
+    pub used: f64,
+    pub limit: Option<f64>,
+    pub percent: Option<f64>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct OverviewOrganization {
+    pub slug: String,
+    pub name: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct OrganizationOverviewApplication {
+    pub slug: String,
+    pub name: String,
+    pub environments: i64,
+    pub previews: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct OrganizationOverviewTotals {
+    pub applications: i64,
+    pub environments: i64,
+    pub previews: i64,
+    pub deployments: i64,
+    pub databases: i64,
+    pub caches: i64,
+    pub queues: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct OrganizationRole {
     pub id: i64,
     pub name: String,
@@ -2397,8 +2435,8 @@ impl Client {
         .await
     }
     /// Usage summary for an organization
-    pub async fn get_organization_overview(&self, organization: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/organizations/{organization}/overview"), &[], None)
+    pub async fn get_organization_overview(&self, organization: &str) -> Result<OrganizationOverview, Error> {
+        self.request("GET", &format!("/organizations/{organization}/overview"), &[], None)
             .await
     }
     /// List custom roles
