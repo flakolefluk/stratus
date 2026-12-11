@@ -117,15 +117,15 @@ about **4.2 hours**, measured from the session database:
 | Tool calls | **565** (104 min, ~72% of wall time) |
 | Hung builds / stalls | **0** |
 
-### Install/publish/typed-SDK pass (loops 498-521)
+### Install/publish/typed-SDK pass (loops 498-530)
 
 The pass continued from ~33k to ~472k context and shipped **17 loops**
-(498-521):
+(498-530):
 
 | Metric | Value |
 |---|---:|
-| Loops | **24** |
-| Context | **33k → 571k** |
+| Loops | **33** |
+| Context | **33k → ~620k** |
 | Tests | **370** (SDK 3) |
 | SDK models | **23 models / 38 typed methods** |
 

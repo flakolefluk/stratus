@@ -1,6 +1,6 @@
 # Feature gap inventory — distance to feature complete
 
-> Snapshot at **loop 497**. Statuses below were checked against the tree
+> Snapshot at **loop 530**. Statuses below were checked against the tree
 > (handlers, models, operator, chart), not taken from the plan on faith.
 >
 > - **Done** — shipped, tested, verified live on kind.
@@ -12,7 +12,7 @@
 
 | Target | Meaning | Remaining surface | Loops (est.) |
 |---|---|---|---|
-| **v0.1 / M1** | Siren deploys from GitHub to a real VPS | 5 gaps, 1 structural | **5–8** |
+| **v0.1 / M1** | Siren deploys from GitHub to a real VPS | install acceptance + publishing/ACME | **3–5** |
 | **v0.3** | credible product for a small SaaS | 9 gaps | **15–22** |
 | **v1.0** | parity + multi-target | 7 gaps | **25–40** |
 
@@ -41,7 +41,7 @@ between you and that sentence.
 | 5 | ~~**No GitHub connect**~~ | **Done (loops 421-423, 429).** Token and OAuth App connection, repository/branch pickers, framework detection, and private clone tokens. GitLab/Bitbucket providers remain. | `services/github.rs`, `docs/07` |
 | 6 | **Public TLS + DNS untested** | Dev uses the local CA ClusterIssuer; the cert-manager bridge ships but has never talked to Let's Encrypt. No external-dns, so wildcard records are manual. | `certificates.rs`, `ingress.yaml` |
 | 7 | ~~**No private registry credentials**~~ | **Done (loop 395).** `PUT/DELETE /api/environments/{env}/registry` writes a dockerconfigjson Secret and sets `spec.imagePullSecrets`; the operator applies it to every app workload and the control plane to command Jobs. Verified against an authenticated registry. | `environments.rs`, `secrets.rs`, `resources.rs` |
-| 8 | **Dev onboarding is a stub** | `make dev` prints instructions instead of bootstrapping; the installer assumes a preinstalled k3s. | `Makefile:43` |
+| 8 | ~~**Dev onboarding is a stub**~~ | **Done for the dev machine (loops 516/518):** `make dev` runs the local stack, `make doctor` checks it, `make preflight` checks a target cluster, and `docs/12` is the install runbook. Fresh-host acceptance still needs a host. | `scripts/dev.sh`, `docs/12` |
 
 **Estimate:** 7–11 loops, with the install loop the least predictable.
 
@@ -69,7 +69,7 @@ between you and that sentence.
 | 16 | WebSockets | **Partial** | Shared cluster + Redis presence (ADR-0006 defers it) |
 | 17 | Observability | **Partial** | OTLP tracing (402), Sentry error tracking (405), an hourly log archive with daily pruning (409), a dashboard archive panel (412), archive search (413), NDJSON export (415), an S3 sink (420), and sink retention (431); lifecycle rules handled by the prune task |
 | 18 | Metering | **Done** | Prometheus/OpenCost exports (post-1.0), storage/bandwidth rollups, `billing:read` gating on usage/cost endpoints (loop 507) |
-| 19 | CLI / SDK / MCP | **Partial** | CLI has `.stratus` defaults; generated TypeScript and Rust clients ship (337 methods, loops 430/442/466/503) with typed models for the 43 operations that have response schemas (loops 506/509/512/517). Remaining: write response schemas for the other operations |
+| 19 | CLI / SDK / MCP | **Partial** | CLI has `.stratus` defaults; generated TypeScript and Rust clients ship (337 methods, loops 430/442/466/503) with typed models for the 47 operations that have response schemas and 43 models (loops 506/509/512/517/522/526/528/529). Remaining: write response schemas for the other operations |
 | 20 | Previews | **Partial** | GitHub/GitLab/Bitbucket webhooks (451), in-place comments (400), `preview_database_branch` (419), and per-resource preview attachments for databases/caches/queues (loop 493). |
 | 21 | Backup/restore | **Done** | Restore-to-new-cluster, PITR verification |
 | 22 | Audit/compliance | **Done** | SSO, client IP/user-agent on audit rows (456), `audit:read` gating on listings/exports and admin-only pruning (505), admin gating on global maintenance triggers (508), SOC2-style controls (v1.0) |
@@ -85,7 +85,7 @@ between you and that sentence.
 | **Build isolation enforcement** | ADR-0003 calls it non-negotiable; today it is a rootless BuildKit pod, not a sandbox (no gVisor/Kata). |
 | ~~**Log retention**~~ | **Done (loops 409/412/413/415/420/431).** Hourly chunks, pruned daily, dashboard/search/export, an S3 sink, and sink retention. |
 | ~~**Error tracking**~~ | **Done (loops 402/405).** OTLP tracing and Sentry error tracking are wired. |
-| ~~**Generated SDKs**~~ | **Done (loop 430).** TypeScript schema types plus a generated Rust client (337 methods) checked in CI, with typed models for schema-backed operations (32 models / 43 methods, loops 506/509/512/517). |
+| ~~**Generated SDKs**~~ | **Done (loop 430).** TypeScript schema types plus a generated Rust client (337 methods) checked in CI, with typed models for schema-backed operations (43 models / 47 methods, loops 506-529). |
 | **Helm OCI publish + upgrade path** | Install and upgrade were exercised end-to-end on the cluster (loop 500): migrations in an init container, `SERVER_HOST=0.0.0.0`, release-scoped names (499), config/secret checksums that roll pods, and `operator.enabled`. Local OCI packaging, push, read-back, template, and cosign signing/verification with a local key were verified (loops 510/514); public publishing and CI keyless signing still need credentials/identity. |
 | ~~**Community files**~~ | **Done (loop 406).** Contributing workflow, private security reporting with the threat model, and the Contributor Covenant. |
 
