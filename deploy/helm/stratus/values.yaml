@@ -59,6 +59,27 @@ saml:
   spKey: ""
   spCert: ""
 
+podDisruptionBudgets:
+  # Only rendered when the matching component has more than one replica.
+  enabled: true
+
+networkPolicy:
+  # Opt-in: restrict inbound traffic to the control plane. Egress is not
+  # restricted (builds and Git providers need outbound access).
+  enabled: false
+  ingressNamespace: ingress-nginx
+  monitoringNamespace: monitoring
+  allowCIDRs: []
+
+autoscaling:
+  controlPlane:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 5
+    targetCPUUtilizationPercentage: 70
+
+topologySpreadConstraints: []
+
 controlPlane:
   replicas: 1
   # Run `migrate --force` in an init container before the app starts. The
@@ -88,6 +109,24 @@ security:
   # Requests allowed per API token per minute; 0 disables the fixed-window
   # limiter. Refused calls get 429 plus Retry-After and X-RateLimit-* headers.
   apiRateLimitPerMinute: 600
+
+metrics:
+  # Optional bearer token for /metrics (set STRATUS_METRICS_TOKEN on the pod).
+  token: ""
+  serviceMonitor:
+    # Requires the Prometheus Operator CRDs.
+    enabled: false
+    interval: 30s
+    scrapeTimeout: 10s
+    labels: {}
+    relabelings: []
+  prometheusRule:
+    enabled: false
+    labels: {}
+    # Alert thresholds used by the bundled rules.
+    errorRateThreshold: "0.05"
+    auditCheckpointMaxAgeSeconds: 129600
+    deploymentStaleSeconds: 86400
 
 observability:
   # Export control-plane spans to an OTLP/HTTP collector. Empty disables it.

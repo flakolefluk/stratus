@@ -1,30 +1,63 @@
 use std::collections::BTreeMap;
 
+use axum::http::HeaderMap;
 use laravel::prelude::*;
 
-use crate::models::{Application, Deployment, Environment, Preview};
+use crate::models::{Application, AuditCheckpoint, AuditLog, Deployment, Environment, Preview};
 
 pub async fn index() -> Response {
     if let Err(response) = crate::services::access::require_platform_admin().await {
         return response;
     }
 
-    let applications = match Application::query().get().await {
-        Ok(applications) => applications.len(),
-        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
-    };
-    let environments = match Environment::query().get().await {
-        Ok(environments) => environments.len(),
-        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
-    };
-    let previews = match Preview::query().get().await {
-        Ok(previews) => previews.len(),
-        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
-    };
-    let deployments = match Deployment::query().get().await {
-        Ok(deployments) => deployments,
-        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
-    };
+    match render().await {
+        Ok(body) => (StatusCode::OK, body).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+/// Unauthenticated (or token-guarded) Prometheus scrape endpoint.
+pub async fn prometheus(headers: HeaderMap) -> Response {
+    if let Ok(expected) = std::env::var("STRATUS_METRICS_TOKEN") {
+        let expected = expected.trim();
+        if !expected.is_empty() {
+            let supplied = headers
+                .get("authorization")
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.strip_prefix("Bearer "))
+                .map(str::trim)
+                .unwrap_or("");
+            if supplied != expected {
+                return (StatusCode::UNAUTHORIZED, "invalid metrics token").into_response();
+            }
+        }
+    }
+
+    match render().await {
+        Ok(body) => {
+            let mut response = (StatusCode::OK, body).into_response();
+            if let Ok(value) = "text/plain; version=0.0.4; charset=utf-8".parse() {
+                response.headers_mut().insert("content-type", value);
+            }
+            response
+        }
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+async fn render() -> Result<String, String> {
+    let applications = Application::query()
+        .get()
+        .await
+        .map_err(|error| error.to_string())?
+        .len();
+    let environments = Environment::query()
+        .get()
+        .await
+        .map_err(|error| error.to_string())?
+        .len();
+    let previews = Preview::query().get().await.map_err(|error| error.to_string())?.len();
+    let deployments = Deployment::query().get().await.map_err(|error| error.to_string())?;
 
     let mut statuses: BTreeMap<String, usize> = BTreeMap::new();
     for deployment in &deployments {
@@ -47,7 +80,87 @@ pub async fn index() -> Response {
         body.push_str(&format!("stratus_deployments{{status=\"{status}\"}} {count}\n"));
     }
 
-    (StatusCode::OK, body).into_response()
+    let last_success = deployments
+        .iter()
+        .filter(|deployment| deployment.status == "succeeded")
+        .filter_map(|deployment| deployment.finished_at.as_ref())
+        .map(|finished| finished.as_second())
+        .max();
+    body.push_str(
+        "# HELP stratus_deployments_last_succeeded_timestamp_seconds Unix time of the newest succeeded deployment\n",
+    );
+    body.push_str("# TYPE stratus_deployments_last_succeeded_timestamp_seconds gauge\n");
+    body.push_str(&format!(
+        "stratus_deployments_last_succeeded_timestamp_seconds {}\n",
+        last_success.unwrap_or(0)
+    ));
+
+    let http = crate::services::http_metrics::snapshot();
+    body.push_str("# HELP stratus_http_requests_total HTTP requests handled by this process\n");
+    body.push_str("# TYPE stratus_http_requests_total counter\n");
+    body.push_str(&format!("stratus_http_requests_total {}\n", http.requests));
+    body.push_str("# HELP stratus_http_requests_in_flight Requests currently being handled\n");
+    body.push_str("# TYPE stratus_http_requests_in_flight gauge\n");
+    body.push_str(&format!("stratus_http_requests_in_flight {}\n", http.in_flight));
+    body.push_str("# HELP stratus_http_responses_total Responses by status class\n");
+    body.push_str("# TYPE stratus_http_responses_total counter\n");
+    for (class, count) in [
+        ("2xx", http.status_2xx),
+        ("3xx", http.status_3xx),
+        ("4xx", http.status_4xx),
+        ("5xx", http.status_5xx),
+    ] {
+        body.push_str(&format!(
+            "stratus_http_responses_total{{status_class=\"{class}\"}} {count}\n"
+        ));
+    }
+    body.push_str("# HELP stratus_http_request_duration_seconds_sum Total request time\n");
+    body.push_str("# TYPE stratus_http_request_duration_seconds_sum counter\n");
+    body.push_str(&format!(
+        "stratus_http_request_duration_seconds_sum {:.3}\n",
+        http.duration_seconds
+    ));
+    body.push_str("# HELP stratus_http_request_duration_seconds_count Requests timed\n");
+    body.push_str("# TYPE stratus_http_request_duration_seconds_count counter\n");
+    body.push_str(&format!(
+        "stratus_http_request_duration_seconds_count {}\n",
+        http.requests
+    ));
+
+    if let Ok(Some(checkpoint)) = AuditCheckpoint::query()
+        .order_by(AuditCheckpoint::id.desc())
+        .first()
+        .await
+    {
+        let age = laravel::now().timestamp().as_second() - checkpoint.created_at.as_second();
+        body.push_str("# HELP stratus_audit_checkpoint_age_seconds Age of the newest audit checkpoint\n");
+        body.push_str("# TYPE stratus_audit_checkpoint_age_seconds gauge\n");
+        body.push_str(&format!("stratus_audit_checkpoint_age_seconds {age}\n"));
+        body.push_str("# HELP stratus_audit_checkpoint_up_to_id Newest audit id covered by a checkpoint\n");
+        body.push_str("# TYPE stratus_audit_checkpoint_up_to_id gauge\n");
+        body.push_str(&format!("stratus_audit_checkpoint_up_to_id {}\n", checkpoint.up_to_id));
+    }
+
+    if let Ok(total) = AuditLog::query().count().await {
+        body.push_str("# HELP stratus_audit_events_total Retained audit events\n");
+        body.push_str("# TYPE stratus_audit_events_total gauge\n");
+        body.push_str(&format!("stratus_audit_events_total {total}\n"));
+    }
+
+    body.push_str("# HELP stratus_api_rate_limit_per_minute Configured API token limit\n");
+    body.push_str("# TYPE stratus_api_rate_limit_per_minute gauge\n");
+    body.push_str(&format!(
+        "stratus_api_rate_limit_per_minute {}\n",
+        crate::services::api_rate_limit::window_limit()
+    ));
+    body.push_str("# HELP stratus_build_info Build metadata\n");
+    body.push_str("# TYPE stratus_build_info gauge\n");
+    body.push_str(&format!(
+        "stratus_build_info{{version=\"{}\"}} 1\n",
+        env!("CARGO_PKG_VERSION")
+    ));
+
+    Ok(body)
 }
 
 #[laravel::input]

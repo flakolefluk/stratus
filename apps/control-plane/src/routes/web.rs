@@ -11,6 +11,7 @@ use crate::http::handlers::{
 use crate::http::middleware::require_dashboard_session;
 
 pub fn routes(route: &mut Router) {
+    route.get("/metrics", crate::http::handlers::metrics::prometheus);
     route.get("/docs", dashboard::api_docs);
     route.get("/docs/openapi.yaml", dashboard::openapi);
     route.get("/auth/oidc", sso::start);

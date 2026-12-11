@@ -1,0 +1,80 @@
+{{- if .Values.metrics.serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "stratus.fullname" . }}-control-plane
+  namespace: {{ include "stratus.namespace" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+    {{- with .Values.metrics.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "stratus.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: control-plane
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: {{ .Values.metrics.serviceMonitor.interval }}
+      scrapeTimeout: {{ .Values.metrics.serviceMonitor.scrapeTimeout }}
+      {{- with .Values.metrics.serviceMonitor.relabelings }}
+      relabelings:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
+{{- if .Values.metrics.prometheusRule.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "stratus.fullname" . }}-control-plane
+  namespace: {{ include "stratus.namespace" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+    {{- with .Values.metrics.prometheusRule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: stratus-control-plane
+      rules:
+        - alert: StratusControlPlaneDown
+          expr: up{namespace="{{ include "stratus.namespace" . }}", pod=~"{{ include "stratus.fullname" . }}-control-plane-.*"} == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: Stratus control plane is not being scraped
+            description: Prometheus has failed to scrape the control plane for 5 minutes.
+        - alert: StratusHighErrorRate
+          expr: |
+            (
+              sum(rate(stratus_http_responses_total{status_class="5xx"}[5m]))
+              /
+              clamp_min(sum(rate(stratus_http_requests_total[5m])), 0.001)
+            ) > {{ .Values.metrics.prometheusRule.errorRateThreshold }}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Stratus is returning more than {{ .Values.metrics.prometheusRule.errorRateThreshold }} 5xx responses
+            description: The control plane's 5xx ratio has stayed above the threshold for 10 minutes.
+        - alert: StratusAuditCheckpointStale
+          expr: stratus_audit_checkpoint_age_seconds > {{ .Values.metrics.prometheusRule.auditCheckpointMaxAgeSeconds }}
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: Audit integrity checkpoint is stale
+            description: The newest audit checkpoint is older than the configured window; check the 03:02 task.
+        - alert: StratusNoSuccessfulDeployments
+          expr: time() - stratus_deployments_last_succeeded_timestamp_seconds > {{ .Values.metrics.prometheusRule.deploymentStaleSeconds }}
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: No successful deployment recently
+            description: No deployment has succeeded within the configured window.
+{{- end }}

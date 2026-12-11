@@ -7809,3 +7809,26 @@ address outside the allowlist and accepted from one inside it; a checkpoint
 verified, and changing a row made verification fail; a temporarily low rate
 limit returned 429 with `Retry-After`. Tests **385**; MCP **276 tools**; SDK
 **232 models / 271 typed methods**; `make doctor` green.
+
+## Prometheus metrics and chart hardening (loops 561-568)
+
+- **`/metrics`** now serves Prometheus text outside API auth (open inside the
+  cluster; `STRATUS_METRICS_TOKEN`/`metrics.token` makes it bearer-only).
+  It exposes applications, environments, previews, deployments by status, the
+  newest succeeded deployment timestamp, retained audit rows, the age and
+  range of the newest audit checkpoint, the configured token rate limit,
+  build info, and process HTTP counters (total, in-flight, status classes,
+  duration sum/count). A middleware records every web and API response.
+- **Chart:** opt-in ServiceMonitor and PrometheusRule (control plane down,
+  5xx ratio, stale audit checkpoint, no recent successful deployment), PDBs
+  for multi-replica control plane/gateway/operator, opt-in NetworkPolicy for
+  the control plane, a control-plane HPA, topology spread values, and seccomp
+  `RuntimeDefault` on all three workloads.
+
+Verified live after a release rebuild: `/metrics` returned
+`text/plain; version=0.0.4` with all series (`stratus_http_requests_total`,
+`stratus_audit_checkpoint_age_seconds`, `stratus_api_rate_limit_per_minute`,
+`stratus_build_info{version="0.1.0"}`); `/api/metrics` still requires the admin
+token. `helm lint` passes; hardened `helm template` renders 3 PDBs, the
+NetworkPolicy, and the HPA, and a server dry-run accepted them (only the CNPG
+CRD is absent on this cluster). Tests **386**; disk ~9.9 GB after cleanup.

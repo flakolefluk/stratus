@@ -211,7 +211,10 @@ pub async fn checkpoint() -> Response {
 
 /// Recompute the newest checkpoint and report whether the range still matches.
 pub async fn verify() -> Response {
-    if access::require_permission_anywhere(Permission::AuditRead).await.is_err() {
+    if access::require_permission_anywhere(Permission::AuditRead)
+        .await
+        .is_err()
+    {
         return (StatusCode::FORBIDDEN, "requires the audit:read permission").into_response();
     }
 

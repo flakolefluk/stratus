@@ -116,3 +116,13 @@ Object storage is always external (S3/R2) in v0.1.
 | `ingress.enabled` | `true` | Console ingress |
 | `ingress.className` | `traefik` | Ingress class |
 | `ingress.host` | `console.apps.example.com` | Console hostname |
+| `security.apiRateLimitPerMinute` | `600` | Per-token API requests per minute; `0` disables |
+| `metrics.token` | `""` | Require this bearer token on `/metrics`; empty leaves the in-cluster endpoint open |
+| `metrics.serviceMonitor.enabled` | `false` | Render a Prometheus Operator ServiceMonitor (needs the CRDs) |
+| `metrics.prometheusRule.enabled` | `false` | Render alerts for control-plane down, 5xx ratio, stale audit checkpoints, and stale deploys |
+| `podDisruptionBudgets.enabled` | `true` | Render PDBs when control plane, gateway, or operator has more than one replica |
+| `networkPolicy.enabled` | `false` | Restrict inbound control-plane traffic to the namespace, ingress, and monitoring namespaces |
+| `networkPolicy.ingressNamespace` | `ingress-nginx` | Namespace label allowed to reach the control plane |
+| `networkPolicy.monitoringNamespace` | `monitoring` | Namespace allowed to scrape `/metrics` |
+| `autoscaling.controlPlane.enabled` | `false` | Render a CPU HPA for the control plane |
+| `topologySpreadConstraints` | `[]` | Applied to the control plane, gateway, and operator pods |

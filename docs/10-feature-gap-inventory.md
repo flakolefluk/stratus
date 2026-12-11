@@ -67,7 +67,7 @@ between you and that sentence.
 | 14 | Object storage | **Done** | External S3 (including R2) and bundled SeaweedFS via `objectStorage.enabled` |
 | 15 | Managed queues | **Done** | SQS adapter, richer failed-job triage |
 | 16 | WebSockets | **Partial** | Shared cluster + Redis presence (ADR-0006 defers it) |
-| 17 | Observability | **Partial** | OTLP tracing (402), Sentry error tracking (405), an hourly log archive with daily pruning (409), a dashboard archive panel (412), archive search (413), NDJSON export (415), an S3 sink (420), and sink retention (431); lifecycle rules handled by the prune task |
+| 17 | Observability | **Partial** | OTLP tracing (402), Sentry error tracking (405), retained logs (409-431), and a Prometheus `/metrics` endpoint with HTTP/status/duration/deployment/audit-checkpoint gauges, an opt-in ServiceMonitor, and PrometheusRule alerts (loops 561-565). Lifecycle rules remain with the prune tasks. |
 | 18 | Metering | **Done** | Prometheus/OpenCost exports (post-1.0), storage/bandwidth rollups, `billing:read` gating on usage/cost endpoints (loop 507) |
 | 19 | CLI / SDK / MCP | **Done** | CLI has `.stratus` defaults; generated TypeScript and Rust clients ship (339 methods, loops 430/442/466/503) with typed models for the 271 operations that return JSON and 232 models (loops 506-560); the other 68 endpoints are `204`/CSV/text/NDJSON/SQL/binary. |
 | 20 | Previews | **Partial** | GitHub/GitLab/Bitbucket webhooks (451), in-place comments (400), `preview_database_branch` (419), and per-resource preview attachments for databases/caches/queues (loop 493). |
@@ -86,6 +86,7 @@ between you and that sentence.
 | ~~**Log retention**~~ | **Done (loops 409/412/413/415/420/431).** Hourly chunks, pruned daily, dashboard/search/export, an S3 sink, and sink retention. |
 | ~~**Error tracking**~~ | **Done (loops 402/405).** OTLP tracing and Sentry error tracking are wired. |
 | ~~**Generated SDKs**~~ | **Done (loop 430).** TypeScript schema types plus a generated Rust client (337 methods) checked in CI, with typed models for schema-backed operations (232 models / 271 methods, loops 506-560). |
+| **Chart production hardening** | **Done (loops 564-565).** PDBs for multi-replica components, opt-in NetworkPolicy, control-plane HPA, topology spread, and seccomp `RuntimeDefault` are in the chart and pass `helm lint` plus a server dry-run. |
 | **Helm OCI publish + upgrade path** | Install and upgrade were exercised end-to-end on the cluster (loop 500): migrations in an init container, `SERVER_HOST=0.0.0.0`, release-scoped names (499), config/secret checksums that roll pods, and `operator.enabled`. Local OCI packaging, push, read-back, template, and cosign signing/verification with a local key were verified (loops 510/514); public publishing and CI keyless signing still need credentials/identity. |
 | ~~**Community files**~~ | **Done (loop 406).** Contributing workflow, private security reporting with the threat model, and the Contributor Covenant. |
 

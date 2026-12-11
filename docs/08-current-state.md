@@ -53,7 +53,7 @@
 
 ### State at this handoff
 
-- **Context:** **~446k / 1,000,000 (45%)** after loops 532-560; **473 session
+- **Context:** **~520k / 1,000,000 (52%)** after loops 532-568; **~500 session
   messages**. Compaction is not needed for this pass; start the next pass in a
   fresh session anyway. Tree is clean after the batch push with this handoff.
 - **HEAD:** run `git log -1`. **CI is account-blocked:** every job since the
@@ -61,6 +61,22 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 568 shipped:** observability/chart docs and the pass handoff.
+- **Loop 567 shipped:** live `/metrics` verification (gauges, HTTP counters,
+  audit checkpoint, rate-limit and build info), chart lint/render, and a
+  server dry-run of PDBs/NetworkPolicy/HPA.
+- **Loop 566 shipped:** release rebuild and `make dev` restart with the new
+  `/metrics` endpoint.
+- **Loop 565 shipped:** PDBs, opt-in NetworkPolicy, control-plane HPA,
+  topology spread, and seccomp `RuntimeDefault` across the chart.
+- **Loop 564 shipped:** ServiceMonitor, PrometheusRule alerts (down, 5xx ratio,
+  stale audit checkpoint, stale deploys), and metrics values/token.
+- **Loop 563 shipped:** HTTP request/status/duration/in-flight middleware and
+  the Prometheus text renderer (apps, environments, previews, deployments,
+  last success, audit checkpoint, audit rows, rate limit, build info).
+- **Loop 562 shipped:** control-plane `/metrics` route outside API auth (open
+  in-cluster, optional bearer) and its data model.
+- **Loop 561 shipped:** in-process HTTP metrics service and middleware.
 - **Loop 560 shipped:** pass handoff and final verification (below).
 - **Loop 559 shipped:** live sweep: org allowlist 403/200, checkpoint verify,
   rate-limit 429 headers, `make doctor`, release restart.
@@ -230,7 +246,7 @@
   and its README documents upgrades. Verified by building the Linux image and
   running it against a scratch database: 71 migrations from empty, then "no
   pending migrations" on the next rollout; pod Ready and Service reachable.
-- **Tests 385** (domain 37, control plane 248, generated Rust client 5, shared
+- **Tests 386** (domain 37, control plane 249, generated Rust client 5, shared
   secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **276 MCP
   tools**; Rust client **232 models / 271 typed methods**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
@@ -238,8 +254,8 @@
   only the `siren` application and PR 7 preview, the operator `smoke` fixture,
   no caches/databases/queues, no custom roles or org-scoped tokens left over.
   `make doctor` passes; the stack runs under `make dev` (PIDs in `.dev/`).
-- **Disk:** **~4.3 GB host** after removing the shared targets for this
-  handoff; prune Docker images before the next large build. Build in the Docker VM (not the external SSD, which is very slow for
+- **Disk:** **~9.9 GB host** after removing shared and per-crate targets for
+  this handoff; prune Docker images before the next large build. Build in the Docker VM (not the external SSD, which is very slow for
   Cargo) and copy only the finished binary out.
 - **Build note:** internal disk remains the default for builds. If it gets
   tight, `/Volumes/PortableSSD/tmp` is an optional fallback:
@@ -1296,7 +1312,7 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   operator, CLI, MCP. The gateway image was rebuilt and imported; it runs
   response caching, TLS termination, Basic-auth enforcement, gzip compression,
   and per-host request/5xx/wake metrics.
-- Tests: **385** total (domain 37, control plane 248, generated Rust client 5,
+- Tests: **386** total (domain 37, control plane 249, generated Rust client 5,
   shared secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4).
   MCP exposes **276 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
@@ -2458,6 +2474,17 @@ vertical slice.
 > recomputes the newest range. Retention pruning removes checkpoints whose
 > range starts before the oldest retained row, so verification is only
 > meaningful for retained history.
+>
+> **/metrics is unauthenticated inside the cluster.** The control plane serves
+> Prometheus text at `/metrics` (Content-Type `text/plain; version=0.0.4`).
+> Set `STRATUS_METRICS_TOKEN` (chart `metrics.token`) to require a bearer token.
+> `/api/metrics` still requires a platform admin. ServiceMonitor and
+> PrometheusRule are opt-in because they need the Prometheus Operator CRDs.
+>
+> **Chart hardening is opt-in except PDBs.** `networkPolicy.enabled`,
+> `autoscaling.controlPlane.enabled`, and ServiceMonitor/rules default off;
+> PDBs render only when a component has more than one replica. Seccomp
+> `RuntimeDefault` is always set on the control plane, gateway, and operator.
 >
 > **OIDC uses `userinfo`, not the ID token.** `STRATUS_OIDC_*` enables the
 > login link; the access token is checked against `userinfo_endpoint` and the

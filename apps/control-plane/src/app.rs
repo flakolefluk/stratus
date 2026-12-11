@@ -1,7 +1,7 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia};
 
-use crate::http::middleware::{HandleInertiaRequests, require_api_token};
+use crate::http::middleware::{HandleInertiaRequests, require_api_token, track_http_metrics};
 use crate::routes;
 
 pub fn configure() -> ApplicationBuilder {
@@ -31,9 +31,11 @@ pub fn configure() -> ApplicationBuilder {
         .with_middleware(|middleware, _| {
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));
+                web.prepend(track_http_metrics);
             });
             middleware.api(|api| {
                 api.prepend(require_api_token);
+                api.append(track_http_metrics);
             });
         })
 }
