@@ -61,6 +61,13 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 589 shipped:** final parity gate and handoff.
+- **Loop 588 shipped:** live `/platform` verification (counts, checkpoint,
+  rate limit) with a dashboard session.
+- **Loop 587 shipped:** dashboard Platform metrics page mirroring the
+  Prometheus gauges (apps/envs/previews, deployments by status, last success,
+  audit checkpoint, queue depths, cache samples, rate limit) with a link from
+  the applications page.
 - **Loop 586 shipped:** parity pass handoff: dashboard audit checkpoint/verify
   and token rate-limit visibility verified with a dashboard session, CLI
   tokens table, and live API.

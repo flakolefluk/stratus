@@ -190,6 +190,7 @@ pub fn routes(route: &mut Router) {
             memberships::destroy_web,
         );
         route.get("/audit", dashboard::audit);
+        route.get("/platform", dashboard::platform);
         route.post("/audit/checkpoint", dashboard::audit_checkpoint_web);
         route.get("/usage", usage::page);
         route.get("/profile", users::profile_page);

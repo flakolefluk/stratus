@@ -7857,6 +7857,9 @@ disk ~10 GB after cleanup.
   `rate_limit_used`, `rate_limit_remaining`, and `rate_limit_reset_seconds`
   in the API/OpenAPI model, the dashboard token rows, and the CLI `tokens`
   table (RATE column). Verified live (`2/600`).
+- A dashboard **Platform metrics** page mirrors the Prometheus gauges and
+  links to the audit verifier. Verified with a session: counts, checkpoint
+  id, and the 600/minute limit rendered.
 - CLI/MCP already covered metrics (`get_metrics`, `stratus metrics`), audit
   checkpoint/verify, and the organization IP allowlist, so no new commands
   were needed there.

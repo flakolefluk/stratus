@@ -6,8 +6,8 @@ use k8s_openapi::api::core::v1::Secret;
 use kube::api::Api;
 
 use crate::models::{
-    Application, AuditCheckpoint, AuditLog, AuditSubscription, Bucket, Deployment, Environment, Membership,
-    Organization, OrganizationRole, Preview, QueueAlertState, ResourceGrant, User,
+    Application, AuditCheckpoint, AuditLog, AuditSubscription, Bucket, CacheStatSample, Deployment, Environment,
+    Membership, Organization, QueueDepthSample, OrganizationRole, Preview, QueueAlertState, ResourceGrant, User,
 };
 use crate::services::backups::BackupTarget;
 use crate::services::environments::EnvironmentTarget;
@@ -366,6 +366,91 @@ pub async fn audit(Query(query): Query<AuditPageQuery>) -> laravel::Result<Page>
             days => query.days.unwrap_or_default(),
             before_id => query.before_id,
             next_before => next_before,
+        },
+    ))
+}
+
+/// Admin view of the same gauges Prometheus scrapes.
+pub async fn platform() -> laravel::Result<Page> {
+    if let Err(response) = access::require_platform_admin().await {
+        return Err(laravel::abort_with(response.status(), "administrator access required"));
+    }
+
+    let applications = Application::query().count().await?;
+    let environments = Environment::query().count().await?;
+    let previews = Preview::query().count().await?;
+    let deployments = Deployment::query().order_by(Deployment::id.desc()).get().await?;
+    let mut statuses = std::collections::BTreeMap::new();
+    for deployment in &deployments {
+        *statuses.entry(deployment.status.clone()).or_insert(0i64) += 1;
+    }
+    let last_success = deployments
+        .iter()
+        .filter(|deployment| deployment.status == "succeeded")
+        .filter_map(|deployment| deployment.finished_at.as_ref())
+        .map(|finished| finished.as_second())
+        .max();
+
+    let checkpoint = AuditCheckpoint::query()
+        .order_by(AuditCheckpoint::id.desc())
+        .first()
+        .await?
+        .map(|checkpoint| {
+            serde_json::json!({
+                "id": checkpoint.id,
+                "up_to_id": checkpoint.up_to_id,
+                "row_count": checkpoint.row_count,
+                "created_at": checkpoint.created_at,
+                "age_seconds": laravel::now().timestamp().as_second() - checkpoint.created_at.as_second(),
+            })
+        });
+
+    let mut seen = std::collections::BTreeSet::new();
+    let caches = CacheStatSample::query()
+        .order_by(CacheStatSample::sampled_at.desc())
+        .limit(5_000)
+        .get()
+        .await?
+        .into_iter()
+        .filter(|sample| seen.insert(sample.cache.clone()))
+        .map(|sample| {
+            serde_json::json!({
+                "cache": sample.cache,
+                "memory_bytes": sample.memory_bytes,
+                "keys": sample.keys,
+                "connected_clients": sample.connected_clients,
+            })
+        })
+        .collect::<Vec<_>>();
+
+    let mut seen = std::collections::BTreeSet::new();
+    let queues = QueueDepthSample::query()
+        .order_by(QueueDepthSample::sampled_at.desc())
+        .limit(5_000)
+        .get()
+        .await?
+        .into_iter()
+        .filter(|sample| seen.insert(sample.queue.clone()))
+        .map(|sample| {
+            serde_json::json!({
+                "queue": sample.queue,
+                "depth": sample.depth,
+            })
+        })
+        .collect::<Vec<_>>();
+
+    Ok(inertia::render(
+        "Platform/Index",
+        props! {
+            applications => applications,
+            environments => environments,
+            previews => previews,
+            deployments => statuses,
+            last_success => last_success,
+            checkpoint => checkpoint,
+            caches => caches,
+            queues => queues,
+            rate_limit => crate::services::api_rate_limit::window_limit(),
         },
     ))
 }
