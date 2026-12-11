@@ -1,7 +1,8 @@
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::services::{access, usage};
+use crate::services::access::{self, Permission};
+use crate::services::usage;
 
 #[laravel::query]
 pub struct UsageQuery {
@@ -13,7 +14,7 @@ pub struct UsageQuery {
 }
 
 async fn report(query: &UsageQuery) -> Result<usage::UsageReport, Response> {
-    let allowed = access::member_organization_ids()
+    let allowed = access::permitted_organization_ids(Permission::BillingRead)
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
 
@@ -27,7 +28,11 @@ async fn report(query: &UsageQuery) -> Result<usage::UsageReport, Response> {
             if let Some(allowed) = &allowed
                 && !allowed.contains(&organization.id)
             {
-                return Err((StatusCode::FORBIDDEN, "you are not a member of this organization").into_response());
+                return Err((
+                    StatusCode::FORBIDDEN,
+                    "requires the billing:read permission in this organization",
+                )
+                    .into_response());
             }
 
             Some(organization.id)
@@ -41,14 +46,26 @@ async fn report(query: &UsageQuery) -> Result<usage::UsageReport, Response> {
 }
 
 async fn current(query: &UsageQuery) -> Result<Vec<usage::CurrentUsage>, Response> {
-    let allowed = access::member_organization_ids()
+    let allowed = access::permitted_organization_ids(Permission::BillingRead)
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
     let organization_id = match &query.organization {
-        Some(slug) => usage::organization_for(slug)
-            .await
-            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error).into_response())?
-            .map(|organization| organization.id),
+        Some(slug) => {
+            let organization = usage::organization_for(slug)
+                .await
+                .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error).into_response())?
+                .ok_or_else(|| (StatusCode::NOT_FOUND, "organization not found").into_response())?;
+            if let Some(allowed) = &allowed
+                && !allowed.contains(&organization.id)
+            {
+                return Err((
+                    StatusCode::FORBIDDEN,
+                    "requires the billing:read permission in this organization",
+                )
+                    .into_response());
+            }
+            Some(organization.id)
+        }
         None => None,
     };
 

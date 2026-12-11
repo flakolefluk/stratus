@@ -164,7 +164,7 @@ pub fn default_permissions(role: Role) -> Vec<Permission> {
     match role {
         Role::Owner | Role::Admin => Permission::ALL.to_vec(),
         Role::Manager | Role::Developer | Role::Member => {
-            vec![ApplicationsWrite, DeploymentsDeploy]
+            vec![ApplicationsWrite, DeploymentsDeploy, BillingRead]
         }
         Role::Finance => vec![BillingRead],
         Role::Restricted | Role::Viewer => Vec::new(),
@@ -335,6 +335,25 @@ pub async fn role_value(organization_id: i64, value: &str) -> laravel::Result<Op
         .await?;
 
     Ok(custom.map(|role| format!("custom:{}", role.slug)))
+}
+
+/// Organization ids where the current user has `permission`, or `None` for
+/// legacy sessions that keep full access.
+pub async fn permitted_organization_ids(permission: Permission) -> laravel::Result<Option<Vec<i64>>> {
+    let Some(organizations) = member_organization_ids().await? else {
+        return Ok(None);
+    };
+
+    let mut permitted = Vec::new();
+    for organization in organizations {
+        if matches!(
+            organization_access(organization).await,
+            Ok(Some(access)) if access.can(permission)
+        ) {
+            permitted.push(organization);
+        }
+    }
+    Ok(Some(permitted))
 }
 
 /// Organization ids the current user belongs to, or `None` for legacy
@@ -870,6 +889,7 @@ mod tests {
     fn built_in_roles_get_their_expected_defaults() {
         assert_eq!(default_permissions(Role::Owner), Permission::ALL.to_vec());
         assert!(default_permissions(Role::Developer).contains(&Permission::DeploymentsDeploy));
+        assert!(default_permissions(Role::Developer).contains(&Permission::BillingRead));
         assert!(default_permissions(Role::Viewer).is_empty());
         assert_eq!(default_permissions(Role::Finance), vec![Permission::BillingRead]);
     }

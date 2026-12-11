@@ -7515,3 +7515,18 @@ deserialization) and a live smoke run against the control plane:
 ```
 
 `make ci` passes locally (370 tests, 3 SDK tests).
+
+## Billing permission on usage (loop 507)
+
+`billing:read` is now enforced instead of just living in the catalog. Manager,
+developer, member, and finance roles get it by default; owners/admins have every
+permission; viewers and restricted members do not. The usage report, live usage,
+CSV export, and dashboard page filter to organizations where the caller has the
+permission, and an explicit `?organization=` returns 403 without it.
+
+Verified live with a throwaway user and token:
+
+- custom role with `billing:read` → `/api/usage` and `/api/usage/current`
+  **200**;
+- replacing the permission set with `[]` → **403**;
+- built-in `viewer` → **403**; built-in `developer` → **200**.

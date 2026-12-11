@@ -48,6 +48,9 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 507 shipped:** usage/cost endpoints enforce `billing:read` (custom
+  roles, finance, manager/developer/member defaults; viewers/restricted lose
+  it). Verified 200→403→200 across a custom role, viewer, and developer.
 - **Loop 506 shipped:** the Rust SDK generator emits typed models for every
   operation with a JSON response schema: 15 models, 31 typed methods (roles and
   tokens included), with tests and a live smoke run. The rest keep
