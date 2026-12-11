@@ -54,6 +54,9 @@ cluster:
 sbom:
 	python3 scripts/sbom.py --check
 
+chart-publish:
+	bash scripts/chart-publish.sh
+
 helm-lint:
 	$(HELM) lint deploy/helm/stratus
 

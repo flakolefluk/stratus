@@ -7563,3 +7563,19 @@ Verified with the extended SDK test and a live smoke run:
 ```
 
 `make ci` passes locally.
+
+## Helm OCI publish and read-back (loop 510)
+
+`make chart-publish` packages the chart, pushes it to an OCI registry, and reads
+the published tag back. Verified against the local Zot registry:
+
+```sh
+STRATUS_CHART_REGISTRY=127.0.0.1:5050/stratus make chart-publish
+helm template stratus oci://127.0.0.1:5050/stratus/stratus --version 0.1.0 --plain-http
+```
+
+The push produced `stratus/stratus:0.1.0`, `helm show chart` and `helm template`
+(5 Deployments) read it back, and the tag was deleted afterwards. The script
+defaults to `ghcr.io/stratus/charts`, auto-enables `--plain-http` for localhost,
+and leaves registry login/credentials to the operator. CI now also packages the
+chart and checks the script syntax.

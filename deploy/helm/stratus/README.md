@@ -21,6 +21,21 @@ helm upgrade --install stratus deploy/helm/stratus \
   --set ingress.host=console.apps.example.com
 ```
 
+## Publishing
+
+Package and push the chart to an OCI registry, then read it back:
+
+```sh
+make chart-publish
+STRATUS_CHART_REGISTRY=127.0.0.1:5050/stratus make chart-publish
+```
+
+The default registry is `ghcr.io/stratus/charts`. `--plain-http` is applied
+automatically for `127.0.0.1`/`localhost` and can be forced with
+`STRATUS_CHART_PLAIN_HTTP=1`. The target packages, pushes, and verifies the
+published tag; it does not log in to a registry, so credentials remain an
+operator decision.
+
 ## Multiple releases
 
 Resource names default to `stratus-*`. A release with another name renders

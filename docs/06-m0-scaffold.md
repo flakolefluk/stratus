@@ -138,6 +138,7 @@ make check-light  # CLI, MCP, gateway (gateway tests included)
 make check-heavy  # control plane + operator
 make yaml         # parse deploy/ + packages/ YAML
 make sbom         # write and validate dist/sbom.cdx.json
+make chart-publish # package and push the chart to an OCI registry
 make helm-lint    # if helm is installed
 sh -n deploy/install/k3s.sh
 ```

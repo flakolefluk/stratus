@@ -48,6 +48,11 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 510 shipped:** `make chart-publish` packages the chart, pushes it to an
+  OCI registry, and reads the tag back. Verified against local Zot
+  (`stratus/stratus:0.1.0`) including `helm template` from OCI; the tag was
+  deleted. Public ghcr publishing still needs credentials/decision. CI packages
+  the chart and checks the script.
 - **Loop 509 shipped:** typed SDK coverage extended to organizations, users,
   members, and invitations — **19 models / 35 typed methods** — with nested
   `$ref` resolution and a live smoke run.

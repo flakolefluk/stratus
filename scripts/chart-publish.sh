@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Package the Helm chart and push it to an OCI registry, then read it back.
+#
+#   make chart-publish
+#   STRATUS_CHART_REGISTRY=127.0.0.1:5050/stratus make chart-publish
+#   STRATUS_CHART_PLAIN_HTTP=1 ...        # force plain HTTP (local registries)
+#
+# The default is the public path the README advertises. Nothing here publishes
+# to a public registry by itself; credentials/decisions stay with the operator.
+
+set -eu
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+CHART="deploy/helm/stratus"
+REGISTRY="${STRATUS_CHART_REGISTRY:-ghcr.io/stratus/charts}"
+VERSION="$(ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["version"]' "$CHART/Chart.yaml")"
+
+plain_http=()
+case "${STRATUS_CHART_PLAIN_HTTP:-auto}" in
+    1|true|yes) plain_http=(--plain-http) ;;
+    auto) case "$REGISTRY" in 127.0.0.1*|localhost*) plain_http=(--plain-http) ;; esac ;;
+esac
+
+artifacts="$ROOT/dist"
+rm -rf "$artifacts"
+mkdir -p "$artifacts"
+
+echo "packaging $CHART $VERSION"
+helm package "$CHART" -d "$artifacts" >/dev/null
+package="$artifacts/stratus-$VERSION.tgz"
+
+echo "pushing $package to oci://$REGISTRY"
+helm push "$package" "oci://$REGISTRY" "${plain_http[@]}" >/dev/null
+
+echo "verifying oci://$REGISTRY/stratus:$VERSION"
+helm show chart "oci://$REGISTRY/stratus" --version "$VERSION" "${plain_http[@]}" >/dev/null
+
+echo "published and read back oci://$REGISTRY/stratus:$VERSION"
