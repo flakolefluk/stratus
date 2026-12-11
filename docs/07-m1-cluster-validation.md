@@ -7694,3 +7694,11 @@ clear message), and the README/install command includes it.
 image repository/tag overrides for the four components. Verified locally:
 `--check` runs the preflight and exits 0, and the install path refuses to run
 without the password.
+
+## Pass handoff (loops 498-521)
+
+Live: staging/production **200**, `ws` OK, 6–7 pods at rest, 0 Jobs, only `siren`
+and PR 7; no leftover users/roles/tokens. `make doctor` passes; `make preflight`
+reports 2 expected warnings (no CNPG/IngressClass on OrbStack). Tests **370**;
+MCP **274 tools**; Rust client **32 models / 43 typed methods**; disk ~5.0 GB.
+CI remains billing-blocked; `make ci` is the gate.

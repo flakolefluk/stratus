@@ -44,8 +44,8 @@
 
 ### State at this handoff
 
-- **Context:** **~520k / 1,000,000 (52%)** after loops 498-516. Tree clean;
-  sixteen commits are unpushed and go out with this handoff.
+- **Context:** **~571k / 1,000,000 (57%)** after loops 498-521. Tree clean;
+  three commits are unpushed and go out with this handoff.
 - **HEAD:** run `git log -1`. **CI is account-blocked:** every job since the
   loop-503 push fails in ~1s with "recent account payments have failed or your
   spending limit needs to be increased". This is not a code failure; the same
@@ -62,6 +62,8 @@
   verified on the dev cluster (2 expected warnings).
 - **Loop 517 shipped:** typed environment status/metrics/health/commands/app
   members (32 models / 43 typed methods) and a `make dev` working-directory fix.
+- **Loop 521 shipped:** the final gate with the required dashboard password
+  (`make ci` + chart render), docs refresh, and handoff.
 - **Loop 516 shipped:** `make dev` now starts the local stack (env file,
   port-forwards, migrations, operator, control plane) and `make dev-stop` stops
   it; verified start/stop/restart plus Siren URLs.
@@ -141,9 +143,9 @@
   `ws.siren.local` OK; 6 pods at rest, 0 Jobs, only the `siren` application and
   PR 7 preview, no caches/databases/queues, no custom roles or org-scoped
   tokens left over. `make doctor` passes.
-- **Disk:** **~7.3 GB host** after loop 514; build targets and scratch keys were
-  removed. Build in the Docker VM (not the external SSD, which is very slow for
-  Cargo) and copy only the finished binary out.
+- **Disk:** **~5.0 GB host** after loop 521; build targets were removed. Build in
+  the Docker VM (not the external SSD, which is very slow for Cargo) and copy
+  only the finished binary out.
 - **Build note:** the gateway image is rebuilt from the Zot rust builder because
   Docker Hub rate limits appear intermittently (`docker build -f
   /tmp/gwlinux.Dockerfile` with `FROM
@@ -1155,15 +1157,15 @@ OpenAPI.
    Verify `/api/health` and exactly one operator process.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-516)**.
+5. Pick one candidate from **Next loop candidates (post-521)**.
 
-### New session bootstrap (loop 517+)
+### New session bootstrap (loop 522+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue from **Next loop candidates (post-516)**.
+> results, and continue from **Next loop candidates (post-521)**.
 > Git-source builds run in an in-cluster Job with a shared BuildKit cache and
 > optional remote builder; GitHub/GitLab/Bitbucket connect via token or OAuth
 > with repo pickers and webhooks; Forge/Heroku/Laravel Cloud import; OIDC SSO,
@@ -2253,7 +2255,7 @@ vertical slice.
 4. **GitHub Actions billing.** Every run since loop 503 is rejected at startup
    by the spending limit, so CI cannot gate anything until billing is restored.
 
-### Next loop candidates (post-516)
+### Next loop candidates (post-521)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.

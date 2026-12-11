@@ -48,7 +48,7 @@ cargo test --manifest-path crates/domain/Cargo.toml --offline
 
 step "YAML syntax"
 ruby -e 'require "yaml"; files = Dir.glob("{deploy/compose,deploy/dev/kind,deploy/helm/stratus/crds,packages}/**/*.{yaml,yml}") + ["deploy/helm/stratus/values.yaml"]; files.each { |f| YAML.load_file(f); puts "ok " + f }'
-helm template stratus deploy/helm/stratus --namespace stratus-system >/dev/null
+helm template stratus deploy/helm/stratus --namespace stratus-system --set secrets.dashboardPassword=ci-test >/dev/null
 
 step "Shell syntax"
 sh -n deploy/install/k3s.sh
