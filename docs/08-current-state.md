@@ -72,6 +72,12 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 606 shipped:** provider release artifacts. `scripts/provider-release.py`
+  builds per-platform zips, `SHA256SUMS`, and a protocol-6.0 registry manifest;
+  a tag-triggered `Provider release` workflow opens a draft release. Verified
+  locally: zip contents, `h1:` hashes matching Go's `dirhash`, and a filesystem
+  mirror install (no `dev_overrides`) that ran `terraform apply` against
+  `siren`. The workflow itself cannot run while Actions billing is blocked.
 - **Loop 605 shipped:** Terraform data sources. `stratus_organization`
   (slug → numeric id), `stratus_application`, and `stratus_environment` read
   existing records; a new read-only acceptance test checks `siren`/`staging`
@@ -2583,9 +2589,10 @@ vertical slice.
     12-hour expiry, failure annotation/audit, orphan and delete cleanup, CLI/
     MCP/OpenAPI/client). A real AWS account was not used; the stub covered the
     request shape and the refresh loop.
-18. ~~**Terraform provider**~~ (loops 601-605: six resources, three data
-    sources, import for all, live acceptance tests, CI job). Remaining: a
-    published registry release so installs skip `dev_overrides`.
+18. ~~**Terraform provider**~~ (loops 601-606: six resources, three data
+    sources, import for all, live acceptance tests, CI job, release script and
+    tag workflow). Remaining: actually publishing (tag the release once
+    Actions billing is restored, then list it on the registry).
 19. **Build isolation hardening** — RuntimeClass plumbing, gVisor tenant
     validation, BuildKit under gVisor, no service-account tokens,
     CPU/memory/disk caps, and metadata-blocking egress policies are done

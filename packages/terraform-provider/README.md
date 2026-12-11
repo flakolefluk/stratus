@@ -205,6 +205,46 @@ terraform import stratus_bucket.assets siren/assets
 Write-only attributes (`url`, bucket credentials) are not returned by the API,
 so use `ImportStateVerifyIgnore` in tests for them.
 
+## Release
+
+`scripts/provider-release.py` builds the registry artifacts for every target
+platform (darwin/linux, amd64/arm64):
+
+```sh
+python3 scripts/provider-release.py --version 0.1.0
+```
+
+It writes to `dist/provider/`:
+
+- `terraform-provider-stratus_<version>_<os>_<arch>.zip`
+- `terraform-provider-stratus_<version>_SHA256SUMS`
+- `terraform-provider-stratus_<version>_manifest.json` (protocol 6.0, `h1:`
+  hashes computed like `dirhash.HashZip`)
+
+The `Provider release` workflow runs the same script on a
+`terraform-provider/v*` tag and opens a draft GitHub release. To install
+without `dev_overrides` before the registry listing exists, use a filesystem
+mirror with the unpacked layout:
+
+```
+/tmp/mirror/registry.terraform.io/flakolefluk/stratus/0.1.0/darwin_arm64/terraform-provider-stratus_v0.1.0
+```
+
+```hcl
+# .terraformrc
+provider_installation {
+  filesystem_mirror {
+    path    = "/tmp/mirror"
+    include = ["registry.terraform.io/flakolefluk/stratus"]
+  }
+  direct {}
+}
+```
+
+Verified locally: `terraform init` + `apply` with this mirror (no dev
+override) read the `siren` application and returned `organization_id = 1`,
+and the manifest hashes matched `golang.org/x/mod/sumdb/dirhash`.
+
 ## Tests
 
 Unit tests (client request shape and provider schema) need nothing running:

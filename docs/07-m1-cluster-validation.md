@@ -8125,6 +8125,26 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### Provider release artifacts (loop 606)
+
+`scripts/provider-release.py` builds the Terraform registry artifacts
+(`terraform-provider-stratus_<version>_<os>_<arch>.zip`, `SHA256SUMS`, and a
+protocol-6.0 manifest). A tag-triggered `Provider release` workflow runs it
+and opens a draft GitHub release.
+
+Verified locally with version 0.1.0 for darwin_arm64 and linux_amd64:
+
+- Each zip contains `terraform-provider-stratus_v0.1.0` at its root.
+- The manifest `h1:` hashes matched `golang.org/x/mod/sumdb/dirhash` exactly
+  for both archives.
+- A filesystem mirror (unpacked layout, no `dev_overrides`) served the
+  darwin_arm64 artifact: `terraform init` accepted it and `terraform apply`
+  read `siren` and `local`, returning `organization_id = 1` and
+  `runtime = laravel-rust`.
+
+The workflow itself has not run because GitHub Actions billing is still
+blocked; the script and artifacts are verified, the release step is not.
+
 Two API gaps surfaced and were fixed:
 
 - `CreateDatabase.backup_schedule` was accepted and silently dropped for

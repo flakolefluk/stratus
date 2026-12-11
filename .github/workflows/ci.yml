@@ -71,6 +71,7 @@ jobs:
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test ./...
+      - run: python3 ../../scripts/provider-release.py --version 0.0.0-ci --platforms linux_amd64 --output ../../dist/provider-ci
 
   sbom:
     name: SBOM (CycloneDX)

@@ -53,6 +53,9 @@ dev-stop:
 cluster:
 	k3d cluster create stratus --agents 1 --port "8080:80@loadbalancer" --port "8443:443@loadbalancer"
 
+provider-release:
+	python3 scripts/provider-release.py --version $(VERSION) --output dist/provider
+
 sbom:
 	python3 scripts/sbom.py --check
 
