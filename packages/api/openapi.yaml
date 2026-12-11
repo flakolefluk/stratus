@@ -41,6 +41,10 @@ paths:
       responses:
         "200":
           description: Certificate summary (issuer, expiry, days remaining, state)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CertificateSummary"
         "404":
           description: No environment serves this host
   /routes/wakes:
@@ -58,6 +62,12 @@ paths:
       responses:
         "200":
           description: Wake samples with host, wake_ms, and sampled_at, newest first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RouteWakes"
+        "403":
+          description: Requires a platform administrator
   /routes/traffic/export:
     get:
       operationId: exportRouteTraffic
@@ -86,6 +96,11 @@ paths:
       responses:
         "200":
           description: Delivered channels
+          description: Delivered channels
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationTest"
         "422":
           description: No notification URL or email configured
   /routes/alerts/states:
@@ -95,6 +110,10 @@ paths:
       responses:
         "200":
           description: Alert state rows with host, kind, last_value, and alerted_at
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RouteAlertStates"
     delete:
       operationId: clearAllRouteAlertStates
       summary: Clear every route alert dedupe window (admin, requires confirm)
@@ -107,6 +126,10 @@ paths:
       responses:
         "200":
           description: deleted count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RouteAlertCleared"
         "422":
           description: confirm is required
   /routes/alerts/states/{host}:
@@ -132,6 +155,10 @@ paths:
       responses:
         "200":
           description: host and deleted count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostAlertCleared"
         "422":
           description: confirm is required
   /routes/alerts/history:
@@ -149,6 +176,12 @@ paths:
       responses:
         "200":
           description: Audit entries for route.alert_sent and route.alert_failed, newest first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RouteAlertHistory"
+        "403":
+          description: Requires a platform administrator
   /routes/alerts:
     post:
       operationId: sendRouteAlerts
@@ -156,6 +189,10 @@ paths:
       responses:
         "200":
           description: Number of alerts delivered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RouteAlertsSent"
   /routes/sample:
     post:
       operationId: sampleRouteTraffic
@@ -163,6 +200,10 @@ paths:
       responses:
         "200":
           description: Number of hosts sampled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RouteSampleResult"
   /routes/{host}/certificate:
     parameters:
       - name: host
@@ -176,6 +217,10 @@ paths:
       responses:
         "200":
           description: Certificate summary with state missing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CertificateSummary"
         "404":
           description: No environment serves this host or no certificate is stored
   /scheduled-runs/{task}/run:
@@ -200,6 +245,10 @@ paths:
       responses:
         "200":
           description: Task ran and recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledTaskResult"
         "404":
           description: Unknown task
         "422":
@@ -211,6 +260,12 @@ paths:
       responses:
         "200":
           description: Task labels, statuses, timestamps, and errors
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledRuns"
+        "403":
+          description: Requires a platform administrator
   /scheduled-runs/retention-preview:
     get:
       operationId: previewRetention
@@ -226,6 +281,10 @@ paths:
       responses:
         "200":
           description: Audit, idempotency-key, deployment, preview, and metric-sample counts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetentionPreview"
         "403":
           description: Requires a platform administrator
 
@@ -264,6 +323,12 @@ paths:
       responses:
         "200":
           description: One page of routes with application, environment, state, ready replicas, TLS state, domain status, request count, last request time, last wake latency, plus total/page/per_page/pages
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoutePage"
+        "403":
+          description: Requires a platform administrator
   /organizations:
     get:
       operationId: listOrganizations
@@ -494,6 +559,11 @@ paths:
       responses:
         "200":
           description: Member
+          description: Member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApplicationMemberSet"
         "422":
           description: Invalid role
   /applications/{application}/members/{member}:
@@ -536,6 +606,11 @@ paths:
       responses:
         "200":
           description: Delivered channels
+          description: Delivered channels
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationTest"
         "422":
           description: No notification URL or email configured
   /notification-deliveries/{delivery}/retry:
@@ -551,6 +626,11 @@ paths:
       responses:
         "200":
           description: New delivery id
+          description: New delivery id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationRetry"
         "404":
           description: Delivery not found
         "422":
@@ -587,6 +667,11 @@ paths:
       responses:
         "200":
           description: Number of lines delivered
+          description: Number of lines delivered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogDrainRun"
         "422":
           description: No drain URL configured
   /applications/{application}/notifications:
@@ -616,6 +701,12 @@ paths:
       responses:
         "200":
           description: Deliveries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/NotificationDeliveryRecord"
           headers:
             x-total-count:
               schema:
@@ -843,6 +934,10 @@ paths:
       responses:
         "200":
           description: Locked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentLockState"
   /environments/{environment}/unlock:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -852,6 +947,10 @@ paths:
       responses:
         "200":
           description: Unlocked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentLockState"
   /environments/{environment}/pause:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -861,6 +960,10 @@ paths:
       responses:
         "200":
           description: Paused
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentPauseState"
   /environments/{environment}/resume:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -870,6 +973,10 @@ paths:
       responses:
         "200":
           description: Resumed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentPauseState"
   /environments/{environment}/maintenance:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -879,6 +986,10 @@ paths:
       responses:
         "200":
           description: Maintenance status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentMaintenance"
     post:
       operationId: enableMaintenance
       summary: Serve a maintenance page from the gateway
@@ -894,6 +1005,10 @@ paths:
       responses:
         "200":
           description: Maintenance enabled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentMaintenance"
     delete:
       operationId: disableMaintenance
       summary: Disable maintenance mode
@@ -909,6 +1024,10 @@ paths:
       responses:
         "200":
           description: Canary status plus canary vs baseline gateway error rates
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CanarySummary"
     post:
       operationId: startCanary
       summary: Start a canary Deployment with a candidate image
@@ -937,6 +1056,10 @@ paths:
       responses:
         "200":
           description: Canary started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CanaryStartResult"
     delete:
       operationId: abortCanary
       summary: Discard the canary Deployment
@@ -952,6 +1075,10 @@ paths:
       responses:
         "200":
           description: Promoted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CanaryPromoted"
         "409":
           description: No canary is running
   /environments/{environment}/logs/stream:
@@ -1012,6 +1139,10 @@ paths:
       responses:
         "200":
           description: Command queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommandQueued"
         "403":
           description: Requires write access
   /environments/{environment}/commands/{name}/logs:
@@ -1053,6 +1184,12 @@ paths:
       responses:
         "200":
           description: Pods
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Pod"
   /environments/{environment}/events:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -1070,6 +1207,12 @@ paths:
       responses:
         "200":
           description: Events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EnvironmentEvent"
   /environments/{environment}/logs:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -1325,6 +1468,11 @@ paths:
       responses:
         "200":
           description: Number sampled
+          description: Number sampled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthSample"
   /environments/{environment}/health-history:
     parameters:
       - name: environment
@@ -1360,6 +1508,10 @@ paths:
       responses:
         "200":
           description: Queued Job name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SchedulerRun"
         "404":
           description: Environment not found
   /environments/{environment}/restart:
@@ -1371,6 +1523,10 @@ paths:
       responses:
         "200":
           description: Restarting
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentRestart"
   /environments/{environment}/pending:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -1391,6 +1547,10 @@ paths:
       responses:
         "200":
           description: Pending changes discarded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentPendingDiscarded"
   /environments/{environment}/doctor:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -1400,6 +1560,10 @@ paths:
       responses:
         "200":
           description: Doctor report with blockers, warnings, and info checks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentDoctor"
   /environments/{environment}/purge-cache:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -1423,6 +1587,10 @@ paths:
       responses:
         "200":
           description: Purge requested
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CachePurge"
   /environments/{environment}/deploy-hook:
     parameters:
       - $ref: "#/components/parameters/EnvironmentSlug"
@@ -1432,18 +1600,33 @@ paths:
       responses:
         "200":
           description: Hook state
+          description: Hook state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeployHook"
     post:
       operationId: rotateDeployHook
       summary: Create or replace an environment's deploy hook
       responses:
         "200":
           description: Hook state
+          description: Hook state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeployHook"
     delete:
       operationId: revokeDeployHook
       summary: Delete an environment's deploy hook
       responses:
         "200":
           description: Hook state
+          description: Hook state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeployHook"
   /webhooks/deploy/{token}:
     post:
       operationId: triggerDeployHook
@@ -7126,3 +7309,525 @@ components:
           type: [string, "null"]
         failure_reason:
           type: [string, "null"]
+    ScheduledTaskResult:
+      type: object
+      required: [task, status]
+      properties:
+        task:
+          type: string
+        status:
+          type: string
+    ScheduledRun:
+      type: object
+      required: [task, label, status]
+      properties:
+        task:
+          type: string
+        label:
+          type: string
+        status:
+          type: string
+        started_at:
+          type: [string, "null"]
+          format: date-time
+        finished_at:
+          type: [string, "null"]
+          format: date-time
+        error:
+          type: [string, "null"]
+    ScheduledRuns:
+      type: object
+      required: [runs]
+      properties:
+        runs:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScheduledRun"
+    RetentionMatch:
+      type: object
+      required: [matched]
+      properties:
+        matched:
+          type: integer
+    RetentionDeployments:
+      type: object
+      required: [matched, would_delete, kept_latest]
+      properties:
+        matched:
+          type: integer
+        would_delete:
+          type: integer
+        kept_latest:
+          type: integer
+    RetentionPreviews:
+      type: object
+      required: [matched, rows]
+      properties:
+        matched:
+          type: integer
+        rows:
+          type: array
+          items:
+            type: object
+    RetentionMetricSamples:
+      type: object
+      required: [matched]
+      properties:
+        matched:
+          type: integer
+        tables:
+          type: object
+    OrganizationRetention:
+      type: object
+      required: [organization, days]
+      properties:
+        organization:
+          type: string
+        days:
+          type: integer
+    RetentionPreview:
+      type: object
+      required: [days, dry_run, audit, deployments, previews, metric_samples, idempotency_keys, organization_retention]
+      properties:
+        days:
+          type: integer
+        dry_run:
+          type: boolean
+        audit:
+          $ref: "#/components/schemas/RetentionMatch"
+        deployments:
+          $ref: "#/components/schemas/RetentionDeployments"
+        previews:
+          $ref: "#/components/schemas/RetentionPreviews"
+        metric_samples:
+          $ref: "#/components/schemas/RetentionMetricSamples"
+        idempotency_keys:
+          $ref: "#/components/schemas/RetentionMatch"
+        organization_retention:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrganizationRetention"
+    CertificateSummary:
+      type: object
+      required: [hostname, state]
+      properties:
+        hostname:
+          type: string
+        issuer:
+          type: [string, "null"]
+        expires_at:
+          type: [string, "null"]
+        days_remaining:
+          type: [integer, "null"]
+        state:
+          type: string
+    Route:
+      type: object
+      required: [host, application, environment, paused, scale_to_zero, ready_replicas, tls, requests, errors_5xx]
+      properties:
+        host:
+          type: string
+        application:
+          type: string
+        environment:
+          type: string
+        paused:
+          type: boolean
+        scale_to_zero:
+          type: boolean
+        ready_replicas:
+          type: integer
+        tls:
+          $ref: "#/components/schemas/CertificateSummary"
+        domain_status:
+          type: [string, "null"]
+        requests:
+          type: integer
+        last_request_at:
+          type: [string, "null"]
+        wake_ms:
+          type: [integer, "null"]
+        errors_5xx:
+          type: integer
+    RoutePage:
+      type: object
+      required: [routes, total, page, per_page, pages]
+      properties:
+        routes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Route"
+        total:
+          type: integer
+        page:
+          type: integer
+        per_page:
+          type: integer
+        pages:
+          type: integer
+    RouteWake:
+      type: object
+      required: [host, wake_ms, sampled_at]
+      properties:
+        host:
+          type: string
+        wake_ms:
+          type: integer
+        sampled_at:
+          type: string
+    RouteWakes:
+      type: object
+      required: [hours, wakes]
+      properties:
+        hours:
+          type: integer
+        wakes:
+          type: array
+          items:
+            $ref: "#/components/schemas/RouteWake"
+    AuditEntry:
+      type: object
+      required: [action, subject_type, subject_id, actor, created_at]
+      properties:
+        action:
+          type: string
+        subject_type:
+          type: string
+        subject_id:
+          type: string
+        actor:
+          type: string
+        metadata:
+          type: object
+        created_at:
+          type: string
+    RouteAlertState:
+      type: object
+      required: [host, kind, last_value]
+      properties:
+        host:
+          type: string
+        kind:
+          type: string
+        last_value:
+          type: integer
+        alerted_at:
+          type: [string, "null"]
+    RouteAlertStates:
+      type: object
+      required: [states]
+      properties:
+        states:
+          type: array
+          items:
+            $ref: "#/components/schemas/RouteAlertState"
+    RouteAlertHistory:
+      type: object
+      required: [alerts]
+      properties:
+        alerts:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditEntry"
+    RouteAlertCleared:
+      type: object
+      required: [deleted]
+      properties:
+        deleted:
+          type: integer
+    HostAlertCleared:
+      type: object
+      required: [host, deleted]
+      properties:
+        host:
+          type: string
+        deleted:
+          type: integer
+    RouteAlertsSent:
+      type: object
+      required: [sent]
+      properties:
+        sent:
+          type: integer
+    RouteSampleResult:
+      type: object
+      required: [sampled]
+      properties:
+        sampled:
+          type: integer
+    EnvironmentPauseState:
+      type: object
+      required: [environment, paused]
+      properties:
+        environment:
+          type: string
+        paused:
+          type: boolean
+    EnvironmentLockState:
+      type: object
+      required: [environment, deploy_locked]
+      properties:
+        environment:
+          type: string
+        deploy_locked:
+          type: boolean
+    EnvironmentPendingDiscarded:
+      type: object
+      required: [environment, discarded]
+      properties:
+        environment:
+          type: string
+        discarded:
+          type: boolean
+    EnvironmentMaintenance:
+      type: object
+      required: [environment, enabled]
+      properties:
+        environment:
+          type: string
+        enabled:
+          type: boolean
+        message:
+          type: [string, "null"]
+    CanaryStatus:
+      type: object
+      required: [replicas, weight, auto_promote, active]
+      properties:
+        image:
+          type: [string, "null"]
+        replicas:
+          type: integer
+        weight:
+          type: integer
+        auto_promote:
+          type: boolean
+        active:
+          type: boolean
+    CanarySummary:
+      type: object
+      required: [canary, ready]
+      properties:
+        canary:
+          $ref: "#/components/schemas/CanaryStatus"
+        ready:
+          type: integer
+        analysis:
+          type: object
+    CanaryStartResult:
+      type: object
+      required: [canary, hint]
+      properties:
+        canary:
+          $ref: "#/components/schemas/CanaryStatus"
+        hint:
+          type: string
+    CanaryPromoted:
+      type: object
+      required: [environment, promoted]
+      properties:
+        environment:
+          type: string
+        promoted:
+          type: string
+    CommandQueued:
+      type: object
+      required: [name, environment, status]
+      properties:
+        name:
+          type: string
+        environment:
+          type: string
+        status:
+          type: string
+    Pod:
+      type: object
+      required: [name, ready, restarts, images]
+      properties:
+        name:
+          type: string
+        phase:
+          type: [string, "null"]
+        node:
+          type: [string, "null"]
+        ready:
+          type: boolean
+        restarts:
+          type: integer
+        images:
+          type: array
+          items:
+            type: string
+        started_at:
+          type: [string, "null"]
+    EnvironmentEvent:
+      type: object
+      properties:
+        name:
+          type: [string, "null"]
+        type:
+          type: [string, "null"]
+        reason:
+          type: [string, "null"]
+        message:
+          type: [string, "null"]
+        count:
+          type: [integer, "null"]
+        involved_kind:
+          type: [string, "null"]
+        involved_name:
+          type: [string, "null"]
+        first_seen:
+          type: [string, "null"]
+        last_seen:
+          type: [string, "null"]
+    SchedulerRun:
+      type: object
+      required: [status, job, command]
+      properties:
+        status:
+          type: string
+        job:
+          type: string
+        command:
+          type: string
+    EnvironmentRestart:
+      type: object
+      required: [status, environment]
+      properties:
+        status:
+          type: string
+        environment:
+          type: string
+    DeployHook:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+        url:
+          type: [string, "null"]
+        created_at:
+          type: [string, "null"]
+        rate_limit_per_minute:
+          type: [integer, "null"]
+    NotificationDeliveryRecord:
+      type: object
+      required: [id, application, event, url, status, attempts, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+        application:
+          type: string
+        event:
+          type: string
+        url:
+          type: string
+        status:
+          type: string
+        attempts:
+          type: integer
+        response_code:
+          type: [integer, "null"]
+        error:
+          type: [string, "null"]
+        payload:
+          type: [string, "null"]
+        created_at:
+          type: string
+        updated_at:
+          type: string
+    NotificationTest:
+      type: object
+      properties:
+        webhook:
+          type: [string, "null"]
+        email:
+          type: [string, "null"]
+        slack:
+          type: [string, "null"]
+    NotificationRetry:
+      type: object
+      required: [delivery, retried, url, event]
+      properties:
+        delivery:
+          type: integer
+        retried:
+          type: integer
+        url:
+          type: string
+        event:
+          type: string
+    DoctorCheck:
+      type: object
+      required: [id, severity, message]
+      properties:
+        id:
+          type: string
+        severity:
+          type: string
+        message:
+          type: string
+    DoctorCounts:
+      type: object
+      required: [blockers, warnings, info]
+      properties:
+        blockers:
+          type: integer
+        warnings:
+          type: integer
+        info:
+          type: integer
+    DoctorReport:
+      type: object
+      required: [status, counts, checks]
+      properties:
+        status:
+          type: string
+        counts:
+          $ref: "#/components/schemas/DoctorCounts"
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/DoctorCheck"
+    EnvironmentDoctor:
+      type: object
+      required: [environment, doctor]
+      properties:
+        environment:
+          type: string
+        doctor:
+          $ref: "#/components/schemas/DoctorReport"
+    CachePurge:
+      type: object
+      required: [purged, environment]
+      properties:
+        purged:
+          type: boolean
+        environment:
+          type: string
+        tag:
+          type: [string, "null"]
+        path:
+          type: [string, "null"]
+    LogDrainRun:
+      type: object
+      required: [application, lines]
+      properties:
+        application:
+          type: string
+        lines:
+          type: integer
+    HealthSample:
+      type: object
+      required: [sampled]
+      properties:
+        sampled:
+          type: integer
+    ApplicationMemberSet:
+      type: object
+      required: [user, role]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        role:
+          type: string

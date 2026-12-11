@@ -51,5 +51,33 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let pending = client.get_pending_changes("staging").await?;
     println!("{}", serde_json::to_string_pretty(&pending)?);
 
+    let runs = client.list_scheduled_runs().await?;
+    println!("{} scheduled tasks tracked", runs.runs.len());
+    let preview = client.preview_retention(&[("days", "30")]).await?;
+    println!(
+        "retention preview: {} audit rows, {} deployments would delete",
+        preview.audit.matched, preview.deployments.would_delete
+    );
+
+    let routes = client.list_routes(&[]).await?;
+    println!("{} routes ({} pages)", routes.total, routes.pages);
+    let wakes = client.list_route_wakes(&[("hours", "24")]).await?;
+    println!("{} wakes in the last {}h", wakes.wakes.len(), wakes.hours);
+    let states = client.list_route_alert_states().await?;
+    let history = client.list_route_alerts(&[("limit", "5")]).await?;
+    println!(
+        "{} alert windows, {} recent alert events",
+        states.states.len(),
+        history.alerts.len()
+    );
+    let hook = client.get_deploy_hook("staging").await?;
+    println!("staging deploy hook: {}", hook.enabled);
+    if let Some(application) = applications.first() {
+        let deliveries = client
+            .list_notification_deliveries(&application.slug, &[("limit", "5")])
+            .await?;
+        println!("{} recent notification deliveries", deliveries.len());
+    }
+
     Ok(())
 }

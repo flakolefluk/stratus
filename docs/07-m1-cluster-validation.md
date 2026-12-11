@@ -7717,9 +7717,33 @@ environments; a restricted member's search returned every section empty
 
 ## Pass handoff (loops 522-531)
 
-Added typed organization/application overviews (43 models / 47 methods), search
+Added typed organization/application overviews (43 models / 46 methods), search
 filtering by application grants, per-IP login throttling, `make doctor` dev-stack
 state, ADR-0008, and the inventory refresh. Verified live: restricted search is
 empty, login limits at 10 failures (429) and clears on success, admin search is
 populated. `make ci` is green; release binary rebuilt and `make dev` restarted.
 Tests 370; disk ~5.4 GB; tree clean; CI remains billing-blocked.
+
+## Typed SDK responses for operations and environments (loops 532-541)
+
+The generated Rust client grew from 43 models / 46 typed methods to **90
+models / 85 typed methods** without changing any HTTP route. Added response
+schemas and decode tests for: scheduled runs and the retention dry run; the
+route table and wake history; route alert states, history, clears, sends, and
+samples; certificate issue/remove; pause/resume/lock/unlock and pending
+discard; maintenance status/enable; canary status/start/promote; one-off
+command queueing, pod/event lists, scheduler run, and restart; deploy-hook
+state; notification deliveries, test, and retry; environment doctor and cache
+purge; application member updates; log-drain runs; health sampling; and the
+route-alert test. Canary start now returns the same snake_case status object as
+the canary read endpoint (the CLI already printed only its own input).
+
+Verified live against the dev cluster: lock → unlock and pending discard
+returned the typed shapes; maintenance enabled with a message and disabled
+(204) cleanly; `true` ran as a one-off Job and was deleted (0 Jobs left);
+pods/events/route table/wakes/alert history/doctor/deploy hook/notification
+deliveries decoded in the smoke example; `POST /environments/health/sample`
+returned `{"sampled":4}`. The release binary was rebuilt (3 m 51 s) and the
+`make dev` stack restarted. `cargo clippy -D warnings` and
+`cargo test --lib` (235) pass for the control plane; the generated client has
+4 tests. Tests **371**; MCP **274 tools**; disk **5.1 GB** after the build.

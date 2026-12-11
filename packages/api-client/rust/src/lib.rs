@@ -58,10 +58,50 @@ pub struct Environment {
     pub settings: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct LogDrainRun {
+    pub application: String,
+    pub lines: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ApplicationMemberSummary {
     pub id: i64,
     pub user_id: i64,
     pub role: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ApplicationMemberSet {
+    pub user: User,
+    pub role: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct User {
+    pub id: i64,
+    pub name: String,
+    pub email: String,
+    pub two_factor_enabled: bool,
+    pub session_version: Option<i64>,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct NotificationDeliveryRecord {
+    pub id: i64,
+    pub application: String,
+    pub event: String,
+    pub url: String,
+    pub status: String,
+    pub attempts: i64,
+    pub response_code: Option<i64>,
+    pub error: Option<String>,
+    pub payload: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct NotificationTest {
+    pub webhook: Option<String>,
+    pub email: Option<String>,
+    pub slack: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ApplicationOverview {
@@ -138,12 +178,76 @@ pub struct DomainCertificate {
     pub ca: String,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct HealthSample {
+    pub sampled: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CanarySummary {
+    pub canary: CanaryStatus,
+    pub ready: i64,
+    pub analysis: Option<serde_json::Value>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CanaryStatus {
+    pub image: Option<String>,
+    pub replicas: i64,
+    pub weight: i64,
+    pub auto_promote: bool,
+    pub active: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CanaryStartResult {
+    pub canary: CanaryStatus,
+    pub hint: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CanaryPromoted {
+    pub environment: String,
+    pub promoted: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Command {
     pub name: String,
     pub command: Option<String>,
     pub status: String,
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CommandQueued {
+    pub name: String,
+    pub environment: String,
+    pub status: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DeployHook {
+    pub enabled: bool,
+    pub url: Option<String>,
+    pub created_at: Option<String>,
+    pub rate_limit_per_minute: Option<i64>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct EnvironmentDoctor {
+    pub environment: String,
+    pub doctor: DoctorReport,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DoctorReport {
+    pub status: String,
+    pub counts: DoctorCounts,
+    pub checks: Vec<DoctorCheck>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DoctorCounts {
+    pub blockers: i64,
+    pub warnings: i64,
+    pub info: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct DoctorCheck {
+    pub id: String,
+    pub severity: String,
+    pub message: String,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Domain {
@@ -154,6 +258,19 @@ pub struct Domain {
     pub status: String,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct EnvironmentEvent {
+    pub name: Option<String>,
+    #[serde(rename = "type")]
+    pub type_: Option<String>,
+    pub reason: Option<String>,
+    pub message: Option<String>,
+    pub count: Option<i64>,
+    pub involved_kind: Option<String>,
+    pub involved_name: Option<String>,
+    pub first_seen: Option<String>,
+    pub last_seen: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct FailedJobs {
@@ -167,6 +284,17 @@ pub struct HealthHistory {
     pub hours: i64,
     pub samples: Vec<serde_json::Value>,
     pub uptime_percent: Option<f64>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct EnvironmentLockState {
+    pub environment: String,
+    pub deploy_locked: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct EnvironmentMaintenance {
+    pub environment: String,
+    pub enabled: bool,
+    pub message: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct EnvironmentMetrics {
@@ -202,6 +330,11 @@ pub struct LatestDeployment {
     pub image: String,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct EnvironmentPauseState {
+    pub environment: String,
+    pub paused: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct PendingChanges {
     pub environment: String,
     pub pending: serde_json::Value,
@@ -212,6 +345,39 @@ pub struct PendingSummary {
     pub total: i64,
     pub changed: bool,
     pub sections: Vec<serde_json::Value>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct EnvironmentPendingDiscarded {
+    pub environment: String,
+    pub discarded: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Pod {
+    pub name: String,
+    pub phase: Option<String>,
+    pub node: Option<String>,
+    pub ready: bool,
+    pub restarts: i64,
+    pub images: Vec<String>,
+    pub started_at: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CachePurge {
+    pub purged: bool,
+    pub environment: String,
+    pub tag: Option<String>,
+    pub path: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct EnvironmentRestart {
+    pub status: String,
+    pub environment: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct SchedulerRun {
+    pub status: String,
+    pub job: String,
+    pub command: String,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct EnvironmentStatus {
@@ -227,6 +393,13 @@ pub struct EnvironmentStatus {
 pub struct EnvironmentReplicas {
     pub desired: i64,
     pub scale_to_zero: bool,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct NotificationRetry {
+    pub delivery: i64,
+    pub retried: i64,
+    pub url: String,
+    pub event: String,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Organization {
@@ -262,16 +435,6 @@ pub struct Membership {
     pub role: String,
     pub user_id: i64,
     pub user: Option<User>,
-}
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct User {
-    pub id: i64,
-    pub name: String,
-    pub email: String,
-    pub two_factor_enabled: bool,
-    pub session_version: Option<i64>,
-    pub created_at: Option<String>,
-    pub updated_at: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct OrganizationOverview {
@@ -319,6 +482,143 @@ pub struct OrganizationRole {
     pub role: String,
     pub base_role: String,
     pub permissions: Vec<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RoutePage {
+    pub routes: Vec<Route>,
+    pub total: i64,
+    pub page: i64,
+    pub per_page: i64,
+    pub pages: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Route {
+    pub host: String,
+    pub application: String,
+    pub environment: String,
+    pub paused: bool,
+    pub scale_to_zero: bool,
+    pub ready_replicas: i64,
+    pub tls: CertificateSummary,
+    pub domain_status: Option<String>,
+    pub requests: i64,
+    pub last_request_at: Option<String>,
+    pub wake_ms: Option<i64>,
+    pub errors_5xx: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CertificateSummary {
+    pub hostname: String,
+    pub issuer: Option<String>,
+    pub expires_at: Option<String>,
+    pub days_remaining: Option<i64>,
+    pub state: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RouteAlertsSent {
+    pub sent: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RouteAlertHistory {
+    pub alerts: Vec<AuditEntry>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct AuditEntry {
+    pub action: String,
+    pub subject_type: String,
+    pub subject_id: String,
+    pub actor: String,
+    pub metadata: Option<serde_json::Value>,
+    pub created_at: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RouteAlertStates {
+    pub states: Vec<RouteAlertState>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RouteAlertState {
+    pub host: String,
+    pub kind: String,
+    pub last_value: i64,
+    pub alerted_at: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RouteAlertCleared {
+    pub deleted: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct HostAlertCleared {
+    pub host: String,
+    pub deleted: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RouteSampleResult {
+    pub sampled: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RouteWakes {
+    pub hours: i64,
+    pub wakes: Vec<RouteWake>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RouteWake {
+    pub host: String,
+    pub wake_ms: i64,
+    pub sampled_at: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ScheduledRuns {
+    pub runs: Vec<ScheduledRun>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ScheduledRun {
+    pub task: String,
+    pub label: String,
+    pub status: String,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+    pub error: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RetentionPreview {
+    pub days: i64,
+    pub dry_run: bool,
+    pub audit: RetentionMatch,
+    pub deployments: RetentionDeployments,
+    pub previews: RetentionPreviews,
+    pub metric_samples: RetentionMetricSamples,
+    pub idempotency_keys: RetentionMatch,
+    pub organization_retention: Vec<OrganizationRetention>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RetentionMatch {
+    pub matched: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RetentionDeployments {
+    pub matched: i64,
+    pub would_delete: i64,
+    pub kept_latest: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RetentionPreviews {
+    pub matched: i64,
+    pub rows: Vec<serde_json::Value>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RetentionMetricSamples {
+    pub matched: i64,
+    pub tables: Option<serde_json::Value>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct OrganizationRetention {
+    pub organization: String,
+    pub days: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ScheduledTaskResult {
+    pub task: String,
+    pub status: String,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct TokenSummary {
@@ -597,8 +897,8 @@ impl Client {
             .await
     }
     /// Ship the application's new container log lines to its drain URL now
-    pub async fn run_log_drain(&self, application: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/applications/{application}/log-drain/run"), &[], None)
+    pub async fn run_log_drain(&self, application: &str) -> Result<LogDrainRun, Error> {
+        self.request("POST", &format!("/applications/{application}/log-drain/run"), &[], None)
             .await
     }
     /// List explicit application members
@@ -611,8 +911,8 @@ impl Client {
         &self,
         application: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/applications/{application}/members"), &[], Some(body))
+    ) -> Result<ApplicationMemberSet, Error> {
+        self.request("POST", &format!("/applications/{application}/members"), &[], Some(body))
             .await
     }
     /// Remove an application member
@@ -630,8 +930,8 @@ impl Client {
         &self,
         application: &str,
         query: &[(&str, &str)],
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<Vec<NotificationDeliveryRecord>, Error> {
+        self.request(
             "GET",
             &format!("/applications/{application}/notifications"),
             query,
@@ -654,8 +954,8 @@ impl Client {
         .await
     }
     /// Send a test webhook/email for the application's notification settings
-    pub async fn test_notification(&self, application: &str) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    pub async fn test_notification(&self, application: &str) -> Result<NotificationTest, Error> {
+        self.request(
             "POST",
             &format!("/applications/{application}/notifications/test"),
             &[],
@@ -710,8 +1010,8 @@ impl Client {
         .await
     }
     /// Send a sample route alert to the application's notification channels
-    pub async fn test_route_alert(&self, application: &str) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    pub async fn test_route_alert(&self, application: &str) -> Result<NotificationTest, Error> {
+        self.request(
             "POST",
             &format!("/applications/{application}/route-alerts/test"),
             &[],
@@ -1285,9 +1585,8 @@ impl Client {
             .await
     }
     /// Record readiness samples for every environment now
-    pub async fn sample_environment_health(&self) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/environments/health/sample", &[], None)
-            .await
+    pub async fn sample_environment_health(&self) -> Result<HealthSample, Error> {
+        self.request("POST", &"/environments/health/sample", &[], None).await
     }
     /// Delete an environment and its Kubernetes objects
     pub async fn delete_environment(&self, environment: &str) -> Result<serde_json::Value, Error> {
@@ -1305,13 +1604,13 @@ impl Client {
             .await
     }
     /// Show the canary image, readiness, and error-rate analysis
-    pub async fn get_canary(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/environments/{environment}/canary"), &[], None)
+    pub async fn get_canary(&self, environment: &str) -> Result<CanarySummary, Error> {
+        self.request("GET", &format!("/environments/{environment}/canary"), &[], None)
             .await
     }
     /// Start a canary Deployment with a candidate image
-    pub async fn start_canary(&self, environment: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/environments/{environment}/canary"), &[], Some(body))
+    pub async fn start_canary(&self, environment: &str, body: &serde_json::Value) -> Result<CanaryStartResult, Error> {
+        self.request("POST", &format!("/environments/{environment}/canary"), &[], Some(body))
             .await
     }
     /// Discard the canary Deployment
@@ -1320,8 +1619,8 @@ impl Client {
             .await
     }
     /// Promote the canary image to the environment
-    pub async fn promote_canary(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    pub async fn promote_canary(&self, environment: &str) -> Result<CanaryPromoted, Error> {
+        self.request(
             "POST",
             &format!("/environments/{environment}/canary/promote"),
             &[],
@@ -1344,8 +1643,8 @@ impl Client {
             .await
     }
     /// Run a one-off shell command in the environment image
-    pub async fn run_command(&self, environment: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    pub async fn run_command(&self, environment: &str, body: &serde_json::Value) -> Result<CommandQueued, Error> {
+        self.request(
             "POST",
             &format!("/environments/{environment}/commands"),
             &[],
@@ -1383,18 +1682,18 @@ impl Client {
             .await
     }
     /// Show an environment's public deploy hook
-    pub async fn get_deploy_hook(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/environments/{environment}/deploy-hook"), &[], None)
+    pub async fn get_deploy_hook(&self, environment: &str) -> Result<DeployHook, Error> {
+        self.request("GET", &format!("/environments/{environment}/deploy-hook"), &[], None)
             .await
     }
     /// Create or replace an environment's deploy hook
-    pub async fn rotate_deploy_hook(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/environments/{environment}/deploy-hook"), &[], None)
+    pub async fn rotate_deploy_hook(&self, environment: &str) -> Result<DeployHook, Error> {
+        self.request("POST", &format!("/environments/{environment}/deploy-hook"), &[], None)
             .await
     }
     /// Delete an environment's deploy hook
-    pub async fn revoke_deploy_hook(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("DELETE", &format!("/environments/{environment}/deploy-hook"), &[], None)
+    pub async fn revoke_deploy_hook(&self, environment: &str) -> Result<DeployHook, Error> {
+        self.request("DELETE", &format!("/environments/{environment}/deploy-hook"), &[], None)
             .await
     }
     /// List deployments for an environment
@@ -1446,8 +1745,8 @@ impl Client {
         .await
     }
     /// Check an environment's configuration against the laravel-rust runtime rules
-    pub async fn environment_doctor(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/environments/{environment}/doctor"), &[], None)
+    pub async fn environment_doctor(&self, environment: &str) -> Result<EnvironmentDoctor, Error> {
+        self.request("GET", &format!("/environments/{environment}/doctor"), &[], None)
             .await
     }
     /// List custom domains
@@ -1465,8 +1764,8 @@ impl Client {
         &self,
         environment: &str,
         query: &[(&str, &str)],
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/environments/{environment}/events"), query, None)
+    ) -> Result<Vec<EnvironmentEvent>, Error> {
+        self.request("GET", &format!("/environments/{environment}/events"), query, None)
             .await
     }
     /// Download Kubernetes events for an environment as CSV
@@ -1556,8 +1855,8 @@ impl Client {
         .await
     }
     /// Refuse deploys, rollbacks, retries, and canary promotes
-    pub async fn lock_environment(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/environments/{environment}/lock"), &[], None)
+    pub async fn lock_environment(&self, environment: &str) -> Result<EnvironmentLockState, Error> {
+        self.request("POST", &format!("/environments/{environment}/lock"), &[], None)
             .await
     }
     /// Read container logs for an environment
@@ -1645,8 +1944,8 @@ impl Client {
             .await
     }
     /// Show maintenance mode
-    pub async fn get_maintenance(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/environments/{environment}/maintenance"), &[], None)
+    pub async fn get_maintenance(&self, environment: &str) -> Result<EnvironmentMaintenance, Error> {
+        self.request("GET", &format!("/environments/{environment}/maintenance"), &[], None)
             .await
     }
     /// Serve a maintenance page from the gateway
@@ -1654,8 +1953,8 @@ impl Client {
         &self,
         environment: &str,
         body: &serde_json::Value,
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value(
+    ) -> Result<EnvironmentMaintenance, Error> {
+        self.request(
             "POST",
             &format!("/environments/{environment}/maintenance"),
             &[],
@@ -1703,8 +2002,8 @@ impl Client {
             .await
     }
     /// Scale an environment to zero and serve a paused page
-    pub async fn pause_environment(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/environments/{environment}/pause"), &[], None)
+    pub async fn pause_environment(&self, environment: &str) -> Result<EnvironmentPauseState, Error> {
+        self.request("POST", &format!("/environments/{environment}/pause"), &[], None)
             .await
     }
     /// Staged configuration waiting for the next deploy
@@ -1713,13 +2012,13 @@ impl Client {
             .await
     }
     /// Drop every staged change
-    pub async fn discard_pending_changes(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("DELETE", &format!("/environments/{environment}/pending"), &[], None)
+    pub async fn discard_pending_changes(&self, environment: &str) -> Result<EnvironmentPendingDiscarded, Error> {
+        self.request("DELETE", &format!("/environments/{environment}/pending"), &[], None)
             .await
     }
     /// List pods, readiness, and restart counts
-    pub async fn list_environment_pods(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &format!("/environments/{environment}/pods"), &[], None)
+    pub async fn list_environment_pods(&self, environment: &str) -> Result<Vec<Pod>, Error> {
+        self.request("GET", &format!("/environments/{environment}/pods"), &[], None)
             .await
     }
     /// Require HTTP Basic auth for an environment's hosts
@@ -1746,8 +2045,8 @@ impl Client {
         &self,
         environment: &str,
         query: &[(&str, &str)],
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/environments/{environment}/purge-cache"), query, None)
+    ) -> Result<CachePurge, Error> {
+        self.request("POST", &format!("/environments/{environment}/purge-cache"), query, None)
             .await
     }
     /// Attach private registry credentials for the environment image
@@ -1770,13 +2069,13 @@ impl Client {
             .await
     }
     /// Restart the environment's pods
-    pub async fn restart_environment(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/environments/{environment}/restart"), &[], None)
+    pub async fn restart_environment(&self, environment: &str) -> Result<EnvironmentRestart, Error> {
+        self.request("POST", &format!("/environments/{environment}/restart"), &[], None)
             .await
     }
     /// Resume a paused environment
-    pub async fn resume_environment(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/environments/{environment}/resume"), &[], None)
+    pub async fn resume_environment(&self, environment: &str) -> Result<EnvironmentPauseState, Error> {
+        self.request("POST", &format!("/environments/{environment}/resume"), &[], None)
             .await
     }
     /// Managed Reverb state for an environment
@@ -1813,8 +2112,8 @@ impl Client {
         .await
     }
     /// Run the environment's scheduler command once as a Job
-    pub async fn run_scheduler(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/environments/{environment}/scheduler/run"), &[], None)
+    pub async fn run_scheduler(&self, environment: &str) -> Result<SchedulerRun, Error> {
+        self.request("POST", &format!("/environments/{environment}/scheduler/run"), &[], None)
             .await
     }
     /// List secret keys (values are never returned)
@@ -1857,8 +2156,8 @@ impl Client {
             .await
     }
     /// Allow deployments again
-    pub async fn unlock_environment(&self, environment: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/environments/{environment}/unlock"), &[], None)
+    pub async fn unlock_environment(&self, environment: &str) -> Result<EnvironmentLockState, Error> {
+        self.request("POST", &format!("/environments/{environment}/unlock"), &[], None)
             .await
     }
     /// List an environment's non-secret variables
@@ -1958,8 +2257,8 @@ impl Client {
             .await
     }
     /// Re-send a stored notification delivery
-    pub async fn retry_notification_delivery(&self, delivery: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/notification-deliveries/{delivery}/retry"), &[], None)
+    pub async fn retry_notification_delivery(&self, delivery: &str) -> Result<NotificationRetry, Error> {
+        self.request("POST", &format!("/notification-deliveries/{delivery}/retry"), &[], None)
             .await
     }
     /// List organizations
@@ -2635,33 +2934,28 @@ impl Client {
         self.request_value("POST", &"/reverbs/prune", &[], None).await
     }
     /// List gateway hosts mapped to applications and environments
-    pub async fn list_routes(&self, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &"/routes", query, None).await
+    pub async fn list_routes(&self, query: &[(&str, &str)]) -> Result<RoutePage, Error> {
+        self.request("GET", &"/routes", query, None).await
     }
     /// Send gateway 5xx/wake threshold alerts now
-    pub async fn send_route_alerts(&self) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/routes/alerts", &[], None).await
+    pub async fn send_route_alerts(&self) -> Result<RouteAlertsSent, Error> {
+        self.request("POST", &"/routes/alerts", &[], None).await
     }
     /// List recent route alert deliveries and failures
-    pub async fn list_route_alerts(&self, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &"/routes/alerts/history", query, None).await
+    pub async fn list_route_alerts(&self, query: &[(&str, &str)]) -> Result<RouteAlertHistory, Error> {
+        self.request("GET", &"/routes/alerts/history", query, None).await
     }
     /// Show current route alert dedupe windows
-    pub async fn list_route_alert_states(&self) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &"/routes/alerts/states", &[], None).await
+    pub async fn list_route_alert_states(&self) -> Result<RouteAlertStates, Error> {
+        self.request("GET", &"/routes/alerts/states", &[], None).await
     }
     /// Clear every route alert dedupe window (admin, requires confirm)
-    pub async fn clear_all_route_alert_states(&self, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
-        self.request_value("DELETE", &"/routes/alerts/states", query, None)
-            .await
+    pub async fn clear_all_route_alert_states(&self, query: &[(&str, &str)]) -> Result<RouteAlertCleared, Error> {
+        self.request("DELETE", &"/routes/alerts/states", query, None).await
     }
     /// Clear a host's route alert dedupe window (admin, requires confirm)
-    pub async fn clear_route_alert_state(
-        &self,
-        host: &str,
-        query: &[(&str, &str)],
-    ) -> Result<serde_json::Value, Error> {
-        self.request_value("DELETE", &format!("/routes/alerts/states/{host}"), query, None)
+    pub async fn clear_route_alert_state(&self, host: &str, query: &[(&str, &str)]) -> Result<HostAlertCleared, Error> {
+        self.request("DELETE", &format!("/routes/alerts/states/{host}"), query, None)
             .await
     }
     /// Download the filtered route table as CSV
@@ -2669,16 +2963,16 @@ impl Client {
         self.request_value("GET", &"/routes/export", query, None).await
     }
     /// Record a gateway traffic sample for every routed host now
-    pub async fn sample_route_traffic(&self) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &"/routes/sample", &[], None).await
+    pub async fn sample_route_traffic(&self) -> Result<RouteSampleResult, Error> {
+        self.request("POST", &"/routes/sample", &[], None).await
     }
     /// Download sampled gateway traffic as CSV
     pub async fn export_route_traffic(&self, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
         self.request_value("GET", &"/routes/traffic/export", query, None).await
     }
     /// List recent scale-to-zero wakes recorded in traffic samples
-    pub async fn list_route_wakes(&self, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &"/routes/wakes", query, None).await
+    pub async fn list_route_wakes(&self, query: &[(&str, &str)]) -> Result<RouteWakes, Error> {
+        self.request("GET", &"/routes/wakes", query, None).await
     }
     /// Download one gateway host's audit timeline as CSV
     pub async fn export_host_activity(&self, host: &str) -> Result<serde_json::Value, Error> {
@@ -2686,31 +2980,30 @@ impl Client {
             .await
     }
     /// Remove a routed host's TLS certificate without deleting its domain
-    pub async fn remove_route_certificate(&self, host: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("DELETE", &format!("/routes/{host}/certificate"), &[], None)
+    pub async fn remove_route_certificate(&self, host: &str) -> Result<CertificateSummary, Error> {
+        self.request("DELETE", &format!("/routes/{host}/certificate"), &[], None)
             .await
     }
     /// Issue or renew the TLS certificate for a routed host
-    pub async fn issue_route_certificate(&self, host: &str) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/routes/{host}/issue"), &[], None)
-            .await
+    pub async fn issue_route_certificate(&self, host: &str) -> Result<CertificateSummary, Error> {
+        self.request("POST", &format!("/routes/{host}/issue"), &[], None).await
     }
     /// Last run of each scheduled maintenance task
-    pub async fn list_scheduled_runs(&self) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &"/scheduled-runs", &[], None).await
+    pub async fn list_scheduled_runs(&self) -> Result<ScheduledRuns, Error> {
+        self.request("GET", &"/scheduled-runs", &[], None).await
     }
     /// Download scheduled task run history as CSV
     pub async fn export_scheduled_runs(&self) -> Result<serde_json::Value, Error> {
         self.request_value("GET", &"/scheduled-runs/export", &[], None).await
     }
     /// Count what retention tasks would delete, without deleting
-    pub async fn preview_retention(&self, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
-        self.request_value("GET", &"/scheduled-runs/retention-preview", query, None)
+    pub async fn preview_retention(&self, query: &[(&str, &str)]) -> Result<RetentionPreview, Error> {
+        self.request("GET", &"/scheduled-runs/retention-preview", query, None)
             .await
     }
     /// Run one scheduled maintenance task now
-    pub async fn run_scheduled_task(&self, task: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        self.request_value("POST", &format!("/scheduled-runs/{task}/run"), &[], Some(body))
+    pub async fn run_scheduled_task(&self, task: &str, body: &serde_json::Value) -> Result<ScheduledTaskResult, Error> {
+        self.request("POST", &format!("/scheduled-runs/{task}/run"), &[], Some(body))
             .await
     }
     /// List role groups

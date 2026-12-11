@@ -119,7 +119,7 @@ pub async fn start(environment: Environment, Valid(form): Valid<StartCanary>) ->
     .await;
 
     Json(json!({
-        "canary": spec,
+        "canary": status(&spec),
         "hint": "send x-stratus-canary: 1 (or the stratus-canary=1 cookie) to reach it",
     }))
     .into_response()

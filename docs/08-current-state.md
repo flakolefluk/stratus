@@ -1,15 +1,15 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-10**. Local kind validation environment.
+> Snapshot: **2026-12-11**. Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
 ## Compaction checkpoint
 
-> Snapshot after **531 loops** (46-531 in the third run; 297-531 across the
+> Snapshot after **541 loops** (46-541 in the third run; 297-541 across the
 > last passes). The 350-loop handoff covered loops **351-394**; the 395-416
 > pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-531. Everything is pushed to
+> resumed at 417 and has shipped 417-541. Everything is pushed to
 > `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
 > `git log --oneline -1` for the exact head.
 > The 395-416 pass added private-registry pulls, registry retention, staged
@@ -40,21 +40,31 @@
 > publish/sign verification, `make doctor`, and a local CI runner. Loops
 > 516-531 added `make dev`/`make dev-stop`, the install preflight and runbook,
 > ADR-0008, installer hardening (check mode, required password), 43 typed SDK
-> models / 47 methods, search filtering by application grants, per-IP login
-> throttling, and the final gate. Remaining work is install/publishing, public
+> models / 46 methods, search filtering by application grants, per-IP login
+> throttling, and the final gate. Loops 532-541 added typed response schemas
+> for scheduled runs, routes and alerts, environment lifecycle/maintenance/
+> canary, commands/pods/events, deploy hooks, notifications, doctor, cache
+> purge, members, log drains, and health sampling — 90 models / 85 typed
+> methods. Remaining work is install/publishing, public
 > ACME/DNS, large adapters (MySQL/SQS/ECR), keyless cosign, fresh-host
 > onboarding, multi-cluster, more SDK schemas, and multi-node HA. See `docs/09-session-performance.md` for the rules.
 
 ### State at this handoff
 
-- **Context:** **~611k / 1,000,000 (61%)** after loops 498-531; **6,026 session
-  messages**. Compaction is required: start a new session from the bootstrap
-  below. Tree clean; the batch is pushed with this handoff.
+- **Context:** **~182k / 1,000,000 (18%)** after loops 532-541; **167 session
+  messages**. Compaction is not needed for this pass; start the next pass in a
+  fresh session anyway. Tree is clean after the batch push with this handoff.
 - **HEAD:** run `git log -1`. **CI is account-blocked:** every job since the
   loop-503 push fails in ~1s with "recent account payments have failed or your
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 542 shipped:** the final gate for this pass: control-plane clippy and
+  235 lib tests pass, the release binary was rebuilt (3 m 51 s) and `make dev`
+  restarted, the canary start shape was verified live on staging (then
+  aborted), the SDK regenerates cleanly, and `make doctor` is green. The
+  `/tmp/stratus-token` file was missing after the restart; it was recreated as
+  `resume542` in `api_tokens` (same recovery recipe as below).
 - **Loop 520 shipped:** the installer gained `--check`, a required dashboard
   password, preflight, and image overrides; verified check mode and the
   password refusal.
@@ -66,10 +76,35 @@
   verified on the dev cluster (2 expected warnings).
 - **Loop 517 shipped:** typed environment status/metrics/health/commands/app
   members (32 models / 43 typed methods) and a `make dev` working-directory fix.
+- **Loop 541 shipped:** typed `setApplicationMember`, `runLogDrain`,
+  `sampleEnvironmentHealth`, and `testRouteAlert` responses; the generated Rust
+  client is **90 models / 85 typed methods**.
+- **Loop 540 shipped:** typed environment doctor and cache-purge responses.
+- **Loop 539 shipped:** typed deploy-hook state, notification deliveries, test
+  delivery, and retry responses; the earlier "Delivered channels" shape is
+  shared.
+- **Loop 538 shipped:** typed one-off command queue, pod list, Kubernetes event
+  list, scheduler run, and environment restart responses; verified a live
+  `true` command Job and cleanup (0 Jobs).
+- **Loop 537 shipped:** typed maintenance status/enable and canary status/start/
+  promote responses; canary start now returns the same snake_case status shape
+  as the read endpoint; verified enable/disable live.
+- **Loop 536 shipped:** typed pause/resume/lock/unlock and pending-discard
+  responses; verified lock→unlock and discard live.
+- **Loop 535 shipped:** typed route alert states/history/clears, alert send/
+  sample, and certificate issue/remove responses; the TLS summary model is
+  shared as `CertificateSummary`.
+- **Loop 534 shipped:** typed route list and wake-history responses, including
+  the nested TLS summary, verified against the live route table.
+- **Loop 533 shipped:** typed scheduled-run list, single-task run, and retention
+  preview responses; live smoke printed 26 tracked tasks and the dry-run counts.
+- **Loop 532 shipped:** corrected the bootstrap test counts (370 → 371 after
+  the client tests) and the Rust client counts to the generated values, removed
+  the stale `cp-helmloop` Service/Secret, and recorded the resume results.
 - **Loop 531 shipped:** final gate — `make ci`, clippy fixes for login throttling,
   release rebuild/restart, and handoff.
 - **Loop 530 shipped:** gap inventory refresh for all shipped work.
-- **Loop 529 shipped:** typed organization overview (43 models / 47 methods).
+- **Loop 529 shipped:** typed organization overview (43 models / 46 methods).
 - **Loop 528 shipped:** typed application overview.
 - **Loop 527 shipped:** per-IP dashboard login throttling (10 failures/15 min →
   429; success clears); verified with CSRF sessions.
@@ -155,17 +190,17 @@
   and its README documents upgrades. Verified by building the Linux image and
   running it against a scratch database: 71 migrations from empty, then "no
   pending migrations" on the next rollout; pod Ready and Service reachable.
-- **Tests 370** (domain 37, control plane 235, generated Rust client 3, shared
+- **Tests 371** (domain 37, control plane 235, generated Rust client 4, shared
   secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4), **274 MCP
-  tools**; Rust client **43 models / 47 typed methods**.
+  tools**; Rust client **90 models / 85 typed methods**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
-  `ws.siren.local` OK; 6–7 pods (production is awake after checks), 0 Jobs, only
-  the `siren` application and PR 7 preview, no caches/databases/queues, no
-  custom roles or org-scoped tokens left over. `make doctor` passes; the stack
-  runs under `make dev` (PIDs in `.dev/`).
-- **Disk:** **~7.0 GB host** after clearing the shared target for compaction.
-  Build in the Docker VM (not the external SSD, which is very slow for Cargo)
-  and copy only the finished binary out.
+  `ws.siren.local` OK; 6 pods at rest (production asleep after checks), 0 Jobs,
+  only the `siren` application and PR 7 preview, the operator `smoke` fixture,
+  no caches/databases/queues, no custom roles or org-scoped tokens left over.
+  `make doctor` passes; the stack runs under `make dev` (PIDs in `.dev/`).
+- **Disk:** **~7.4 GB host** after removing the shared targets for this
+  handoff. Build in the Docker VM (not the external SSD, which is very slow for
+  Cargo) and copy only the finished binary out.
 - **Build note:** the gateway image is rebuilt from the Zot rust builder because
   Docker Hub rate limits appear intermittently (`docker build -f
   /tmp/gwlinux.Dockerfile` with `FROM
@@ -1177,15 +1212,15 @@ OpenAPI.
    Verify `/api/health` and exactly one operator process.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
    401/200, health, zero Jobs/managed resources.
-5. Pick one candidate from **Next loop candidates (post-531)**.
+5. Pick one candidate from **Next loop candidates (post-541)**.
 
-### New session bootstrap (loop 532+)
+### New session bootstrap (loop 542+)
 
 Start a fresh session in this directory and send exactly this:
 
 > Read `AGENTS.md` and `docs/08-current-state.md`, then `docs/09-session-performance.md`.
 > Run the resume checklist and the live checks before changing code, report the
-> results, and continue from **Next loop candidates (post-531)**.
+> results, and continue from **Next loop candidates (post-541)**.
 > Git-source builds run in an in-cluster Job with a shared BuildKit cache and
 > optional remote builder; GitHub/GitLab/Bitbucket connect via token or OAuth
 > with repo pickers and webhooks; Forge/Heroku/Laravel Cloud import; OIDC SSO,
@@ -1201,7 +1236,7 @@ Start a fresh session in this directory and send exactly this:
 > sealing key can be a Vault Transit ciphertext; CI emits a CycloneDX SBOM;
 > `make ci` mirrors the workflow locally; `make doctor` checks the stack;
 > `make dev`/`make dev-stop` run it; `make preflight` and `docs/12` cover an
-> install; ADR-0008 covers distribution; the SDK has 43 models / 47 typed
+> install; ADR-0008 covers distribution; the SDK has 90 models / 85 typed
 > methods; search honors app grants; and dashboard login is per-IP throttled.
 > The remaining work is install/publishing, public ACME/DNS, bundled MySQL/SQS,
 > ECR refresh, keyless cosign, multi-cluster, more SDK schemas, and multi-node
@@ -1214,13 +1249,13 @@ above; a fresh session starts at ~10k tokens instead of thousands of messages.
   operator, CLI, MCP. The gateway image was rebuilt and imported; it runs
   response caching, TLS termination, Basic-auth enforcement, gzip compression,
   and per-host request/5xx/wake metrics.
-- Tests: **368** total (domain 37, control plane 235, generated Rust client 1,
+- Tests: **371** total (domain 37, control plane 235, generated Rust client 4,
   shared secrets 10, operator 26, gateway 47, CLI 4, MCP 4, wake proxy 4).
   MCP exposes **274 tools**.
 - Cluster: production/staging/PR 7 return **200** over HTTP; HTTPS on
   `18443` serves the same; Reverb 3/3; API auth 401/200; dashboard login.
 - No test CRs, Jobs, or pods remain; no preview branches linger.
-- Disk: **~6.6 GB free** after removing the build target at this handoff.
+- Disk: **~7.4 GB free** after removing the build targets at this handoff.
   Rebuild cold with the watchdog before starting a loop.
 - Scheduled maintenance runs at 03:00 (audit), 03:05 (idempotency keys),
   03:15 (deployment history), 03:30 (previews), 03:45 (certificate renewal),
@@ -1423,7 +1458,8 @@ variable to leave the dashboard open in local development.
   `TOKEN=stratus_resume_$(openssl rand -hex 12)`, insert
   `shasum -a 256` of it into `api_tokens (name, token_hash, scopes)` with
   `read,write`, and write `$TOKEN` to `/tmp/stratus-token`.
-- Token names in DB: `dev`, `cli-token`
+- Token names in DB: `dev`, `cli-token`, `resume542` (recreated on
+  2026-12-11 after `/tmp/stratus-token` went missing)
 - If the token is lost:
   - restart without `STRATUS_AUTH_REQUIRED`, or
   - clear the table (`DELETE FROM api_tokens;`) and bootstrap a new token via
@@ -2277,7 +2313,7 @@ vertical slice.
 4. **GitHub Actions billing.** Every run since loop 503 is rejected at startup
    by the spending limit, so CI cannot gate anything until billing is restored.
 
-### Next loop candidates (post-531)
+### Next loop candidates (post-541)
 
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
@@ -2321,8 +2357,8 @@ vertical slice.
 15. **First real install** — the local stack is one command (`make dev`) and the
     target cluster has `make preflight` + `docs/12`, but acceptance still needs
     a host outside this Mac.
-16. **More typed Rust SDK responses** — 43 models / 47 typed methods today
-    (loops 506-529); the remaining operations need response schemas.
+16. **More typed Rust SDK responses** — 90 models / 85 typed methods today
+    (loops 506-541); the remaining operations need response schemas.
 17. **ECR credential refresh** — AWS registries need a 12-hour token; static
     dockerconfigjson works today, automatic refresh is not built.
 
