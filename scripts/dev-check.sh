@@ -147,6 +147,15 @@ for process in control-plane operator; do
     fi
 done
 
+# A dead operator leaves environment CRs unreconciled: deploys stay at
+# "health_checking" with no Deployment and no error. Check the process even
+# when the stack was started by hand (loop 597).
+if pgrep -f 'stratus-operator' >/dev/null 2>&1; then
+    ok "operator process"
+else
+    bad "no operator process (environment CRs will not reconcile)"
+fi
+
 echo "== git"
 dirty="$(git status --porcelain | wc -l | tr -d ' ')"
 if [ "${dirty:-0}" -eq 0 ]; then

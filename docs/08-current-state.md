@@ -80,7 +80,9 @@
   change was needed. Cleanup removed the app, its CR/workloads, the registry
   repository, and the override; baseline is 6 pods, 0 Jobs, staging/prod/HTTPS
   200. Also found the operator had exited unnoticed (stuck `health_checking`
-  with no Deployment) and restarted it.
+  with no Deployment) and restarted it; `make doctor` now **fails** when no
+  operator process is running (it only warned before), verified by killing and
+  restarting it.
 - **Loop 596 shipped:** real gVisor validation: runsc installed in the kind
   node, `RuntimeClass/gvisor` created, and a tenant command Job plus the
   staging app pod ran with `/proc/version` `4.19.0-gvisor` while staging
