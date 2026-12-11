@@ -1194,10 +1194,12 @@ Start a fresh session in this directory and send exactly this:
 > through API/CLI/MCP/dashboard; the audit log needs `audit:read`; the chart
 > installs and upgrades (init-container migrations, release-scoped names); the
 > sealing key can be a Vault Transit ciphertext; CI emits a CycloneDX SBOM;
-> `make ci` mirrors the workflow locally; `make doctor` checks the stack; and
-> Helm OCI publish/sign were verified against local Zot. The remaining work is
-> install/publishing, public ACME/DNS, bundled MySQL/SQS, keyless cosign,
-> dev onboarding, multi-cluster, complete SDK response schemas, and multi-node
+> `make ci` mirrors the workflow locally; `make doctor` checks the stack;
+> `make dev`/`make dev-stop` run it; `make preflight` and `docs/12` cover an
+> install; ADR-0008 covers distribution; the SDK has 43 models / 47 typed
+> methods; search honors app grants; and dashboard login is per-IP throttled.
+> The remaining work is install/publishing, public ACME/DNS, bundled MySQL/SQS,
+> ECR refresh, keyless cosign, multi-cluster, more SDK schemas, and multi-node
 > HA, so report before starting one.
 
 Do not carry this session forward. Everything needed is in the three files
