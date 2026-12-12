@@ -76,7 +76,9 @@
   with `res-mc` on `alt`: Postgres and Valkey pods, PVCs, Secrets, backup Job
   and stats all in `multicluster-probe`; `default` clean; deleting the app
   removed everything after the backup-job cascade fix. Previews and Reverb
-  still 422 for routed apps. Tests 272.
+  still 422 for routed apps; organization shared secrets (`org-<slug>-secrets`)
+  are still written only to `default`, so a routed environment that references
+  them sees no values. Tests 272.
 - **Loop 611 shipped:** Terraform `stratus_application.cluster`. Create,
   update (including unset → local), import, and destroy verified with real
   `terraform apply/plan/destroy` against `alt`. Go tests 6 + 2 acceptance.
