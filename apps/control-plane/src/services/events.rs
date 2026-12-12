@@ -17,6 +17,14 @@ impl EnvironmentEvents {
         })
     }
 
+    /// Use an already-resolved client and namespace (multi-cluster routing).
+    pub fn with_client(client: kube::Client, namespace: impl Into<String>) -> Self {
+        Self {
+            client,
+            namespace: namespace.into(),
+        }
+    }
+
     pub async fn list(&self, environment: &str, limit: usize) -> Result<Vec<Value>, String> {
         let events: Api<Event> = Api::namespaced(self.client.clone(), &self.namespace);
         let list = events

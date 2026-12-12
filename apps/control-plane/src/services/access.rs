@@ -14,7 +14,6 @@ use crate::models::{
     Application, ApplicationMember, Deployment, Environment, EnvironmentMember, Membership, OrganizationRole, Preview,
     ResourceGrant, User,
 };
-use crate::services::resources::ResourceTarget;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -756,30 +755,11 @@ pub async fn resource_grant_role(kind: &str, name: &str) -> laravel::Result<Opti
 }
 
 async fn resource_application(kind: &str, plural: &str, name: &str) -> Result<Option<Application>, Response> {
-    let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
-    let target = ResourceTarget::connect(namespace)
+    let located = crate::services::clusters::locate_resource(kind, plural, name)
         .await
-        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response())?;
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?;
 
-    let Some(resource) = target
-        .get(kind, plural, name)
-        .await
-        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?
-    else {
-        return Ok(None);
-    };
-    let Some(slug) = resource
-        .pointer("/spec/application")
-        .and_then(serde_json::Value::as_str)
-    else {
-        return Ok(None);
-    };
-
-    Application::query()
-        .filter(Application::slug.eq(slug.to_string()))
-        .first()
-        .await
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())
+    Ok(located.map(|located| located.application))
 }
 
 /// Resolve the application behind a managed CR (database, cache, queue) and

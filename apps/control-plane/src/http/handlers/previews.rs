@@ -116,6 +116,10 @@ pub async fn index_json(
 
 /// Create a preview from the dashboard, then return to the application.
 pub async fn store_web(application: Application, Valid(form): Valid<StorePreview>) -> Response {
+    if let Err(error) = crate::services::clusters::ensure_local(&application, "previews") {
+        return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response();
+    }
+
     if let Err(response) = access::require_application(&application, Access::Write).await {
         return response;
     }
@@ -147,6 +151,10 @@ pub async fn destroy_web(preview: Preview) -> Response {
 }
 
 pub async fn store(application: Application, Valid(form): Valid<StorePreview>) -> Response {
+    if let Err(error) = crate::services::clusters::ensure_local(&application, "previews") {
+        return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response();
+    }
+
     if let Err(response) = access::require_application(&application, Access::Write).await {
         return response;
     }

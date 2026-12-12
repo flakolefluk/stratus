@@ -7,14 +7,22 @@ use crate::services::audit;
 use crate::services::environments::EnvironmentTarget;
 use crate::services::failed_jobs::FailedJobs;
 
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+async fn environment_target(environment: &Environment) -> Result<EnvironmentTarget, Response> {
+    EnvironmentTarget::for_environment(environment)
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())
+}
+
+async fn jobs(environment: &Environment) -> Result<FailedJobs, Response> {
+    let target = crate::services::clusters::for_environment(environment)
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?;
+
+    Ok(FailedJobs::with_client(target.client, target.namespace))
 }
 
 async fn spec(environment: &Environment) -> Result<Value, Response> {
-    let target = EnvironmentTarget::connect(namespace())
-        .await
-        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response())?;
+    let target = environment_target(environment).await?;
 
     target
         .spec(&environment.slug)
@@ -58,9 +66,9 @@ pub async fn index_json(environment: Environment, Query(query): Query<FailedJobQ
         Ok(url) => url,
         Err(response) => return response,
     };
-    let jobs = match FailedJobs::connect(namespace()).await {
+    let jobs = match jobs(&environment).await {
         Ok(jobs) => jobs,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+        Err(response) => return response,
     };
 
     match jobs.list(&database_url, query.limit).await {
@@ -86,9 +94,9 @@ pub async fn retry(environment: Environment, Params((_, job)): Params<(String, i
         Ok(url) => url,
         Err(response) => return response,
     };
-    let jobs = match FailedJobs::connect(namespace()).await {
+    let jobs = match jobs(&environment).await {
         Ok(jobs) => jobs,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+        Err(response) => return response,
     };
 
     match jobs.retry(&database_url, &redis_url, job).await {
@@ -137,9 +145,9 @@ pub async fn retry_all(environment: Environment, Valid(form): Valid<RetryAllFail
         Ok(url) => url,
         Err(response) => return response,
     };
-    let jobs = match FailedJobs::connect(namespace()).await {
+    let jobs = match jobs(&environment).await {
         Ok(jobs) => jobs,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+        Err(response) => return response,
     };
 
     match jobs
@@ -197,9 +205,9 @@ pub async fn purge(environment: Environment, Valid(form): Valid<PurgeFailed>) ->
         Ok(url) => url,
         Err(response) => return response,
     };
-    let jobs = match FailedJobs::connect(namespace()).await {
+    let jobs = match jobs(&environment).await {
         Ok(jobs) => jobs,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+        Err(response) => return response,
     };
 
     match jobs.purge(&database_url, form.limit.unwrap_or(50)).await {
@@ -256,9 +264,9 @@ pub async fn forget(
         Ok(url) => url,
         Err(response) => return response,
     };
-    let jobs = match FailedJobs::connect(namespace()).await {
+    let jobs = match jobs(&environment).await {
         Ok(jobs) => jobs,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+        Err(response) => return response,
     };
 
     match jobs.forget(&database_url, job).await {

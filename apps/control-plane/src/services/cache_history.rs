@@ -5,12 +5,6 @@ use laravel::prelude::*;
 use serde_json::Value;
 
 use crate::models::CacheStatSample;
-use crate::services::resources::ResourceTarget;
-use crate::services::valkey::ValkeyTarget;
-
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
-}
 
 fn retention_days() -> u32 {
     std::env::var("STRATUS_CACHE_HISTORY_DAYS")
@@ -21,12 +15,29 @@ fn retention_days() -> u32 {
 
 /// Sample every managed cache and prune expired samples.
 pub async fn sample() -> Result<usize, String> {
-    let resources = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
-    let valkey = ValkeyTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
+    let mut sampled = 0;
+
+    for scope in crate::services::clusters::candidate_scopes().await? {
+        sampled += sample_scope(&scope).await?;
+    }
+
+    let days = retention_days();
+    if days > 0 {
+        let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days).days()).into();
+        CacheStatSample::query()
+            .filter(CacheStatSample::sampled_at.lt(cutoff))
+            .delete()
+            .await
+            .map_err(|error| error.to_string())?;
+    }
+
+    Ok(sampled)
+}
+
+/// Recent samples for one cache, oldest first.
+async fn sample_scope(scope: &crate::services::clusters::ResourceScope) -> Result<usize, String> {
+    let resources = scope.resources();
+    let valkey = scope.valkey();
     let caches = resources.list_all("Cache", "caches").await?;
     let mut sampled = 0;
 
@@ -51,20 +62,9 @@ pub async fn sample() -> Result<usize, String> {
         sampled += 1;
     }
 
-    let days = retention_days();
-    if days > 0 {
-        let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days).days()).into();
-        CacheStatSample::query()
-            .filter(CacheStatSample::sampled_at.lt(cutoff))
-            .delete()
-            .await
-            .map_err(|error| error.to_string())?;
-    }
-
     Ok(sampled)
 }
 
-/// Recent samples for one cache, oldest first.
 pub async fn history(cache: &str, hours: u32) -> Result<Value, String> {
     let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(hours).hours()).into();
     let samples = CacheStatSample::query()

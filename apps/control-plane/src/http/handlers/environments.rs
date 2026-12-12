@@ -159,8 +159,18 @@ pub struct KeyParams {
     key: String,
 }
 
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+/// Pod log reader pinned to the environment's cluster.
+async fn pod_logs(environment: &Environment) -> Result<PodLogs, String> {
+    let target = crate::services::clusters::for_environment(environment).await?;
+
+    Ok(PodLogs::with_client(target.client, target.namespace))
+}
+
+/// Event reader pinned to the environment's cluster.
+async fn environment_events(environment: &Environment) -> Result<EnvironmentEvents, String> {
+    let target = crate::services::clusters::for_environment(environment).await?;
+
+    Ok(EnvironmentEvents::with_client(target.client, target.namespace))
 }
 
 fn default_host(slug: &str) -> String {
@@ -364,7 +374,10 @@ pub async fn show(environment: Environment, Query(query): Query<VariablesQuery>)
     }
 
     let failed_jobs = match spec.pointer("/env/DATABASE_URL").and_then(serde_json::Value::as_str) {
-        Some(url) => match crate::services::failed_jobs::FailedJobs::connect(namespace()).await {
+        Some(url) => match crate::services::clusters::for_environment(&environment)
+            .await
+            .map(|target| crate::services::failed_jobs::FailedJobs::with_client(target.client, target.namespace))
+        {
             Ok(jobs) => jobs
                 .list(url, 10)
                 .await
@@ -474,9 +487,9 @@ pub async fn events_json(environment: Environment, Query(query): Query<EventQuer
         return response;
     }
 
-    let target = match EnvironmentEvents::connect(namespace()).await {
+    let target = match environment_events(&environment).await {
         Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
 
     match target.list(&environment.slug, query.limit as usize).await {
@@ -494,7 +507,7 @@ pub async fn events_page(environment: Environment, Query(query): Query<EventQuer
         ));
     }
 
-    let events = match EnvironmentEvents::connect(namespace()).await {
+    let events = match environment_events(&environment).await {
         Ok(target) => target
             .list(&environment.slug, query.limit as usize)
             .await
@@ -537,9 +550,9 @@ pub async fn logs_stream(environment: Environment, Query(query): Query<LogQuery>
     }
 
     let container = query.container.as_deref().unwrap_or("app");
-    let target = match PodLogs::connect(namespace()).await {
+    let target = match pod_logs(&environment).await {
         Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
 
     match target
@@ -567,9 +580,9 @@ pub async fn logs(environment: Environment, Query(query): Query<LogQuery>) -> Re
 
     let container = query.container.as_deref().unwrap_or("app");
 
-    let target = match PodLogs::connect(namespace()).await {
+    let target = match pod_logs(&environment).await {
         Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
 
     match target
@@ -763,7 +776,7 @@ pub async fn logs_page(environment: Environment, Query(query): Query<LogQuery>) 
     }
 
     let container = query.container.clone().unwrap_or_else(|| "app".to_string());
-    let logs = match PodLogs::connect(namespace()).await {
+    let logs = match pod_logs(&environment).await {
         Ok(target) => target
             .tail_filtered(
                 &environment.slug,
@@ -866,7 +879,7 @@ pub async fn metrics(environment: Environment) -> Response {
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
 
-    let pods = match PodLogs::connect(namespace()).await {
+    let pods = match pod_logs(&environment).await {
         Ok(logs) => logs.pods(&environment.slug).await.unwrap_or_default(),
         Err(_) => Vec::new(),
     };
@@ -911,9 +924,9 @@ pub async fn pods(environment: Environment) -> Response {
         return response;
     }
 
-    let target = match PodLogs::connect(namespace()).await {
+    let target = match pod_logs(&environment).await {
         Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
 
     match target.pods(&environment.slug).await {
@@ -2336,12 +2349,13 @@ pub async fn status(environment: Environment) -> Response {
 
     let mut resources = Vec::new();
 
-    if let Ok(resource_target) = ResourceTarget::connect(namespace()).await
-        && let Some(names) = spec.get("resources").and_then(serde_json::Value::as_array)
+    if let Some(names) = spec.get("resources").and_then(serde_json::Value::as_array)
+        && let Ok(resource_target) = crate::services::clusters::for_environment(&environment).await
     {
+        let resource_reader = ResourceTarget::with_client(resource_target.client, resource_target.namespace);
         for name in names.iter().filter_map(serde_json::Value::as_str) {
             for (kind, plural) in [("Database", "databases"), ("Cache", "caches"), ("Queue", "queues")] {
-                if let Ok(Some(resource)) = resource_target.get(kind, plural, name).await {
+                if let Ok(Some(resource)) = resource_reader.get(kind, plural, name).await {
                     resources.push(serde_json::json!({
                         "kind": kind,
                         "name": name,
@@ -2414,9 +2428,9 @@ pub async fn events_export(environment: Environment, Query(query): Query<EventQu
     if let Err(response) = access::require_environment(&environment, Access::View).await {
         return response;
     }
-    let target = match EnvironmentEvents::connect(namespace()).await {
+    let target = match environment_events(&environment).await {
         Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
     let events = match target.list(&environment.slug, query.limit as usize).await {
         Ok(events) => events,
@@ -2717,11 +2731,6 @@ async fn create_environment(application: Application, form: StoreEnvironment) ->
     quotas::enforce_environments(&application)
         .await
         .map_err(ResponseError::Conflict)?;
-
-    if form.resources.as_ref().is_some_and(|resources| !resources.is_empty()) {
-        crate::services::clusters::ensure_local(&application, "managed resources on a new environment")
-            .map_err(ResponseError::Invalid)?;
-    }
 
     let conflict = Environment::query()
         .filter(Environment::slug.eq(form.slug.clone()))

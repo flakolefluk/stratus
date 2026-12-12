@@ -16,10 +16,6 @@ pub struct StoreDomain {
     hostname: String,
 }
 
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
-}
-
 pub async fn index_json(environment: Environment) -> laravel::Result<Json<Vec<Domain>>> {
     if let Err(response) = access::require_environment(&environment, Access::View).await {
         return Err(laravel::abort_with(
@@ -56,7 +52,7 @@ pub async fn store(environment: Environment, Valid(form): Valid<StoreDomain>) ->
         }
     };
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => {
             return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response();
@@ -224,7 +220,7 @@ pub async fn destroy(domain: Domain) -> Response {
         }
     };
 
-    if let Ok(target) = EnvironmentTarget::connect(namespace()).await {
+    if let Ok(target) = EnvironmentTarget::for_environment(&environment).await {
         let applied = match target.hosts(&environment.slug).await {
             Ok(hosts) => hosts,
             Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),

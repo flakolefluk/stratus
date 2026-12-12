@@ -11,8 +11,6 @@ use laravel::redis::{self, Commands};
 use serde_json::{Value, json};
 
 use crate::services::environments::EnvironmentTarget;
-use crate::services::resources::ResourceTarget;
-use crate::services::secrets::EnvironmentSecrets;
 use crate::services::sqs;
 
 /// One queue whose worker count should change.
@@ -25,10 +23,6 @@ pub struct Change {
     pub desired: u32,
     pub min: u32,
     pub max: u32,
-}
-
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
 }
 
 /// Backlog items one worker is expected to drain. Defaults to 20.
@@ -48,12 +42,18 @@ pub(crate) fn suggested_workers(depth: usize, per_worker: usize, min: u32, max: 
 /// Compute (and unless `dry_run`, persist) the desired worker count for every
 /// queue in the namespace. Queues without a reachable Redis are skipped.
 pub async fn apply(dry_run: bool) -> Result<Vec<Change>, String> {
-    let target = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
-    let environments = EnvironmentTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
+    let mut changes = Vec::new();
+
+    for scope in crate::services::clusters::candidate_scopes().await? {
+        changes.extend(apply_scope(&scope, dry_run).await?);
+    }
+
+    Ok(changes)
+}
+
+async fn apply_scope(scope: &crate::services::clusters::ResourceScope, dry_run: bool) -> Result<Vec<Change>, String> {
+    let target = scope.resources();
+    let environments = EnvironmentTarget::with_client(scope.client.clone(), scope.namespace.clone());
 
     let queues = target.list_all("Queue", "queues").await?;
     let mut specs: HashMap<String, Value> = HashMap::new();
@@ -77,7 +77,7 @@ pub async fn apply(dry_run: bool) -> Result<Vec<Change>, String> {
             specs.insert(environment.clone(), spec);
         }
 
-        let depth = match queue_depth(&name, spec, &specs[&environment]).await {
+        let depth = match queue_depth(scope, &name, spec, &specs[&environment]).await {
             Ok(depth) => depth,
             Err(_) => continue,
         };
@@ -109,12 +109,10 @@ pub async fn apply(dry_run: bool) -> Result<Vec<Change>, String> {
 }
 
 /// Read-only scaling recommendation for one queue, including 24-hour history.
-pub async fn hint(name: &str) -> Result<Value, String> {
+pub async fn hint(scope: &crate::services::clusters::ResourceScope, name: &str) -> Result<Value, String> {
     use crate::models::QueueDepthSample;
 
-    let target = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
+    let target = scope.resources();
     let queue = target
         .list_all("Queue", "queues")
         .await?
@@ -129,12 +127,10 @@ pub async fn hint(name: &str) -> Result<Value, String> {
     let current = spec["desiredWorkers"].as_u64().map(|value| value as u32).unwrap_or(max);
     let paused = spec["paused"].as_bool().unwrap_or(false);
 
-    let environments = EnvironmentTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
+    let environments = EnvironmentTarget::with_client(scope.client.clone(), scope.namespace.clone());
     let environment_spec = environments.spec(&environment).await.unwrap_or(Value::Null);
 
-    let depth = queue_depth(name, spec, &environment_spec).await?;
+    let depth = queue_depth(scope, name, spec, &environment_spec).await?;
     let per_worker = jobs_per_worker();
     let suggested = suggested_workers(depth, per_worker, min, max);
 
@@ -211,9 +207,14 @@ pub async fn hint(name: &str) -> Result<Value, String> {
 ///
 /// Redis is the default; `backend: sqs` samples the external queue with
 /// `GetQueueAttributes` using the credentials in `<queue>-sqs`.
-pub async fn queue_depth(queue: &str, spec: &Value, environment_spec: &Value) -> Result<usize, String> {
+pub async fn queue_depth(
+    scope: &crate::services::clusters::ResourceScope,
+    queue: &str,
+    spec: &Value,
+    environment_spec: &Value,
+) -> Result<usize, String> {
     if spec["backend"].as_str().unwrap_or("redis") == "sqs" {
-        return sqs::depth(&sqs_target(queue, spec).await?).await;
+        return sqs::depth(&sqs_target(scope, queue, spec).await?).await;
     }
 
     let queue_name = spec["name"].as_str().unwrap_or("default");
@@ -222,7 +223,11 @@ pub async fn queue_depth(queue: &str, spec: &Value, environment_spec: &Value) ->
     depth_for(queue, queue_name, url).await
 }
 
-async fn sqs_target(queue: &str, spec: &Value) -> Result<sqs::SqsTarget, String> {
+async fn sqs_target(
+    scope: &crate::services::clusters::ResourceScope,
+    queue: &str,
+    spec: &Value,
+) -> Result<sqs::SqsTarget, String> {
     let text = |key: &str| {
         spec[key]
             .as_str()
@@ -241,10 +246,7 @@ async fn sqs_target(queue: &str, spec: &Value) -> Result<sqs::SqsTarget, String>
         })
         .unwrap_or_else(|| format!("https://sqs.{region}.amazonaws.com"));
 
-    let store = EnvironmentSecrets::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
-    let values = store.values_named(&format!("{queue}-sqs")).await?;
+    let values = scope.secrets().values_named(&format!("{queue}-sqs")).await?;
     let access_key_id = values
         .get("access_key_id")
         .filter(|value| !value.is_empty())

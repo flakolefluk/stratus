@@ -9,27 +9,39 @@ use crate::models::{
     Application, AuditCheckpoint, AuditLog, AuditSubscription, Bucket, CacheStatSample, Deployment, Environment,
     Membership, Organization, OrganizationRole, Preview, QueueAlertState, QueueDepthSample, ResourceGrant, User,
 };
-use crate::services::backups::BackupTarget;
 use crate::services::environments::EnvironmentTarget;
 use crate::services::logs::PodLogs;
-use crate::services::{access, autoscale, resources::ResourceTarget as Resources};
+use crate::services::{access, autoscale};
 
 /// Restore a backup over its database, then return to the backups page.
 pub async fn restore_backup(Params((database, backup)): Params<(String, String)>) -> Response {
-    let target = match BackupTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match resource_scope("Database", "databases", &database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+    let target = scope.backups();
 
     match target.restore(&database, &backup, None).await {
         Ok(_) => Redirect::to(format!("/databases/{database}/backups")).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
-use crate::services::resources::ResourceTarget;
 
 fn namespace() -> String {
     std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+}
+
+/// Resolve the cluster and namespace that hold a managed resource.
+async fn resource_scope(
+    kind: &str,
+    plural: &str,
+    name: &str,
+) -> Result<crate::services::clusters::ResourceScope, Response> {
+    match crate::services::clusters::ResourceScope::locate(kind, plural, name).await {
+        Ok(Some(scope)) => Ok(scope),
+        Ok(None) => Err((StatusCode::NOT_FOUND, format!("{} not found", kind.to_lowercase())).into_response()),
+        Err(error) => Err((StatusCode::SERVICE_UNAVAILABLE, error).into_response()),
+    }
 }
 
 pub async fn index() -> laravel::Result<Page> {
@@ -70,8 +82,8 @@ async fn bucket_credentials_ready(secrets: Option<&Api<Secret>>, name: &str) -> 
 
 /// Managed databases, caches, and queues for one application.
 pub async fn application_resources(application: Application) -> Page {
-    let target = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
+    let scope = match crate::services::clusters::ResourceScope::for_application(&application).await {
+        Ok(scope) => scope,
         Err(_) => {
             return inertia::render(
                 "Applications/Resources",
@@ -79,6 +91,7 @@ pub async fn application_resources(application: Application) -> Page {
             );
         }
     };
+    let target = scope.resources();
 
     let databases = target
         .list("Database", "databases", &application.slug)
@@ -98,10 +111,7 @@ pub async fn application_resources(application: Application) -> Page {
         .get()
         .await
         .unwrap_or_default();
-    let secrets = match kube::Client::try_default().await {
-        Ok(client) => Some(Api::<Secret>::namespaced(client, &namespace())),
-        Err(_) => None,
-    };
+    let secrets = Some(Api::<Secret>::namespaced(scope.client.clone(), &scope.namespace));
     let mut bucket_rows = Vec::new();
     for bucket in buckets {
         let credentials_ready = bucket_credentials_ready(secrets.as_ref(), &bucket.name).await;
@@ -161,12 +171,17 @@ pub async fn organizations() -> laravel::Result<Page> {
 
 /// Backups for one managed database.
 pub async fn database_backups(Params(database): Params<String>) -> Page {
-    let backups = match BackupTarget::connect(namespace()).await {
-        Ok(target) => target.list(&database).await.unwrap_or_default(),
-        Err(_) => Vec::new(),
+    let scope = crate::services::clusters::ResourceScope::locate("Database", "databases", &database)
+        .await
+        .ok()
+        .flatten();
+    let backups = match &scope {
+        Some(scope) => scope.backups().list(&database).await.unwrap_or_default(),
+        None => Vec::new(),
     };
-    let schedule = match Resources::connect(namespace()).await {
-        Ok(target) => target
+    let schedule = match &scope {
+        Some(scope) => scope
+            .resources()
             .get("Database", "databases", &database)
             .await
             .ok()
@@ -177,7 +192,7 @@ pub async fn database_backups(Params(database): Params<String>) -> Page {
                     .and_then(|value| value.as_str())
                     .map(ToString::to_string)
             }),
-        Err(_) => None,
+        None => None,
     };
 
     inertia::render(
@@ -188,9 +203,9 @@ pub async fn database_backups(Params(database): Params<String>) -> Page {
 
 /// Restart an environment's Deployment from the dashboard.
 pub async fn restart_environment(environment: crate::models::Environment) -> Response {
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
 
     match target.restart(&environment.slug).await {
@@ -212,10 +227,11 @@ pub async fn retry_deployment(deployment: crate::models::Deployment) -> Response
 }
 
 async fn set_paused(kind: &str, plural: &str, name: String, paused: bool) -> Response {
-    let target = match Resources::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match resource_scope(kind, plural, &name).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+    let target = scope.resources();
 
     if kind == "Cache"
         && let Ok(Some(resource)) = target.get(kind, plural, &name).await
@@ -475,16 +491,20 @@ pub async fn environment_metrics(environment: crate::models::Environment) -> lar
             "you do not have access to this environment",
         ));
     }
-    let status = match EnvironmentTarget::connect(namespace()).await {
-        Ok(target) => target
+    let cluster = crate::services::clusters::for_environment(&environment).await.ok();
+    let status = match &cluster {
+        Some(cluster) => EnvironmentTarget::with_client(cluster.client.clone(), cluster.namespace.clone())
             .deployment_status(&environment.slug)
             .await
             .unwrap_or_else(|_| serde_json::json!({ "found": false })),
-        Err(_) => serde_json::json!({ "found": false }),
+        None => serde_json::json!({ "found": false }),
     };
-    let pods = match PodLogs::connect(namespace()).await {
-        Ok(logs) => logs.pods(&environment.slug).await.unwrap_or_default(),
-        Err(_) => Vec::new(),
+    let pods = match &cluster {
+        Some(cluster) => PodLogs::with_client(cluster.client.clone(), cluster.namespace.clone())
+            .pods(&environment.slug)
+            .await
+            .unwrap_or_default(),
+        None => Vec::new(),
     };
 
     Ok(inertia::render(
@@ -603,10 +623,11 @@ pub async fn database_detail(Params(database): Params<String>) -> Response {
         return response;
     }
 
-    let resource = match Resources::connect(namespace()).await {
-        Ok(target) => target.get("Database", "databases", &database).await,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match resource_scope("Database", "databases", &database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+    let resource = scope.resources().get("Database", "databases", &database).await;
 
     match resource {
         Ok(Some(resource)) => {
@@ -619,34 +640,17 @@ pub async fn database_detail(Params(database): Params<String>) -> Response {
             } else {
                 serde_json::json!([])
             };
-            let stats = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
-                Ok(target) => target.stats(&database).await.ok(),
-                Err(_) => None,
-            };
-            let tables = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
-                Ok(target) => target.tables(&database).await.unwrap_or_default(),
-                Err(_) => Vec::new(),
-            };
-            let extensions = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
-                Ok(target) => target.extensions(&database).await.unwrap_or_default(),
-                Err(_) => Vec::new(),
-            };
+            let stats_target = scope.stats();
+            let stats = stats_target.stats(&database).await.ok();
+            let tables = stats_target.tables(&database).await.unwrap_or_default();
+            let extensions = stats_target.extensions(&database).await.unwrap_or_default();
             let activity = if can_manage_users {
-                match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
-                    Ok(target) => target.activity(&database).await.unwrap_or_default(),
-                    Err(_) => Vec::new(),
-                }
+                stats_target.activity(&database).await.unwrap_or_default()
             } else {
                 Vec::new()
             };
-            let slow_queries = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
-                Ok(target) => target.slow_queries(&database, 10).await.ok(),
-                Err(_) => None,
-            };
-            let parameters = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
-                Ok(target) => target.parameters(&database).await.unwrap_or_default(),
-                Err(_) => Vec::new(),
-            };
+            let slow_queries = stats_target.slow_queries(&database, 10).await.ok();
+            let parameters = stats_target.parameters(&database).await.unwrap_or_default();
             let parameter_changes = crate::services::audit::history("database.parameter_set", &database, 10).await;
             let audit = crate::services::audit::subject_history("Database", &database, 20).await;
             inertia::render(
@@ -672,10 +676,11 @@ pub async fn cache_detail(Params(cache): Params<String>, Query(query): Query<Cac
         return response;
     }
 
-    let resource = match Resources::connect(namespace()).await {
-        Ok(target) => target.get("Cache", "caches", &cache).await,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match resource_scope("Cache", "caches", &cache).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+    let resource = scope.resources().get("Cache", "caches", &cache).await;
 
     match resource {
         Ok(Some(resource)) => {
@@ -685,31 +690,23 @@ pub async fn cache_detail(Params(cache): Params<String>, Query(query): Query<Cac
                 .pointer("/spec/external")
                 .and_then(|value| value.as_bool())
                 .unwrap_or(false);
+            let valkey = scope.valkey();
             let keys = if external {
                 Vec::new()
             } else {
-                match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
-                    Ok(target) => target.keys(&cache, &pattern, 50).await.unwrap_or_default(),
-                    Err(_) => Vec::new(),
-                }
+                valkey.keys(&cache, &pattern, 50).await.unwrap_or_default()
             };
             let history = crate::services::cache_history::history(&cache, 24)
                 .await
                 .unwrap_or_else(|_| serde_json::json!({ "samples": [] }));
             let value = match query.key.as_deref().filter(|key| !key.is_empty()) {
-                Some(key) if !external => match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
-                    Ok(target) => target.value(&cache, key).await.ok(),
-                    Err(_) => None,
-                },
+                Some(key) if !external => valkey.value(&cache, key).await.ok(),
                 _ => None,
             };
             let stats = if external {
                 None
             } else {
-                match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
-                    Ok(target) => target.stats(&cache).await.ok(),
-                    Err(_) => None,
-                }
+                valkey.stats(&cache).await.ok()
             };
             let audit = crate::services::audit::subject_history("Cache", &cache, 20).await;
             inertia::render(
@@ -729,10 +726,12 @@ pub async fn queue_detail(Params(queue): Params<String>) -> Response {
         return response;
     }
 
-    let resource = match Resources::connect(namespace()).await {
-        Ok(target) => target.get("Queue", "queues", &queue).await,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match crate::services::clusters::ResourceScope::locate("Queue", "queues", &queue).await {
+        Ok(Some(scope)) => scope,
+        Ok(None) => return (StatusCode::NOT_FOUND, "queue not found").into_response(),
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
+    let resource = scope.resources().get("Queue", "queues", &queue).await;
 
     match resource {
         Ok(Some(resource)) => {
@@ -740,7 +739,7 @@ pub async fn queue_detail(Params(queue): Params<String>) -> Response {
             let history = crate::services::queue_history::history(&queue, 24)
                 .await
                 .unwrap_or_default();
-            let hint = crate::services::autoscale::hint(&queue).await.ok();
+            let hint = crate::services::autoscale::hint(&scope, &queue).await.ok();
             let alert_state = QueueAlertState::query()
                 .filter(QueueAlertState::queue.eq(queue.clone()))
                 .first()
@@ -1140,24 +1139,31 @@ pub async fn bucket_detail(
         ));
     }
 
-    let credentials_ready = bucket_credentials_ready(
-        kube::Client::try_default()
-            .await
-            .ok()
-            .map(|client| Api::<Secret>::namespaced(client, &namespace()))
-            .as_ref(),
-        &bucket.name,
-    )
-    .await;
+    let scope = crate::services::clusters::ResourceScope::for_application(&application)
+        .await
+        .ok();
+    let credentials_ready = match &scope {
+        Some(scope) => {
+            let secrets = Api::<Secret>::namespaced(scope.client.clone(), &scope.namespace);
+            bucket_credentials_ready(Some(&secrets), &bucket.name).await
+        }
+        None => false,
+    };
     let prefix = query.prefix.clone().unwrap_or_default();
     let continuation = query.continuation_token.clone();
-    let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
-    let (objects, next_token, error) = match crate::services::s3::S3Target::connect(&namespace, &bucket.name).await {
-        Ok(target) => match target.list(&prefix, continuation.as_deref(), 100).await {
-            Ok((objects, next_token)) => (objects, next_token, None),
-            Err(error) => (Vec::new(), None, Some(error)),
-        },
-        Err(error) => (Vec::new(), None, Some(error)),
+    let (objects, next_token, error) = match &scope {
+        Some(scope) => {
+            match crate::services::s3::S3Target::connect_with(scope.client.clone(), &scope.namespace, &bucket.name)
+                .await
+            {
+                Ok(target) => match target.list(&prefix, continuation.as_deref(), 100).await {
+                    Ok((objects, next_token)) => (objects, next_token, None),
+                    Err(error) => (Vec::new(), None, Some(error)),
+                },
+                Err(error) => (Vec::new(), None, Some(error)),
+            }
+        }
+        None => (Vec::new(), None, Some("bucket cluster is unreachable".to_string())),
     };
 
     let audit = crate::services::audit::subject_history("bucket", &bucket.name, 20).await;
@@ -1178,7 +1184,7 @@ async fn preview_database(preview: &Preview) -> serde_json::Value {
     let Ok(environment) = Environment::find_or_fail(preview.environment_id).await else {
         return serde_json::Value::Null;
     };
-    let Ok(target) = crate::services::environments::EnvironmentTarget::connect(namespace()).await else {
+    let Ok(target) = crate::services::environments::EnvironmentTarget::for_environment(&environment).await else {
         return serde_json::Value::Null;
     };
     let Ok(spec) = target.spec(&environment.slug).await else {

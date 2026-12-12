@@ -16,6 +16,14 @@ impl PodRestart {
         })
     }
 
+    /// Use an already-resolved client and namespace (multi-cluster routing).
+    pub fn with_client(client: kube::Client, namespace: impl Into<String>) -> Self {
+        Self {
+            client,
+            namespace: namespace.into(),
+        }
+    }
+
     pub async fn restart(&self, selector: &str) -> Result<Vec<String>, String> {
         let pods: Api<k8s_openapi::api::core::v1::Pod> = Api::namespaced(self.client.clone(), &self.namespace);
         let list = pods

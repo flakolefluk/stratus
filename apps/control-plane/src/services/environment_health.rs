@@ -5,12 +5,7 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::models::{Application, AuditLog, EnvironmentHealthSample};
-use crate::services::resources::ResourceTarget;
 use crate::services::{audit, notifications};
-
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
-}
 
 fn retention_days() -> u32 {
     std::env::var("STRATUS_HEALTH_HISTORY_DAYS")
@@ -30,10 +25,27 @@ pub fn ready_of(environment: &Value) -> bool {
 
 /// Sample every environment's readiness and prune expired samples.
 pub async fn sample() -> Result<usize, String> {
-    let target = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
-    let environments = target.list_all("Environment", "environments").await?;
+    let mut sampled = 0;
+
+    for scope in crate::services::clusters::candidate_scopes().await? {
+        sampled += sample_scope(&scope).await?;
+    }
+
+    let days = retention_days();
+    if days > 0 {
+        let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days).days()).into();
+        EnvironmentHealthSample::query()
+            .filter(EnvironmentHealthSample::sampled_at.lt(cutoff))
+            .delete()
+            .await
+            .map_err(|error| error.to_string())?;
+    }
+
+    Ok(sampled)
+}
+
+async fn sample_scope(scope: &crate::services::clusters::ResourceScope) -> Result<usize, String> {
+    let environments = scope.resources().list_all("Environment", "environments").await?;
     let mut sampled = 0;
 
     for environment in &environments {
@@ -49,16 +61,6 @@ pub async fn sample() -> Result<usize, String> {
         .await
         .map_err(|error| error.to_string())?;
         sampled += 1;
-    }
-
-    let days = retention_days();
-    if days > 0 {
-        let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days).days()).into();
-        EnvironmentHealthSample::query()
-            .filter(EnvironmentHealthSample::sampled_at.lt(cutoff))
-            .delete()
-            .await
-            .map_err(|error| error.to_string())?;
     }
 
     Ok(sampled)
@@ -110,10 +112,17 @@ async fn recently_alerted(environment: &str) -> Result<bool, String> {
 
 /// Alert the owning application when the last three samples are all unready.
 pub async fn send_alerts() -> Result<usize, String> {
-    let target = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
-    let environments = target.list_all("Environment", "environments").await?;
+    let mut sent = 0;
+
+    for scope in crate::services::clusters::candidate_scopes().await? {
+        sent += send_scope(&scope).await?;
+    }
+
+    Ok(sent)
+}
+
+async fn send_scope(scope: &crate::services::clusters::ResourceScope) -> Result<usize, String> {
+    let environments = scope.resources().list_all("Environment", "environments").await?;
     let mut sent = 0;
 
     for environment in environments {

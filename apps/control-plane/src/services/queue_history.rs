@@ -12,11 +12,6 @@ use serde_json::Value;
 use crate::models::QueueDepthSample;
 use crate::services::autoscale;
 use crate::services::environments::EnvironmentTarget;
-use crate::services::resources::ResourceTarget;
-
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
-}
 
 fn retention_days() -> u32 {
     std::env::var("STRATUS_QUEUE_HISTORY_DAYS")
@@ -27,12 +22,28 @@ fn retention_days() -> u32 {
 
 /// Sample the depth of every queue and prune expired samples.
 pub async fn sample() -> Result<usize, String> {
-    let target = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
-    let environments = EnvironmentTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
+    let mut sampled = 0;
+
+    for scope in crate::services::clusters::candidate_scopes().await? {
+        sampled += sample_scope(&scope).await?;
+    }
+
+    let days = retention_days();
+    if days > 0 {
+        let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days).days()).into();
+        QueueDepthSample::query()
+            .filter(QueueDepthSample::sampled_at.lt(cutoff))
+            .delete()
+            .await
+            .map_err(|error| error.to_string())?;
+    }
+
+    Ok(sampled)
+}
+
+async fn sample_scope(scope: &crate::services::clusters::ResourceScope) -> Result<usize, String> {
+    let target = scope.resources();
+    let environments = EnvironmentTarget::with_client(scope.client.clone(), scope.namespace.clone());
     let queues = target.list_all("Queue", "queues").await?;
     let mut specs: HashMap<String, Value> = HashMap::new();
     let mut sampled = 0;
@@ -47,7 +58,7 @@ pub async fn sample() -> Result<usize, String> {
             specs.insert(environment.clone(), spec);
         }
 
-        let Ok(depth) = autoscale::queue_depth(name, spec, &specs[&environment]).await else {
+        let Ok(depth) = autoscale::queue_depth(scope, name, spec, &specs[&environment]).await else {
             continue;
         };
 
@@ -59,16 +70,6 @@ pub async fn sample() -> Result<usize, String> {
         .await
         .map_err(|error| error.to_string())?;
         sampled += 1;
-    }
-
-    let days = retention_days();
-    if days > 0 {
-        let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days).days()).into();
-        QueueDepthSample::query()
-            .filter(QueueDepthSample::sampled_at.lt(cutoff))
-            .delete()
-            .await
-            .map_err(|error| error.to_string())?;
     }
 
     Ok(sampled)

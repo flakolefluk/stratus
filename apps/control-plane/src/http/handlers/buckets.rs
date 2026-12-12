@@ -29,10 +29,6 @@ pub struct CreateBucket {
     secret_access_key: String,
 }
 
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
-}
-
 /// The request endpoint, or the platform default (bundled object storage).
 fn resolve_endpoint(endpoint: Option<&str>) -> Option<String> {
     endpoint
@@ -47,7 +43,7 @@ fn resolve_endpoint(endpoint: Option<&str>) -> Option<String> {
         })
 }
 
-fn env_secret(name: &str, form: &CreateBucket) -> Secret {
+fn env_secret(name: &str, form: &CreateBucket, namespace: &str) -> Secret {
     let mut data = BTreeMap::new();
     let mut insert = |key: &str, value: String| {
         data.insert(key.to_string(), ByteString(value.into_bytes()));
@@ -76,7 +72,7 @@ fn env_secret(name: &str, form: &CreateBucket) -> Secret {
     Secret {
         metadata: k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta {
             name: Some(format!("{name}-env")),
-            namespace: Some(namespace()),
+            namespace: Some(namespace.to_string()),
             ..Default::default()
         },
         data: Some(data),
@@ -167,10 +163,6 @@ pub async fn store(
         return response;
     }
 
-    if let Err(error) = crate::services::clusters::ensure_local(&application, "managed buckets") {
-        return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response();
-    }
-
     let Some(endpoint) = resolve_endpoint(form.endpoint.as_deref()) else {
         return (
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -197,13 +189,12 @@ pub async fn store(
         return (StatusCode::CONFLICT, "bucket name is already used").into_response();
     }
 
-    let client = match kube::Client::try_default().await {
-        Ok(client) => client,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match crate::services::clusters::ResourceScope::for_application(&application).await {
+        Ok(scope) => scope,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
-    let namespace = namespace();
-    let secrets: Api<Secret> = Api::namespaced(client, &namespace);
-    let secret = env_secret(&form.name, &form);
+    let secrets: Api<Secret> = Api::namespaced(scope.client.clone(), &scope.namespace);
+    let secret = env_secret(&form.name, &form, &scope.namespace);
     if let Err(error) = secrets
         .patch(
             &format!("{}-env", form.name),
@@ -356,11 +347,11 @@ pub async fn update(mut bucket: Bucket, Valid(form): Valid<UpdateBucket>) -> Res
         return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
     }
 
-    let client = match kube::Client::try_default().await {
-        Ok(client) => client,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match crate::services::clusters::ResourceScope::for_application(&application).await {
+        Ok(scope) => scope,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
-    let secrets: Api<Secret> = Api::namespaced(client, &namespace());
+    let secrets: Api<Secret> = Api::namespaced(scope.client.clone(), &scope.namespace);
     let secret_name = format!("{}-env", bucket.name);
     let mut data = secrets
         .get_opt(&secret_name)
@@ -390,7 +381,7 @@ pub async fn update(mut bucket: Bucket, Valid(form): Valid<UpdateBucket>) -> Res
             &Patch::Apply(Secret {
                 metadata: k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta {
                     name: Some(secret_name.clone()),
-                    namespace: Some(namespace()),
+                    namespace: Some(scope.namespace.clone()),
                     ..Default::default()
                 },
                 data: Some(data),
@@ -439,9 +430,8 @@ pub async fn destroy(bucket: Bucket) -> Response {
     }
 
     let name = bucket.name.clone();
-    if let Ok(client) = kube::Client::try_default().await {
-        let namespace = namespace();
-        let secrets: Api<Secret> = Api::namespaced(client, &namespace);
+    if let Ok(scope) = crate::services::clusters::ResourceScope::for_application(&application).await {
+        let secrets: Api<Secret> = Api::namespaced(scope.client.clone(), &scope.namespace);
         let _ = secrets.delete(&format!("{name}-env"), &Default::default()).await;
     }
 
@@ -535,11 +525,15 @@ pub async fn objects(bucket: Bucket, Query(query): Query<ObjectQuery>) -> Respon
         Ok(application) => application,
         Err(response) => return response,
     };
+    let scope = match crate::services::clusters::ResourceScope::for_application(&application).await {
+        Ok(scope) => scope,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
     if let Err(response) = access::require_application(&application, Access::View).await {
         return response;
     }
 
-    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+    let target = match S3Target::connect_with(scope.client.clone(), &scope.namespace, &bucket.name).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
@@ -569,11 +563,15 @@ pub async fn put_object(bucket: Bucket, Valid(form): Valid<PutObject>) -> Respon
         Ok(application) => application,
         Err(response) => return response,
     };
+    let scope = match crate::services::clusters::ResourceScope::for_application(&application).await {
+        Ok(scope) => scope,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
     if let Err(response) = access::require_application(&application, Access::Write).await {
         return response;
     }
 
-    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+    let target = match S3Target::connect_with(scope.client.clone(), &scope.namespace, &bucket.name).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
@@ -596,6 +594,10 @@ pub async fn delete_prefix(bucket: Bucket, Valid(form): Valid<DeletePrefix>) -> 
         Ok(application) => application,
         Err(response) => return response,
     };
+    let scope = match crate::services::clusters::ResourceScope::for_application(&application).await {
+        Ok(scope) => scope,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
     if let Err(response) = access::require_application(&application, Access::Write).await {
         return response;
     }
@@ -607,7 +609,7 @@ pub async fn delete_prefix(bucket: Bucket, Valid(form): Valid<DeletePrefix>) -> 
         return (StatusCode::UNPROCESSABLE_ENTITY, "prefix is required").into_response();
     }
 
-    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+    let target = match S3Target::connect_with(scope.client.clone(), &scope.namespace, &bucket.name).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
@@ -668,11 +670,15 @@ pub async fn copy_object(bucket: Bucket, Valid(form): Valid<CopyObject>) -> Resp
         Ok(application) => application,
         Err(response) => return response,
     };
+    let scope = match crate::services::clusters::ResourceScope::for_application(&application).await {
+        Ok(scope) => scope,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
     if let Err(response) = access::require_application(&application, Access::Write).await {
         return response;
     }
 
-    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+    let target = match S3Target::connect_with(scope.client.clone(), &scope.namespace, &bucket.name).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
@@ -730,11 +736,15 @@ pub async fn delete_object(bucket: Bucket, Query(query): Query<DeleteObjectQuery
         Ok(application) => application,
         Err(response) => return response,
     };
+    let scope = match crate::services::clusters::ResourceScope::for_application(&application).await {
+        Ok(scope) => scope,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
     if let Err(response) = access::require_application(&application, Access::Write).await {
         return response;
     }
 
-    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+    let target = match S3Target::connect_with(scope.client.clone(), &scope.namespace, &bucket.name).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
@@ -782,8 +792,11 @@ pub struct PresignObjectQuery {
 async fn presigned_url(bucket: &Bucket, key: &str, expires: u64) -> Result<String, Response> {
     let application = owner(bucket).await?;
     access::require_application(&application, Access::View).await?;
+    let scope = crate::services::clusters::ResourceScope::for_application(&application)
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?;
 
-    let target = S3Target::connect(&namespace(), &bucket.name)
+    let target = S3Target::connect_with(scope.client.clone(), &scope.namespace, &bucket.name)
         .await
         .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?;
 
@@ -814,6 +827,10 @@ pub async fn presign_upload(bucket: Bucket, Query(query): Query<PresignObjectQue
         Ok(application) => application,
         Err(response) => return response,
     };
+    let scope = match crate::services::clusters::ResourceScope::for_application(&application).await {
+        Ok(scope) => scope,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
     if let Err(response) = access::require_application(&application, Access::View).await {
         return response;
     }
@@ -823,7 +840,7 @@ pub async fn presign_upload(bucket: Bucket, Query(query): Query<PresignObjectQue
         Ok(content_type) => content_type,
         Err(response) => return response,
     };
-    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+    let target = match S3Target::connect_with(scope.client.clone(), &scope.namespace, &bucket.name).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
@@ -857,6 +874,10 @@ pub async fn presign_upload_text(bucket: Bucket, Query(query): Query<PresignObje
         Ok(application) => application,
         Err(response) => return response,
     };
+    let scope = match crate::services::clusters::ResourceScope::for_application(&application).await {
+        Ok(scope) => scope,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
     if let Err(response) = access::require_application(&application, Access::View).await {
         return response;
     }
@@ -866,7 +887,7 @@ pub async fn presign_upload_text(bucket: Bucket, Query(query): Query<PresignObje
         Ok(content_type) => content_type,
         Err(response) => return response,
     };
-    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+    let target = match S3Target::connect_with(scope.client.clone(), &scope.namespace, &bucket.name).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
@@ -905,11 +926,15 @@ pub async fn download_object(bucket: Bucket, Query(query): Query<DeleteObjectQue
         Ok(application) => application,
         Err(response) => return response,
     };
+    let scope = match crate::services::clusters::ResourceScope::for_application(&application).await {
+        Ok(scope) => scope,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
     if let Err(response) = access::require_application(&application, Access::View).await {
         return response;
     }
 
-    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+    let target = match S3Target::connect_with(scope.client.clone(), &scope.namespace, &bucket.name).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
@@ -956,11 +981,15 @@ pub async fn preview_object(bucket: Bucket, Query(query): Query<DeleteObjectQuer
         Ok(application) => application,
         Err(response) => return response,
     };
+    let scope = match crate::services::clusters::ResourceScope::for_application(&application).await {
+        Ok(scope) => scope,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
     if let Err(response) = access::require_application(&application, Access::View).await {
         return response;
     }
 
-    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+    let target = match S3Target::connect_with(scope.client.clone(), &scope.namespace, &bucket.name).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
@@ -987,11 +1016,15 @@ pub async fn preview_object_web(bucket: Bucket, Query(query): Query<DeleteObject
         Ok(application) => application,
         Err(response) => return response,
     };
+    let scope = match crate::services::clusters::ResourceScope::for_application(&application).await {
+        Ok(scope) => scope,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
     if let Err(response) = access::require_application(&application, Access::View).await {
         return response;
     }
 
-    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+    let target = match S3Target::connect_with(scope.client.clone(), &scope.namespace, &bucket.name).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
@@ -1015,6 +1048,10 @@ pub async fn put_object_raw(
         Ok(application) => application,
         Err(response) => return response,
     };
+    let scope = match crate::services::clusters::ResourceScope::for_application(&application).await {
+        Ok(scope) => scope,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
     if let Err(response) = access::require_application(&application, Access::Write).await {
         return response;
     }
@@ -1029,7 +1066,7 @@ pub async fn put_object_raw(
         .unwrap_or("application/octet-stream")
         .to_string();
 
-    let target = match S3Target::connect(&namespace(), &bucket.name).await {
+    let target = match S3Target::connect_with(scope.client.clone(), &scope.namespace, &bucket.name).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };

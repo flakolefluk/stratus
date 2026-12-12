@@ -24,6 +24,12 @@ pub struct S3Target {
 impl S3Target {
     pub async fn connect(namespace: &str, name: &str) -> Result<Self, String> {
         let client = kube::Client::try_default().await.map_err(|error| error.to_string())?;
+
+        Self::connect_with(client, namespace, name).await
+    }
+
+    /// Read the bucket credentials with an already-resolved client.
+    pub async fn connect_with(client: kube::Client, namespace: &str, name: &str) -> Result<Self, String> {
         let secrets: Api<k8s_openapi::api::core::v1::Secret> = Api::namespaced(client, namespace);
         let secret = secrets
             .get_opt(&format!("{name}-env"))

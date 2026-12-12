@@ -10,21 +10,9 @@ use crate::models::{Application, Organization, QueueAlertState};
 use crate::services::audit;
 use crate::services::autoscale;
 use crate::services::environments::EnvironmentTarget;
-use crate::services::resources::ResourceTarget;
-
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
-}
 
 /// Email/webhook organizations whose queues exceed their alert depth.
 pub async fn send_alerts() -> Result<usize, String> {
-    let target = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
-    let environments = EnvironmentTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
-    let queues = target.list_all("Queue", "queues").await?;
     let applications = Application::query().get().await.map_err(|error| error.to_string())?;
     let organizations = Organization::query().get().await.map_err(|error| error.to_string())?;
     let client = reqwest::Client::builder()
@@ -32,6 +20,25 @@ pub async fn send_alerts() -> Result<usize, String> {
         .build()
         .map_err(|error| error.to_string())?;
     let cutoff: laravel::time::Timestamp = laravel::now().minus(24.hours()).into();
+    let mut sent = 0;
+
+    for scope in crate::services::clusters::candidate_scopes().await? {
+        sent += send_scope(&scope, &applications, &organizations, &client, cutoff).await?;
+    }
+
+    Ok(sent)
+}
+
+async fn send_scope(
+    scope: &crate::services::clusters::ResourceScope,
+    applications: &[Application],
+    organizations: &[Organization],
+    client: &reqwest::Client,
+    cutoff: laravel::time::Timestamp,
+) -> Result<usize, String> {
+    let target = scope.resources();
+    let environments = EnvironmentTarget::with_client(scope.client.clone(), scope.namespace.clone());
+    let queues = target.list_all("Queue", "queues").await?;
     let mut specs: HashMap<String, Value> = HashMap::new();
     let mut sent = 0;
 
@@ -50,7 +57,7 @@ pub async fn send_alerts() -> Result<usize, String> {
             specs.insert(environment.clone(), spec);
         }
 
-        let Ok(depth) = autoscale::queue_depth(name, spec, &specs[&environment]).await else {
+        let Ok(depth) = autoscale::queue_depth(scope, name, spec, &specs[&environment]).await else {
             continue;
         };
         if depth < threshold {

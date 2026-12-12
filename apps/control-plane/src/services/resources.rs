@@ -20,6 +20,14 @@ impl ResourceTarget {
         })
     }
 
+    /// Use an already-resolved client and namespace (multi-cluster routing).
+    pub fn with_client(client: kube::Client, namespace: impl Into<String>) -> Self {
+        Self {
+            client,
+            namespace: namespace.into(),
+        }
+    }
+
     fn api(&self, kind: &str, plural: &str) -> Api<DynamicObject> {
         let resource = ApiResource {
             group: "stratus.dev".to_string(),

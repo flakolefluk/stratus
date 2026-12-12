@@ -580,28 +580,30 @@ pub async fn overview(application: Application) -> Response {
         .count();
     let latest = deployments.iter().max_by_key(|deployment| deployment.id);
 
-    let (databases, caches, queues) = match ResourceTarget::connect(namespace()).await {
-        Ok(resources) => {
-            let databases = resources
-                .list("Database", "databases", &application.slug)
-                .await
-                .map(|items| items.len())
-                .unwrap_or(0);
-            let caches = resources
-                .list("Cache", "caches", &application.slug)
-                .await
-                .map(|items| items.len())
-                .unwrap_or(0);
-            let queues = resources
-                .list("Queue", "queues", &application.slug)
-                .await
-                .map(|items| items.len())
-                .unwrap_or(0);
+    let (databases, caches, queues) =
+        match crate::services::clusters::ResourceScope::for_application(&application).await {
+            Ok(scope) => {
+                let resources = scope.resources();
+                let databases = resources
+                    .list("Database", "databases", &application.slug)
+                    .await
+                    .map(|items| items.len())
+                    .unwrap_or(0);
+                let caches = resources
+                    .list("Cache", "caches", &application.slug)
+                    .await
+                    .map(|items| items.len())
+                    .unwrap_or(0);
+                let queues = resources
+                    .list("Queue", "queues", &application.slug)
+                    .await
+                    .map(|items| items.len())
+                    .unwrap_or(0);
 
-            (databases, caches, queues)
-        }
-        Err(_) => (0, 0, 0),
-    };
+                (databases, caches, queues)
+            }
+            Err(_) => (0, 0, 0),
+        };
 
     Json(serde_json::json!({
         "application": {
@@ -697,9 +699,9 @@ pub async fn resource_preview(
         _ => return (StatusCode::UNPROCESSABLE_ENTITY, "unknown resource kind").into_response(),
     };
 
-    let target = match crate::services::resources::ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let target = match crate::services::clusters::ResourceScope::for_application(&application).await {
+        Ok(scope) => scope.resources(),
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
     let Some(resource) = target.get(kind, plural, &name).await.ok().flatten() else {
         return (StatusCode::NOT_FOUND, "resource not found").into_response();

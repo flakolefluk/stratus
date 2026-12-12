@@ -8,8 +8,6 @@ use crate::http::handlers::pagination::PageQuery;
 use crate::models::Application;
 use crate::services::access::{self, Access};
 use crate::services::quotas;
-use crate::services::resources::ResourceTarget;
-use crate::services::secrets::EnvironmentSecrets;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -40,8 +38,13 @@ pub struct UpdateCache {
     sleep_after_seconds: Option<u64>,
 }
 
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+/// Resolve the cluster and namespace that hold a cache CR.
+async fn cache_scope(cache: &str) -> Result<crate::services::clusters::ResourceScope, Response> {
+    match crate::services::clusters::ResourceScope::locate("Cache", "caches", cache).await {
+        Ok(Some(scope)) => Ok(scope),
+        Ok(None) => Err((StatusCode::NOT_FOUND, "cache not found").into_response()),
+        Err(error) => Err((StatusCode::SERVICE_UNAVAILABLE, error).into_response()),
+    }
 }
 
 struct ExternalTarget {
@@ -192,11 +195,12 @@ pub async fn show(Params(cache): Params<String>) -> Response {
     {
         return response;
     }
-
-    let target = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match cache_scope(&cache).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+
+    let target = scope.resources();
 
     match target.get("Cache", "caches", &cache).await {
         Ok(Some(cache)) => Json(cache).into_response(),
@@ -212,14 +216,15 @@ pub async fn update(Params(cache): Params<String>, Valid(form): Valid<UpdateCach
     {
         return response;
     }
-    if let Some(response) = ensure_managed(&cache).await {
+    let scope = match cache_scope(&cache).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
+    if let Some(response) = ensure_managed(&scope, &cache).await {
         return response;
     }
 
-    let target = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let target = scope.resources();
 
     let mut spec = json!({});
 
@@ -288,14 +293,15 @@ pub async fn resume(Params(cache): Params<String>) -> Response {
 }
 
 async fn set_paused(cache: String, paused: bool) -> Response {
-    if let Some(response) = ensure_managed(&cache).await {
+    let scope = match cache_scope(&cache).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
+    if let Some(response) = ensure_managed(&scope, &cache).await {
         return response;
     }
 
-    let target = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let target = scope.resources();
 
     match target
         .update("Cache", "caches", &cache, json!({ "paused": paused }))
@@ -341,13 +347,17 @@ pub async fn destroy_web(Params(cache): Params<String>) -> Response {
 }
 
 async fn resource_application(kind: &str, plural: &str, name: &str) -> Option<String> {
-    let target = ResourceTarget::connect(namespace()).await.ok()?;
-    let resource = target.get(kind, plural, name).await.ok().flatten()?;
-
-    resource
-        .pointer("/spec/application")
-        .and_then(|value| value.as_str())
-        .map(ToString::to_string)
+    crate::services::clusters::locate_resource(kind, plural, name)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|located| {
+            located
+                .object
+                .pointer("/spec/application")
+                .and_then(Value::as_str)
+                .map(ToString::to_string)
+        })
 }
 
 pub async fn destroy(Params(cache): Params<String>) -> Response {
@@ -357,20 +367,20 @@ pub async fn destroy(Params(cache): Params<String>) -> Response {
     {
         return response;
     }
-
-    let target = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match cache_scope(&cache).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+
+    let target = scope.resources();
 
     if let Ok(Some(resource)) = target.get("Cache", "caches", &cache).await
         && resource
             .pointer("/spec/external")
             .and_then(Value::as_bool)
             .unwrap_or(false)
-        && let Ok(store) = EnvironmentSecrets::connect(namespace()).await
     {
-        let _ = store.delete_named(&format!("{cache}-env")).await;
+        let _ = scope.secrets().delete_named(&format!("{cache}-env")).await;
     }
 
     match target.delete("Cache", "caches", &cache).await {
@@ -380,9 +390,8 @@ pub async fn destroy(Params(cache): Params<String>) -> Response {
 }
 
 /// External caches live outside the cluster; managed-only operations return 422.
-async fn ensure_managed(cache: &str) -> Option<Response> {
-    let target = ResourceTarget::connect(namespace()).await.ok()?;
-    let resource = target.get("Cache", "caches", cache).await.ok().flatten()?;
+async fn ensure_managed(scope: &crate::services::clusters::ResourceScope, cache: &str) -> Option<Response> {
+    let resource = scope.resources().get("Cache", "caches", cache).await.ok().flatten()?;
     let external = resource
         .pointer("/spec/external")
         .and_then(Value::as_bool)
@@ -398,28 +407,24 @@ async fn ensure_managed(cache: &str) -> Option<Response> {
 }
 
 async fn list(application: &Application) -> Result<Vec<Value>, String> {
-    let target = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
+    let scope = crate::services::clusters::ResourceScope::for_application(application).await?;
 
-    target.list("Cache", "caches", &application.slug).await
+    scope.resources().list("Cache", "caches", &application.slug).await
 }
 
 async fn create(application: &Application, form: CreateCache) -> Result<Value, CreateError> {
-    crate::services::clusters::ensure_local(application, "managed caches").map_err(CreateError::Invalid)?;
-
-    let target = ResourceTarget::connect(namespace())
+    let scope = crate::services::clusters::ResourceScope::for_application(application)
         .await
-        .map_err(|error| CreateError::Unavailable(error.to_string()))?;
+        .map_err(CreateError::Unavailable)?;
+    let target = scope.resources();
 
     let external = external_target(&form).map_err(CreateError::Invalid)?;
 
     if let Some(external) = external {
         let secret = format!("{}-env", form.name);
         let values = BTreeMap::from([("REDIS_URL".to_string(), external.url.clone())]);
-        EnvironmentSecrets::connect(namespace())
-            .await
-            .map_err(|error| CreateError::Unavailable(error.to_string()))?
+        scope
+            .secrets()
             .apply_named(&secret, &values)
             .await
             .map_err(CreateError::Unavailable)?;
@@ -470,14 +475,15 @@ pub async fn stats(Params(cache): Params<String>) -> Response {
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::View).await {
         return response;
     }
-    if let Some(response) = ensure_managed(&cache).await {
+    let scope = match cache_scope(&cache).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
+    if let Some(response) = ensure_managed(&scope, &cache).await {
         return response;
     }
 
-    let target = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let target = scope.valkey();
 
     match target.stats(&cache).await {
         Ok(stats) => Json(stats).into_response(),
@@ -520,7 +526,11 @@ pub async fn delete_pattern(Params(cache): Params<String>, Valid(form): Valid<De
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::Write).await {
         return response;
     }
-    if let Some(response) = ensure_managed(&cache).await {
+    let scope = match cache_scope(&cache).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
+    if let Some(response) = ensure_managed(&scope, &cache).await {
         return response;
     }
     if !form.confirm {
@@ -539,10 +549,7 @@ pub async fn delete_pattern(Params(cache): Params<String>, Valid(form): Valid<De
             .into_response();
     }
 
-    let target = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let target = scope.valkey();
 
     match target
         .delete_pattern(&cache, &pattern, form.limit.unwrap_or(500) as usize)
@@ -567,14 +574,15 @@ pub async fn keys(Params(cache): Params<String>, Query(query): Query<KeysQuery>)
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::View).await {
         return response;
     }
-    if let Some(response) = ensure_managed(&cache).await {
+    let scope = match cache_scope(&cache).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
+    if let Some(response) = ensure_managed(&scope, &cache).await {
         return response;
     }
 
-    let target = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let target = scope.valkey();
     let pattern = query.pattern.unwrap_or_else(|| "*".to_string());
     let limit = query.limit.unwrap_or(50);
 
@@ -595,7 +603,11 @@ pub async fn history(Params(cache): Params<String>, Query(query): Query<CacheHis
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::View).await {
         return response;
     }
-    if let Some(response) = ensure_managed(&cache).await {
+    let scope = match cache_scope(&cache).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
+    if let Some(response) = ensure_managed(&scope, &cache).await {
         return response;
     }
 
@@ -617,11 +629,15 @@ pub async fn auto_upsize(Params(cache): Params<String>, Valid(form): Valid<AutoU
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::Write).await {
         return response;
     }
-    if let Some(response) = ensure_managed(&cache).await {
+    let scope = match cache_scope(&cache).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
+    if let Some(response) = ensure_managed(&scope, &cache).await {
         return response;
     }
 
-    match crate::services::cache_upsize::run_one(&cache, form.dry_run.unwrap_or(false)).await {
+    match crate::services::cache_upsize::run_one(&scope, &cache, form.dry_run.unwrap_or(false)).await {
         Ok(result) => Json(result).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
@@ -653,13 +669,14 @@ pub async fn keys_export(Params(cache): Params<String>, Query(query): Query<Keys
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::View).await {
         return response;
     }
-    if let Some(response) = ensure_managed(&cache).await {
+    let scope = match cache_scope(&cache).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
+    if let Some(response) = ensure_managed(&scope, &cache).await {
         return response;
     }
-    let target = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let target = scope.valkey();
     let pattern = query.pattern.unwrap_or_else(|| "*".to_string());
     let limit = query.limit.unwrap_or(500);
     let keys = match target.keys(&cache, &pattern, limit).await {
@@ -684,7 +701,11 @@ pub async fn value(Params(cache): Params<String>, Query(query): Query<KeyQuery>)
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::View).await {
         return response;
     }
-    if let Some(response) = ensure_managed(&cache).await {
+    let scope = match cache_scope(&cache).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
+    if let Some(response) = ensure_managed(&scope, &cache).await {
         return response;
     }
 
@@ -692,10 +713,7 @@ pub async fn value(Params(cache): Params<String>, Query(query): Query<KeyQuery>)
         return (StatusCode::UNPROCESSABLE_ENTITY, "key is required").into_response();
     };
 
-    let target = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let target = scope.valkey();
 
     match target.value(&cache, &key).await {
         Ok(value) => Json(value).into_response(),
@@ -707,7 +725,11 @@ pub async fn delete_key(Params(cache): Params<String>, Query(query): Query<KeyQu
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::Write).await {
         return response;
     }
-    if let Some(response) = ensure_managed(&cache).await {
+    let scope = match cache_scope(&cache).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
+    if let Some(response) = ensure_managed(&scope, &cache).await {
         return response;
     }
 
@@ -715,10 +737,7 @@ pub async fn delete_key(Params(cache): Params<String>, Query(query): Query<KeyQu
         return (StatusCode::UNPROCESSABLE_ENTITY, "key is required").into_response();
     };
 
-    let target = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let target = scope.valkey();
 
     match target.delete_key(&cache, &key).await {
         Ok(deleted) => Json(json!({ "cache": cache, "key": key, "deleted": deleted })).into_response(),
@@ -730,14 +749,15 @@ pub async fn delete_key_web(Params(cache): Params<String>, Valid(form): Valid<De
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::Write).await {
         return response;
     }
-    if let Some(response) = ensure_managed(&cache).await {
+    let scope = match cache_scope(&cache).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
+    if let Some(response) = ensure_managed(&scope, &cache).await {
         return response;
     }
 
-    let target = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let target = scope.valkey();
 
     match target.delete_key(&cache, form.key.trim()).await {
         Ok(_) => Redirect::to(format!("/caches/{cache}")).into_response(),
@@ -749,14 +769,15 @@ pub async fn flush(Params(cache): Params<String>) -> Response {
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::Write).await {
         return response;
     }
-    if let Some(response) = ensure_managed(&cache).await {
+    let scope = match cache_scope(&cache).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
+    if let Some(response) = ensure_managed(&scope, &cache).await {
         return response;
     }
 
-    let target = match crate::services::valkey::ValkeyTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let target = scope.valkey();
 
     match target.flush(&cache).await {
         Ok(()) => Json(json!({ "cache": cache, "flushed": true })).into_response(),
@@ -778,14 +799,15 @@ pub async fn restart(Params(cache): Params<String>) -> Response {
     if let Err(response) = access::require_resource("Cache", "caches", &cache, Access::Write).await {
         return response;
     }
-    if let Some(response) = ensure_managed(&cache).await {
+    let scope = match cache_scope(&cache).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
+    if let Some(response) = ensure_managed(&scope, &cache).await {
         return response;
     }
 
-    let restart = match crate::services::restart::PodRestart::connect(namespace()).await {
-        Ok(restart) => restart,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let restart = scope.restart();
 
     match restart.restart(&format!("stratus.dev/cache={cache}")).await {
         Ok(pods) => {

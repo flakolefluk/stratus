@@ -26,6 +26,14 @@ impl FailedJobs {
         })
     }
 
+    /// Use an already-resolved client and namespace (multi-cluster routing).
+    pub fn with_client(client: kube::Client, namespace: impl Into<String>) -> Self {
+        Self {
+            client,
+            namespace: namespace.into(),
+        }
+    }
+
     async fn pod_for(&self, host: &str) -> Result<String, String> {
         let pods: Api<Pod> = Api::namespaced(self.client.clone(), &self.namespace);
         let primary = format!("stratus.dev/database={host},stratus.dev/component=database");

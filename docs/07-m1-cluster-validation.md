@@ -8125,6 +8125,42 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### Multi-cluster managed resources (loop 612)
+
+Managed resources now live on the application's cluster. `clusters` gained
+`ResourceScope` (client + namespace + optional cluster name) with constructors
+for applications/environments, a locator that checks the local cluster then
+every registration, and pinned resources/secrets/backups/stats/users/valkey/
+restart targets. The access layer resolves CR ownership through the locator,
+so permissions work for routed resources.
+
+Routed end to end: database, cache, and bucket handlers (create/read/update/
+pause/resume/delete, SQL stats, slow queries, users, backups, restores, S3
+objects/presigns), backups, dashboard pages, environment logs/events/metrics/
+status/resources, queue handlers (including SQS credentials, purge, depth,
+autoscale hints), application overview and resource previews, the delete
+cascade, usage metering, cache/queue sampling, autoscale, backlog alerts,
+environment health, and the log sink. Previews and managed Reverb are still
+local-only and now reject routed applications with **422**.
+
+Verified live with `res-mc` (`cluster=alt`, namespace `multicluster-probe`):
+
+| Step | Result |
+|---|---|
+| Managed database create | **200**; `Database/res-mc-db`, `-env` and `-credentials` Secrets, 1Gi data + 2Gi WAL PVCs, Postgres pod **1/1 Running** in alt |
+| Managed cache create | **200**; `Cache/res-mc-cache`, `-env` Secret, 1Gi PVC, Valkey pod **1/1 Running** |
+| Bucket create | **200**; `Secret/res-mc-bucket-env` (7 keys) in alt |
+| Reads | show 200 for all three; DB `ready=true` with the alt host, `tables=[]`, `extensions=[plpgsql 1.0]`, cache `stats` from the alt pod |
+| Pause/resume | **200**/**200** |
+| Backup | **200**; Job `res-mc-db-backup-*` ran in alt, second run **Complete**, list shows `succeeded` |
+| `default` namespace | no `res-mc` resources |
+| Delete app | 204; Database/Cache CRs and all Secrets removed; backup Jobs required the cascade fix below |
+
+The first backup attempt failed because it raced the Postgres startup; the
+retry succeeded. Application deletion initially left the backup Jobs behind
+(the CR does not own them), so `delete_cascade` now calls
+`delete_for_database` before deleting each Database CR.
+
 ### Multi-cluster deploy routing (loop 610)
 
 Applications gain a nullable `cluster` (a registered cluster name). `POST

@@ -6,10 +6,7 @@ use serde_json::{Value, json};
 
 use crate::http::handlers::pagination::PageQuery;
 use crate::models::Application;
-use crate::services::backups::BackupTarget;
 use crate::services::quotas;
-use crate::services::resources::ResourceTarget;
-use crate::services::secrets::EnvironmentSecrets;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -67,8 +64,13 @@ pub struct UpdateDatabase {
     read_replicas: Sometimes<Option<u32>>,
 }
 
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+/// Resolve the cluster and namespace that hold a database CR.
+async fn database_scope(database: &str) -> Result<crate::services::clusters::ResourceScope, Response> {
+    match crate::services::clusters::ResourceScope::locate("Database", "databases", database).await {
+        Ok(Some(scope)) => Ok(scope),
+        Ok(None) => Err((StatusCode::NOT_FOUND, "database not found").into_response()),
+        Err(error) => Err((StatusCode::SERVICE_UNAVAILABLE, error).into_response()),
+    }
 }
 
 enum CreateError {
@@ -248,11 +250,12 @@ pub async fn show(Params(database): Params<String>) -> Response {
     {
         return response;
     }
-
-    let target = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+
+    let target = scope.resources();
 
     match target.get("Database", "databases", &database).await {
         Ok(Some(database)) => Json(database).into_response(),
@@ -272,11 +275,12 @@ pub async fn update(Params(database): Params<String>, Valid(form): Valid<UpdateD
     {
         return response;
     }
-
-    let target = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+
+    let target = scope.resources();
 
     let mut spec = json!({});
 
@@ -372,10 +376,12 @@ pub async fn resume(Params(database): Params<String>) -> Response {
 }
 
 async fn set_paused(database: String, paused: bool) -> Response {
-    let target = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+
+    let target = scope.resources();
 
     match target
         .update("Database", "databases", &database, json!({ "paused": paused }))
@@ -421,6 +427,10 @@ pub async fn restore_to_time(Params(database): Params<String>, Valid(form): Vali
     {
         return response;
     }
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
     let to_time: jiff::Timestamp = match form.to_time.trim().parse() {
         Ok(time) => time,
         Err(_) => {
@@ -439,10 +449,7 @@ pub async fn restore_to_time(Params(database): Params<String>, Valid(form): Vali
     let stamp = chrono_like_stamp();
     let target = form.target.unwrap_or_else(|| format!("{database}_pitr_{stamp}"));
 
-    let target_store = match BackupTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let target_store = scope.backups();
 
     match target_store
         .restore_to_time(&database, &target, to_time.to_string(), epoch)
@@ -485,6 +492,10 @@ pub async fn update_extensions_web(Params(database): Params<String>, Valid(form)
     {
         return response;
     }
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
 
     let extensions = form
         .extensions
@@ -507,10 +518,7 @@ pub async fn update_extensions_web(Params(database): Params<String>, Valid(form)
         }
     }
 
-    let target = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let target = scope.resources();
 
     match target
         .update("Database", "databases", &database, json!({ "extensions": extensions }))
@@ -552,13 +560,17 @@ pub async fn destroy_web(Params(database): Params<String>) -> Response {
 }
 
 async fn resource_application(kind: &str, plural: &str, name: &str) -> Option<String> {
-    let target = ResourceTarget::connect(namespace()).await.ok()?;
-    let resource = target.get(kind, plural, name).await.ok().flatten()?;
-
-    resource
-        .pointer("/spec/application")
-        .and_then(|value| value.as_str())
-        .map(ToString::to_string)
+    crate::services::clusters::locate_resource(kind, plural, name)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|located| {
+            located
+                .object
+                .pointer("/spec/application")
+                .and_then(Value::as_str)
+                .map(ToString::to_string)
+        })
 }
 
 pub async fn destroy(Params(database): Params<String>) -> Response {
@@ -572,24 +584,22 @@ pub async fn destroy(Params(database): Params<String>) -> Response {
     {
         return response;
     }
-
-    if let Ok(backups) = BackupTarget::connect(namespace()).await {
-        let _ = backups.delete_for_database(&database).await;
-    }
-
-    let target = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+
+    let _ = scope.backups().delete_for_database(&database).await;
+
+    let target = scope.resources();
 
     if let Ok(Some(resource)) = target.get("Database", "databases", &database).await
         && resource
             .pointer("/spec/external")
             .and_then(Value::as_bool)
             .unwrap_or(false)
-        && let Ok(store) = EnvironmentSecrets::connect(namespace()).await
     {
-        let _ = store.delete_named(&format!("{database}-env")).await;
+        let _ = scope.secrets().delete_named(&format!("{database}-env")).await;
     }
 
     match target.delete("Database", "databases", &database).await {
@@ -599,19 +609,16 @@ pub async fn destroy(Params(database): Params<String>) -> Response {
 }
 
 async fn list(application: &Application) -> Result<Vec<Value>, String> {
-    let target = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
+    let scope = crate::services::clusters::ResourceScope::for_application(application).await?;
 
-    target.list("Database", "databases", &application.slug).await
+    scope.resources().list("Database", "databases", &application.slug).await
 }
 
 async fn create(application: &Application, form: CreateDatabase) -> Result<Value, CreateError> {
-    crate::services::clusters::ensure_local(application, "managed databases").map_err(CreateError::Invalid)?;
-
-    let target = ResourceTarget::connect(namespace())
+    let scope = crate::services::clusters::ResourceScope::for_application(application)
         .await
-        .map_err(|error| CreateError::Unavailable(error.to_string()))?;
+        .map_err(CreateError::Unavailable)?;
+    let target = scope.resources();
 
     let external = external_target(&form).map_err(CreateError::Invalid)?;
 
@@ -628,9 +635,8 @@ async fn create(application: &Application, form: CreateDatabase) -> Result<Value
 
         let secret = format!("{}-env", form.name);
         let values = BTreeMap::from([("DATABASE_URL".to_string(), external.url.clone())]);
-        EnvironmentSecrets::connect(namespace())
-            .await
-            .map_err(|error| CreateError::Unavailable(error.to_string()))?
+        scope
+            .secrets()
             .apply_named(&secret, &values)
             .await
             .map_err(CreateError::Unavailable)?;
@@ -703,11 +709,12 @@ pub async fn extensions(Params(database): Params<String>) -> Response {
     {
         return response;
     }
-
-    let target = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+
+    let target = scope.stats();
 
     match target.extensions(&database).await {
         Ok(rows) => Json(rows).into_response(),
@@ -726,11 +733,12 @@ pub async fn activity(Params(database): Params<String>) -> Response {
     {
         return response;
     }
-
-    let target = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+
+    let target = scope.stats();
 
     match target.activity(&database).await {
         Ok(rows) => Json(rows).into_response(),
@@ -749,6 +757,10 @@ pub async fn maintenance(Params(database): Params<String>, Valid(form): Valid<Da
     {
         return response;
     }
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
 
     let operation = form.operation.trim().to_ascii_lowercase();
     if !matches!(operation.as_str(), "vacuum" | "analyze") {
@@ -767,10 +779,7 @@ pub async fn maintenance(Params(database): Params<String>, Valid(form): Valid<Da
             .into_response();
     }
 
-    let target = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let target = scope.stats();
 
     match target.maintenance(&database, &operation, table).await {
         Ok(output) => {
@@ -807,11 +816,12 @@ pub async fn parameters(Params(database): Params<String>) -> Response {
     {
         return response;
     }
-
-    let target = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+
+    let target = scope.stats();
 
     match target.parameters(&database).await {
         Ok(parameters) => Json(json!({ "database": database, "parameters": parameters })).into_response(),
@@ -862,14 +872,15 @@ pub async fn set_parameter(
     {
         return response;
     }
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
     if let Err(error) = crate::services::database_stats::validate_parameter(&name, &form.value) {
         return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response();
     }
 
-    let target = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let target = scope.stats();
 
     match target.set_parameter(&database, &name, form.value.trim()).await {
         Ok(parameters) => {
@@ -923,11 +934,12 @@ pub async fn tables(Params(database): Params<String>) -> Response {
     {
         return response;
     }
-
-    let target = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+
+    let target = scope.stats();
 
     match target.tables(&database).await {
         Ok(tables) => Json(tables).into_response(),
@@ -946,11 +958,12 @@ pub async fn stats(Params(database): Params<String>) -> Response {
     {
         return response;
     }
-
-    let target = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+
+    let target = scope.stats();
 
     match target.stats(&database).await {
         Ok(stats) => Json(stats).into_response(),
@@ -976,14 +989,15 @@ pub async fn reset_slow_queries(Params(database): Params<String>, Valid(form): V
     {
         return response;
     }
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
     if !form.confirm {
         return (StatusCode::UNPROCESSABLE_ENTITY, "confirm must be true").into_response();
     }
 
-    let target = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let target = scope.stats();
 
     match target.reset_slow_queries(&database).await {
         Ok(()) => Json(json!({ "database": database, "reset": true })).into_response(),
@@ -1030,14 +1044,15 @@ pub async fn terminate(Params((database, pid)): Params<(String, i64)>, Valid(for
     {
         return response;
     }
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
     if !form.confirm {
         return (StatusCode::UNPROCESSABLE_ENTITY, "confirm must be true").into_response();
     }
 
-    let target = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let target = scope.stats();
 
     match target.terminate(&database, pid).await {
         Ok(result) => Json(result).into_response(),
@@ -1071,11 +1086,12 @@ pub async fn slow_queries(Params(database): Params<String>, Query(query): Query<
     {
         return response;
     }
-
-    let target = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+
+    let target = scope.stats();
 
     match target.slow_queries(&database, query.limit).await {
         Ok(queries) => Json(queries).into_response(),
@@ -1095,11 +1111,12 @@ pub async fn slow_queries_export(Params(database): Params<String>, Query(query):
     {
         return response;
     }
-
-    let target = match crate::services::database_stats::DatabaseStats::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+
+    let target = scope.stats();
     let report = match target.slow_queries(&database, query.limit).await {
         Ok(report) => report,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
@@ -1131,11 +1148,12 @@ pub async fn restart(Params(database): Params<String>) -> Response {
     {
         return response;
     }
-
-    let restart = match crate::services::restart::PodRestart::connect(namespace()).await {
-        Ok(restart) => restart,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+
+    let restart = scope.restart();
 
     match restart.restart(&format!("stratus.dev/database={database}")).await {
         Ok(pods) => {
@@ -1170,15 +1188,16 @@ pub async fn promote_replica(Params(database): Params<String>, Valid(form): Vali
     {
         return response;
     }
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
 
     if !form.confirm {
         return (StatusCode::UNPROCESSABLE_ENTITY, "confirm must be true").into_response();
     }
 
-    let target = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let target = scope.resources();
 
     let current = match target.get("Database", "databases", &database).await {
         Ok(Some(database)) => database,

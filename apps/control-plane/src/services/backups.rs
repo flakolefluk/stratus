@@ -34,6 +34,14 @@ impl BackupTarget {
         })
     }
 
+    /// Use an already-resolved client and namespace (multi-cluster routing).
+    pub fn with_client(client: kube::Client, namespace: impl Into<String>) -> Self {
+        Self {
+            client,
+            namespace: namespace.into(),
+        }
+    }
+
     fn storage(&self) -> PersistentVolumeClaim {
         PersistentVolumeClaim {
             metadata: ObjectMeta {

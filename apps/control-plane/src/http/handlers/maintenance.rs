@@ -13,14 +13,10 @@ pub struct EnableMaintenance {
     message: Option<String>,
 }
 
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
-}
-
-async fn target(_environment: &Environment) -> Result<EnvironmentTarget, Response> {
-    EnvironmentTarget::connect(namespace())
+async fn target(environment: &Environment) -> Result<EnvironmentTarget, Response> {
+    EnvironmentTarget::for_environment(environment)
         .await
-        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response())
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())
 }
 
 pub async fn show(environment: Environment) -> Response {

@@ -10,10 +10,6 @@ const WINDOW: usize = 3;
 const THRESHOLD_PERCENT: i64 = 90;
 const MAX_MB: u32 = 8192;
 
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
-}
-
 /// Target size when every sample is at or above the threshold.
 pub fn growth_target(current_mb: u32, samples: &[i64], threshold_percent: i64) -> Option<u32> {
     if current_mb == 0 || current_mb >= MAX_MB || samples.len() < WINDOW {
@@ -75,9 +71,17 @@ async fn target_for(name: &str, resources: &ResourceTarget) -> Result<Option<(u3
 
 /// Upsize every cache above the threshold (or report what would happen).
 pub async fn run_all(dry_run: bool) -> Result<Vec<Value>, String> {
-    let resources = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
+    let mut results = Vec::new();
+
+    for scope in crate::services::clusters::candidate_scopes().await? {
+        results.extend(run_scope(&scope, dry_run).await?);
+    }
+
+    Ok(results)
+}
+
+async fn run_scope(scope: &crate::services::clusters::ResourceScope, dry_run: bool) -> Result<Vec<Value>, String> {
+    let resources = scope.resources();
     let caches = resources.list_all("Cache", "caches").await?;
     let mut results = Vec::new();
 
@@ -114,10 +118,12 @@ pub async fn run_all(dry_run: bool) -> Result<Vec<Value>, String> {
 }
 
 /// Upsize one cache (or report the decision).
-pub async fn run_one(name: &str, dry_run: bool) -> Result<Value, String> {
-    let resources = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
+pub async fn run_one(
+    scope: &crate::services::clusters::ResourceScope,
+    name: &str,
+    dry_run: bool,
+) -> Result<Value, String> {
+    let resources = scope.resources();
     let Some((target, decision)) = target_for(name, &resources).await? else {
         return decision_for(name, &resources).await;
     };

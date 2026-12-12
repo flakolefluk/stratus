@@ -12,14 +12,11 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::models::{Application, Organization, UsageRecord};
-use crate::services::resources::ResourceTarget;
 
 type UsageTotals = BTreeMap<(String, String), f64>;
 type ApplicationUsageTotals = BTreeMap<i64, (String, UsageTotals)>;
-
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
-}
+/// One usage bucket row written by `collect`.
+type UsageRow = (String, String, f64, String, i64, Option<i64>);
 
 #[derive(Debug, Clone, Serialize)]
 pub struct UsageTotal {
@@ -86,9 +83,6 @@ fn application_index(applications: &[Application]) -> BTreeMap<String, &Applicat
 
 /// Snapshot the live resources into the current hour's usage buckets.
 pub async fn collect(period_seconds: i64) -> Result<usize, String> {
-    let target = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
     let applications = Application::query().get().await.map_err(|error| error.to_string())?;
     let applications = application_index(&applications);
     let recorded_at = laravel::now()
@@ -96,7 +90,53 @@ pub async fn collect(period_seconds: i64) -> Result<usize, String> {
         .unwrap_or_else(|_| laravel::now());
     let period = period_seconds.max(1) as f64;
 
-    let mut rows: Vec<(String, String, f64, String, i64, Option<i64>)> = Vec::new();
+    let mut rows: Vec<UsageRow> = Vec::new();
+    for scope in crate::services::clusters::candidate_scopes().await? {
+        collect_scope(&scope, &applications, period, &mut rows).await?;
+    }
+
+    for (subject, kind, quantity, unit, organization_id, application_id) in &rows {
+        if let Some(mut existing) = UsageRecord::query()
+            .filter(UsageRecord::subject.eq(subject.clone()))
+            .filter(UsageRecord::kind.eq(kind.clone()))
+            .filter(UsageRecord::recorded_at.eq(recorded_at.clone()))
+            .first()
+            .await
+            .map_err(|error| error.to_string())?
+        {
+            update!(existing {
+                quantity: *quantity,
+                unit: unit.clone(),
+                organization_id: *organization_id,
+                application_id: *application_id,
+            })
+            .await
+            .map_err(|error| error.to_string())?;
+        } else {
+            create!(UsageRecord {
+                organization_id: *organization_id,
+                application_id: *application_id,
+                subject: subject.clone(),
+                kind: kind.clone(),
+                quantity: *quantity,
+                unit: unit.clone(),
+                recorded_at: recorded_at.clone(),
+            })
+            .await
+            .map_err(|error| error.to_string())?;
+        }
+    }
+
+    Ok(rows.len())
+}
+
+async fn collect_scope(
+    scope: &crate::services::clusters::ResourceScope,
+    applications: &BTreeMap<String, &Application>,
+    period: f64,
+    rows: &mut Vec<UsageRow>,
+) -> Result<(), String> {
+    let target = scope.resources();
 
     for environment in target.list_all("Environment", "environments").await? {
         let Some(name) = environment.get("name").and_then(Value::as_str) else {
@@ -193,39 +233,7 @@ pub async fn collect(period_seconds: i64) -> Result<usize, String> {
         ));
     }
 
-    for (subject, kind, quantity, unit, organization_id, application_id) in &rows {
-        if let Some(mut existing) = UsageRecord::query()
-            .filter(UsageRecord::subject.eq(subject.clone()))
-            .filter(UsageRecord::kind.eq(kind.clone()))
-            .filter(UsageRecord::recorded_at.eq(recorded_at.clone()))
-            .first()
-            .await
-            .map_err(|error| error.to_string())?
-        {
-            update!(existing {
-                quantity: *quantity,
-                unit: unit.clone(),
-                organization_id: *organization_id,
-                application_id: *application_id,
-            })
-            .await
-            .map_err(|error| error.to_string())?;
-        } else {
-            create!(UsageRecord {
-                organization_id: *organization_id,
-                application_id: *application_id,
-                subject: subject.clone(),
-                kind: kind.clone(),
-                quantity: *quantity,
-                unit: unit.clone(),
-                recorded_at: recorded_at.clone(),
-            })
-            .await
-            .map_err(|error| error.to_string())?;
-        }
-    }
-
-    Ok(rows.len())
+    Ok(())
 }
 
 /// Sum stored buckets for the last `days`, optionally filtered to one
@@ -301,12 +309,22 @@ pub async fn report(
 
 /// Live usage derived directly from the CRs.
 pub async fn current() -> Result<Vec<CurrentUsage>, String> {
-    let target = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
     let applications = Application::query().get().await.map_err(|error| error.to_string())?;
     let applications = application_index(&applications);
     let mut usage = Vec::new();
+    for scope in crate::services::clusters::candidate_scopes().await? {
+        collect_current(&scope, &applications, &mut usage).await?;
+    }
+
+    Ok(usage)
+}
+
+async fn collect_current(
+    scope: &crate::services::clusters::ResourceScope,
+    applications: &BTreeMap<String, &Application>,
+    usage: &mut Vec<CurrentUsage>,
+) -> Result<(), String> {
+    let target = scope.resources();
 
     let organization_of = |slug: &str| applications.get(slug).map(|application| application.organization_id);
 
@@ -409,7 +427,7 @@ pub async fn current() -> Result<Vec<CurrentUsage>, String> {
         });
     }
 
-    Ok(usage)
+    Ok(())
 }
 
 /// Send usage threshold alerts over webhook and/or email.

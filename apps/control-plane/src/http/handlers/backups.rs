@@ -3,9 +3,7 @@ use serde_json::json;
 
 use crate::models::Application;
 use crate::services::access::{self, Access};
-use crate::services::backups::BackupTarget;
 use crate::services::quotas;
-use crate::services::resources::ResourceTarget;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -14,18 +12,24 @@ pub struct RestoreRequest {
     target: Option<String>,
 }
 
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+/// Resolve the cluster and namespace that hold a database's backups.
+async fn backup_scope(database: &str) -> Result<crate::services::clusters::ResourceScope, Response> {
+    match crate::services::clusters::ResourceScope::locate("Database", "databases", database).await {
+        Ok(Some(scope)) => Ok(scope),
+        Ok(None) => Err((StatusCode::NOT_FOUND, "database not found").into_response()),
+        Err(error) => Err((StatusCode::SERVICE_UNAVAILABLE, error).into_response()),
+    }
 }
 
 pub async fn index(Params(database): Params<String>) -> Response {
     if let Err(response) = access::require_resource("Database", "databases", &database, Access::View).await {
         return response;
     }
-    let target = match BackupTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match backup_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+    let target = scope.backups();
 
     match target.list(&database).await {
         Ok(backups) => Json(backups).into_response(),
@@ -38,10 +42,11 @@ pub async fn export(Params(database): Params<String>) -> Response {
     if let Err(response) = access::require_resource("Database", "databases", &database, Access::View).await {
         return response;
     }
-    let target = match BackupTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match backup_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+    let target = scope.backups();
     let backups = match target.list(&database).await {
         Ok(backups) => backups,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
@@ -64,10 +69,11 @@ pub async fn store(Params(database): Params<String>) -> Response {
     if let Err(response) = access::require_resource("Database", "databases", &database, Access::Write).await {
         return response;
     }
-    let target = match BackupTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match backup_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+    let target = scope.backups();
 
     match target.create(&database).await {
         Ok(name) => Json(json!({ "backup": name, "status": "running" })).into_response(),
@@ -95,10 +101,11 @@ pub async fn cleanup(Params(database): Params<String>) -> Response {
     if let Err(response) = access::require_resource("Database", "databases", &database, Access::Write).await {
         return response;
     }
-    let target = match BackupTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match backup_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+    let target = scope.backups();
 
     match target.cleanup(&database).await {
         Ok(deleted) => Json(json!({ "database": database, "deleted": deleted })).into_response(),
@@ -110,10 +117,11 @@ pub async fn schedule(Params(database): Params<String>) -> Response {
     if let Err(response) = access::require_resource("Database", "databases", &database, Access::View).await {
         return response;
     }
-    let target = match BackupTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match backup_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+    let target = scope.backups();
 
     match target.schedule(&database).await {
         Ok(Some(schedule)) => Json(schedule).into_response(),
@@ -127,10 +135,11 @@ pub async fn verify(Params((database, backup)): Params<(String, String)>) -> Res
     if let Err(response) = access::require_resource("Database", "databases", &database, Access::Write).await {
         return response;
     }
-    let target = match BackupTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match backup_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+    let target = scope.backups();
 
     match target.verify(&database, &backup).await {
         Ok(result) => Json(result).into_response(),
@@ -153,10 +162,11 @@ pub async fn download(Params((database, backup)): Params<(String, String)>) -> R
     if let Err(response) = access::require_resource("Database", "databases", &database, Access::View).await {
         return response;
     }
-    let target = match BackupTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match backup_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+    let target = scope.backups();
 
     match target.download(&database, &backup).await {
         Ok(bytes) => {
@@ -185,14 +195,15 @@ pub async fn restore(
     if let Err(response) = access::require_resource("Database", "databases", &database, Access::Write).await {
         return response;
     }
+    let scope = match backup_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
     if !form.confirm {
         return (StatusCode::BAD_REQUEST, "restore requires confirm: true").into_response();
     }
 
-    let target = match BackupTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let target = scope.backups();
 
     match target.restore(&database, &backup, form.target.as_deref()).await {
         Ok(name) => Json(json!({ "restore": name, "status": "running" })).into_response(),
@@ -215,11 +226,12 @@ pub async fn destroy(Params((database, backup)): Params<(String, String)>) -> Re
     if let Err(response) = access::require_resource("Database", "databases", &database, Access::Write).await {
         return response;
     }
-
-    let target = match BackupTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match backup_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+
+    let target = scope.backups();
 
     match target.delete(&backup).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
@@ -254,10 +266,11 @@ pub async fn clone(Params((database, backup)): Params<(String, String)>, Valid(f
             .into_response();
     }
 
-    let resources = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match backup_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+    let resources = scope.resources();
     let source = match resources.get("Database", "databases", &database).await {
         Ok(Some(source)) => source,
         Ok(None) => return (StatusCode::NOT_FOUND, "database not found").into_response(),
@@ -281,6 +294,10 @@ pub async fn clone(Params((database, backup)): Params<(String, String)>, Valid(f
     if let Err(response) = access::require_application(&application, Access::Write).await {
         return response;
     }
+    let scope = match backup_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
     if let Err(error) = quotas::enforce_resources(&application, "Database").await {
         return (StatusCode::CONFLICT, error).into_response();
     }
@@ -294,10 +311,7 @@ pub async fn clone(Params((database, backup)): Params<(String, String)>, Valid(f
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 
-    let backups = match BackupTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let backups = scope.backups();
     if let Err(error) = backups.ready(&backup).await {
         return (StatusCode::CONFLICT, error).into_response();
     }
@@ -383,11 +397,12 @@ pub async fn upload(
     if let Err(response) = access::require_resource("Database", "databases", &database, Access::Write).await {
         return response;
     }
-
-    let target = match BackupTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match backup_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+
+    let target = scope.backups();
 
     match target.upload(&database, &backup, &form.bucket).await {
         Ok(key) => Json(json!({ "backup": backup, "bucket": form.bucket, "key": key })).into_response(),

@@ -6,12 +6,7 @@ use kube::api::Api;
 use crate::models::{Application, Bucket, Environment, NotificationDelivery, Preview};
 use crate::services::environments::EnvironmentTarget;
 use crate::services::previews;
-use crate::services::resources::ResourceTarget;
 use crate::services::secrets::EnvironmentSecrets;
-
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
-}
 
 /// Delete an application and everything it owns: previews, branches,
 /// environments, secrets, managed resources, and notification deliveries.
@@ -51,18 +46,21 @@ pub async fn delete_cascade(application: Application) -> Result<(), String> {
         }
     }
 
-    if let Ok(resources) = ResourceTarget::connect(namespace()).await {
+    if let Ok(scope) = crate::services::clusters::ResourceScope::for_application(&application).await {
+        let resources = scope.resources();
         for (kind, plural) in [("Database", "databases"), ("Cache", "caches"), ("Queue", "queues")] {
             if let Ok(items) = resources.list(kind, plural, &application.slug).await {
                 for item in items {
                     if let Some(name) = item.get("name").and_then(serde_json::Value::as_str) {
+                        if kind == "Database" {
+                            let _ = scope.backups().delete_for_database(name).await;
+                        }
                         let _ = resources.delete(kind, plural, name).await;
                         // The resource's connection Secret is not owned by the
                         // CR, so deleting the app has to remove it too.
-                        if let Ok(store) = EnvironmentSecrets::connect(namespace()).await {
-                            let _ = store.delete_named(&format!("{name}-env")).await;
-                            let _ = store.delete_named(&format!("{name}-sqs")).await;
-                        }
+                        let store = scope.secrets();
+                        let _ = store.delete_named(&format!("{name}-env")).await;
+                        let _ = store.delete_named(&format!("{name}-sqs")).await;
                     }
                 }
             }
@@ -73,13 +71,17 @@ pub async fn delete_cascade(application: Application) -> Result<(), String> {
         .filter(Bucket::application_id.eq(application.id))
         .get()
         .await
-        && let Ok(client) = kube::Client::try_default().await
     {
-        let secrets: Api<Secret> = Api::namespaced(client, &namespace());
+        let secrets = crate::services::clusters::ResourceScope::for_application(&application)
+            .await
+            .ok()
+            .map(|scope| Api::<Secret>::namespaced(scope.client, &scope.namespace));
         for bucket in &buckets {
-            let _ = secrets
-                .delete(&format!("{}-env", bucket.name), &Default::default())
-                .await;
+            if let Some(secrets) = &secrets {
+                let _ = secrets
+                    .delete(&format!("{}-env", bucket.name), &Default::default())
+                    .await;
+            }
             let _ = bucket.clone().delete().await;
         }
     }

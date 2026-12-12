@@ -2,7 +2,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::services::access::{self, Access};
-use crate::services::database_users::{DatabaseUsers, Privileges, valid_name};
+use crate::services::database_users::{Privileges, valid_name};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -13,8 +13,13 @@ pub struct CreateDatabaseUser {
     privileges: String,
 }
 
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+/// Resolve the cluster and namespace that hold the database's users.
+async fn database_scope(database: &str) -> Result<crate::services::clusters::ResourceScope, Response> {
+    match crate::services::clusters::ResourceScope::locate("Database", "databases", database).await {
+        Ok(Some(scope)) => Ok(scope),
+        Ok(None) => Err((StatusCode::NOT_FOUND, "database not found").into_response()),
+        Err(error) => Err((StatusCode::SERVICE_UNAVAILABLE, error).into_response()),
+    }
 }
 
 pub async fn index(Params(database): Params<String>) -> Response {
@@ -22,10 +27,11 @@ pub async fn index(Params(database): Params<String>) -> Response {
         return response;
     }
 
-    let users = match DatabaseUsers::connect(namespace()).await {
-        Ok(users) => users,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+    let users = scope.users();
 
     match users.list(&database).await {
         Ok(rows) => Json(rows).into_response(),
@@ -54,10 +60,11 @@ pub async fn store(Params(database): Params<String>, Valid(form): Valid<CreateDa
             .into_response();
     };
 
-    let users = match DatabaseUsers::connect(namespace()).await {
-        Ok(users) => users,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+    let users = scope.users();
 
     match users.create(&database, &name, privileges).await {
         Ok(user) => {
@@ -79,10 +86,11 @@ pub async fn rotate(Params((database, user)): Params<(String, String)>) -> Respo
         return response;
     }
 
-    let users = match DatabaseUsers::connect(namespace()).await {
-        Ok(users) => users,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+    let users = scope.users();
 
     match users.rotate(&database, &user).await {
         Ok(rotated) => {
@@ -99,10 +107,11 @@ pub async fn destroy(Params((database, user)): Params<(String, String)>) -> Resp
         return response;
     }
 
-    let users = match DatabaseUsers::connect(namespace()).await {
-        Ok(users) => users,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match database_scope(&database).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+    let users = scope.users();
 
     match users.delete(&database, &user).await {
         Ok(()) => {
@@ -145,8 +154,9 @@ pub async fn destroy_web(Params((database, user)): Params<(String, String)>) -> 
 }
 
 pub async fn summary(database: &str) -> serde_json::Value {
-    match DatabaseUsers::connect(namespace()).await {
-        Ok(users) => users
+    match database_scope(database).await {
+        Ok(scope) => scope
+            .users()
             .list(database)
             .await
             .map(|rows| json!(rows))

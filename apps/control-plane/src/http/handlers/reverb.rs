@@ -37,6 +37,14 @@ pub async fn attach(environment: Environment, Valid(form): Valid<EnableReverb>) 
         return response;
     }
 
+    let application = match crate::models::Application::find_or_fail(environment.application_id).await {
+        Ok(application) => application,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+    if let Err(error) = crate::services::clusters::ensure_local(&application, "managed Reverb") {
+        return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response();
+    }
+
     let input = AttachInput {
         host: form.host.filter(|host| !host.trim().is_empty()),
         replicas: form.replicas,

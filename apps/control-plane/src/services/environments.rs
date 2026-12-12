@@ -92,6 +92,10 @@ impl EnvironmentTarget {
         &self.namespace
     }
 
+    pub fn client(&self) -> kube::Client {
+        self.client.clone()
+    }
+
     fn environments(&self) -> Api<DynamicObject> {
         let resource = ApiResource {
             group: "stratus.dev".to_string(),

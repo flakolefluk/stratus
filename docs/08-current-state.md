@@ -27,12 +27,14 @@
 > - **608** Digest-pinned image policy (422 for unpinned deploys; verified).
 > - **609** Multi-cluster registry: sealed kubeconfigs in Postgres, admin API,
 >   health, CLI/MCP (281 tools).
+> - **612** Multi-cluster managed resources: routed CRUD, backups, stats,
+>   dashboard, autoscale, usage, sampling, and the delete cascade.
 > - **610** Multi-cluster deploy routing: `applications.cluster`, per-app
 >   client/namespace resolution, routed environment lifecycle + deploy, and
 >   422 guards for features that are still local-only. Verified live by
 >   deploying into a second namespace on the dev cluster.
 >
-> Remaining work: cluster-scoped managed resources/Reverb/previews/gateway,
+> Remaining work: cluster-scoped Reverb/previews/gateway traffic,
 > a real second cluster, install/publishing, public ACME/DNS, bundled MySQL,
 > keyless cosign, egress enforcement proof on a policy-capable CNI,
 > admission-time image verification, multi-node HA. See
@@ -67,6 +69,14 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 612 shipped:** multi-cluster managed resources. `ResourceScope` +
+  locator route database/cache/queue/bucket/backup/user CRUD, stats, S3,
+  dashboard pages, env logs/events/metrics, autoscale, usage, sampling,
+  health alerts, and the log sink to the application's cluster. Verified live
+  with `res-mc` on `alt`: Postgres and Valkey pods, PVCs, Secrets, backup Job
+  and stats all in `multicluster-probe`; `default` clean; deleting the app
+  removed everything after the backup-job cascade fix. Previews and Reverb
+  still 422 for routed apps. Tests 272.
 - **Loop 611 shipped:** Terraform `stratus_application.cluster`. Create,
   update (including unset → local), import, and destroy verified with real
   `terraform apply/plan/destroy` against `alt`. Go tests 6 + 2 acceptance.

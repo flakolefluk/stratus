@@ -7,7 +7,6 @@ use crate::models::{Application, QueueAlertState};
 use crate::services::autoscale;
 use crate::services::environments::EnvironmentTarget;
 use crate::services::quotas;
-use crate::services::resources::ResourceTarget;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -48,7 +47,11 @@ pub struct CreateQueue {
 /// Validate the backend and store SQS credentials in `<queue>-sqs`.
 ///
 /// Returns the spec fields the backend needs; `Null` for Redis.
-async fn backend_fields(name: &str, form: &CreateQueue) -> Result<Value, String> {
+async fn backend_fields(
+    scope: &crate::services::clusters::ResourceScope,
+    name: &str,
+    form: &CreateQueue,
+) -> Result<Value, String> {
     let backend = form.backend.as_deref().unwrap_or("redis").trim();
     match backend {
         "redis" => Ok(Value::Null),
@@ -78,9 +81,8 @@ async fn backend_fields(name: &str, form: &CreateQueue) -> Result<Value, String>
                 .filter(|value| !value.is_empty())
                 .ok_or_else(|| "SQS queues need a secret_access_key".to_string())?;
 
-            crate::services::secrets::EnvironmentSecrets::connect(namespace())
-                .await
-                .map_err(|error| error.to_string())?
+            scope
+                .secrets()
                 .apply_named(
                     &format!("{name}-sqs"),
                     &std::collections::BTreeMap::from([
@@ -126,8 +128,13 @@ pub struct UpdateQueue {
     command: Option<Vec<String>>,
 }
 
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+/// Resolve the cluster and namespace that hold a queue CR.
+async fn queue_scope(queue: &str) -> Result<crate::services::clusters::ResourceScope, Response> {
+    match crate::services::clusters::ResourceScope::locate("Queue", "queues", queue).await {
+        Ok(Some(scope)) => Ok(scope),
+        Ok(None) => Err((StatusCode::NOT_FOUND, "queue not found").into_response()),
+        Err(error) => Err((StatusCode::SERVICE_UNAVAILABLE, error).into_response()),
+    }
 }
 
 pub async fn index_json(application: Application, Query(page): Query<PageQuery>) -> Response {
@@ -137,10 +144,11 @@ pub async fn index_json(application: Application, Query(page): Query<PageQuery>)
         return response;
     }
 
-    let target = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match crate::services::clusters::ResourceScope::for_application(&application).await {
+        Ok(scope) => scope,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
+    let target = scope.resources();
 
     match target.list("Queue", "queues", &application.slug).await {
         Ok(queues) => Json(
@@ -163,10 +171,6 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateQueue>
         return response;
     }
 
-    if let Err(error) = crate::services::clusters::ensure_local(&application, "managed queues") {
-        return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response();
-    }
-
     let slug = application.slug.clone();
 
     if let Err(error) = quotas::enforce_resources(&application, "Queue").await {
@@ -176,12 +180,13 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateQueue>
         return (StatusCode::CONFLICT, error).into_response();
     }
 
-    let target = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match crate::services::clusters::ResourceScope::for_application(&application).await {
+        Ok(scope) => scope,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
+    let target = scope.resources();
 
-    let backend = match backend_fields(&form.name, &form).await {
+    let backend = match backend_fields(&scope, &form.name, &form).await {
         Ok(fields) => fields,
         Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
     };
@@ -223,10 +228,6 @@ pub async fn store(
         return response;
     }
 
-    if let Err(error) = crate::services::clusters::ensure_local(&application, "managed queues") {
-        return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response();
-    }
-
     let key = crate::services::idempotency::key(&headers);
     if let Some(key) = key.as_deref() {
         match crate::services::idempotency::lookup(application.id, key, "queue").await {
@@ -246,12 +247,13 @@ pub async fn store(
         return (StatusCode::CONFLICT, error).into_response();
     }
 
-    let target = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match crate::services::clusters::ResourceScope::for_application(&application).await {
+        Ok(scope) => scope,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
+    let target = scope.resources();
 
-    let backend = match backend_fields(&form.name, &form).await {
+    let backend = match backend_fields(&scope, &form.name, &form).await {
         Ok(fields) => fields,
         Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
     };
@@ -298,11 +300,12 @@ pub async fn show(Params(queue): Params<String>) -> Response {
     {
         return response;
     }
-
-    let target = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match queue_scope(&queue).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+
+    let target = scope.resources();
 
     match target.get("Queue", "queues", &queue).await {
         Ok(Some(queue)) => Json(queue).into_response(),
@@ -318,11 +321,12 @@ pub async fn update(Params(queue): Params<String>, Valid(form): Valid<UpdateQueu
     {
         return response;
     }
-
-    let target = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match queue_scope(&queue).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+
+    let target = scope.resources();
 
     let mut spec = json!({});
 
@@ -434,10 +438,11 @@ pub async fn resume(Params(queue): Params<String>) -> Response {
 }
 
 async fn set_paused(queue: String, paused: bool) -> Response {
-    let target = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match queue_scope(&queue).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+    let target = scope.resources();
 
     let resource = match target.get("Queue", "queues", &queue).await {
         Ok(Some(resource)) => resource,
@@ -492,8 +497,12 @@ pub async fn scale_hint(Params(queue): Params<String>) -> Response {
     {
         return response;
     }
+    let scope = match queue_scope(&queue).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
 
-    match crate::services::autoscale::hint(&queue).await {
+    match crate::services::autoscale::hint(&scope, &queue).await {
         Ok(hint) => Json(hint).into_response(),
         Err(error) if error == "queue not found" => (StatusCode::NOT_FOUND, error).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
@@ -729,8 +738,12 @@ pub async fn purge(Params(queue): Params<String>, Valid(form): Valid<PurgeQueue>
     if !form.confirm {
         return (StatusCode::UNPROCESSABLE_ENTITY, "confirm must be true").into_response();
     }
+    let scope = match queue_scope(&queue).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
 
-    match purge_queue(&queue).await {
+    match purge_queue(&scope, &queue).await {
         Ok(deleted) => Json(json!({ "queue": queue, "purged": deleted })).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
@@ -744,17 +757,19 @@ pub async fn purge_web(Params(queue): Params<String>) -> Response {
     {
         return response;
     }
+    let scope = match queue_scope(&queue).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
 
-    match purge_queue(&queue).await {
+    match purge_queue(&scope, &queue).await {
         Ok(_) => Redirect::to(format!("/queues/{queue}")).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
 
-async fn purge_queue(queue: &str) -> Result<usize, String> {
-    let target = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
+async fn purge_queue(scope: &crate::services::clusters::ResourceScope, queue: &str) -> Result<usize, String> {
+    let target = scope.resources();
     let resource = target
         .get("Queue", "queues", queue)
         .await?
@@ -770,9 +785,7 @@ async fn purge_queue(queue: &str) -> Result<usize, String> {
         .unwrap_or("default")
         .to_string();
 
-    let environments = EnvironmentTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
+    let environments = EnvironmentTarget::with_client(scope.client.clone(), scope.namespace.clone());
     let spec = environments.spec(&environment).await?;
     let redis_url = std::env::var("STRATUS_QUEUE_REDIS_URL")
         .ok()
@@ -813,10 +826,11 @@ async fn purge_queue(queue: &str) -> Result<usize, String> {
 }
 
 pub async fn depth(Params(queue): Params<String>) -> Response {
-    let target = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match queue_scope(&queue).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+    let target = scope.resources();
 
     let resource = match target.get("Queue", "queues", &queue).await {
         Ok(Some(queue)) => queue,
@@ -830,15 +844,12 @@ pub async fn depth(Params(queue): Params<String>) -> Response {
         .unwrap_or_default();
     let queue_spec = resource.pointer("/spec").cloned().unwrap_or(Value::Null);
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let target = EnvironmentTarget::with_client(scope.client.clone(), scope.namespace.clone());
     let spec = match target.spec(environment).await {
         Ok(spec) => spec,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
-    match crate::services::autoscale::queue_depth(&queue, &queue_spec, &spec).await {
+    match crate::services::autoscale::queue_depth(&scope, &queue, &queue_spec, &spec).await {
         Ok(depth) => Json(json!({ "queue": queue, "depth": depth })).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
@@ -870,13 +881,17 @@ pub async fn destroy_web(Params(queue): Params<String>) -> Response {
 }
 
 async fn resource_application(kind: &str, plural: &str, name: &str) -> Option<String> {
-    let target = ResourceTarget::connect(namespace()).await.ok()?;
-    let resource = target.get(kind, plural, name).await.ok().flatten()?;
-
-    resource
-        .pointer("/spec/application")
-        .and_then(|value| value.as_str())
-        .map(ToString::to_string)
+    crate::services::clusters::locate_resource(kind, plural, name)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|located| {
+            located
+                .object
+                .pointer("/spec/application")
+                .and_then(Value::as_str)
+                .map(ToString::to_string)
+        })
 }
 
 pub async fn destroy(Params(queue): Params<String>) -> Response {
@@ -886,18 +901,17 @@ pub async fn destroy(Params(queue): Params<String>) -> Response {
     {
         return response;
     }
-
-    let target = match ResourceTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match queue_scope(&queue).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
+
+    let target = scope.resources();
 
     match target.delete("Queue", "queues", &queue).await {
         Ok(()) => {
             // SQS credentials are not owned by the CR.
-            if let Ok(store) = crate::services::secrets::EnvironmentSecrets::connect(namespace()).await {
-                let _ = store.delete_named(&format!("{queue}-sqs")).await;
-            }
+            let _ = scope.secrets().delete_named(&format!("{queue}-sqs")).await;
             StatusCode::NO_CONTENT.into_response()
         }
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),

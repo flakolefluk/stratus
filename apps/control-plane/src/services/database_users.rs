@@ -105,6 +105,14 @@ impl DatabaseUsers {
         })
     }
 
+    /// Use an already-resolved client and namespace (multi-cluster routing).
+    pub fn with_client(client: kube::Client, namespace: impl Into<String>) -> Self {
+        Self {
+            client,
+            namespace: namespace.into(),
+        }
+    }
+
     fn secret_name(database: &str, name: &str) -> String {
         // Role names may contain underscores, but Secret names must be RFC 1123.
         format!("{database}-user-{}", name.replace('_', "-"))

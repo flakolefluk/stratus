@@ -31,26 +31,6 @@ pub async fn exists(name: &str) -> Result<bool, String> {
         .is_some())
 }
 
-/// The client and namespace an application deploys into.
-///
-/// An application without a cluster deploys to the local cluster and the
-/// control plane's namespace; one with a cluster uses that cluster's sealed
-/// kubeconfig and namespace.
-pub async fn for_application(application: &Application) -> Result<ClusterTarget, String> {
-    match routed_cluster(application.cluster.as_deref()) {
-        Some(name) => target(name).await,
-        None => {
-            let client = kube::Client::try_default().await.map_err(|error| error.to_string())?;
-
-            Ok(ClusterTarget {
-                client,
-                namespace: local_namespace(),
-                name: "local".to_string(),
-            })
-        }
-    }
-}
-
 /// The client and namespace an environment deploys into.
 pub async fn for_environment(environment: &Environment) -> Result<ClusterTarget, String> {
     let application = Application::find_or_fail(environment.application_id)
@@ -62,9 +42,9 @@ pub async fn for_environment(environment: &Environment) -> Result<ClusterTarget,
 
 /// Reject features that still write to the local cluster for a routed app.
 ///
-/// Managed resources, previews, Reverb, and canaries are not cluster-scoped
-/// yet, so creating them for a remote-cluster application would silently put
-/// them in the control plane's namespace.
+/// Previews and managed Reverb are not cluster-scoped yet, so enabling them
+/// for a remote-cluster application would silently write to the control
+/// plane's namespace.
 pub fn ensure_local(application: &Application, feature: &str) -> Result<(), String> {
     ensure_local_cluster(application.cluster.as_deref(), feature)
 }
@@ -72,6 +52,167 @@ pub fn ensure_local(application: &Application, feature: &str) -> Result<(), Stri
 /// The registry name when an application opts into another cluster.
 pub fn routed_cluster(cluster: Option<&str>) -> Option<&str> {
     cluster.map(str::trim).filter(|name| !name.is_empty())
+}
+
+/// The cluster client and namespace a managed resource lives in.
+pub struct ResourceScope {
+    pub client: kube::Client,
+    pub namespace: String,
+    /// `None` when the resource lives on the local cluster.
+    pub cluster: Option<String>,
+}
+
+impl ResourceScope {
+    fn from_target(target: ClusterTarget) -> Self {
+        let cluster = (target.name != "local").then_some(target.name);
+
+        Self {
+            client: target.client,
+            namespace: target.namespace,
+            cluster,
+        }
+    }
+
+    /// A scope pinned to an application's cluster.
+    pub async fn for_application(application: &Application) -> Result<Self, String> {
+        Ok(Self::from_target(for_application(application).await?))
+    }
+
+    /// A scope pinned to an environment's application cluster.
+    pub async fn for_environment(environment: &Environment) -> Result<Self, String> {
+        Ok(Self::from_target(for_environment(environment).await?))
+    }
+
+    /// Find the scope that owns a managed resource by name.
+    pub async fn locate(kind: &str, plural: &str, name: &str) -> Result<Option<Self>, String> {
+        for scope in candidate_scopes().await? {
+            if scope.resources().get(kind, plural, name).await?.is_some() {
+                return Ok(Some(scope));
+            }
+        }
+
+        Ok(None)
+    }
+
+    pub fn resources(&self) -> crate::services::resources::ResourceTarget {
+        crate::services::resources::ResourceTarget::with_client(self.client.clone(), self.namespace.clone())
+    }
+
+    pub fn secrets(&self) -> crate::services::secrets::EnvironmentSecrets {
+        crate::services::secrets::EnvironmentSecrets::with_client(self.client.clone(), self.namespace.clone())
+    }
+
+    pub fn backups(&self) -> crate::services::backups::BackupTarget {
+        crate::services::backups::BackupTarget::with_client(self.client.clone(), self.namespace.clone())
+    }
+
+    pub fn stats(&self) -> crate::services::database_stats::DatabaseStats {
+        crate::services::database_stats::DatabaseStats::with_client(self.client.clone(), self.namespace.clone())
+    }
+
+    pub fn users(&self) -> crate::services::database_users::DatabaseUsers {
+        crate::services::database_users::DatabaseUsers::with_client(self.client.clone(), self.namespace.clone())
+    }
+
+    pub fn valkey(&self) -> crate::services::valkey::ValkeyTarget {
+        crate::services::valkey::ValkeyTarget::with_client(self.client.clone(), self.namespace.clone())
+    }
+
+    pub fn restart(&self) -> crate::services::restart::PodRestart {
+        crate::services::restart::PodRestart::with_client(self.client.clone(), self.namespace.clone())
+    }
+}
+
+/// A managed resource plus the application that owns it.
+pub struct LocatedResource {
+    pub scope: ResourceScope,
+    pub object: serde_json::Value,
+    pub application: Application,
+}
+
+/// Every registered cluster with a client, ordered by name.
+pub async fn all_targets() -> Result<Vec<ClusterTarget>, String> {
+    let clusters = Cluster::query()
+        .order_by(Cluster::name.asc())
+        .get()
+        .await
+        .map_err(|error| error.to_string())?;
+
+    let mut targets = Vec::new();
+    for cluster in clusters {
+        targets.push(target(&cluster.name).await?);
+    }
+
+    Ok(targets)
+}
+
+/// Local scope first, then every registered cluster.
+pub async fn candidate_scopes() -> Result<Vec<ResourceScope>, String> {
+    let mut candidates = vec![ResourceScope::from_target(local_target().await?)];
+
+    // A registration whose kubeconfig no longer works must not take down
+    // background sampling; skip it and keep the rest.
+    let clusters = Cluster::query()
+        .order_by(Cluster::name.asc())
+        .get()
+        .await
+        .map_err(|error| error.to_string())?;
+    for cluster in clusters {
+        if let Ok(target) = target(&cluster.name).await {
+            candidates.push(ResourceScope::from_target(target));
+        }
+    }
+
+    Ok(candidates)
+}
+
+/// Find a managed resource and the application that owns it.
+///
+/// Managed resources are CRs with no database row, so the namespace is not
+/// known up front; the local cluster is checked first, then registrations.
+pub async fn locate_resource(kind: &str, plural: &str, name: &str) -> Result<Option<LocatedResource>, String> {
+    for scope in candidate_scopes().await? {
+        let Some(object) = scope.resources().get(kind, plural, name).await? else {
+            continue;
+        };
+        let Some(slug) = object.pointer("/spec/application").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        let Some(application) = Application::query()
+            .filter(Application::slug.eq(slug.to_string()))
+            .first()
+            .await
+            .map_err(|error| error.to_string())?
+        else {
+            continue;
+        };
+
+        return Ok(Some(LocatedResource {
+            scope,
+            object,
+            application,
+        }));
+    }
+
+    Ok(None)
+}
+
+async fn local_target() -> Result<ClusterTarget, String> {
+    let client = kube::Client::try_default().await.map_err(|error| error.to_string())?;
+
+    Ok(ClusterTarget {
+        client,
+        namespace: local_namespace(),
+        name: "local".to_string(),
+    })
+}
+
+/// The client and namespace an application deploys into.
+pub async fn for_application(application: &Application) -> Result<ClusterTarget, String> {
+    match routed_cluster(application.cluster.as_deref()) {
+        Some(name) => target(name).await,
+        None => local_target().await,
+    }
 }
 
 /// [`ensure_local`] without an application row.

@@ -15,8 +15,22 @@ use serde_json::{Value, json};
 use crate::models::{Environment, LogArchive};
 use crate::services::s3::S3Target;
 
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
+/// Read a configured bucket's credentials from its application's cluster.
+async fn bucket_target(bucket: &str) -> Result<S3Target, String> {
+    let Some(row) = crate::models::Bucket::query()
+        .filter(crate::models::Bucket::name.eq(bucket.to_string()))
+        .first()
+        .await
+        .map_err(|error| error.to_string())?
+    else {
+        return Err(format!("bucket {bucket} not found"));
+    };
+    let application = crate::models::Application::find_or_fail(row.application_id)
+        .await
+        .map_err(|error| error.to_string())?;
+    let scope = crate::services::clusters::ResourceScope::for_application(&application).await?;
+
+    S3Target::connect_with(scope.client, &scope.namespace, bucket).await
 }
 
 /// Bucket resource name; the sink is disabled when unset.
@@ -134,7 +148,7 @@ pub async fn export(bucket: Option<&str>, prefix: Option<&str>, dry_run: bool) -
     let target = if dry_run {
         None
     } else {
-        Some(S3Target::connect(&namespace(), &bucket).await?)
+        Some(bucket_target(&bucket).await?)
     };
 
     let mut objects = 0;
@@ -245,7 +259,7 @@ pub async fn prune(
     }
 
     let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days).days()).into();
-    let target = S3Target::connect(&namespace(), &bucket).await?;
+    let target = bucket_target(&bucket).await?;
     let mut continuation: Option<String> = None;
     let mut matched = 0;
     let mut deleted = 0;
