@@ -826,9 +826,6 @@ pub async fn activity(Params(database): Params<String>) -> Response {
     {
         return response;
     }
-    if let Err(response) = ensure_postgres(&database).await {
-        return response;
-    }
     let scope = match database_scope(&database).await {
         Ok(scope) => scope,
         Err(response) => return response,
@@ -1042,9 +1039,6 @@ pub async fn tables(Params(database): Params<String>) -> Response {
     {
         return response;
     }
-    if let Err(response) = ensure_postgres(&database).await {
-        return response;
-    }
     let scope = match database_scope(&database).await {
         Ok(scope) => scope,
         Err(response) => return response,
@@ -1067,9 +1061,6 @@ pub async fn stats(Params(database): Params<String>) -> Response {
     )
     .await
     {
-        return response;
-    }
-    if let Err(response) = ensure_postgres(&database).await {
         return response;
     }
     let scope = match database_scope(&database).await {
@@ -1159,9 +1150,6 @@ pub async fn terminate(Params((database, pid)): Params<(String, i64)>, Valid(for
     )
     .await
     {
-        return response;
-    }
-    if let Err(response) = ensure_postgres(&database).await {
         return response;
     }
     let scope = match database_scope(&database).await {

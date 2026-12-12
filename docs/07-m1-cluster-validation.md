@@ -8125,6 +8125,39 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### MySQL stats, activity, and users (loop 623)
+
+The stats and user services now resolve the engine from the `Database` CR and
+run `mysql` in the pod instead of `psql`:
+
+- **Stats:** database size, connections, active connections, table count,
+  InnoDB buffer-pool hit ratio, and uptime from
+  `information_schema`/`performance_schema`.
+- **Tables:** `information_schema.tables` rows and sizes.
+- **Activity:** `information_schema.processlist` as root, so sessions from
+  platform-created users are visible.
+- **Terminate:** `KILL` as root.
+- **Users:** `CREATE USER 'name'@'%'`, `GRANT SELECT` or
+  `SELECT/INSERT/UPDATE/DELETE ON stratus.*`, `ALTER USER` rotation, and
+  `DROP USER`, executed as root inside the pod; the `<db>-user-<name>` Secret
+  records the `mysql://...:3306` URL.
+- Slow queries, parameters, maintenance, extensions, restore-to-time,
+  promote-replica, and backups stay guarded with 422 (Postgres-only).
+
+Verified live with `mysql-ops` and a 2-row `ops_probe` table:
+
+| Check | Result |
+|---|---|
+| `GET /databases/mysql-ops/stats` | `size_bytes=16384`, `tables=1`, `connections=1`, `cache_hit_percent=93.6`, `uptime_seconds=870` |
+| `GET /databases/mysql-ops/tables` | `ops_probe`, 2 rows, 16 KiB |
+| `select sleep(120)` in another session | activity listed pid 114 with the query |
+| `POST /activity/114/terminate` | 200 `terminated:true`; the client got `ERROR 2013`, activity empty |
+| Read-only user | `SELECT` returned 2; `INSERT` denied |
+| Rotate | old password rejected, new password works |
+| Delete user | 204; login rejected and the Secret removed |
+
+Tests 280 control-plane (MySQL query/grants tests) + 31 operator (422 total).
+
 ### Bundled MySQL provisioning (loop 622)
 
 The operator only knew Postgres, so a `Database` with `engine: mysql` silently

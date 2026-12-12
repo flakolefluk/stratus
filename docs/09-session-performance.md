@@ -191,6 +191,14 @@ loop was verified live against local provider stubs before its docs and commit.
 CI was batched and checked at milestones; two intermediate runs caught a
 software-crate workspace issue and nothing else.
 
+### MySQL stats/users slice (loop 623)
+
+Three release rebuilds: a paren error in the buffer-pool-hit expression, then
+`CREATE USER` denied for `MYSQL_USER`, then root for activity/stats. Lesson:
+the official MySQL image grants `MYSQL_USER` only DB-level privileges; user
+management, `KILL`, and full `processlist` visibility need the in-pod root
+password (`MYSQL_ROOT_PASSWORD`, currently the same generated secret).
+
 ### MySQL provisioning slice (loop 622)
 
 One release build for the control plane and one for the operator, then a second

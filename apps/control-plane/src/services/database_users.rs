@@ -1,8 +1,9 @@
-//! Extra database roles with their own credentials.
+//! Extra database users with their own credentials.
 //!
-//! Roles live in PostgreSQL; credentials live in `<database>-user-<name>`
-//! Secrets. Statements run through `psql` in the database pod over the local
-//! socket, so the owner password never leaves the pod.
+//! Roles live in PostgreSQL and users in MySQL; credentials live in
+//! `<database>-user-<name>` Secrets. Statements run through `psql`/`mysql` in
+//! the database pod over the local socket, so the owner password never leaves
+//! the pod.
 
 use std::collections::BTreeMap;
 use tokio::io::AsyncReadExt;
@@ -77,6 +78,35 @@ pub fn rotation_sql(name: &str, password: &str) -> String {
     format!("ALTER ROLE {} WITH LOGIN PASSWORD '{password}';", quote_ident(name))
 }
 
+/// MySQL users are namespaced by host; `%` matches any host, mirroring the
+/// in-cluster Service URL that the credentials Secret records.
+pub fn mysql_role_sql(name: &str, password: &str, privileges: Privileges) -> String {
+    let user = mysql_user(name);
+    let grants = if privileges == Privileges::ReadWrite {
+        "SELECT, INSERT, UPDATE, DELETE"
+    } else {
+        "SELECT"
+    };
+
+    format!(
+        "CREATE USER IF NOT EXISTS {user} IDENTIFIED BY '{password}';\n\
+         ALTER USER {user} IDENTIFIED BY '{password}';\n\
+         GRANT {grants} ON stratus.* TO {user};"
+    )
+}
+
+pub fn mysql_rotation_sql(name: &str, password: &str) -> String {
+    format!("ALTER USER {} IDENTIFIED BY '{password}';", mysql_user(name))
+}
+
+pub fn mysql_delete_sql(name: &str) -> String {
+    format!("DROP USER IF EXISTS {};", mysql_user(name))
+}
+
+fn mysql_user(name: &str) -> String {
+    format!("'{}'@'%'", name.replace('\'', "''"))
+}
+
 fn quote_ident(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
@@ -135,24 +165,60 @@ impl DatabaseUsers {
         Ok((pods, pod))
     }
 
+    async fn engine(&self, database: &str) -> Result<String, String> {
+        let resources =
+            crate::services::resources::ResourceTarget::with_client(self.client.clone(), self.namespace.clone());
+
+        Ok(resources
+            .get("Database", "databases", database)
+            .await?
+            .and_then(|object| {
+                object
+                    .pointer("/spec/engine")
+                    .and_then(|engine| engine.as_str())
+                    .map(ToString::to_string)
+            })
+            .unwrap_or_else(|| "postgres".to_string()))
+    }
+
     async fn exec(&self, database: &str, sql: &str) -> Result<String, String> {
         let (pods, pod) = self.pod(database).await?;
+        let mysql = self.engine(database).await?.eq_ignore_ascii_case("mysql");
+        let (container, command) = if mysql {
+            (
+                "mysql",
+                vec![
+                    "sh".to_string(),
+                    "-c".to_string(),
+                    "MYSQL_PWD=\"$MYSQL_ROOT_PASSWORD\" exec mysql -uroot -D stratus --batch --skip-column-names -e \"$1\""
+                        .to_string(),
+                    "sh".to_string(),
+                    sql.to_string(),
+                ],
+            )
+        } else {
+            (
+                "postgres",
+                vec![
+                    "psql".to_string(),
+                    "-U".to_string(),
+                    "stratus".to_string(),
+                    "-d".to_string(),
+                    "stratus".to_string(),
+                    "-v".to_string(),
+                    "ON_ERROR_STOP=1".to_string(),
+                    "-tAc".to_string(),
+                    sql.to_string(),
+                ],
+            )
+        };
+
         let mut attached = pods
             .exec(
                 &pod,
-                [
-                    "psql",
-                    "-U",
-                    "stratus",
-                    "-d",
-                    "stratus",
-                    "-v",
-                    "ON_ERROR_STOP=1",
-                    "-tAc",
-                    sql,
-                ],
+                command,
                 &AttachParams {
-                    container: Some("postgres".to_string()),
+                    container: Some(container.to_string()),
                     stdout: true,
                     stderr: true,
                     ..Default::default()
@@ -186,10 +252,19 @@ impl DatabaseUsers {
         attached.join().await.map_err(|error| error.to_string())?;
 
         if exit != "Success" {
-            return Err(format!("psql failed: {stderr}"));
+            let tool = if mysql { "mysql" } else { "psql" };
+            return Err(format!("{tool} failed: {stderr}"));
         }
 
         Ok(stdout.trim().to_string())
+    }
+
+    fn url(engine: &str, database: &str, name: &str, password: &str, namespace: &str) -> String {
+        if engine.eq_ignore_ascii_case("mysql") {
+            format!("mysql://{name}:{password}@{database}.{namespace}.svc.cluster.local:3306/stratus")
+        } else {
+            format!("postgres://{name}:{password}@{database}.{namespace}.svc.cluster.local:5432/stratus")
+        }
     }
 
     pub async fn list(&self, database: &str) -> Result<Vec<Value>, String> {
@@ -236,11 +311,16 @@ impl DatabaseUsers {
 
     pub async fn create(&self, database: &str, name: &str, privileges: Privileges) -> Result<Value, String> {
         let password = random_password();
-        let sql = role_sql(name, &password, privileges);
+        let engine = self.engine(database).await?;
+        let sql = if engine.eq_ignore_ascii_case("mysql") {
+            mysql_role_sql(name, &password, privileges)
+        } else {
+            role_sql(name, &password, privileges)
+        };
         self.exec(database, &sql).await?;
 
         let namespace = self.namespace.clone();
-        let url = format!("postgres://{name}:{password}@{database}.{namespace}.svc.cluster.local:5432/stratus");
+        let url = Self::url(&engine, database, name, &password, &namespace);
         let secret = Secret {
             metadata: k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta {
                 name: Some(Self::secret_name(database, name)),
@@ -310,10 +390,16 @@ impl DatabaseUsers {
             .unwrap_or(Privileges::ReadOnly);
 
         let password = random_password();
-        self.exec(database, &rotation_sql(name, &password)).await?;
+        let engine = self.engine(database).await?;
+        let sql = if engine.eq_ignore_ascii_case("mysql") {
+            mysql_rotation_sql(name, &password)
+        } else {
+            rotation_sql(name, &password)
+        };
+        self.exec(database, &sql).await?;
 
         let namespace = self.namespace.clone();
-        let url = format!("postgres://{name}:{password}@{database}.{namespace}.svc.cluster.local:5432/stratus");
+        let url = Self::url(&engine, database, name, &password, &namespace);
         secrets
             .patch(
                 &secret_name,
@@ -344,12 +430,16 @@ impl DatabaseUsers {
     }
 
     pub async fn delete(&self, database: &str, name: &str) -> Result<(), String> {
-        let quoted = quote_ident(name);
-        self.exec(
-            database,
-            &format!("DROP OWNED BY {quoted}; DROP ROLE IF EXISTS {quoted}"),
-        )
-        .await?;
+        if self.engine(database).await?.eq_ignore_ascii_case("mysql") {
+            self.exec(database, &mysql_delete_sql(name)).await?;
+        } else {
+            let quoted = quote_ident(name);
+            self.exec(
+                database,
+                &format!("DROP OWNED BY {quoted}; DROP ROLE IF EXISTS {quoted}"),
+            )
+            .await?;
+        }
 
         let secrets: Api<Secret> = Api::namespaced(self.client.clone(), &self.namespace);
         let _ = secrets
@@ -375,6 +465,28 @@ mod tests {
         let write = role_sql("writer", "secret", Privileges::ReadWrite);
         assert!(write.contains("INSERT, UPDATE, DELETE"));
         assert!(write.contains("ALL SEQUENCES"));
+    }
+
+    #[test]
+    fn builds_mysql_grants_and_rotations() {
+        let read = mysql_role_sql("reader", "secret", Privileges::ReadOnly);
+        assert!(read.contains("CREATE USER IF NOT EXISTS 'reader'@'%'"));
+        assert!(read.contains("GRANT SELECT ON stratus.*"));
+        assert!(!read.contains("INSERT"));
+
+        let write = mysql_role_sql("writer", "secret", Privileges::ReadWrite);
+        assert!(write.contains("GRANT SELECT, INSERT, UPDATE, DELETE ON stratus.*"));
+
+        let rotate = mysql_rotation_sql("reader", "newpass");
+        assert!(rotate.starts_with("ALTER USER 'reader'@'%'"));
+        assert!(!rotate.contains("CREATE USER"));
+
+        assert!(mysql_delete_sql("reader").contains("DROP USER IF EXISTS 'reader'@'%'"));
+
+        assert_eq!(
+            DatabaseUsers::url("mysql", "db", "reader", "pw", "default"),
+            "mysql://reader:pw@db.default.svc.cluster.local:3306/stratus"
+        );
     }
 
     #[test]

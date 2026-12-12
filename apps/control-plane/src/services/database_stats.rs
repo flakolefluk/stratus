@@ -1,4 +1,4 @@
-//! Live PostgreSQL statistics through `psql` in the database pod.
+//! Live database statistics through `psql`/`mysql` in the database pod.
 
 use tokio::io::AsyncReadExt;
 
@@ -14,6 +14,28 @@ pub const STATS_SQL: &str = "select current_database(), \
      extract(epoch from (now() - pg_postmaster_start_time()))::bigint, \
      (select count(*) from pg_stat_replication), \
      (select coalesce(max(pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn)), 0)::bigint from pg_stat_replication)";
+
+/// One pipe-joined row so the shared `parse_stats` can read it.
+pub const MYSQL_STATS_SQL: &str = "select concat_ws('|', database(), \
+     coalesce((select sum(data_length + index_length) from information_schema.tables where table_schema = database()), 0), \
+     (select count(*) from information_schema.processlist where db = database()), \
+     (select count(*) from information_schema.processlist where db = database() and command <> 'Sleep'), \
+     (select count(*) from information_schema.tables where table_schema = database()), \
+     coalesce(round(100 * (1 - max(case when variable_name='Innodb_buffer_pool_reads' then variable_value end) / \
+       nullif(max(case when variable_name='Innodb_buffer_pool_read_requests' then variable_value end), 0)), 2), 0), \
+     coalesce(max(case when variable_name='Uptime' then variable_value end), 0), 0, 0) \
+     from performance_schema.global_status";
+
+pub const MYSQL_TABLES_SQL: &str = "select concat_ws('|', table_schema, table_name, coalesce(table_rows, 0), \
+     coalesce(data_length + index_length, 0), \
+     concat(round(coalesce(data_length + index_length, 0) / 1024 / 1024, 1), ' MB')) \
+     from information_schema.tables where table_schema = database() \
+     order by coalesce(data_length + index_length, 0) desc limit 50";
+
+pub const MYSQL_ACTIVITY_SQL: &str = "select concat_ws(char(31), id, coalesce(host, ''), command, coalesce(state, ''), \
+     left(coalesce(info, ''), 200), coalesce(time, 0)) \
+     from information_schema.processlist \
+     where db = database() and id <> connection_id() \n     order by time desc limit 50";
 
 pub const EXTENSIONS_SQL: &str = "select extname, extversion from pg_extension order by extname";
 
@@ -127,7 +149,7 @@ impl DatabaseStats {
         }
     }
 
-    async fn query(&self, database: &str, sql: &str) -> Result<String, String> {
+    async fn pod(&self, database: &str) -> Result<(Api<Pod>, String), String> {
         let pods: Api<Pod> = Api::namespaced(self.client.clone(), &self.namespace);
         let list = pods
             .list(&ListParams::default().labels(&format!("stratus.dev/database={database}")))
@@ -141,7 +163,28 @@ impl DatabaseStats {
             .and_then(|pod| pod.metadata.name)
             .ok_or_else(|| format!("database {database} has no running pod (it may be asleep)"))?;
 
-        let mut attached = pods
+        Ok((pods, pod))
+    }
+
+    async fn engine(&self, database: &str) -> Result<String, String> {
+        let resources =
+            crate::services::resources::ResourceTarget::with_client(self.client.clone(), self.namespace.clone());
+
+        Ok(resources
+            .get("Database", "databases", database)
+            .await?
+            .and_then(|object| {
+                object
+                    .pointer("/spec/engine")
+                    .and_then(|engine| engine.as_str())
+                    .map(ToString::to_string)
+            })
+            .unwrap_or_else(|| "postgres".to_string()))
+    }
+
+    async fn query_postgres(&self, database: &str, sql: &str) -> Result<String, String> {
+        let (pods, pod) = self.pod(database).await?;
+        let attached = pods
             .exec(
                 &pod,
                 vec![
@@ -163,6 +206,53 @@ impl DatabaseStats {
             .await
             .map_err(|error| error.to_string())?;
 
+        self.read_attached(attached, "psql").await
+    }
+
+    async fn query_mysql(&self, database: &str, sql: &str) -> Result<String, String> {
+        self.query_mysql_as(database, "MYSQL_PASSWORD", "stratus", sql).await
+    }
+
+    /// Root is needed for `KILL` on another user's connection.
+    async fn query_mysql_root(&self, database: &str, sql: &str) -> Result<String, String> {
+        self.query_mysql_as(database, "MYSQL_ROOT_PASSWORD", "root", sql).await
+    }
+
+    async fn query_mysql_as(
+        &self,
+        database: &str,
+        password_env: &str,
+        user: &str,
+        sql: &str,
+    ) -> Result<String, String> {
+        let (pods, pod) = self.pod(database).await?;
+        // The SQL travels as `$1` so no quoting is needed; the image ships sh.
+        let attached = pods
+            .exec(
+                &pod,
+                vec![
+                    "sh".to_string(),
+                    "-c".to_string(),
+                    format!(
+                        "MYSQL_PWD=\"${password_env}\" exec mysql -u{user} -D stratus --batch --skip-column-names --raw -e \"$1\""
+                    ),
+                    "sh".to_string(),
+                    sql.to_string(),
+                ],
+                &AttachParams {
+                    container: Some("mysql".to_string()),
+                    stdout: true,
+                    stderr: true,
+                    ..Default::default()
+                },
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+
+        self.read_attached(attached, "mysql").await
+    }
+
+    async fn read_attached(&self, mut attached: kube::api::AttachedProcess, tool: &str) -> Result<String, String> {
         let status = attached.take_status();
         let mut stdout = String::new();
         if let Some(mut reader) = attached.stdout() {
@@ -188,33 +278,46 @@ impl DatabaseStats {
         attached.join().await.map_err(|error| error.to_string())?;
 
         if exit != "Success" {
-            return Err(format!("psql failed: {stderr}"));
+            return Err(format!("{tool} failed: {stderr}"));
         }
 
         Ok(stdout)
     }
 
     pub async fn stats(&self, database: &str) -> Result<serde_json::Value, String> {
-        let stdout = self.query(database, STATS_SQL).await?;
+        let stdout = if self.engine(database).await?.eq_ignore_ascii_case("mysql") {
+            self.query_mysql_root(database, MYSQL_STATS_SQL).await?
+        } else {
+            self.query_postgres(database, STATS_SQL).await?
+        };
 
         Ok(parse_stats(&stdout))
     }
 
     pub async fn tables(&self, database: &str) -> Result<Vec<serde_json::Value>, String> {
-        let stdout = self.query(database, TABLES_SQL).await?;
+        let stdout = if self.engine(database).await?.eq_ignore_ascii_case("mysql") {
+            self.query_mysql(database, MYSQL_TABLES_SQL).await?
+        } else {
+            self.query_postgres(database, TABLES_SQL).await?
+        };
 
         Ok(parse_tables(&stdout))
     }
 
     pub async fn activity(&self, database: &str) -> Result<Vec<serde_json::Value>, String> {
-        let stdout = self.query(database, ACTIVITY_SQL).await?;
+        let stdout = if self.engine(database).await?.eq_ignore_ascii_case("mysql") {
+            self.query_mysql_root(database, MYSQL_ACTIVITY_SQL).await?
+        } else {
+            self.query_postgres(database, ACTIVITY_SQL).await?
+        };
 
         Ok(parse_activity(&stdout))
     }
 
     /// Clear `pg_stat_statements` for this database.
     pub async fn reset_slow_queries(&self, database: &str) -> Result<(), String> {
-        self.query(database, "select pg_stat_statements_reset()").await?;
+        self.query_postgres(database, "select pg_stat_statements_reset()")
+            .await?;
 
         crate::services::audit::record(
             "database.slow_queries_reset",
@@ -229,29 +332,49 @@ impl DatabaseStats {
 
     /// Terminate one backend belonging to this database.
     pub async fn terminate(&self, database: &str, pid: i64) -> Result<serde_json::Value, String> {
-        let exists = self
-            .query(
-                database,
-                &format!(
-                    "select count(*) from pg_stat_activity \
-                     where pid = {pid} and datname = current_database() and pid <> pg_backend_pid()"
-                ),
-            )
-            .await?
-            .trim()
-            .parse::<u64>()
-            .unwrap_or(0);
+        if self.engine(database).await?.eq_ignore_ascii_case("mysql") {
+            let exists = self
+                .query_mysql_root(
+                    database,
+                    &format!(
+                        "select count(*) from information_schema.processlist \
+                         where id = {pid} and db = database() and id <> connection_id()"
+                    ),
+                )
+                .await?
+                .trim()
+                .parse::<u64>()
+                .unwrap_or(0);
 
-        if exists == 0 {
-            return Err(format!("backend {pid} not found"));
-        }
+            if exists == 0 {
+                return Err(format!("connection {pid} not found"));
+            }
+            self.query_mysql_root(database, &format!("kill {pid}")).await?;
+        } else {
+            let exists = self
+                .query_postgres(
+                    database,
+                    &format!(
+                        "select count(*) from pg_stat_activity \
+                         where pid = {pid} and datname = current_database() and pid <> pg_backend_pid()"
+                    ),
+                )
+                .await?
+                .trim()
+                .parse::<u64>()
+                .unwrap_or(0);
 
-        let terminated = self
-            .query(database, &format!("select pg_terminate_backend({pid})"))
-            .await?;
+            if exists == 0 {
+                return Err(format!("backend {pid} not found"));
+            }
 
-        if terminated.trim() != "t" {
-            return Err(format!("could not terminate backend {pid}"));
+            let terminated = self
+                .query_postgres(database, &format!("select pg_terminate_backend({pid})"))
+                .await?;
+
+            if terminated.trim() != "t" {
+                return Err(format!("could not terminate backend {pid}"));
+            }
         }
 
         crate::services::audit::record(
@@ -277,13 +400,13 @@ impl DatabaseStats {
             None => statement.to_string(),
         };
 
-        self.query(database, &sql).await
+        self.query_postgres(database, &sql).await
     }
 
     /// Top statements by total execution time from `pg_stat_statements`.
     pub async fn slow_queries(&self, database: &str, limit: u32) -> Result<serde_json::Value, String> {
         let limit = limit.clamp(1, 100);
-        self.query(database, "create extension if not exists pg_stat_statements")
+        self.query_postgres(database, "create extension if not exists pg_stat_statements")
             .await?;
         let sql = format!(
             "select coalesce(json_agg(t), '[]'::json)::text from (\
@@ -296,7 +419,7 @@ impl DatabaseStats {
                order by total_exec_time desc limit {limit}\
              ) t"
         );
-        let stdout = self.query(database, &sql).await?;
+        let stdout = self.query_postgres(database, &sql).await?;
 
         Ok(serde_json::json!({
             "available": true,
@@ -314,7 +437,7 @@ impl DatabaseStats {
         let sql = format!(
             "select coalesce(json_agg(json_build_object('name', name, 'setting', setting, 'unit', unit, 'pending_restart', pending_restart, 'source', source) order by name), '[]') from pg_settings where name in ({names})"
         );
-        let stdout = self.query(database, &sql).await?;
+        let stdout = self.query_postgres(database, &sql).await?;
 
         let mut rows: Vec<serde_json::Value> =
             serde_json::from_str(stdout.trim()).map_err(|error| error.to_string())?;
@@ -340,15 +463,15 @@ impl DatabaseStats {
         value: &str,
     ) -> Result<Vec<serde_json::Value>, String> {
         validate_parameter(name, value)?;
-        self.query(database, &format!("alter system set {name} = '{value}'"))
+        self.query_postgres(database, &format!("alter system set {name} = '{value}'"))
             .await?;
-        self.query(database, "select pg_reload_conf()").await?;
+        self.query_postgres(database, "select pg_reload_conf()").await?;
 
         self.parameters(database).await
     }
 
     pub async fn extensions(&self, database: &str) -> Result<Vec<serde_json::Value>, String> {
-        let stdout = self.query(database, EXTENSIONS_SQL).await?;
+        let stdout = self.query_postgres(database, EXTENSIONS_SQL).await?;
 
         Ok(parse_extensions(&stdout))
     }
@@ -455,6 +578,19 @@ mod tests {
         assert_eq!(stats["uptime_seconds"], 3600);
         assert_eq!(stats["replicas"], 1);
         assert_eq!(stats["replica_lag_bytes"], 512);
+    }
+
+    #[test]
+    fn mysql_queries_are_information_schema_based() {
+        assert!(MYSQL_STATS_SQL.contains("concat_ws"));
+        assert!(MYSQL_STATS_SQL.contains("information_schema.processlist"));
+        assert!(MYSQL_TABLES_SQL.contains("information_schema.tables"));
+        assert!(MYSQL_ACTIVITY_SQL.contains("char(31)"));
+
+        let stats = parse_stats("stratus|2048|2|1|3|99.1|120|0|0");
+        assert_eq!(stats["size_bytes"], 2048);
+        assert_eq!(stats["tables"], 3);
+        assert_eq!(stats["uptime_seconds"], 120);
     }
 
     #[test]

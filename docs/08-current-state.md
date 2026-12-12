@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **622 loops**. This pass (610-622) completed multi-cluster end
+> Snapshot after **623 loops**. This pass (610-622) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, and started bundled MySQL:
 >
@@ -23,9 +23,10 @@
 > - **620** route traffic aggregated from every registered edge
 > - **621** ACME certificates via a chart-managed cert-manager issuer
 > - **622** bundled MySQL provisioning (server, URL, guards)
+> - **623** MySQL stats, activity, terminate, and user management
 >
-> Remaining v1.0: public install/publishing, MySQL stats/users/backups,
-> keyless cosign, and multi-node HA.
+> Remaining v1.0: public install/publishing, MySQL backups, keyless cosign,
+> and multi-node HA.
 > Reverb/preview injected URLs still point at the local gateway; a real cloud
 > metadata endpoint is needed to close the CIDR-exception check.
 
@@ -49,7 +50,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 278 control-plane + 31 operator (420 total), 6 Go provider tests + 2 acceptance,
+- **Tests:** 280 control-plane + 31 operator (422 total), 6 Go provider tests + 2 acceptance,
   281 MCP tools; Rust client 233 models / 344 methods.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
@@ -75,6 +76,17 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 623 shipped:** MySQL stats, activity, terminate, and users. The stats
+  service resolves the engine from the CR and runs `mysql` instead of `psql`;
+  stats/tables/activity/KILL use information_schema/performance_schema, and
+  user CRUD creates `name@%` grants on `stratus.*` with `ALTER USER` rotation
+  and `DROP USER` (root inside the pod, credentials still in Secrets). Stats,
+  tables, activity, terminate, and users no longer return 422; slow queries,
+  parameters, maintenance, extensions, restore, promote, and backups stay
+  Postgres-only. Verified live: accurate stats/tables, a `sleep(120)` session
+  appeared in activity and was killed, read-only user SELECT worked while
+  INSERT was denied, rotation invalidated the old password, and delete removed
+  the login. Tests 280 control-plane + 31 operator (422 total).
 - **Loop 622 shipped:** bundled MySQL provisioning. The operator renders a
   `mysql:8.4` Deployment (PVC at `/var/lib/mysql`, 3306, `mysqladmin` readiness,
   `MYSQL_*` env from the credentials Secret), skips WAL/HBA/basebackup/pg_dump/
@@ -172,8 +184,9 @@
      `deploy/install/k3s.sh`, and `scripts/chart-*.sh` exist, but the published
      images are not on ghcr, so a cold-install test needs local image builds or
      a registry push. Do this only with an image-publishing decision.
-  2. **MySQL follow-ups.** Provisioning ships (loop 622); add stats, user
-     management, `mysqldump` backups, and metrics for bundled MySQL.
+  2. **MySQL follow-ups.** Provisioning, stats, activity, terminate, and users
+     ship (loops 622-623); add `mysqldump` backups, slow queries, parameters,
+     maintenance, and metrics.
   3. **Keyless cosign** (needs OIDC identity) and **multi-node HA** (needs
      extra nodes and a Postgres HA operator). Blocked on infrastructure.
   4. **DNS-01 against a real provider** (Route53/Cloudflare): the chart
