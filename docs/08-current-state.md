@@ -112,12 +112,15 @@
 - **Loop 611 shipped:** Terraform `stratus_application.cluster`. Create,
   update (including unset → local), import, and destroy verified with real
   `terraform apply/plan/destroy` against `alt`. Go tests 6 + 2 acceptance.
-- **Next pass plan.** Remaining multi-cluster work: route managed resource
-  CRDs, Reverb, canaries, previews, and gateway traffic; then test a real
-  second kind cluster (`kind` CLI is not installed; OrbStack is) once the
-  registry is reachable from it. Other v1.0 items: public install/publishing,
-  ACME/DNS, bundled MySQL, keyless cosign, egress enforcement proof, and
-  multi-node HA.
+- **Next pass plan.** Multi-cluster is proven end to end for a single
+  physical cluster (loop 614) and for cross-cluster control-plane routing
+  (loop 615). Remaining: a per-cluster edge gateway for remote clusters (the
+  local gateway cannot dial a remote Service network) and cluster-scoped
+  admin telemetry for remote resources. Other v1.0 items: public
+  install/publishing, ACME/DNS, bundled MySQL, keyless cosign, egress
+  enforcement proof, and multi-node HA. `kind` v0.33.0 is installed in
+  `~/.local/bin`; remember to `kubectl config use-context kind-stratus`
+  after deleting a test cluster.
 - **Build discipline:** with ~8 GB free, build **one** binary per
   `STRATUS_TARGET_DIR` (watchdog, `CARGO_INCREMENTAL=0`), copy it to `/tmp`,
   and delete the target before the next build. Zot's data is on the external
