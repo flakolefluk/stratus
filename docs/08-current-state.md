@@ -6,8 +6,8 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **619 loops**. This pass (610-619) completed multi-cluster end
-> to end and closed the egress-enforcement proof:
+> Snapshot after **620 loops**. This pass (610-620) completed multi-cluster end
+> to end, closed the egress-enforcement proof, and finished route telemetry:
 >
 > - **610** application `cluster` + deploy/env/secret/command routing
 > - **611** Terraform `stratus_application.cluster`
@@ -28,11 +28,11 @@
 
 ### State at this handoff
 
-- **Context:** **~554k / 1,000,000** after loops 610-619. **No in-flight
-  work**, tree clean, everything pushed (last code commit `3f706a0`; this
-  handoff sits on top — `git log --oneline -1`). Start the next pass in a
-  fresh session, re-read this file and `docs/09`, run the restart recipe and
-  live checks, then pick from the candidates below.
+- **Context:** **~120k / 1,000,000** after loop 620 (the 610-619 pass ended
+  near 554k). **No in-flight work**, tree clean, everything pushed
+  (`git log --oneline -1`; loop 620 is `ede6b9d`). Re-read this file and
+  `docs/09`, run the restart recipe and live checks, then pick from the
+  candidates below.
 - **CI:** GitHub Actions stays on the free tier (no billing); hosted CI cannot
   gate anything. `make ci` and `make doctor` locally are the proof. The
   Terraform provider release workflow has never run.
