@@ -5,6 +5,7 @@
 //! instead of only the latest counter.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use kube::Client;
 use laravel::model::create;
@@ -13,7 +14,11 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use crate::models::RouteTrafficSample;
+use crate::models::{Cluster, RouteTrafficSample};
+use crate::services::certificates::default_edge_namespace;
+
+/// How long a single gateway scrape may take before it is skipped.
+const SCRAPE_TIMEOUT: Duration = Duration::from_secs(3);
 
 #[derive(Default)]
 pub struct HostTraffic {
@@ -36,25 +41,57 @@ fn retention_days() -> u32 {
         .unwrap_or(7)
 }
 
-/// Current per-host counters from the gateway's Prometheus endpoint, read
-/// through the Kubernetes service proxy.
+fn gateway_service() -> String {
+    std::env::var("STRATUS_GATEWAY_SERVICE").unwrap_or_else(|_| "stratus-gateway".to_string())
+}
+
+fn metrics_port() -> String {
+    std::env::var("STRATUS_GATEWAY_METRICS_PORT").unwrap_or_else(|_| "9090".to_string())
+}
+
+/// Current per-host counters from every edge in the platform: the local
+/// gateway plus each registered cluster's edge namespace.
+///
+/// A registration or scrape that fails is skipped so one unreachable data
+/// plane cannot take down the route table.
 pub async fn current() -> HashMap<String, HostTraffic> {
-    let service = std::env::var("STRATUS_GATEWAY_SERVICE").unwrap_or_else(|_| "stratus-gateway".to_string());
-    let port = std::env::var("STRATUS_GATEWAY_METRICS_PORT").unwrap_or_else(|_| "9090".to_string());
-    let path = format!(
-        "/api/v1/namespaces/{}/services/{service}:{port}/proxy/metrics",
-        namespace()
-    );
-    let Ok(client) = Client::try_default().await else {
-        return HashMap::new();
+    let mut traffic = match Client::try_default().await {
+        Ok(client) => scrape(&client, &namespace()).await,
+        Err(_) => HashMap::new(),
     };
+
+    let Ok(clusters) = Cluster::query().order_by(Cluster::name.asc()).get().await else {
+        return traffic;
+    };
+    for cluster in clusters {
+        let Ok(target) = crate::services::clusters::target(&cluster.name).await else {
+            continue;
+        };
+        let edge = cluster.edge_namespace.clone().unwrap_or_else(default_edge_namespace);
+        merge(&mut traffic, scrape(&target.client, &edge).await);
+    }
+
+    traffic
+}
+
+/// Read one gateway's Prometheus endpoint through the Kubernetes service proxy.
+async fn scrape(client: &Client, namespace: &str) -> HashMap<String, HostTraffic> {
+    let path = format!(
+        "/api/v1/namespaces/{namespace}/services/{}:{}/proxy/metrics",
+        gateway_service(),
+        metrics_port()
+    );
     let Ok(request) = http::Request::builder().uri(path).body(Vec::new()) else {
         return HashMap::new();
     };
-    let Ok(text) = client.request_text(request).await else {
+    let Ok(Ok(text)) = tokio::time::timeout(SCRAPE_TIMEOUT, client.request_text(request)).await else {
         return HashMap::new();
     };
 
+    parse(&text)
+}
+
+fn parse(text: &str) -> HashMap<String, HostTraffic> {
     let mut traffic: HashMap<String, HostTraffic> = HashMap::new();
     for line in text.lines() {
         let Some((metric, value)) = line.rsplit_once(' ') else {
@@ -85,6 +122,24 @@ pub async fn current() -> HashMap<String, HostTraffic> {
     }
 
     traffic
+}
+
+/// Add counters from another edge. Hosts are cumulative counters, so the
+/// larger value wins when a host appears on two edges (e.g. during a move).
+fn merge(into: &mut HashMap<String, HostTraffic>, other: HashMap<String, HostTraffic>) {
+    for (host, stats) in other {
+        let entry = into.entry(host).or_default();
+        entry.requests = entry.requests.max(stats.requests);
+        entry.errors_5xx = entry.errors_5xx.max(stats.errors_5xx);
+        entry.canary_requests = entry.canary_requests.max(stats.canary_requests);
+        entry.canary_5xx = entry.canary_5xx.max(stats.canary_5xx);
+        if stats.wake_ms.is_some() {
+            entry.wake_ms = stats.wake_ms;
+        }
+        if stats.last_request_at.is_some() {
+            entry.last_request_at = stats.last_request_at;
+        }
+    }
 }
 
 fn metric_label<'a>(metric: &'a str, label: &str) -> Option<&'a str> {
@@ -169,4 +224,74 @@ pub async fn history(hosts: &[String], hours: u32) -> HashMap<String, Vec<Value>
     }
 
     history
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample(lines: &[&str]) -> String {
+        lines.join("\n")
+    }
+
+    #[test]
+    fn parses_host_metrics_from_one_gateway() {
+        let text = sample(&[
+            "# TYPE stratus_gateway_host_requests_total counter",
+            "stratus_gateway_host_requests_total{host=\"a.siren.local\"} 12",
+            "stratus_gateway_host_requests_total{host=\"b.siren.local\"} 3",
+            "stratus_gateway_host_last_request_seconds{host=\"a.siren.local\"} 1700000000",
+            "stratus_gateway_last_wake_milliseconds{host=\"a.siren.local\"} 850",
+            "stratus_gateway_host_responses_5xx_total{host=\"a.siren.local\"} 1",
+            "stratus_gateway_host_canary_requests_total{host=\"a.siren.local\"} 2",
+            "stratus_gateway_host_canary_responses_5xx_total{host=\"a.siren.local\"} 0",
+        ]);
+
+        let traffic = parse(&text);
+
+        assert_eq!(traffic.len(), 2);
+        let a = &traffic["a.siren.local"];
+        assert_eq!(a.requests, 12);
+        assert_eq!(a.wake_ms, Some(850));
+        assert_eq!(a.errors_5xx, 1);
+        assert_eq!(a.canary_requests, 2);
+        assert!(
+            a.last_request_at
+                .as_deref()
+                .is_some_and(|at| at.starts_with("2023-11-14"))
+        );
+        assert_eq!(traffic["b.siren.local"].requests, 3);
+    }
+
+    #[test]
+    fn merging_edges_keeps_the_largest_counter_per_host() {
+        let mut local = parse(&sample(&[
+            "stratus_gateway_host_requests_total{host=\"a.siren.local\"} 4",
+            "stratus_gateway_host_requests_total{host=\"local.siren.local\"} 9",
+        ]));
+        let remote = parse(&sample(&[
+            "stratus_gateway_host_requests_total{host=\"a.siren.local\"} 11",
+            "stratus_gateway_host_requests_total{host=\"remote.siren.local\"} 2",
+            "stratus_gateway_last_wake_milliseconds{host=\"remote.siren.local\"} 700",
+        ]));
+
+        merge(&mut local, remote);
+
+        assert_eq!(local.len(), 3);
+        assert_eq!(local["a.siren.local"].requests, 11);
+        assert_eq!(local["local.siren.local"].requests, 9);
+        assert_eq!(local["remote.siren.local"].requests, 2);
+        assert_eq!(local["remote.siren.local"].wake_ms, Some(700));
+    }
+
+    #[test]
+    fn ignoring_lines_without_a_host_label() {
+        let traffic = parse(&sample(&[
+            "stratus_gateway_routes 3",
+            "stratus_gateway_requests_total 40",
+            "not a metric line",
+        ]));
+
+        assert!(traffic.is_empty());
+    }
 }

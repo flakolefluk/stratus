@@ -191,6 +191,15 @@ loop was verified live against local provider stubs before its docs and commit.
 CI was batched and checked at milestones; two intermediate runs caught a
 software-crate workspace issue and nothing else.
 
+### Cross-cluster telemetry follow-up (loop 620)
+
+One release rebuild and one throwaway second cluster. The first attempt to
+give the probe app a healthy image showed the config-staging behavior: a
+`health_path` PATCH lands under `pending` and only applies on deploy, and the
+deploy tried BuildKit, which was not running. The verification did not need a
+healthy upstream — the gateway counts host requests for 502s too — so it
+proceeded against the routed-but-unready environment.
+
 ### Multi-cluster pass (loops 610-619)
 
 A single session after the loop-609 compaction completed multi-cluster:

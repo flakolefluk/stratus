@@ -8125,6 +8125,36 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### Cross-cluster route telemetry (loop 620)
+
+Route traffic used to come from one gateway scrape in the control plane's own
+namespace, so hosts routed to another cluster appeared in the route table with
+`requests: 0` forever. `route_traffic::current()` now reads every edge:
+
+1. the local `stratus-gateway:9090` service proxy;
+2. each registered cluster's gateway in its `edge_namespace` (default
+   `stratus-edge`), through the registration's kubeconfig.
+
+Scrapes have a 3-second timeout, a failing registration is skipped, and
+per-host counters merge by largest value (cumulative counters). The routes
+page/API/CSV, canary analysis, alerts, and the five-minute sampler all consume
+the merged map, so remote hosts now get history rows too.
+
+Verified with a second kind cluster running only the gateway chart and a
+routed environment (`agg-mc`, host `agg.siren.local`) whose image probe
+failed, so every edge request was a 502:
+
+| Check | Result |
+|---|---|
+| Remote gateway own metrics | `stratus_gateway_host_requests_total{host="agg.siren.local"} 5` |
+| `GET /api/routes?application=agg-mc` | `cluster=alt`, `requests=5`, `errors_5xx=5`, last-request timestamp |
+| `POST /api/routes/sample` | `sampled=6`; `route_traffic_samples` row for `agg.siren.local` |
+| CLI `routes` | local hosts keep their counters (`staging.siren.local` 20) next to the remote host |
+
+Cleanup deleted the application, registration, second operator, and cluster;
+the remote sample row and port-forward were removed and the context restored
+to `kind-stratus`. Tests 275 control-plane (416 total).
+
 ### Cluster health includes the edge (loop 619)
 
 `GET /clusters/{name}/health` now probes the registered `gateway_url` at

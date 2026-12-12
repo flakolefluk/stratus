@@ -19,9 +19,10 @@
 > - **617** remote-edge TLS sync + gateway auto-roll
 > - **618** egress policies proven enforced on Calico
 > - **619** cluster health probes the edge gateway
+> - **620** route traffic aggregated from every registered edge
 >
-> Remaining v1.0: ACME/DNS automation, per-cluster traffic/metrics aggregation,
-> public install/publishing, bundled MySQL, keyless cosign, and multi-node HA.
+> Remaining v1.0: ACME/DNS automation, public install/publishing, bundled
+> MySQL, keyless cosign, and multi-node HA.
 > Reverb/preview injected URLs still point at the local gateway; a real cloud
 > metadata endpoint is needed to close the CIDR-exception check.
 
@@ -43,7 +44,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 272 control-plane (413 total), 6 Go provider tests + 2 acceptance,
+- **Tests:** 275 control-plane (416 total), 6 Go provider tests + 2 acceptance,
   281 MCP tools; Rust client 233 models / 344 methods.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
@@ -69,6 +70,15 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 620 shipped:** cross-cluster route telemetry. `route_traffic::current()`
+  scrapes every edge — the local `stratus-gateway:9090` proxy plus each
+  registration's gateway in its `edge_namespace` through its kubeconfig — with
+  a 3-second timeout and skip-on-failure, merging per-host counters by largest
+  value. Routes API/page/CSV, canary analysis, alerts, and the sampler consume
+  the merged map. Verified on a second kind cluster: 5 requests to
+  `agg.siren.local` through the remote edge showed up as `requests=5,
+  errors_5xx=5, cluster=alt`, `POST /routes/sample` sampled 6 hosts and stored
+  the remote row, and local hosts kept their counters. Tests 275 (416 total).
 - **Loop 619 shipped:** cluster health covers the edge. The health endpoint
   probes `gateway_url`/`healthz` (3s timeout) and reports gateway readiness,
   latency, and errors; the CLI prints it. Verified up (5ms) and down after
@@ -133,22 +143,17 @@
   update (including unset → local), import, and destroy verified with real
   `terraform apply/plan/destroy` against `alt`. Go tests 6 + 2 acceptance.
 - **Next pass candidates.**
-  1. **Per-cluster traffic/metrics aggregation.** Route traffic samples and
-     gateway metrics currently come from the local edge only; remote hosts
-     appear in the route table but with zero counters. A small aggregator that
-     polls each registered `gateway_url`/`metrics` would finish the admin
-     telemetry story.
-  2. **ACME/DNS automation.** Cert-manager issuance is already integrated
+  1. **ACME/DNS automation.** Cert-manager issuance is already integrated
      (internal CA and cert-manager paths); the missing piece is an ACME
      ClusterIssuer plus DNS-01 credentials, or HTTP-01 in front of the edge.
      Testable locally against Pebble with `PEBBLE_VA_ALWAYS_VALID=1`.
-  3. **Public install/publishing.** `deploy/helm/stratus`,
+  2. **Public install/publishing.** `deploy/helm/stratus`,
      `deploy/install/k3s.sh`, and `scripts/chart-*.sh` exist, but the published
      images are not on ghcr, so a cold-install test needs local image builds or
      a registry push. Do this only with an image-publishing decision.
-  4. **Bundled MySQL.** The operator provisions Postgres only; MySQL needs
+  3. **Bundled MySQL.** The operator provisions Postgres only; MySQL needs
      image, reconciler, backups, users, and metrics. Large.
-  5. **Keyless cosign** (needs OIDC identity) and **multi-node HA** (needs
+  4. **Keyless cosign** (needs OIDC identity) and **multi-node HA** (needs
      extra nodes and a Postgres HA operator). Blocked on infrastructure.
   Practical rule: keep the dev context on `kind-stratus`, register test
   clusters through the API (sealed kubeconfig), run a second operator with
