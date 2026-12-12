@@ -191,6 +191,14 @@ loop was verified live against local provider stubs before its docs and commit.
 CI was batched and checked at milestones; two intermediate runs caught a
 software-crate workspace issue and nothing else.
 
+### MySQL provisioning slice (loop 622)
+
+One release build for the control plane and one for the operator, then a second
+operator rebuild after the status port turned out to be hardcoded to 5432 (the
+live probe caught it). Notes: the `mysql:8.4` image works on kind and the pod
+reaches ready in about a minute after the image is cached; delete the local
+Docker copy with `docker rmi mysql:8.4` after the loop if host disk is tight.
+
 ### ACME proof (loop 621)
 
 Two release rebuilds (one for the transient-condition fix) and one cert-manager

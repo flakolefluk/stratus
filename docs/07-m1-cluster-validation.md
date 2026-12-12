@@ -8125,6 +8125,43 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### Bundled MySQL provisioning (loop 622)
+
+The operator only knew Postgres, so a `Database` with `engine: mysql` silently
+became a Postgres server. The first MySQL slice now provisions a real server:
+
+- `mysql:8.4` Deployment (configurable with `STRATUS_MYSQL_IMAGE`), PVC at
+  `/var/lib/mysql`, port 3306, `mysqladmin ping` readiness, Recreate strategy.
+- `MYSQL_DATABASE=stratus`, `MYSQL_USER=stratus`, and `MYSQL_PASSWORD` /
+  `MYSQL_ROOT_PASSWORD` from the generated `<name>-credentials` Secret.
+- Service (and direct/wake services for scale-to-zero) on 3306 and an
+  `mysql://` `DATABASE_URL` in `<name>-env`.
+- No WAL PVC, `pg_hba` ConfigMap, base backup, pg_dump CronJob, extensions, or
+  read replicas; stale Postgres-only resources are deleted on reconcile.
+- The API validates `engine` (`postgres`/`postgresql`/`mysql`), defaults MySQL
+  to version `8.4`, and rejects extensions, pooling, read replicas, and
+  scheduled backups with 422. Stats, tables, parameters, maintenance, slow
+  queries, terminate, restore, extensions, promote, users, and backups return
+  `422 ... not available for bundled MySQL yet`.
+
+Verified live on the dev cluster with `mysql-probe`:
+
+| Check | Result |
+|---|---|
+| Create with `engine: mysql` | 200; CR `engine=mysql version=8.4`, Deployment/Service/PVC/Secrets created |
+| Pod | `mysql:8.4` **1/1 Running**, no WAL PVC or `pg_hba` ConfigMap |
+| `mysql -ustratus` query | `8.4.13`; database `stratus` present |
+| CR status (recreated probe) | `ready=true`, `host=mysql-status.default.svc.cluster.local`, `port=3306` |
+| `DATABASE_URL` | `mysql://stratus:...@mysql-probe.default.svc.cluster.local:3306/stratus` |
+| Stats / users / backups | **422** with the MySQL message |
+| `engine: mysql` + extensions, or `engine: oracle` | **422** |
+| Delete | 204; Deployment, Service, PVC, and Secrets gone |
+
+Tests: 31 operator (new MySQL deployment/env/service/backup test), 278
+control-plane (engine normalization and MySQL option rejection). CLI
+`database-create` now defaults the version from the engine and MCP/OpenAPI
+document the enum.
+
 ### ACME certificates through cert-manager (loop 621)
 
 The chart now renders an optional ACME ClusterIssuer (`gateway.tls.acme.*`)

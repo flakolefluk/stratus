@@ -23,7 +23,7 @@ use crate::resources::{
     cache_direct_service_for, cache_env_secret_for, cache_service_for, cache_wake_deployment_for,
     canary_deployment_for, canary_service_for, database_auto_sleep, database_backup_cronjob_for,
     database_basebackup_cronjob_for, database_deployment_for_with_replicas, database_direct_service_for,
-    database_env_secret_for, database_extensions_job, database_hba_configmap, database_pvc_for,
+    database_env_secret_for, database_extensions_job, database_hba_configmap, database_is_mysql, database_pvc_for,
     database_replica_deployment_for_with_promotion, database_replica_pvc_for, database_replica_service_for,
     database_secret_for, database_service_for, database_wake_deployment_for, database_wal_pvc_for,
     deployment_for_with_replicas, egress_network_policy_for, environment_for_preview, pod_disruption_budget_for,
@@ -429,6 +429,8 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
         )
         .await?;
 
+    let mysql = database_is_mysql(&database);
+
     let pvcs: Api<PersistentVolumeClaim> = Api::namespaced(ctx.client.clone(), &namespace);
     pvcs.patch(
         &format!("{name}-data"),
@@ -436,29 +438,49 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
         &Patch::Apply(database_pvc_for(&database)),
     )
     .await?;
-    pvcs.patch(
-        &format!("{name}-wal"),
-        &params,
-        &Patch::Apply(database_wal_pvc_for(&database)),
-    )
-    .await?;
 
     let configmaps: Api<ConfigMap> = Api::namespaced(ctx.client.clone(), &namespace);
-    configmaps
-        .patch(
-            &format!("{name}-pg-hba"),
+    if mysql {
+        // Postgres-only resources from a previous engine must not linger.
+        if pvcs.get_opt(&format!("{name}-wal")).await?.is_some() {
+            pvcs.delete(&format!("{name}-wal"), &Default::default()).await?;
+        }
+        if configmaps.get_opt(&format!("{name}-pg-hba")).await?.is_some() {
+            configmaps
+                .delete(&format!("{name}-pg-hba"), &Default::default())
+                .await?;
+        }
+    } else {
+        pvcs.patch(
+            &format!("{name}-wal"),
             &params,
-            &Patch::Apply(database_hba_configmap(&database)),
+            &Patch::Apply(database_wal_pvc_for(&database)),
         )
         .await?;
+        configmaps
+            .patch(
+                &format!("{name}-pg-hba"),
+                &params,
+                &Patch::Apply(database_hba_configmap(&database)),
+            )
+            .await?;
+    }
 
     let deployments: Api<Deployment> = Api::namespaced(ctx.client.clone(), &namespace);
     let auto_sleep = database_auto_sleep(&database);
     let current = deployments.get_opt(&name).await?;
 
     // Read replicas: one Deployment + PVC per replica behind `<name>-replica`.
-    let desired_replicas = database.spec.read_replicas.unwrap_or(0).min(5);
-    let promotion = database.spec.promoted_replica.filter(|index| *index < desired_replicas);
+    let desired_replicas = if mysql {
+        0
+    } else {
+        database.spec.read_replicas.unwrap_or(0).min(5)
+    };
+    let promotion = if mysql {
+        None
+    } else {
+        database.spec.promoted_replica.filter(|index| *index < desired_replicas)
+    };
 
     let asleep = auto_sleep.is_some() && is_asleep(current.as_ref());
     let replicas = if database.spec.paused || promotion.is_some() || asleep {
@@ -623,13 +645,21 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
         cronjobs.delete(&backup_cronjob, &Default::default()).await?;
     }
 
-    cronjobs
-        .patch(
-            &format!("{name}-basebackup"),
-            &params,
-            &Patch::Apply(database_basebackup_cronjob_for(&database)),
-        )
-        .await?;
+    if mysql {
+        if cronjobs.get_opt(&format!("{name}-basebackup")).await?.is_some() {
+            cronjobs
+                .delete(&format!("{name}-basebackup"), &Default::default())
+                .await?;
+        }
+    } else {
+        cronjobs
+            .patch(
+                &format!("{name}-basebackup"),
+                &params,
+                &Patch::Apply(database_basebackup_cronjob_for(&database)),
+            )
+            .await?;
+    }
 
     let ready = promoted_ready
         || deployments
@@ -685,7 +715,7 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
         promoted_replica: promotion,
         promotion_phase: promotion_phase.map(str::to_string),
         host: Some(format!("{name}.{namespace}.svc.cluster.local")),
-        port: Some(5432),
+        port: Some(if database_is_mysql(&database) { 3306 } else { 5432 }),
     };
     let databases: Api<Database> = Api::namespaced(ctx.client.clone(), &namespace);
     databases

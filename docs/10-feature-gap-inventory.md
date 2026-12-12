@@ -62,7 +62,7 @@ between you and that sentence.
 | 9 | Secrets | **Partial** | Masked + reveal-audited; staged values and organization-wide secrets live in K8s Secrets, the doctor promotes spec secrets, release snapshots are sealed at rest (408), sensitive `env` values are sealed in the `Environment` CR (414), staged settings are sealed in Postgres (417), and `maintenance:reseal-secrets` rotates/reseals all three (418). The key can come from a mounted file (`STRATUS_SECRET_KEY_FILE`) or a Vault Transit ciphertext (`vault:v1:` with `STRATUS_KMS_*`, loop 501); a failed unwrap aborts boot. |
 | 10 | Domains/TLS | **Done** | Public ACME proof, external-dns, automated wildcard |
 | 11 | Postgres | **Done** | HA validation, PITR drill on a real multi-node cluster |
-| 12 | MySQL | **Partial** | External MySQL via `external` + `url` (loop 398) and external Redis/ElastiCache (loop 479); bundled operator later |
+| 12 | MySQL | **Partial** | External MySQL via `external` + `url` (loop 398); bundled MySQL provisioning (Deployment, PVC, Service, `mysql://` URL, engine guards) shipped in loop 622. Still missing: stats, users, `mysqldump` backups, metrics |
 | 13 | Valkey | **Done** | — |
 | 14 | Object storage | **Done** | External S3 (including R2) and bundled SeaweedFS via `objectStorage.enabled` |
 | 15 | Managed queues | **Done** | SQS adapter, richer failed-job triage |
@@ -113,7 +113,8 @@ Remaining: **multi-cluster targets** (registry 609, deploy routing 610, managed
 resources 612, Reverb/previews/org secrets 613, edge routing 614, real second
 cluster 615, edge gateway 616, remote-edge TLS sync 617, edge health 619,
 cross-cluster route telemetry 620, ACME via a chart-managed cert-manager
-issuer 621 (DNS-01 renders; real-provider credentials unverified)), **HA Postgres/PITR on multiple nodes**,
+issuer 621 (DNS-01 renders; real-provider credentials unverified), bundled
+MySQL provisioning 622 (stats/users/backups pending)), **HA Postgres/PITR on multiple nodes**,
 **remaining external adapters** (~~SQS~~ done in 607; ~~ECR~~ done in 599 — RDS/Neon/Aurora and ElastiCache attach via external database/cache), **bundled MySQL
 operator**, ~~**SAML**~~ (OIDC 428, SAML 485), **Terraform provider** (application/environment resources shipped in 601), **security hardening** (gVisor/Kata validated in the dev node including BuildKit, loops 595-597; digest-pinned image policy in 608; egress policies proven enforced on Calico in 618; real-cloud metadata denial and cosign signing/attestations pending).
 

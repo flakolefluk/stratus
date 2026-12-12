@@ -8310,10 +8310,12 @@ components:
           type: string
         engine:
           type: string
+          enum: [postgres, mysql]
           default: postgres
+          description: Bundled engine. MySQL currently provisions the server and connection URL only; stats, users, and backups return 422.
         version:
           type: string
-          default: "17"
+          description: Postgres defaults to 17, MySQL to 8.4.
         storage_gb:
           type: integer
           minimum: 1

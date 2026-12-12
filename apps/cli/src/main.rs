@@ -1340,10 +1340,12 @@ enum Command {
         application: String,
         #[arg(long)]
         name: String,
+        /// `postgres` or `mysql`.
         #[arg(long, default_value = "postgres")]
         engine: String,
-        #[arg(long, default_value = "17")]
-        version: String,
+        /// Engine version; defaults to 17 for Postgres and 8.4 for MySQL.
+        #[arg(long)]
+        version: Option<String>,
         #[arg(long, default_value_t = 1)]
         storage_gb: u32,
         /// Extension, repeatable: --extension vector
@@ -6614,6 +6616,13 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             url,
             idempotency_key,
         } => {
+            let version = version.unwrap_or_else(|| {
+                if engine.eq_ignore_ascii_case("mysql") {
+                    "8.4".to_string()
+                } else {
+                    "17".to_string()
+                }
+            });
             let database: Resource = client
                 .post_with_key(
                     &format!("/applications/{application}/databases"),

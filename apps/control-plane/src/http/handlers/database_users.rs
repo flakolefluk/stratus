@@ -15,8 +15,23 @@ pub struct CreateDatabaseUser {
 
 /// Resolve the cluster and namespace that hold the database's users.
 async fn database_scope(database: &str) -> Result<crate::services::clusters::ResourceScope, Response> {
-    match crate::services::clusters::ResourceScope::locate("Database", "databases", database).await {
-        Ok(Some(scope)) => Ok(scope),
+    match crate::services::clusters::locate_resource("Database", "databases", database).await {
+        Ok(Some(located)) => {
+            let mysql = located
+                .object
+                .pointer("/spec/engine")
+                .and_then(|engine| engine.as_str())
+                .is_some_and(|engine| engine.eq_ignore_ascii_case("mysql"));
+            if mysql {
+                return Err((
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "database users are not available for bundled MySQL yet",
+                )
+                    .into_response());
+            }
+
+            Ok(located.scope)
+        }
         Ok(None) => Err((StatusCode::NOT_FOUND, "database not found").into_response()),
         Err(error) => Err((StatusCode::SERVICE_UNAVAILABLE, error).into_response()),
     }

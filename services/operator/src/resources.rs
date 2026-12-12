@@ -926,6 +926,10 @@ pub fn queue_deployment_for(queue: &Queue, environment: &Environment) -> Deploym
 }
 
 pub fn database_backup_cronjob_for(database: &Database) -> Option<CronJob> {
+    if database_is_mysql(database) {
+        return None;
+    }
+
     let schedule = database
         .spec
         .backup_schedule
@@ -1156,7 +1160,7 @@ pub fn database_basebackup_cronjob_for(database: &Database) -> CronJob {
 }
 
 pub fn database_extensions_job(database: &Database) -> Option<Job> {
-    if database.spec.extensions.is_empty() {
+    if database_is_mysql(database) || database.spec.extensions.is_empty() {
         return None;
     }
 
@@ -1243,19 +1247,25 @@ pub fn database_secret_for(database: &Database, password: &str) -> Secret {
 pub fn database_env_secret_for(database: &Database, password: &str) -> Secret {
     let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
     let name = database.name_any();
-    let url = format!("postgres://stratus:{password}@{name}.{namespace}.svc.cluster.local:5432/stratus");
+    let url = if database_is_mysql(database) {
+        format!("mysql://stratus:{password}@{name}.{namespace}.svc.cluster.local:3306/stratus")
+    } else {
+        format!("postgres://stratus:{password}@{name}.{namespace}.svc.cluster.local:5432/stratus")
+    };
     let mut data = BTreeMap::from([("DATABASE_URL".to_string(), url)]);
-    if database.spec.pool_size.is_some() {
-        data.insert(
-            "DATABASE_POOL_URL".to_string(),
-            format!("postgres://stratus:{password}@{name}.{namespace}.svc.cluster.local:6432/stratus"),
-        );
-    }
-    if database.spec.read_replicas.unwrap_or(0) > 0 {
-        data.insert(
-            "DATABASE_REPLICA_URL".to_string(),
-            format!("postgres://stratus:{password}@{name}-replica.{namespace}.svc.cluster.local:5432/stratus"),
-        );
+    if !database_is_mysql(database) {
+        if database.spec.pool_size.is_some() {
+            data.insert(
+                "DATABASE_POOL_URL".to_string(),
+                format!("postgres://stratus:{password}@{name}.{namespace}.svc.cluster.local:6432/stratus"),
+            );
+        }
+        if database.spec.read_replicas.unwrap_or(0) > 0 {
+            data.insert(
+                "DATABASE_REPLICA_URL".to_string(),
+                format!("postgres://stratus:{password}@{name}-replica.{namespace}.svc.cluster.local:5432/stratus"),
+            );
+        }
     }
 
     Secret {
@@ -1317,7 +1327,144 @@ pub fn database_pvc_for(database: &Database) -> PersistentVolumeClaim {
     }
 }
 
+/// Bundled MySQL shares the `Database` lifecycle with Postgres but uses a
+/// different image, port, and environment contract.
+pub fn database_is_mysql(database: &Database) -> bool {
+    database.spec.engine.eq_ignore_ascii_case("mysql")
+}
+
+fn database_port(database: &Database) -> i32 {
+    if database_is_mysql(database) { 3306 } else { 5432 }
+}
+
+fn database_port_name(database: &Database) -> &'static str {
+    if database_is_mysql(database) {
+        "mysql"
+    } else {
+        "postgres"
+    }
+}
+
+/// MySQL's official image takes `MYSQL_*` variables and stores data in
+/// `/var/lib/mysql`. It ignores the Postgres WAL, HBA, pooling, and replica
+/// machinery, so those pieces are only rendered for Postgres.
+fn mysql_deployment_for(database: &Database) -> Deployment {
+    let name = database.name_any();
+    let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
+    let labels = database_labels(database);
+    let secret = format!("{name}-credentials");
+    let image = std::env::var("STRATUS_MYSQL_IMAGE").unwrap_or_else(|_| "mysql:8.4".to_string());
+
+    let secret_env = |key: &str| EnvVarSource {
+        secret_key_ref: Some(SecretKeySelector {
+            key: key.to_string(),
+            name: secret.clone(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let plain_env = |key: &str, value: &str| EnvVar {
+        name: key.to_string(),
+        value: Some(value.to_string()),
+        ..Default::default()
+    };
+
+    let container = Container {
+        name: "mysql".to_string(),
+        image: Some(image),
+        ports: Some(vec![ContainerPort {
+            name: Some("mysql".to_string()),
+            container_port: 3306,
+            protocol: Some("TCP".to_string()),
+            ..Default::default()
+        }]),
+        env: Some(vec![
+            plain_env("MYSQL_DATABASE", "stratus"),
+            plain_env("MYSQL_USER", "stratus"),
+            EnvVar {
+                name: "MYSQL_PASSWORD".to_string(),
+                value_from: Some(secret_env("password")),
+                ..Default::default()
+            },
+            EnvVar {
+                name: "MYSQL_ROOT_PASSWORD".to_string(),
+                value_from: Some(secret_env("password")),
+                ..Default::default()
+            },
+        ]),
+        volume_mounts: Some(vec![VolumeMount {
+            name: "data".to_string(),
+            mount_path: "/var/lib/mysql".to_string(),
+            ..Default::default()
+        }]),
+        readiness_probe: Some(Probe {
+            exec: Some(ExecAction {
+                command: Some(vec![
+                    "mysqladmin".to_string(),
+                    "ping".to_string(),
+                    "-h".to_string(),
+                    "127.0.0.1".to_string(),
+                    "--silent".to_string(),
+                ]),
+            }),
+            initial_delay_seconds: Some(10),
+            period_seconds: Some(10),
+            timeout_seconds: Some(5),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let mut pod_labels = labels.clone();
+    pod_labels.insert("stratus.dev/component".to_string(), "database".to_string());
+
+    Deployment {
+        metadata: ObjectMeta {
+            name: Some(name.clone()),
+            namespace: Some(namespace),
+            labels: Some(labels.clone()),
+            owner_references: database.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        spec: Some(DeploymentSpec {
+            replicas: Some(if database.spec.paused { 0 } else { 1 }),
+            strategy: Some(DeploymentStrategy {
+                type_: Some("Recreate".to_string()),
+                ..Default::default()
+            }),
+            selector: LabelSelector {
+                match_labels: Some(labels),
+                ..Default::default()
+            },
+            template: PodTemplateSpec {
+                metadata: Some(ObjectMeta {
+                    labels: Some(pod_labels),
+                    ..Default::default()
+                }),
+                spec: Some(PodSpec {
+                    containers: vec![container],
+                    volumes: Some(vec![Volume {
+                        name: "data".to_string(),
+                        persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
+                            claim_name: format!("{name}-data"),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }]),
+                    ..Default::default()
+                }),
+            },
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
 pub fn database_deployment_for(database: &Database) -> Deployment {
+    if database_is_mysql(database) {
+        return mysql_deployment_for(database);
+    }
+
     let name = database.name_any();
     let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
     let labels = database_labels(database);
@@ -1611,14 +1758,15 @@ pub fn database_service_for(database: &Database) -> Service {
         spec: Some(ServiceSpec {
             selector: Some(selector),
             ports: Some({
+                let port = database_port(database);
                 let mut ports = vec![ServicePort {
-                    name: Some("postgres".to_string()),
-                    port: 5432,
-                    target_port: Some(IntOrString::Int(5432)),
+                    name: Some(database_port_name(database).to_string()),
+                    port,
+                    target_port: Some(IntOrString::Int(port)),
                     protocol: Some("TCP".to_string()),
                     ..Default::default()
                 }];
-                if database.spec.pool_size.is_some() {
+                if !database_is_mysql(database) && database.spec.pool_size.is_some() {
                     ports.push(ServicePort {
                         name: Some("postgres-pooled".to_string()),
                         port: 6432,
@@ -2133,9 +2281,9 @@ pub fn database_direct_service_for(database: &Database) -> Service {
                 selector
             }),
             ports: Some(vec![ServicePort {
-                name: Some("postgres".to_string()),
-                port: 5432,
-                target_port: Some(IntOrString::Int(5432)),
+                name: Some(database_port_name(database).to_string()),
+                port: database_port(database),
+                target_port: Some(IntOrString::Int(database_port(database))),
                 protocol: Some("TCP".to_string()),
                 ..Default::default()
             }]),
@@ -2179,7 +2327,7 @@ pub fn database_wake_deployment_for(database: &Database) -> Deployment {
     wake_proxy_deployment(
         &database.name_any(),
         &database.namespace().unwrap_or_else(|| "default".to_string()),
-        5432,
+        database_port(database),
         seconds,
         database.controller_owner_ref(&()).map(|owner| vec![owner]),
     )
@@ -2777,6 +2925,86 @@ mod tests {
 
         let service = database_service_for(&database);
         assert_eq!(service.spec.unwrap().ports.unwrap()[0].port, 5432);
+    }
+
+    #[test]
+    fn mysql_uses_its_own_image_env_and_port() {
+        let mut database = Database::new(
+            "siren-mysql",
+            DatabaseSpec {
+                application: "siren".to_string(),
+                external: false,
+                external_host: None,
+                external_port: None,
+                preview: true,
+                engine: "mysql".to_string(),
+                version: "8.4".to_string(),
+                storage_gb: 2,
+                extensions: Vec::new(),
+                retention: None,
+                backup_schedule: Some("0 2 * * *".to_string()),
+                paused: false,
+                sleep_after_seconds: Some(120),
+                pool_size: None,
+                read_replicas: None,
+                promoted_replica: None,
+            },
+        );
+        database.metadata.uid = Some("mysql-uid".to_string());
+        database.metadata.namespace = Some("default".to_string());
+
+        let deployment = database_deployment_for(&database);
+        let pod = deployment.spec.unwrap().template.spec.unwrap();
+        let container = &pod.containers[0];
+
+        assert_eq!(container.image.as_deref(), Some("mysql:8.4"));
+        assert_eq!(container.ports.as_ref().unwrap()[0].container_port, 3306);
+        assert_eq!(
+            container.volume_mounts.as_ref().unwrap()[0].mount_path,
+            "/var/lib/mysql"
+        );
+        let names: Vec<&str> = container
+            .env
+            .as_ref()
+            .unwrap()
+            .iter()
+            .map(|env| env.name.as_str())
+            .collect();
+        assert!(names.contains(&"MYSQL_DATABASE"));
+        assert!(names.contains(&"MYSQL_USER"));
+        assert!(names.contains(&"MYSQL_PASSWORD"));
+        assert!(names.contains(&"MYSQL_ROOT_PASSWORD"));
+        assert!(!names.contains(&"POSTGRES_DB"));
+
+        let env_secret = database_env_secret_for(&database, "hunter2");
+        let url = &env_secret.string_data.as_ref().unwrap()["DATABASE_URL"];
+        assert!(url.contains("mysql://stratus:hunter2@"));
+        assert!(url.contains("siren-mysql.default.svc.cluster.local:3306/stratus"));
+
+        let service = database_service_for(&database);
+        let spec = service.spec.unwrap();
+        assert_eq!(spec.ports.as_ref().unwrap()[0].port, 3306);
+        assert_eq!(spec.ports.as_ref().unwrap()[0].name.as_deref(), Some("mysql"));
+
+        let direct = database_direct_service_for(&database);
+        assert_eq!(direct.spec.unwrap().ports.unwrap()[0].port, 3306);
+
+        let wake = database_wake_deployment_for(&database);
+        let wake_pod = wake.spec.unwrap().template.spec.unwrap();
+        assert!(
+            wake_pod.containers[0]
+                .env
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|env| env.name == "WAKE_TARGET_PORT" && env.value.as_deref() == Some("3306"))
+        );
+
+        // Postgres-only extras are skipped even if the spec asks for them.
+        assert!(database_backup_cronjob_for(&database).is_none());
+        let mut with_extensions = database.clone();
+        with_extensions.spec.extensions = vec!["vector".to_string()];
+        assert!(database_extensions_job(&with_extensions).is_none());
     }
 
     #[test]

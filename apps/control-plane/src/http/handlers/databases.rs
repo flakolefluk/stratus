@@ -73,6 +73,36 @@ async fn database_scope(database: &str) -> Result<crate::services::clusters::Res
     }
 }
 
+/// Engine stored on a managed database CR (`postgres` for older rows).
+async fn database_engine(database: &str) -> Result<String, Response> {
+    let scope = database_scope(database).await?;
+    let resource = scope
+        .resources()
+        .get("Database", "databases", database)
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?
+        .ok_or_else(|| (StatusCode::NOT_FOUND, "database not found").into_response())?;
+
+    Ok(resource
+        .pointer("/spec/engine")
+        .and_then(Value::as_str)
+        .unwrap_or("postgres")
+        .to_string())
+}
+
+/// Postgres-only inspection and maintenance endpoints reject MySQL for now.
+async fn ensure_postgres(database: &str) -> Result<(), Response> {
+    if database_engine(database).await?.eq_ignore_ascii_case("mysql") {
+        return Err((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "this operation is not available for bundled MySQL yet",
+        )
+            .into_response());
+    }
+
+    Ok(())
+}
+
 enum CreateError {
     Invalid(String),
     Unavailable(String),
@@ -131,6 +161,52 @@ fn external_target(form: &CreateDatabase) -> Result<Option<ExternalTarget>, Stri
         host,
         port,
     }))
+}
+
+/// Normalize the requested engine and reject Postgres-only options for
+/// bundled MySQL.
+fn managed_engine(form: &CreateDatabase) -> Result<&'static str, String> {
+    let engine = form
+        .engine
+        .as_deref()
+        .map(str::trim)
+        .filter(|engine| !engine.is_empty())
+        .unwrap_or("postgres")
+        .to_ascii_lowercase();
+    let engine = match engine.as_str() {
+        "postgres" | "postgresql" => "postgres",
+        "mysql" => "mysql",
+        _ => return Err("engine must be postgres or mysql".to_string()),
+    };
+
+    if engine == "mysql" {
+        let unsupported = [
+            (
+                form.extensions.as_ref().is_some_and(|values| !values.is_empty()),
+                "extensions are not available for bundled MySQL",
+            ),
+            (
+                form.pool_size.is_some_and(|size| size > 0),
+                "connection pooling is only available for Postgres",
+            ),
+            (
+                form.read_replicas.is_some_and(|count| count > 0),
+                "read replicas are only available for Postgres",
+            ),
+            (
+                form.backup_schedule
+                    .as_deref()
+                    .is_some_and(|value| !value.trim().is_empty()),
+                "scheduled backups are not available for bundled MySQL yet",
+            ),
+        ];
+
+        if let Some((_, message)) = unsupported.into_iter().find(|(requested, _)| *requested) {
+            return Err(message.to_string());
+        }
+    }
+
+    Ok(engine)
 }
 
 /// Split `host:port`, including bracketed IPv6 hosts.
@@ -282,6 +358,15 @@ pub async fn update(Params(database): Params<String>, Valid(form): Valid<UpdateD
 
     let target = scope.resources();
 
+    let touches_postgres_only = form.extensions.as_ref().is_some_and(|values| !values.is_empty())
+        || matches!(form.pool_size, Sometimes::Present(Some(_)))
+        || matches!(form.read_replicas, Sometimes::Present(Some(_)))
+        || matches!(&form.backup_schedule, Sometimes::Present(Some(value)) if !value.trim().is_empty());
+
+    if touches_postgres_only && let Err(response) = ensure_postgres(&database).await {
+        return response;
+    }
+
     let mut spec = json!({});
 
     if let Some(storage_gb) = form.storage_gb {
@@ -425,6 +510,9 @@ pub async fn restore_to_time(Params(database): Params<String>, Valid(form): Vali
     )
     .await
     {
+        return response;
+    }
+    if let Err(response) = ensure_postgres(&database).await {
         return response;
     }
     let scope = match database_scope(&database).await {
@@ -664,10 +752,12 @@ async fn create(application: &Application, form: CreateDatabase) -> Result<Value
         }));
     }
 
+    let engine = managed_engine(&form).map_err(CreateError::Invalid)?;
+    let default_version = if engine == "mysql" { "8.4" } else { "17" };
     let spec = json!({
         "application": application.slug,
-        "engine": form.engine.unwrap_or_else(|| "postgres".to_string()),
-        "version": form.version.unwrap_or_else(|| "17".to_string()),
+        "engine": engine,
+        "version": form.version.unwrap_or_else(|| default_version.to_string()),
         "storageGb": form.storage_gb.unwrap_or(1),
         "extensions": form.extensions.unwrap_or_default(),
     });
@@ -709,6 +799,9 @@ pub async fn extensions(Params(database): Params<String>) -> Response {
     {
         return response;
     }
+    if let Err(response) = ensure_postgres(&database).await {
+        return response;
+    }
     let scope = match database_scope(&database).await {
         Ok(scope) => scope,
         Err(response) => return response,
@@ -733,6 +826,9 @@ pub async fn activity(Params(database): Params<String>) -> Response {
     {
         return response;
     }
+    if let Err(response) = ensure_postgres(&database).await {
+        return response;
+    }
     let scope = match database_scope(&database).await {
         Ok(scope) => scope,
         Err(response) => return response,
@@ -755,6 +851,9 @@ pub async fn maintenance(Params(database): Params<String>, Valid(form): Valid<Da
     )
     .await
     {
+        return response;
+    }
+    if let Err(response) = ensure_postgres(&database).await {
         return response;
     }
     let scope = match database_scope(&database).await {
@@ -816,6 +915,9 @@ pub async fn parameters(Params(database): Params<String>) -> Response {
     {
         return response;
     }
+    if let Err(response) = ensure_postgres(&database).await {
+        return response;
+    }
     let scope = match database_scope(&database).await {
         Ok(scope) => scope,
         Err(response) => return response,
@@ -851,6 +953,9 @@ pub async fn parameter_history(
     {
         return response;
     }
+    if let Err(response) = ensure_postgres(&database).await {
+        return response;
+    }
 
     let changes = crate::services::audit::history("database.parameter_set", &database, query.limit as u64).await;
 
@@ -870,6 +975,9 @@ pub async fn set_parameter(
     )
     .await
     {
+        return response;
+    }
+    if let Err(response) = ensure_postgres(&database).await {
         return response;
     }
     let scope = match database_scope(&database).await {
@@ -934,6 +1042,9 @@ pub async fn tables(Params(database): Params<String>) -> Response {
     {
         return response;
     }
+    if let Err(response) = ensure_postgres(&database).await {
+        return response;
+    }
     let scope = match database_scope(&database).await {
         Ok(scope) => scope,
         Err(response) => return response,
@@ -956,6 +1067,9 @@ pub async fn stats(Params(database): Params<String>) -> Response {
     )
     .await
     {
+        return response;
+    }
+    if let Err(response) = ensure_postgres(&database).await {
         return response;
     }
     let scope = match database_scope(&database).await {
@@ -987,6 +1101,9 @@ pub async fn reset_slow_queries(Params(database): Params<String>, Valid(form): V
     )
     .await
     {
+        return response;
+    }
+    if let Err(response) = ensure_postgres(&database).await {
         return response;
     }
     let scope = match database_scope(&database).await {
@@ -1044,6 +1161,9 @@ pub async fn terminate(Params((database, pid)): Params<(String, i64)>, Valid(for
     {
         return response;
     }
+    if let Err(response) = ensure_postgres(&database).await {
+        return response;
+    }
     let scope = match database_scope(&database).await {
         Ok(scope) => scope,
         Err(response) => return response,
@@ -1086,6 +1206,9 @@ pub async fn slow_queries(Params(database): Params<String>, Query(query): Query<
     {
         return response;
     }
+    if let Err(response) = ensure_postgres(&database).await {
+        return response;
+    }
     let scope = match database_scope(&database).await {
         Ok(scope) => scope,
         Err(response) => return response,
@@ -1109,6 +1232,9 @@ pub async fn slow_queries_export(Params(database): Params<String>, Query(query):
     )
     .await
     {
+        return response;
+    }
+    if let Err(response) = ensure_postgres(&database).await {
         return response;
     }
     let scope = match database_scope(&database).await {
@@ -1186,6 +1312,9 @@ pub async fn promote_replica(Params(database): Params<String>, Valid(form): Vali
     )
     .await
     {
+        return response;
+    }
+    if let Err(response) = ensure_postgres(&database).await {
         return response;
     }
     let scope = match database_scope(&database).await {
@@ -1298,7 +1427,7 @@ pub async fn restart_web(Params(database): Params<String>) -> Response {
 
 #[cfg(test)]
 mod tests {
-    use super::{CreateDatabase, external_target, split_host_port};
+    use super::{CreateDatabase, external_target, managed_engine, split_host_port};
 
     fn form(external: bool, url: Option<&str>) -> CreateDatabase {
         CreateDatabase {
@@ -1344,6 +1473,50 @@ mod tests {
         assert!(external_target(&form(true, Some("redis://cache:6379"))).is_err());
         assert!(external_target(&form(true, Some("postgres://user@/app"))).is_err());
         assert!(external_target(&form(true, Some("not a url"))).is_err());
+    }
+
+    #[test]
+    fn normalizes_engines_and_defaults_to_postgres() {
+        assert_eq!(managed_engine(&form(false, None)).unwrap(), "postgres");
+
+        let mut mysql = form(false, None);
+        mysql.engine = Some("MySQL".to_string());
+        assert_eq!(managed_engine(&mysql).unwrap(), "mysql");
+
+        let mut postgresql = form(false, None);
+        postgresql.engine = Some("postgresql".to_string());
+        assert_eq!(managed_engine(&postgresql).unwrap(), "postgres");
+
+        let mut unknown = form(false, None);
+        unknown.engine = Some("oracle".to_string());
+        assert!(managed_engine(&unknown).is_err());
+    }
+
+    fn mysql_form() -> CreateDatabase {
+        let mut form = form(false, None);
+        form.engine = Some("mysql".to_string());
+        form
+    }
+
+    #[test]
+    fn mysql_rejects_postgres_only_options() {
+        assert!(managed_engine(&mysql_form()).is_ok());
+
+        let mut extensions = mysql_form();
+        extensions.extensions = Some(vec!["vector".to_string()]);
+        assert!(managed_engine(&extensions).unwrap_err().contains("extensions"));
+
+        let mut pooled = mysql_form();
+        pooled.pool_size = Some(20);
+        assert!(managed_engine(&pooled).unwrap_err().contains("pooling"));
+
+        let mut replicas = mysql_form();
+        replicas.read_replicas = Some(1);
+        assert!(managed_engine(&replicas).unwrap_err().contains("read replicas"));
+
+        let mut backups = mysql_form();
+        backups.backup_schedule = Some("0 2 * * *".to_string());
+        assert!(managed_engine(&backups).unwrap_err().contains("backups"));
     }
 
     #[test]

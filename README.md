@@ -127,7 +127,7 @@ Dashboard / CLI / API / MCP
 
 - **Control plane:** Laravel Rust, Inertia + React, Postgres, Valkey.
 - **Data plane:** Rust operator (`kube-rs`) + CRDs on Kubernetes (k3s by default), Rust gateway, BuildKit, Zot.
-- **Resources:** CloudNativePG (Postgres), Percona/MySQL Operator (later), Valkey, external S3-compatible storage, Reverb.
+- **Resources:** CloudNativePG (Postgres), bundled MySQL (provisioning; stats/users/backups pending), Valkey, external S3-compatible storage, Reverb.
 - **Clients:** Rust CLI, OpenAPI SDKs, Rust MCP server.
 - **Agents:** Laravel Rust skills in `.agents/skills/` (copied from Siren).
 
@@ -167,7 +167,7 @@ Detailed milestones and acceptance criteria are in the plan.
 2. Control plane: **Laravel Rust** (decided; see ADR-0005).
 3. v1 runtime scope: **Laravel Rust only in v0.1**, other runtimes later (decided).
 4. License: **Apache-2.0** (decided).
-5. Data services: **bundle Postgres + Valkey; external MySQL and object storage in v0.1** (recommended).
+5. Data services: **bundle Postgres, MySQL (provisioning first), and Valkey; external object storage in v0.1** (recommended).
 
 See [§19 of the plan](docs/01-open-source-plan.md#19-decisions-needed-before-coding) for the full list.
 

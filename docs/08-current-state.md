@@ -6,8 +6,9 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **620 loops**. This pass (610-620) completed multi-cluster end
-> to end, closed the egress-enforcement proof, and finished route telemetry:
+> Snapshot after **622 loops**. This pass (610-622) completed multi-cluster end
+> to end, closed the egress-enforcement proof, finished route telemetry, added
+> ACME issuance, and started bundled MySQL:
 >
 > - **610** application `cluster` + deploy/env/secret/command routing
 > - **611** Terraform `stratus_application.cluster`
@@ -21,9 +22,10 @@
 > - **619** cluster health probes the edge gateway
 > - **620** route traffic aggregated from every registered edge
 > - **621** ACME certificates via a chart-managed cert-manager issuer
+> - **622** bundled MySQL provisioning (server, URL, guards)
 >
-> Remaining v1.0: public install/publishing, bundled MySQL, keyless cosign,
-> and multi-node HA.
+> Remaining v1.0: public install/publishing, MySQL stats/users/backups,
+> keyless cosign, and multi-node HA.
 > Reverb/preview injected URLs still point at the local gateway; a real cloud
 > metadata endpoint is needed to close the CIDR-exception check.
 
@@ -45,7 +47,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 276 control-plane (417 total), 6 Go provider tests + 2 acceptance,
+- **Tests:** 278 control-plane + 31 operator (420 total), 6 Go provider tests + 2 acceptance,
   281 MCP tools; Rust client 233 models / 344 methods.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
@@ -71,6 +73,15 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 622 shipped:** bundled MySQL provisioning. The operator renders a
+  `mysql:8.4` Deployment (PVC at `/var/lib/mysql`, 3306, `mysqladmin` readiness,
+  `MYSQL_*` env from the credentials Secret), skips WAL/HBA/basebackup/pg_dump/
+  extensions/replicas, and emits an `mysql://` `DATABASE_URL`; Service,
+  direct, and wake proxy use 3306. Create validates the engine (default version
+  8.4) and rejects Postgres-only options; Postgres-only inspection endpoints,
+  users, and backups return 422 for MySQL. Verified live: `mysql-probe` ran
+  MySQL 8.4.13 with database `stratus`, correct URL, guards, and a clean
+  delete. Tests 278 control-plane + 31 operator (420 total).
 - **Loop 621 shipped:** ACME certificates. `deploy/helm/stratus` renders an
   optional ACME ClusterIssuer (`gateway.tls.acme.*`: HTTP-01 ingress class or
   DNS-01 Route53/Cloudflare credentials) and points
@@ -159,8 +170,8 @@
      `deploy/install/k3s.sh`, and `scripts/chart-*.sh` exist, but the published
      images are not on ghcr, so a cold-install test needs local image builds or
      a registry push. Do this only with an image-publishing decision.
-  2. **Bundled MySQL.** The operator provisions Postgres only; MySQL needs
-     image, reconciler, backups, users, and metrics. Large.
+  2. **MySQL follow-ups.** Provisioning ships (loop 622); add stats, user
+     management, `mysqldump` backups, and metrics for bundled MySQL.
   3. **Keyless cosign** (needs OIDC identity) and **multi-node HA** (needs
      extra nodes and a Postgres HA operator). Blocked on infrastructure.
   4. **DNS-01 against a real provider** (Route53/Cloudflare): the chart
