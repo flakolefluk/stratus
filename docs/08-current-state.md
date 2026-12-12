@@ -447,7 +447,8 @@
   pending migrations" on the next rollout; pod Ready and Service reachable.
 - **Tests 413** (domain 37, control plane 272, generated Rust client 5, shared
   secrets 10, operator 30, gateway 47, CLI 4, MCP 4, wake proxy 4), **281 MCP
-  tools**; Rust client **233 models / 344 methods**.
+  tools**; Rust client **233 models / 344 methods**. Loop 612 added no
+  tests (routing is exercised live); control plane still 272.
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 pods at rest (production asleep after checks), 0 Jobs,
   only the `siren` application and PR 7 preview, the operator `smoke` fixture,

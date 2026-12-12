@@ -191,6 +191,16 @@ loop was verified live against local provider stubs before its docs and commit.
 CI was batched and checked at milestones; two intermediate runs caught a
 software-crate workspace issue and nothing else.
 
+### Multi-cluster managed resources (loop 612)
+
+A second pass in the same session routed managed resources after deploy
+routing. The refactor touched ~100 call sites across six handlers and a dozen
+services; the shared `ResourceScope` plus `ResourceScope::locate` kept the
+per-handler change small. Three release builds were needed (initial, the
+backup-Job cascade fix, and a final confirmation), each a single binary in the
+shared target with the target removed afterwards. Disk stayed between 4.2 GB
+and 8.0 GB free; the CI target lives on the external SSD.
+
 ### Multi-cluster routing (loop 610)
 
 The first loop after the loop-609 compaction resumed at **~38k context**, ran
