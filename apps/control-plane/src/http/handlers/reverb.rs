@@ -25,7 +25,7 @@ pub async fn show(environment: Environment) -> Response {
         return response;
     }
 
-    match reverb::status(&environment.slug).await {
+    match reverb::status_for(&environment).await {
         Ok(status) => Json(status).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
@@ -37,21 +37,13 @@ pub async fn attach(environment: Environment, Valid(form): Valid<EnableReverb>) 
         return response;
     }
 
-    let application = match crate::models::Application::find_or_fail(environment.application_id).await {
-        Ok(application) => application,
-        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
-    };
-    if let Err(error) = crate::services::clusters::ensure_local(&application, "managed Reverb") {
-        return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response();
-    }
-
     let input = AttachInput {
         host: form.host.filter(|host| !host.trim().is_empty()),
         replicas: form.replicas,
         allowed_origins: form.allowed_origins.map(|origins| reverb::parse_origins(&origins)),
     };
 
-    match reverb::attach(&environment.slug, input).await {
+    match reverb::attach_for(&environment, input).await {
         Ok(status) => Json(status).into_response(),
         Err(error) if reverb::is_conflict(&error) => (StatusCode::CONFLICT, error).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
@@ -64,7 +56,7 @@ pub async fn detach(environment: Environment) -> Response {
         return response;
     }
 
-    match reverb::detach(&environment.slug).await {
+    match reverb::detach_for(&environment).await {
         Ok(status) => Json(status).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
@@ -102,10 +94,10 @@ pub async fn update_web(environment: Environment, Valid(form): Valid<ReverbActio
     }
 
     let result = if form.action.as_deref() == Some("disable") {
-        reverb::detach(&environment.slug).await
+        reverb::detach_for(&environment).await
     } else {
-        reverb::attach(
-            &environment.slug,
+        reverb::attach_for(
+            &environment,
             AttachInput {
                 host: form.host.filter(|host| !host.trim().is_empty()),
                 replicas: form.replicas,

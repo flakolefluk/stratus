@@ -1499,7 +1499,7 @@ async fn rollback_import(
         let _ = resources.delete(kind, plural, name).await;
     }
     for environment in environments {
-        let _ = crate::services::reverb::remove(&environment.slug).await;
+        let _ = crate::services::reverb::remove_for(environment).await;
         let _ = target.delete(&environment.slug).await;
         let _ = environment.clone().delete().await;
     }
@@ -2454,9 +2454,17 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
                 replicas: Some(reverb.replicas),
                 allowed_origins: None,
             };
-            let attached = match crate::services::reverb::attach(&new_slug, input).await {
+            let scope = match crate::services::clusters::ResourceScope::for_application(&application).await {
+                Ok(scope) => scope,
+                Err(error) => {
+                    rollback_import(&target, &resources_target, &application, &created, &created_resources).await;
+                    return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+                }
+            };
+            let attached = match crate::services::reverb::attach(&scope, &new_slug, input).await {
                 Err(error) if crate::services::reverb::is_conflict(&error) => {
                     crate::services::reverb::attach(
+                        &scope,
                         &new_slug,
                         crate::services::reverb::AttachInput {
                             host: None,

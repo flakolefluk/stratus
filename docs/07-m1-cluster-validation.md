@@ -8125,6 +8125,41 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### Multi-cluster Reverb, previews, and org secrets (loop 613)
+
+The last local-only pieces moved to the application's cluster:
+
+- **Organization shared secrets** are copied beside the CR on environment
+  creation and re-replicated whenever the organization's secret changes.
+  Replication replaces the Secret (delete + create) so removed keys disappear,
+  and deleting the last key removes the remote Secret.
+- **Managed Reverb** resolves the environment's cluster: `attach`, `status`,
+  `detach`, and `remove` take a `ResourceScope`, with `*_for(&Environment)`
+  helpers; the CR, its Deployment, and the injected variables live with the
+  environment. The orphan sweep iterates every registration.
+- **Previews** (CR, derived environment, database branch jobs, update/delete)
+  use the application's cluster. `PreviewTarget`/`PreviewBranches` gained
+  `with_client` and `ResourceScope` exposes both.
+
+Verified live with `full-mc` (`cluster=alt`, `multicluster-probe`):
+
+| Step | Result |
+|---|---|
+| Org secret PUT `/organizations/local/secrets` | replicated `org-local-secrets` into alt (`SHARED_PROBE=v1`) |
+| New environment | secret copied on creation; deleting it and creating `full-mc2` restored it |
+| Org secret replace / delete | `v2` replicated; deleting the last key removed the alt Secret |
+| Reverb attach | **200**; `Reverb/full-mc-reverb` + Deployment in alt, env vars `BROADCAST_CONNECTION=reverb`, `REVERB_HOST=stratus-gateway.default.svc...` |
+| Reverb detach | **200**; CR and Deployment gone |
+| Preview create | **200**; `Preview/full-mc-pr-7` + `Environment/full-mc-pr-7` in alt |
+| Preview list | status advanced to **ready** from the routed CR |
+| Preview update | host patched on the alt CR |
+| Preview delete | **204**; CR and derived environment removed |
+| Delete app | 204; everything in alt removed, `default` untouched |
+
+Remaining for a real second cluster: the injected `REVERB_HOST` and preview
+gateway URLs point at the control plane's gateway, which is local-only; edge
+traffic needs a reachable gateway per cluster.
+
 ### Multi-cluster managed resources (loop 612)
 
 Managed resources now live on the application's cluster. `clusters` gained

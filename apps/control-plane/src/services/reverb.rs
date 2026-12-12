@@ -12,7 +12,6 @@ use rand::Rng;
 use serde_json::{Value, json};
 
 use crate::services::environments::EnvironmentTarget;
-use crate::services::resources::ResourceTarget;
 
 const REVERB_PORT: u16 = 8080;
 
@@ -282,10 +281,12 @@ pub struct AttachInput {
 }
 
 /// Create or update the environment's `Reverb` CR and inject its variables.
-pub async fn attach(environment: &str, input: AttachInput) -> Result<Value, String> {
-    let target = EnvironmentTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
+pub async fn attach(
+    scope: &crate::services::clusters::ResourceScope,
+    environment: &str,
+    input: AttachInput,
+) -> Result<Value, String> {
+    let target = EnvironmentTarget::with_client(scope.client.clone(), scope.namespace.clone());
 
     let spec = target.spec(environment).await?;
     let image = spec
@@ -300,9 +301,7 @@ pub async fn attach(environment: &str, input: AttachInput) -> Result<Value, Stri
     let replicas = input.replicas.unwrap_or(1).clamp(1, 10);
     let name = reverb_name(environment);
 
-    let resources = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
+    let resources = scope.resources();
     let reverbs = resources.list_all("Reverb", "reverbs").await?;
     let host = choose_host(input.host, &reverbs, &name, environment)?;
 
@@ -346,42 +345,47 @@ pub async fn attach(environment: &str, input: AttachInput) -> Result<Value, Stri
         )
         .await?;
 
-    status(environment).await
+    status(scope, environment).await
 }
 
 /// Delete the environment's `Reverb` CR and remove its variables.
-pub async fn detach(environment: &str) -> Result<Value, String> {
-    remove(environment).await?;
+pub async fn detach(scope: &crate::services::clusters::ResourceScope, environment: &str) -> Result<Value, String> {
+    remove(scope, environment).await?;
 
-    let target = EnvironmentTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
+    let target = EnvironmentTarget::with_client(scope.client.clone(), scope.namespace.clone());
     let removals = REVERB_KEYS
         .iter()
         .map(|key| (key.to_string(), Value::Null))
         .collect::<serde_json::Map<String, Value>>();
     target.update(environment, json!({ "env": removals })).await?;
 
-    status(environment).await
+    status(scope, environment).await
 }
 
 /// Delete the environment's Reverb CR without touching its variables.
 ///
 /// Used when the environment is being deleted: patching its spec afterwards
 /// would be pointless.
-pub async fn remove(environment: &str) -> Result<(), String> {
-    ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?
+pub async fn remove(scope: &crate::services::clusters::ResourceScope, environment: &str) -> Result<(), String> {
+    scope
+        .resources()
         .delete("Reverb", "reverbs", &reverb_name(environment))
         .await
 }
 
 /// Delete Reverb CRs whose environment no longer exists.
 pub async fn prune_orphans() -> Result<usize, String> {
-    let resources = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
+    let mut removed = 0;
+
+    for scope in crate::services::clusters::candidate_scopes().await? {
+        removed += prune_scope(&scope).await?;
+    }
+
+    Ok(removed)
+}
+
+async fn prune_scope(scope: &crate::services::clusters::ResourceScope) -> Result<usize, String> {
+    let resources = scope.resources();
     let reverbs = resources.list_all("Reverb", "reverbs").await?;
     let environments = resources
         .list_all("Environment", "environments")
@@ -400,11 +404,9 @@ pub async fn prune_orphans() -> Result<usize, String> {
 }
 
 /// Managed Reverb state for an environment.
-pub async fn status(environment: &str) -> Result<Value, String> {
+pub async fn status(scope: &crate::services::clusters::ResourceScope, environment: &str) -> Result<Value, String> {
     let name = reverb_name(environment);
-    let resources = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
+    let resources = scope.resources();
 
     let Some(reverb) = resources.get("Reverb", "reverbs", &name).await? else {
         return Ok(json!({ "enabled": false, "name": name }));
@@ -430,6 +432,34 @@ pub async fn status(environment: &str) -> Result<Value, String> {
         "url": status.get("url").cloned().unwrap_or(Value::Null),
         "image": spec.get("image").cloned().unwrap_or(Value::Null),
     }))
+}
+
+/// Managed Reverb state for an environment, on its application's cluster.
+pub async fn status_for(environment: &crate::models::Environment) -> Result<Value, String> {
+    let scope = crate::services::clusters::ResourceScope::for_environment(environment).await?;
+
+    status(&scope, &environment.slug).await
+}
+
+/// Enable Reverb on an environment's application cluster.
+pub async fn attach_for(environment: &crate::models::Environment, input: AttachInput) -> Result<Value, String> {
+    let scope = crate::services::clusters::ResourceScope::for_environment(environment).await?;
+
+    attach(&scope, &environment.slug, input).await
+}
+
+/// Disable Reverb on an environment's application cluster.
+pub async fn detach_for(environment: &crate::models::Environment) -> Result<Value, String> {
+    let scope = crate::services::clusters::ResourceScope::for_environment(environment).await?;
+
+    detach(&scope, &environment.slug).await
+}
+
+/// Remove an environment's Reverb CR without patching its spec.
+pub async fn remove_for(environment: &crate::models::Environment) -> Result<(), String> {
+    let scope = crate::services::clusters::ResourceScope::for_environment(environment).await?;
+
+    remove(&scope, &environment.slug).await
 }
 
 #[cfg(test)]

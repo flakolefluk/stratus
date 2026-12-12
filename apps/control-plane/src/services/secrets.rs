@@ -59,6 +59,55 @@ fn settings_from(environment: &str, secret: &Secret) -> Option<EcrSettings> {
     })
 }
 
+/// Copy an organization's shared secret into another cluster.
+///
+/// The environment CR references `org-<slug>-secrets` in its own namespace;
+/// routed environments therefore need a copy beside the CR.
+pub async fn copy_org_secret(
+    organization: &str,
+    scope: &crate::services::clusters::ResourceScope,
+) -> Result<(), String> {
+    let local = EnvironmentSecrets::connect(crate::services::clusters::local_namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+    let name = org_secret_name(organization);
+    let values = local.values_named(&name).await?;
+
+    scope.secrets().replace_named(&name, &values).await
+}
+
+/// Replicate an organization's secret to every cluster its apps deploy to.
+pub async fn replicate_org_secret(organization: &crate::models::Organization) -> Result<usize, String> {
+    let applications = crate::models::Application::query()
+        .filter(crate::models::Application::organization_id.eq(organization.id))
+        .get()
+        .await
+        .map_err(|error| error.to_string())?;
+
+    let mut clusters: Vec<String> = applications
+        .iter()
+        .filter_map(|application| {
+            application
+                .cluster
+                .as_deref()
+                .map(str::trim)
+                .filter(|cluster| !cluster.is_empty())
+                .map(ToString::to_string)
+        })
+        .collect();
+    clusters.sort();
+    clusters.dedup();
+
+    for cluster in &clusters {
+        let Ok(scope) = crate::services::clusters::ResourceScope::for_cluster(cluster).await else {
+            continue;
+        };
+        copy_org_secret(&organization.slug, &scope).await?;
+    }
+
+    Ok(clusters.len())
+}
+
 pub struct EnvironmentSecrets {
     client: kube::Client,
     namespace: String,
@@ -135,6 +184,29 @@ impl EnvironmentSecrets {
         }
 
         Ok(())
+    }
+
+    /// Replace a Secret's string data, deleting keys that are no longer set.
+    pub async fn replace_named(&self, name: &str, values: &BTreeMap<String, String>) -> Result<(), String> {
+        let secrets: Api<Secret> = Api::namespaced(self.client.clone(), &self.namespace);
+
+        if values.is_empty() {
+            return self.delete_named(name).await;
+        }
+
+        if secrets
+            .get_opt(name)
+            .await
+            .map_err(|error| error.to_string())?
+            .is_some()
+        {
+            secrets
+                .delete(name, &Default::default())
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+
+        self.apply_named(name, values).await
     }
 
     pub async fn delete_named(&self, name: &str) -> Result<(), String> {

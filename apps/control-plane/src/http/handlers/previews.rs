@@ -9,10 +9,7 @@ use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::environments::EnvironmentTarget;
 use crate::services::notifications;
-use crate::services::preview_branches::{
-    BranchUrl, PreviewBranches, branch_database, branch_database_generation, is_branch_database,
-};
-use crate::services::previews::PreviewTarget;
+use crate::services::preview_branches::{BranchUrl, branch_database, branch_database_generation, is_branch_database};
 use crate::services::quotas;
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
@@ -70,10 +67,6 @@ pub struct StorePreview {
     sleep_timeout_seconds: Option<i64>,
 }
 
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
-}
-
 fn environment_name(application: &Application, pull_request: i64) -> String {
     stratus_domain::preview::environment_name(&application.slug, pull_request as u64)
 }
@@ -97,7 +90,9 @@ pub async fn index_json(
         .get()
         .await?;
 
-    if let Ok(target) = PreviewTarget::connect(namespace()).await {
+    if let Ok(scope) = crate::services::clusters::ResourceScope::for_application(&application).await
+        && let target = scope.previews()
+    {
         for preview in &mut previews {
             let name = environment_name(&application, preview.pull_request);
 
@@ -116,10 +111,6 @@ pub async fn index_json(
 
 /// Create a preview from the dashboard, then return to the application.
 pub async fn store_web(application: Application, Valid(form): Valid<StorePreview>) -> Response {
-    if let Err(error) = crate::services::clusters::ensure_local(&application, "previews") {
-        return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response();
-    }
-
     if let Err(response) = access::require_application(&application, Access::Write).await {
         return response;
     }
@@ -151,10 +142,6 @@ pub async fn destroy_web(preview: Preview) -> Response {
 }
 
 pub async fn store(application: Application, Valid(form): Valid<StorePreview>) -> Response {
-    if let Err(error) = crate::services::clusters::ensure_local(&application, "previews") {
-        return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response();
-    }
-
     if let Err(response) = access::require_application(&application, Access::Write).await {
         return response;
     }
@@ -245,9 +232,10 @@ async fn create_preview(application: Application, form: StorePreview) -> Result<
         }
     };
 
-    let target = PreviewTarget::connect(namespace())
+    let scope = crate::services::clusters::ResourceScope::for_application(&application)
         .await
-        .map_err(|error| ResponseError::Cluster(error.to_string()))?;
+        .map_err(ResponseError::Cluster)?;
+    let target = scope.previews();
 
     let mut env = form.env.clone().unwrap_or_default();
 
@@ -263,9 +251,7 @@ async fn create_preview(application: Application, form: StorePreview) -> Result<
             .clone()
             .or_else(|| std::env::var("STRATUS_PREVIEW_BASE_ENV").ok())
             .unwrap_or_else(|| "production".to_string());
-        let base_target = EnvironmentTarget::connect(namespace())
-            .await
-            .map_err(|error| ResponseError::Cluster(error.to_string()))?;
+        let base_target = EnvironmentTarget::with_client(scope.client.clone(), scope.namespace.clone());
         let base_spec = base_target.spec(&base_name).await.map_err(ResponseError::Cluster)?;
         let base_url = base_spec
             .pointer("/env/DATABASE_URL")
@@ -275,9 +261,8 @@ async fn create_preview(application: Application, form: StorePreview) -> Result<
             .ok_or_else(|| ResponseError::Cluster("invalid base DATABASE_URL".to_string()))?;
         let database = branch_database(&parsed.database, form.pull_request);
 
-        PreviewBranches::connect(namespace())
-            .await
-            .map_err(|error| ResponseError::Cluster(error.to_string()))?
+        scope
+            .preview_branches()
             .create(&name, base_url, &database)
             .await
             .map_err(ResponseError::Cluster)?;
@@ -286,7 +271,7 @@ async fn create_preview(application: Application, form: StorePreview) -> Result<
     }
 
     let env = (!env.is_empty()).then_some(env);
-    let resources = crate::services::previews::attachable_resources(&application.slug)
+    let resources = crate::services::previews::attachable_resources(&application)
         .await
         .map_err(ResponseError::Cluster)?;
 
@@ -335,10 +320,11 @@ pub async fn update(preview: Preview, Valid(form): Valid<UpdatePreview>) -> Resp
 
     let name = environment_name(&application, preview.pull_request);
 
-    let target = match PreviewTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match crate::services::clusters::ResourceScope::for_application(&application).await {
+        Ok(scope) => scope,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
+    let target = scope.previews();
 
     let mut spec = match target.spec(&name).await {
         Ok(Some(spec)) => spec,
@@ -441,10 +427,11 @@ pub async fn refresh_database(preview: Preview) -> Response {
     };
     let name = environment_name(&application, preview.pull_request);
 
-    let target = match PreviewTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
+    let scope = match crate::services::clusters::ResourceScope::for_application(&application).await {
+        Ok(scope) => scope,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
+    let target = scope.previews();
     let mut spec = match target.spec(&name).await {
         Ok(Some(spec)) => spec,
         Ok(None) => return (StatusCode::NOT_FOUND, "preview not found").into_response(),
@@ -470,10 +457,7 @@ pub async fn refresh_database(preview: Preview) -> Response {
         .map(ToString::to_string)
         .or_else(|| std::env::var("STRATUS_PREVIEW_BASE_ENV").ok())
         .unwrap_or_else(|| "production".to_string());
-    let base_target = match EnvironmentTarget::connect(namespace()).await {
-        Ok(target) => target,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let base_target = EnvironmentTarget::with_client(scope.client.clone(), scope.namespace.clone());
     let base_spec = match base_target.spec(&base_name).await {
         Ok(spec) => spec,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
@@ -493,10 +477,7 @@ pub async fn refresh_database(preview: Preview) -> Response {
     };
 
     let database = branch_database_generation(&base.database, preview.pull_request);
-    let branches = match PreviewBranches::connect(namespace()).await {
-        Ok(branches) => branches,
-        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
-    };
+    let branches = scope.preview_branches();
     if let Err(error) = branches.create(&name, &base_url, &database).await {
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }

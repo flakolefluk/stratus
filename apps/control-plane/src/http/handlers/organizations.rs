@@ -79,6 +79,9 @@ pub async fn update_secrets(organization: Organization, Valid(form): Valid<Organ
     if let Err(error) = store.apply_named(&name, &form.secrets).await {
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
+    if let Err(error) = secrets::replicate_org_secret(&organization).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
 
     crate::services::audit::record(
         "organization.secrets_updated",
@@ -115,6 +118,9 @@ pub async fn destroy_secret(organization: Organization, Params(params): Params<K
     let name = secrets::org_secret_name(&organization.slug);
 
     if let Err(error) = store.remove_named(&name, &params.key).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+    if let Err(error) = secrets::replicate_org_secret(&organization).await {
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
 

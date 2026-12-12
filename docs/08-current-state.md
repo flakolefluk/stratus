@@ -27,6 +27,7 @@
 > - **608** Digest-pinned image policy (422 for unpinned deploys; verified).
 > - **609** Multi-cluster registry: sealed kubeconfigs in Postgres, admin API,
 >   health, CLI/MCP (281 tools).
+> - **613** Multi-cluster Reverb, previews, and org-secret replication.
 > - **612** Multi-cluster managed resources: routed CRUD, backups, stats,
 >   dashboard, autoscale, usage, sampling, and the delete cascade.
 > - **610** Multi-cluster deploy routing: `applications.cluster`, per-app
@@ -34,8 +35,9 @@
 >   422 guards for features that are still local-only. Verified live by
 >   deploying into a second namespace on the dev cluster.
 >
-> Remaining work: cluster-scoped Reverb/previews/gateway traffic,
-> a real second cluster, install/publishing, public ACME/DNS, bundled MySQL,
+> Remaining work: gateway/edge traffic for routed clusters (the injected
+> Reverb host and preview URLs point at the local gateway), a real second
+> cluster, install/publishing, public ACME/DNS, bundled MySQL,
 > keyless cosign, egress enforcement proof on a policy-capable CNI,
 > admission-time image verification, multi-node HA. See
 > `docs/09-session-performance.md` for the rules.
@@ -69,6 +71,14 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 613 shipped:** org-secret replication (created with the environment,
+  re-replicated on change, replace semantics), cluster-scoped managed Reverb
+  (CR/Deployment/variables, detach, orphan sweep), and cluster-scoped previews
+  (CR, derived environment, branch jobs, update/delete). Verified live on
+  `alt`: replicated `org-local-secrets`, `Reverb/full-mc-reverb` + Deployment,
+  `Preview/full-mc-pr-7` + environment, status `ready`, host update, delete,
+  and a clean app cascade. Previews/Reverb guards removed. Gateway URLs for
+  routed Reverb remain local. Tests 272.
 - **Loop 612 shipped:** multi-cluster managed resources. `ResourceScope` +
   locator route database/cache/queue/bucket/backup/user CRUD, stats, S3,
   dashboard pages, env logs/events/metrics, autoscale, usage, sampling,

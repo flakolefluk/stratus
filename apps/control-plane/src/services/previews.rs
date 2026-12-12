@@ -10,7 +10,7 @@ use serde_json::json;
 use crate::models::{Application, Environment, Preview};
 use crate::services::audit;
 use crate::services::notifications;
-use crate::services::preview_branches::{BranchUrl, PreviewBranches, is_branch_database};
+use crate::services::preview_branches::{BranchUrl, is_branch_database};
 
 pub struct PreviewTarget {
     client: kube::Client,
@@ -33,15 +33,13 @@ pub struct PreviewSpecInput<'a> {
 }
 
 /// Managed resources the application shares with previews.
-pub async fn attachable_resources(application: &str) -> Result<Vec<String>, String> {
-    let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
-    let target = super::resources::ResourceTarget::connect(namespace)
-        .await
-        .map_err(|error| error.to_string())?;
+pub async fn attachable_resources(application: &crate::models::Application) -> Result<Vec<String>, String> {
+    let scope = crate::services::clusters::ResourceScope::for_application(application).await?;
+    let target = scope.resources();
     let mut names = Vec::new();
 
     for (kind, plural) in [("Database", "databases"), ("Cache", "caches"), ("Queue", "queues")] {
-        for resource in target.list(kind, plural, application).await? {
+        for resource in target.list(kind, plural, &application.slug).await? {
             let preview = resource
                 .pointer("/spec/preview")
                 .and_then(serde_json::Value::as_bool)
@@ -63,6 +61,14 @@ impl PreviewTarget {
             client: kube::Client::try_default().await?,
             namespace: namespace.into(),
         })
+    }
+
+    /// Use an already-resolved client and namespace (multi-cluster routing).
+    pub fn with_client(client: kube::Client, namespace: impl Into<String>) -> Self {
+        Self {
+            client,
+            namespace: namespace.into(),
+        }
     }
 
     fn previews(&self) -> Api<DynamicObject> {
@@ -218,15 +224,15 @@ impl PreviewTarget {
 
 /// Delete a preview, its derived environment, and its database branch.
 pub async fn delete_preview(application: &Application, preview: Preview) -> Result<(), String> {
-    let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
     let name = stratus_domain::preview::environment_name(&application.slug, preview.pull_request as u64);
 
-    if let Ok(target) = PreviewTarget::connect(namespace.clone()).await {
+    if let Ok(scope) = crate::services::clusters::ResourceScope::for_application(application).await {
+        let target = scope.previews();
         if let Ok(Some(spec)) = target.spec(&name).await
             && let Some(branch_url) = spec.pointer("/env/DATABASE_URL").and_then(serde_json::Value::as_str)
             && BranchUrl::parse(branch_url).is_some_and(|url| is_branch_database(&url.database))
-            && let Ok(branches) = PreviewBranches::connect(namespace.clone()).await
         {
+            let branches = scope.preview_branches();
             let _ = branches.drop_branch(&name, branch_url).await;
         }
 

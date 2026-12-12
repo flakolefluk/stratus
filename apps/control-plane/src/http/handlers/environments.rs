@@ -255,7 +255,7 @@ pub async fn doctor(environment: Environment) -> Response {
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
     let variables = crate::services::environments::variables_from_spec(&spec);
-    let reverb_enabled = crate::services::reverb::status(&environment.slug)
+    let reverb_enabled = crate::services::reverb::status_for(&environment)
         .await
         .ok()
         .and_then(|status| status.get("enabled").and_then(serde_json::Value::as_bool))
@@ -387,7 +387,7 @@ pub async fn show(environment: Environment, Query(query): Query<VariablesQuery>)
         None => json!({ "available": false, "total": 0, "jobs": [] }),
     };
 
-    let reverb = crate::services::reverb::status(&environment.slug)
+    let reverb = crate::services::reverb::status_for(&environment)
         .await
         .unwrap_or_else(|_| json!({ "enabled": false }));
     let deploy_hook = crate::services::deploy_hooks::status(&environment)
@@ -1435,7 +1435,7 @@ async fn clone_environment(source: Environment, form: CloneEnvironment) -> Resul
         .await
         .map_err(ResponseError::Cluster)?;
     let mut spec = target.spec(&source.slug).await.map_err(ResponseError::Cluster)?;
-    let reverb_replicas = match crate::services::reverb::status(&source.slug).await {
+    let reverb_replicas = match crate::services::reverb::status_for(&source).await {
         Ok(status) if status["enabled"].as_bool() == Some(true) => {
             let replicas = status["replicas"].as_u64().unwrap_or(1) as u32;
             crate::services::reverb::strip_managed_env(&mut spec);
@@ -1483,8 +1483,8 @@ async fn clone_environment(source: Environment, form: CloneEnvironment) -> Resul
     }
 
     if let Some(replicas) = reverb_replicas
-        && let Err(error) = crate::services::reverb::attach(
-            &environment.slug,
+        && let Err(error) = crate::services::reverb::attach_for(
+            &environment,
             crate::services::reverb::AttachInput {
                 host: Some(crate::services::reverb::clone_host(&environment.slug)),
                 replicas: Some(replicas),
@@ -2669,13 +2669,13 @@ pub async fn destroy(environment: Environment) -> Response {
         let _ = store.delete(&name).await;
     }
 
+    // The Reverb CR is not owned by the Environment, so delete it explicitly.
+    // The hourly orphan sweep catches anything left behind by a failed call.
+    let _ = crate::services::reverb::remove_for(&environment).await;
+
     if let Err(error) = environment.delete().await {
         return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
     }
-
-    // The Reverb CR is not owned by the Environment, so delete it explicitly.
-    // The hourly orphan sweep catches anything left behind by a failed call.
-    let _ = crate::services::reverb::remove(&name).await;
 
     StatusCode::NO_CONTENT.into_response()
 }
@@ -2772,6 +2772,10 @@ async fn create_environment(application: Application, form: StoreEnvironment) ->
     let organization = crate::models::Organization::find_or_fail(application.organization_id)
         .await
         .map_err(ResponseError::Database)?;
+    // The CR references the organization's shared secret in its own namespace.
+    if let Ok(scope) = crate::services::clusters::ResourceScope::for_application(&application).await {
+        let _ = crate::services::secrets::copy_org_secret(&organization.slug, &scope).await;
+    }
 
     if let Some(secrets) = &form.secrets
         && !secrets.is_empty()

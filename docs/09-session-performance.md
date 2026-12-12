@@ -191,6 +191,14 @@ loop was verified live against local provider stubs before its docs and commit.
 CI was batched and checked at milestones; two intermediate runs caught a
 software-crate workspace issue and nothing else.
 
+### Multi-cluster Reverb/previews/secrets (loop 613)
+
+A third slice in the same session finished the namespace story: org-secret
+replication, routed Reverb, and routed previews. Two release builds were
+needed (the initial slice and the org-secret replace-semantics fix), plus one
+confirmation build; the shared target stayed on the internal disk and was
+removed after each build.
+
 ### Multi-cluster managed resources (loop 612)
 
 A second pass in the same session routed managed resources after deploy

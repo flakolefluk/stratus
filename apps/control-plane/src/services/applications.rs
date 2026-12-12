@@ -29,7 +29,7 @@ pub async fn delete_cascade(application: Application) -> Result<(), String> {
 
     for environment in &environments {
         let _ = crate::services::deploy_hooks::delete_for(environment.id).await;
-        let _ = crate::services::reverb::remove(&environment.slug).await;
+        let _ = crate::services::reverb::remove_for(environment).await;
 
         if let Ok(target) = EnvironmentTarget::for_environment(environment).await {
             target.delete(&environment.slug).await?;

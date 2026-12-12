@@ -83,6 +83,11 @@ impl ResourceScope {
         Ok(Self::from_target(for_environment(environment).await?))
     }
 
+    /// A scope pinned to a registered cluster (or the local one by name).
+    pub async fn for_cluster(name: &str) -> Result<Self, String> {
+        Ok(Self::from_target(target(name).await?))
+    }
+
     /// Find the scope that owns a managed resource by name.
     pub async fn locate(kind: &str, plural: &str, name: &str) -> Result<Option<Self>, String> {
         for scope in candidate_scopes().await? {
@@ -120,6 +125,14 @@ impl ResourceScope {
 
     pub fn restart(&self) -> crate::services::restart::PodRestart {
         crate::services::restart::PodRestart::with_client(self.client.clone(), self.namespace.clone())
+    }
+
+    pub fn previews(&self) -> crate::services::previews::PreviewTarget {
+        crate::services::previews::PreviewTarget::with_client(self.client.clone(), self.namespace.clone())
+    }
+
+    pub fn preview_branches(&self) -> crate::services::preview_branches::PreviewBranches {
+        crate::services::preview_branches::PreviewBranches::with_client(self.client.clone(), self.namespace.clone())
     }
 }
 
