@@ -6,63 +6,50 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **609 loops**. Earlier checkpoints live in the loop history
-> below (the 596 handoff is the long paragraph above the loop entries).
-> This pass (597-609) shipped, each verified live unless noted:
+> Snapshot after **619 loops**. This pass (610-619) completed multi-cluster end
+> to end and closed the egress-enforcement proof:
 >
-> - **597** BuildKit build Job under gVisor (image built/pushed; `/proc/version`
->   `4.19.0-gvisor`); `make doctor` now fails when no operator process runs.
-> - **598** Tenant pods lose their service-account token; builds/commands get
->   enforced CPU/memory/ephemeral-storage caps (eviction verified).
-> - **599** Automatic AWS ECR tokens (SigV4, hourly refresh, failure audit,
->   orphan/delete cleanup) with CLI/MCP/OpenAPI/client.
-> - **600** Opt-in metadata-blocking egress NetworkPolicies (kindnet does not
->   enforce policy; denial proof still pending).
-> - **601-606** Go Terraform provider (`packages/terraform-provider`): six
->   resources, three data sources, import for all, live acceptance tests,
->   release script + tag workflow (workflow untested while CI is blocked),
->   Go modules in the CycloneDX SBOM.
-> - **607** SQS queue backend (SigV4 depth, operator env injection, CLI/MCP,
->   stub-verified).
-> - **608** Digest-pinned image policy (422 for unpinned deploys; verified).
-> - **609** Multi-cluster registry: sealed kubeconfigs in Postgres, admin API,
->   health, CLI/MCP (281 tools).
-> - **619** Cluster health probes the registered edge gateway.
-> - **618** Egress policies proven enforced on Calico (kindnet cannot).
-> - **617** Remote-edge TLS sync: issued certificates replicated to edge
->   clusters and gateway auto-roll.
-> - **616** Per-cluster edge gateway: `gateway_url` registry field, routes
->   metadata, and a remote-cluster gateway chart; served cross-cluster traffic.
-> - **615** Real second kind cluster: cross-cluster env, command, and cache
->   provisioning verified; per-cluster edge gateway remains.
-> - **614** Routed environments served at the edge (`/siren` 200 with a routed
->   database); route table and certificate lookup cover every cluster.
-> - **613** Multi-cluster Reverb, previews, and org-secret replication.
-> - **612** Multi-cluster managed resources: routed CRUD, backups, stats,
->   dashboard, autoscale, usage, sampling, and the delete cascade.
-> - **610** Multi-cluster deploy routing: `applications.cluster`, per-app
->   client/namespace resolution, routed environment lifecycle + deploy, and
->   422 guards for features that are still local-only. Verified live by
->   deploying into a second namespace on the dev cluster.
+> - **610** application `cluster` + deploy/env/secret/command routing
+> - **611** Terraform `stratus_application.cluster`
+> - **612** managed databases/caches/queues/buckets/backups/users routed
+> - **613** org-secret replication, managed Reverb, previews
+> - **614** routed hosts at the edge; full Siren served with a routed database
+> - **615** real second kind cluster; cross-cluster env/command/cache verified
+> - **616** per-cluster edge gateway (`gateway_url`, chart, routes metadata)
+> - **617** remote-edge TLS sync + gateway auto-roll
+> - **618** egress policies proven enforced on Calico
+> - **619** cluster health probes the edge gateway
 >
-> Remaining work: ACME/DNS automation, per-cluster admin telemetry, and a
-> real-cloud metadata-endpoint check;
-> injected Reverb/preview URLs still point at the local gateway, install/publishing, public ACME/DNS, bundled MySQL,
-> keyless cosign, egress enforcement proof on a policy-capable CNI,
-> admission-time image verification, multi-node HA. See
-> `docs/09-session-performance.md` for the rules.
+> Remaining v1.0: ACME/DNS automation, per-cluster traffic/metrics aggregation,
+> public install/publishing, bundled MySQL, keyless cosign, and multi-node HA.
+> Reverb/preview injected URLs still point at the local gateway; a real cloud
+> metadata endpoint is needed to close the CIDR-exception check.
 
 ### State at this handoff
 
-- **Context:** **~648k / 1,000,000 (65%)** after loops 597-609; this is the
-  prepared compaction handoff. **No in-flight work**, tree clean, everything
-  pushed (`git log --oneline -1`). Start the next pass in a fresh session,
-  re-read this file, run the resume checklist, then take **multi-cluster deploy
-  routing**.
-- **CI:** GitHub Actions is on a free tier with no billing (decided: it will
-  not change). Hosted CI cannot gate anything; `make ci` and `make doctor`
-  locally are the proof. The provider release workflow is written but has
-  never run.
+- **Context:** **~554k / 1,000,000** after loops 610-619. **No in-flight
+  work**, tree clean, everything pushed (`3f706a0`). Start the next pass in a
+  fresh session, re-read this file and `docs/09`, run the restart recipe and
+  live checks, then pick from the candidates below.
+- **CI:** GitHub Actions stays on the free tier (no billing); hosted CI cannot
+  gate anything. `make ci` and `make doctor` locally are the proof. The
+  Terraform provider release workflow has never run.
+- **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
+  control plane; 6 pods (`smoke`, `staging`, `staging-reverb`, gateway,
+  postgres, valkey), 0 Jobs; health/staging/HTTPS all **200**; cluster registry
+  empty; only `siren` installed; Zot catalog `siren` + `stratus/rust`; disk
+  **~6.4 GB**; kubectl context `kind-stratus`.
+- **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
+  cluster is now easy); Helm is available. A second cluster needs its own
+  operator process with that cluster's kubeconfig and the shared sealing key.
+- **Tests:** 272 control-plane (413 total), 6 Go provider tests + 2 acceptance,
+  281 MCP tools; Rust client 233 models / 344 methods.
+- **Dev-stack rule:** the control plane uses the ambient kubeconfig for
+  "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
+  `KUBECONFIG`) before starting it, and after deleting a test cluster.
+- **Disk rule:** Siren unpacks to ~3 GB inside a kind node and once filled the
+  Docker VM; use small images for throwaway clusters, put large artefacts on
+  the SSD, and prune `apps/*/target` after tests.
 
 - **Loop 610 shipped:** multi-cluster deploy routing. Applications take a
   nullable `cluster` (create/update API, OpenAPI, client, CLI `ship --cluster`
@@ -144,15 +131,28 @@
 - **Loop 611 shipped:** Terraform `stratus_application.cluster`. Create,
   update (including unset → local), import, and destroy verified with real
   `terraform apply/plan/destroy` against `alt`. Go tests 6 + 2 acceptance.
-- **Next pass plan.** Multi-cluster is proven end to end for a single
-  physical cluster (loop 614) and for cross-cluster control-plane routing
-  (loop 615). Remaining: a per-cluster edge gateway for remote clusters (the
-  local gateway cannot dial a remote Service network) and cluster-scoped
-  admin telemetry for remote resources. Other v1.0 items: public
-  install/publishing, ACME/DNS, bundled MySQL, keyless cosign, egress
-  enforcement proof, and multi-node HA. `kind` v0.33.0 is installed in
-  `~/.local/bin`; remember to `kubectl config use-context kind-stratus`
-  after deleting a test cluster.
+- **Next pass candidates.**
+  1. **Per-cluster traffic/metrics aggregation.** Route traffic samples and
+     gateway metrics currently come from the local edge only; remote hosts
+     appear in the route table but with zero counters. A small aggregator that
+     polls each registered `gateway_url`/`metrics` would finish the admin
+     telemetry story.
+  2. **ACME/DNS automation.** Cert-manager issuance is already integrated
+     (internal CA and cert-manager paths); the missing piece is an ACME
+     ClusterIssuer plus DNS-01 credentials, or HTTP-01 in front of the edge.
+     Testable locally against Pebble with `PEBBLE_VA_ALWAYS_VALID=1`.
+  3. **Public install/publishing.** `deploy/helm/stratus`,
+     `deploy/install/k3s.sh`, and `scripts/chart-*.sh` exist, but the published
+     images are not on ghcr, so a cold-install test needs local image builds or
+     a registry push. Do this only with an image-publishing decision.
+  4. **Bundled MySQL.** The operator provisions Postgres only; MySQL needs
+     image, reconciler, backups, users, and metrics. Large.
+  5. **Keyless cosign** (needs OIDC identity) and **multi-node HA** (needs
+     extra nodes and a Postgres HA operator). Blocked on infrastructure.
+  Practical rule: keep the dev context on `kind-stratus`, register test
+  clusters through the API (sealed kubeconfig), run a second operator with
+  that kubeconfig and `STRATUS_SECRET_KEY_FILE=/tmp/stratus-key`, and delete
+  the cluster plus registration afterwards.
 - **Dev control plane kubeconfig:** the control plane uses the ambient
   kubeconfig for local-cluster calls. Pin `KUBECONFIG` (or keep the `kind-stratus`
   context current) before starting it; switching the global context to a test

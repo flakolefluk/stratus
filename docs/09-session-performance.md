@@ -191,6 +191,28 @@ loop was verified live against local provider stubs before its docs and commit.
 CI was batched and checked at milestones; two intermediate runs caught a
 software-crate workspace issue and nothing else.
 
+### Multi-cluster pass (loops 610-619)
+
+A single session after the loop-609 compaction completed multi-cluster:
+
+- **Loops:** 10 (610-619), starting at ~38k context, ending at ~554k.
+- **Tests:** 272 control-plane (413 total) unchanged; 281 MCP tools; client
+  233 models / 344 methods.
+- **Shipped:** app cluster routing, Terraform `cluster`, managed resources,
+  Reverb/previews/org secrets, same-cluster edge, a real second kind cluster,
+  the per-cluster gateway chart, remote-edge TLS sync, a Calico egress proof,
+  and edge-aware cluster health.
+- **Builds:** roughly one release build per loop (some loops needed two or
+  three after fixes); always one binary per shared target, copied to `/tmp`,
+  then the target removed. CI ran with its target on the external SSD.
+
+Lessons recorded this pass: irreversible copy problems aside, replacing a
+long-running `/tmp` binary can produce a SIGKILL-on-launch file (fix: copy to
+a new inode), the dev control plane follows the ambient kube context (pin it),
+and Siren's image unpacks to ~3 GB (too big for a tight Docker VM; use small
+images for cross-cluster tests). Disk ended at ~6.4 GB with all test clusters
+deleted.
+
 ### Edge-aware cluster health (loop 619)
 
 Small follow-up: cluster health probes the registered gateway. Verified by
