@@ -72,6 +72,13 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 608 shipped (code only, live check pending):** digest-pinned image
+  policy. Environments take `require_image_digest`; a deploy of an unpinned
+  image returns 422 before queueing. Surfaces: create/update, OpenAPI, CLI
+  `env-update --require-image-digest`, MCP. Unit tests cover the predicate
+  (269 control-plane tests). The release rebuild exhausted the disk
+  (`/System/Volumes/Data` 99%) and stopped OrbStack; the stack was restored on
+  the loop-607 build. **Rebuild and verify 422/200 on the next pass.**
 - **Loop 607 shipped:** SQS queue backend. Queues accept `backend: sqs` with
   `queue_url`, `region`, optional endpoint, and access keys (`<queue>-sqs`
   Secret); the operator injects the SQS env and credentials; autoscale, depth,
@@ -409,7 +416,7 @@
   and its README documents upgrades. Verified by building the Linux image and
   running it against a scratch database: 71 migrations from empty, then "no
   pending migrations" on the next rollout; pod Ready and Service reachable.
-- **Tests 409** (domain 37, control plane 268, generated Rust client 5, shared
+- **Tests 410** (domain 37, control plane 269, generated Rust client 5, shared
   secrets 10, operator 30, gateway 47, CLI 4, MCP 4, wake proxy 4), **277 MCP
   tools**; Rust client **232 models / 272 typed methods** (340 methods).
 - **Live:** staging 200, production 200 (scales to zero when idle),
@@ -419,8 +426,10 @@
   `make doctor` passes; the stack runs under `make dev` (PIDs in `.dev/`).
   Verified again after loop 597: health 200, staging/production/HTTPS 200, API
   401/200, 0 Jobs, no managed resources.
-- **Disk:** **~7.1 GB host** after loop 597; prune Docker images/build cache
-  before the next large build. Build in the Docker VM (not the external SSD,
+- **Disk:** **~3.1 GB host** (Data volume 99%: 199 GiB of 228 GiB). A cold
+  release rebuild needs ~4.5 GB and failed at loop 608; OrbStack stopped under
+  the pressure. Free space (user caches, old build targets, VM disk) before
+  any rebuild, then restart OrbStack and the four port-forwards. Build in the Docker VM (not the external SSD,
   which is very slow for Cargo) and copy only the finished binary out.
 - **Build note:** internal disk remains the default for builds. If it gets
   tight, `/Volumes/PortableSSD/tmp` is an optional fallback:

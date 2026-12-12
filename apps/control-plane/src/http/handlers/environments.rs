@@ -32,6 +32,8 @@ pub struct StoreEnvironment {
     host: Option<String>,
     #[validate(max_length(512))]
     image: Option<String>,
+    /// Reject images that are not pinned by digest.
+    require_image_digest: Option<bool>,
     env: Option<BTreeMap<String, String>>,
     secrets: Option<BTreeMap<String, String>>,
     resources: Option<Vec<String>>,
@@ -68,6 +70,7 @@ pub struct UpdateEnvironment {
     branch: Option<String>,
     #[validate(max_length(512))]
     image: Option<String>,
+    require_image_digest: Option<bool>,
     #[validate(max_length(255))]
     host: Option<String>,
     env: Option<BTreeMap<String, String>>,
@@ -1105,6 +1108,9 @@ async fn update_environment(
     }
     if let Some(image) = &form.image {
         settings["image"] = serde_json::json!(image);
+    }
+    if let Some(require) = form.require_image_digest {
+        settings["requireImageDigest"] = serde_json::json!(require);
     }
 
     let branch = form.branch.clone().unwrap_or_else(|| environment.branch.clone());
@@ -2739,6 +2745,7 @@ async fn create_environment(application: Application, form: StoreEnvironment) ->
             serde_json::json!({
                 "host": host,
                 "image": image,
+                "requireImageDigest": form.require_image_digest.unwrap_or(false),
             })
             .to_string(),
         ),

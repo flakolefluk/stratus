@@ -1918,6 +1918,9 @@ enum Command {
         branch: Option<String>,
         #[arg(long)]
         image: Option<String>,
+        /// Reject images that are not pinned by digest.
+        #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+        require_image_digest: Option<bool>,
         #[arg(long)]
         host: Option<String>,
         #[arg(long)]
@@ -2454,6 +2457,8 @@ struct CreateEnvironment {
 struct UpdateEnvironment {
     branch: Option<String>,
     image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    require_image_digest: Option<bool>,
     host: Option<String>,
     replicas: Option<u32>,
     scale_to_zero: Option<bool>,
@@ -6338,6 +6343,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             environment,
             branch,
             image,
+            require_image_digest,
             host,
             replicas,
             scale_to_zero,
@@ -6380,6 +6386,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                     &UpdateEnvironment {
                         branch,
                         image,
+                        require_image_digest,
                         host,
                         replicas,
                         scale_to_zero,

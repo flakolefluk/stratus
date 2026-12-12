@@ -8125,6 +8125,21 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### Digest-pinned images (loop 608, unit-verified)
+
+Environments gained `require_image_digest` (settings key
+`requireImageDigest`): with it on, a deploy that passes an image without
+`@sha256:<64 hex>` is rejected with **422** before anything is queued.
+Exposed on create/update, OpenAPI, CLI `env-update --require-image-digest`,
+and MCP `update_environment`.
+
+The predicate and plumbing have unit tests (full digests accepted; tags,
+short digests, and non-hex digests rejected), but **live verification did not
+run**: the release rebuild ran the host out of disk
+(`/System/Volumes/Data` at 99%), which stopped OrbStack mid-loop. The cluster
+and the previous (SQS) build were restored afterwards; the digest policy needs
+a rebuild and a live 422/200 check in the next pass.
+
 ### SQS queue backend (loop 607)
 
 Queues can now sample their backlog from an external SQS queue instead of the

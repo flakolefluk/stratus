@@ -8034,6 +8034,9 @@ components:
         require_approval:
           type: boolean
           description: Hold deployments until an approver releases them
+        require_image_digest:
+          type: boolean
+          description: Reject deploys whose image is not pinned by digest
         post_deploy_command:
           type: string
           description: One-shot command run after the new image is live
@@ -8080,6 +8083,9 @@ components:
           type: string
         image:
           type: string
+        require_image_digest:
+          type: boolean
+          description: Reject deploys whose image is not pinned by digest
         host:
           type: string
         replicas:

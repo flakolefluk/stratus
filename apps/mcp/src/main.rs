@@ -894,6 +894,7 @@ fn tools() -> Value {
                     "environment": { "type": "string" },
                     "branch": { "type": "string" },
                     "image": { "type": "string" },
+                    "require_image_digest": { "type": "boolean", "description": "Reject images that are not pinned by digest" },
                     "host": { "type": "string" },
                     "replicas": { "type": "integer" },
                     "scale_to_zero": { "type": "boolean" },
@@ -5224,6 +5225,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             for field in [
                 "branch",
                 "image",
+                "require_image_digest",
                 "host",
                 "replicas",
                 "scale_to_zero",

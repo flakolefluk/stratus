@@ -112,7 +112,7 @@ Remote builders are per-application (448) and CycloneDX SBOMs ship (504); remain
 Remaining: **multi-cluster targets** (the `Cluster` trait is an
 `UnconfiguredCluster` stub), **HA Postgres/PITR on multiple nodes**,
 **remaining external adapters** (~~SQS~~ done in 607; ~~ECR~~ done in 599 — RDS/Neon/Aurora and ElastiCache attach via external database/cache), **bundled MySQL
-operator**, ~~**SAML**~~ (OIDC 428, SAML 485), **Terraform provider** (application/environment resources shipped in 601), **security hardening** (gVisor/Kata validated in the dev node including BuildKit, loops 595-597; egress allowlists and cosign signing/attestations pending).
+operator**, ~~**SAML**~~ (OIDC 428, SAML 485), **Terraform provider** (application/environment resources shipped in 601), **security hardening** (gVisor/Kata validated in the dev node including BuildKit, loops 595-597; digest-pinned image policy in 608; egress allowlists and cosign signing/attestations pending).
 
 ---
 

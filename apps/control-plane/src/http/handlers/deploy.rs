@@ -420,6 +420,24 @@ async fn enforce_compute(environment: &Environment) -> Result<(), Response> {
         .map_err(|error| (StatusCode::CONFLICT, error).into_response())
 }
 
+/// Whether the environment rejects images that are not digest-pinned.
+fn require_image_digest(environment: &Environment) -> bool {
+    environment
+        .settings
+        .as_deref()
+        .and_then(|settings| serde_json::from_str::<serde_json::Value>(settings).ok())
+        .and_then(|settings| settings.get("requireImageDigest").and_then(serde_json::Value::as_bool))
+        .unwrap_or(false)
+}
+
+/// `repo@sha256:<64 hex>` is immutable; tags are not.
+fn pinned_by_digest(image: &str) -> bool {
+    let Some((_, digest)) = image.rsplit_once("@sha256:") else {
+        return false;
+    };
+    digest.len() == 64 && digest.chars().all(|character| character.is_ascii_hexdigit())
+}
+
 async fn deploy(
     environment: Environment,
     form: DeployRequest,
@@ -428,6 +446,18 @@ async fn deploy(
     let application = Application::find_or_fail(environment.application_id)
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
+
+    if require_image_digest(&environment) {
+        if let Some(image) = form.image.as_deref().map(str::trim).filter(|image| !image.is_empty())
+            && !pinned_by_digest(image)
+        {
+            return Err((
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "image must be pinned by digest (`@sha256:...`) for this environment".to_string(),
+            )
+                .into_response());
+        }
+    }
 
     let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
     let spec = crate::services::environments::EnvironmentTarget::connect(namespace)
@@ -807,6 +837,20 @@ pub async fn reject_web(Params(deployment): Params<String>) -> Response {
         Redirect::to("/").into_response()
     } else {
         response
+    }
+}
+
+#[cfg(test)]
+mod digest_tests {
+    use super::pinned_by_digest;
+
+    #[test]
+    fn accepts_only_fully_pinned_digests() {
+        let pinned = format!("siren@sha256:{}", "a".repeat(64));
+        assert!(pinned_by_digest(&pinned));
+        assert!(!pinned_by_digest("siren:linux"));
+        assert!(!pinned_by_digest("siren@sha256:short"));
+        assert!(!pinned_by_digest(&format!("siren@sha256:{}g", "a".repeat(63))));
     }
 }
 
