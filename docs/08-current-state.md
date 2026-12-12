@@ -72,6 +72,13 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 607 shipped:** SQS queue backend. Queues accept `backend: sqs` with
+  `queue_url`, `region`, optional endpoint, and access keys (`<queue>-sqs`
+  Secret); the operator injects the SQS env and credentials; autoscale, depth,
+  history, and alerts dispatch to `GetQueueAttributes` (SigV4). Verified with a
+  local stub: depth 65, autoscale to 4 workers (CR + Deployment), env refs,
+  sample stored, 503 on denial, and full cleanup. CLI `queue-create --backend
+  sqs ...`, MCP params, CRD/values updated. Tests **409**, MCP **277 tools**.
 - **Loop 606 shipped:** provider release artifacts. `scripts/provider-release.py`
   builds per-platform zips, `SHA256SUMS`, and a protocol-6.0 registry manifest;
   a tag-triggered `Provider release` workflow opens a draft release. Verified
@@ -402,8 +409,8 @@
   and its README documents upgrades. Verified by building the Linux image and
   running it against a scratch database: 71 migrations from empty, then "no
   pending migrations" on the next rollout; pod Ready and Service reachable.
-- **Tests 404** (domain 37, control plane 264, generated Rust client 5, shared
-  secrets 10, operator 29, gateway 47, CLI 4, MCP 4, wake proxy 4), **277 MCP
+- **Tests 409** (domain 37, control plane 268, generated Rust client 5, shared
+  secrets 10, operator 30, gateway 47, CLI 4, MCP 4, wake proxy 4), **277 MCP
   tools**; Rust client **232 models / 272 typed methods** (340 methods).
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 pods at rest (production asleep after checks), 0 Jobs,
@@ -2574,8 +2581,9 @@ vertical slice.
 12. **Keyless cosign / attestations** — local key signing and verification work
     (loop 514); CI keyless signing and registry attestations need an OIDC
     identity and a published registry.
-13. **Bundled MySQL operator / SQS adapter** — no runtime support or images
-    yet.
+13. ~~**SQS adapter**~~ (done, loop 607: external queue backend with SigV4
+    depth sampling, operator env injection, CLI/MCP flags, stub-verified).
+    **Bundled MySQL operator** remains: no runtime support or images yet.
 14. ~~**Arbitrary custom permission sets**~~ (done, loops 502/503/505: 12-name
     catalog, explicit sets, API PATCH, CLI/MCP/dashboard, audit gating).
 15. **First real install** — the local stack is one command (`make dev`) and the

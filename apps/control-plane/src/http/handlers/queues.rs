@@ -27,6 +27,87 @@ pub struct CreateQueue {
     fifo: Option<bool>,
     keep_awake: Option<bool>,
     command: Option<Vec<String>>,
+    /// Backlog backend: `redis` (default) or `sqs`.
+    #[validate(max_length(16))]
+    backend: Option<String>,
+    /// SQS queue URL (backend = sqs).
+    #[validate(max_length(1024))]
+    queue_url: Option<String>,
+    /// AWS region of the SQS queue.
+    #[validate(max_length(32))]
+    region: Option<String>,
+    /// Override the SQS API endpoint (LocalStack, tests).
+    #[validate(max_length(512))]
+    endpoint: Option<String>,
+    #[validate(max_length(128))]
+    access_key_id: Option<String>,
+    #[validate(max_length(512))]
+    secret_access_key: Option<String>,
+}
+
+/// Validate the backend and store SQS credentials in `<queue>-sqs`.
+///
+/// Returns the spec fields the backend needs; `Null` for Redis.
+async fn backend_fields(name: &str, form: &CreateQueue) -> Result<Value, String> {
+    let backend = form.backend.as_deref().unwrap_or("redis").trim();
+    match backend {
+        "redis" => Ok(Value::Null),
+        "sqs" => {
+            let queue_url = form
+                .queue_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| "SQS queues need a queue_url".to_string())?;
+            let region = form
+                .region
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| "SQS queues need a region".to_string())?;
+            let access_key_id = form
+                .access_key_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| "SQS queues need an access_key_id".to_string())?;
+            let secret_access_key = form
+                .secret_access_key
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| "SQS queues need a secret_access_key".to_string())?;
+
+            crate::services::secrets::EnvironmentSecrets::connect(namespace())
+                .await
+                .map_err(|error| error.to_string())?
+                .apply_named(
+                    &format!("{name}-sqs"),
+                    &std::collections::BTreeMap::from([
+                        ("access_key_id".to_string(), access_key_id.to_string()),
+                        ("secret_access_key".to_string(), secret_access_key.to_string()),
+                    ]),
+                )
+                .await?;
+
+            let mut fields = json!({
+                "backend": "sqs",
+                "sqsUrl": queue_url,
+                "sqsRegion": region,
+            });
+            if let Some(endpoint) = form
+                .endpoint
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            {
+                fields["sqsEndpoint"] = json!(endpoint);
+            }
+
+            Ok(fields)
+        }
+        other => Err(format!("unknown queue backend `{other}`")),
+    }
 }
 
 #[laravel::input]
@@ -96,6 +177,11 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateQueue>
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
 
+    let backend = match backend_fields(&form.name, &form).await {
+        Ok(fields) => fields,
+        Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
+    };
+
     let max_workers = form.max_workers.unwrap_or(1);
     let min_workers = form.min_workers.unwrap_or(1).min(max_workers);
 
@@ -111,6 +197,9 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateQueue>
     });
     if let Some(alert_depth) = form.alert_depth {
         spec["alertDepth"] = json!(alert_depth);
+    }
+    for (key, value) in backend.as_object().into_iter().flatten() {
+        spec[key] = value.clone();
     }
 
     match target.apply("Queue", "queues", &form.name, spec).await {
@@ -154,6 +243,11 @@ pub async fn store(
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
 
+    let backend = match backend_fields(&form.name, &form).await {
+        Ok(fields) => fields,
+        Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
+    };
+
     let max_workers = form.max_workers.unwrap_or(1);
     let min_workers = form.min_workers.unwrap_or(1).min(max_workers);
 
@@ -169,6 +263,9 @@ pub async fn store(
     });
     if let Some(alert_depth) = form.alert_depth {
         spec["alertDepth"] = json!(alert_depth);
+    }
+    for (key, value) in backend.as_object().into_iter().flatten() {
+        spec[key] = value.clone();
     }
 
     if let Err(error) = target.apply("Queue", "queues", &form.name, spec.clone()).await {
@@ -723,10 +820,7 @@ pub async fn depth(Params(queue): Params<String>) -> Response {
         .pointer("/spec/environment")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    let queue_name = resource
-        .pointer("/spec/name")
-        .and_then(Value::as_str)
-        .unwrap_or("default");
+    let queue_spec = resource.pointer("/spec").cloned().unwrap_or(Value::Null);
 
     let target = match EnvironmentTarget::connect(namespace()).await {
         Ok(target) => target,
@@ -736,38 +830,10 @@ pub async fn depth(Params(queue): Params<String>) -> Response {
         Ok(spec) => spec,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
-    let redis_url = match std::env::var("STRATUS_QUEUE_REDIS_URL").ok().or_else(|| {
-        spec.pointer("/env/REDIS_URL")
-            .and_then(Value::as_str)
-            .map(ToString::to_string)
-    }) {
-        Some(url) => url,
-        None => {
-            return (StatusCode::CONFLICT, "queue environment has no REDIS_URL").into_response();
-        }
-    };
-
-    let connection_name = format!("queue-depth-{queue}");
-    redis::manager().add_connection(
-        &connection_name,
-        laravel::config::redis::ConnectionConfig::new(redis_url),
-    );
-
-    let result = queue_depth(&connection_name, queue_name).await;
-    redis::manager().remove_connection(&connection_name);
-
-    match result {
+    match crate::services::autoscale::queue_depth(&queue, &queue_spec, &spec).await {
         Ok(depth) => Json(json!({ "queue": queue, "depth": depth })).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
-}
-
-async fn queue_depth(connection_name: &str, queue: &str) -> Result<usize, String> {
-    let mut connection = redis::connection(connection_name).map_err(|error| error.to_string())?;
-    connection
-        .llen(format!("queues:{{{queue}}}"))
-        .await
-        .map_err(|error| error.to_string())
 }
 
 /// Delete from the dashboard, then return to the resources page.
@@ -819,7 +885,13 @@ pub async fn destroy(Params(queue): Params<String>) -> Response {
     };
 
     match target.delete("Queue", "queues", &queue).await {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Ok(()) => {
+            // SQS credentials are not owned by the CR.
+            if let Ok(store) = crate::services::secrets::EnvironmentSecrets::connect(namespace()).await {
+                let _ = store.delete_named(&format!("{queue}-sqs")).await;
+            }
+            StatusCode::NO_CONTENT.into_response()
+        }
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }

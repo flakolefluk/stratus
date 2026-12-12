@@ -60,6 +60,7 @@ pub async fn delete_cascade(application: Application) -> Result<(), String> {
                         // CR, so deleting the app has to remove it too.
                         if let Ok(store) = EnvironmentSecrets::connect(namespace()).await {
                             let _ = store.delete_named(&format!("{name}-env")).await;
+                            let _ = store.delete_named(&format!("{name}-sqs")).await;
                         }
                     }
                 }

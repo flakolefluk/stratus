@@ -841,7 +841,46 @@ pub fn queue_deployment_for(queue: &Queue, environment: &Environment) -> Deploym
         queue.spec.command.clone()
     };
 
-    let env = env_vars(&environment.spec.env);
+    let mut env = env_vars(&environment.spec.env);
+    if queue.spec.backend == "sqs" {
+        // The worker consumes the external queue with the shared secret.
+        if let Some(url) = &queue.spec.sqs_url {
+            env.push(EnvVar {
+                name: "SQS_QUEUE_URL".to_string(),
+                value: Some(url.clone()),
+                ..Default::default()
+            });
+        }
+        if let Some(region) = &queue.spec.sqs_region {
+            env.push(EnvVar {
+                name: "SQS_REGION".to_string(),
+                value: Some(region.clone()),
+                ..Default::default()
+            });
+        }
+        env.push(EnvVar {
+            name: "QUEUE_BACKEND".to_string(),
+            value: Some("sqs".to_string()),
+            ..Default::default()
+        });
+        for (name, key) in [
+            ("AWS_ACCESS_KEY_ID", "access_key_id"),
+            ("AWS_SECRET_ACCESS_KEY", "secret_access_key"),
+        ] {
+            env.push(EnvVar {
+                name: name.to_string(),
+                value_from: Some(EnvVarSource {
+                    secret_key_ref: Some(SecretKeySelector {
+                        name: format!("{name}-sqs", name = queue.name_any()),
+                        key: key.to_string(),
+                        optional: Some(true),
+                    }),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            });
+        }
+    }
 
     let env_from = env_from_for(environment);
 
@@ -2847,6 +2886,10 @@ mod tests {
                 keep_awake: true,
                 command: vec!["/usr/local/bin/siren".to_string(), "queue:work".to_string()],
                 preview: true,
+                backend: "redis".to_string(),
+                sqs_url: None,
+                sqs_region: None,
+                sqs_endpoint: None,
             },
         );
         queue.metadata.namespace = Some("default".to_string());
@@ -3162,6 +3205,10 @@ mod tests {
                 keep_awake: true,
                 command: vec!["/usr/local/bin/siren".to_string(), "queue:work".to_string()],
                 preview: true,
+                backend: "redis".to_string(),
+                sqs_url: None,
+                sqs_region: None,
+                sqs_endpoint: None,
             },
         );
         queue.metadata.uid = Some("queue-uid".to_string());
@@ -3191,6 +3238,67 @@ mod tests {
         );
         assert!(deployment.metadata.owner_references.is_some());
     }
+    #[test]
+    fn sqs_queues_get_the_queue_url_and_credentials() {
+        let environment = environment();
+        let mut queue = Queue::new(
+            "siren-sqs-worker",
+            QueueSpec {
+                application: "siren".to_string(),
+                environment: "production".to_string(),
+                name: "default".to_string(),
+                fifo: false,
+                max_workers: 2,
+                min_workers: 1,
+                desired_workers: None,
+                paused: false,
+                alert_depth: None,
+                keep_awake: true,
+                command: vec!["/usr/local/bin/siren".to_string(), "queue:work".to_string()],
+                preview: true,
+                backend: "sqs".to_string(),
+                sqs_url: Some("https://sqs.us-east-1.amazonaws.com/1/probe".to_string()),
+                sqs_region: Some("us-east-1".to_string()),
+                sqs_endpoint: None,
+            },
+        );
+        queue.metadata.namespace = Some("default".to_string());
+
+        let deployment = queue_deployment_for(&queue, &environment);
+        let pod = deployment
+            .spec
+            .expect("deployment spec")
+            .template
+            .spec
+            .expect("pod spec");
+        let env = pod.containers[0].env.as_ref().expect("env");
+
+        assert!(env.iter().any(|variable| {
+            variable.name == "SQS_QUEUE_URL"
+                && variable.value.as_deref() == Some("https://sqs.us-east-1.amazonaws.com/1/probe")
+        }));
+        assert!(
+            env.iter()
+                .any(|variable| variable.name == "SQS_REGION" && variable.value.as_deref() == Some("us-east-1"))
+        );
+        for (name, key) in [
+            ("AWS_ACCESS_KEY_ID", "access_key_id"),
+            ("AWS_SECRET_ACCESS_KEY", "secret_access_key"),
+        ] {
+            let variable = env
+                .iter()
+                .find(|variable| variable.name == name)
+                .unwrap_or_else(|| panic!("{name} missing"));
+            let reference = variable
+                .value_from
+                .as_ref()
+                .and_then(|source| source.secret_key_ref.as_ref())
+                .expect("secret reference");
+            assert_eq!(reference.name, "siren-sqs-worker-sqs");
+            assert_eq!(reference.key, key);
+        }
+    }
+
     #[test]
     fn auto_sleep_routes_through_the_wake_proxy() {
         let mut database = Database::new(

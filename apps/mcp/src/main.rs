@@ -2243,6 +2243,12 @@ fn tools() -> Value {
                     "fifo": { "type": "boolean" },
                     "keep_awake": { "type": "boolean" },
                     "command": { "type": "array", "items": { "type": "string" } },
+                    "backend": { "type": "string", "enum": ["redis", "sqs"], "description": "Backlog backend; SQS uses an external queue." },
+                    "queue_url": { "type": "string", "description": "SQS queue URL (backend = sqs)" },
+                    "region": { "type": "string", "description": "AWS region of the SQS queue" },
+                    "endpoint": { "type": "string", "description": "Override the SQS API endpoint" },
+                    "access_key_id": { "type": "string" },
+                    "secret_access_key": { "type": "string" },
                     "idempotency_key": { "type": "string", "description": "Reuse the same queue worker on retries." }
                 },
                 "required": ["application", "name", "environment"]
@@ -2250,7 +2256,7 @@ fn tools() -> Value {
         },
         {
             "name": "get_queue_depth",
-            "description": "Read the pending job depth from the queue's Valkey.",
+            "description": "Read the pending job depth from the queue's Redis or SQS backend.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "queue": { "type": "string" } },
@@ -4411,6 +4417,12 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "fifo",
                 "keep_awake",
                 "command",
+                "backend",
+                "queue_url",
+                "region",
+                "endpoint",
+                "access_key_id",
+                "secret_access_key",
             ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();

@@ -576,6 +576,16 @@ spec:
                 preview:
                   type: boolean
                   default: true
+                backend:
+                  type: string
+                  enum: [redis, sqs]
+                  default: redis
+                sqsUrl:
+                  type: string
+                sqsRegion:
+                  type: string
+                sqsEndpoint:
+                  type: string
             status:
               type: object
               properties:

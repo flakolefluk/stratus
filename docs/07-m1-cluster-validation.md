@@ -8125,6 +8125,33 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### SQS queue backend (loop 607)
+
+Queues can now sample their backlog from an external SQS queue instead of the
+managed Redis. `POST /applications/{app}/queues` accepts `backend: sqs`,
+`queue_url`, `region`, an optional `endpoint`, and the access keys; the control
+plane writes `<queue>-sqs` and stores `backend`/`sqsUrl`/`sqsRegion` (and
+`sqsEndpoint`) on the CR. The operator injects `SQS_QUEUE_URL`, `SQS_REGION`,
+`QUEUE_BACKEND=sqs`, and `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` from that
+Secret. Autoscaling, the depth endpoint, history sampling, and alerts all share
+`autoscale::queue_depth`, which dispatches to `GetQueueAttributes` (SigV4,
+service `sqs`) for SQS queues.
+
+Verified with a local SQS stub that checks the SigV4 header and
+`GetQueueAttributes` body (depth 65 = 60 visible + 5 in flight):
+
+- The depth endpoint returned **65**; the stub saw
+  `Credential=AKIASTUB/20261211/us-east-1/sqs/aws4_request` and path
+  `/123456789012/probe`.
+- `POST /queues/autoscale` produced one change (65 → 4 workers, bounds 1–5);
+  the Queue CR set `desiredWorkers: 4` and the worker Deployment scaled to 4.
+- The worker pod spec carried the SQS env vars with the credential refs.
+- `POST /queues/history/sample` stored a depth-65 sample.
+- With the stub returning `AccessDenied`, the depth endpoint returned **503**
+  and autoscale reported no changes.
+- Deleting the app removed the queue CR, its Deployment, and both the `-env`
+  and `-sqs` Secrets.
+
 ### Provider release artifacts (loop 606)
 
 `scripts/provider-release.py` builds the Terraform registry artifacts

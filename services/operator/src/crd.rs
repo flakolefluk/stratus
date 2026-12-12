@@ -362,6 +362,22 @@ pub struct QueueSpec {
     /// Attach this queue's workers to preview environments.
     #[serde(default = "default_true")]
     pub preview: bool,
+    /// Backlog backend: `redis` (default) or `sqs`.
+    #[serde(default = "default_backend")]
+    pub backend: String,
+    /// External SQS queue URL (backend = sqs).
+    #[serde(default)]
+    pub sqs_url: Option<String>,
+    /// AWS region of the SQS queue.
+    #[serde(default)]
+    pub sqs_region: Option<String>,
+    /// Override the SQS API endpoint (LocalStack, tests).
+    #[serde(default)]
+    pub sqs_endpoint: Option<String>,
+}
+
+fn default_backend() -> String {
+    "redis".to_string()
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]

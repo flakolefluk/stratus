@@ -1782,6 +1782,22 @@ enum Command {
         /// Worker command, split on whitespace.
         #[arg(long, default_value = "./app queue:work")]
         command: String,
+        /// Backlog backend: redis (default) or sqs.
+        #[arg(long, default_value = "redis")]
+        backend: String,
+        /// SQS queue URL (backend = sqs).
+        #[arg(long)]
+        queue_url: Option<String>,
+        /// AWS region of the SQS queue.
+        #[arg(long)]
+        region: Option<String>,
+        /// Override the SQS API endpoint.
+        #[arg(long)]
+        endpoint: Option<String>,
+        #[arg(long)]
+        access_key_id: Option<String>,
+        #[arg(long)]
+        secret_access_key: Option<String>,
         /// Reuse the same queue worker on retries with this key.
         #[arg(long)]
         idempotency_key: Option<String>,
@@ -2603,6 +2619,17 @@ struct CreateQueue {
     fifo: bool,
     keep_awake: bool,
     command: Vec<String>,
+    backend: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    queue_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    region: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    endpoint: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    access_key_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    secret_access_key: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -7845,6 +7872,12 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             fifo,
             keep_awake,
             command,
+            backend,
+            queue_url,
+            region,
+            endpoint,
+            access_key_id,
+            secret_access_key,
             idempotency_key,
         } => {
             let queue: Resource = client
@@ -7860,6 +7893,12 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         fifo,
                         keep_awake,
                         command: command.split_whitespace().map(ToString::to_string).collect(),
+                        backend,
+                        queue_url,
+                        region,
+                        endpoint,
+                        access_key_id,
+                        secret_access_key,
                     },
                     idempotency_key.as_deref(),
                 )

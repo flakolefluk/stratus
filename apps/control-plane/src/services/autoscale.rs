@@ -12,6 +12,8 @@ use serde_json::{Value, json};
 
 use crate::services::environments::EnvironmentTarget;
 use crate::services::resources::ResourceTarget;
+use crate::services::secrets::EnvironmentSecrets;
+use crate::services::sqs;
 
 /// One queue whose worker count should change.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -66,7 +68,6 @@ pub async fn apply(dry_run: bool) -> Result<Vec<Change>, String> {
         }
 
         let environment = spec["environment"].as_str().unwrap_or_default().to_string();
-        let queue_name = spec["name"].as_str().unwrap_or("default").to_string();
         let max = spec["maxWorkers"].as_u64().unwrap_or(1) as u32;
         let min = spec["minWorkers"].as_u64().unwrap_or(1) as u32;
         let workers = spec["desiredWorkers"].as_u64().map(|value| value as u32).unwrap_or(max);
@@ -76,11 +77,7 @@ pub async fn apply(dry_run: bool) -> Result<Vec<Change>, String> {
             specs.insert(environment.clone(), spec);
         }
 
-        let Some(redis_url) = redis_url(&specs[&environment]) else {
-            continue;
-        };
-
-        let depth = match depth_for(&name, &queue_name, redis_url).await {
+        let depth = match queue_depth(&name, spec, &specs[&environment]).await {
             Ok(depth) => depth,
             Err(_) => continue,
         };
@@ -127,7 +124,6 @@ pub async fn hint(name: &str) -> Result<Value, String> {
     let spec = &queue["spec"];
 
     let environment = spec["environment"].as_str().unwrap_or_default().to_string();
-    let queue_name = spec["name"].as_str().unwrap_or("default").to_string();
     let max = spec["maxWorkers"].as_u64().unwrap_or(1) as u32;
     let min = spec["minWorkers"].as_u64().unwrap_or(1) as u32;
     let current = spec["desiredWorkers"].as_u64().map(|value| value as u32).unwrap_or(max);
@@ -137,9 +133,8 @@ pub async fn hint(name: &str) -> Result<Value, String> {
         .await
         .map_err(|error| error.to_string())?;
     let environment_spec = environments.spec(&environment).await.unwrap_or(Value::Null);
-    let redis_url = redis_url(&environment_spec).ok_or_else(|| "queue has no reachable Redis".to_string())?;
 
-    let depth = depth_for(name, &queue_name, redis_url).await?;
+    let depth = queue_depth(name, spec, &environment_spec).await?;
     let per_worker = jobs_per_worker();
     let suggested = suggested_workers(depth, per_worker, min, max);
 
@@ -210,6 +205,64 @@ pub async fn hint(name: &str) -> Result<Value, String> {
         "eta_minutes": eta_minutes,
         "action": action,
     }))
+}
+
+/// Depth for one queue, from Redis or SQS depending on its backend.
+///
+/// Redis is the default; `backend: sqs` samples the external queue with
+/// `GetQueueAttributes` using the credentials in `<queue>-sqs`.
+pub async fn queue_depth(queue: &str, spec: &Value, environment_spec: &Value) -> Result<usize, String> {
+    if spec["backend"].as_str().unwrap_or("redis") == "sqs" {
+        return sqs::depth(&sqs_target(queue, spec).await?).await;
+    }
+
+    let queue_name = spec["name"].as_str().unwrap_or("default");
+    let url = redis_url(environment_spec).ok_or_else(|| "queue has no reachable Redis".to_string())?;
+
+    depth_for(queue, queue_name, url).await
+}
+
+async fn sqs_target(queue: &str, spec: &Value) -> Result<sqs::SqsTarget, String> {
+    let text = |key: &str| {
+        spec[key]
+            .as_str()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(ToString::to_string)
+    };
+
+    let region = text("sqsRegion").ok_or_else(|| "SQS queue has no region".to_string())?;
+    let queue_url = text("sqsUrl").ok_or_else(|| "SQS queue has no queue URL".to_string())?;
+    let endpoint = text("sqsEndpoint")
+        .or_else(|| {
+            std::env::var("STRATUS_SQS_ENDPOINT")
+                .ok()
+                .filter(|value| !value.is_empty())
+        })
+        .unwrap_or_else(|| format!("https://sqs.{region}.amazonaws.com"));
+
+    let store = EnvironmentSecrets::connect(namespace())
+        .await
+        .map_err(|error| error.to_string())?;
+    let values = store.values_named(&format!("{queue}-sqs")).await?;
+    let access_key_id = values
+        .get("access_key_id")
+        .filter(|value| !value.is_empty())
+        .cloned()
+        .ok_or_else(|| "SQS queue has no access key id".to_string())?;
+    let secret_access_key = values
+        .get("secret_access_key")
+        .filter(|value| !value.is_empty())
+        .cloned()
+        .ok_or_else(|| "SQS queue has no secret access key".to_string())?;
+
+    Ok(sqs::SqsTarget {
+        endpoint,
+        region,
+        queue_url,
+        access_key_id,
+        secret_access_key,
+    })
 }
 
 pub(crate) fn redis_url(spec: &Value) -> Option<String> {

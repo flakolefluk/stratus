@@ -44,17 +44,13 @@ pub async fn send_alerts() -> Result<usize, String> {
         }
 
         let environment = spec["environment"].as_str().unwrap_or_default().to_string();
-        let queue_name = spec["name"].as_str().unwrap_or("default").to_string();
 
         if !specs.contains_key(&environment) {
             let spec = environments.spec(&environment).await.unwrap_or(Value::Null);
             specs.insert(environment.clone(), spec);
         }
 
-        let Some(redis_url) = autoscale::redis_url(&specs[&environment]) else {
-            continue;
-        };
-        let Ok(depth) = autoscale::depth_for(name, &queue_name, redis_url).await else {
+        let Ok(depth) = autoscale::queue_depth(name, spec, &specs[&environment]).await else {
             continue;
         };
         if depth < threshold {
