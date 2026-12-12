@@ -8125,6 +8125,33 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### Per-cluster edge gateway (loop 616)
+
+Clusters can record a public edge URL (`gateway_url`, nullable), exposed on
+create/list, the CLI (`cluster-add --gateway-url`, a GATEWAY column), MCP
+`create_cluster`, and the OpenAPI client. The routes table also carries
+`cluster` and `gateway_url` per host (web rows, JSON, CSV).
+
+A standalone chart, `deploy/helm/gateway`, installs only the edge gateway in a
+data-plane cluster (Namespace, ServiceAccount, ClusterRole/Binding for
+CRs/endpoints/secrets, Deployment, Service; optional in-gateway TLS). CI and
+`make helm-lint` render/lint it.
+
+Verified across two clusters:
+
+| Check | Result |
+|---|---|
+| `helm install edge deploy/helm/gateway` in `stratus-alt` | gateway pod 1/1 Running |
+| Register `alt` with `--gateway-url http://127.0.0.1:19084` | 200; CLI shows the GATEWAY column |
+| Environment `edge2-mc` deployed to alt | `readyReplicas=1`, `rollout=complete` |
+| Request through the **remote** gateway | **200**, nginx welcome page |
+| Same Host through the local gateway | **404** (not in this cluster) |
+| `GET /api/routes` | row shows `cluster=alt`, `gateway_url=http://127.0.0.1:19084` |
+
+Cleanup removed the app, registration, second operator, and cluster. TLS for a
+remote edge still has to be provided by the operator (Secret or a load
+balancer/ingress in front); ACME/DNS automation is unchanged.
+
 ### A real second cluster (loop 615)
 
 `kind` v0.33.0 was installed (`go install sigs.k8s.io/kind@latest`) and a

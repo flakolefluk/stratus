@@ -30,9 +30,22 @@ async fn visible_applications() -> Result<Vec<Application>, String> {
 /// Every gateway host mapped to its application and environment.
 async fn rows() -> Result<Vec<Value>, String> {
     let applications = visible_applications().await?;
+    let gateways = crate::models::Cluster::query()
+        .get()
+        .await
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .filter_map(|cluster| cluster.gateway_url.map(|url| (cluster.name, url)))
+        .collect::<std::collections::BTreeMap<_, _>>();
     let mut environments = Vec::new();
     for scope in crate::services::clusters::candidate_scopes().await? {
-        environments.extend(scope.resources().list_all("Environment", "environments").await?);
+        let cluster = scope.cluster.clone();
+        for mut environment in scope.resources().list_all("Environment", "environments").await? {
+            if let Some(object) = environment.as_object_mut() {
+                object.insert("_cluster".to_string(), json!(cluster));
+            }
+            environments.push(environment);
+        }
     }
     environments.sort_by(|left, right| {
         left.pointer("/spec/application")
@@ -89,10 +102,13 @@ async fn rows() -> Result<Vec<Value>, String> {
                 .flatten()
                 .map(|domain| domain.status);
 
+            let cluster = environment.get("_cluster").and_then(Value::as_str);
             rows.push(json!({
                 "host": host,
                 "application": application,
                 "environment": environment.get("name").and_then(Value::as_str).unwrap_or_default(),
+                "cluster": cluster,
+                "gateway_url": cluster.and_then(|name| gateways.get(name)).cloned(),
                 "paused": paused,
                 "scale_to_zero": scale_to_zero,
                 "ready_replicas": ready,
@@ -241,14 +257,16 @@ pub async fn export(mut query: Query<RouteQuery>) -> Response {
     };
 
     let mut csv = String::from(
-        "host,application,environment,paused,scale_to_zero,ready_replicas,tls,domain_status,requests,errors_5xx,last_request_at\n",
+        "host,application,environment,cluster,gateway_url,paused,scale_to_zero,ready_replicas,tls,domain_status,requests,errors_5xx,last_request_at\n",
     );
     for route in routes {
         csv.push_str(&format!(
-            "{},{},{},{},{},{},{},{},{},{},{}\n",
+            "{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
             crate::services::exports::csv_field(route["host"].as_str().unwrap_or_default()),
             crate::services::exports::csv_field(route["application"].as_str().unwrap_or_default()),
             crate::services::exports::csv_field(route["environment"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(route["cluster"].as_str().unwrap_or_default()),
+            crate::services::exports::csv_field(route["gateway_url"].as_str().unwrap_or_default()),
             route["paused"].as_bool().unwrap_or(false),
             route["scale_to_zero"].as_bool().unwrap_or(false),
             route["ready_replicas"].as_i64().unwrap_or(0),

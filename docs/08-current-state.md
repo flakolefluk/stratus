@@ -27,6 +27,8 @@
 > - **608** Digest-pinned image policy (422 for unpinned deploys; verified).
 > - **609** Multi-cluster registry: sealed kubeconfigs in Postgres, admin API,
 >   health, CLI/MCP (281 tools).
+> - **616** Per-cluster edge gateway: `gateway_url` registry field, routes
+>   metadata, and a remote-cluster gateway chart; served cross-cluster traffic.
 > - **615** Real second kind cluster: cross-cluster env, command, and cache
 >   provisioning verified; per-cluster edge gateway remains.
 > - **614** Routed environments served at the edge (`/siren` 200 with a routed
@@ -39,9 +41,9 @@
 >   422 guards for features that are still local-only. Verified live by
 >   deploying into a second namespace on the dev cluster.
 >
-> Remaining work: a per-cluster edge gateway for genuinely remote clusters
-> (the local gateway covers same-cluster namespaces; injected Reverb/preview
-> URLs still point at the local gateway), a real second cluster, install/publishing, public ACME/DNS, bundled MySQL,
+> Remaining work: remote-edge TLS/ACME automation (the gateway chart accepts a
+> TLS Secret) and per-cluster admin telemetry; injected Reverb/preview URLs
+> still point at the local gateway, install/publishing, public ACME/DNS, bundled MySQL,
 > keyless cosign, egress enforcement proof on a policy-capable CNI,
 > admission-time image verification, multi-node HA. See
 > `docs/09-session-performance.md` for the rules.
@@ -75,6 +77,13 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 616 shipped:** per-cluster edge gateway. `clusters.gateway_url`
+  (API/CLI/MCP/OpenAPI/client), route rows with `cluster`/`gateway_url`, and a
+  standalone `deploy/helm/gateway` chart (RBAC, Deployment, Service, optional
+  TLS) for remote data-plane clusters. Verified across two clusters: the
+  gateway installed in `stratus-alt` served the routed app (**200** nginx)
+  while the local gateway returned 404, and the routes API showed the cluster
+  and edge URL. TLS for a remote edge is provided by the operator. Tests 272.
 - **Loop 615 shipped:** real second cluster. Installed kind v0.33.0, created
   `stratus-alt` (v1.32.2), applied the CRDs, ran a second operator against its
   kubeconfig, and registered it as `alt`. `remote-mc` (nginx non-root image)

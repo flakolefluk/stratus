@@ -1,0 +1,53 @@
+# Edge gateway for one Stratus cluster.
+#
+# The main chart already ships a gateway next to the control plane. Install
+# this chart in a *remote* data-plane cluster so environments routed there are
+# reachable at that cluster's edge. Point DNS for the cluster's hosts at the
+# Service (or at a load balancer in front of it) and register the public URL
+# with `stratus cluster-add --gateway-url`.
+image:
+  repository: ghcr.io/flakolefluk/stratus/gateway
+  tag: latest
+  pullPolicy: IfNotPresent
+
+replicas: 2
+
+namespace:
+  create: true
+  name: stratus-edge
+
+service:
+  type: ClusterIP
+  port: 80
+  # Set to NodePort or LoadBalancer in a remote cluster.
+  nodePort: null
+  annotations: {}
+
+rateLimit:
+  rps: 100
+  burst: 200
+
+cache:
+  bytes: 268435456
+  maxTtlSeconds: 60
+  staticTtlSeconds: 3600
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
+# Optional TLS termination inside the gateway. Mount a kubernetes.io/tls
+# Secret (default key names tls.crt/tls.key) and publish port 443.
+tls:
+  enabled: false
+  secretName: ""
+  port: 443
+
+# The gateway needs permission to watch Environment/Reverb CRs, read its
+# endpoints, and read environment Secrets in every namespace of this cluster.
+rbac:
+  create: true

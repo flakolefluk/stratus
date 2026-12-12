@@ -191,6 +191,15 @@ loop was verified live against local provider stubs before its docs and commit.
 CI was batched and checked at milestones; two intermediate runs caught a
 software-crate workspace issue and nothing else.
 
+### Per-cluster edge gateway (loop 616)
+
+Added the remote edge gateway: a `gateway_url` on cluster registrations, route
+metadata, and a standalone Helm chart. Verified with a second kind cluster by
+serving a routed app through the remote gateway (local gateway 404s the same
+host). The control-plane binary briefly refused to start after the rebuild
+(SIGKILL at launch, even `--version`); copying it to a new inode fixed it, a
+macOS quirk worth remembering when replacing a long-running binary in /tmp.
+
 ### Real second cluster (loop 615)
 
 Created a second kind cluster and proved cross-cluster routing. The first

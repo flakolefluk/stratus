@@ -327,6 +327,9 @@ enum Command {
         api_url: String,
         #[arg(long, default_value = "default")]
         namespace: String,
+        /// Public edge URL of a gateway in this cluster.
+        #[arg(long)]
+        gateway_url: Option<String>,
         /// Path to the kubeconfig YAML.
         #[arg(long)]
         kubeconfig: String,
@@ -3622,13 +3625,17 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             } else if clusters.is_empty() {
                 println!("no clusters registered");
             } else {
-                println!("{:<20} {:<32} {:<20} {}", "NAME", "API", "NAMESPACE", "CREATED");
+                println!(
+                    "{:<20} {:<32} {:<20} {:<28} {}",
+                    "NAME", "API", "NAMESPACE", "GATEWAY", "CREATED"
+                );
                 for cluster in clusters {
                     println!(
-                        "{:<20} {:<32} {:<20} {}",
+                        "{:<20} {:<32} {:<20} {:<28} {}",
                         cluster["name"].as_str().unwrap_or("-"),
                         cluster["apiUrl"].as_str().unwrap_or("-"),
                         cluster["namespace"].as_str().unwrap_or("-"),
+                        cluster["gatewayUrl"].as_str().unwrap_or("-"),
                         cluster["createdAt"].as_str().unwrap_or("-"),
                     );
                 }
@@ -3638,6 +3645,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             name,
             api_url,
             namespace,
+            gateway_url,
             kubeconfig,
         } => {
             let contents = std::fs::read_to_string(&kubeconfig)
@@ -3649,6 +3657,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         "name": name,
                         "api_url": api_url,
                         "namespace": namespace,
+                        "gateway_url": gateway_url,
                         "kubeconfig": contents,
                     }),
                 )

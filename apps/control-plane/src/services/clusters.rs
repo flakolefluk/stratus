@@ -273,7 +273,13 @@ fn opened(value: &str) -> String {
 }
 
 /// Register a cluster; the kubeconfig is sealed before it hits Postgres.
-pub async fn create(name: &str, api_url: &str, namespace: &str, kubeconfig: &str) -> Result<serde_json::Value, String> {
+pub async fn create(
+    name: &str,
+    api_url: &str,
+    namespace: &str,
+    gateway_url: Option<&str>,
+    kubeconfig: &str,
+) -> Result<serde_json::Value, String> {
     if Cluster::query()
         .filter(Cluster::name.eq(name.to_string()))
         .first()
@@ -288,6 +294,10 @@ pub async fn create(name: &str, api_url: &str, namespace: &str, kubeconfig: &str
         name: name.to_string(),
         api_url: api_url.to_string(),
         namespace: namespace.to_string(),
+        gateway_url: gateway_url
+            .map(str::trim)
+            .filter(|url| !url.is_empty())
+            .map(ToString::to_string),
         kubeconfig: sealed(kubeconfig),
     })
     .await
@@ -372,6 +382,7 @@ fn summary(cluster: &Cluster) -> serde_json::Value {
         "name": cluster.name,
         "apiUrl": cluster.api_url,
         "namespace": cluster.namespace,
+        "gatewayUrl": cluster.gateway_url,
         "createdAt": cluster.created_at,
     })
 }

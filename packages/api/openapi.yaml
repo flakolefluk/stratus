@@ -570,6 +570,9 @@ paths:
                 namespace:
                   type: string
                   default: default
+                gateway_url:
+                  type: string
+                  description: Public edge URL of a gateway running in this cluster
                 kubeconfig:
                   type: string
                   description: Kubeconfig YAML; sealed at rest
@@ -7626,6 +7629,9 @@ components:
           type: string
         namespace:
           type: string
+        gatewayUrl:
+          type: [string, "null"]
+          description: Public edge URL of a gateway in this cluster, when installed
         createdAt:
           type: string
           format: date-time

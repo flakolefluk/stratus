@@ -73,6 +73,7 @@ preflight:
 
 helm-lint:
 	$(HELM) lint deploy/helm/stratus
+	$(HELM) lint deploy/helm/gateway
 
 chart-check:
 	bash scripts/chart-check.sh

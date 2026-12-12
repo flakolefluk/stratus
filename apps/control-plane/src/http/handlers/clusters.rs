@@ -18,6 +18,9 @@ pub struct StoreCluster {
     /// Namespace the control plane creates resources in.
     #[validate(max_length(63))]
     namespace: Option<String>,
+    /// Public edge URL of a gateway in this cluster (optional).
+    #[validate(max_length(255))]
+    gateway_url: Option<String>,
     /// Kubeconfig YAML; sealed at rest.
     #[validate(required, max_length(16384))]
     kubeconfig: String,
@@ -56,13 +59,25 @@ pub async fn store(Valid(form): Valid<StoreCluster>) -> Response {
         .unwrap_or("default")
         .to_string();
 
-    match clusters::create(&name, form.api_url.trim(), &namespace, &form.kubeconfig).await {
+    match clusters::create(
+        &name,
+        form.api_url.trim(),
+        &namespace,
+        form.gateway_url.as_deref(),
+        &form.kubeconfig,
+    )
+    .await
+    {
         Ok(cluster) => {
             crate::services::audit::record(
                 "cluster.created",
                 "cluster",
                 &name,
-                json!({ "api_url": form.api_url, "namespace": namespace }),
+                json!({
+                    "api_url": form.api_url,
+                    "namespace": namespace,
+                    "gateway_url": form.gateway_url,
+                }),
             )
             .await;
             Json(cluster).into_response()

@@ -10,6 +10,8 @@ pub struct Cluster {
     pub name: String,
     pub api_url: String,
     pub namespace: String,
+    /// Public edge URL of a gateway running in this cluster, when it has one.
+    pub gateway_url: Option<String>,
     pub kubeconfig: String,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
