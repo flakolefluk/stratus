@@ -112,7 +112,6 @@ fn dns_egress_rule(protocol: &str) -> NetworkPolicyEgressRule {
             }),
             ..Default::default()
         }]),
-        ..Default::default()
     }
 }
 

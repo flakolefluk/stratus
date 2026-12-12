@@ -198,7 +198,9 @@ the resume checklist, and shipped deploy routing in one pass. Two release
 builds were needed (the second for a 422 message wording fix); each was a
 single binary in the shared `STRATUS_TARGET_DIR` with `CARGO_INCREMENTAL=0`,
 copied to `/tmp`, with the target deleted afterwards. Disk stayed between
-5.9 GB and 8.6 GB free.
+5.9 GB and 8.6 GB free. `make ci` had drifted since loops 599-609 (fmt plus
+clippy warnings); repairing it was part of this loop, and the shared CI target
+lived on the external SSD to keep the internal disk untouched.
 
 ### Provider / multi-cluster pass (loops 597-609)
 

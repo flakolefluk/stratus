@@ -89,7 +89,6 @@ fn dns_rule(protocol: &str) -> NetworkPolicyEgressRule {
             }),
             ..Default::default()
         }]),
-        ..Default::default()
     }
 }
 

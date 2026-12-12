@@ -446,16 +446,15 @@ async fn deploy(
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
 
-    if require_image_digest(&environment) {
-        if let Some(image) = form.image.as_deref().map(str::trim).filter(|image| !image.is_empty())
-            && !pinned_by_digest(image)
-        {
-            return Err((
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "image must be pinned by digest (`@sha256:...`) for this environment".to_string(),
-            )
-                .into_response());
-        }
+    if require_image_digest(&environment)
+        && let Some(image) = form.image.as_deref().map(str::trim).filter(|image| !image.is_empty())
+        && !pinned_by_digest(image)
+    {
+        return Err((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "image must be pinned by digest (`@sha256:...`) for this environment".to_string(),
+        )
+            .into_response());
     }
 
     let cluster = crate::services::clusters::for_environment(&environment)

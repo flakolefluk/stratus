@@ -234,6 +234,7 @@ impl EnvironmentSecrets {
     }
 
     /// Create or replace the ECR settings used by the token refresh.
+    #[allow(clippy::too_many_arguments)]
     pub async fn apply_ecr(
         &self,
         environment: &str,

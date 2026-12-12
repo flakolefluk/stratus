@@ -64,6 +64,9 @@
   clean, database create on the routed app returned 422, and deleting the app
   removed the CR/Secret before the cluster and namespace were deleted.
   Tests **413** (control plane 272); client 233 models / 344 methods.
+  `make ci` had drifted since the earlier loops (6 files unformatted plus 8
+  clippy warnings in control-plane/operator code); this loop fixed them and
+  `make ci` now passes end to end.
 - **Next pass plan.** Remaining multi-cluster work: route managed resource
   CRDs, Reverb, canaries, previews, and gateway traffic; then test a real
   second kind cluster (`kind` CLI is not installed; OrbStack is) once the

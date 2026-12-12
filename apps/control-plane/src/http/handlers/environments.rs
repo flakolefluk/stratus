@@ -1565,7 +1565,7 @@ fn mask_pending(pending: &serde_json::Value, reveal: bool) -> serde_json::Value 
 }
 
 async fn applied_variables(environment: &Environment) -> Result<BTreeMap<String, String>, Response> {
-    let target = EnvironmentTarget::for_environment(&environment)
+    let target = EnvironmentTarget::for_environment(environment)
         .await
         .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response())?;
 
@@ -1584,7 +1584,7 @@ async fn stage_variables(
     let unavailable = |error: String| (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
 
     if !secrets.is_empty() {
-        let store = EnvironmentSecrets::for_environment(&environment)
+        let store = EnvironmentSecrets::for_environment(environment)
             .await
             .map_err(|error| unavailable(error.to_string()))?;
 
@@ -1766,7 +1766,7 @@ pub(crate) fn secret_diff(left: &[String], right: &[String]) -> serde_json::Valu
 }
 
 async fn secret_keys_for(environment: &Environment) -> Result<Vec<String>, Response> {
-    let store = EnvironmentSecrets::for_environment(&environment)
+    let store = EnvironmentSecrets::for_environment(environment)
         .await
         .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response())?;
 
@@ -1777,7 +1777,7 @@ async fn secret_keys_for(environment: &Environment) -> Result<Vec<String>, Respo
 }
 
 async fn variables_for(environment: &Environment) -> Result<BTreeMap<String, String>, Response> {
-    let target = EnvironmentTarget::for_environment(&environment)
+    let target = EnvironmentTarget::for_environment(environment)
         .await
         .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response())?;
 
