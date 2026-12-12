@@ -8152,7 +8152,6 @@ Verified end to end with a full routed Siren (`edge-mc`, namespace
 Remaining for genuinely remote clusters: edge traffic needs a gateway
 reachable from that cluster (the local gateway cannot dial a remote Service
 network). The injected Reverb host and preview URLs have the same constraint.
-Docs-only differences remain in docs/09.
 
 ### Multi-cluster Reverb, previews, and org secrets (loop 613)
 
