@@ -32,9 +32,9 @@
 
 ### State at this handoff
 
-- **Context:** **~300k / 1,000,000** after loops 620-622 (the 610-619 pass
+- **Context:** **~349k / 1,000,000** after loops 620-623 (the 610-619 pass
   ended near 554k). **No in-flight work**, tree clean, everything pushed
-  (`git log --oneline -1`; loop 622 is `83d8e72`). Re-read this file and
+  (`git log --oneline -1`; loop 623 is `e96cc67`). Re-read this file and
   `docs/09`, run the restart recipe and live checks, then pick from the
   candidates below.
 - **CI:** GitHub Actions stays on the free tier (no billing); hosted CI cannot
