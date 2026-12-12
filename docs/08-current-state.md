@@ -67,6 +67,9 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 611 shipped:** Terraform `stratus_application.cluster`. Create,
+  update (including unset → local), import, and destroy verified with real
+  `terraform apply/plan/destroy` against `alt`. Go tests 6 + 2 acceptance.
 - **Next pass plan.** Remaining multi-cluster work: route managed resource
   CRDs, Reverb, canaries, previews, and gateway traffic; then test a real
   second kind cluster (`kind` CLI is not installed; OrbStack is) once the

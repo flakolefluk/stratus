@@ -39,6 +39,7 @@ type Application struct {
 	Runtime        string  `json:"runtime"`
 	Framework      *string `json:"framework"`
 	BuildCommands  *string `json:"build_commands"`
+	Cluster        *string `json:"cluster"`
 }
 
 // CreateApplicationInput is the POST /applications body.
@@ -49,6 +50,7 @@ type CreateApplicationInput struct {
 	Region         string  `json:"region"`
 	Repository     *string `json:"repository,omitempty"`
 	Branch         *string `json:"branch,omitempty"`
+	Cluster        *string `json:"cluster,omitempty"`
 }
 
 // Environment mirrors an environment record; Settings is the raw JSON string.

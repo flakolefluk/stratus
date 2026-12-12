@@ -8167,6 +8167,11 @@ previews, gateway traffic, and the metrics/health panels (their services still
 call `Client::try_default`). A real second cluster also needs the registry and
 gateway reachable from it.
 
+The Terraform provider's `stratus_application` gained `cluster` as well
+(loop 611): `terraform apply` with `cluster = "alt"` created the app on the
+registry, the second plan was empty, removing the attribute updated it to
+`null` (local), and `destroy` removed it.
+
 ### Cluster registry (loop 609)
 
 First slice of v1.0 multi-cluster: a `clusters` table stores a kubeconfig

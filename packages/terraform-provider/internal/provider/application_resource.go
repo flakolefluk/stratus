@@ -41,6 +41,7 @@ type applicationModel struct {
 	Branch         types.String `tfsdk:"branch"`
 	Framework      types.String `tfsdk:"framework"`
 	BuildCommands  types.String `tfsdk:"build_commands"`
+	Cluster        types.String `tfsdk:"cluster"`
 	Runtime        types.String `tfsdk:"runtime"`
 }
 
@@ -108,6 +109,13 @@ func (r *applicationResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Description: "Newline-separated build commands that replace the runtime defaults.",
 				Optional:    true,
 			},
+			"cluster": schema.StringAttribute{
+				Description: "Registered cluster to deploy into; unset deploys to the local cluster.",
+				Optional:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
 			"runtime": schema.StringAttribute{
 				Description: "Runtime the control plane assigned (v0.1: `laravel-rust`).",
 				Computed:    true,
@@ -145,6 +153,7 @@ func (r *applicationResource) Create(ctx context.Context, req resource.CreateReq
 		Region:         plan.Region.ValueString(),
 		Repository:     stringPointer(plan.Repository),
 		Branch:         stringPointer(plan.Branch),
+		Cluster:        stringPointer(plan.Cluster),
 	}
 
 	application, err := r.client.CreateApplication(ctx, input)
@@ -218,6 +227,13 @@ func (r *applicationResource) Update(ctx context.Context, req resource.UpdateReq
 	} else {
 		patch["build_commands"] = plan.BuildCommands.ValueString()
 	}
+	if plan.Cluster.IsUnknown() {
+		// Leave the current cluster alone.
+	} else if plan.Cluster.IsNull() {
+		patch["cluster"] = nil
+	} else {
+		patch["cluster"] = plan.Cluster.ValueString()
+	}
 
 	if err := r.client.UpdateApplication(ctx, plan.Slug.ValueString(), patch); err != nil {
 		resp.Diagnostics.AddError("Could not update application", err.Error())
@@ -264,5 +280,6 @@ func applyApplication(application *client.Application, model *applicationModel) 
 	model.Branch = stringValue(application.Branch)
 	model.Framework = stringValue(application.Framework)
 	model.BuildCommands = stringValue(application.BuildCommands)
+	model.Cluster = stringValue(application.Cluster)
 	model.Runtime = types.StringValue(application.Runtime)
 }

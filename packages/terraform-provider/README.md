@@ -54,13 +54,16 @@ resource "stratus_application" "web" {
   repository      = "owner/repo" # optional; a bare name uses the local source
   branch          = "main"
   build_commands  = "cargo build --release"
+  cluster         = "alt" # optional registered cluster; unset means local
 }
 ```
 
 `slug`, `name`, `region`, and `organization_id` replace the application when
 changed (the API has no rename or move). `repository`, `branch`, `framework`,
-and `build_commands` update in place. `runtime` is assigned by the control
-plane.
+`build_commands`, and `cluster` update in place. `runtime` is assigned by the
+control plane. The cluster must already be registered (`stratus cluster-add`);
+removing `cluster` returns the application to the local cluster, and features
+that are not cluster-scoped yet still reject a routed application with 422.
 
 ### `stratus_environment`
 
