@@ -8125,7 +8125,30 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
-### Digest-pinned images (loop 608, unit-verified)
+### Cluster registry (loop 609)
+
+First slice of v1.0 multi-cluster: a `clusters` table stores a kubeconfig
+(sealed with the secrets key), an API URL, and a namespace. `GET/POST
+/clusters`, `DELETE /clusters/{name}`, and `GET /clusters/{name}/health` are
+platform-admin only; the CLI has `clusters`, `cluster-add`, `cluster-remove`,
+`cluster-health`, and MCP has the four matching tools.
+
+Verified live against the dev cluster, registered as `alt` with the
+`multicluster-probe` namespace:
+
+- `POST /clusters` returned the summary (no kubeconfig); the row in Postgres
+  starts with `enc:v1:` (10,103 chars), so the kubeconfig is sealed at rest.
+- `GET /clusters/alt/health` returned `ready=true`, `version=v1.32.2`, and
+  `namespaceExists=true`.
+- CLI `clusters`/`cluster-health alt` printed the same, and
+  `cluster-add alt2` → `cluster-health alt2` → `cluster-remove alt2` worked
+  end to end.
+- Deleting `alt` returned 204, health then 404, and the list was empty.
+
+Deploy routing (application → cluster) is the next slice; every service still
+uses the local client today. OpenAPI for the cluster paths is also pending.
+
+### Digest-pinned images (loop 608, verified)
 
 Environments gained `require_image_digest` (settings key
 `requireImageDigest`): with it on, a deploy that passes an image without

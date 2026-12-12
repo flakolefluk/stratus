@@ -1,0 +1,16 @@
+use laravel::model::model;
+use laravel::time::Timestamp;
+
+/// A Kubernetes cluster the control plane can target.
+///
+/// `kubeconfig` is sealed at rest with the same key as other secrets.
+#[model]
+pub struct Cluster {
+    pub id: i64,
+    pub name: String,
+    pub api_url: String,
+    pub namespace: String,
+    pub kubeconfig: String,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}

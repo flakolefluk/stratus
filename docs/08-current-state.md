@@ -72,6 +72,15 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
+- **Loop 609 shipped:** cluster registry (first multi-cluster slice). A
+  `clusters` table keeps name/api URL/namespace plus a sealed kubeconfig
+  (`enc:v1:` in Postgres); admin-only `GET/POST /clusters`,
+  `DELETE /clusters/{name}`, `GET /clusters/{name}/health`; CLI `clusters`,
+  `cluster-add`, `cluster-remove`, `cluster-health`; MCP `list_clusters`,
+  `create_cluster`, `delete_cluster`, `cluster_health` (**281 tools**).
+  Verified live: register `alt` (namespace `multicluster-probe`), health
+  `ready=true v1.32.2`, CLI add/health/remove, delete → 404/empty. Deploy
+  routing and OpenAPI remain for the next loop.
 - **Loop 608 shipped:** digest-pinned image policy. Environments take
   `require_image_digest`; a deploy of an unpinned image returns 422 before
   queueing, and a digest-pinned image is accepted. Verified live (422 → 200 →
@@ -418,7 +427,7 @@
   running it against a scratch database: 71 migrations from empty, then "no
   pending migrations" on the next rollout; pod Ready and Service reachable.
 - **Tests 410** (domain 37, control plane 269, generated Rust client 5, shared
-  secrets 10, operator 30, gateway 47, CLI 4, MCP 4, wake proxy 4), **277 MCP
+  secrets 10, operator 30, gateway 47, CLI 4, MCP 4, wake proxy 4), **281 MCP
   tools**; Rust client **232 models / 272 typed methods** (340 methods).
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 pods at rest (production asleep after checks), 0 Jobs,
@@ -2591,7 +2600,9 @@ vertical slice.
 10. **Deployment/registry decisions** — local OCI publish and cosign signing
    are verified (loops 510/514); a public registry, keyless signing, and the
    first real install still need the hosting decision.
-11. **Multi-cluster targets** — the control plane still uses one kube client;
+11. **Multi-cluster targets** — registry done (loop 609: sealed kubeconfigs,
+    admin API, health, CLI/MCP). Remaining: route deploys/resources through the
+    selected cluster, application cluster field, and OpenAPI/cluster docs.
     needs a second cluster to verify.
 12. **Keyless cosign / attestations** — local key signing and verification work
     (loop 514); CI keyless signing and registry attestations need an OIDC

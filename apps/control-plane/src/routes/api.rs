@@ -2,13 +2,19 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     applications, audit_logs, audit_subscriptions, backups, bitbucket, buckets, build_plans, caches, canary, commands,
-    custom_roles, database_users, databases, deploy, deploy_hooks, deployments, domains, environment_members,
+    clusters, custom_roles, database_users, databases, deploy, deploy_hooks, deployments, domains,
+    environment_members,
     environments, failed_jobs, github, gitlab, health, importers, invitations, maintenance, memberships, metrics, ops,
     organizations, previews, queues, registry, resource_grants, reverb, routes, scheduled_runs, search, tokens, usage,
     users,
 };
 
 pub fn routes(route: &mut Router) {
+    route.get("/clusters", clusters::index_json);
+    route.post("/clusters", clusters::store);
+    route.delete("/clusters/{cluster}", clusters::destroy);
+    route.get("/clusters/{cluster}/health", clusters::health);
+
     route.get("/applications", applications::index_json);
     route.post("/applications", applications::store);
     route.get("/applications/export", applications::export_applications);

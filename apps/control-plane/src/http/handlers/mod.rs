@@ -7,6 +7,7 @@ pub mod bitbucket;
 pub mod buckets;
 pub mod build_plans;
 pub mod caches;
+pub mod clusters;
 pub mod canary;
 pub mod commands;
 pub mod custom_roles;

@@ -20,6 +20,7 @@ pub mod canary_analysis;
 pub mod certificate_alerts;
 pub mod certificates;
 pub mod cluster;
+pub mod clusters;
 pub mod commands;
 pub mod config_staging;
 pub mod database_stats;

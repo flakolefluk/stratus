@@ -2222,6 +2222,43 @@ fn tools() -> Value {
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
+            "name": "list_clusters",
+            "description": "List Kubernetes clusters registered for multi-cluster deploys.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
+            "name": "create_cluster",
+            "description": "Register a Kubernetes cluster from a kubeconfig (sealed at rest).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "name": { "type": "string" },
+                    "api_url": { "type": "string" },
+                    "namespace": { "type": "string", "default": "default" },
+                    "kubeconfig": { "type": "string", "description": "Kubeconfig YAML" }
+                },
+                "required": ["name", "api_url", "kubeconfig"]
+            }
+        },
+        {
+            "name": "delete_cluster",
+            "description": "Remove a registered cluster.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "name": { "type": "string" } },
+                "required": ["name"]
+            }
+        },
+        {
+            "name": "cluster_health",
+            "description": "Check a registered cluster's API server and namespace.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "name": { "type": "string" } },
+                "required": ["name"]
+            }
+        },
+        {
             "name": "list_queues",
             "description": "List queue workers for an application.",
             "inputSchema": {
@@ -4394,6 +4431,30 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let result: Value = api.get(&path).await?;
             pretty(result)
         }
+        "list_clusters" => {
+            let payload: Value = api.get("/clusters").await?;
+            pretty(payload["data"].clone())
+        }
+        "create_cluster" => {
+            let body = json!({
+                "name": required_string(&arguments, "name")?,
+                "api_url": required_string(&arguments, "api_url")?,
+                "namespace": arguments.get("namespace").and_then(Value::as_str).unwrap_or("default"),
+                "kubeconfig": required_string(&arguments, "kubeconfig")?,
+            });
+            let cluster: Value = api.post("/clusters", &body).await?;
+            pretty(cluster)
+        }
+        "delete_cluster" => {
+            let name = required_string(&arguments, "name")?;
+            api.delete(&format!("/clusters/{name}")).await?;
+            pretty(json!({ "removed": name }))
+        }
+        "cluster_health" => {
+            let name = required_string(&arguments, "name")?;
+            let health: Value = api.get(&format!("/clusters/{name}/health")).await?;
+            pretty(health)
+        }
         "list_queues" => {
             let application = required_string(&arguments, "application")?;
             let queues: Value = api
@@ -6250,6 +6311,10 @@ mod tests {
             "audit_verify",
             "cancel_deployment",
             "list_queues",
+            "list_clusters",
+            "create_cluster",
+            "delete_cluster",
+            "cluster_health",
             "autoscale_queues",
             "protect_environment",
             "restore_database_to_time",

@@ -318,6 +318,23 @@ enum Command {
         #[arg(long)]
         event_id: Option<i64>,
     },
+    /// List registered clusters.
+    Clusters,
+    /// Register a Kubernetes cluster from a kubeconfig file.
+    ClusterAdd {
+        name: String,
+        #[arg(long)]
+        api_url: String,
+        #[arg(long, default_value = "default")]
+        namespace: String,
+        /// Path to the kubeconfig YAML.
+        #[arg(long)]
+        kubeconfig: String,
+    },
+    /// Remove a registered cluster.
+    ClusterRemove { name: String },
+    /// Check a registered cluster.
+    ClusterHealth { name: String },
     /// List API tokens.
     Tokens,
     /// Create an API token (plaintext is printed once).
@@ -3584,6 +3601,77 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 println!("{}", serde_json::json!({ "removed": membership }));
             } else {
                 println!("removed membership {membership} from {organization}");
+            }
+        }
+        Command::Clusters => {
+            let payload: serde_json::Value = client.get("/clusters").await?;
+            let clusters = payload["data"].as_array().cloned().unwrap_or_default();
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&clusters)?);
+            } else if clusters.is_empty() {
+                println!("no clusters registered");
+            } else {
+                println!("{:<20} {:<32} {:<20} {}", "NAME", "API", "NAMESPACE", "CREATED");
+                for cluster in clusters {
+                    println!(
+                        "{:<20} {:<32} {:<20} {}",
+                        cluster["name"].as_str().unwrap_or("-"),
+                        cluster["apiUrl"].as_str().unwrap_or("-"),
+                        cluster["namespace"].as_str().unwrap_or("-"),
+                        cluster["createdAt"].as_str().unwrap_or("-"),
+                    );
+                }
+            }
+        }
+        Command::ClusterAdd {
+            name,
+            api_url,
+            namespace,
+            kubeconfig,
+        } => {
+            let contents = std::fs::read_to_string(&kubeconfig)
+                .map_err(|error| std::io::Error::other(format!("read {kubeconfig}: {error}")))?;
+            let cluster: serde_json::Value = client
+                .post(
+                    "/clusters",
+                    &serde_json::json!({
+                        "name": name,
+                        "api_url": api_url,
+                        "namespace": namespace,
+                        "kubeconfig": contents,
+                    }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&cluster)?);
+            } else {
+                println!("cluster {name} registered (namespace {namespace})");
+            }
+        }
+        Command::ClusterRemove { name } => {
+            client.delete(&format!("/clusters/{name}")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::json!({ "removed": name }));
+            } else {
+                println!("cluster {name} removed");
+            }
+        }
+        Command::ClusterHealth { name } => {
+            let health: serde_json::Value = client.get(&format!("/clusters/{name}/health")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&health)?);
+            } else {
+                println!(
+                    "{} ready={} version={} namespace={}",
+                    name,
+                    health["ready"],
+                    health["version"].as_str().unwrap_or("-"),
+                    health["namespace"].as_str().unwrap_or("-"),
+                );
             }
         }
         Command::Tokens => {
