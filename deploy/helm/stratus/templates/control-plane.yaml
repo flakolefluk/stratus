@@ -184,9 +184,13 @@ spec:
               value: {{ .Values.gateway.tls.autoCertificates | quote }}
             - name: STRATUS_GATEWAY_CERT_SECRET
               value: {{ .Values.gateway.tls.certificatesSecret | default (printf "%s-gateway-certificates" (include "stratus.fullname" .)) | quote }}
-            {{- if .Values.gateway.tls.certManagerIssuer }}
+            {{- $issuer := .Values.gateway.tls.certManagerIssuer }}
+            {{- if and (not $issuer) .Values.gateway.tls.acme.enabled }}
+            {{- $issuer = include "stratus.acmeIssuer" . }}
+            {{- end }}
+            {{- if $issuer }}
             - name: STRATUS_CERT_MANAGER_ISSUER
-              value: {{ .Values.gateway.tls.certManagerIssuer | quote }}
+              value: {{ $issuer | quote }}
             {{- end }}
             {{- if .Values.objectStorage.enabled }}
             - name: STRATUS_S3_ENDPOINT

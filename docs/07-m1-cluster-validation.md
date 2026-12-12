@@ -8125,6 +8125,36 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### ACME certificates through cert-manager (loop 621)
+
+The chart now renders an optional ACME ClusterIssuer (`gateway.tls.acme.*`)
+and points `STRATUS_CERT_MANAGER_ISSUER` at it, so per-host Certificates use
+Let's Encrypt or any RFC 8555 server. HTTP-01 (ingress class) and DNS-01
+(Route53/Cloudflare credentials in the cert-manager namespace) solvers render;
+`helm template` checked all three variants and `helm lint` passes.
+
+The control plane also stopped failing the wait on transient `Ready=False`
+conditions (`DoesNotExist`/`Issuing`); only `Failed`, `Denied`, and
+`InvalidRequest` abort now.
+
+Verified live against Pebble (ACME test server, `PEBBLE_VA_ALWAYS_VALID=1`)
+with cert-manager v1.21.3 and `waitInsteadOfSelfCheck: 5s`, since cert-manager's
+HTTP-01 self-check cannot reach a kind-only host:
+
+| Check | Result |
+|---|---|
+| `POST /routes/acme.siren.local/issue` | 200, `issuer=cert-manager:pebble`, expiry from the ACME server |
+| Certificate CR / secret | `Ready=True`, secret `stratus-cert-acme.siren.local` |
+| Issued leaf | SAN `acme.siren.local`, issuer `CN=Pebble Intermediate CA 655646` |
+| Gateway SNI | `openssl s_client -servername acme.siren.local -connect 127.0.0.1:18443` returned the Pebble-issued cert |
+| Existing hosts | staging stayed **200** over HTTP and HTTPS after the gateway rolls |
+
+Cleanup removed the app, the certificate (Certificate CR and SNI keys), the
+Pebble issuer/namespace, and the temporary start script; the control plane went
+back to `stratus-ca` and the other certificates stayed Ready. Tests 276 (417
+total). DNS-01 solvers were rendered but not exercised against a real DNS
+provider.
+
 ### Cross-cluster route telemetry (loop 620)
 
 Route traffic used to come from one gateway scrape in the control plane's own

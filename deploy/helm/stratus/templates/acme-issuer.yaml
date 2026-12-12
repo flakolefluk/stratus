@@ -1,0 +1,41 @@
+{{- if .Values.gateway.tls.acme.enabled }}
+{{- $acme := .Values.gateway.tls.acme }}
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ include "stratus.acmeIssuer" . }}
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+spec:
+  acme:
+    email: {{ required "gateway.tls.acme.email is required" $acme.email | quote }}
+    server: {{ $acme.server | quote }}
+    privateKeySecretRef:
+      name: {{ printf "%s-acme-account" (include "stratus.fullname" .) }}
+    solvers:
+      {{- if eq $acme.solver "dns01" }}
+      {{- if eq $acme.dns01.provider "route53" }}
+      - dns01:
+          route53:
+            region: {{ $acme.dns01.region | default "us-east-1" | quote }}
+            accessKeyIDSecretRef:
+              name: {{ required "gateway.tls.acme.dns01.secretRef is required for dns01" $acme.dns01.secretRef }}
+              key: access-key-id
+            secretAccessKeySecretRef:
+              name: {{ required "gateway.tls.acme.dns01.secretRef is required for dns01" $acme.dns01.secretRef }}
+              key: secret-access-key
+      {{- else if eq $acme.dns01.provider "cloudflare" }}
+      - dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              name: {{ required "gateway.tls.acme.dns01.secretRef is required for dns01" $acme.dns01.secretRef }}
+              key: api-token
+      {{- else }}
+      {{- fail "gateway.tls.acme.dns01.provider must be route53 or cloudflare" }}
+      {{- end }}
+      {{- else }}
+      - http01:
+          ingress:
+            ingressClassName: {{ $acme.http01.ingressClass | default "nginx" | quote }}
+      {{- end }}
+{{- end }}

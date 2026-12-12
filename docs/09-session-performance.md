@@ -191,6 +191,16 @@ loop was verified live against local provider stubs before its docs and commit.
 CI was batched and checked at milestones; two intermediate runs caught a
 software-crate workspace issue and nothing else.
 
+### ACME proof (loop 621)
+
+Two release rebuilds (one for the transient-condition fix) and one cert-manager
+upgrade. Notes for the next pass: Pebble images live at
+`ghcr.io/letsencrypt/pebble` (there is no `letsencrypt/pebble` on Docker Hub);
+cert-manager's HTTP-01 self-check cannot reach a kind-only host, so
+`waitInsteadOfSelfCheck` is required; that solver field exists only in
+cert-manager >= v1.21, and the dev cluster was upgraded from 1.16.2 to 1.21.3
+in place (existing `stratus-ca` certificates stayed Ready).
+
 ### Cross-cluster telemetry follow-up (loop 620)
 
 One release rebuild and one throwaway second cluster. The first attempt to

@@ -404,6 +404,12 @@ pub async fn backfill(hostnames: Vec<String>) -> Result<usize, String> {
     Ok(issued)
 }
 
+/// cert-manager condition reasons that mean issuance will not recover on its
+/// own; everything else (`DoesNotExist`, `Issuing`) is worth polling through.
+fn fatal_certificate_reason(reason: &str) -> bool {
+    matches!(reason, "Failed" | "Denied" | "InvalidRequest")
+}
+
 fn certificate_resource() -> ApiResource {
     ApiResource {
         group: "cert-manager.io".to_string(),
@@ -468,10 +474,16 @@ async fn issue_via_cert_manager(client: &Client, hostname: &str, issuer: &str) -
                     .map(str::to_string);
                 break;
             }
+            // `Ready=False` is normal while the order is being fulfilled
+            // (`DoesNotExist`/`Issuing`); only a terminal reason is fatal.
             if ready
                 .and_then(|condition| condition.get("status"))
                 .and_then(serde_json::Value::as_str)
                 == Some("False")
+                && ready
+                    .and_then(|condition| condition.get("reason"))
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(fatal_certificate_reason)
             {
                 let message = ready
                     .and_then(|condition| condition.get("message"))
@@ -650,6 +662,15 @@ mod tests {
         let certificate = issuer(&key).unwrap();
         assert!(certificate.pem().contains("BEGIN CERTIFICATE"));
         assert_eq!(CA_COMMON_NAME, "Stratus Local CA");
+    }
+
+    #[test]
+    fn only_terminal_certificate_reasons_fail_the_wait() {
+        assert!(!fatal_certificate_reason("DoesNotExist"));
+        assert!(!fatal_certificate_reason("Issuing"));
+        assert!(fatal_certificate_reason("Failed"));
+        assert!(fatal_certificate_reason("Denied"));
+        assert!(fatal_certificate_reason("InvalidRequest"));
     }
 
     #[test]

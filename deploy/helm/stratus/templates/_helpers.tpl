@@ -27,3 +27,11 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 app.kubernetes.io/name: {{ include "stratus.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
+
+{{- define "stratus.acmeIssuer" -}}
+{{- if .Values.gateway.tls.acme.name -}}
+{{- .Values.gateway.tls.acme.name -}}
+{{- else -}}
+{{- printf "%s-acme" (include "stratus.fullname" .) -}}
+{{- end -}}
+{{- end -}}

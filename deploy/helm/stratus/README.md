@@ -22,6 +22,43 @@ helm upgrade --install stratus deploy/helm/stratus \
   --set secrets.dashboardPassword='choose-a-long-password' 
 ```
 
+## Certificates
+
+Per-domain certificates come from the built-in local CA by default. To issue
+through ACME (Let's Encrypt or any RFC 8555 server) with cert-manager, enable
+the bundled ClusterIssuer:
+
+```sh
+helm upgrade --install stratus deploy/helm/stratus \
+  --namespace stratus-system \
+  --set domain=apps.example.com \
+  --set ingress.host=console.apps.example.com \
+  --set secrets.dashboardPassword='choose-a-long-password' \
+  --set gateway.tls.acme.enabled=true \
+  --set gateway.tls.acme.email=ops@example.com \
+  --set gateway.tls.acme.http01.ingressClass=traefik
+```
+
+This renders a `<release>-acme` ClusterIssuer and sets
+`STRATUS_CERT_MANAGER_ISSUER` to it, so the control plane creates one
+cert-manager `Certificate` per host and copies the result into the gateway's
+SNI secret. Use `gateway.tls.certManagerIssuer` to issue through an existing
+issuer instead.
+
+For wildcard certificates or split-horizon DNS, use DNS-01 instead:
+
+```sh
+  --set gateway.tls.acme.solver=dns01 \
+  --set gateway.tls.acme.dns01.provider=route53 \
+  --set gateway.tls.acme.dns01.secretRef=acme-dns-creds
+```
+
+The referenced Secret lives in the **cert-manager** namespace and must hold
+`access-key-id`/`secret-access-key` (Route53) or `api-token` (Cloudflare).
+HTTP-01 requires the challenge host to resolve to your ingress from outside
+the cluster; NAT loopback or split-horizon setups can fail cert-manager's
+self-check even though the ACME server would succeed.
+
 ## Publishing
 
 Package and push the chart to an OCI registry, then read it back:
@@ -134,6 +171,15 @@ Object storage is always external (S3/R2) in v0.1.
 | `common.priorityClassName` | `""` | PriorityClass for the control plane, gateway, and operator |
 | `common.nodeSelector` | `{}` | Node selector for those pods |
 | `common.tolerations` | `[]` | Tolerations for those pods |
+| `gateway.tls.certManagerIssuer` | `""` | Issue through an existing cert-manager ClusterIssuer instead of the local CA |
+| `gateway.tls.acme.enabled` | `false` | Render an ACME ClusterIssuer and point the control plane at it |
+| `gateway.tls.acme.name` | `""` | Issuer name; defaults to `<release>-acme` |
+| `gateway.tls.acme.email` | `""` | ACME account email (required when enabled) |
+| `gateway.tls.acme.server` | Let's Encrypt production | ACME directory URL |
+| `gateway.tls.acme.solver` | `http01` | `http01` or `dns01` |
+| `gateway.tls.acme.http01.ingressClass` | `nginx` | Ingress class for the HTTP-01 solver |
+| `gateway.tls.acme.dns01.provider` | `""` | `route53` or `cloudflare` |
+| `gateway.tls.acme.dns01.secretRef` | `""` | Credentials Secret in the cert-manager namespace |
 | `gateway.resources` / `operator.resources` | `{}` | Container resource requests/limits |
 | `metrics.dashboard.enabled` | `false` | Render a Grafana dashboard ConfigMap (`grafana_dashboard=1`) |
 | `metrics.prometheusRule.queueDepthThreshold` | `100` | Queue-depth alert threshold |

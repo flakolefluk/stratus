@@ -207,6 +207,28 @@ gateway:
     # When set, issue through this cert-manager ClusterIssuer instead of the
     # built-in local CA (e.g. an ACME or corporate CA issuer).
     certManagerIssuer: ""
+    # Optional ACME (Let's Encrypt or any RFC 8555 server) ClusterIssuer for
+    # public per-domain certificates. Requires cert-manager; when enabled and
+    # `certManagerIssuer` is empty the control plane uses the generated issuer.
+    acme:
+      enabled: false
+      # ClusterIssuer name; defaults to `<release>-acme`.
+      name: ""
+      email: ""
+      server: https://acme-v02.api.letsencrypt.org/directory
+      # `http01` or `dns01`.
+      solver: http01
+      http01:
+        # Ingress class cert-manager uses for the solver Ingress.
+        ingressClass: nginx
+      dns01:
+        # `route53` or `cloudflare`. Credentials live in a Secret in the
+        # cert-manager namespace (keys: access-key-id/secret-access-key or
+        # api-token).
+        provider: ""
+        secretRef: ""
+        # route53 only.
+        region: us-east-1
   rateLimit:
     rps: 50
     burst: 100

@@ -20,9 +20,10 @@
 > - **618** egress policies proven enforced on Calico
 > - **619** cluster health probes the edge gateway
 > - **620** route traffic aggregated from every registered edge
+> - **621** ACME certificates via a chart-managed cert-manager issuer
 >
-> Remaining v1.0: ACME/DNS automation, public install/publishing, bundled
-> MySQL, keyless cosign, and multi-node HA.
+> Remaining v1.0: public install/publishing, bundled MySQL, keyless cosign,
+> and multi-node HA.
 > Reverb/preview injected URLs still point at the local gateway; a real cloud
 > metadata endpoint is needed to close the CIDR-exception check.
 
@@ -44,7 +45,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 275 control-plane (416 total), 6 Go provider tests + 2 acceptance,
+- **Tests:** 276 control-plane (417 total), 6 Go provider tests + 2 acceptance,
   281 MCP tools; Rust client 233 models / 344 methods.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
@@ -70,6 +71,17 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 621 shipped:** ACME certificates. `deploy/helm/stratus` renders an
+  optional ACME ClusterIssuer (`gateway.tls.acme.*`: HTTP-01 ingress class or
+  DNS-01 Route53/Cloudflare credentials) and points
+  `STRATUS_CERT_MANAGER_ISSUER` at it; `helm template`/lint cover HTTP-01,
+  Route53, and Cloudflare variants. `issue_via_cert_manager` now ignores
+  transient `Ready=False` reasons and only aborts on
+  `Failed`/`Denied`/`InvalidRequest`, with a unit test. Verified live against
+  Pebble with cert-manager 1.21.3: the hosted route issued
+  `issuer=cert-manager:pebble`, the leaf was SAN `acme.siren.local` signed by
+  the Pebble intermediate, the gateway served it over SNI, and Siren staging
+  stayed 200. Cleanup restored `stratus-ca`. Tests 276 (417 total).
 - **Loop 620 shipped:** cross-cluster route telemetry. `route_traffic::current()`
   scrapes every edge — the local `stratus-gateway:9090` proxy plus each
   registration's gateway in its `edge_namespace` through its kubeconfig — with
@@ -143,18 +155,17 @@
   update (including unset → local), import, and destroy verified with real
   `terraform apply/plan/destroy` against `alt`. Go tests 6 + 2 acceptance.
 - **Next pass candidates.**
-  1. **ACME/DNS automation.** Cert-manager issuance is already integrated
-     (internal CA and cert-manager paths); the missing piece is an ACME
-     ClusterIssuer plus DNS-01 credentials, or HTTP-01 in front of the edge.
-     Testable locally against Pebble with `PEBBLE_VA_ALWAYS_VALID=1`.
-  2. **Public install/publishing.** `deploy/helm/stratus`,
+  1. **Public install/publishing.** `deploy/helm/stratus`,
      `deploy/install/k3s.sh`, and `scripts/chart-*.sh` exist, but the published
      images are not on ghcr, so a cold-install test needs local image builds or
      a registry push. Do this only with an image-publishing decision.
-  3. **Bundled MySQL.** The operator provisions Postgres only; MySQL needs
+  2. **Bundled MySQL.** The operator provisions Postgres only; MySQL needs
      image, reconciler, backups, users, and metrics. Large.
-  4. **Keyless cosign** (needs OIDC identity) and **multi-node HA** (needs
+  3. **Keyless cosign** (needs OIDC identity) and **multi-node HA** (needs
      extra nodes and a Postgres HA operator). Blocked on infrastructure.
+  4. **DNS-01 against a real provider** (Route53/Cloudflare): the chart
+     renders the solvers but no live DNS credentials were exercised; a
+     Cloudflare token with a test zone would close it.
   Practical rule: keep the dev context on `kind-stratus`, register test
   clusters through the API (sealed kubeconfig), run a second operator with
   that kubeconfig and `STRATUS_SECRET_KEY_FILE=/tmp/stratus-key`, and delete
