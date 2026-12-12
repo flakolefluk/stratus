@@ -8125,6 +8125,32 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### Remote-edge TLS sync (loop 617)
+
+Cluster registrations take `edge_namespace` (default `stratus-edge`). The
+control plane now replicates the gateway TLS Secrets (`stratus-gateway-tls`
+and `stratus-gateway-certificates`) into a registered edge namespace when the
+cluster is registered and whenever a certificate is issued (both the internal
+CA and cert-manager paths). Sync replaces the Secrets, then rolls the remote
+gateway so it reloads its certificate directory. `maintenance:sync-certificates`
+re-runs the replication. The gateway chart gained a
+`tls.certificatesSecret` mount at `/certs`.
+
+Verified across two clusters:
+
+| Check | Result |
+|---|---|
+| Helm install with `tls.enabled` + both Secrets | pod starts once sync creates them |
+| Register `alt` with `edge_namespace=stratus-edge` | `stratus-gateway-certificates` (13 keys) and `stratus-gateway-tls` copied |
+| Issue `tls-mc.siren.local` via `/routes/{host}/issue` | per-host cert appeared in the remote Secret |
+| Remote gateway auto-rolled by the issue | deployment annotation changed |
+| HTTPS through the remote edge | **200**, nginx; served cert SAN `DNS:tls-mc.siren.local`, issuer `CN=Stratus Local CA` |
+| Local gateway for the same host | **404** (environment is remote) |
+
+The edge does not need cert-manager or the CA; it only receives the issued
+material. Cleanup removed the app, registration, second operator, cluster, and
+the test certificate keys.
+
 ### Per-cluster edge gateway (loop 616)
 
 Clusters can record a public edge URL (`gateway_url`, nullable), exposed on

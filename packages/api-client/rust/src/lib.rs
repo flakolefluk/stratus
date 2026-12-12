@@ -419,6 +419,7 @@ pub struct Cluster {
     pub apiUrl: String,
     pub namespace: String,
     pub gatewayUrl: Option<String>,
+    pub edgeNamespace: Option<String>,
     pub createdAt: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]

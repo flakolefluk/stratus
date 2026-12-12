@@ -278,6 +278,7 @@ pub async fn create(
     api_url: &str,
     namespace: &str,
     gateway_url: Option<&str>,
+    edge_namespace: Option<&str>,
     kubeconfig: &str,
 ) -> Result<serde_json::Value, String> {
     if Cluster::query()
@@ -298,10 +299,23 @@ pub async fn create(
             .map(str::trim)
             .filter(|url| !url.is_empty())
             .map(ToString::to_string),
+        edge_namespace: edge_namespace
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(ToString::to_string),
         kubeconfig: sealed(kubeconfig),
     })
     .await
     .map_err(|error| error.to_string())?;
+
+    // A registered edge receives the gateway's TLS material right away.
+    if cluster.gateway_url.is_some() {
+        let edge_namespace = cluster
+            .edge_namespace
+            .clone()
+            .unwrap_or_else(crate::services::certificates::default_edge_namespace);
+        let _ = crate::services::certificates::sync_cluster(&cluster.name, &edge_namespace).await;
+    }
 
     Ok(summary(&cluster))
 }
@@ -383,6 +397,7 @@ fn summary(cluster: &Cluster) -> serde_json::Value {
         "apiUrl": cluster.api_url,
         "namespace": cluster.namespace,
         "gatewayUrl": cluster.gateway_url,
+        "edgeNamespace": cluster.edge_namespace.as_deref().unwrap_or("stratus-edge"),
         "createdAt": cluster.created_at,
     })
 }

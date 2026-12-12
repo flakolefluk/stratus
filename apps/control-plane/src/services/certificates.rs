@@ -45,6 +45,16 @@ fn gateway_secret_name() -> String {
     std::env::var("STRATUS_GATEWAY_CERT_SECRET").unwrap_or_else(|_| "stratus-gateway-certificates".to_string())
 }
 
+/// Default (wildcard) certificate mounted by the gateway.
+fn gateway_tls_secret_name() -> String {
+    std::env::var("STRATUS_GATEWAY_TLS_SECRET").unwrap_or_else(|_| "stratus-gateway-tls".to_string())
+}
+
+/// Namespace the edge gateway runs in when a cluster does not set one.
+pub fn default_edge_namespace() -> String {
+    "stratus-edge".to_string()
+}
+
 fn gateway_deployment_name() -> String {
     std::env::var("STRATUS_GATEWAY_DEPLOYMENT").unwrap_or_else(|_| "stratus-gateway".to_string())
 }
@@ -162,11 +172,14 @@ async fn ensure_gateway_secret(secrets: &Api<Secret>, name: &str) -> Result<(), 
 }
 
 async fn roll_gateway(client: &Client) -> Result<(), String> {
-    let deployments: Api<Deployment> = Api::namespaced(client.clone(), &namespace());
-    let name = gateway_deployment_name();
+    roll_deployment(client, &namespace(), &gateway_deployment_name()).await
+}
+
+async fn roll_deployment(client: &Client, namespace: &str, name: &str) -> Result<(), String> {
+    let deployments: Api<Deployment> = Api::namespaced(client.clone(), namespace);
 
     if deployments
-        .get_opt(&name)
+        .get_opt(name)
         .await
         .map_err(|error| error.to_string())?
         .is_none()
@@ -176,7 +189,7 @@ async fn roll_gateway(client: &Client) -> Result<(), String> {
 
     deployments
         .patch(
-            &name,
+            name,
             &PatchParams::default(),
             &Patch::Merge(json!({
                 "spec": {
@@ -262,6 +275,7 @@ pub async fn issue(hostname: &str) -> Result<CertificateInfo, String> {
         .map_err(|error| error.to_string())?;
 
     roll_gateway(&client).await?;
+    let _ = sync_registered().await;
 
     Ok(CertificateInfo {
         hostname,
@@ -511,6 +525,7 @@ async fn issue_via_cert_manager(client: &Client, hostname: &str, issuer: &str) -
         .map_err(|error| error.to_string())?;
 
     roll_gateway(client).await?;
+    let _ = sync_registered().await;
 
     Ok(CertificateInfo {
         hostname: hostname.to_string(),
@@ -560,6 +575,59 @@ pub fn summary(hostname: &str, certificate: Option<&CertificateInfo>) -> serde_j
             "state": "missing",
         }),
     }
+}
+
+/// Copy the gateway TLS material to every registered cluster that has an edge.
+pub async fn sync_registered() -> Result<usize, String> {
+    let clusters = crate::models::Cluster::query()
+        .get()
+        .await
+        .map_err(|error| error.to_string())?;
+
+    let mut synced = 0;
+    for cluster in clusters {
+        if cluster.gateway_url.is_none() {
+            continue;
+        }
+        let namespace = cluster.edge_namespace.clone().unwrap_or_else(default_edge_namespace);
+
+        if sync_cluster(&cluster.name, &namespace).await.is_ok() {
+            synced += 1;
+        }
+    }
+
+    Ok(synced)
+}
+
+/// Publish the wildcard and per-domain Secrets into a remote edge namespace.
+pub async fn sync_cluster(name: &str, edge_namespace: &str) -> Result<(), String> {
+    let target = crate::services::clusters::target(name).await?;
+    let local = Client::try_default().await.map_err(|error| error.to_string())?;
+    let source: Api<Secret> = Api::namespaced(local, &namespace());
+
+    // The edge namespace is owned by the gateway chart; syncing into a
+    // missing namespace fails and is retried with maintenance:sync-certificates.
+    let destination: Api<Secret> = Api::namespaced(target.client.clone(), edge_namespace);
+    for secret_name in [gateway_secret_name(), gateway_tls_secret_name()] {
+        let Some(mut secret) = source.get_opt(&secret_name).await.map_err(|error| error.to_string())? else {
+            continue;
+        };
+        secret.metadata.namespace = Some(edge_namespace.to_string());
+        secret.metadata.resource_version = None;
+        secret.metadata.uid = None;
+        secret.metadata.creation_timestamp = None;
+        secret.metadata.managed_fields = None;
+        secret.metadata.owner_references = None;
+
+        let _ = destination.delete(&secret_name, &Default::default()).await;
+        destination
+            .create(&Default::default(), &secret)
+            .await
+            .map_err(|error| error.to_string())?;
+    }
+
+    // The gateway loads its certificate directory at startup.
+    roll_deployment(&target.client, edge_namespace, &gateway_deployment_name()).await
 }
 
 #[cfg(test)]

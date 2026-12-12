@@ -44,7 +44,11 @@ resources:
 # Secret (default key names tls.crt/tls.key) and publish port 443.
 tls:
   enabled: false
+  # Default certificate mounted at /tls (keys tls.crt/tls.key).
   secretName: ""
+  # Per-domain certificates mounted at /certs (<host>.crt/<host>.key);
+  # the control plane replicates this Secret when the cluster is registered.
+  certificatesSecret: ""
   port: 443
 
 # The gateway needs permission to watch Environment/Reverb CRs, read its

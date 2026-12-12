@@ -2237,6 +2237,7 @@ fn tools() -> Value {
                     "api_url": { "type": "string" },
                     "namespace": { "type": "string", "default": "default" },
                     "gateway_url": { "type": "string", "description": "Public edge URL of a gateway in this cluster" },
+                    "edge_namespace": { "type": "string", "description": "Namespace the edge gateway runs in (default stratus-edge)" },
                     "kubeconfig": { "type": "string", "description": "Kubeconfig YAML" }
                 },
                 "required": ["name", "api_url", "kubeconfig"]
@@ -4444,6 +4445,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "api_url": required_string(&arguments, "api_url")?,
                 "namespace": arguments.get("namespace").and_then(Value::as_str).unwrap_or("default"),
                 "gateway_url": arguments.get("gateway_url").and_then(Value::as_str),
+                "edge_namespace": arguments.get("edge_namespace").and_then(Value::as_str),
                 "kubeconfig": required_string(&arguments, "kubeconfig")?,
             });
             let cluster: Value = api.post("/clusters", &body).await?;

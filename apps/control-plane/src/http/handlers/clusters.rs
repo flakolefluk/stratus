@@ -21,6 +21,9 @@ pub struct StoreCluster {
     /// Public edge URL of a gateway in this cluster (optional).
     #[validate(max_length(255))]
     gateway_url: Option<String>,
+    /// Namespace the edge gateway runs in (default `stratus-edge`).
+    #[validate(max_length(63))]
+    edge_namespace: Option<String>,
     /// Kubeconfig YAML; sealed at rest.
     #[validate(required, max_length(16384))]
     kubeconfig: String,
@@ -64,6 +67,7 @@ pub async fn store(Valid(form): Valid<StoreCluster>) -> Response {
         form.api_url.trim(),
         &namespace,
         form.gateway_url.as_deref(),
+        form.edge_namespace.as_deref(),
         &form.kubeconfig,
     )
     .await
@@ -77,6 +81,7 @@ pub async fn store(Valid(form): Valid<StoreCluster>) -> Response {
                     "api_url": form.api_url,
                     "namespace": namespace,
                     "gateway_url": form.gateway_url,
+                    "edge_namespace": form.edge_namespace,
                 }),
             )
             .await;

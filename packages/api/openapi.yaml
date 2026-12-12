@@ -573,6 +573,9 @@ paths:
                 gateway_url:
                   type: string
                   description: Public edge URL of a gateway running in this cluster
+                edge_namespace:
+                  type: string
+                  description: Namespace the edge gateway runs in (default stratus-edge)
                 kubeconfig:
                   type: string
                   description: Kubeconfig YAML; sealed at rest
@@ -7632,6 +7635,9 @@ components:
         gatewayUrl:
           type: [string, "null"]
           description: Public edge URL of a gateway in this cluster, when installed
+        edgeNamespace:
+          type: string
+          description: Namespace the edge gateway runs in (default stratus-edge)
         createdAt:
           type: string
           format: date-time

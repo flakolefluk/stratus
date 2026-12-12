@@ -28,5 +28,16 @@ on a load balancer/ingress in front, or in the gateway itself:
 --set tls.enabled=true --set tls.secretName=edge-wildcard-tls
 ```
 
-The gateway does not issue certificates; provide a Secret with `tls.crt`,
-`tls.key`, and preferably `ca.crt` for the certificate directory.
+The gateway does not issue certificates. When the cluster is registered with
+`--gateway-url`, the control plane replicates `stratus-gateway-tls` and
+`stratus-gateway-certificates` into the edge namespace and rolls the gateway.
+Enable both mounts:
+
+```sh
+--set tls.enabled=true \
+--set tls.secretName=stratus-gateway-tls \
+--set tls.certificatesSecret=stratus-gateway-certificates
+```
+
+`maintenance:sync-certificates` re-runs the replication (for example after
+renewals or if a cluster was unreachable).

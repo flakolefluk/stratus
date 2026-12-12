@@ -116,12 +116,21 @@ spec:
               value: /tls/tls.crt
             - name: GATEWAY_TLS_KEY
               value: /tls/tls.key
+            {{- if .Values.tls.certificatesSecret }}
+            - name: GATEWAY_TLS_CERT_DIR
+              value: /certs
+            {{- end }}
             {{- end }}
           {{- if .Values.tls.enabled }}
           volumeMounts:
             - name: tls
               mountPath: /tls
               readOnly: true
+            {{- if .Values.tls.certificatesSecret }}
+            - name: certificates
+              mountPath: /certs
+              readOnly: true
+            {{- end }}
           {{- end }}
           readinessProbe:
             httpGet:
@@ -142,6 +151,11 @@ spec:
         - name: tls
           secret:
             secretName: {{ required "tls.secretName is required when tls.enabled" .Values.tls.secretName }}
+        {{- if .Values.tls.certificatesSecret }}
+        - name: certificates
+          secret:
+            secretName: {{ .Values.tls.certificatesSecret }}
+        {{- end }}
       {{- end }}
 ---
 apiVersion: v1

@@ -27,6 +27,8 @@
 > - **608** Digest-pinned image policy (422 for unpinned deploys; verified).
 > - **609** Multi-cluster registry: sealed kubeconfigs in Postgres, admin API,
 >   health, CLI/MCP (281 tools).
+> - **617** Remote-edge TLS sync: issued certificates replicated to edge
+>   clusters and gateway auto-roll.
 > - **616** Per-cluster edge gateway: `gateway_url` registry field, routes
 >   metadata, and a remote-cluster gateway chart; served cross-cluster traffic.
 > - **615** Real second kind cluster: cross-cluster env, command, and cache
@@ -41,9 +43,8 @@
 >   422 guards for features that are still local-only. Verified live by
 >   deploying into a second namespace on the dev cluster.
 >
-> Remaining work: remote-edge TLS/ACME automation (the gateway chart accepts a
-> TLS Secret) and per-cluster admin telemetry; injected Reverb/preview URLs
-> still point at the local gateway, install/publishing, public ACME/DNS, bundled MySQL,
+> Remaining work: ACME/DNS automation and per-cluster admin telemetry;
+> injected Reverb/preview URLs still point at the local gateway, install/publishing, public ACME/DNS, bundled MySQL,
 > keyless cosign, egress enforcement proof on a policy-capable CNI,
 > admission-time image verification, multi-node HA. See
 > `docs/09-session-performance.md` for the rules.
@@ -77,6 +78,14 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 617 shipped:** remote-edge TLS sync. `clusters.edge_namespace`
+  (default `stratus-edge`), replication of `stratus-gateway-tls` and
+  `stratus-gateway-certificates` on registration and on every certificate
+  issue (internal CA and cert-manager paths), remote gateway auto-roll,
+  `maintenance:sync-certificates`, and a `tls.certificatesSecret` mount in the
+  gateway chart. Verified across two clusters: HTTPS through the remote edge
+  returned 200 with SAN `tls-mc.siren.local`, while the local gateway 404'd.
+  Tests 272.
 - **Loop 616 shipped:** per-cluster edge gateway. `clusters.gateway_url`
   (API/CLI/MCP/OpenAPI/client), route rows with `cluster`/`gateway_url`, and a
   standalone `deploy/helm/gateway` chart (RBAC, Deployment, Service, optional
@@ -130,6 +139,10 @@
   enforcement proof, and multi-node HA. `kind` v0.33.0 is installed in
   `~/.local/bin`; remember to `kubectl config use-context kind-stratus`
   after deleting a test cluster.
+- **Dev control plane kubeconfig:** the control plane uses the ambient
+  kubeconfig for local-cluster calls. Pin `KUBECONFIG` (or keep the `kind-stratus`
+  context current) before starting it; switching the global context to a test
+  cluster makes "local" operations target the wrong cluster.
 - **Build discipline:** with ~8 GB free, build **one** binary per
   `STRATUS_TARGET_DIR` (watchdog, `CARGO_INCREMENTAL=0`), copy it to `/tmp`,
   and delete the target before the next build. Zot's data is on the external

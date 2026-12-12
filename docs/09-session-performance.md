@@ -191,6 +191,15 @@ loop was verified live against local provider stubs before its docs and commit.
 CI was batched and checked at milestones; two intermediate runs caught a
 software-crate workspace issue and nothing else.
 
+### Remote-edge TLS sync (loop 617)
+
+Replicated gateway TLS material to registered edges. The first e2e attempt
+silently copied nothing because the control plane's `Client::try_default()`
+followed the shell's current kube context, which the test had switched to the
+second cluster; pinning the context back fixed it. Documented as a dev-stack
+rule. Two control-plane rebuilds were needed (the cert-manager trigger and a
+namespace-ownership fix).
+
 ### Per-cluster edge gateway (loop 616)
 
 Added the remote edge gateway: a `gateway_url` on cluster registrations, route

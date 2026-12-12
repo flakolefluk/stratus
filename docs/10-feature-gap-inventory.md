@@ -111,7 +111,7 @@ Remote builders are per-application (448) and CycloneDX SBOMs ship (504); remain
 ### v1.0 — Multi-target
 Remaining: **multi-cluster targets** (registry 609, deploy routing 610, managed
 resources 612, Reverb/previews/org secrets 613, edge routing 614, real second
-cluster 615, per-cluster edge gateway 616; remote-edge TLS/ACME automation
+cluster 615, edge gateway 616, remote-edge TLS sync 617; ACME/DNS automation
 still pending), **HA Postgres/PITR on multiple nodes**,
 **remaining external adapters** (~~SQS~~ done in 607; ~~ECR~~ done in 599 — RDS/Neon/Aurora and ElastiCache attach via external database/cache), **bundled MySQL
 operator**, ~~**SAML**~~ (OIDC 428, SAML 485), **Terraform provider** (application/environment resources shipped in 601), **security hardening** (gVisor/Kata validated in the dev node including BuildKit, loops 595-597; digest-pinned image policy in 608; egress allowlists and cosign signing/attestations pending).

@@ -1137,6 +1137,18 @@ pub async fn refresh_ecr_registry_scheduled() -> laravel::Result<()> {
         .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))
 }
 
+/// Replicate gateway TLS material to every registered edge.
+#[command("maintenance:sync-certificates")]
+pub async fn sync_certificates(console: &mut Console) -> laravel::Result<()> {
+    let synced = crate::services::certificates::sync_registered()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))?;
+
+    console.info(format!("synced certificates to {synced} edge(s)"));
+
+    Ok(())
+}
+
 /// Refresh ECR registry tokens now, or print what a refresh would do.
 #[command("maintenance:refresh-ecr")]
 pub async fn refresh_ecr(#[arg(long)] dry_run: bool, console: &mut Console) -> laravel::Result<()> {

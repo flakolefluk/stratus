@@ -330,6 +330,9 @@ enum Command {
         /// Public edge URL of a gateway in this cluster.
         #[arg(long)]
         gateway_url: Option<String>,
+        /// Namespace the edge gateway runs in (default stratus-edge).
+        #[arg(long)]
+        edge_namespace: Option<String>,
         /// Path to the kubeconfig YAML.
         #[arg(long)]
         kubeconfig: String,
@@ -3646,6 +3649,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             api_url,
             namespace,
             gateway_url,
+            edge_namespace,
             kubeconfig,
         } => {
             let contents = std::fs::read_to_string(&kubeconfig)
@@ -3658,6 +3662,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         "api_url": api_url,
                         "namespace": namespace,
                         "gateway_url": gateway_url,
+                        "edge_namespace": edge_namespace,
                         "kubeconfig": contents,
                     }),
                 )
