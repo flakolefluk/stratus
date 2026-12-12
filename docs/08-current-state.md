@@ -31,9 +31,9 @@
 
 ### State at this handoff
 
-- **Context:** **~120k / 1,000,000** after loop 620 (the 610-619 pass ended
-  near 554k). **No in-flight work**, tree clean, everything pushed
-  (`git log --oneline -1`; loop 620 is `ede6b9d`). Re-read this file and
+- **Context:** **~300k / 1,000,000** after loops 620-622 (the 610-619 pass
+  ended near 554k). **No in-flight work**, tree clean, everything pushed
+  (`git log --oneline -1`; loop 622 is `83d8e72`). Re-read this file and
   `docs/09`, run the restart recipe and live checks, then pick from the
   candidates below.
 - **CI:** GitHub Actions stays on the free tier (no billing); hosted CI cannot
@@ -41,9 +41,11 @@
   Terraform provider release workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
   control plane; 6 pods (`smoke`, `staging`, `staging-reverb`, gateway,
-  postgres, valkey), 0 Jobs; health/staging/HTTPS all **200**; cluster registry
-  empty; only `siren` installed; Zot catalog `siren` + `stratus/rust`; disk
-  **~6.4 GB**; kubectl context `kind-stratus`.
+  postgres, valkey), 0 Jobs; health/staging/HTTPS all **200**; no managed
+  databases; cluster registry empty; only `siren` installed; Zot catalog
+  `siren` + `stratus/rust`; cert-manager v1.21.3 with the `stratus-ca` issuer;
+  disk **~3.8 GB** (the `mysql:8.4` layer is cached in the kind node);
+  kubectl context `kind-stratus`.
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
