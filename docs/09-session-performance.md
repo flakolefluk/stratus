@@ -191,6 +191,13 @@ loop was verified live against local provider stubs before its docs and commit.
 CI was batched and checked at milestones; two intermediate runs caught a
 software-crate workspace issue and nothing else.
 
+### Routed edge proof (loop 614)
+
+Finished the multi-cluster pass by proving the dogfood app on a routed
+namespace: managed database, environment with the resource linked, routed
+migrations and seed, and `/siren` 200 through the gateway. One release build
+plus a fix for the route table's local-only listing.
+
 ### Multi-cluster Reverb/previews/secrets (loop 613)
 
 A third slice in the same session finished the namespace story: org-secret

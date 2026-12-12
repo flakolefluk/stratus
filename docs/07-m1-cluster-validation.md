@@ -8125,6 +8125,35 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### Routed environments at the edge (loop 614)
+
+The gateway already watches `Environment`/`Reverb` CRs across every namespace
+in its cluster and builds upstreams as `<name>.<namespace>.svc`, so an
+environment deployed to another namespace on the same cluster is reachable at
+the edge. The control-plane route table was the missing piece: it listed only
+`STRATUS_NAMESPACE`. The routes page/API/CSV, host→application lookup, and
+certificate issuance now resolve environments through
+`clusters::candidate_scopes`, with host→application locating the owning
+namespace before issuing.
+
+Verified end to end with a full routed Siren (`edge-mc`, namespace
+`multicluster-probe`):
+
+| Step | Result |
+|---|---|
+| Managed database `edge-db` | Postgres pod Running; `edge-db-env` Secret with `DATABASE_URL` |
+| Environment with `resources=["edge-db"]` | Deployment `envFrom: edge-db-env`; pod 1/1 |
+| Routed command `/usr/local/bin/siren migrate --force` | Job in alt; **9 migrations ran** |
+| Routed command `/usr/local/bin/siren db:seed --force` | **Database seeded** |
+| `GET /up`, `/siren`, `/api/version` via the edge (HTTP) | **200 / 200 / 200** |
+| `GET /siren` via HTTPS | **200** (wildcard `*.siren.local` cert) |
+| `GET /api/routes` | includes `edge-mc.siren.local` after the fix |
+
+Remaining for genuinely remote clusters: edge traffic needs a gateway
+reachable from that cluster (the local gateway cannot dial a remote Service
+network). The injected Reverb host and preview URLs have the same constraint.
+Docs-only differences remain in docs/09.
+
 ### Multi-cluster Reverb, previews, and org secrets (loop 613)
 
 The last local-only pieces moved to the application's cluster:

@@ -27,6 +27,8 @@
 > - **608** Digest-pinned image policy (422 for unpinned deploys; verified).
 > - **609** Multi-cluster registry: sealed kubeconfigs in Postgres, admin API,
 >   health, CLI/MCP (281 tools).
+> - **614** Routed environments served at the edge (`/siren` 200 with a routed
+>   database); route table and certificate lookup cover every cluster.
 > - **613** Multi-cluster Reverb, previews, and org-secret replication.
 > - **612** Multi-cluster managed resources: routed CRUD, backups, stats,
 >   dashboard, autoscale, usage, sampling, and the delete cascade.
@@ -35,9 +37,9 @@
 >   422 guards for features that are still local-only. Verified live by
 >   deploying into a second namespace on the dev cluster.
 >
-> Remaining work: gateway/edge traffic for routed clusters (the injected
-> Reverb host and preview URLs point at the local gateway), a real second
-> cluster, install/publishing, public ACME/DNS, bundled MySQL,
+> Remaining work: a per-cluster edge gateway for genuinely remote clusters
+> (the local gateway covers same-cluster namespaces; injected Reverb/preview
+> URLs still point at the local gateway), a real second cluster, install/publishing, public ACME/DNS, bundled MySQL,
 > keyless cosign, egress enforcement proof on a policy-capable CNI,
 > admission-time image verification, multi-node HA. See
 > `docs/09-session-performance.md` for the rules.
@@ -71,6 +73,14 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 614 shipped:** routed environments at the edge. The gateway already
+  routes namespaced environments in its cluster; the control-plane route
+  table/list/CSV and host→application lookup now iterate every registration,
+  so routed hosts appear and certificate issuance resolves them. Verified by
+  deploying a full Siren to `alt` with its own managed Postgres: routed
+  commands ran migrations (9) and the seed, and `/up`, `/siren`, `/api/version`
+  returned **200** over HTTP and HTTPS through the gateway. Remote clusters
+  still need their own edge gateway. Tests 272.
 - **Loop 613 shipped:** org-secret replication (created with the environment,
   re-replicated on change, replace semantics), cluster-scoped managed Reverb
   (CR/Deployment/variables, detach, orphan sweep), and cluster-scoped previews

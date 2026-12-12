@@ -5,11 +5,6 @@ use serde_json::{Value, json};
 use crate::models::{Application, Domain};
 use crate::services::access;
 use crate::services::certificates;
-use crate::services::resources::ResourceTarget;
-
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
-}
 
 async fn visible_applications() -> Result<Vec<Application>, String> {
     let allowed = access::member_organization_ids()
@@ -35,10 +30,10 @@ async fn visible_applications() -> Result<Vec<Application>, String> {
 /// Every gateway host mapped to its application and environment.
 async fn rows() -> Result<Vec<Value>, String> {
     let applications = visible_applications().await?;
-    let target = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
-    let mut environments = target.list_all("Environment", "environments").await?;
+    let mut environments = Vec::new();
+    for scope in crate::services::clusters::candidate_scopes().await? {
+        environments.extend(scope.resources().list_all("Environment", "environments").await?);
+    }
     environments.sort_by(|left, right| {
         left.pointer("/spec/application")
             .and_then(Value::as_str)
@@ -271,19 +266,27 @@ pub async fn export(mut query: Query<RouteQuery>) -> Response {
 /// Resolve the application that owns the environment serving `host`, after
 /// requiring write access. Shared by certificate issue and removal.
 async fn host_application(host: &str) -> Result<Application, Response> {
-    let target = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response())?;
-    let environments = target
-        .list_all("Environment", "environments")
+    let scopes = crate::services::clusters::candidate_scopes()
         .await
         .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?;
-    let Some(environment) = environments.into_iter().find(|environment| {
-        environment
-            .pointer("/spec/hosts")
-            .and_then(Value::as_array)
-            .is_some_and(|hosts| hosts.iter().any(|value| value.as_str() == Some(host)))
-    }) else {
+    let mut found = None;
+    for scope in scopes {
+        let environments = scope
+            .resources()
+            .list_all("Environment", "environments")
+            .await
+            .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?;
+        if let Some(environment) = environments.into_iter().find(|environment| {
+            environment
+                .pointer("/spec/hosts")
+                .and_then(Value::as_array)
+                .is_some_and(|hosts| hosts.iter().any(|value| value.as_str() == Some(host)))
+        }) {
+            found = Some(environment);
+            break;
+        }
+    }
+    let Some(environment) = found else {
         return Err((StatusCode::NOT_FOUND, "no environment serves this host").into_response());
     };
     let slug = environment
@@ -423,10 +426,10 @@ pub struct TrafficExportQuery {
 
 async fn visible_hosts() -> Result<Vec<String>, String> {
     let applications = visible_applications().await?;
-    let target = ResourceTarget::connect(namespace())
-        .await
-        .map_err(|error| error.to_string())?;
-    let environments = target.list_all("Environment", "environments").await?;
+    let mut environments = Vec::new();
+    for scope in crate::services::clusters::candidate_scopes().await? {
+        environments.extend(scope.resources().list_all("Environment", "environments").await?);
+    }
     let mut hosts = Vec::new();
 
     for environment in environments {
