@@ -28,7 +28,8 @@
 ### State at this handoff
 
 - **Context:** **~554k / 1,000,000** after loops 610-619. **No in-flight
-  work**, tree clean, everything pushed (`3f706a0`). Start the next pass in a
+  work**, tree clean, everything pushed (last code commit `3f706a0`; this
+  handoff sits on top — `git log --oneline -1`). Start the next pass in a
   fresh session, re-read this file and `docs/09`, run the restart recipe and
   live checks, then pick from the candidates below.
 - **CI:** GitHub Actions stays on the free tier (no billing); hosted CI cannot
