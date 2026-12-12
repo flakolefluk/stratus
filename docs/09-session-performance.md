@@ -191,6 +191,13 @@ loop was verified live against local provider stubs before its docs and commit.
 CI was batched and checked at milestones; two intermediate runs caught a
 software-crate workspace issue and nothing else.
 
+### Egress proof on Calico (loop 618)
+
+Closed the loop-600 gap with a throwaway Calico cluster. Pulling Calico images
+took a few minutes and the environment was deleted afterwards. No code change;
+the only caveat is that a real metadata endpoint is needed to test the CIDR
+exception end to end.
+
 ### Remote-edge TLS sync (loop 617)
 
 Replicated gateway TLS material to registered edges. The first e2e attempt

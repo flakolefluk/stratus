@@ -27,6 +27,7 @@
 > - **608** Digest-pinned image policy (422 for unpinned deploys; verified).
 > - **609** Multi-cluster registry: sealed kubeconfigs in Postgres, admin API,
 >   health, CLI/MCP (281 tools).
+> - **618** Egress policies proven enforced on Calico (kindnet cannot).
 > - **617** Remote-edge TLS sync: issued certificates replicated to edge
 >   clusters and gateway auto-roll.
 > - **616** Per-cluster edge gateway: `gateway_url` registry field, routes
@@ -43,7 +44,8 @@
 >   422 guards for features that are still local-only. Verified live by
 >   deploying into a second namespace on the dev cluster.
 >
-> Remaining work: ACME/DNS automation and per-cluster admin telemetry;
+> Remaining work: ACME/DNS automation, per-cluster admin telemetry, and a
+> real-cloud metadata-endpoint check;
 > injected Reverb/preview URLs still point at the local gateway, install/publishing, public ACME/DNS, bundled MySQL,
 > keyless cosign, egress enforcement proof on a policy-capable CNI,
 > admission-time image verification, multi-node HA. See
@@ -78,6 +80,13 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 618 shipped:** egress enforcement proof on Calico. A kind cluster
+  with the default CNI disabled and Calico v3.29.3 showed live enforcement of
+  the DNS-only policy class (target and public egress time out, DNS still
+  resolves) and the operator emitted `0.0.0.0/0 except 169.254.0.0/16` plus
+  DNS rules with `STRATUS_BLOCK_METADATA=true`. Direct metadata denial is not
+  reproducible on kind (no metadata service; link-local external IPs are
+  rejected); shape plus class enforcement is the local proof. No code change.
 - **Loop 617 shipped:** remote-edge TLS sync. `clusters.edge_namespace`
   (default `stratus-edge`), replication of `stratus-gateway-tls` and
   `stratus-gateway-certificates` on registration and on every certificate

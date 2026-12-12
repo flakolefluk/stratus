@@ -8125,6 +8125,33 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### Egress policy enforcement on Calico (loop 618)
+
+Loop 600 shipped opt-in metadata-blocking egress policies, but kindnet ignores
+NetworkPolicy, so enforcement was unproven. A throwaway kind cluster with
+`disableDefaultCNI: true` and Calico v3.29.3 (`podSubnet 10.244.0.0/16`) was
+used to close that gap.
+
+1. Two namespaces (`egress-probe`, `egress-target`) each with an nginx pod.
+   Before any policy the probe fetched the target's welcome page.
+2. A DNS-only egress policy in `egress-probe` was applied. After Calico
+   programmed it, the target request and `http://example.com` both timed out,
+   while `nslookup kubernetes.default` still resolved (10.96.0.10:53) — the
+   exact shape Stratus emits.
+3. The operator was started with `STRATUS_BLOCK_METADATA=true` against the
+   cluster and given an `Environment` CR. It created
+   `NetworkPolicy/netpol-demo`: DNS to `kube-system` on 53 (UDP/TCP), then
+   `0.0.0.0/0` with `except: 169.254.0.0/16`, `policyTypes: [Egress]`.
+
+Direct metadata denial cannot be reproduced on kind: there is no metadata
+service, and Kubernetes rejects `169.254.169.254` as a Service external IP
+(link-local range), so the CIDR rule is verified by shape while the policy
+*class* is verified by live enforcement. A cloud/on-prem cluster with a
+metadata endpoint is the remaining real-world check.
+
+Cleanup: operator stopped, cluster deleted, context restored, disk back to
+~5 GB.
+
 ### Remote-edge TLS sync (loop 617)
 
 Cluster registrations take `edge_namespace` (default `stratus-edge`). The
