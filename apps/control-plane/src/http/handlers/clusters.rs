@@ -40,7 +40,11 @@ pub async fn store(Valid(form): Valid<StoreCluster>) -> Response {
     }
 
     let name = form.name.trim().to_string();
-    if name.is_empty() || !name.chars().all(|character| character.is_ascii_alphanumeric() || character == '-') {
+    if name.is_empty()
+        || !name
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '-')
+    {
         return (StatusCode::UNPROCESSABLE_ENTITY, "name must be a slug").into_response();
     }
 

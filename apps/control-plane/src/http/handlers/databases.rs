@@ -607,6 +607,8 @@ async fn list(application: &Application) -> Result<Vec<Value>, String> {
 }
 
 async fn create(application: &Application, form: CreateDatabase) -> Result<Value, CreateError> {
+    crate::services::clusters::ensure_local(application, "managed databases").map_err(CreateError::Invalid)?;
+
     let target = ResourceTarget::connect(namespace())
         .await
         .map_err(|error| CreateError::Unavailable(error.to_string()))?;

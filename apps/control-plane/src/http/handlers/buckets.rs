@@ -167,6 +167,10 @@ pub async fn store(
         return response;
     }
 
+    if let Err(error) = crate::services::clusters::ensure_local(&application, "managed buckets") {
+        return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response();
+    }
+
     let Some(endpoint) = resolve_endpoint(form.endpoint.as_deref()) else {
         return (
             StatusCode::UNPROCESSABLE_ENTITY,

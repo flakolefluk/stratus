@@ -72,6 +72,28 @@ impl EnvironmentSecrets {
         })
     }
 
+    /// Use an already-resolved client and namespace (multi-cluster routing).
+    pub fn with_client(client: kube::Client, namespace: impl Into<String>) -> Self {
+        Self {
+            client,
+            namespace: namespace.into(),
+        }
+    }
+
+    /// Target the environment's application cluster.
+    pub async fn for_environment(environment: &crate::models::Environment) -> Result<Self, String> {
+        let target = crate::services::clusters::for_environment(environment).await?;
+
+        Ok(Self::with_client(target.client, target.namespace))
+    }
+
+    /// Target the application's cluster before its environments exist.
+    pub async fn for_application(application: &crate::models::Application) -> Result<Self, String> {
+        let target = crate::services::clusters::for_application(application).await?;
+
+        Ok(Self::with_client(target.client, target.namespace))
+    }
+
     pub async fn apply(&self, environment: &str, values: &BTreeMap<String, String>) -> Result<(), String> {
         self.apply_named(&format!("{environment}-secrets"), values).await
     }

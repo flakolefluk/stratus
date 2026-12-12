@@ -163,6 +163,10 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateQueue>
         return response;
     }
 
+    if let Err(error) = crate::services::clusters::ensure_local(&application, "managed queues") {
+        return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response();
+    }
+
     let slug = application.slug.clone();
 
     if let Err(error) = quotas::enforce_resources(&application, "Queue").await {
@@ -217,6 +221,10 @@ pub async fn store(
         crate::services::access::require_application(&application, crate::services::access::Access::Write).await
     {
         return response;
+    }
+
+    if let Err(error) = crate::services::clusters::ensure_local(&application, "managed queues") {
+        return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response();
     }
 
     let key = crate::services::idempotency::key(&headers);

@@ -236,7 +236,7 @@ pub async fn doctor(environment: Environment) -> Response {
         return response;
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -250,7 +250,7 @@ pub async fn doctor(environment: Environment) -> Response {
         .ok()
         .and_then(|status| status.get("enabled").and_then(serde_json::Value::as_bool))
         .unwrap_or(false);
-    let secret_keys = match EnvironmentSecrets::connect(namespace()).await {
+    let secret_keys = match EnvironmentSecrets::for_environment(&environment).await {
         Ok(store) => store.keys(&environment.slug).await.unwrap_or_default(),
         Err(_) => Vec::new(),
     };
@@ -283,7 +283,7 @@ pub async fn show(environment: Environment, Query(query): Query<VariablesQuery>)
         .limit(10)
         .get()
         .await?;
-    let applied_variables = match EnvironmentTarget::connect(namespace()).await {
+    let applied_variables = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target.variables(&environment.slug).await.unwrap_or_default(),
         Err(_) => BTreeMap::new(),
     };
@@ -293,7 +293,7 @@ pub async fn show(environment: Environment, Query(query): Query<VariablesQuery>)
         .order_by(Domain::hostname.asc())
         .get()
         .await?;
-    let target = EnvironmentTarget::connect(namespace()).await.ok();
+    let target = EnvironmentTarget::for_environment(&environment).await.ok();
     let deployment = match &target {
         Some(target) => target
             .deployment_status(&environment.slug)
@@ -323,7 +323,7 @@ pub async fn show(environment: Environment, Query(query): Query<VariablesQuery>)
         None => 0,
     };
     let commands = match &target {
-        Some(_) => match CommandTarget::connect(namespace()).await {
+        Some(_) => match CommandTarget::for_environment(&environment).await {
             Ok(commands) => commands.list(&environment.slug).await.unwrap_or_default(),
             Err(_) => Vec::new(),
         },
@@ -391,11 +391,11 @@ pub async fn show(environment: Environment, Query(query): Query<VariablesQuery>)
         )
         .await;
     }
-    let secret_keys = match EnvironmentSecrets::connect(namespace()).await {
+    let secret_keys = match EnvironmentSecrets::for_environment(&environment).await {
         Ok(store) => store.keys(&environment.slug).await.unwrap_or_default(),
         Err(_) => Vec::new(),
     };
-    let registry = match EnvironmentSecrets::connect(namespace()).await {
+    let registry = match EnvironmentSecrets::for_environment(&environment).await {
         Ok(store) => store.registry_server(&environment.slug).await,
         Err(_) => None,
     };
@@ -856,7 +856,7 @@ pub async fn metrics(environment: Environment) -> Response {
         return response;
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -978,7 +978,7 @@ pub async fn update_resources_web(environment: Environment, Valid(form): Valid<U
         .map(ToString::to_string)
         .collect::<Vec<_>>();
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -1027,7 +1027,7 @@ pub async fn update_blocked_paths_web(environment: Environment, Valid(form): Val
         serde_json::json!({ "blockedPaths": paths })
     };
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -1052,7 +1052,7 @@ pub async fn update_cidrs_web(environment: Environment, Valid(form): Valid<Updat
         .map(ToString::to_string)
         .collect::<Vec<_>>();
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -1304,7 +1304,7 @@ async fn update_environment(
     }
 
     if spec.as_object().is_some_and(|spec| !spec.is_empty()) {
-        let target = EnvironmentTarget::connect(namespace())
+        let target = EnvironmentTarget::for_environment(&environment)
             .await
             .map_err(|error| ResponseError::Cluster(error.to_string()))?;
         let applied_spec = target.spec(&environment.slug).await.unwrap_or_else(|_| json!({}));
@@ -1352,7 +1352,7 @@ async fn update_environment(
     }
 
     if let Some(secrets) = &form.secrets {
-        let store = EnvironmentSecrets::connect(namespace())
+        let store = EnvironmentSecrets::for_environment(&environment)
             .await
             .map_err(|error| ResponseError::Cluster(error.to_string()))?;
         store
@@ -1360,7 +1360,7 @@ async fn update_environment(
             .await
             .map_err(ResponseError::Cluster)?;
 
-        let target = EnvironmentTarget::connect(namespace())
+        let target = EnvironmentTarget::for_environment(&environment)
             .await
             .map_err(|error| ResponseError::Cluster(error.to_string()))?;
         target
@@ -1418,9 +1418,9 @@ async fn clone_environment(source: Environment, form: CloneEnvironment) -> Resul
         )));
     }
 
-    let target = EnvironmentTarget::connect(namespace())
+    let target = EnvironmentTarget::for_application(&application)
         .await
-        .map_err(|error| ResponseError::Cluster(error.to_string()))?;
+        .map_err(ResponseError::Cluster)?;
     let mut spec = target.spec(&source.slug).await.map_err(ResponseError::Cluster)?;
     let reverb_replicas = match crate::services::reverb::status(&source.slug).await {
         Ok(status) if status["enabled"].as_bool() == Some(true) => {
@@ -1486,7 +1486,7 @@ async fn clone_environment(source: Environment, form: CloneEnvironment) -> Resul
     }
 
     if form.copy_secrets.unwrap_or(false)
-        && let Ok(store) = EnvironmentSecrets::connect(namespace()).await
+        && let Ok(store) = EnvironmentSecrets::for_environment(&environment).await
         && let Ok(values) = store.values(&source.slug).await
         && !values.is_empty()
         && let Err(error) = store.apply(&environment.slug, &values).await
@@ -1565,7 +1565,7 @@ fn mask_pending(pending: &serde_json::Value, reveal: bool) -> serde_json::Value 
 }
 
 async fn applied_variables(environment: &Environment) -> Result<BTreeMap<String, String>, Response> {
-    let target = EnvironmentTarget::connect(namespace())
+    let target = EnvironmentTarget::for_environment(&environment)
         .await
         .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response())?;
 
@@ -1584,7 +1584,7 @@ async fn stage_variables(
     let unavailable = |error: String| (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
 
     if !secrets.is_empty() {
-        let store = EnvironmentSecrets::connect(namespace())
+        let store = EnvironmentSecrets::for_environment(&environment)
             .await
             .map_err(|error| unavailable(error.to_string()))?;
 
@@ -1626,7 +1626,7 @@ pub async fn index_variables(environment: Environment, Query(query): Query<Varia
         return (StatusCode::FORBIDDEN, "manage access is required to reveal values").into_response();
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -1766,7 +1766,7 @@ pub(crate) fn secret_diff(left: &[String], right: &[String]) -> serde_json::Valu
 }
 
 async fn secret_keys_for(environment: &Environment) -> Result<Vec<String>, Response> {
-    let store = EnvironmentSecrets::connect(namespace())
+    let store = EnvironmentSecrets::for_environment(&environment)
         .await
         .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response())?;
 
@@ -1777,7 +1777,7 @@ async fn secret_keys_for(environment: &Environment) -> Result<Vec<String>, Respo
 }
 
 async fn variables_for(environment: &Environment) -> Result<BTreeMap<String, String>, Response> {
-    let target = EnvironmentTarget::connect(namespace())
+    let target = EnvironmentTarget::for_environment(&environment)
         .await
         .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response())?;
 
@@ -1888,7 +1888,7 @@ pub async fn export_variables(environment: Environment) -> Response {
         return response;
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -2133,7 +2133,7 @@ pub async fn promote_secrets(environment: Environment) -> Response {
         .into_response();
     }
 
-    let store = match EnvironmentSecrets::connect(namespace()).await {
+    let store = match EnvironmentSecrets::for_environment(&environment).await {
         Ok(store) => store,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -2220,7 +2220,7 @@ pub async fn index_secrets(environment: Environment) -> Response {
         return response;
     }
 
-    let store = match EnvironmentSecrets::connect(namespace()).await {
+    let store = match EnvironmentSecrets::for_environment(&environment).await {
         Ok(store) => store,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -2240,7 +2240,7 @@ pub async fn update_secrets(environment: Environment, Valid(form): Valid<Secrets
         return (StatusCode::UNPROCESSABLE_ENTITY, format!("`{key}`: {reason}")).into_response();
     }
 
-    let store = match EnvironmentSecrets::connect(namespace()).await {
+    let store = match EnvironmentSecrets::for_environment(&environment).await {
         Ok(store) => store,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -2249,7 +2249,7 @@ pub async fn update_secrets(environment: Environment, Valid(form): Valid<Secrets
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -2282,7 +2282,7 @@ pub async fn destroy_secret(environment: Environment, Params(params): Params<Key
         return (StatusCode::UNPROCESSABLE_ENTITY, reason).into_response();
     }
 
-    let store = match EnvironmentSecrets::connect(namespace()).await {
+    let store = match EnvironmentSecrets::for_environment(&environment).await {
         Ok(store) => store,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -2291,7 +2291,7 @@ pub async fn destroy_secret(environment: Environment, Params(params): Params<Key
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -2319,7 +2319,7 @@ pub async fn status(environment: Environment) -> Response {
         return response;
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -2459,7 +2459,7 @@ pub async fn restart(environment: Environment) -> Response {
         return response;
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -2520,7 +2520,7 @@ async fn request_purge(environment: Environment, tag: Option<&str>, path: Option
             .into_response();
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -2563,7 +2563,7 @@ pub async fn run_scheduler(environment: Environment) -> Response {
         return response;
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -2571,7 +2571,7 @@ pub async fn run_scheduler(environment: Environment) -> Response {
         Ok(spec) => spec,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
-    let commands = match CommandTarget::connect(namespace()).await {
+    let commands = match CommandTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -2639,7 +2639,7 @@ pub async fn destroy(environment: Environment) -> Response {
         return response;
     }
 
-    if let Ok(target) = EnvironmentTarget::connect(namespace()).await
+    if let Ok(target) = EnvironmentTarget::for_environment(&environment).await
         && let Err(error) = target.delete(&name).await
     {
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
@@ -2647,8 +2647,12 @@ pub async fn destroy(environment: Environment) -> Response {
 
     let _ = crate::services::deploy_hooks::delete_for(environment.id).await;
 
-    if let Ok(commands) = crate::services::commands::CommandTarget::connect(namespace()).await {
+    if let Ok(commands) = crate::services::commands::CommandTarget::for_environment(&environment).await {
         let _ = commands.delete_for(&name).await;
+    }
+
+    if let Ok(store) = EnvironmentSecrets::for_environment(&environment).await {
+        let _ = store.delete(&name).await;
     }
 
     if let Err(error) = environment.delete().await {
@@ -2658,10 +2662,6 @@ pub async fn destroy(environment: Environment) -> Response {
     // The Reverb CR is not owned by the Environment, so delete it explicitly.
     // The hourly orphan sweep catches anything left behind by a failed call.
     let _ = crate::services::reverb::remove(&name).await;
-
-    if let Ok(store) = EnvironmentSecrets::connect(namespace()).await {
-        let _ = store.delete(&name).await;
-    }
 
     StatusCode::NO_CONTENT.into_response()
 }
@@ -2718,6 +2718,11 @@ async fn create_environment(application: Application, form: StoreEnvironment) ->
         .await
         .map_err(ResponseError::Conflict)?;
 
+    if form.resources.as_ref().is_some_and(|resources| !resources.is_empty()) {
+        crate::services::clusters::ensure_local(&application, "managed resources on a new environment")
+            .map_err(ResponseError::Invalid)?;
+    }
+
     let conflict = Environment::query()
         .filter(Environment::slug.eq(form.slug.clone()))
         .get()
@@ -2752,7 +2757,7 @@ async fn create_environment(application: Application, form: StoreEnvironment) ->
     })
     .await?;
 
-    let target = EnvironmentTarget::connect(namespace())
+    let target = EnvironmentTarget::for_environment(&environment)
         .await
         .map_err(|error| ResponseError::Cluster(error.to_string()))?;
     let organization = crate::models::Organization::find_or_fail(application.organization_id)
@@ -2762,7 +2767,7 @@ async fn create_environment(application: Application, form: StoreEnvironment) ->
     if let Some(secrets) = &form.secrets
         && !secrets.is_empty()
     {
-        let store = EnvironmentSecrets::connect(namespace())
+        let store = EnvironmentSecrets::for_environment(&environment)
             .await
             .map_err(|error| ResponseError::Cluster(error.to_string()))?;
         if let Err(error) = store.apply(&environment.slug, secrets).await {
@@ -2842,7 +2847,7 @@ pub async fn protect(environment: Environment, Valid(form): Valid<ProtectEnviron
         return response;
     }
 
-    let store = match EnvironmentSecrets::connect(namespace()).await {
+    let store = match EnvironmentSecrets::for_environment(&environment).await {
         Ok(store) => store,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -2854,7 +2859,7 @@ pub async fn protect(environment: Environment, Valid(form): Valid<ProtectEnviron
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -2879,7 +2884,7 @@ pub async fn unprotect(environment: Environment) -> Response {
         return response;
     }
 
-    let store = match EnvironmentSecrets::connect(namespace()).await {
+    let store = match EnvironmentSecrets::for_environment(&environment).await {
         Ok(store) => store,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -2888,7 +2893,7 @@ pub async fn unprotect(environment: Environment) -> Response {
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -2948,7 +2953,7 @@ pub async fn set_registry(environment: Environment, Valid(form): Valid<RegistryC
         return (StatusCode::UNPROCESSABLE_ENTITY, "server must be a registry host").into_response();
     }
 
-    let store = match EnvironmentSecrets::connect(namespace()).await {
+    let store = match EnvironmentSecrets::for_environment(&environment).await {
         Ok(store) => store,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -2960,7 +2965,7 @@ pub async fn set_registry(environment: Environment, Valid(form): Valid<RegistryC
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -3030,7 +3035,7 @@ pub async fn set_registry_ecr(environment: Environment, Valid(form): Valid<EcrRe
         Err(error) => return (StatusCode::BAD_GATEWAY, error).into_response(),
     };
 
-    let store = match EnvironmentSecrets::connect(namespace()).await {
+    let store = match EnvironmentSecrets::for_environment(&environment).await {
         Ok(store) => store,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -3057,7 +3062,7 @@ pub async fn set_registry_ecr(environment: Environment, Valid(form): Valid<EcrRe
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -3107,7 +3112,7 @@ pub async fn clear_registry(environment: Environment) -> Response {
         return response;
     }
 
-    let store = match EnvironmentSecrets::connect(namespace()).await {
+    let store = match EnvironmentSecrets::for_environment(&environment).await {
         Ok(store) => store,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -3120,7 +3125,7 @@ pub async fn clear_registry(environment: Environment) -> Response {
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -3148,7 +3153,7 @@ pub async fn pause(environment: Environment) -> Response {
         return response;
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -3176,7 +3181,7 @@ pub async fn resume(environment: Environment) -> Response {
         return response;
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -3234,7 +3239,7 @@ async fn set_deploy_locked(environment: Environment, locked: bool) -> Response {
         return response;
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };

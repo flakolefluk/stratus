@@ -32,21 +32,22 @@ pub async fn delete_cascade(application: Application) -> Result<(), String> {
         .await
         .map_err(|error| error.to_string())?;
 
-    if let Ok(target) = EnvironmentTarget::connect(namespace()).await {
-        for environment in &environments {
-            let _ = crate::services::deploy_hooks::delete_for(environment.id).await;
-            let _ = crate::services::reverb::remove(&environment.slug).await;
+    for environment in &environments {
+        let _ = crate::services::deploy_hooks::delete_for(environment.id).await;
+        let _ = crate::services::reverb::remove(&environment.slug).await;
+
+        if let Ok(target) = EnvironmentTarget::for_environment(environment).await {
             target.delete(&environment.slug).await?;
+        }
 
-            if let Ok(store) = EnvironmentSecrets::connect(namespace()).await {
-                let _ = store.delete(&environment.slug).await;
-                let _ = store.delete_registry(&environment.slug).await;
-                let _ = store.delete_ecr(&environment.slug).await;
-            }
+        if let Ok(store) = EnvironmentSecrets::for_environment(environment).await {
+            let _ = store.delete(&environment.slug).await;
+            let _ = store.delete_registry(&environment.slug).await;
+            let _ = store.delete_ecr(&environment.slug).await;
+        }
 
-            if let Ok(commands) = crate::services::commands::CommandTarget::connect(namespace()).await {
-                let _ = commands.delete_for(&environment.slug).await;
-            }
+        if let Ok(commands) = crate::services::commands::CommandTarget::for_environment(environment).await {
+            let _ = commands.delete_for(&environment.slug).await;
         }
     }
 

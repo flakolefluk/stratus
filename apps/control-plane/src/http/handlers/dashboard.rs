@@ -7,7 +7,7 @@ use kube::api::Api;
 
 use crate::models::{
     Application, AuditCheckpoint, AuditLog, AuditSubscription, Bucket, CacheStatSample, Deployment, Environment,
-    Membership, Organization, QueueDepthSample, OrganizationRole, Preview, QueueAlertState, ResourceGrant, User,
+    Membership, Organization, OrganizationRole, Preview, QueueAlertState, QueueDepthSample, ResourceGrant, User,
 };
 use crate::services::backups::BackupTarget;
 use crate::services::environments::EnvironmentTarget;

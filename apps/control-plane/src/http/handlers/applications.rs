@@ -35,6 +35,9 @@ pub struct StoreApplication {
     repository: Option<String>,
     #[validate(max_length(255))]
     branch: Option<String>,
+    /// Registered cluster to deploy this application into (empty = local).
+    #[validate(max_length(120))]
+    cluster: Option<String>,
 }
 
 pub async fn index_json(Query(page): Query<PageQuery>) -> laravel::Result<Json<Vec<Application>>> {
@@ -667,6 +670,9 @@ pub struct UpdateApplication {
     /// Remote BuildKit address for this application's builds.
     #[validate(max_length(255))]
     buildkit_addr: Sometimes<Option<String>>,
+    /// Registered cluster to deploy this application into (empty = local).
+    #[validate(max_length(120))]
+    cluster: Sometimes<Option<String>>,
 }
 
 #[laravel::input]
@@ -1117,6 +1123,7 @@ pub async fn settings_web(application: Application, Valid(form): Valid<Applicati
             wake_alert_ms,
             preview_database_branch: form.preview_database_branch,
             buildkit_addr: Sometimes::Present(form.buildkit_addr.filter(|value| !value.trim().is_empty())),
+            cluster: Sometimes::Missing,
         }),
     )
     .await;
@@ -1342,6 +1349,33 @@ pub async fn update(mut application: Application, Valid(form): Valid<UpdateAppli
             .filter(|value| !value.is_empty())
             .map(ToString::to_string);
         if let Err(error) = update!(application { buildkit_addr: value }).await {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    }
+
+    if let Sometimes::Present(value) = form.cluster {
+        let value = value
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(ToString::to_string);
+
+        if let Some(cluster) = &value {
+            match crate::services::clusters::exists(cluster).await {
+                Ok(true) => {}
+                Ok(false) => {
+                    return (
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        format!("cluster `{cluster}` is not registered"),
+                    )
+                        .into_response();
+                }
+                Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+            }
+        }
+
+        changes.insert("cluster".to_string(), json!(value));
+        if let Err(error) = update!(application { cluster: value }).await {
             return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
         }
     }
@@ -2508,6 +2542,23 @@ pub async fn store(
         return Err(laravel::abort_with(StatusCode::CONFLICT, error));
     }
 
+    let cluster = form
+        .cluster
+        .as_deref()
+        .map(str::trim)
+        .filter(|cluster| !cluster.is_empty())
+        .map(ToString::to_string);
+    if let Some(cluster) = &cluster
+        && !crate::services::clusters::exists(cluster)
+            .await
+            .map_err(|error| laravel::abort_with(StatusCode::INTERNAL_SERVER_ERROR, error))?
+    {
+        return Err(laravel::abort_with(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("cluster `{cluster}` is not registered"),
+        ));
+    }
+
     let application = match create!(Application {
         organization_id: form.organization_id,
         name: form.name,
@@ -2523,6 +2574,7 @@ pub async fn store(
         notifications_secret: None,
         build_commands: None,
         preview_database_branch: false,
+        cluster,
         buildkit_addr: None,
         idempotency_key,
     })

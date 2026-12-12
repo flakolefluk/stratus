@@ -191,6 +191,15 @@ loop was verified live against local provider stubs before its docs and commit.
 CI was batched and checked at milestones; two intermediate runs caught a
 software-crate workspace issue and nothing else.
 
+### Multi-cluster routing (loop 610)
+
+The first loop after the loop-609 compaction resumed at **~38k context**, ran
+the resume checklist, and shipped deploy routing in one pass. Two release
+builds were needed (the second for a 422 message wording fix); each was a
+single binary in the shared `STRATUS_TARGET_DIR` with `CARGO_INCREMENTAL=0`,
+copied to `/tmp`, with the target deleted afterwards. Disk stayed between
+5.9 GB and 8.6 GB free.
+
 ### Provider / multi-cluster pass (loops 597-609)
 
 A fresh session after the loop-596 compaction resumed at **~47k context** and

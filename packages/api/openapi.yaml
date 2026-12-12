@@ -525,6 +525,9 @@ paths:
                 buildkit_addr:
                   type: [string, "null"]
                   description: Remote BuildKit address for this application's builds
+                cluster:
+                  type: [string, "null"]
+                  description: Registered cluster name; null returns to the local cluster
       responses:
         "200":
           description: Updated
@@ -532,6 +535,98 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Application"
+  /clusters:
+    get:
+      operationId: listClusters
+      summary: List registered clusters
+      responses:
+        "200":
+          description: Clusters
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Cluster"
+    post:
+      operationId: createCluster
+      summary: Register a cluster from a kubeconfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, api_url, kubeconfig]
+              properties:
+                name:
+                  type: string
+                api_url:
+                  type: string
+                namespace:
+                  type: string
+                  default: default
+                kubeconfig:
+                  type: string
+                  description: Kubeconfig YAML; sealed at rest
+      responses:
+        "200":
+          description: Registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cluster"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /clusters/{cluster}:
+    parameters:
+      - name: cluster
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: deleteCluster
+      summary: Remove a registered cluster
+      responses:
+        "204":
+          description: Removed
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /clusters/{cluster}/health:
+    parameters:
+      - name: cluster
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: clusterHealth
+      summary: Check a registered cluster
+      responses:
+        "200":
+          description: Health
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  namespace:
+                    type: string
+                  namespaceExists:
+                    type: boolean
+                  ready:
+                    type: boolean
+                  version:
+                    type: string
+        "404":
+          $ref: "#/components/responses/NotFound"
   /applications/{application}/members:
     parameters:
       - $ref: "#/components/parameters/ApplicationSlug"
@@ -7510,10 +7605,28 @@ components:
           type: boolean
         buildkit_addr:
           type: [string, "null"]
+        cluster:
+          type: [string, "null"]
+          description: Registered cluster the application deploys into; null is local
         created_at:
           type: string
           format: date-time
         updated_at:
+          type: string
+          format: date-time
+    Cluster:
+      type: object
+      required: [id, name, apiUrl, namespace]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        apiUrl:
+          type: string
+        namespace:
+          type: string
+        createdAt:
           type: string
           format: date-time
     User:
@@ -7970,6 +8083,9 @@ components:
         branch:
           type: string
           default: main
+        cluster:
+          type: string
+          description: Registered cluster name; omit for the local cluster
     BuildPlan:
       type: object
       required: [image, binary, binary_path, dockerfile]

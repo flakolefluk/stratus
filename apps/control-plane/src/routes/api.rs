@@ -1,9 +1,8 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    applications, audit_logs, audit_subscriptions, backups, bitbucket, buckets, build_plans, caches, canary, commands,
-    clusters, custom_roles, database_users, databases, deploy, deploy_hooks, deployments, domains,
-    environment_members,
+    applications, audit_logs, audit_subscriptions, backups, bitbucket, buckets, build_plans, caches, canary, clusters,
+    commands, custom_roles, database_users, databases, deploy, deploy_hooks, deployments, domains, environment_members,
     environments, failed_jobs, github, gitlab, health, importers, invitations, maintenance, memberships, metrics, ops,
     organizations, previews, queues, registry, resource_grants, reverb, routes, scheduled_runs, search, tokens, usage,
     users,

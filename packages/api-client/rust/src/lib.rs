@@ -21,6 +21,7 @@ pub struct Application {
     pub build_commands: Option<String>,
     pub preview_database_branch: Option<bool>,
     pub buildkit_addr: Option<String>,
+    pub cluster: Option<String>,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
 }
@@ -410,6 +411,14 @@ pub struct CacheStats {
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct CertificateAlerts {
     pub sent: i64,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Cluster {
+    pub id: i64,
+    pub name: String,
+    pub apiUrl: String,
+    pub namespace: String,
+    pub createdAt: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct DatabaseActivity {
@@ -2259,6 +2268,24 @@ impl Client {
     /// Download routed hosts' certificate state as CSV
     pub async fn export_certificates(&self) -> Result<serde_json::Value, Error> {
         self.request_value("GET", &"/certificates/export", &[], None).await
+    }
+    /// List registered clusters
+    pub async fn list_clusters(&self) -> Result<serde_json::Value, Error> {
+        self.request("GET", &"/clusters", &[], None).await
+    }
+    /// Register a cluster from a kubeconfig
+    pub async fn create_cluster(&self, body: &serde_json::Value) -> Result<Cluster, Error> {
+        self.request("POST", &"/clusters", &[], Some(body)).await
+    }
+    /// Remove a registered cluster
+    pub async fn delete_cluster(&self, cluster: &str) -> Result<serde_json::Value, Error> {
+        self.request_value("DELETE", &format!("/clusters/{cluster}"), &[], None)
+            .await
+    }
+    /// Check a registered cluster
+    pub async fn cluster_health(&self, cluster: &str) -> Result<serde_json::Value, Error> {
+        self.request("GET", &format!("/clusters/{cluster}/health"), &[], None)
+            .await
     }
     /// Show one managed database
     pub async fn get_database(&self, database: &str) -> Result<ManagedResource, Error> {

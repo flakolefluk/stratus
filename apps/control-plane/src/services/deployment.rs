@@ -212,6 +212,21 @@ impl OperatorDeployTarget {
         })
     }
 
+    /// Use an already-resolved client and namespace (multi-cluster routing).
+    pub fn with_client(
+        client: kube::Client,
+        namespace: impl Into<String>,
+        environment: impl Into<String>,
+        pending: serde_json::Value,
+    ) -> Self {
+        Self {
+            client,
+            namespace: namespace.into(),
+            environment: environment.into(),
+            pending,
+        }
+    }
+
     fn environments(&self) -> Api<DynamicObject> {
         let resource = ApiResource {
             group: "stratus.dev".to_string(),

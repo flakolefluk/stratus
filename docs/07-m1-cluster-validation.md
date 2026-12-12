@@ -8125,6 +8125,48 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### Multi-cluster deploy routing (loop 610)
+
+Applications gain a nullable `cluster` (a registered cluster name). `POST
+/applications` and `PATCH /applications/{app}` accept it, an unknown name is
+**422**, and the JSON/OpenAPI/client expose it; the CLI has `ship --cluster`
+and `app-update --cluster`, and MCP `update_application` accepts `cluster`.
+
+Routing resolves once per operation:
+
+- `clusters::for_application` / `for_environment` return the registered
+  client + namespace, or the local client + `STRATUS_NAMESPACE` when unset.
+- `EnvironmentTarget`, `EnvironmentSecrets`, `CommandTarget`, and
+  `OperatorDeployTarget` gained `with_client` and `for_environment`; the
+  environment lifecycle (create/clone/update/delete/show/doctor/variables/
+  commands) and the deploy job (spec read, build Job namespace, CR update) use
+  them, so secrets land beside the CR.
+- Managed databases, caches, queues, buckets, and Reverb/canary/preview writes
+  are not cluster-scoped yet: creating them for a routed application returns
+  **422** instead of silently writing to `default`.
+
+Verified live by registering the dev cluster as `alt`
+(`multicluster-probe`, `ready=true v1.32.2`) and creating `probe-mc`:
+
+| Step | Result |
+|---|---|
+| App create `cluster=alt` | 200; `"cluster":"alt"` in the response |
+| App create `cluster=nope` | **422** `cluster `nope` is not registered` |
+| Environment create (`siren:linux`, one secret) | 200 |
+| In `multicluster-probe` | `Environment/probe-mc`, `Deployment/probe-mc`, `Secret/probe-mc-secrets` (`PROBE_SECRET=from-alt`) |
+| Deploy | 200 → deployment 230 **succeeded**, pod `probe-mc-*` **1/1 Running**, CR `rollout=complete`, `readyReplicas=1` |
+| In `default` | no `probe-mc` Environment/Deployment/Secret |
+| Database on routed app | **422** `managed databases are not supported on remote cluster `alt` yet` |
+
+Cleanup: deleting the application through the API removed the CR and Secret in
+`multicluster-probe` (the cascade now resolves each environment's cluster), the
+namespace was deleted, and the cluster registration is empty.
+
+Still local-only for routed apps: managed resource CRs, Reverb, canaries,
+previews, gateway traffic, and the metrics/health panels (their services still
+call `Client::try_default`). A real second cluster also needs the registry and
+gateway reachable from it.
+
 ### Cluster registry (loop 609)
 
 First slice of v1.0 multi-cluster: a `clusters` table stores a kubeconfig

@@ -355,10 +355,9 @@ pub async fn retry(deployment: Deployment) -> Response {
 
 /// Refuse a second concurrent deploy (or rollback/retry) for one environment.
 async fn ensure_deployable(environment: &Environment) -> Result<(), Response> {
-    let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
-    let spec = crate::services::environments::EnvironmentTarget::connect(namespace)
+    let spec = crate::services::environments::EnvironmentTarget::for_environment(environment)
         .await
-        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response())?
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?
         .spec(&environment.slug)
         .await
         .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?;
@@ -459,13 +458,16 @@ async fn deploy(
         }
     }
 
-    let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
-    let spec = crate::services::environments::EnvironmentTarget::connect(namespace)
-        .await
-        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response())?
-        .spec(&environment.slug)
+    let cluster = crate::services::clusters::for_environment(&environment)
         .await
         .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?;
+    let spec = crate::services::environments::EnvironmentTarget::with_client(
+        cluster.client.clone(),
+        cluster.namespace.clone(),
+    )
+    .spec(&environment.slug)
+    .await
+    .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?;
     let requires_approval = spec
         .get("requireApproval")
         .and_then(serde_json::Value::as_bool)
@@ -588,6 +590,10 @@ async fn start_deployment(
         Ok(environment) => environment,
         Err(error) => return Err((StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response()),
     };
+    let cluster = crate::services::clusters::for_environment(&environment)
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?;
+    let namespace = cluster.namespace.clone();
 
     audit::record(
         "deployment.queued",
@@ -620,7 +626,6 @@ async fn start_deployment(
     );
     let context = PathBuf::from(std::env::var("STRATUS_SOURCE_ROOT").unwrap_or_else(|_| "/workspace".to_string()));
 
-    let namespace = std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string());
     let build_mode = std::env::var("STRATUS_BUILD_IN_CLUSTER").unwrap_or_else(|_| "auto".to_string());
     let repository = application
         .repository
@@ -668,9 +673,12 @@ async fn start_deployment(
         )),
     };
     let pending = crate::services::config_staging::pending(&environment);
-    let target = OperatorDeployTarget::connect(namespace, environment.slug.clone(), pending)
-        .await
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
+    let target = OperatorDeployTarget::with_client(
+        cluster.client.clone(),
+        cluster.namespace.clone(),
+        environment.slug.clone(),
+        pending,
+    );
     let store = DatabaseDeploymentStore;
     let previous = Deployment::query()
         .filter(Deployment::environment_id.eq(environment.id))

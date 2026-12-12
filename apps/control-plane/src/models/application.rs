@@ -32,6 +32,8 @@ pub struct Application {
     pub build_commands: Option<String>,
     /// Branch the base environment's database for every new preview.
     pub preview_database_branch: bool,
+    /// Optional registered cluster name; empty deploys to the local cluster.
+    pub cluster: Option<String>,
     /// Optional remote BuildKit address for this application's builds.
     pub buildkit_addr: Option<String>,
     /// Alert when a host records at least this many 5xx responses (0/null = env default).

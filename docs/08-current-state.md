@@ -27,10 +27,15 @@
 > - **608** Digest-pinned image policy (422 for unpinned deploys; verified).
 > - **609** Multi-cluster registry: sealed kubeconfigs in Postgres, admin API,
 >   health, CLI/MCP (281 tools).
+> - **610** Multi-cluster deploy routing: `applications.cluster`, per-app
+>   client/namespace resolution, routed environment lifecycle + deploy, and
+>   422 guards for features that are still local-only. Verified live by
+>   deploying into a second namespace on the dev cluster.
 >
-> Remaining work: **multi-cluster deploy routing** (next), install/publishing,
-> public ACME/DNS, bundled MySQL, keyless cosign, egress enforcement proof on a
-> policy-capable CNI, admission-time image verification, multi-node HA. See
+> Remaining work: cluster-scoped managed resources/Reverb/previews/gateway,
+> a real second cluster, install/publishing, public ACME/DNS, bundled MySQL,
+> keyless cosign, egress enforcement proof on a policy-capable CNI,
+> admission-time image verification, multi-node HA. See
 > `docs/09-session-performance.md` for the rules.
 
 ### State at this handoff
@@ -45,26 +50,26 @@
   locally are the proof. The provider release workflow is written but has
   never run.
 
-- **Next pass plan — multi-cluster deploy routing.** The registry exists
-  (loop 609); routing does not. Suggested order:
-  1. Migration: nullable `applications.cluster` (slug); accept it on create
-     and `PATCH /applications/{app}`; expose it in the application JSON.
-  2. `services::clusters::target_for(application)` → `(kube::Client,
-     namespace)`, falling back to `Client::try_default()` +
-     `STRATUS_NAMESPACE` when unset.
-  3. Add `connect_with(client, namespace)` to `EnvironmentTarget`,
-     `OperatorDeployTarget`, `EnvironmentSecrets`, and `CommandTarget`; use the
-     resolved pair in `create_environment`, the environment update paths, the
-     deploy job, and one-off commands. Secrets (`<env>-secrets`) must be written
-     in the target namespace, not `default`.
-  4. Verify without a second cluster: register the dev cluster as `alt` with
-     namespace `multicluster-probe` (the dev operator watches all namespaces),
-     set `cluster = "alt"`, create an environment, deploy `siren:linux`, and
-     confirm the CR, Deployment, pod, and Secrets land in that namespace while
-     `default` is untouched. Delete the app and namespace after.
-  5. Then: OpenAPI paths for `/clusters`, `cluster` in the Terraform provider,
-     and a real second kind cluster (`kind` CLI is not installed on the host;
-     OrbStack is).
+- **Loop 610 shipped:** multi-cluster deploy routing. Applications take a
+  nullable `cluster` (create/update API, OpenAPI, client, CLI `ship --cluster`
+  / `app-update --cluster`, MCP); unknown names are 422.
+  `clusters::for_application`/`for_environment` resolve the registered client +
+  namespace (local fallback), and `EnvironmentTarget`, `EnvironmentSecrets`,
+  `CommandTarget`, and `OperatorDeployTarget` route the environment lifecycle,
+  secrets, commands, and the deploy job. Managed resources/Reverb/previews stay
+  local-only and are rejected with 422 for routed apps.
+  Verified live: registered `alt` (`multicluster-probe`), created `probe-mc`
+  with `cluster=alt`, environment + Secret + CR + Deployment landed in the alt
+  namespace, deploy 230 succeeded with the pod `1/1 Running`, `default` stayed
+  clean, database create on the routed app returned 422, and deleting the app
+  removed the CR/Secret before the cluster and namespace were deleted.
+  Tests **413** (control plane 272); client 233 models / 344 methods.
+- **Next pass plan.** Remaining multi-cluster work: route managed resource
+  CRDs, Reverb, canaries, previews, and gateway traffic; then test a real
+  second kind cluster (`kind` CLI is not installed; OrbStack is) once the
+  registry is reachable from it. Other v1.0 items: public install/publishing,
+  ACME/DNS, bundled MySQL, keyless cosign, egress enforcement proof, and
+  multi-node HA.
 - **Build discipline:** with ~8 GB free, build **one** binary per
   `STRATUS_TARGET_DIR` (watchdog, `CARGO_INCREMENTAL=0`), copy it to `/tmp`,
   and delete the target before the next build. Zot's data is on the external
@@ -424,9 +429,9 @@
   and its README documents upgrades. Verified by building the Linux image and
   running it against a scratch database: 71 migrations from empty, then "no
   pending migrations" on the next rollout; pod Ready and Service reachable.
-- **Tests 410** (domain 37, control plane 269, generated Rust client 5, shared
+- **Tests 413** (domain 37, control plane 272, generated Rust client 5, shared
   secrets 10, operator 30, gateway 47, CLI 4, MCP 4, wake proxy 4), **281 MCP
-  tools**; Rust client **232 models / 272 typed methods** (340 methods).
+  tools**; Rust client **233 models / 344 methods**.
 - **Live:** staging 200, production 200 (scales to zero when idle),
   `ws.siren.local` OK; 6 pods at rest (production asleep after checks), 0 Jobs,
   only the `siren` application and PR 7 preview, the operator `smoke` fixture,

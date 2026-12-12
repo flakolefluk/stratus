@@ -1943,7 +1943,8 @@ fn tools() -> Value {
                     "traffic_alert_5xx": { "type": "integer", "minimum": 0 },
                     "wake_alert_ms": { "type": "integer", "minimum": 0 },
                     "preview_database_branch": { "type": "boolean", "description": "Branch the base database for each new preview" },
-                    "buildkit_addr": { "type": "string", "description": "Remote BuildKit address for this application's builds" }
+                    "buildkit_addr": { "type": "string", "description": "Remote BuildKit address for this application's builds" },
+                    "cluster": { "type": "string", "description": "Registered cluster to deploy into; empty string returns to local" }
                 },
                 "required": ["application"]
             }
@@ -4178,6 +4179,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "wake_alert_ms",
                 "preview_database_branch",
                 "buildkit_addr",
+                "cluster",
             ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();

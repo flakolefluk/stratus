@@ -15,16 +15,12 @@ pub struct StoreCommand {
     command: String,
 }
 
-fn namespace() -> String {
-    std::env::var("STRATUS_NAMESPACE").unwrap_or_else(|_| "default".to_string())
-}
-
 pub async fn store(environment: Environment, Valid(form): Valid<StoreCommand>) -> Response {
     if let Err(response) = access::require_environment(&environment, Access::Write).await {
         return response;
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -32,7 +28,7 @@ pub async fn store(environment: Environment, Valid(form): Valid<StoreCommand>) -
         Ok(spec) => spec,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
-    let commands = match CommandTarget::connect(namespace()).await {
+    let commands = match CommandTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -54,7 +50,7 @@ pub async fn schedule(environment: Environment) -> Response {
         return response;
     }
 
-    let target = match EnvironmentTarget::connect(namespace()).await {
+    let target = match EnvironmentTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -67,7 +63,7 @@ pub async fn schedule(environment: Environment) -> Response {
         Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
     };
     let command = scheduled_list_command(&spec, &application.slug);
-    let commands = match CommandTarget::connect(namespace()).await {
+    let commands = match CommandTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -114,7 +110,7 @@ pub async fn index_json(environment: Environment) -> Response {
         return response;
     }
 
-    let commands = match CommandTarget::connect(namespace()).await {
+    let commands = match CommandTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -130,7 +126,7 @@ pub async fn logs(environment: Environment, Params((_, name)): Params<(String, S
         return response;
     }
 
-    let commands = match CommandTarget::connect(namespace()).await {
+    let commands = match CommandTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -146,7 +142,7 @@ pub async fn destroy(environment: Environment, Params((_, name)): Params<(String
         return response;
     }
 
-    let commands = match CommandTarget::connect(namespace()).await {
+    let commands = match CommandTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
@@ -176,7 +172,7 @@ pub async fn logs_page(environment: Environment, Params((_, name)): Params<(Stri
         ));
     }
 
-    let logs = match CommandTarget::connect(namespace()).await {
+    let logs = match CommandTarget::for_environment(&environment).await {
         Ok(target) => target
             .logs(&environment.slug, &name)
             .await
