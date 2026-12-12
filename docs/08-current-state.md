@@ -27,6 +27,8 @@
 > - **608** Digest-pinned image policy (422 for unpinned deploys; verified).
 > - **609** Multi-cluster registry: sealed kubeconfigs in Postgres, admin API,
 >   health, CLI/MCP (281 tools).
+> - **615** Real second kind cluster: cross-cluster env, command, and cache
+>   provisioning verified; per-cluster edge gateway remains.
 > - **614** Routed environments served at the edge (`/siren` 200 with a routed
 >   database); route table and certificate lookup cover every cluster.
 > - **613** Multi-cluster Reverb, previews, and org-secret replication.
@@ -73,6 +75,14 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 615 shipped:** real second cluster. Installed kind v0.33.0, created
+  `stratus-alt` (v1.32.2), applied the CRDs, ran a second operator against its
+  kubeconfig, and registered it as `alt`. `remote-mc` (nginx non-root image)
+  deployed there: CR/Secret/Deployment/pod ready, a routed command Job printed
+  `cross-cluster-ok`, and a managed cache CR + Valkey pod ran and read back
+  through the API. Dev cluster untouched; app delete cleaned the second
+  cluster; registration, operator, and kind cluster removed afterwards. Edge
+  still needs a per-cluster gateway. Tests 272.
 - **Loop 614 shipped:** routed environments at the edge. The gateway already
   routes namespaced environments in its cluster; the control-plane route
   table/list/CSV and host→application lookup now iterate every registration,

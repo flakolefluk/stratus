@@ -8125,6 +8125,37 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### A real second cluster (loop 615)
+
+`kind` v0.33.0 was installed (`go install sigs.k8s.io/kind@latest`) and a
+second, independent kind cluster `stratus-alt` (v1.32.2) was created next to
+the dev cluster. The CRDs were applied, and a second operator process was
+started against its kubeconfig with the same sealing key; it watched every
+namespace in that cluster.
+
+The cluster was registered as `alt` (API `https://127.0.0.1:<port>`, namespace
+`multicluster-probe`) and application `remote-mc` was created with
+`cluster=alt`:
+
+| Check | Result |
+|---|---|
+| Environment `remote-mc` (`nginx-unprivileged:alpine`) | CR, Secret, Deployment, and pod in the **second** cluster; `readyReplicas=1`, `rollout=complete` |
+| Routed command `echo cross-cluster-ok` | Job ran in the second cluster; log printed `cross-cluster-ok` |
+| Managed cache `remote-cache` | Cache CR + Valkey pod **1/1 Running** in the second cluster; `GET /caches/remote-cache` **200** |
+| Dev cluster `default` | no `remote-mc` Environment/Secret/Cache |
+| Delete app | 204; all resources removed from the second cluster |
+
+The Siren image was too large to unpack inside the constrained Docker VM
+(~3 GB, disk-full during `crictl pull`), so the proof used a small non-root
+web image; the full Siren dogfood already ran on the same-cluster `alt` in
+loop 614. Edge traffic is still same-cluster only: the second cluster has no
+gateway, so its apps are reachable by port-forward until a per-cluster edge
+gateway exists.
+
+Cleanup: application deleted, registration removed, second operator stopped,
+kind cluster deleted, and the project target directories pruned (disk back to
+~7.8 GB).
+
 ### Routed environments at the edge (loop 614)
 
 The gateway already watches `Environment`/`Reverb` CRs across every namespace

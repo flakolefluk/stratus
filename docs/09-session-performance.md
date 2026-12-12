@@ -191,6 +191,15 @@ loop was verified live against local provider stubs before its docs and commit.
 CI was batched and checked at milestones; two intermediate runs caught a
 software-crate workspace issue and nothing else.
 
+### Real second cluster (loop 615)
+
+Created a second kind cluster and proved cross-cluster routing. The first
+attempt to pull the full Siren image filled the Docker VM (disk dropped to
+~900 MB); the cluster was deleted immediately, dangling targets pruned, and
+the proof re-run with a small non-root web image. Lesson: the image unpack,
+not the compressed size, is what matters on a tight disk; ~3 GB unpacked for
+Siren. Disk ended at 7.8 GB after cleanup.
+
 ### Routed edge proof (loop 614)
 
 Finished the multi-cluster pass by proving the dogfood app on a routed
