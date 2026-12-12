@@ -2601,8 +2601,11 @@ vertical slice.
    are verified (loops 510/514); a public registry, keyless signing, and the
    first real install still need the hosting decision.
 11. **Multi-cluster targets** — registry done (loop 609: sealed kubeconfigs,
-    admin API, health, CLI/MCP). Remaining: route deploys/resources through the
-    selected cluster, application cluster field, and OpenAPI/cluster docs.
+    admin API, health, CLI/MCP). Remaining: application `cluster` field, route
+    `EnvironmentTarget`/`OperatorDeployTarget` (environment creation writes the
+    CR too), resource targets, and OpenAPI/cluster docs. Verify by registering
+    the dev cluster with a second namespace (the operator watches all
+    namespaces) and deploying into it without touching `default`.
     needs a second cluster to verify.
 12. **Keyless cosign / attestations** — local key signing and verification work
     (loop 514); CI keyless signing and registry attestations need an OIDC
