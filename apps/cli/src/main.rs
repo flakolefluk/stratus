@@ -3689,12 +3689,18 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&health)?);
             } else {
+                let gateway = match health["gatewayReady"].as_bool() {
+                    Some(true) => format!("up ({}ms)", health["gatewayLatencyMs"].as_u64().unwrap_or(0)),
+                    Some(false) => "down".to_string(),
+                    None => "-".to_string(),
+                };
                 println!(
-                    "{} ready={} version={} namespace={}",
+                    "{} ready={} version={} namespace={} gateway={}",
                     name,
                     health["ready"],
                     health["version"].as_str().unwrap_or("-"),
                     health["namespace"].as_str().unwrap_or("-"),
+                    gateway,
                 );
             }
         }

@@ -8125,6 +8125,23 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### Cluster health includes the edge (loop 619)
+
+`GET /clusters/{name}/health` now probes the registered `gateway_url` at
+`/healthz` with a 3-second timeout and reports `gatewayUrl`, `gatewayReady`,
+`gatewayLatencyMs`, and `gatewayError` alongside the API server version and
+namespace check. The CLI prints `gateway=up (Nms)` / `down`.
+
+Verified with a second kind cluster running only the gateway chart:
+
+| Check | Result |
+|---|---|
+| `cluster-health alt` with the gateway running | `gateway=up (5ms)` |
+| Gateway scaled to zero | `gatewayReady=false`, connection error, CLI `gateway=down` |
+
+The same cluster reported `namespaceExists=false` until an application
+namespace was created, which is expected for an edge-only registration.
+
 ### Egress policy enforcement on Calico (loop 618)
 
 Loop 600 shipped opt-in metadata-blocking egress policies, but kindnet ignores

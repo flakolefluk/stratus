@@ -191,6 +191,11 @@ loop was verified live against local provider stubs before its docs and commit.
 CI was batched and checked at milestones; two intermediate runs caught a
 software-crate workspace issue and nothing else.
 
+### Edge-aware cluster health (loop 619)
+
+Small follow-up: cluster health probes the registered gateway. Verified by
+scaling the remote gateway down. One rebuild; no other infrastructure.
+
 ### Egress proof on Calico (loop 618)
 
 Closed the loop-600 gap with a throwaway Calico cluster. Pulling Calico images

@@ -631,6 +631,15 @@ paths:
                     type: boolean
                   version:
                     type: string
+                  gatewayUrl:
+                    type: [string, "null"]
+                  gatewayReady:
+                    type: [boolean, "null"]
+                    description: Edge gateway `/healthz` reachability, when one is registered
+                  gatewayLatencyMs:
+                    type: [integer, "null"]
+                  gatewayError:
+                    type: [string, "null"]
         "404":
           $ref: "#/components/responses/NotFound"
   /applications/{application}/members:

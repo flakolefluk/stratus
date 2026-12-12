@@ -27,6 +27,7 @@
 > - **608** Digest-pinned image policy (422 for unpinned deploys; verified).
 > - **609** Multi-cluster registry: sealed kubeconfigs in Postgres, admin API,
 >   health, CLI/MCP (281 tools).
+> - **619** Cluster health probes the registered edge gateway.
 > - **618** Egress policies proven enforced on Calico (kindnet cannot).
 > - **617** Remote-edge TLS sync: issued certificates replicated to edge
 >   clusters and gateway auto-roll.
@@ -80,6 +81,10 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 619 shipped:** cluster health covers the edge. The health endpoint
+  probes `gateway_url`/`healthz` (3s timeout) and reports gateway readiness,
+  latency, and errors; the CLI prints it. Verified up (5ms) and down after
+  scaling the remote gateway to zero. OpenAPI/client updated. Tests 272.
 - **Loop 618 shipped:** egress enforcement proof on Calico. A kind cluster
   with the default CNI disabled and Calico v3.29.3 showed live enforcement of
   the DNS-only policy class (target and public egress time out, DNS still

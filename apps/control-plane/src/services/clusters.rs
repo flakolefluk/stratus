@@ -367,6 +367,12 @@ pub async fn target(name: &str) -> Result<ClusterTarget, String> {
 
 /// Reachability and server version for a registered cluster.
 pub async fn health(name: &str) -> Result<serde_json::Value, String> {
+    let cluster = Cluster::query()
+        .filter(Cluster::name.eq(name.to_string()))
+        .first()
+        .await
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| format!("cluster `{name}` not found"))?;
     let target = target(name).await?;
     let version = target
         .client
@@ -381,13 +387,48 @@ pub async fn health(name: &str) -> Result<serde_json::Value, String> {
         .map_err(|error| error.to_string())?
         .is_some();
 
+    let (gateway_ready, gateway_latency_ms, gateway_error) = match cluster.gateway_url.as_deref() {
+        Some(url) => probe_gateway(url).await,
+        None => (None, None, None),
+    };
+
     Ok(serde_json::json!({
         "name": target.name,
         "namespace": target.namespace,
         "namespaceExists": namespace_exists,
         "ready": true,
         "version": version.git_version,
+        "gatewayUrl": cluster.gateway_url,
+        "gatewayReady": gateway_ready,
+        "gatewayLatencyMs": gateway_latency_ms,
+        "gatewayError": gateway_error,
     }))
+}
+
+/// Head request against a cluster's edge, if one is registered.
+async fn probe_gateway(url: &str) -> (Option<bool>, Option<u64>, Option<String>) {
+    let client = match reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(3))
+        .build()
+    {
+        Ok(client) => client,
+        Err(error) => return (Some(false), None, Some(error.to_string())),
+    };
+    let started = std::time::Instant::now();
+    let endpoint = format!("{}/healthz", url.trim_end_matches('/'));
+
+    match client.get(endpoint).send().await {
+        Ok(response) => (
+            Some(response.status().is_success()),
+            Some(started.elapsed().as_millis() as u64),
+            None,
+        ),
+        Err(error) => (
+            Some(false),
+            Some(started.elapsed().as_millis() as u64),
+            Some(error.to_string()),
+        ),
+    }
 }
 
 fn summary(cluster: &Cluster) -> serde_json::Value {
