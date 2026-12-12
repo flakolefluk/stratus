@@ -1,5 +1,7 @@
 //! Live database statistics through `psql`/`mysql` in the database pod.
 
+use std::collections::HashMap;
+
 use tokio::io::AsyncReadExt;
 
 use k8s_openapi::api::core::v1::Pod;
@@ -36,6 +38,23 @@ pub const MYSQL_ACTIVITY_SQL: &str = "select concat_ws(char(31), id, coalesce(ho
      left(coalesce(info, ''), 200), coalesce(time, 0)) \
      from information_schema.processlist \
      where db = database() and id <> connection_id() \n     order by time desc limit 50";
+
+pub fn mysql_slow_queries_sql(limit: u32) -> String {
+    let limit = limit.clamp(1, 100);
+    format!(
+        "select coalesce(json_arrayagg(json_object(\
+           'queryid', digest, \
+           'calls', count_star, \
+           'total_ms', round(sum_timer_wait / 1000000000, 1), \
+           'mean_ms', round(avg_timer_wait / 1000000000, 2), \
+           'rows', sum_rows_examined, \
+           'query', left(digest_text, 500))), json_array()) \
+         from (select digest, count_star, sum_timer_wait, avg_timer_wait, sum_rows_examined, digest_text \
+               from performance_schema.events_statements_summary_by_digest \
+               where digest_text is not null and digest_text not like '%performance_schema%' \
+               order by sum_timer_wait desc limit {limit}) t"
+    )
+}
 
 pub const EXTENSIONS_SQL: &str = "select extname, extversion from pg_extension order by extname";
 
@@ -82,6 +101,69 @@ pub const PARAMETER_ALLOWLIST: &[&str] = &[
     "idle_in_transaction_session_timeout",
     "statement_timeout",
 ];
+
+/// MySQL settings exposed for editing: (name, unit, requires_restart).
+pub const MYSQL_PARAMETER_ALLOWLIST: &[(&str, &str, bool)] = &[
+    ("max_connections", "", false),
+    ("table_open_cache", "", false),
+    ("thread_cache_size", "", false),
+    ("innodb_buffer_pool_size", "bytes", false),
+    ("innodb_log_file_size", "bytes", true),
+    ("innodb_io_capacity", "", false),
+    ("innodb_flush_log_at_trx_commit", "", false),
+    ("long_query_time", "s", false),
+    ("slow_query_log", "", false),
+];
+
+pub fn validate_mysql_parameter(name: &str, value: &str) -> Result<(), String> {
+    let Some((_, _, _)) = MYSQL_PARAMETER_ALLOWLIST
+        .iter()
+        .find(|(allowed, _, _)| *allowed == name)
+    else {
+        return Err(format!("parameter {name} is not editable"));
+    };
+    let value = value.trim();
+    if value.is_empty() {
+        return Err("value is required".to_string());
+    }
+
+    let integer = |min: u64, max: u64| -> Result<(), String> {
+        let parsed = value.parse::<u64>().map_err(|_| format!("{name} must be an integer"))?;
+        if parsed < min || parsed > max {
+            return Err(format!("{name} must be between {min} and {max}"));
+        }
+        Ok(())
+    };
+
+    match name {
+        "max_connections" => integer(1, 100_000)?,
+        "table_open_cache" => integer(1, 1_000_000)?,
+        "thread_cache_size" => integer(0, 10_000)?,
+        "innodb_buffer_pool_size" => integer(1_048_576, 68_719_476_736)?,
+        "innodb_log_file_size" => integer(1_048_576, 68_719_476_736)?,
+        "innodb_io_capacity" => integer(100, 100_000)?,
+        "innodb_flush_log_at_trx_commit" => {
+            if !matches!(value, "0" | "1" | "2") {
+                return Err("innodb_flush_log_at_trx_commit must be 0, 1, or 2".to_string());
+            }
+        }
+        "long_query_time" => {
+            let parsed = value
+                .parse::<f64>()
+                .map_err(|_| "long_query_time must be a number".to_string())?;
+            if !(0.0..=3600.0).contains(&parsed) {
+                return Err("long_query_time must be between 0 and 3600".to_string());
+            }
+        }
+        "slow_query_log" if !matches!(value.to_ascii_uppercase().as_str(), "ON" | "OFF" | "1" | "0") => {
+            return Err("slow_query_log must be ON or OFF".to_string());
+        }
+        "slow_query_log" => {}
+        _ => {}
+    }
+
+    Ok(())
+}
 
 pub fn requires_restart(name: &str) -> bool {
     matches!(name, "shared_buffers" | "max_connections" | "autovacuum_max_workers")
@@ -314,10 +396,18 @@ impl DatabaseStats {
         Ok(parse_activity(&stdout))
     }
 
-    /// Clear `pg_stat_statements` for this database.
+    /// Clear `pg_stat_statements`/performance_schema statement history.
     pub async fn reset_slow_queries(&self, database: &str) -> Result<(), String> {
-        self.query_postgres(database, "select pg_stat_statements_reset()")
+        if self.engine(database).await?.eq_ignore_ascii_case("mysql") {
+            self.query_mysql_root(
+                database,
+                "truncate performance_schema.events_statements_summary_by_digest",
+            )
             .await?;
+        } else {
+            self.query_postgres(database, "select pg_stat_statements_reset()")
+                .await?;
+        }
 
         crate::services::audit::record(
             "database.slow_queries_reset",
@@ -388,8 +478,42 @@ impl DatabaseStats {
         Ok(serde_json::json!({ "database": database, "pid": pid, "terminated": true }))
     }
 
-    /// Run VACUUM (ANALYZE) or ANALYZE, optionally on one table.
+    /// Run VACUUM (ANALYZE) or ANALYZE, optionally on one table. MySQL maps
+    /// them to OPTIMIZE/ANALYZE TABLE across the schema.
     pub async fn maintenance(&self, database: &str, operation: &str, table: Option<&str>) -> Result<String, String> {
+        if self.engine(database).await?.eq_ignore_ascii_case("mysql") {
+            let statement = match operation {
+                "vacuum" => "OPTIMIZE TABLE",
+                "analyze" => "ANALYZE TABLE",
+                other => return Err(format!("unknown operation: {other}")),
+            };
+            let tables = match table {
+                Some(table) => vec![table.to_string()],
+                None => self
+                    .query_mysql_root(
+                        database,
+                        "select table_name from information_schema.tables \
+                         where table_schema = database() and table_type = 'BASE TABLE'",
+                    )
+                    .await?
+                    .lines()
+                    .map(str::trim)
+                    .filter(|name| !name.is_empty())
+                    .map(ToString::to_string)
+                    .collect(),
+            };
+            if tables.is_empty() {
+                return Ok(String::new());
+            }
+            let list = tables
+                .iter()
+                .map(|table| format!("`{}`", table.replace('.', "`.`").replace('`', "``")))
+                .collect::<Vec<_>>()
+                .join(", ");
+
+            return self.query_mysql_root(database, &format!("{statement} {list}")).await;
+        }
+
         let statement = match operation {
             "vacuum" => "VACUUM (ANALYZE)",
             "analyze" => "ANALYZE",
@@ -403,8 +527,18 @@ impl DatabaseStats {
         self.query_postgres(database, &sql).await
     }
 
-    /// Top statements by total execution time from `pg_stat_statements`.
+    /// Top statements by total execution time from `pg_stat_statements` or
+    /// MySQL's statement digest tables.
     pub async fn slow_queries(&self, database: &str, limit: u32) -> Result<serde_json::Value, String> {
+        if self.engine(database).await?.eq_ignore_ascii_case("mysql") {
+            let stdout = self.query_mysql_root(database, &mysql_slow_queries_sql(limit)).await?;
+
+            return Ok(serde_json::json!({
+                "available": true,
+                "queries": parse_slow_queries(&stdout),
+            }));
+        }
+
         let limit = limit.clamp(1, 100);
         self.query_postgres(database, "create extension if not exists pg_stat_statements")
             .await?;
@@ -429,6 +563,40 @@ impl DatabaseStats {
 
     /// Postgres settings exposed for editing from the dashboard.
     pub async fn parameters(&self, database: &str) -> Result<Vec<serde_json::Value>, String> {
+        if self.engine(database).await?.eq_ignore_ascii_case("mysql") {
+            let names = MYSQL_PARAMETER_ALLOWLIST
+                .iter()
+                .map(|(name, _, _)| format!("'{name}'"))
+                .collect::<Vec<_>>()
+                .join(",");
+            let stdout = self
+                .query_mysql_root(
+                    database,
+                    &format!("show global variables where variable_name in ({names})"),
+                )
+                .await?;
+            let mut values: HashMap<String, String> = HashMap::new();
+            for line in stdout.lines() {
+                if let Some((name, value)) = line.split_once('\t') {
+                    values.insert(name.trim().to_string(), value.trim().to_string());
+                }
+            }
+
+            return Ok(MYSQL_PARAMETER_ALLOWLIST
+                .iter()
+                .map(|(name, unit, requires_restart)| {
+                    serde_json::json!({
+                        "name": name,
+                        "setting": values.get(*name).cloned().unwrap_or_default(),
+                        "unit": unit,
+                        "pending_restart": false,
+                        "source": "global",
+                        "requires_restart": requires_restart,
+                    })
+                })
+                .collect());
+        }
+
         let names = PARAMETER_ALLOWLIST
             .iter()
             .map(|name| format!("'{name}'"))
@@ -462,6 +630,19 @@ impl DatabaseStats {
         name: &str,
         value: &str,
     ) -> Result<Vec<serde_json::Value>, String> {
+        if self.engine(database).await?.eq_ignore_ascii_case("mysql") {
+            validate_mysql_parameter(name, value)?;
+            let value = if name == "slow_query_log" {
+                format!("'{}'", value.trim().to_ascii_uppercase())
+            } else {
+                value.trim().to_string()
+            };
+            self.query_mysql_root(database, &format!("set global {name} = {value}"))
+                .await?;
+
+            return self.parameters(database).await;
+        }
+
         validate_parameter(name, value)?;
         self.query_postgres(database, &format!("alter system set {name} = '{value}'"))
             .await?;
@@ -591,6 +772,22 @@ mod tests {
         assert_eq!(stats["size_bytes"], 2048);
         assert_eq!(stats["tables"], 3);
         assert_eq!(stats["uptime_seconds"], 120);
+    }
+
+    #[test]
+    fn validates_mysql_parameter_bounds() {
+        assert!(validate_mysql_parameter("max_connections", "200").is_ok());
+        assert!(validate_mysql_parameter("max_connections", "0").is_err());
+        assert!(validate_mysql_parameter("innodb_buffer_pool_size", "1048576").is_ok());
+        assert!(validate_mysql_parameter("innodb_buffer_pool_size", "1").is_err());
+        assert!(validate_mysql_parameter("innodb_flush_log_at_trx_commit", "2").is_ok());
+        assert!(validate_mysql_parameter("innodb_flush_log_at_trx_commit", "3").is_err());
+        assert!(validate_mysql_parameter("long_query_time", "1.5").is_ok());
+        assert!(validate_mysql_parameter("long_query_time", "9999").is_err());
+        assert!(validate_mysql_parameter("slow_query_log", "ON").is_ok());
+        assert!(validate_mysql_parameter("slow_query_log", "maybe").is_err());
+        assert!(validate_mysql_parameter("work_mem", "4MB").is_err());
+        assert!(validate_mysql_parameter("max_connections", "1; drop").is_err());
     }
 
     #[test]

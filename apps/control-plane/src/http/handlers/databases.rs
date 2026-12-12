@@ -850,9 +850,6 @@ pub async fn maintenance(Params(database): Params<String>, Valid(form): Valid<Da
     {
         return response;
     }
-    if let Err(response) = ensure_postgres(&database).await {
-        return response;
-    }
     let scope = match database_scope(&database).await {
         Ok(scope) => scope,
         Err(response) => return response,
@@ -900,7 +897,7 @@ pub struct SetParameter {
     value: String,
 }
 
-/// List the allowlisted PostgreSQL settings with their current values.
+/// List the allowlisted engine settings with their current values.
 pub async fn parameters(Params(database): Params<String>) -> Response {
     if let Err(response) = crate::services::access::require_resource(
         "Database",
@@ -910,9 +907,6 @@ pub async fn parameters(Params(database): Params<String>) -> Response {
     )
     .await
     {
-        return response;
-    }
-    if let Err(response) = ensure_postgres(&database).await {
         return response;
     }
     let scope = match database_scope(&database).await {
@@ -950,16 +944,13 @@ pub async fn parameter_history(
     {
         return response;
     }
-    if let Err(response) = ensure_postgres(&database).await {
-        return response;
-    }
 
     let changes = crate::services::audit::history("database.parameter_set", &database, query.limit as u64).await;
 
     Json(json!({ "database": database, "changes": changes })).into_response()
 }
 
-/// Apply one allowlisted PostgreSQL setting.
+/// Apply one allowlisted engine setting.
 pub async fn set_parameter(
     Params((database, name)): Params<(String, String)>,
     Valid(form): Valid<SetParameter>,
@@ -974,14 +965,20 @@ pub async fn set_parameter(
     {
         return response;
     }
-    if let Err(response) = ensure_postgres(&database).await {
-        return response;
-    }
     let scope = match database_scope(&database).await {
         Ok(scope) => scope,
         Err(response) => return response,
     };
-    if let Err(error) = crate::services::database_stats::validate_parameter(&name, &form.value) {
+    let engine = match database_engine(&database).await {
+        Ok(engine) => engine,
+        Err(response) => return response,
+    };
+    let validation = if engine.eq_ignore_ascii_case("mysql") {
+        crate::services::database_stats::validate_mysql_parameter(&name, &form.value)
+    } else {
+        crate::services::database_stats::validate_parameter(&name, &form.value)
+    };
+    if let Err(error) = validation {
         return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response();
     }
 
@@ -1094,9 +1091,6 @@ pub async fn reset_slow_queries(Params(database): Params<String>, Valid(form): V
     {
         return response;
     }
-    if let Err(response) = ensure_postgres(&database).await {
-        return response;
-    }
     let scope = match database_scope(&database).await {
         Ok(scope) => scope,
         Err(response) => return response,
@@ -1194,9 +1188,6 @@ pub async fn slow_queries(Params(database): Params<String>, Query(query): Query<
     {
         return response;
     }
-    if let Err(response) = ensure_postgres(&database).await {
-        return response;
-    }
     let scope = match database_scope(&database).await {
         Ok(scope) => scope,
         Err(response) => return response,
@@ -1220,9 +1211,6 @@ pub async fn slow_queries_export(Params(database): Params<String>, Query(query):
     )
     .await
     {
-        return response;
-    }
-    if let Err(response) = ensure_postgres(&database).await {
         return response;
     }
     let scope = match database_scope(&database).await {

@@ -8125,6 +8125,35 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### MySQL tuning: slow queries, parameters, maintenance (loop 624)
+
+The remaining runtime endpoints became engine-aware:
+
+- **Slow queries** read `performance_schema.events_statements_summary_by_digest`
+  (calls, total/mean duration, rows, digest text) and reset truncates that
+  table.
+- **Parameters** expose a MySQL allowlist (max_connections, table_open_cache,
+  thread_cache_size, innodb_buffer_pool_size, innodb_log_file_size,
+  innodb_io_capacity, innodb_flush_log_at_trx_commit, long_query_time,
+  slow_query_log) with bounds validation and `SET GLOBAL`; the same endpoint
+  still serves the Postgres allowlist on Postgres.
+- **Maintenance** maps `vacuum`/`analyze` to `OPTIMIZE TABLE`/`ANALYZE TABLE`,
+  across every base table when no table is given, with backticked identifiers.
+
+Verified live on `mysql-tune`:
+
+| Check | Result |
+|---|---|
+| `GET /parameters` | MySQL values with units and restart hints |
+| `PUT /parameters/max_connections` `200` | reflected in the response |
+| `max_connections=99999999` / `work_mem` | **422** with bounds / not-editable messages |
+| `GET /slow-queries` | digest rows (create/insert plus the parameter query) |
+| `POST /slow-queries/reset` | 200 |
+| `POST /maintenance` analyze on a table | `status: OK` |
+
+Parameter history still reads the audit log, so it works for both engines.
+Tests 281 control-plane (validation bounds) + 31 operator (423 total).
+
 ### MySQL stats, activity, and users (loop 623)
 
 The stats and user services now resolve the engine from the `Database` CR and

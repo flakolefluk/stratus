@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **623 loops**. This pass (610-622) completed multi-cluster end
+> Snapshot after **624 loops**. This pass (610-622) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, and started bundled MySQL:
 >
@@ -24,6 +24,7 @@
 > - **621** ACME certificates via a chart-managed cert-manager issuer
 > - **622** bundled MySQL provisioning (server, URL, guards)
 > - **623** MySQL stats, activity, terminate, and user management
+> - **624** MySQL slow queries, parameters, and maintenance
 >
 > Remaining v1.0: public install/publishing, MySQL backups, keyless cosign,
 > and multi-node HA.
@@ -50,7 +51,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 280 control-plane + 31 operator (422 total), 6 Go provider tests + 2 acceptance,
+- **Tests:** 281 control-plane + 31 operator (423 total), 6 Go provider tests + 2 acceptance,
   281 MCP tools; Rust client 233 models / 344 methods.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
@@ -76,6 +77,13 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 624 shipped:** MySQL tuning. Slow queries read/reset
+  `performance_schema.events_statements_summary_by_digest`; parameters expose a
+  MySQL allowlist with bounds validation and `SET GLOBAL`; maintenance maps to
+  `OPTIMIZE`/`ANALYZE TABLE` (all base tables when no table is given). The
+  engine-aware dispatch keeps the Postgres behavior. Verified live: parameter
+  read/set/reject, digest rows, reset, and ANALYZE `OK`. Tests 281 control-plane
+  + 31 operator (423 total).
 - **Loop 623 shipped:** MySQL stats, activity, terminate, and users. The stats
   service resolves the engine from the CR and runs `mysql` instead of `psql`;
   stats/tables/activity/KILL use information_schema/performance_schema, and
@@ -184,9 +192,8 @@
      `deploy/install/k3s.sh`, and `scripts/chart-*.sh` exist, but the published
      images are not on ghcr, so a cold-install test needs local image builds or
      a registry push. Do this only with an image-publishing decision.
-  2. **MySQL follow-ups.** Provisioning, stats, activity, terminate, and users
-     ship (loops 622-623); add `mysqldump` backups, slow queries, parameters,
-     maintenance, and metrics.
+  2. **MySQL backups.** Provisioning, stats, activity, users, and tuning ship
+     (loops 622-624); `mysqldump` backups/restore and metrics remain.
   3. **Keyless cosign** (needs OIDC identity) and **multi-node HA** (needs
      extra nodes and a Postgres HA operator). Blocked on infrastructure.
   4. **DNS-01 against a real provider** (Route53/Cloudflare): the chart
