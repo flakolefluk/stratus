@@ -72,13 +72,14 @@
   spending limit needs to be increased". This is not a code failure; the same
   workflows were green through loop 502. Restore GitHub Actions billing before
   trusting CI again, and run the local checks in the meantime.
-- **Loop 608 shipped (code only, live check pending):** digest-pinned image
-  policy. Environments take `require_image_digest`; a deploy of an unpinned
-  image returns 422 before queueing. Surfaces: create/update, OpenAPI, CLI
-  `env-update --require-image-digest`, MCP. Unit tests cover the predicate
-  (269 control-plane tests). The release rebuild exhausted the disk
-  (`/System/Volumes/Data` 99%) and stopped OrbStack; the stack was restored on
-  the loop-607 build. **Rebuild and verify 422/200 on the next pass.**
+- **Loop 608 shipped:** digest-pinned image policy. Environments take
+  `require_image_digest`; a deploy of an unpinned image returns 422 before
+  queueing, and a digest-pinned image is accepted. Verified live (422 → 200 →
+  policy off keeps 200). Surfaces: create/update, OpenAPI, CLI
+  `env-update --require-image-digest`, MCP. Tests 269 control-plane. The first
+  rebuild attempt exhausted the disk and stopped OrbStack; Zot was moved to
+  the external SSD, the stack recovered, and the rebuild + verification then
+  succeeded.
 - **Loop 607 shipped:** SQS queue backend. Queues accept `backend: sqs` with
   `queue_url`, `region`, optional endpoint, and access keys (`<queue>-sqs`
   Secret); the operator injects the SQS env and credentials; autoscale, depth,
@@ -426,10 +427,15 @@
   `make doctor` passes; the stack runs under `make dev` (PIDs in `.dev/`).
   Verified again after loop 597: health 200, staging/production/HTTPS 200, API
   401/200, 0 Jobs, no managed resources.
-- **Disk:** **~3.1 GB host** (Data volume 99%: 199 GiB of 228 GiB). A cold
-  release rebuild needs ~4.5 GB and failed at loop 608; OrbStack stopped under
-  the pressure. Free space (user caches, old build targets, VM disk) before
-  any rebuild, then restart OrbStack and the four port-forwards. Build in the Docker VM (not the external SSD,
+- **Disk:** **~8.4 GB host** after the loop-608 cleanup. The dev Zot
+  registry container's data now lives on the external SSD
+  (`/Volumes/PortableSSD/stratus-zot/registry`, mounted as `/var/lib/registry`),
+  which freed ~4.4 GB in the OrbStack VM; `siren-pgvector` and an unused
+  Calico image were removed. **Zot depends on the SSD being mounted** — if it
+  is missing, the registry starts empty; re-push
+  `127.0.0.1:5050/stratus/rust:1.100-bookworm` from the host image to restore
+  the build base. A cold release build needs ~4.5 GB: build one binary, copy
+  it out, and delete the target before the next build. Build in the Docker VM (not the external SSD,
   which is very slow for Cargo) and copy only the finished binary out.
 - **Build note:** internal disk remains the default for builds. If it gets
   tight, `/Volumes/PortableSSD/tmp` is an optional fallback:

@@ -8133,12 +8133,18 @@ Environments gained `require_image_digest` (settings key
 Exposed on create/update, OpenAPI, CLI `env-update --require-image-digest`,
 and MCP `update_environment`.
 
-The predicate and plumbing have unit tests (full digests accepted; tags,
-short digests, and non-hex digests rejected), but **live verification did not
-run**: the release rebuild ran the host out of disk
-(`/System/Volumes/Data` at 99%), which stopped OrbStack mid-loop. The cluster
-and the previous (SQS) build were restored afterwards; the digest policy needs
-a rebuild and a live 422/200 check in the next pass.
+Verified live after freeing disk and rebuilding:
+
+- `POST /applications/{app}/environments` with `require_image_digest: true`
+  stored `requireImageDigest` in the settings.
+- Deploying `siren:linux` returned **422** "image must be pinned by digest
+  (`@sha256:...`) for this environment".
+- Deploying `siren@sha256:<64 a's>` was accepted (deployment 228 queued).
+- Patching the flag to `false` made the same tagged deploy succeed
+  (deployment 229, CR image `siren:linux`).
+
+The release rebuild only succeeded after moving the dev Zot registry data to
+the external SSD (see the disk note in `docs/08`).
 
 ### SQS queue backend (loop 607)
 
