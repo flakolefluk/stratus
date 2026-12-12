@@ -191,6 +191,33 @@ loop was verified live against local provider stubs before its docs and commit.
 CI was batched and checked at milestones; two intermediate runs caught a
 software-crate workspace issue and nothing else.
 
+### Provider / multi-cluster pass (loops 597-609)
+
+A fresh session after the loop-596 compaction resumed at **~47k context** and
+shipped **13 loops** (597-609), ending at **~648k**. Everything was verified
+live except the provider release workflow (Actions is on a free tier and
+cannot run).
+
+| Metric | Value |
+|---|---:|
+| Loops | **13** |
+| Context growth | **~600k** (47k → 648k) |
+| Tests | **410** Rust + 6 Go provider tests + 2 provider acceptance tests |
+| MCP tools | **281** |
+| Wall time | ~7 h, slowed by two cold rebuilds and one disk-full OrbStack stop |
+
+Shipped: BuildKit under gVisor, tenant token/resource hardening, ECR token
+refresh, opt-in egress policies, a Go Terraform provider (six resources, three
+data sources, import, release script, SBOM coverage), an SQS queue backend, a
+digest-pinned image policy, and the multi-cluster registry.
+
+Disk: the first release rebuild filled the Data volume (99%) and stopped
+OrbStack. Moving the dev Zot registry to the external SSD freed ~4.4 GB in the
+VM and brought the host from **3.1 GB to 8.4 GB** free. Build discipline from
+here: one binary per target, copy it to `/tmp`, delete the target before the
+next build; check `df -h /` before every build, not only when the watchdog
+warns.
+
 ### Speed after the watchdog (loops 413-416)
 
 After the 2026-12-09 stall, the watchdog, warm target, batched CI, and disk

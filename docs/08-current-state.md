@@ -1,77 +1,75 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-11**. Local kind validation environment.
+> Snapshot: **2026-12-12**. Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
 ## Compaction checkpoint
 
-> Snapshot after **596 loops** (46-596 in the third run; 297-596 across the
-> last passes). The 350-loop handoff covered loops **351-394**; the 395-416
-> pass shipped 22 loops and was closed deliberately; the post-compaction pass
-> resumed at 417 and has shipped 417-596. Everything is pushed to
-> `git@github.com:flakolefluk/stratus.git` and the tree is clean; run
-> `git log --oneline -1` for the exact head.
-> The 395-416 pass added private-registry pulls, registry retention, staged
-> domains, external databases, bundled object storage, preview comment editing,
-> `schedule:list`, OTLP tracing, staged deploy commands, command-Job cleanup,
-> Sentry error tracking, community files, git-source builds in an in-cluster
-> Job, encrypted deployment snapshots, retained environment logs (panel, search,
-> NDJSON export), commit-pinned git builds and deploy hooks, sealed CR
-> variables, the dashboard commit field, and the build watchdog. This pass
-> (417-497) added sealed Postgres settings and rotation, preview database policy
-> and status, the S3 log sink and retention, GitHub/GitLab/Bitbucket token +
-> OAuth connection, webhooks, pickers and clone tokens, Forge/Heroku/Laravel
-> Cloud import, OIDC SSO + group→role, the built-in role set with finance/
-> restricted/viewer, named custom roles, SCIM 2.0 users/groups/discovery and
-> replacement, SAML SP/IdP-initiated login, single logout, POST binding, and
-> replay protection, application/environment/organization-scoped tokens,
-> session revocation, shared BuildKit cache + quota + remote builders, external
-> cache attachments, key files, per-resource preview policies, a generated Rust
-> client, maintenance API/CLI/MCP + dashboard panel, a deploy action,
-> application duplication, gateway blocked paths and body limits, audit client
-> IP/user-agent capture and filters, and documentation refreshes. The 498-505
-> pass then proved chart install/upgrade on the cluster (migrations in an init
-> container, `SERVER_HOST`, release-scoped names), added Vault Transit key
-> unwrapping, explicit custom-role permission sets across API/CLI/MCP/dashboard,
-> audit `audit:read` gating, and a CycloneDX SBOM. Loops 506-514 added typed
-> Rust SDK models (23 models / 38 methods), `billing:read` enforcement, admin
-> gating for global maintenance/observability endpoints, local Helm OCI
-> publish/sign verification, `make doctor`, and a local CI runner. Loops
-> 516-531 added `make dev`/`make dev-stop`, the install preflight and runbook,
-> ADR-0008, installer hardening (check mode, required password), 43 typed SDK
-> models / 46 methods, search filtering by application grants, per-IP login
-> throttling, and the final gate. Loops 532-541 added typed response schemas
-> for scheduled runs, routes and alerts, environment lifecycle/maintenance/
-> canary, commands/pods/events, deploy hooks, notifications, doctor, cache
-> purge, members, log drains, and health sampling — 90 models / 85 typed
-> methods; loops 543-545 added schemas for every remaining JSON response —
-> 232 models / 271 typed methods; loops 546-560 added per-token API rate
-> limits, organization IP allowlists, and audit integrity checkpoints; loops
-> 561-582 added Prometheus metrics, ServiceMonitors/rules/dashboards, PDBs,
-> NetworkPolicy/HPA/seccomp, chart validation, and gateway dashboards; loops
-> 583-589 added audit/token/platform dashboard parity; loops 590-596 added
-> RuntimeClass plumbing for builds and tenant workloads and validated tenant
-> commands/pods under real gVisor; loop 597 validated the in-cluster BuildKit
-> build Job under gVisor (image built and pushed, tag pulled, deploy command
-> ran); loop 598 removed tenant service-account tokens and added CPU, memory,
-> and ephemeral-storage caps for builds and commands. Remaining work is
-> install/publishing, public ACME/DNS, large adapters (MySQL/SQS), keyless
-> cosign, fresh-host onboarding, multi-cluster, Terraform, build egress
-> allowlists, per-process limits, admission checks, and multi-node HA. See
+> Snapshot after **609 loops**. Earlier checkpoints live in the loop history
+> below (the 596 handoff is the long paragraph above the loop entries).
+> This pass (597-609) shipped, each verified live unless noted:
+>
+> - **597** BuildKit build Job under gVisor (image built/pushed; `/proc/version`
+>   `4.19.0-gvisor`); `make doctor` now fails when no operator process runs.
+> - **598** Tenant pods lose their service-account token; builds/commands get
+>   enforced CPU/memory/ephemeral-storage caps (eviction verified).
+> - **599** Automatic AWS ECR tokens (SigV4, hourly refresh, failure audit,
+>   orphan/delete cleanup) with CLI/MCP/OpenAPI/client.
+> - **600** Opt-in metadata-blocking egress NetworkPolicies (kindnet does not
+>   enforce policy; denial proof still pending).
+> - **601-606** Go Terraform provider (`packages/terraform-provider`): six
+>   resources, three data sources, import for all, live acceptance tests,
+>   release script + tag workflow (workflow untested while CI is blocked),
+>   Go modules in the CycloneDX SBOM.
+> - **607** SQS queue backend (SigV4 depth, operator env injection, CLI/MCP,
+>   stub-verified).
+> - **608** Digest-pinned image policy (422 for unpinned deploys; verified).
+> - **609** Multi-cluster registry: sealed kubeconfigs in Postgres, admin API,
+>   health, CLI/MCP (281 tools).
+>
+> Remaining work: **multi-cluster deploy routing** (next), install/publishing,
+> public ACME/DNS, bundled MySQL, keyless cosign, egress enforcement proof on a
+> policy-capable CNI, admission-time image verification, multi-node HA. See
 > `docs/09-session-performance.md` for the rules.
 
 ### State at this handoff
 
-- **Context:** **~150k / 1,000,000 (15%)** after loops 597-598 in a fresh
-  session; the handoff below is the loop-596 compaction checkpoint plus 597 and
-  598. **No in-flight work**, nothing uncommitted. Continue from **Next loop
-  candidates (post-596)**.
-- **HEAD:** run `git log -1`. **CI is account-blocked:** every job since the
-  loop-503 push fails in ~1s with "recent account payments have failed or your
-  spending limit needs to be increased". This is not a code failure; the same
-  workflows were green through loop 502. Restore GitHub Actions billing before
-  trusting CI again, and run the local checks in the meantime.
+- **Context:** **~648k / 1,000,000 (65%)** after loops 597-609; this is the
+  prepared compaction handoff. **No in-flight work**, tree clean, everything
+  pushed (`git log --oneline -1`). Start the next pass in a fresh session,
+  re-read this file, run the resume checklist, then take **multi-cluster deploy
+  routing**.
+- **CI:** GitHub Actions is on a free tier with no billing (decided: it will
+  not change). Hosted CI cannot gate anything; `make ci` and `make doctor`
+  locally are the proof. The provider release workflow is written but has
+  never run.
+
+- **Next pass plan — multi-cluster deploy routing.** The registry exists
+  (loop 609); routing does not. Suggested order:
+  1. Migration: nullable `applications.cluster` (slug); accept it on create
+     and `PATCH /applications/{app}`; expose it in the application JSON.
+  2. `services::clusters::target_for(application)` → `(kube::Client,
+     namespace)`, falling back to `Client::try_default()` +
+     `STRATUS_NAMESPACE` when unset.
+  3. Add `connect_with(client, namespace)` to `EnvironmentTarget`,
+     `OperatorDeployTarget`, `EnvironmentSecrets`, and `CommandTarget`; use the
+     resolved pair in `create_environment`, the environment update paths, the
+     deploy job, and one-off commands. Secrets (`<env>-secrets`) must be written
+     in the target namespace, not `default`.
+  4. Verify without a second cluster: register the dev cluster as `alt` with
+     namespace `multicluster-probe` (the dev operator watches all namespaces),
+     set `cluster = "alt"`, create an environment, deploy `siren:linux`, and
+     confirm the CR, Deployment, pod, and Secrets land in that namespace while
+     `default` is untouched. Delete the app and namespace after.
+  5. Then: OpenAPI paths for `/clusters`, `cluster` in the Terraform provider,
+     and a real second kind cluster (`kind` CLI is not installed on the host;
+     OrbStack is).
+- **Build discipline:** with ~8 GB free, build **one** binary per
+  `STRATUS_TARGET_DIR` (watchdog, `CARGO_INCREMENTAL=0`), copy it to `/tmp`,
+  and delete the target before the next build. Zot's data is on the external
+  SSD; `docker pull 127.0.0.1:5050/stratus/rust:1.100-bookworm` restores the
+  base image if the SSD was missing at boot.
 - **Loop 609 shipped:** cluster registry (first multi-cluster slice). A
   `clusters` table keeps name/api URL/namespace plus a sealed kubeconfig
   (`enc:v1:` in Postgres); admin-only `GET/POST /clusters`,
@@ -1449,7 +1447,9 @@ OpenAPI.
 1. Read this file, then `kubectl get pods`, `pgrep -fl stratus`, the four
    port-forwards (55432, 56379, 18084, 18443), and `df -h /`. If the gateway
    URLs return `000`, restart the 18084/18443 forwards; they can drop between
-   sessions.
+   sessions. Confirm `docker ps | grep stratus-zot` and
+   `curl -s http://127.0.0.1:5050/v2/_catalog` (Zot data is on the external
+   SSD; the catalog must list `siren` and `stratus/rust`).
 2. Confirm `/tmp/stratus-{control-plane,operator,cli,mcp}` and
    `/tmp/stratus-token` exist; rebuild any that are missing. Build with
    `scripts/build-watchdog.py`; the shared target was removed, so the first
