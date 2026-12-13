@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **628 loops**. This pass (610-622) completed multi-cluster end
+> Snapshot after **629 loops**. This pass (610-622) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, and started bundled MySQL:
 >
@@ -29,8 +29,10 @@
 > - **626** MySQL Prometheus metrics sidecar
 > - **627** PostgreSQL Prometheus metrics sidecar
 > - **628** MySQL 8.0/8.4 version selection
+> - **629** local-image second-release install smoke test
 >
-> Remaining v1.0: public install/publishing, keyless cosign, and multi-node HA.
+> Remaining v1.0: public install/publishing (images/CNPG/Zot/BuildKit and a
+> real host), keyless cosign, and multi-node HA.
 > Reverb/preview injected URLs still point at the local gateway; a real cloud
 > metadata endpoint is needed to close the CIDR-exception check.
 
@@ -82,6 +84,15 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 629 shipped:** local install smoke test. `scripts/install-local-release.sh`
+  (`make install-local`) builds images from prebuilt Linux binaries via
+  `deploy/images/local`, loads them into kind, and installs a second release
+  against external Postgres/Valkey with CNPG/Zot/BuildKit disabled. Verified:
+  80 migrations (47 tables), control plane + gateway rolled out, gateway
+  `/healthz` 200, `/api/health` 200 with the trusted host and `/` 302, dev
+  release unaffected. Caveats: not published images, not CNPG/Zot/BuildKit,
+  not a fresh node. Tests unchanged at 281 control-plane + 31 operator
+  (423 total).
 - **Loop 628 shipped:** MySQL version selection. The image tag follows
   `spec.version` (`8.0`/`8.4`, default 8.4; `STRATUS_MYSQL_IMAGE` still
   overrides) and the API rejects other versions. Verified live: `mysql-80`
@@ -218,10 +229,9 @@
   update (including unset → local), import, and destroy verified with real
   `terraform apply/plan/destroy` against `alt`. Go tests 6 + 2 acceptance.
 - **Next pass candidates.**
-  1. **Public install/publishing.** `deploy/helm/stratus`,
-     `deploy/install/k3s.sh`, and `scripts/chart-*.sh` exist, but the published
-     images are not on ghcr, so a cold-install test needs local image builds or
-     a registry push. Do this only with an image-publishing decision.
+  1. **Public install/publishing.** Local-image install is verified (loop 629);
+     publishing to ghcr needs an image-publishing decision, and a cold node
+     needs a host. CNPG/Zot/BuildKit are still untested in the second release.
   2. **Dedicated MySQL exporter user.** The metrics sidecar connects as root
      inside the pod; create a PROCESS/REPLICATION CLIENT/SELECT user instead.
   3. **Keyless cosign** (needs OIDC identity) and **multi-node HA** (needs

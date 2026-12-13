@@ -164,3 +164,24 @@ being retired.
 - Bundled MySQL, SQS, and multi-node HA are not available in v0.1.
 - `make preflight` is the fastest way to catch a missing prerequisite before
   the first `helm install`.
+
+## Local install smoke test
+
+Before touching a real host, `make install-local` installs a second release from
+locally built images into the current kind cluster. It builds
+`stratus/{control-plane,operator,gateway,wake-proxy}:local` from prebuilt Linux
+binaries (`deploy/images/local`), loads them with `kind load`, and installs
+against external Postgres/Valkey with CNPG, Zot, and BuildKit disabled.
+
+```sh
+# Build the Linux binaries once (macOS binaries do not run in the image):
+docker run --rm -v "$PWD":/src -v /tmp/stratus-linux-target:/target \
+  -w /src rust:1.100-bookworm \
+  cargo build --release --manifest-path apps/control-plane/Cargo.toml --bin stratus-control-plane
+# …repeat for operator, gateway, wake-proxy, then:
+STRATUS_BIN_DIR=/tmp/stratus-linux-bin make install-local
+```
+
+The script health-checks `/api/health` with the release host as `Host` (the app
+rejects other hosts with 400) and prints the cleanup commands. It does not
+prove published images, CNPG, Zot, BuildKit, or a fresh node.

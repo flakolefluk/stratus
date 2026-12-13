@@ -191,6 +191,14 @@ loop was verified live against local provider stubs before its docs and commit.
 CI was batched and checked at milestones; two intermediate runs caught a
 software-crate workspace issue and nothing else.
 
+### Local install smoke test (loop 629)
+
+The install harness needed Linux binaries; the `/tmp` release binaries are
+macOS Mach-O and fail inside the image with an exec-format error. Building all
+four in a `rust:1.100-bookworm` container with the target on the SSD took about
+40 minutes cold (the control plane dominates). COPY also preserved the host's
+`0700` mode, so the script now chmods staged files for the image's uid 1000.
+
 ### MySQL backups slice (loop 625)
 
 Four release rebuilds: the first dump hit `PROCESS` denied for tablespace

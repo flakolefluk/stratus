@@ -34,8 +34,8 @@ between you and that sentence.
 
 | # | Gap | Why it blocks acceptance | Evidence |
 |---|---|---|---|
-| 1 | **Never installed off kind** | The chart, secrets, storage classes, CNPG, Zot-on-PVC, and cert-manager have only ever run in the dev cluster. | `deploy/helm/stratus`, `docs/08` |
-| 2 | **No published images** | Values point at `ghcr.io/stratus/control-plane:0.1.0`; nothing publishes it. The repo is private, so pulls need credentials too. | `deploy/helm/stratus/values.yaml` |
+| 1 | **Never installed off kind** | Local-image second-release install verified (loop 629: migrations, control plane, gateway); CNPG, Zot, BuildKit, and a fresh node still need a real install. | `deploy/helm/stratus`, `scripts/install-local-release.sh`, `docs/08` |
+| 2 | **No published images** | Values point at `ghcr.io/stratus/control-plane:0.1.0`; nothing publishes it. A local-image harness exists (loop 629) but publishing needs a decision. The repo is private, so pulls need credentials too. | `deploy/helm/stratus/values.yaml`, `deploy/images/local` |
 | 3 | ~~**No multi-arch build**~~ | **Workflow added (454).** buildx + QEMU builds control plane/operator/gateway/wake proxy for amd64+arm64 to OCI archives; CI-only verification. | `.github/workflows/images.yml` |
 | 4 | ~~**Builds read a local directory, not a repo**~~ | **Done (loop 407).** `STRATUS_BUILD_IN_CLUSTER` set to `auto` or `true` clones the environment branch and builds the generated Dockerfile in a per-deployment Job (ConfigMap + ephemeral rootless BuildKit), records the digest, and cleans up. `commit_sha` records the resolved build commit (loop 410). | `services/build_job.rs`, `docs/07` |
 | 5 | ~~**No GitHub connect**~~ | **Done (loops 421-423, 429).** Token and OAuth App connection, repository/branch pickers, framework detection, and private clone tokens. GitLab/Bitbucket providers remain. | `services/github.rs`, `docs/07` |
@@ -114,7 +114,7 @@ resources 612, Reverb/previews/org secrets 613, edge routing 614, real second
 cluster 615, edge gateway 616, remote-edge TLS sync 617, edge health 619,
 cross-cluster route telemetry 620, ACME via a chart-managed cert-manager
 issuer 621 (DNS-01 renders; real-provider credentials unverified), bundled
-MySQL provisioning 622, stats/activity/users 623, tuning 624, backups 625, metrics 626, Postgres metrics 627, MySQL version selection 628), **HA Postgres/PITR on multiple nodes**,
+MySQL provisioning 622, stats/activity/users 623, tuning 624, backups 625, metrics 626, Postgres metrics 627, MySQL version selection 628, local install smoke test 629), **HA Postgres/PITR on multiple nodes**,
 **remaining external adapters** (~~SQS~~ done in 607; ~~ECR~~ done in 599 — RDS/Neon/Aurora and ElastiCache attach via external database/cache), **bundled MySQL
 operator**, ~~**SAML**~~ (OIDC 428, SAML 485), **Terraform provider** (application/environment resources shipped in 601), **security hardening** (gVisor/Kata validated in the dev node including BuildKit, loops 595-597; digest-pinned image policy in 608; egress policies proven enforced on Calico in 618; real-cloud metadata denial and cosign signing/attestations pending).
 

@@ -8125,6 +8125,32 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### Local install smoke test (loop 629)
+
+`scripts/install-local-release.sh` (also `make install-local`) builds the four
+images from prebuilt Linux binaries, loads them into kind, and installs a
+**second release** against external Postgres/Valkey with CNPG, Zot, and BuildKit
+disabled. `deploy/images/local/*` are the prebuilt-binary Dockerfiles; the
+binaries must be Linux builds (macOS Mach-O fails with an exec-format error),
+so they are compiled in a `rust:1.100-bookworm` container with the target on the
+SSD.
+
+Verified on the dev cluster:
+
+| Check | Result |
+|---|---|
+| `helm install stratus-two` | release deployed; control plane and gateway rolled out |
+| Migrations | 80 ran; 47 tables in the `stratus_two` database |
+| Gateway `/healthz` through a port-forward | **200** |
+| Control plane `/api/health` with `Host: console.two.local` | **200** (the app rejects other hosts with 400) |
+| `/` with the trusted host | **302** to the login |
+| Dev release during the test | `/api/health` still **200** |
+
+Cleanup uninstalled the release, deleted the namespace, and dropped
+`stratus_two`. This does **not** exercise published images, CNPG/bundled
+Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
+Tests unchanged at 281 control-plane + 31 operator (423 total).
+
 ### MySQL version selection (loop 628)
 
 The MySQL image tag now follows `spec.version`: `8.0` runs `mysql:8.0`, `8.4`

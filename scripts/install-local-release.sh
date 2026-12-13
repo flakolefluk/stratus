@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Install a second Stratus release into the current kind cluster from locally
+# built binaries, using the development Postgres/Valkey as external services.
+#
+#   STRATUS_BIN_DIR=/tmp scripts/install-local-release.sh
+#
+# This is an install smoke test for the chart: it exercises release-scoped
+# names, migrations, secrets, the control plane, and the gateway without
+# publishing images. It does not install CNPG, Zot, or BuildKit.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BIN_DIR="${STRATUS_BIN_DIR:-/tmp}"
+RELEASE="${STRATUS_RELEASE:-stratus-two}"
+NAMESPACE="${STRATUS_RELEASE_NAMESPACE:-stratus-two}"
+DOMAIN="${STRATUS_INSTALL_DOMAIN:-two.local}"
+PASSWORD="${STRATUS_INSTALL_PASSWORD:-stratus-install}"
+PORT="${STRATUS_INSTALL_PORT:-18000}"
+KIND_CLUSTER="${STRATUS_KIND_CLUSTER:-stratus}"
+PG_URL="${STRATUS_INSTALL_PG_URL:-postgres://postgres:postgres@stratus-postgres.default.svc.cluster.local:5432/stratus_two?sslmode=disable}"
+VALKEY_URL="${STRATUS_INSTALL_REDIS_URL:-redis://stratus-valkey.default.svc.cluster.local:6379}"
+
+for binary in stratus-control-plane stratus-operator stratus-gateway stratus-wake-proxy; do
+  if [ ! -x "$BIN_DIR/$binary" ]; then
+    echo "missing $BIN_DIR/$binary; build it or set STRATUS_BIN_DIR" >&2
+    exit 1
+  fi
+done
+
+STAGE="$ROOT/dist/local-images"
+rm -rf "$STAGE"
+mkdir -p "$STAGE"/{control-plane,operator,gateway,wake-proxy}
+
+cp "$BIN_DIR/stratus-control-plane" "$STAGE/control-plane/stratus-control-plane"
+cp -R "$ROOT/apps/control-plane/database" "$STAGE/control-plane/database"
+cp -R "$ROOT/apps/control-plane/resources/views" "$STAGE/control-plane/views"
+cp -R "$ROOT/apps/control-plane/public" "$STAGE/control-plane/public"
+cp "$BIN_DIR/stratus-operator" "$STAGE/operator/stratus-operator"
+cp "$BIN_DIR/stratus-gateway" "$STAGE/gateway/stratus-gateway"
+cp "$BIN_DIR/stratus-wake-proxy" "$STAGE/wake-proxy/stratus-wake-proxy"
+
+# COPY preserves host modes; the images run as uid 1000.
+chmod 0755 "$STAGE"/*/stratus-* 
+chmod -R a+rX "$STAGE/control-plane/database" "$STAGE/control-plane/views" "$STAGE/control-plane/public"
+
+echo "==> building local images"
+docker build -q -t stratus/control-plane:local -f "$ROOT/deploy/images/local/control-plane.Dockerfile" "$STAGE/control-plane"
+docker build -q -t stratus/operator:local -f "$ROOT/deploy/images/local/operator.Dockerfile" "$STAGE/operator"
+docker build -q -t stratus/gateway:local -f "$ROOT/deploy/images/local/gateway.Dockerfile" "$STAGE/gateway"
+docker build -q -t stratus/wake-proxy:local -f "$ROOT/deploy/images/local/wake-proxy.Dockerfile" "$STAGE/wake-proxy"
+
+echo "==> loading images into kind/$KIND_CLUSTER"
+kind load docker-image stratus/control-plane:local stratus/operator:local stratus/gateway:local stratus/wake-proxy:local --name "$KIND_CLUSTER"
+
+echo "==> ensuring the external database exists"
+kubectl exec deploy/stratus-postgres -- psql -U postgres -d postgres -tAc \
+  "select 1 from pg_database where datname = 'stratus_two'" | grep -q 1 \
+  || kubectl exec deploy/stratus-postgres -- psql -U postgres -d postgres -c "create database stratus_two"
+
+echo "==> installing $RELEASE in $NAMESPACE"
+helm upgrade --install "$RELEASE" "$ROOT/deploy/helm/stratus" \
+  --namespace "$NAMESPACE" --create-namespace \
+  --set image.repository=stratus/control-plane --set image.tag=local --set image.pullPolicy=Never \
+  --set operator.enabled=false \
+  --set operator.wakeProxyImage.repository=stratus/wake-proxy --set operator.wakeProxyImage.tag=local \
+  --set gateway.image.repository=stratus/gateway --set gateway.image.tag=local --set gateway.image.pullPolicy=Never \
+  --set postgres.mode=external --set postgres.url="$PG_URL" \
+  --set valkey.enabled=false --set valkey.url="$VALKEY_URL" \
+  --set registry.enabled=false --set buildkit.enabled=false --set build.cache.enabled=false \
+  --set ingress.enabled=false --set ingress.host="console.$DOMAIN" \
+  --set domain="$DOMAIN" --set secrets.dashboardPassword="$PASSWORD" \
+  --wait --timeout 6m
+
+kubectl -n "$NAMESPACE" rollout status "deploy/$RELEASE-control-plane" --timeout=180s
+kubectl -n "$NAMESPACE" rollout status "deploy/$RELEASE-gateway" --timeout=180s
+
+echo "==> health check"
+kubectl -n "$NAMESPACE" port-forward "svc/$RELEASE-control-plane" "$PORT:80" >/dev/null 2>&1 &
+FORWARD_PID=$!
+trap 'kill "$FORWARD_PID" 2>/dev/null || true' EXIT
+sleep 3
+curl -fsS -H "Host: console.$DOMAIN" "http://127.0.0.1:$PORT/api/health"
+echo
+echo "installed: http://127.0.0.1:$PORT (port-forward stopped)"
+echo "cleanup: helm -n $NAMESPACE uninstall $RELEASE && kubectl delete namespace $NAMESPACE"
+echo "         kubectl exec deploy/stratus-postgres -- psql -U postgres -d postgres -c 'drop database stratus_two'"
