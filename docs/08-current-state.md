@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **625 loops**. This pass (610-622) completed multi-cluster end
+> Snapshot after **626 loops**. This pass (610-622) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, and started bundled MySQL:
 >
@@ -26,9 +26,9 @@
 > - **623** MySQL stats, activity, terminate, and user management
 > - **624** MySQL slow queries, parameters, and maintenance
 > - **625** MySQL backups, restore, verify, clone, and schedules
+> - **626** MySQL Prometheus metrics sidecar
 >
-> Remaining v1.0: public install/publishing, MySQL metrics, keyless cosign,
-> and multi-node HA.
+> Remaining v1.0: public install/publishing, keyless cosign, and multi-node HA.
 > Reverb/preview injected URLs still point at the local gateway; a real cloud
 > metadata endpoint is needed to close the CIDR-exception check.
 
@@ -78,6 +78,12 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 626 shipped:** MySQL metrics. MySQL Deployments gain a
+  `prom/mysqld-exporter` sidecar on 9104 (configurable image) and the Service a
+  `metrics` port; any Prometheus can scrape it. Verified live: 2/2 containers,
+  service ports 3306/9104, `mysql_up 1` and 466 status series. Exporter uses the
+  in-pod root password; a dedicated user remains future work. Tests unchanged at
+  281 control-plane + 31 operator (423 total).
 - **Loop 625 shipped:** MySQL backups. On-demand `mysqldump` Jobs
   (`--single-transaction --no-tablespaces --routines --triggers`) write to
   `stratus-backups`; restore drops/recreates `stratus` as root and imports;
@@ -202,8 +208,8 @@
      `deploy/install/k3s.sh`, and `scripts/chart-*.sh` exist, but the published
      images are not on ghcr, so a cold-install test needs local image builds or
      a registry push. Do this only with an image-publishing decision.
-  2. **MySQL metrics.** Provisioning, stats, activity, users, tuning, and
-     backups ship (loops 622-625); Prometheus metrics for MySQL remain.
+  2. **Dedicated MySQL exporter user.** The metrics sidecar connects as root
+     inside the pod; create a PROCESS/REPLICATION CLIENT/SELECT user instead.
   3. **Keyless cosign** (needs OIDC identity) and **multi-node HA** (needs
      extra nodes and a Postgres HA operator). Blocked on infrastructure.
   4. **DNS-01 against a real provider** (Route53/Cloudflare): the chart

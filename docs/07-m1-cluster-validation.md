@@ -8125,6 +8125,26 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### MySQL metrics (loop 626)
+
+MySQL Deployments now include a `prom/mysqld-exporter:v0.16.0` sidecar
+(configurable with `STRATUS_MYSQL_EXPORTER_IMAGE`) on port 9104, reading the
+local server with the pod's root password, and the database Service exposes a
+`metrics` port. Any Prometheus can scrape `<database>:9104`; no ServiceMonitor
+is rendered because the CRDs are optional.
+
+Verified live on `mysql-metrics`:
+
+| Check | Result |
+|---|---|
+| Pod | `mysql` + `exporter`, **2/2 Running** |
+| Service ports | `mysql:3306`, `metrics:9104` |
+| Exporter scrape | `mysql_up 1`, `mysql_global_status_uptime 29`, 466 status series |
+
+The exporter connects as root inside the pod for now; a dedicated
+Process/Replication-Client user is a future improvement. Tests 281 control-plane
++ 31 operator (423 total).
+
 ### MySQL backups (loop 625)
 
 Backups are engine-aware now:

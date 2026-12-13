@@ -1433,6 +1433,39 @@ fn mysql_deployment_for(database: &Database) -> Deployment {
         ..Default::default()
     };
 
+    let exporter = Container {
+        name: "exporter".to_string(),
+        image: Some(
+            std::env::var("STRATUS_MYSQL_EXPORTER_IMAGE")
+                .unwrap_or_else(|_| "prom/mysqld-exporter:v0.16.0".to_string()),
+        ),
+        args: Some(vec![
+            "--mysqld.address=127.0.0.1:3306".to_string(),
+            "--mysqld.username=root".to_string(),
+        ]),
+        env: Some(vec![EnvVar {
+            name: "MYSQLD_EXPORTER_PASSWORD".to_string(),
+            value_from: Some(secret_env("password")),
+            ..Default::default()
+        }]),
+        ports: Some(vec![ContainerPort {
+            name: Some("metrics".to_string()),
+            container_port: 9104,
+            protocol: Some("TCP".to_string()),
+            ..Default::default()
+        }]),
+        readiness_probe: Some(Probe {
+            tcp_socket: Some(TCPSocketAction {
+                port: IntOrString::Int(9104),
+                ..Default::default()
+            }),
+            initial_delay_seconds: Some(5),
+            period_seconds: Some(10),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
     let mut pod_labels = labels.clone();
     pod_labels.insert("stratus.dev/component".to_string(), "database".to_string());
 
@@ -1460,7 +1493,7 @@ fn mysql_deployment_for(database: &Database) -> Deployment {
                     ..Default::default()
                 }),
                 spec: Some(PodSpec {
-                    containers: vec![container],
+                    containers: vec![container, exporter],
                     volumes: Some(vec![Volume {
                         name: "data".to_string(),
                         persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
@@ -1784,6 +1817,15 @@ pub fn database_service_for(database: &Database) -> Service {
                     protocol: Some("TCP".to_string()),
                     ..Default::default()
                 }];
+                if database_is_mysql(database) {
+                    ports.push(ServicePort {
+                        name: Some("metrics".to_string()),
+                        port: 9104,
+                        target_port: Some(IntOrString::Int(9104)),
+                        protocol: Some("TCP".to_string()),
+                        ..Default::default()
+                    });
+                }
                 if !database_is_mysql(database) && database.spec.pool_size.is_some() {
                     ports.push(ServicePort {
                         name: Some("postgres-pooled".to_string()),
@@ -2976,6 +3018,19 @@ mod tests {
         let container = &pod.containers[0];
 
         assert_eq!(container.image.as_deref(), Some("mysql:8.4"));
+        assert_eq!(pod.containers.len(), 2);
+        let exporter = &pod.containers[1];
+        assert_eq!(exporter.name, "exporter");
+        assert_eq!(exporter.image.as_deref(), Some("prom/mysqld-exporter:v0.16.0"));
+        assert_eq!(exporter.ports.as_ref().unwrap()[0].container_port, 9104);
+        assert!(
+            exporter
+                .env
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|env| env.name == "MYSQLD_EXPORTER_PASSWORD")
+        );
         assert_eq!(container.ports.as_ref().unwrap()[0].container_port, 3306);
         assert_eq!(
             container.volume_mounts.as_ref().unwrap()[0].mount_path,
@@ -3003,6 +3058,13 @@ mod tests {
         let spec = service.spec.unwrap();
         assert_eq!(spec.ports.as_ref().unwrap()[0].port, 3306);
         assert_eq!(spec.ports.as_ref().unwrap()[0].name.as_deref(), Some("mysql"));
+        assert!(
+            spec.ports
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|port| port.name.as_deref() == Some("metrics") && port.port == 9104)
+        );
 
         let direct = database_direct_service_for(&database);
         assert_eq!(direct.spec.unwrap().ports.unwrap()[0].port, 3306);

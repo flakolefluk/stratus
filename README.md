@@ -127,7 +127,7 @@ Dashboard / CLI / API / MCP
 
 - **Control plane:** Laravel Rust, Inertia + React, Postgres, Valkey.
 - **Data plane:** Rust operator (`kube-rs`) + CRDs on Kubernetes (k3s by default), Rust gateway, BuildKit, Zot.
-- **Resources:** CloudNativePG (Postgres), bundled MySQL (provisioning, stats, users, tuning, backups; metrics pending), Valkey, external S3-compatible storage, Reverb.
+- **Resources:** CloudNativePG (Postgres), bundled MySQL (provisioning, stats, users, tuning, backups, Prometheus sidecar), Valkey, external S3-compatible storage, Reverb.
 - **Clients:** Rust CLI, OpenAPI SDKs, Rust MCP server.
 - **Agents:** Laravel Rust skills in `.agents/skills/` (copied from Siren).
 
