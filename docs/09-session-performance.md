@@ -199,6 +199,19 @@ kind. CNPG 1.31.0's CRDs exceed the client-side apply annotation limit; use
 `kubectl apply --server-side --force-conflicts`. The first install surfaced a
 real chart bug (bundled URL password), which is the point of the harness.
 
+### Control-plane effect policy (loop 638)
+
+One control-plane release build plus one MCP build. The first control-plane
+build was started before a late design fix (an agent could otherwise mint a
+`human` token and skip its own gate), so it was killed and rebuilt — the
+release target had to restart cold, which is the expensive part.
+
+Lessons: decide the principal model before starting the release build. A
+token-level `actor` plus a task-local lets the control plane gate agent
+requests without touching the Go provider, the Terraform path, or the
+dashboard. Native `dry_run` inputs still plan in their handlers; the gate only
+synthesizes a plan when the endpoint has none.
+
 ### Agent-first start (loops 634-637)
 
 Four loops in one pass: ADR-0010, remote MCP, MCP effect gates, and `/llms.txt`.

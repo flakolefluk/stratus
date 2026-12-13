@@ -2,6 +2,7 @@ type Token = {
     id: number;
     name: string;
     scopes: string;
+    actor: string;
     last_used_at: string | null;
     last_used_ip: string | null;
     expires_at: string | null;
@@ -53,7 +54,8 @@ export default function TokensIndex({
                         <div>
                             <p className="font-medium">{token.name}</p>
                             <p className="text-xs text-neutral-500">
-                                scopes <span className="font-mono">{token.scopes}</span>
+                                {token.actor === 'agent' ? 'agent' : 'human'} · scopes{' '}
+                                <span className="font-mono">{token.scopes}</span>
                                 {token.user ? ` · ${token.user}` : ''}
                                 {token.last_used_ip ? ` · from ${token.last_used_ip}` : ''}
                                 {token.organization ? ` · org ${token.organization}` : ''}
@@ -120,6 +122,13 @@ export default function TokensIndex({
                     <label className="text-sm">
                         <span className="block text-neutral-500">Name</span>
                         <input name="name" required className="mt-1 w-full rounded border px-3 py-2" />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Actor</span>
+                        <select name="actor" className="mt-1 w-full rounded border px-3 py-2">
+                            <option value="human">Human</option>
+                            <option value="agent">Agent (must confirm destructive actions)</option>
+                        </select>
                     </label>
                     <label className="text-sm">
                         <span className="block text-neutral-500">Expires in days</span>

@@ -23,6 +23,10 @@ struct Api {
     base: String,
     token: Option<String>,
     http: reqwest::Client,
+    /// Send `X-Stratus-Confirm`, satisfying the control plane's gate.
+    confirm: bool,
+    /// Send `X-Stratus-Dry-Run`, asking for a server-generated plan.
+    dry_run: bool,
 }
 
 impl Api {
@@ -37,6 +41,19 @@ impl Api {
             base: base.into().trim_end_matches('/').to_string(),
             token,
             http: reqwest::Client::new(),
+            confirm: false,
+            dry_run: false,
+        }
+    }
+
+    /// The same client, forwarding an effect decision to the control plane.
+    fn effect(&self, confirm: bool, dry_run: bool) -> Self {
+        Self {
+            base: self.base.clone(),
+            token: self.token.clone(),
+            http: self.http.clone(),
+            confirm,
+            dry_run,
         }
     }
 
@@ -45,12 +62,19 @@ impl Api {
     }
 
     fn request(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
-        let request = self.http.request(method, self.url(path));
+        let mut request = self.http.request(method, self.url(path));
 
-        match &self.token {
-            Some(token) => request.bearer_auth(token),
-            None => request,
+        if let Some(token) = &self.token {
+            request = request.bearer_auth(token);
         }
+        if self.confirm {
+            request = request.header("x-stratus-confirm", "true");
+        }
+        if self.dry_run {
+            request = request.header("x-stratus-dry-run", "true");
+        }
+
+        request
     }
 
     async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, String> {
@@ -430,52 +454,65 @@ fn catalog() -> &'static Value {
     CATALOG.get_or_init(tools)
 }
 
-/// Tools whose original schema already declares `confirm`; the annotation
-/// pass adds the parameter to the rest and must not be mistaken for support.
+/// Tools whose original schema already declares `confirm` or `dry_run`; the
+/// annotation pass adds both parameters to the rest and must not be mistaken
+/// for support.
 static CONFIRM_TOOLS: OnceLock<HashSet<String>> = OnceLock::new();
+static DRY_RUN_TOOLS: OnceLock<HashSet<String>> = OnceLock::new();
 
-fn tool_accepts_confirm(name: &str) -> bool {
+fn tool_accepts(name: &str, declared: &OnceLock<HashSet<String>>) -> bool {
     let _ = catalog();
-    CONFIRM_TOOLS.get().is_some_and(|tools| tools.contains(name))
+
+    declared.get().is_some_and(|tools| tools.contains(name))
 }
 
 #[derive(Debug)]
-enum Gate {
-    Run(Value),
-    DryRun(String),
+struct Gate {
+    arguments: Value,
+    /// Forward `X-Stratus-Confirm`; the control plane is the authority.
+    confirm: bool,
+    /// Forward `X-Stratus-Dry-Run` for a server-generated plan.
+    dry_run: bool,
 }
 
-/// Destructive tools require `confirm: true`; `dry_run: true` returns a plan.
+/// Destructive tools carry the agent's decision to the control plane. The
+/// server enforces the gate; this only refuses obviously unconfirmed calls and
+/// strips arguments the tool did not declare.
 fn gate(name: &str, mut arguments: Value) -> Result<Gate, String> {
     let (_, destructive) = tool_effect(name);
     if !destructive {
-        return Ok(Gate::Run(arguments));
+        return Ok(Gate {
+            arguments,
+            confirm: false,
+            dry_run: false,
+        });
     }
 
-    if arguments.get("dry_run").and_then(Value::as_bool).unwrap_or(false) {
-        if let Some(object) = arguments.as_object_mut() {
-            object.remove("dry_run");
-            object.remove("confirm");
-        }
-        return Ok(Gate::DryRun(format!(
-            "dry run: would run `{name}` with {}. Re-run with confirm: true to execute.",
-            arguments
-        )));
-    }
+    let confirmed = arguments.get("confirm").and_then(Value::as_bool) == Some(true);
+    let preview = arguments.get("dry_run").and_then(Value::as_bool).unwrap_or(false) && !confirmed;
 
-    if arguments.get("confirm").and_then(Value::as_bool) != Some(true) {
+    if !confirmed && !preview {
         return Err(format!(
             "`{name}` is destructive. Inspect the target and re-run with `confirm: true`; use `dry_run: true` to preview."
         ));
     }
 
-    if !tool_accepts_confirm(name)
+    if !tool_accepts(name, &CONFIRM_TOOLS)
         && let Some(object) = arguments.as_object_mut()
     {
         object.remove("confirm");
     }
+    if !tool_accepts(name, &DRY_RUN_TOOLS)
+        && let Some(object) = arguments.as_object_mut()
+    {
+        object.remove("dry_run");
+    }
 
-    Ok(Gate::Run(arguments))
+    Ok(Gate {
+        arguments,
+        confirm: confirmed,
+        dry_run: preview,
+    })
 }
 
 fn tools() -> Value {
@@ -872,7 +909,7 @@ fn tools() -> Value {
             }
         },
         { "name": "duplicate_application", "description": "Copy an application's config and environments (paused; no resources/domains/previews).", "inputSchema": { "type": "object", "properties": { "application": { "type": "string" }, "name": { "type": "string" }, "slug": { "type": "string" } }, "required": ["application", "name", "slug"] } },
-        { "name": "create_api_token", "description": "Create an API token; the plaintext is returned once.", "inputSchema": { "type": "object", "properties": { "name": { "type": "string" }, "scopes": { "type": "array", "items": { "type": "string" } }, "organization": { "type": "string", "description": "Restrict to one organization slug" }, "application": { "type": "string", "description": "Restrict to one application slug" }, "user": { "type": "string" }, "expires_in_days": { "type": "integer" } }, "required": ["name"] } },
+        { "name": "create_api_token", "description": "Create an API token; the plaintext is returned once. Use actor=agent for credentials driven by an autonomous agent: destructive calls then require confirm.", "inputSchema": { "type": "object", "properties": { "name": { "type": "string" }, "scopes": { "type": "array", "items": { "type": "string" } }, "organization": { "type": "string", "description": "Restrict to one organization slug" }, "application": { "type": "string", "description": "Restrict to one application slug" }, "user": { "type": "string" }, "expires_in_days": { "type": "integer" }, "actor": { "type": "string", "enum": ["human", "agent"], "default": "human" } }, "required": ["name"] } },
         { "name": "set_resource_preview", "description": "Attach or skip a managed resource in preview environments.", "inputSchema": { "type": "object", "properties": { "application": { "type": "string" }, "kind": { "type": "string", "enum": ["databases", "caches", "queues"] }, "name": { "type": "string" }, "preview": { "type": "boolean", "default": true } }, "required": ["application", "kind", "name"] } },
         { "name": "delete_api_token", "description": "Delete an API token.", "inputSchema": { "type": "object", "properties": { "token": { "type": "integer" } }, "required": ["token"] } },
         { "name": "rotate_api_token", "description": "Rotate an API token; the new plaintext is returned once.", "inputSchema": { "type": "object", "properties": { "token": { "type": "integer" } }, "required": ["token"] } },
@@ -3449,6 +3486,7 @@ fn tools() -> Value {
     ]);
 
     let mut confirm_tools = HashSet::new();
+    let mut dry_run_tools = HashSet::new();
     if let Some(tools) = list.as_array_mut() {
         for tool in tools {
             let name = tool.get("name").and_then(Value::as_str).unwrap_or("").to_string();
@@ -3456,6 +3494,9 @@ fn tools() -> Value {
 
             if tool.pointer("/inputSchema/properties/confirm").is_some() {
                 confirm_tools.insert(name.clone());
+            }
+            if tool.pointer("/inputSchema/properties/dry_run").is_some() {
+                dry_run_tools.insert(name.clone());
             }
             tool["annotations"] = json!({
                 "readOnlyHint": read_only,
@@ -3481,6 +3522,7 @@ fn tools() -> Value {
     }
 
     let _ = CONFIRM_TOOLS.set(confirm_tools);
+    let _ = DRY_RUN_TOOLS.set(dry_run_tools);
 
     list
 }
@@ -3752,10 +3794,10 @@ fn prompt(name: &str, arguments: &Value) -> Result<Value, String> {
 }
 
 async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, String> {
-    let arguments = match gate(name, arguments)? {
-        Gate::Run(arguments) => arguments,
-        Gate::DryRun(message) => return Ok(message),
-    };
+    let gate = gate(name, arguments)?;
+    let arguments = gate.arguments;
+    // The control plane owns the effect policy; forward the decision.
+    let api = api.effect(gate.confirm, gate.dry_run);
 
     let text = match name {
         "status" => pretty(api.health().await?),
@@ -3955,9 +3997,6 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         }
         "delete_organization" => {
             let organization = required_string(&arguments, "organization")?;
-            if arguments.get("confirm").and_then(Value::as_bool) != Some(true) {
-                return Err("delete_organization requires confirm: true".to_string());
-            }
             let force = arguments.get("force").and_then(Value::as_bool).unwrap_or(false);
             let path = if force {
                 format!("/organizations/{organization}?force=true")
@@ -4104,7 +4143,14 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         "create_api_token" => {
             let name = required_string(&arguments, "name")?;
             let mut body = json!({ "name": name });
-            for field in ["scopes", "organization", "application", "user", "expires_in_days"] {
+            for field in [
+                "scopes",
+                "organization",
+                "application",
+                "user",
+                "expires_in_days",
+                "actor",
+            ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();
                 }
@@ -4557,9 +4603,6 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         }
         "delete_application" => {
             let application = required_string(&arguments, "application")?;
-            if arguments.get("confirm").and_then(Value::as_bool) != Some(true) {
-                return Err("delete_application requires confirm: true".to_string());
-            }
             let result = api.delete(&format!("/applications/{application}")).await?;
             pretty(result)
         }
@@ -6772,11 +6815,18 @@ mod tests {
         assert!(error.contains("confirm"));
 
         let dry = gate("delete_application", json!({ "application": "siren", "dry_run": true })).unwrap();
-        assert!(matches!(dry, Gate::DryRun(message) if message.contains("would run `delete_application`")));
+        assert!(dry.dry_run && !dry.confirm);
+        assert!(dry.arguments.get("dry_run").is_none());
 
-        assert!(!tool_accepts_confirm("delete_database"));
+        assert!(!tool_accepts("delete_database", &CONFIRM_TOOLS));
         let run = gate("delete_database", json!({ "database": "siren-db", "confirm": true })).unwrap();
-        assert!(matches!(run, Gate::Run(arguments) if arguments.get("confirm").is_none()));
+        assert!(run.confirm && !run.dry_run);
+        assert!(run.arguments.get("confirm").is_none());
+
+        // A tool that declares `dry_run` keeps it so its handler can plan.
+        let native = gate("prune_previews", json!({ "dry_run": true })).unwrap();
+        assert!(native.dry_run);
+        assert_eq!(native.arguments.get("dry_run"), Some(&json!(true)));
 
         let catalog = catalog();
         let tool = catalog

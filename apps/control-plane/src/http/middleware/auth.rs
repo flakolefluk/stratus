@@ -1,5 +1,5 @@
 use axum::http::StatusCode;
-use laravel::http::{Next, Request, Response, middleware};
+use laravel::http::{Json, Next, Request, Response, middleware};
 use laravel::model::update;
 use laravel::time::Dates;
 
@@ -32,12 +32,36 @@ fn user_agent(request: &Request) -> Option<String> {
         .map(ToString::to_string)
 }
 
+/// The only body field the effect gate reads: endpoints that support their own
+/// preview declare `dry_run` in the input.
+#[laravel::input]
+struct EffectGate {
+    dry_run: Option<bool>,
+}
+
+fn truthy_flag(request: &Request, name: &str) -> bool {
+    request
+        .header(name)
+        .is_some_and(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+}
+
+/// A server-generated plan for a destructive request: returned as `200` for a
+/// preview, or as `428` when an agent has not confirmed.
+fn effect_plan(status: StatusCode, request: &Request) -> Response {
+    let mut plan = crate::services::effects::plan(request.method().as_str(), request.path());
+    if status.is_success() {
+        plan["message"] = "Dry run: nothing was executed. Re-run with `X-Stratus-Confirm: true` to execute.".into();
+    }
+
+    Response::new(Json(plan)).with_status(status)
+}
+
 /// Require a bearer token when `STRATUS_AUTH_REQUIRED=true`.
 ///
 /// Webhooks authenticate with their own signatures, and the first token may be
 /// created while the token table is empty.
 #[middleware]
-pub async fn require_api_token(request: Request, next: Next) -> laravel::Result<Response> {
+pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Result<Response> {
     let ip = client_address(&request);
     let user_agent = user_agent(&request);
     let required = std::env::var("STRATUS_AUTH_REQUIRED")
@@ -100,6 +124,37 @@ pub async fn require_api_token(request: Request, next: Next) -> laravel::Result<
         ));
     }
 
+    // Destructive-effect gate. Agents must confirm; any bearer token may ask
+    // for a server-generated preview. Endpoints with their own `dry_run` input
+    // plan in the handler instead, so their preview is the accurate one.
+    if crate::services::effects::classify(request.method().as_str(), request.path())
+        == crate::services::effects::Effect::Destructive
+    {
+        let confirmed = truthy_flag(&request, "x-stratus-confirm");
+        let preview = truthy_flag(&request, "x-stratus-dry-run");
+        let agent = token.actor == "agent";
+
+        if !confirmed && (preview || agent) {
+            let method = request.method().as_str().to_ascii_uppercase();
+            let native_preview = if matches!(method.as_str(), "POST" | "PUT" | "PATCH") {
+                request.load_input().await?;
+                request.parse::<EffectGate>()?.dry_run.unwrap_or(false)
+            } else {
+                false
+            };
+
+            if !native_preview {
+                let status = if preview {
+                    StatusCode::OK
+                } else {
+                    StatusCode::PRECONDITION_REQUIRED
+                };
+
+                return Ok(effect_plan(status, &request));
+            }
+        }
+    }
+
     let used_at = laravel::now();
     let limit = crate::services::api_rate_limit::window_limit();
     let slot = (limit > 0).then(|| {
@@ -158,11 +213,12 @@ pub async fn require_api_token(request: Request, next: Next) -> laravel::Result<
         .map(|user| user.email.clone())
         .unwrap_or_else(|| token.name.clone());
 
+    let actor_kind = token.actor.clone();
     let mut response = crate::services::access::with_token_scope(
         token.organization_id,
         token.application_id,
         token.environment_id,
-        crate::services::audit::with_request_context(ip, user_agent, async {
+        crate::services::effects::with_actor(actor_kind, async {
             crate::services::access::with_user(user, async {
                 crate::services::audit::with_actor(actor, next.run(request)).await
             })

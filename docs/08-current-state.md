@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **637 loops**. This pass (610-637) completed multi-cluster end
+> Snapshot after **638 loops**. This pass (610-637) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL story, verified a CNPG install, and started
 > the agent-first program:
@@ -39,16 +39,18 @@
 > - **635** remote MCP over Streamable HTTP with bearer auth
 > - **636** MCP effect annotations, confirm, and dry-run
 > - **637** `/llms.txt` agent discovery and quickstart
+> - **638** control-plane effect policy and agent tokens
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
-> host, keyless cosign, and multi-node HA. Agent-first next: control-plane
-> effect policy, agent tokens/budgets, approvals.
+> host, keyless cosign, and multi-node HA. Agent-first next: scopes/budgets,
+> digest-bound approvals, tool profiles.
 > Reverb/preview injected URLs still point at the local gateway; a real cloud
 > metadata endpoint is needed to close the CIDR-exception check.
 
 ### State at this handoff
 
-- **Context:** **~675k / 1,000,000** after loops 620-637. **No in-flight
+- **Context:** fresh session after the loop-637 compaction; loop 638 shipped.
+  Previous handoff: **~675k / 1,000,000** after loops 620-637. **No in-flight
   work**, tree clean, everything pushed (`git log --oneline -1`; loop 637 is
   the head commit). Re-read this file and `docs/09`, run the restart recipe and
   live checks, then continue the agent-first slices in ADR-0010.
@@ -56,10 +58,10 @@
   LLM agent. It is the substrate for **external** agents (coding agents, chat
   agents, CI) acting with scoped tokens. Do not build a Stratus-owned deploy
   doctor, incident agent, or background reasoner.
-- **Agent-first next:** move the MCP effect policy into the control plane so
-  the API/CLI share confirm/dry-run; then agent tokens (actor kind,
-  `read/deploy/manage/admin`, TTL, budgets) and digest-bound approvals; then
-  tool profiles and client setup polish.
+- **Agent-first next:** agent tokens now exist (`actor=human|agent`) and the
+  control plane enforces the destructive gate (loop 638). Next: `read/deploy/
+  manage/admin` scopes and per-token budgets, digest-bound approvals, then tool
+  profiles and client setup polish.
 - **CI:** GitHub Actions stays on the free tier (no billing); hosted CI cannot
   gate anything. `make ci` and `make doctor` locally are the proof. The
   Terraform provider release workflow has never run.
@@ -68,7 +70,7 @@
   postgres, valkey), 0 Jobs; health/staging/HTTPS all **200**; no managed
   databases; cluster registry empty; only `siren` installed; Zot catalog
   `siren` + `stratus/rust`; cert-manager v1.21.3 with the `stratus-ca` issuer;
-  disk **~6.3 GB**; kubectl context `kind-stratus`. The CNPG operator and its
+  disk **~7.0 GB**; kubectl context `kind-stratus`. The CNPG operator and its
   images are removed after loop 633; the local install harness re-installs
   them on demand. A remote MCP server is running on `127.0.0.1:8081`
   (`/tmp/stratus-mcp --http`); restart it with
@@ -84,7 +86,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 282 control-plane + 31 operator (425 total), 6 Go provider tests + 2 acceptance,
+- **Tests:** 289 control-plane + 31 operator (432 total), 6 Go provider tests + 2 acceptance,
   281 MCP tools; Rust client 233 models / 344 methods.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
@@ -110,6 +112,14 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 638 shipped:** control-plane effect policy. Tokens carry `actor`
+  (`human` default, `agent`); agent tokens get `428` plus a server-generated
+  plan for destructive requests unless they confirm, and any bearer token can
+  request a `200` plan with `X-Stratus-Dry-Run: true`. The classifier lives in
+  `services/effects.rs`; the MCP server forwards confirm/dry-run and the CLI
+  sends the confirm header when `STRATUS_CONFIRM=true`. Dashboard form, CSV,
+  OpenAPI, and `token-create --actor` included. Verified live: 428, preview,
+  confirm, and a human-token control case.
 - **Loop 637 shipped:** agent discovery. Public `/llms.txt` names the live MCP
   URL/API/OpenAPI/dashboard, bearer auth, the first-deploy recipe, and safety
   rules; `docs/13-agent-quickstart.md` covers client setup, a safe deploy loop,

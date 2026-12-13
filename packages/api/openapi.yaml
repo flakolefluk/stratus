@@ -5,6 +5,13 @@ info:
   description: |
     Self-hosted Laravel Cloud. v0.1 supports Laravel Rust applications only.
     JSON:API is the target shape; this M0 document covers the walking skeleton.
+
+    Tokens have an `actor` of `human` (default) or `agent`. Agent tokens must
+    confirm destructive requests (any DELETE except maintenance/canary toggles,
+    plus prune/purge/restore/promote-replica/cleanup/terminate/delete-prefix/
+    delete-pattern/revoke/discard/reset/clear). Without confirmation the API
+    answers `428` with a plan. Send `X-Stratus-Dry-Run: true` on any request for
+    a `200` plan without executing, or `X-Stratus-Confirm: true` to execute.
 servers:
   - url: http://127.0.0.1:8000/api
     description: Local
@@ -6304,6 +6311,11 @@ paths:
                 user:
                   type: string
                   description: Bind the token to a user by email or id
+                actor:
+                  type: string
+                  enum: [human, agent]
+                  default: human
+                  description: Agent tokens must confirm destructive requests
       responses:
         "200":
           description: Token (plaintext returned once)
@@ -8028,7 +8040,7 @@ components:
             type: string
     TokenSummary:
       type: object
-      required: [id, name, scopes, days_since_used, stale, rate_limit_per_minute, rate_limit_used, rate_limit_remaining, rate_limit_reset_seconds, created_at]
+      required: [id, name, scopes, actor, days_since_used, stale, rate_limit_per_minute, rate_limit_used, rate_limit_remaining, rate_limit_reset_seconds, created_at]
       properties:
         id:
           type: integer
@@ -8036,6 +8048,9 @@ components:
           type: string
         scopes:
           type: string
+        actor:
+          type: string
+          enum: [human, agent]
         last_used_at:
           type: [string, "null"]
         last_used_ip:
@@ -8074,6 +8089,9 @@ components:
           type: string
         scopes:
           type: string
+        actor:
+          type: string
+          enum: [human, agent]
         expires_at:
           type: [string, "null"]
         application:

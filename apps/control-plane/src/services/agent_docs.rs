@@ -41,9 +41,12 @@ pub fn llms_txt() -> String {
 
 ## Authentication
 
-Create an API token in the dashboard (Tokens) or with `stratus token-create`.
-Tokens can be scoped to an organization, application, or environment and can
-expire. Send it as `Authorization: Bearer <token>`; never put it in a URL.
+Create an API token in the dashboard (Tokens) or with
+`stratus token-create --actor agent`. Agent tokens answer to the destructive
+gate: a DELETE (or prune/purge/restore/...) needs `X-Stratus-Confirm: true`;
+`X-Stratus-Dry-Run: true` returns a plan and executes nothing. Tokens can be
+scoped to an organization, application, or environment and can expire. Send the
+token as `Authorization: Bearer <token>`; never put it in a URL.
 
 ## Connect an agent (Claude Code)
 
@@ -72,7 +75,8 @@ Generic MCP client config:
 
 - Destructive tools (`delete_*`, `prune_*`, `purge_*`, `cleanup_*`,
   `terminate_*`, `reset_*`) require `confirm: true`; preview with
-  `dry_run: true` first.
+  `dry_run: true` first. The control plane enforces the same rule for agent
+  tokens and returns a plan in the `428` body.
 - Secrets are write-only: set values with `set_env_secret`; never ask for or
   print them.
 - Production deploys respect environment approval settings; a deployment can

@@ -8213,6 +8213,40 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Control-plane effect policy and agent tokens (loop 638)
+
+The destructive-effect policy moved from the MCP server into the control plane,
+so every client is gated the same way:
+
+- API tokens now carry `actor`: `human` (default) or `agent`
+  (`POST /api/tokens`, CLI `token-create --actor agent`, MCP `create_api_token`,
+  dashboard select).
+- `services/effects.rs` classifies requests: reads, writes, and destructive
+  effects (every DELETE except the maintenance/canary toggles, plus
+  prune/purge/restore/promote-replica/cleanup/terminate/delete-prefix/
+  delete-pattern/revoke/discard/reset/clear paths).
+- An **agent** token that sends a destructive request without confirmation gets
+  `428 Precondition Required` and a server-generated plan (method, path,
+  segments, `would`). Human tokens and dashboard sessions are unchanged.
+- `X-Stratus-Dry-Run: true` on any bearer request returns a `200` plan and
+  executes nothing; endpoints with their own `dry_run` input plan in the
+  handler so their preview stays accurate.
+- `X-Stratus-Confirm: true` executes. The CLI sends it with `--yes` or
+  `STRATUS_CONFIRM=true`; the MCP server forwards `confirm`/`dry_run` from the
+  tool call and no longer decides on its own.
+
+Verified live:
+
+| Check | Result |
+|---|---|
+| Agent token `DELETE /api/applications/<probe>` | `428` + plan |
+| Same with `X-Stratus-Dry-Run: true` | `200` plan, application still present |
+| Same with `X-Stratus-Confirm: true` | deleted |
+| Human token `DELETE` without headers | deleted (unchanged) |
+| `stratus --yes app-delete` (and `STRATUS_CONFIRM=true`) with an agent token | deleted |
+| `POST /api/previews/prune` with body `dry_run` | handler plan, nothing pruned |
+| Token create with `actor=agent` / invalid actor | `actor` echoed / `422` |
+
 ### Agent discovery and quickstart (loop 637)
 
 `GET /llms.txt` is a public, plain-text discovery document for agents. It names

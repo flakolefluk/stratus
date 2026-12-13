@@ -8,9 +8,9 @@ agents use the same interface and security model (ADR-0010).
 
 ## 1. Get a token
 
-- Dashboard → **Tokens** → create a token, scoped to the organization,
-  application, or environment the agent should manage.
-- Or `stratus token-create --name agent --scopes read,write`.
+- Dashboard → **Tokens** → create a token with **Actor: Agent**, scoped to the
+  organization, application, or environment the agent should manage.
+- Or `stratus token-create --name agent --actor agent --scopes read,write`.
 - Tokens can expire; use a short lifetime for agents.
 
 Send it as `Authorization: Bearer <token>`; never put a token in a URL.
@@ -66,6 +66,14 @@ instead of retrying.
 - **Destructive tools** (`delete_*`, `prune_*`, `purge_*`, `cleanup_*`,
   `terminate_*`, `reset_*`) require `confirm: true`. Call with
   `dry_run: true` first to see exactly what would run.
+- **An agent cannot mint a human token.** Token creation by an agent
+  principal always produces another `agent` token, so the gate cannot be
+  stepped around.
+- **The control plane enforces it.** An agent token that sends a destructive
+  request (including a raw `DELETE` over the JSON API) gets `428` with a plan
+  unless it sends `X-Stratus-Confirm: true`; `X-Stratus-Dry-Run: true` returns
+  a `200` plan and does nothing. Driving the CLI as an agent? Pass `--yes`
+  (or set `STRATUS_CONFIRM=true`); `STRATUS_DRY_RUN=true` asks for a plan.
 - **Secrets are write-only.** Set them with `set_env_secret`; the API masks
   them and reveal is a human capability. Never ask for a value in chat.
 - **Read before write.** Use list/get tools and `logs` to build context; do not
@@ -77,8 +85,9 @@ instead of retrying.
 
 ## 5. What agents cannot do yet
 
-- Agent-specific scopes (`read/deploy/manage/admin`) and budgets are designed
-  in ADR-0010 but the API still exposes `read/write`.
+- Agent tokens exist (`actor=agent`) and are gated server-side. Finer scopes
+  (`read/deploy/manage/admin`) and per-token budgets are designed in ADR-0010
+  but the API still exposes `read/write`.
 - Approvals are per environment (`requireApproval`); digest-bound approval
   links and agent attribution are the next slices.
 - Tool profiles (`read`, `deploy`, `admin`) are not exposed yet; the full

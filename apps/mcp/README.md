@@ -217,3 +217,16 @@ Generic JSON config:
 
 `STRATUS_TOKEN` is still used by the stdio mode; HTTP mode takes the token from
 each request.
+
+## Destructive tools and the effect gate
+
+Every tool carries `readOnlyHint`, `destructiveHint`, and `openWorldHint`.
+Destructive tools (`delete_*`, `prune_*`, `purge_*`, `cleanup_*`,
+`terminate_*`, `reset_*`, `clear_*`, `revoke_*`, `remove_*`) require
+`confirm: true`; `dry_run: true` asks for a plan.
+
+The **control plane** is the authority. The server forwards
+`X-Stratus-Confirm` / `X-Stratus-Dry-Run`, and an `actor=agent` token gets
+`428` plus a plan for an unconfirmed destructive call. Create agent tokens with
+`stratus token-create --name agent --actor agent` or
+`create_api_token` (`actor: "agent"`).`

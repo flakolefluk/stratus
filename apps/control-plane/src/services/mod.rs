@@ -33,6 +33,7 @@ pub mod deployment_retention;
 pub mod doctor;
 pub mod domain_verification;
 pub mod ecr;
+pub mod effects;
 pub mod egress;
 pub mod env_file;
 pub mod environment_health;

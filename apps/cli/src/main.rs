@@ -22,6 +22,11 @@ struct Cli {
     #[arg(long, global = true)]
     json: bool,
 
+    /// Confirm destructive requests. Required when the token's actor is
+    /// `agent`; also read from STRATUS_CONFIRM.
+    #[arg(long, global = true, env = "STRATUS_CONFIRM")]
+    yes: bool,
+
     #[command(subcommand)]
     command: Command,
 }
@@ -361,6 +366,10 @@ enum Command {
         user: Option<String>,
         #[arg(long)]
         expires_in_days: Option<u32>,
+        /// Who the token acts for: human (default) or agent. Agent tokens must
+        /// confirm destructive requests.
+        #[arg(long, value_name = "human|agent")]
+        actor: Option<String>,
     },
     /// Delete an API token.
     TokenDelete { token: i64 },
@@ -2104,19 +2113,25 @@ enum Command {
     },
 }
 
+fn env_flag(name: &str) -> bool {
+    std::env::var(name).is_ok_and(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+}
+
 #[derive(Clone)]
 struct Client {
     base: String,
     token: Option<String>,
     http: reqwest::Client,
+    confirm: bool,
 }
 
 impl Client {
-    fn new(api_url: impl Into<String>, token: Option<String>) -> Self {
+    fn new(api_url: impl Into<String>, token: Option<String>, confirm: bool) -> Self {
         Self {
             base: api_url.into().trim_end_matches('/').to_string(),
             token,
             http: reqwest::Client::new(),
+            confirm,
         }
     }
 
@@ -2129,6 +2144,16 @@ impl Client {
 
         if let Some(token) = &self.token {
             request = request.bearer_auth(token);
+        }
+
+        // A human typed this command. Agent principals still need the control
+        // plane's confirmation header, which `STRATUS_CONFIRM=true` supplies
+        // when an agent drives the CLI. `STRATUS_DRY_RUN=true` asks for a plan.
+        if self.confirm || env_flag("STRATUS_CONFIRM") {
+            request = request.header("x-stratus-confirm", "true");
+        }
+        if env_flag("STRATUS_DRY_RUN") {
+            request = request.header("x-stratus-dry-run", "true");
         }
 
         request
@@ -2689,7 +2714,7 @@ async fn main() -> ExitCode {
         .clone()
         .or_else(|| config.api_url.clone())
         .unwrap_or_else(|| "http://127.0.0.1:8000".to_string());
-    let client = Client::new(api_url, cli.token.clone());
+    let client = Client::new(api_url, cli.token.clone(), cli.yes);
 
     match run(cli, client, &config).await {
         Ok(()) => ExitCode::SUCCESS,
@@ -3719,6 +3744,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                             token["id"].to_string(),
                             token["name"].as_str().unwrap_or("-").to_string(),
                             token["scopes"].as_str().unwrap_or("-").to_string(),
+                            token["actor"].as_str().unwrap_or("human").to_string(),
                             token["last_used_ip"].as_str().unwrap_or("-").to_string(),
                             token["expires_at"].as_str().unwrap_or("-").to_string(),
                             format!(
@@ -3730,7 +3756,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                     })
                     .collect::<Vec<_>>();
 
-                print_table(&["ID", "NAME", "SCOPES", "LAST IP", "EXPIRES", "RATE"], &rows);
+                print_table(&["ID", "NAME", "SCOPES", "ACTOR", "LAST IP", "EXPIRES", "RATE"], &rows);
             }
         }
         Command::TokenCreate {
@@ -3740,6 +3766,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             application,
             user,
             expires_in_days,
+            actor,
         } => {
             let scopes = scopes.map(|scopes| {
                 scopes
@@ -3759,6 +3786,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         "application": application,
                         "user": user,
                         "expires_in_days": expires_in_days,
+                        "actor": actor,
                     }),
                 )
                 .await?;
@@ -3768,8 +3796,9 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             } else {
                 println!("token: {}", result["token"].as_str().unwrap_or("?"));
                 println!(
-                    "id={} application={} expires={}",
+                    "id={} actor={} application={} expires={}",
                     result["id"],
+                    result["actor"].as_str().unwrap_or("human"),
                     result["application"].as_str().unwrap_or("-"),
                     result["expires_at"].as_str().unwrap_or("never")
                 );
@@ -8877,7 +8906,7 @@ mod tests {
 
     #[test]
     fn api_paths_are_built_from_the_base_url() {
-        let client = Client::new("http://127.0.0.1:8000/", None);
+        let client = Client::new("http://127.0.0.1:8000/", None, false);
         assert_eq!(client.api("/applications"), "http://127.0.0.1:8000/api/applications");
     }
 }

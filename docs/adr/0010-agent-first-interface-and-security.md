@@ -196,8 +196,10 @@ Negative:
 2. ~~Remote MCP (Streamable HTTP) with bearer auth~~ (loop 635); discovery and
    client setup remain.
 3. Effect classification, dry-run, and confirmations across destructive tools.
-   *MCP annotations, `confirm`, and `dry_run` shipped in loop 636; the policy
-   still lives in the MCP server and needs to move into the control plane.*
+   *Shipped: MCP annotations (636); control-plane classification, `428` +
+   server-generated plans for `actor=agent` tokens, and `X-Stratus-Dry-Run`
+   previews (638). An agent principal can only mint more agent tokens, so it
+   cannot create a human credential to escape the gate.*
 4. Agent tokens, scopes, budgets, and audit attribution.
 5. Approval workflow with digest binding and signed links.
 6. Non-expert quickstart, `llms.txt`, and the error catalog.

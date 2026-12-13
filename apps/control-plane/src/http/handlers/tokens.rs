@@ -26,9 +26,31 @@ pub struct CreateToken {
     /// Restrict the token to one organization (slug).
     #[validate(max_length(255))]
     organization: Option<String>,
+    /// Who the credential acts for: `human` (default) or `agent`. Agent tokens
+    /// must confirm destructive requests.
+    actor: Option<String>,
 }
 
 async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
+    // An agent cannot mint a human credential for itself: that would let it
+    // step around the destructive gate it is meant to answer to.
+    let actor = if crate::services::effects::actor_is_agent() {
+        "agent".to_string()
+    } else {
+        match form.actor.as_deref().map(str::trim).filter(|value| !value.is_empty()) {
+            None => "human".to_string(),
+            Some(value) => match value.to_ascii_lowercase().as_str() {
+                "human" => "human".to_string(),
+                "agent" => "agent".to_string(),
+                _ => {
+                    return Err(laravel::abort_with(
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        "actor must be `human` or `agent`",
+                    ));
+                }
+            },
+        }
+    };
     let scopes = tokens::normalize_scopes(&form.scopes.unwrap_or_default())
         .map_err(|error| laravel::abort_with(StatusCode::UNPROCESSABLE_ENTITY, error))?;
     let expires_at = form
@@ -171,6 +193,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
         name: form.name,
         token_hash,
         scopes: scopes.clone(),
+        actor: actor.clone(),
         last_used_at: None,
         last_used_ip: None,
         expires_at,
@@ -188,6 +211,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
         json!({
             "name": token.name,
             "scopes": scopes,
+            "actor": actor,
             "expires_at": token.expires_at,
             "application": form.application,
             "environment": form.environment,
@@ -200,6 +224,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
         "id": token.id,
         "name": token.name,
         "scopes": scopes,
+        "actor": actor,
         "expires_at": token.expires_at,
         "application": form.application,
         "environment": form.environment,
@@ -255,6 +280,7 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
                     "id": token.id,
                     "name": token.name,
                     "scopes": token.scopes,
+                    "actor": token.actor,
                     "last_used_at": token.last_used_at,
                     "last_used_ip": token.last_used_ip,
                     "expires_at": token.expires_at,
@@ -332,6 +358,7 @@ async fn render(created_token: Option<String>) -> laravel::Result<laravel::inert
                 "id": token.id,
                 "name": token.name,
                 "scopes": token.scopes,
+                "actor": token.actor,
                 "last_used_at": token.last_used_at,
                 "last_used_ip": token.last_used_ip,
                 "expires_at": token.expires_at,
@@ -366,7 +393,7 @@ pub async fn export_tokens() -> Response {
     };
     let users = User::query().get().await.unwrap_or_default();
 
-    let mut csv = String::from("name,scopes,user,expires_at,days_remaining,last_used_at,days_since_used,stale\n");
+    let mut csv = String::from("name,scopes,actor,user,expires_at,days_remaining,last_used_at,days_since_used,stale\n");
     for token in tokens {
         let user = token
             .user_id
@@ -375,9 +402,10 @@ pub async fn export_tokens() -> Response {
             .unwrap_or_default();
         let idle = days_since_used(&token);
         csv.push_str(&format!(
-            "{},{},{},{},{},{},{},{}\n",
+            "{},{},{},{},{},{},{},{},{}\n",
             crate::services::exports::csv_field(&token.name),
             crate::services::exports::csv_field(&token.scopes),
+            crate::services::exports::csv_field(&token.actor),
             crate::services::exports::csv_field(&user),
             token
                 .expires_at

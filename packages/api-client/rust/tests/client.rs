@@ -124,10 +124,11 @@ fn decodes_roles_and_tokens() {
     assert_eq!(command.status, "succeeded");
 
     let token: stratus_api::TokenSummary = serde_json::from_str(
-        r#"{"id":19,"name":"resume184","scopes":"read,write","last_used_at":null,"last_used_ip":null,"expires_at":null,"days_remaining":null,"days_since_used":0,"stale":false,"organization":null,"application":null,"environment":null,"rate_limit_per_minute":600,"rate_limit_used":2,"rate_limit_remaining":598,"rate_limit_reset_seconds":30,"created_at":"2026-12-07T01:25:36Z"}"#,
+        r#"{"id":19,"name":"resume184","scopes":"read,write","actor":"human","last_used_at":null,"last_used_ip":null,"expires_at":null,"days_remaining":null,"days_since_used":0,"stale":false,"organization":null,"application":null,"environment":null,"rate_limit_per_minute":600,"rate_limit_used":2,"rate_limit_remaining":598,"rate_limit_reset_seconds":30,"created_at":"2026-12-07T01:25:36Z"}"#,
     )
     .expect("token");
     assert_eq!(token.scopes, "read,write");
+    assert_eq!(token.actor, "human");
     assert_eq!(token.days_since_used, 0);
     assert!(!token.stale);
 }

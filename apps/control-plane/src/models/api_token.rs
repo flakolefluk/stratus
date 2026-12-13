@@ -7,6 +7,9 @@ pub struct ApiToken {
     pub name: String,
     pub token_hash: String,
     pub scopes: String,
+    /// Who the credential acts for: `human` (default) or `agent`. Agent
+    /// principals answer to the destructive-effect confirmation gate.
+    pub actor: String,
     pub last_used_at: Option<Timestamp>,
     /// Client address of the most recent authenticated call.
     pub last_used_ip: Option<String>,
