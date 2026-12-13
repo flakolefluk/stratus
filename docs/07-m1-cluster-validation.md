@@ -8125,6 +8125,37 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### MySQL backups (loop 625)
+
+Backups are engine-aware now:
+
+- **On demand:** a `mysqldump` Job (`--single-transaction --no-tablespaces
+  --routines --triggers`) writes to the shared `stratus-backups` PVC; list,
+  download, delete, cleanup, and upload reuse the shared machinery.
+- **Restore:** drops and recreates `stratus` as root, then imports the dump;
+  restoring into another database (clone) uses that database's credentials.
+- **Verify:** creates a `drill_*` database, imports the dump, counts tables,
+  and drops it.
+- **Scheduled:** `backupSchedule` is allowed for MySQL and the operator renders
+  a `mysqldump` CronJob (same image/env, `stratus-backups` claim); clearing the
+  schedule deletes the CronJob.
+- `restore-to-time` (PITR from WAL) stays Postgres-only with a clear error.
+
+Verified live on `mysql-backup` (one `ledger` row):
+
+| Check | Result |
+|---|---|
+| `POST /backups` | Job succeeded; dump 1971 bytes with a `CREATE TABLE` |
+| Download | 1971-byte `mysqldump` file |
+| Insert second row, then restore | Job succeeded; row count back to 1 (`first`) |
+| `POST /verify` | `verified=true`, `tables=1` |
+| `POST /clone` `mysql-clone` | new MySQL database ready; restore Job succeeded; row `first` present |
+| `PATCH backup_schedule` | CronJob `*/5 * * * *`, `mysql:8.4`, `--no-tablespaces`, `stratus-backups` |
+| Clear schedule | CronJob deleted |
+
+Tests 281 control-plane + 31 operator (423 total); the operator test now covers
+the MySQL backup CronJob.
+
 ### MySQL tuning: slow queries, parameters, maintenance (loop 624)
 
 The remaining runtime endpoints became engine-aware:

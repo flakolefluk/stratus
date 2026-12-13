@@ -193,12 +193,6 @@ fn managed_engine(form: &CreateDatabase) -> Result<&'static str, String> {
                 form.read_replicas.is_some_and(|count| count > 0),
                 "read replicas are only available for Postgres",
             ),
-            (
-                form.backup_schedule
-                    .as_deref()
-                    .is_some_and(|value| !value.trim().is_empty()),
-                "scheduled backups are not available for bundled MySQL yet",
-            ),
         ];
 
         if let Some((_, message)) = unsupported.into_iter().find(|(requested, _)| *requested) {
@@ -360,8 +354,7 @@ pub async fn update(Params(database): Params<String>, Valid(form): Valid<UpdateD
 
     let touches_postgres_only = form.extensions.as_ref().is_some_and(|values| !values.is_empty())
         || matches!(form.pool_size, Sometimes::Present(Some(_)))
-        || matches!(form.read_replicas, Sometimes::Present(Some(_)))
-        || matches!(&form.backup_schedule, Sometimes::Present(Some(value)) if !value.trim().is_empty());
+        || matches!(form.read_replicas, Sometimes::Present(Some(_)));
 
     if touches_postgres_only && let Err(response) = ensure_postgres(&database).await {
         return response;
@@ -1492,7 +1485,7 @@ mod tests {
 
         let mut backups = mysql_form();
         backups.backup_schedule = Some("0 2 * * *".to_string());
-        assert!(managed_engine(&backups).unwrap_err().contains("backups"));
+        assert!(managed_engine(&backups).is_ok());
     }
 
     #[test]

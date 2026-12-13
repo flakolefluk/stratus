@@ -191,6 +191,13 @@ loop was verified live against local provider stubs before its docs and commit.
 CI was batched and checked at milestones; two intermediate runs caught a
 software-crate workspace issue and nothing else.
 
+### MySQL backups slice (loop 625)
+
+Four release rebuilds: the first dump hit `PROCESS` denied for tablespace
+metadata (fixed with `--no-tablespaces`), then the update handler still
+classified `backup_schedule` as Postgres-only (schedule PATCH 422). Both were
+caught by live checks, not tests.
+
 ### MySQL stats/users slice (loop 623)
 
 Three release rebuilds: a paren error in the buffer-pool-hit expression, then

@@ -926,10 +926,6 @@ pub fn queue_deployment_for(queue: &Queue, environment: &Environment) -> Deploym
 }
 
 pub fn database_backup_cronjob_for(database: &Database) -> Option<CronJob> {
-    if database_is_mysql(database) {
-        return None;
-    }
-
     let schedule = database
         .spec
         .backup_schedule
@@ -946,7 +942,29 @@ pub fn database_backup_cronjob_for(database: &Database) -> Option<CronJob> {
         ("stratus.dev/database".to_string(), name.clone()),
         ("stratus.dev/backup".to_string(), name.clone()),
     ]);
-    let command = format!("pg_dump -h {name} -U stratus -d stratus -f /backups/{name}-$(date +%s).sql");
+    let mysql = database_is_mysql(database);
+    let command = if mysql {
+        format!(
+            "MYSQL_PWD=\"$MYSQL_PASSWORD\" exec mysqldump -h {name} -ustratus --single-transaction --no-tablespaces --routines --triggers stratus > /backups/{name}-$(date +%s).sql"
+        )
+    } else {
+        format!("pg_dump -h {name} -U stratus -d stratus -f /backups/{name}-$(date +%s).sql")
+    };
+    let image = if mysql {
+        std::env::var("STRATUS_MYSQL_IMAGE").unwrap_or_else(|_| "mysql:8.4".to_string())
+    } else {
+        "pgvector/pgvector:pg17".to_string()
+    };
+    let (env_name, env_key) = if mysql {
+        ("MYSQL_PASSWORD", "password")
+    } else {
+        ("PGPASSWORD", "password")
+    };
+    let claim = if mysql {
+        "stratus-backups".to_string()
+    } else {
+        format!("{name}-wal")
+    };
 
     Some(CronJob {
         metadata: ObjectMeta {
@@ -977,13 +995,13 @@ pub fn database_backup_cronjob_for(database: &Database) -> Option<CronJob> {
                             restart_policy: Some("Never".to_string()),
                             containers: vec![Container {
                                 name: "backup".to_string(),
-                                image: Some("pgvector/pgvector:pg17".to_string()),
+                                image: Some(image),
                                 command: Some(vec!["sh".to_string(), "-c".to_string(), command]),
                                 env: Some(vec![EnvVar {
-                                    name: "PGPASSWORD".to_string(),
+                                    name: env_name.to_string(),
                                     value_from: Some(EnvVarSource {
                                         secret_key_ref: Some(SecretKeySelector {
-                                            key: "password".to_string(),
+                                            key: env_key.to_string(),
                                             name: format!("{name}-credentials"),
                                             ..Default::default()
                                         }),
@@ -1001,7 +1019,7 @@ pub fn database_backup_cronjob_for(database: &Database) -> Option<CronJob> {
                             volumes: Some(vec![Volume {
                                 name: "backups".to_string(),
                                 persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
-                                    claim_name: format!("{name}-wal"),
+                                    claim_name: claim,
                                     ..Default::default()
                                 }),
                                 ..Default::default()
@@ -3000,8 +3018,30 @@ mod tests {
                 .any(|env| env.name == "WAKE_TARGET_PORT" && env.value.as_deref() == Some("3306"))
         );
 
+        // Scheduled backups run mysqldump into the shared volume.
+        let cronjob = database_backup_cronjob_for(&database).expect("mysql backup cronjob");
+        let cron_pod = cronjob.spec.unwrap().job_template.spec.unwrap().template.spec.unwrap();
+        let backup = &cron_pod.containers[0];
+        assert_eq!(backup.image.as_deref(), Some("mysql:8.4"));
+        assert!(backup.command.as_ref().unwrap()[2].contains("mysqldump"));
+        assert!(
+            backup
+                .env
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|env| env.name == "MYSQL_PASSWORD")
+        );
+        assert_eq!(
+            cron_pod.volumes.as_ref().unwrap()[0]
+                .persistent_volume_claim
+                .as_ref()
+                .unwrap()
+                .claim_name,
+            "stratus-backups"
+        );
+
         // Postgres-only extras are skipped even if the spec asks for them.
-        assert!(database_backup_cronjob_for(&database).is_none());
         let mut with_extensions = database.clone();
         with_extensions.spec.extensions = vec!["vector".to_string()];
         assert!(database_extensions_job(&with_extensions).is_none());

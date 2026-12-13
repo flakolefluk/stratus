@@ -26,7 +26,46 @@ pub struct BackupTarget {
     namespace: String,
 }
 
+fn mysql_image() -> String {
+    std::env::var("STRATUS_MYSQL_IMAGE").unwrap_or_else(|_| "mysql:8.4".to_string())
+}
+
+/// MySQL needs both the app and root passwords for dump/restore/verify.
+fn mysql_credentials(database: &str) -> Vec<EnvVar> {
+    let secret = format!("{database}-credentials");
+    ["MYSQL_PASSWORD", "MYSQL_ROOT_PASSWORD"]
+        .into_iter()
+        .map(|name| EnvVar {
+            name: name.to_string(),
+            value_from: Some(EnvVarSource {
+                secret_key_ref: Some(SecretKeySelector {
+                    key: "password".to_string(),
+                    name: secret.clone(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .collect()
+}
+
 impl BackupTarget {
+    async fn engine(&self, database: &str) -> Result<String, String> {
+        let resources = ResourceTarget::with_client(self.client.clone(), self.namespace.clone());
+
+        Ok(resources
+            .get("Database", "databases", database)
+            .await?
+            .and_then(|object| {
+                object
+                    .pointer("/spec/engine")
+                    .and_then(|engine| engine.as_str())
+                    .map(ToString::to_string)
+            })
+            .unwrap_or_else(|| "postgres".to_string()))
+    }
+
     pub async fn connect(namespace: impl Into<String>) -> Result<Self, kube::Error> {
         Ok(Self {
             client: kube::Client::try_default().await?,
@@ -76,6 +115,7 @@ impl BackupTarget {
             .unwrap_or_default()
             .as_secs();
         let name = format!("{database}-backup-{stamp}");
+        let mysql = self.engine(database).await?.eq_ignore_ascii_case("mysql");
 
         let job = Job {
             metadata: ObjectMeta {
@@ -99,44 +139,65 @@ impl BackupTarget {
                     }),
                     spec: Some(PodSpec {
                         restart_policy: Some("Never".to_string()),
-                        containers: vec![Container {
-                            name: "pg-dump".to_string(),
-                            image: Some("pgvector/pgvector:pg17".to_string()),
-                            command: Some(vec![
-                                "sh".to_string(),
-                                "-c".to_string(),
-                                format!("pg_dump -h {database} -U stratus -d stratus -f /backups/{name}.sql"),
-                            ]),
-                            env: Some(vec![
-                                EnvVar {
-                                    name: "PGPASSWORD".to_string(),
-                                    value_from: Some(EnvVarSource {
-                                        secret_key_ref: Some(SecretKeySelector {
-                                            key: "password".to_string(),
-                                            name: format!("{database}-credentials"),
+                        containers: vec![if mysql {
+                            Container {
+                                name: "mysql-dump".to_string(),
+                                image: Some(mysql_image()),
+                                command: Some(vec![
+                                    "sh".to_string(),
+                                    "-c".to_string(),
+                                    format!(
+                                        "MYSQL_PWD=\"$MYSQL_PASSWORD\" exec mysqldump -h {database} -ustratus --single-transaction --no-tablespaces --routines --triggers stratus > /backups/{name}.sql"
+                                    ),
+                                ]),
+                                env: Some(mysql_credentials(database)),
+                                volume_mounts: Some(vec![VolumeMount {
+                                    name: "backups".to_string(),
+                                    mount_path: "/backups".to_string(),
+                                    ..Default::default()
+                                }]),
+                                ..Default::default()
+                            }
+                        } else {
+                            Container {
+                                name: "pg-dump".to_string(),
+                                image: Some("pgvector/pgvector:pg17".to_string()),
+                                command: Some(vec![
+                                    "sh".to_string(),
+                                    "-c".to_string(),
+                                    format!("pg_dump -h {database} -U stratus -d stratus -f /backups/{name}.sql"),
+                                ]),
+                                env: Some(vec![
+                                    EnvVar {
+                                        name: "PGPASSWORD".to_string(),
+                                        value_from: Some(EnvVarSource {
+                                            secret_key_ref: Some(SecretKeySelector {
+                                                key: "password".to_string(),
+                                                name: format!("{database}-credentials"),
+                                                ..Default::default()
+                                            }),
                                             ..Default::default()
                                         }),
                                         ..Default::default()
-                                    }),
+                                    },
+                                    EnvVar {
+                                        name: "PGDATABASE".to_string(),
+                                        value: Some("stratus".to_string()),
+                                        ..Default::default()
+                                    },
+                                    EnvVar {
+                                        name: "PGUSER".to_string(),
+                                        value: Some("stratus".to_string()),
+                                        ..Default::default()
+                                    },
+                                ]),
+                                volume_mounts: Some(vec![VolumeMount {
+                                    name: "backups".to_string(),
+                                    mount_path: "/backups".to_string(),
                                     ..Default::default()
-                                },
-                                EnvVar {
-                                    name: "PGDATABASE".to_string(),
-                                    value: Some("stratus".to_string()),
-                                    ..Default::default()
-                                },
-                                EnvVar {
-                                    name: "PGUSER".to_string(),
-                                    value: Some("stratus".to_string()),
-                                    ..Default::default()
-                                },
-                            ]),
-                            volume_mounts: Some(vec![VolumeMount {
-                                name: "backups".to_string(),
-                                mount_path: "/backups".to_string(),
+                                }]),
                                 ..Default::default()
-                            }]),
-                            ..Default::default()
+                            }
                         }],
                         volumes: Some(vec![Volume {
                             name: "backups".to_string(),
@@ -406,6 +467,10 @@ impl BackupTarget {
         to_time: String,
         epoch: i64,
     ) -> Result<String, String> {
+        if self.engine(database).await?.eq_ignore_ascii_case("mysql") {
+            return Err("point-in-time restore is not available for bundled MySQL".to_string());
+        }
+
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
@@ -587,12 +652,44 @@ echo "restored into $TARGET_DB"
             .as_nanos();
         let name = format!("{backup}-verify-{stamp}");
         let drill = format!("drill_{stamp}");
-        let script = format!(
-            "set -e\ntrap 'dropdb -h {database} -U stratus {drill} || true' EXIT\n\
-             createdb -h {database} -U stratus {drill}\n\
-             psql -v ON_ERROR_STOP=1 -h {database} -U stratus -d {drill} -f /backups/{backup}.sql\n\
-             echo STRATUS_DRILL_TABLES=$(psql -h {database} -U stratus -d {drill} -tAc \"select count(*) from information_schema.tables where table_schema='public'\")"
-        );
+        let mysql = self.engine(database).await?.eq_ignore_ascii_case("mysql");
+        let script = if mysql {
+            format!(
+                "set -e\ntrap 'MYSQL_PWD=\"$MYSQL_ROOT_PASSWORD\" mysql -h {database} -uroot -e \"DROP DATABASE IF EXISTS {drill}\" || true' EXIT\n\
+                 MYSQL_PWD=\"$MYSQL_ROOT_PASSWORD\" mysql -h {database} -uroot -e \"CREATE DATABASE {drill}\"\n\
+                 MYSQL_PWD=\"$MYSQL_ROOT_PASSWORD\" mysql -h {database} -uroot {drill} < /backups/{backup}.sql\n\
+                 echo STRATUS_DRILL_TABLES=$(MYSQL_PWD=\"$MYSQL_ROOT_PASSWORD\" mysql -h {database} -uroot -N -e \"select count(*) from information_schema.tables where table_schema='{drill}'\")"
+            )
+        } else {
+            format!(
+                "set -e\ntrap 'dropdb -h {database} -U stratus {drill} || true' EXIT\n\
+                 createdb -h {database} -U stratus {drill}\n\
+                 psql -v ON_ERROR_STOP=1 -h {database} -U stratus -d {drill} -f /backups/{backup}.sql\n\
+                 echo STRATUS_DRILL_TABLES=$(psql -h {database} -U stratus -d {drill} -tAc \"select count(*) from information_schema.tables where table_schema='public'\")"
+            )
+        };
+        let verify_container = if mysql { "mysql-verify" } else { "psql-verify" };
+        let verify_image = if mysql {
+            mysql_image()
+        } else {
+            "pgvector/pgvector:pg17".to_string()
+        };
+        let verify_env = if mysql {
+            mysql_credentials(database)
+        } else {
+            vec![EnvVar {
+                name: "PGPASSWORD".to_string(),
+                value_from: Some(EnvVarSource {
+                    secret_key_ref: Some(SecretKeySelector {
+                        key: "password".to_string(),
+                        name: format!("{database}-credentials"),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }]
+        };
 
         let job = Job {
             metadata: ObjectMeta {
@@ -617,21 +714,10 @@ echo "restored into $TARGET_DB"
                     spec: Some(PodSpec {
                         restart_policy: Some("Never".to_string()),
                         containers: vec![Container {
-                            name: "psql-verify".to_string(),
-                            image: Some("pgvector/pgvector:pg17".to_string()),
+                            name: verify_container.to_string(),
+                            image: Some(verify_image),
                             command: Some(vec!["sh".to_string(), "-c".to_string(), script]),
-                            env: Some(vec![EnvVar {
-                                name: "PGPASSWORD".to_string(),
-                                value_from: Some(EnvVarSource {
-                                    secret_key_ref: Some(SecretKeySelector {
-                                        key: "password".to_string(),
-                                        name: format!("{database}-credentials"),
-                                        ..Default::default()
-                                    }),
-                                    ..Default::default()
-                                }),
-                                ..Default::default()
-                            }]),
+                            env: Some(verify_env),
                             volume_mounts: Some(vec![VolumeMount {
                                 name: "backups".to_string(),
                                 mount_path: "/backups".to_string(),
@@ -673,7 +759,7 @@ echo "restored into $TARGET_DB"
                     break;
                 }
                 if status.failed.unwrap_or(0) > 0 {
-                    let logs = self.job_logs(&name).await.unwrap_or_default();
+                    let logs = self.job_logs(&name, verify_container).await.unwrap_or_default();
                     let _ = jobs.delete(&name, &DeleteParams::background()).await;
                     return Err(format!("backup verification failed: {logs}"));
                 }
@@ -686,7 +772,7 @@ echo "restored into $TARGET_DB"
             return Err("backup verification timed out".to_string());
         }
 
-        let logs = self.job_logs(&name).await.unwrap_or_default();
+        let logs = self.job_logs(&name, verify_container).await.unwrap_or_default();
         let tables = logs
             .lines()
             .find_map(|line| line.trim().strip_prefix("STRATUS_DRILL_TABLES="))
@@ -705,7 +791,7 @@ echo "restored into $TARGET_DB"
         Ok(json!({ "backup": backup, "verified": true, "tables": tables }))
     }
 
-    async fn job_logs(&self, job: &str) -> Result<String, String> {
+    async fn job_logs(&self, job: &str, container: &str) -> Result<String, String> {
         let pods: Api<Pod> = Api::namespaced(self.client.clone(), &self.namespace);
         let list = pods
             .list(&ListParams::default().labels(&format!("job-name={job}")))
@@ -721,7 +807,7 @@ echo "restored into $TARGET_DB"
         pods.logs(
             &name,
             &LogParams {
-                container: Some("psql-verify".to_string()),
+                container: Some(container.to_string()),
                 ..Default::default()
             },
         )
@@ -745,6 +831,66 @@ echo "restored into $TARGET_DB"
             .unwrap_or_default()
             .as_secs();
         let name = format!("{backup}-restore-{stamp}");
+        let mysql = self.engine(database).await?.eq_ignore_ascii_case("mysql");
+
+        let container = if mysql {
+            Container {
+                name: "mysql-restore".to_string(),
+                image: Some(mysql_image()),
+                command: Some(vec![
+                    "sh".to_string(),
+                    "-c".to_string(),
+                    format!(
+                        "until MYSQL_PWD=\"$MYSQL_PASSWORD\" mysqladmin ping -h {connection} -ustratus --silent; do \
+                           echo waiting for {connection}; sleep 2; \
+                         done \
+                         && MYSQL_PWD=\"$MYSQL_ROOT_PASSWORD\" mysql -h {connection} -uroot -e 'DROP DATABASE IF EXISTS stratus; CREATE DATABASE stratus;' \
+                         && MYSQL_PWD=\"$MYSQL_ROOT_PASSWORD\" mysql -h {connection} -uroot stratus < /backups/{backup}.sql"
+                    ),
+                ]),
+                env: Some(mysql_credentials(connection)),
+                volume_mounts: Some(vec![VolumeMount {
+                    name: "backups".to_string(),
+                    mount_path: "/backups".to_string(),
+                    ..Default::default()
+                }]),
+                ..Default::default()
+            }
+        } else {
+            Container {
+                name: "psql-restore".to_string(),
+                image: Some("pgvector/pgvector:pg17".to_string()),
+                command: Some(vec![
+                    "sh".to_string(),
+                    "-c".to_string(),
+                    format!(
+                        "until pg_isready -h {connection} -p 5432 -U stratus; do \
+                           echo waiting for {connection}; sleep 2; \
+                         done \
+                         && psql -h {connection} -U stratus -d stratus -c 'DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;' \
+                         && psql -v ON_ERROR_STOP=1 -h {connection} -U stratus -d stratus -f /backups/{backup}.sql"
+                    ),
+                ]),
+                env: Some(vec![EnvVar {
+                    name: "PGPASSWORD".to_string(),
+                    value_from: Some(EnvVarSource {
+                        secret_key_ref: Some(SecretKeySelector {
+                            key: "password".to_string(),
+                            name: format!("{connection}-credentials"),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }]),
+                volume_mounts: Some(vec![VolumeMount {
+                    name: "backups".to_string(),
+                    mount_path: "/backups".to_string(),
+                    ..Default::default()
+                }]),
+                ..Default::default()
+            }
+        };
 
         let job = Job {
             metadata: ObjectMeta {
@@ -769,39 +915,7 @@ echo "restored into $TARGET_DB"
                     }),
                     spec: Some(PodSpec {
                         restart_policy: Some("Never".to_string()),
-                        containers: vec![Container {
-                            name: "psql-restore".to_string(),
-                            image: Some("pgvector/pgvector:pg17".to_string()),
-                            command: Some(vec![
-                                "sh".to_string(),
-                                "-c".to_string(),
-                                format!(
-                                    "until pg_isready -h {connection} -p 5432 -U stratus; do \
-                                       echo waiting for {connection}; sleep 2; \
-                                     done \
-                                     && psql -h {connection} -U stratus -d stratus -c 'DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;' \
-                                     && psql -v ON_ERROR_STOP=1 -h {connection} -U stratus -d stratus -f /backups/{backup}.sql"
-                                ),
-                            ]),
-                            env: Some(vec![EnvVar {
-                                name: "PGPASSWORD".to_string(),
-                                value_from: Some(EnvVarSource {
-                                    secret_key_ref: Some(SecretKeySelector {
-                                        key: "password".to_string(),
-                                        name: format!("{connection}-credentials"),
-                                        ..Default::default()
-                                    }),
-                                    ..Default::default()
-                                }),
-                                ..Default::default()
-                            }]),
-                            volume_mounts: Some(vec![VolumeMount {
-                                name: "backups".to_string(),
-                                mount_path: "/backups".to_string(),
-                                ..Default::default()
-                            }]),
-                            ..Default::default()
-                        }],
+                        containers: vec![container],
                         volumes: Some(vec![Volume {
                             name: "backups".to_string(),
                             persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {

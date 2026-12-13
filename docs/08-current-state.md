@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **624 loops**. This pass (610-622) completed multi-cluster end
+> Snapshot after **625 loops**. This pass (610-622) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, and started bundled MySQL:
 >
@@ -25,8 +25,9 @@
 > - **622** bundled MySQL provisioning (server, URL, guards)
 > - **623** MySQL stats, activity, terminate, and user management
 > - **624** MySQL slow queries, parameters, and maintenance
+> - **625** MySQL backups, restore, verify, clone, and schedules
 >
-> Remaining v1.0: public install/publishing, MySQL backups, keyless cosign,
+> Remaining v1.0: public install/publishing, MySQL metrics, keyless cosign,
 > and multi-node HA.
 > Reverb/preview injected URLs still point at the local gateway; a real cloud
 > metadata endpoint is needed to close the CIDR-exception check.
@@ -77,6 +78,15 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 625 shipped:** MySQL backups. On-demand `mysqldump` Jobs
+  (`--single-transaction --no-tablespaces --routines --triggers`) write to
+  `stratus-backups`; restore drops/recreates `stratus` as root and imports;
+  verify imports into a `drill_*` database; clone provisions a new MySQL
+  database and restores into it; scheduled backups render a `mysqldump` CronJob
+  and clearing the schedule deletes it. PITR stays Postgres-only. Verified live:
+  backup/download, restore after an extra row, verify (tables=1), clone with
+  data, and schedule create/delete. Tests unchanged at 281 control-plane + 31
+  operator (423 total).
 - **Loop 624 shipped:** MySQL tuning. Slow queries read/reset
   `performance_schema.events_statements_summary_by_digest`; parameters expose a
   MySQL allowlist with bounds validation and `SET GLOBAL`; maintenance maps to
@@ -192,8 +202,8 @@
      `deploy/install/k3s.sh`, and `scripts/chart-*.sh` exist, but the published
      images are not on ghcr, so a cold-install test needs local image builds or
      a registry push. Do this only with an image-publishing decision.
-  2. **MySQL backups.** Provisioning, stats, activity, users, and tuning ship
-     (loops 622-624); `mysqldump` backups/restore and metrics remain.
+  2. **MySQL metrics.** Provisioning, stats, activity, users, tuning, and
+     backups ship (loops 622-625); Prometheus metrics for MySQL remain.
   3. **Keyless cosign** (needs OIDC identity) and **multi-node HA** (needs
      extra nodes and a Postgres HA operator). Blocked on infrastructure.
   4. **DNS-01 against a real provider** (Route53/Cloudflare): the chart
