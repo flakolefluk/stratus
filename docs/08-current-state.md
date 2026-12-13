@@ -38,9 +38,9 @@
 
 ### State at this handoff
 
-- **Context:** **~428k / 1,000,000** after loops 620-626. **No in-flight
-  work**, tree clean, everything pushed (`git log --oneline -1`; loop 626 is
-  `8fa9a9f`). Re-read this file and `docs/09`, run the restart recipe and live
+- **Context:** **~487k / 1,000,000** after loops 620-629. **No in-flight
+  work**, tree clean, everything pushed (`git log --oneline -1`; loop 629 is
+  `a051bca`). Re-read this file and `docs/09`, run the restart recipe and live
   checks, then pick from the candidates below.
 - **CI:** GitHub Actions stays on the free tier (no billing); hosted CI cannot
   gate anything. `make ci` and `make doctor` locally are the proof. The
@@ -50,7 +50,11 @@
   postgres, valkey), 0 Jobs; health/staging/HTTPS all **200**; no managed
   databases; cluster registry empty; only `siren` installed; Zot catalog
   `siren` + `stratus/rust`; cert-manager v1.21.3 with the `stratus-ca` issuer;
-  disk **~8.8 GB**; kubectl context `kind-stratus`.
+  disk **~5.2 GB**; kubectl context `kind-stratus`.
+- **Local install:** Linux release binaries for the four images are in
+  `/Volumes/PortableSSD/stratus-linux-bin`; `make install-local` uses them to
+  build `stratus/*:local` and install a second release. Rebuild them in a
+  `rust:1.100-bookworm` container if missing.
 - **CI disk note:** `make ci` refuses to run under ~4 GB free. When the target
   is on the SSD and host space is low, use
   `STRATUS_CI_SKIP_DISK_CHECK=1 STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci`;
