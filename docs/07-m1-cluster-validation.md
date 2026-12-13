@@ -8213,6 +8213,33 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Remote MCP over Streamable HTTP (loop 635)
+
+`stratus-mcp --http <addr>` (or `STRATUS_MCP_ADDR`) now serves MCP over
+Streamable HTTP alongside stdio, with the ADR-0010 bearer model:
+
+- `POST /mcp` accepts single or batch JSON-RPC; notifications return 202.
+- Every request requires a bearer token, validated against the control plane
+  before any tool runs (401 otherwise).
+- `GET /mcp` is 405 (POST-only), `/healthz` is open, and
+  `STRATUS_MCP_ALLOWED_ORIGINS` rejects unexpected browser Origins (403).
+- Requests are stateless; the token is never stored.
+
+Verified live on `127.0.0.1:8081` with the dev token:
+
+| Check | Result |
+|---|---|
+| `initialize` | `protocolVersion 2025-06-18`, server `stratus` |
+| `tools/list` | **281** tools |
+| `tools/call list_applications` | JSON application data |
+| Batch initialize + ping | two responses; notification-only POST **202** |
+| No token / bad token | **401** |
+| Origin `https://evil.example` | **403** |
+| `GET /mcp` / `GET /healthz` | **405** / **200** |
+
+The ADR decisions are in `docs/adr/0010-agent-first-interface-and-security.md`;
+effect gates, agent tokens, and approvals are the next slices.
+
 ### MySQL version selection (loop 628)
 
 The MySQL image tag now follows `spec.version`: `8.0` runs `mysql:8.0`, `8.4`

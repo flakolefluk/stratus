@@ -1,8 +1,8 @@
 # Stratus MCP server
 
-Rust MCP server over stdio, backed by the control-plane API.
+Rust MCP server over stdio or Streamable HTTP, backed by the control-plane API.
 
-**273 tools.** Beyond the list below: deployment approvals, canaries (header
+**281 tools.** Beyond the list below: deployment approvals, canaries (header
 and weighted), maintenance/pause/deploy-lock, one-off commands, database users/stats/slow-queries/tables/activity/terminate/extensions/maintenance/restart/backup-clone, cache stats/history/flush/restart/key browsing/value preview/pattern delete, bucket object list/put/get/delete/preview/copy/prefix-delete, invitations (resend), custom organization roles with explicit permission sets (create/update), resource preview toggles, usage digest/alerts, backup alerts, notification delivery filters, failed-job list/retry/forget, read replicas with promotion,
 post-deploy commands, queue pause/resume/purge, worker bounds, backlog history, and depth alerts, scheduler run-now, deployment-history and notification retry/test, instance sizing, and JSON resources for usage,
 organizations, buckets, events, logs, and organization audit webhook subscriptions
@@ -176,3 +176,44 @@ cargo run --manifest-path apps/mcp/Cargo.toml
 - `list_failed_jobs`, `retry_failed_job`, `retry_all_failed_jobs`, `forget_failed_job`
 - `list_database_tables`
 - Resources: `stratus://environments/{slug}/deployments|releases` and application databases/caches/queues/members and organization members/invitations alongside events, logs, usage, organizations, and buckets
+
+## Remote MCP (Streamable HTTP)
+
+Start the server with `--http <addr>` or `STRATUS_MCP_ADDR=<addr>`:
+
+```sh
+STRATUS_API_URL=http://127.0.0.1:8000 /tmp/stratus-mcp --http 127.0.0.1:8081
+```
+
+- `POST /mcp` speaks JSON-RPC (single request or batch); notifications return
+  `202`. Every request needs `Authorization: Bearer <token>` and the token is
+  validated against the control plane; missing or invalid tokens get `401`.
+- `GET /mcp` returns `405` (POST-only, no SSE stream); `GET /healthz` returns
+  `ok`.
+- `STRATUS_MCP_ALLOWED_ORIGINS` (comma-separated) allows browser Origins;
+  requests with any other Origin are rejected with `403`.
+- Requests are stateless: no session id, no token storage.
+
+Client setup (Claude Code):
+
+```sh
+claude mcp add --transport http stratus http://127.0.0.1:8081/mcp \
+  --header "Authorization: Bearer $(cat /tmp/stratus-token)"
+```
+
+Generic JSON config:
+
+```json
+{
+  "mcpServers": {
+    "stratus": {
+      "type": "http",
+      "url": "http://127.0.0.1:8081/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+`STRATUS_TOKEN` is still used by the stdio mode; HTTP mode takes the token from
+each request.

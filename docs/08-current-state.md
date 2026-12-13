@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **633 loops**. This pass (610-622) completed multi-cluster end
+> Snapshot after **635 loops**. This pass (610-622) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, and started bundled MySQL:
 >
@@ -34,9 +34,12 @@
 > - **631** backup Job pod cleanup
 > - **632** dedicated MySQL exporter user
 > - **633** bundled Postgres install through CNPG
+> - **634** ADR-0010 agent-first interface and security model
+> - **635** remote MCP over Streamable HTTP with bearer auth
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
-> host, keyless cosign, and multi-node HA.
+> host, keyless cosign, and multi-node HA. Agent-first next: effect gates,
+> agent tokens/budgets, approvals.
 > Reverb/preview injected URLs still point at the local gateway; a real cloud
 > metadata endpoint is needed to close the CIDR-exception check.
 
@@ -94,6 +97,15 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 635 shipped:** remote MCP. `stratus-mcp --http`/`STRATUS_MCP_ADDR`
+  serves Streamable HTTP at `POST /mcp` (single/batch JSON-RPC, 202 for
+  notifications), validates the bearer against the control plane on every
+  request, rejects unexpected Origins, and is stateless. Verified live: 281
+  tools, `list_applications`, 401/403/405 behavior, batch + notification.
+- **Loop 634 shipped:** ADR-0010, the agent-first interface and security model:
+  agent-as-principal, autonomy ladder, effect-based gates, digest-bound
+  approvals, write-only secrets, token budgets, audit attribution, curated
+  tool profiles.
 - **Loop 633 shipped:** bundled Postgres install. The harness supports
   `STRATUS_INSTALL_POSTGRES=bundled` (CNPG 1.31.0 via SSA; host pull + kind
   load because in-node ghcr pulls stalled). The test found and fixed a chart

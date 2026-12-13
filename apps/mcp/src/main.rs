@@ -1,10 +1,16 @@
 #![recursion_limit = "1024"]
 
-//! Stratus MCP server over stdio.
+//! Stratus MCP server over stdio or Streamable HTTP.
 //!
 //! Implements the MCP JSON-RPC handshake and proxies tools to the control-plane
-//! API. Configuration: `STRATUS_API_URL`, `STRATUS_TOKEN`.
+//! API. Configuration: `STRATUS_API_URL`, `STRATUS_TOKEN` (stdio) and
+//! `STRATUS_MCP_ADDR`/`--http <addr>` (remote, bearer per request).
 
+use axum::Router;
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::IntoResponse;
+use axum::routing::{get, post};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -159,88 +165,230 @@ async fn decode<T: DeserializeOwned>(response: reqwest::Response) -> Result<T, S
     serde_json::from_str(&body).map_err(|error| format!("{error}: {body}"))
 }
 
+/// Handle one JSON-RPC request and return the response, when one is due.
+async fn respond(api: &Api, request: Value) -> Option<Value> {
+    let id = request.get("id").cloned();
+    let method = request.get("method").and_then(Value::as_str).unwrap_or("");
+    let params = request.get("params").cloned().unwrap_or(Value::Null);
+
+    let result = match method {
+        "initialize" => Some(json!({
+            "protocolVersion": "2025-06-18",
+            "serverInfo": { "name": "stratus", "version": env!("CARGO_PKG_VERSION") },
+            "capabilities": { "tools": {}, "resources": {}, "prompts": {} }
+        })),
+        "notifications/initialized" | "notifications/cancelled" => None,
+        "ping" => Some(json!({})),
+        "tools/list" => Some(json!({ "tools": tools() })),
+        "resources/list" => match list_resources(api).await {
+            Ok(resources) => Some(json!({ "resources": resources })),
+            Err(error) => Some(json!({ "resources": [], "error": error })),
+        },
+        "prompts/list" => Some(json!({ "prompts": prompts() })),
+        "resources/read" => {
+            let uri = params.get("uri").and_then(Value::as_str).unwrap_or("");
+            match read_resource(api, uri).await {
+                Ok(text) => Some(json!({
+                    "contents": [{ "uri": uri, "mimeType": "application/json", "text": text }]
+                })),
+                Err(error) => Some(json!({ "contents": [], "error": error })),
+            }
+        }
+        "prompts/get" => {
+            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+            let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
+            match prompt(name, &arguments) {
+                Ok(prompt) => Some(prompt),
+                Err(error) => Some(json!({ "description": error, "messages": [] })),
+            }
+        }
+        "tools/call" => {
+            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+            let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
+
+            match call_tool(api, name, arguments).await {
+                Ok(text) => Some(json!({
+                    "content": [{ "type": "text", "text": text }],
+                    "isError": false
+                })),
+                Err(error) => Some(json!({
+                    "content": [{ "type": "text", "text": error }],
+                    "isError": true
+                })),
+            }
+        }
+        _ => {
+            return id.map(|id| {
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "error": { "code": -32601, "message": "method not found" }
+                })
+            });
+        }
+    };
+
+    match (id, result) {
+        (Some(id), Some(result)) => Some(json!({ "jsonrpc": "2.0", "id": id, "result": result })),
+        _ => None,
+    }
+}
+
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
+    let mut args = std::env::args().skip(1);
+    let mut addr = std::env::var("STRATUS_MCP_ADDR").ok().filter(|addr| !addr.is_empty());
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--http" => addr = args.next(),
+            "--help" | "-h" => {
+                println!("stratus-mcp [--http <addr>]\n\nstdio by default; STRATUS_MCP_ADDR also selects HTTP.");
+                return Ok(());
+            }
+            _ => {}
+        }
+    }
+
+    match addr {
+        Some(addr) => serve_http(&addr).await,
+        None => serve_stdio().await,
+    }
+}
+
+async fn serve_stdio() -> std::io::Result<()> {
     let api = Api::new();
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     let mut stdout = tokio::io::stdout();
 
     while let Some(line) = lines.next_line().await? {
-        let request: Value = match serde_json::from_str(&line) {
-            Ok(value) => value,
-            Err(_) => continue,
+        let Ok(request) = serde_json::from_str::<Value>(&line) else {
+            continue;
         };
 
-        let id = request.get("id").cloned();
-        let method = request.get("method").and_then(Value::as_str).unwrap_or("");
-        let params = request.get("params").cloned().unwrap_or(Value::Null);
-
-        let response = match method {
-            "initialize" => Some(json!({
-                "protocolVersion": "2025-06-18",
-                "serverInfo": { "name": "stratus", "version": env!("CARGO_PKG_VERSION") },
-                "capabilities": { "tools": {}, "resources": {}, "prompts": {} }
-            })),
-            "notifications/initialized" | "notifications/cancelled" => None,
-            "ping" => Some(json!({})),
-            "tools/list" => Some(json!({ "tools": tools() })),
-            "resources/list" => match list_resources(&api).await {
-                Ok(resources) => Some(json!({ "resources": resources })),
-                Err(error) => Some(json!({ "resources": [], "error": error })),
-            },
-            "prompts/list" => Some(json!({ "prompts": prompts() })),
-            "resources/read" => {
-                let uri = params.get("uri").and_then(Value::as_str).unwrap_or("");
-                match read_resource(&api, uri).await {
-                    Ok(text) => Some(json!({
-                        "contents": [{ "uri": uri, "mimeType": "application/json", "text": text }]
-                    })),
-                    Err(error) => Some(json!({ "contents": [], "error": error })),
-                }
-            }
-            "prompts/get" => {
-                let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-                let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
-                match prompt(name, &arguments) {
-                    Ok(prompt) => Some(prompt),
-                    Err(error) => Some(json!({ "description": error, "messages": [] })),
-                }
-            }
-            "tools/call" => {
-                let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-                let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
-
-                match call_tool(&api, name, arguments).await {
-                    Ok(text) => Some(json!({
-                        "content": [{ "type": "text", "text": text }],
-                        "isError": false
-                    })),
-                    Err(error) => Some(json!({
-                        "content": [{ "type": "text", "text": error }],
-                        "isError": true
-                    })),
-                }
-            }
-            _ => {
-                if let Some(id) = id {
-                    let response = json!({
-                        "jsonrpc": "2.0",
-                        "id": id,
-                        "error": { "code": -32601, "message": "method not found" }
-                    });
-                    write_response(&mut stdout, &response).await?;
-                }
-                continue;
-            }
-        };
-
-        if let (Some(id), Some(result)) = (id, response) {
-            let response = json!({ "jsonrpc": "2.0", "id": id, "result": result });
+        if let Some(response) = respond(&api, request).await {
             write_response(&mut stdout, &response).await?;
         }
     }
 
     Ok(())
+}
+
+#[derive(Clone)]
+struct HttpState {
+    base: String,
+    allowed_origins: Vec<String>,
+}
+
+/// Remote MCP over Streamable HTTP. Requests are stateless and authenticated
+/// per call; the bearer token is never stored.
+async fn serve_http(addr: &str) -> std::io::Result<()> {
+    let base = std::env::var("STRATUS_API_URL").unwrap_or_else(|_| "http://127.0.0.1:8000".to_string());
+    let allowed_origins = std::env::var("STRATUS_MCP_ALLOWED_ORIGINS")
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|origin| !origin.is_empty())
+        .map(ToString::to_string)
+        .collect();
+
+    let app = Router::new()
+        .route("/mcp", post(mcp).get(method_not_allowed))
+        .route("/healthz", get(|| async { "ok" }))
+        .with_state(HttpState { base, allowed_origins });
+
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    println!("stratus-mcp listening on http://{addr}/mcp");
+    axum::serve(listener, app).await
+}
+
+async fn method_not_allowed() -> impl IntoResponse {
+    (
+        StatusCode::METHOD_NOT_ALLOWED,
+        [(header::ALLOW, "POST")],
+        "use POST /mcp",
+    )
+}
+
+async fn mcp(State(state): State<HttpState>, headers: HeaderMap, body: axum::body::Bytes) -> impl IntoResponse {
+    if let Some(origin) = headers.get(header::ORIGIN).and_then(|value| value.to_str().ok())
+        && !state.allowed_origins.iter().any(|allowed| allowed == origin)
+    {
+        return (StatusCode::FORBIDDEN, "origin not allowed").into_response();
+    }
+
+    let Some(token) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .map(str::trim)
+        .filter(|token| !token.is_empty())
+    else {
+        return (
+            StatusCode::UNAUTHORIZED,
+            [(header::WWW_AUTHENTICATE, "Bearer")],
+            "missing bearer token",
+        )
+            .into_response();
+    };
+
+    let api = Api::with_base(state.base.clone(), Some(token.to_string()));
+    if validate_token(&api).await.is_err() {
+        return (
+            StatusCode::UNAUTHORIZED,
+            [(header::WWW_AUTHENTICATE, "Bearer")],
+            "invalid bearer token",
+        )
+            .into_response();
+    }
+
+    let Ok(payload) = serde_json::from_slice::<Value>(&body) else {
+        return (StatusCode::BAD_REQUEST, "invalid JSON").into_response();
+    };
+
+    let responses = match payload {
+        Value::Array(items) => {
+            let mut responses = Vec::new();
+            for item in items {
+                if let Some(response) = respond(&api, item).await {
+                    responses.push(response);
+                }
+            }
+            responses
+        }
+        request => respond(&api, request).await.into_iter().collect(),
+    };
+
+    if responses.is_empty() {
+        return StatusCode::ACCEPTED.into_response();
+    }
+    let body = if responses.len() == 1 {
+        responses.into_iter().next().unwrap()
+    } else {
+        Value::Array(responses)
+    };
+
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "application/json")],
+        body.to_string(),
+    )
+        .into_response()
+}
+
+/// A token is valid when the control plane accepts it; a scoped token that
+/// cannot list applications is still authenticated.
+async fn validate_token(api: &Api) -> Result<(), String> {
+    let response = api
+        .request(reqwest::Method::GET, "/applications?per_page=1")
+        .send()
+        .await
+        .map_err(|error| error.to_string())?;
+
+    match response.status() {
+        reqwest::StatusCode::UNAUTHORIZED => Err("invalid token".to_string()),
+        status if status.is_success() || status == reqwest::StatusCode::FORBIDDEN => Ok(()),
+        status => Err(format!("token check failed: {status}")),
+    }
 }
 
 async fn write_response(stdout: &mut tokio::io::Stdout, response: &Value) -> std::io::Result<()> {
@@ -6468,6 +6616,28 @@ mod tests {
         assert!(required_string(&json!({}), "application").is_err());
         assert_eq!(required_i64(&json!({ "preview": 3 }), "preview").unwrap(), 3);
         assert!(required_i64(&json!({ "preview": "3" }), "preview").is_err());
+    }
+
+    #[tokio::test]
+    async fn responds_to_initialize_and_unknown_methods() {
+        let api = Api::with_base("http://127.0.0.1:1", None);
+
+        let init = respond(&api, json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize" }))
+            .await
+            .unwrap();
+        assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
+        assert_eq!(init["result"]["serverInfo"]["name"], "stratus");
+
+        let unknown = respond(&api, json!({ "jsonrpc": "2.0", "id": 2, "method": "nope" }))
+            .await
+            .unwrap();
+        assert_eq!(unknown["error"]["code"], -32601);
+
+        assert!(
+            respond(&api, json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
+                .await
+                .is_none()
+        );
     }
 
     #[test]
