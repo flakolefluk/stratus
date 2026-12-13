@@ -1376,6 +1376,34 @@ fn mysql_image_for(database: &Database) -> String {
     }
 }
 
+/// Credentials and first-boot SQL for the MySQL metrics exporter. The init
+/// file is mounted into `/docker-entrypoint-initdb.d`, which MySQL only runs
+/// when initializing an empty data directory.
+pub fn mysql_exporter_secret_for(database: &Database, password: &str) -> Secret {
+    let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
+    let sql = format!(
+        "CREATE USER IF NOT EXISTS 'stratus_exporter'@'%' IDENTIFIED BY '{password}';\n\
+         ALTER USER 'stratus_exporter'@'%' IDENTIFIED BY '{password}';\n\
+         GRANT PROCESS, REPLICATION CLIENT, SELECT ON performance_schema.* TO 'stratus_exporter'@'%';\n"
+    );
+
+    Secret {
+        metadata: ObjectMeta {
+            name: Some(format!("{}-exporter", database.name_any())),
+            namespace: Some(namespace),
+            labels: Some(database_labels(database)),
+            owner_references: database.controller_owner_ref(&()).map(|owner| vec![owner]),
+            ..Default::default()
+        },
+        string_data: Some(BTreeMap::from([
+            ("password".to_string(), password.to_string()),
+            ("init.sql".to_string(), sql),
+        ])),
+        type_: Some("Opaque".to_string()),
+        ..Default::default()
+    }
+}
+
 /// MySQL's official image takes `MYSQL_*` variables and stores data in
 /// `/var/lib/mysql`. It ignores the Postgres WAL, HBA, pooling, and replica
 /// machinery, so those pieces are only rendered for Postgres.
@@ -1423,11 +1451,19 @@ fn mysql_deployment_for(database: &Database) -> Deployment {
                 ..Default::default()
             },
         ]),
-        volume_mounts: Some(vec![VolumeMount {
-            name: "data".to_string(),
-            mount_path: "/var/lib/mysql".to_string(),
-            ..Default::default()
-        }]),
+        volume_mounts: Some(vec![
+            VolumeMount {
+                name: "data".to_string(),
+                mount_path: "/var/lib/mysql".to_string(),
+                ..Default::default()
+            },
+            VolumeMount {
+                name: "exporter-init".to_string(),
+                mount_path: "/docker-entrypoint-initdb.d".to_string(),
+                read_only: Some(true),
+                ..Default::default()
+            },
+        ]),
         readiness_probe: Some(Probe {
             exec: Some(ExecAction {
                 command: Some(vec![
@@ -1454,11 +1490,18 @@ fn mysql_deployment_for(database: &Database) -> Deployment {
         ),
         args: Some(vec![
             "--mysqld.address=127.0.0.1:3306".to_string(),
-            "--mysqld.username=root".to_string(),
+            "--mysqld.username=stratus_exporter".to_string(),
         ]),
         env: Some(vec![EnvVar {
             name: "MYSQLD_EXPORTER_PASSWORD".to_string(),
-            value_from: Some(secret_env("password")),
+            value_from: Some(EnvVarSource {
+                secret_key_ref: Some(SecretKeySelector {
+                    key: "password".to_string(),
+                    name: format!("{name}-exporter"),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
             ..Default::default()
         }]),
         ports: Some(vec![ContainerPort {
@@ -1507,14 +1550,29 @@ fn mysql_deployment_for(database: &Database) -> Deployment {
                 }),
                 spec: Some(PodSpec {
                     containers: vec![container, exporter],
-                    volumes: Some(vec![Volume {
-                        name: "data".to_string(),
-                        persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
-                            claim_name: format!("{name}-data"),
+                    volumes: Some(vec![
+                        Volume {
+                            name: "data".to_string(),
+                            persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
+                                claim_name: format!("{name}-data"),
+                                ..Default::default()
+                            }),
                             ..Default::default()
-                        }),
-                        ..Default::default()
-                    }]),
+                        },
+                        Volume {
+                            name: "exporter-init".to_string(),
+                            secret: Some(k8s_openapi::api::core::v1::SecretVolumeSource {
+                                secret_name: Some(format!("{name}-exporter")),
+                                items: Some(vec![k8s_openapi::api::core::v1::KeyToPath {
+                                    key: "init.sql".to_string(),
+                                    path: "20-exporter.sql".to_string(),
+                                    ..Default::default()
+                                }]),
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        },
+                    ]),
                     ..Default::default()
                 }),
             },
@@ -3113,6 +3171,22 @@ mod tests {
                 .iter()
                 .any(|env| env.name == "MYSQLD_EXPORTER_PASSWORD")
         );
+        assert_eq!(exporter.args.as_ref().unwrap()[1], "--mysqld.username=stratus_exporter");
+        assert!(
+            container
+                .volume_mounts
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|mount| mount.name == "exporter-init" && mount.mount_path == "/docker-entrypoint-initdb.d")
+        );
+
+        let exporter_secret = mysql_exporter_secret_for(&database, "exporter-pw");
+        assert_eq!(exporter_secret.metadata.name.as_deref(), Some("siren-mysql-exporter"));
+        let sql = &exporter_secret.string_data.as_ref().unwrap()["init.sql"];
+        assert!(sql.contains("CREATE USER IF NOT EXISTS 'stratus_exporter'@'%'"));
+        assert!(sql.contains("GRANT PROCESS, REPLICATION CLIENT"));
+        assert!(sql.contains("exporter-pw"));
         assert_eq!(container.ports.as_ref().unwrap()[0].container_port, 3306);
         assert_eq!(
             container.volume_mounts.as_ref().unwrap()[0].mount_path,

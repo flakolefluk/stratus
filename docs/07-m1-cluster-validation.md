@@ -8125,6 +8125,28 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### Dedicated MySQL exporter user (loop 632)
+
+The metrics sidecar no longer connects as root. The operator creates a
+`<database>-exporter` Secret with a generated password and `init.sql`, mounts
+the SQL at `/docker-entrypoint-initdb.d/20-exporter.sql`, and points
+`mysqld-exporter` at `stratus_exporter`. The user receives `PROCESS`,
+`REPLICATION CLIENT`, and `SELECT` on `performance_schema`.
+
+Verified live on `mysql-exp`:
+
+| Check | Result |
+|---|---|
+| Secret | `mysql-exp-exporter` with `password` + `init.sql` (CREATE USER/GRANT) |
+| Pod | `mysql` + `exporter`, **2/2 Running** |
+| Exporter scrape | `mysql_up 1`, args `--mysqld.username=stratus_exporter` |
+| Grants | `SHOW PROCESSLIST` as the user; 330 rows from `performance_schema.global_status` |
+
+The init file only runs on an empty data directory; databases created before
+this change keep their old exporter configuration until recreated (or the user
+is created manually). Tests unchanged at 281 control-plane + 31 operator
+(423 total).
+
 ### Backup pod cleanup (loop 631)
 
 Deleting a backup or a database left completed Job pods behind: deleting a Job

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **631 loops**. This pass (610-622) completed multi-cluster end
+> Snapshot after **632 loops**. This pass (610-622) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, and started bundled MySQL:
 >
@@ -32,6 +32,7 @@
 > - **629** local-image second-release install smoke test
 > - **630** `make hosts` for browser access
 > - **631** backup Job pod cleanup
+> - **632** dedicated MySQL exporter user
 >
 > Remaining v1.0: public install/publishing (images/CNPG/Zot/BuildKit and a
 > real host), keyless cosign, and multi-node HA.
@@ -90,6 +91,13 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 632 shipped:** dedicated MySQL exporter user. The operator creates a
+  `<db>-exporter` Secret (password + init SQL), mounts it at
+  `/docker-entrypoint-initdb.d`, and gives `stratus_exporter` PROCESS,
+  REPLICATION CLIENT, and SELECT on performance_schema; the sidecar uses it
+  instead of root. Verified live: 2/2 containers, `mysql_up 1`, processlist and
+  330 performance_schema rows as the user. Existing databases keep the old
+  setup until recreated. Tests 281 control-plane + 31 operator (423 total).
 - **Loop 631 shipped:** backup pod cleanup. Deleting backups/databases now
   removes orphaned completed Job pods by `job-name` (delete_for_database,
   single delete, verify). Verified live: one backup pod before delete, zero

@@ -429,6 +429,28 @@ pub async fn reconcile_database(database: Arc<Database>, ctx: Arc<Context>) -> R
         )
         .await?;
 
+    if database_is_mysql(&database) {
+        let exporter_name = format!("{name}-exporter");
+        let exporter_password = match secrets.get_opt(&exporter_name).await? {
+            Some(secret) => secret
+                .data
+                .and_then(|data| data.get("password").cloned())
+                .map(|password| String::from_utf8_lossy(&password.0).to_string())
+                .unwrap_or_else(generate_password),
+            None => generate_password(),
+        };
+        secrets
+            .patch(
+                &exporter_name,
+                &params,
+                &Patch::Apply(crate::resources::mysql_exporter_secret_for(
+                    &database,
+                    &exporter_password,
+                )),
+            )
+            .await?;
+    }
+
     let mysql = database_is_mysql(&database);
 
     let pvcs: Api<PersistentVolumeClaim> = Api::namespaced(ctx.client.clone(), &namespace);

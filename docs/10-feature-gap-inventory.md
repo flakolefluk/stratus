@@ -62,7 +62,7 @@ between you and that sentence.
 | 9 | Secrets | **Partial** | Masked + reveal-audited; staged values and organization-wide secrets live in K8s Secrets, the doctor promotes spec secrets, release snapshots are sealed at rest (408), sensitive `env` values are sealed in the `Environment` CR (414), staged settings are sealed in Postgres (417), and `maintenance:reseal-secrets` rotates/reseals all three (418). The key can come from a mounted file (`STRATUS_SECRET_KEY_FILE`) or a Vault Transit ciphertext (`vault:v1:` with `STRATUS_KMS_*`, loop 501); a failed unwrap aborts boot. |
 | 10 | Domains/TLS | **Done** | Public ACME proof, external-dns, automated wildcard |
 | 11 | Postgres | **Done** | HA validation, PITR drill on a real multi-node cluster; Prometheus exporter sidecar (loop 627) |
-| 12 | MySQL | **Partial** | External MySQL via `external` + `url` (loop 398); bundled MySQL provisioning, stats, activity, terminate, user management, tuning, `mysqldump` backups/restore/verify/clone/schedules, and Prometheus metrics (loop 626) shipped. Minor: dedicated exporter user |
+| 12 | MySQL | **Partial** | External MySQL via `external` + `url` (loop 398); bundled MySQL provisioning, stats, activity, terminate, user management, tuning, `mysqldump` backups/restore/verify/clone/schedules, and Prometheus metrics (loop 626) shipped, with a dedicated exporter user (loop 632). |
 | 13 | Valkey | **Done** | — |
 | 14 | Object storage | **Done** | External S3 (including R2) and bundled SeaweedFS via `objectStorage.enabled` |
 | 15 | Managed queues | **Done** | SQS adapter, richer failed-job triage |
