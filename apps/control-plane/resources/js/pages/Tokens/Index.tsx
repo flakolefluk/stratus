@@ -3,6 +3,9 @@ type Token = {
     name: string;
     scopes: string;
     actor: string;
+    budget_requests: number | null;
+    budget_used: number;
+    budget_remaining: number | null;
     last_used_at: string | null;
     last_used_ip: string | null;
     expires_at: string | null;
@@ -61,6 +64,10 @@ export default function TokensIndex({
                                 {token.organization ? ` · org ${token.organization}` : ''}
                                 {token.application ? ` · app ${token.application}` : ''}
                                 {token.environment ? ` · env ${token.environment}` : ''}
+                                {' · '}
+                                {token.budget_requests !== null
+                                    ? `budget ${token.budget_used}/${token.budget_requests}`
+                                    : 'budget unlimited'}
                                 {' · '}
                                 rate {token.rate_limit_used}/{token.rate_limit_per_minute} per min
                                 {token.rate_limit_reset_seconds > 0
@@ -129,6 +136,16 @@ export default function TokensIndex({
                             <option value="human">Human</option>
                             <option value="agent">Agent (must confirm destructive actions)</option>
                         </select>
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Request budget (optional)</span>
+                        <input
+                            type="number"
+                            name="budget_requests"
+                            min={1}
+                            placeholder="unlimited"
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
                     </label>
                     <label className="text-sm">
                         <span className="block text-neutral-500">Expires in days</span>

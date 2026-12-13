@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **638 loops**. This pass (610-637) completed multi-cluster end
+> Snapshot after **639 loops**. This pass (610-637) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL story, verified a CNPG install, and started
 > the agent-first program:
@@ -40,6 +40,7 @@
 > - **636** MCP effect annotations, confirm, and dry-run
 > - **637** `/llms.txt` agent discovery and quickstart
 > - **638** control-plane effect policy and agent tokens
+> - **639** capability scopes and token budgets
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA. Agent-first next: scopes/budgets,
@@ -58,10 +59,10 @@
   LLM agent. It is the substrate for **external** agents (coding agents, chat
   agents, CI) acting with scoped tokens. Do not build a Stratus-owned deploy
   doctor, incident agent, or background reasoner.
-- **Agent-first next:** agent tokens now exist (`actor=human|agent`) and the
-  control plane enforces the destructive gate (loop 638). Next: `read/deploy/
-  manage/admin` scopes and per-token budgets, digest-bound approvals, then tool
-  profiles and client setup polish.
+- **Agent-first next:** agent tokens exist (`actor=human|agent`), the
+  destructive gate is enforced (loop 638), and scopes/budgets are live (loop
+  639). Next: digest-bound approvals (signed link, expiry, approve/amend/ask/
+  reject), then tool profiles and client setup polish.
 - **CI:** GitHub Actions stays on the free tier (no billing); hosted CI cannot
   gate anything. `make ci` and `make doctor` locally are the proof. The
   Terraform provider release workflow has never run.
@@ -70,7 +71,7 @@
   postgres, valkey), 0 Jobs; health/staging/HTTPS all **200**; no managed
   databases; cluster registry empty; only `siren` installed; Zot catalog
   `siren` + `stratus/rust`; cert-manager v1.21.3 with the `stratus-ca` issuer;
-  disk **~7.0 GB**; kubectl context `kind-stratus`. The CNPG operator and its
+  disk **~7.3 GB**; kubectl context `kind-stratus`. The CNPG operator and its
   images are removed after loop 633; the local install harness re-installs
   them on demand. A remote MCP server is running on `127.0.0.1:8081`
   (`/tmp/stratus-mcp --http`); restart it with
@@ -86,7 +87,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 289 control-plane + 31 operator (432 total), 6 Go provider tests + 2 acceptance,
+- **Tests:** 291 control-plane + 31 operator (434 total), 6 Go provider tests + 2 acceptance,
   281 MCP tools; Rust client 233 models / 344 methods.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
@@ -112,6 +113,14 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 639 shipped:** capability scopes and budgets. Token scopes are a
+  ladder (read < deploy < manage < admin; `write` ranks as admin for legacy
+  tokens), enforced from method/path/effect with `403 insufficient_scope`;
+  `budget_requests` caps lifetime requests with `429 budget_exhausted` and
+  budget headers. Dashboard/CSV/OpenAPI/client/CLI/MCP updated. Verified live
+  with deploy, manage, admin, and budget probes. `make ci` green at 291
+  control-plane + 31 operator (434 total); `make doctor` green; 6 pods, 0 jobs,
+  disk 7.3 GB.
 - **Loop 638 shipped:** control-plane effect policy. Tokens carry `actor`
   (`human` default, `agent`); agent tokens get `428` plus a server-generated
   plan for destructive requests unless they confirm, and any bearer token can

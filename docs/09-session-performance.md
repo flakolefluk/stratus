@@ -199,6 +199,17 @@ kind. CNPG 1.31.0's CRDs exceed the client-side apply annotation limit; use
 `kubectl apply --server-side --force-conflicts`. The first install surfaced a
 real chart bug (bundled URL password), which is the point of the harness.
 
+### Capability scopes and budgets (loop 639)
+
+One MCP, one CLI, and one control-plane release build (the three share a target
+in sequence, then it is removed). The budget header arithmetic was tightened
+mid-build; because the control-plane phase compiles last, the change landed in
+the same build rather than forcing a restart.
+
+Lesson: an update macro may mutate the model it writes, so compute "remaining"
+from a value captured before the update instead of re-reading the field
+afterwards.
+
 ### Control-plane effect policy (loop 638)
 
 One control-plane release build plus one MCP build. The first control-plane

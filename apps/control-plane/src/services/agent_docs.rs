@@ -44,9 +44,12 @@ pub fn llms_txt() -> String {
 Create an API token in the dashboard (Tokens) or with
 `stratus token-create --actor agent`. Agent tokens answer to the destructive
 gate: a DELETE (or prune/purge/restore/...) needs `X-Stratus-Confirm: true`;
-`X-Stratus-Dry-Run: true` returns a plan and executes nothing. Tokens can be
-scoped to an organization, application, or environment and can expire. Send the
-token as `Authorization: Bearer <token>`; never put it in a URL.
+`X-Stratus-Dry-Run: true` returns a plan and executes nothing. Scopes are a
+ladder: `read` < `deploy` < `manage` < `admin` (`write` is the legacy full
+credential). Add `--budget <requests>` to cap lifetime use; past it the API
+returns `429 budget_exhausted`. Tokens can be scoped to an organization,
+application, or environment and can expire. Send the token as
+`Authorization: Bearer <token>`; never put it in a URL.
 
 ## Connect an agent (Claude Code)
 
@@ -81,6 +84,8 @@ Generic MCP client config:
   print them.
 - Production deploys respect environment approval settings; a deployment can
   stay pending until a human approves it.
+- Scoped tokens get `403 insufficient_scope` when the capability is too low;
+  do not retry with the same token.
 - Errors come back as `isError: true` with a human-readable message; read it
   before retrying.
 "#

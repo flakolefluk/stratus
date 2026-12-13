@@ -352,7 +352,7 @@ enum Command {
     TokenCreate {
         #[arg(long)]
         name: String,
-        /// Comma-separated scopes (default read,write).
+        /// Comma-separated scopes: read, deploy, manage, admin (default read,write).
         #[arg(long)]
         scopes: Option<String>,
         /// Restrict the token to one organization slug.
@@ -370,6 +370,9 @@ enum Command {
         /// confirm destructive requests.
         #[arg(long, value_name = "human|agent")]
         actor: Option<String>,
+        /// Lifetime request budget; omit for unlimited.
+        #[arg(long)]
+        budget: Option<i64>,
     },
     /// Delete an API token.
     TokenDelete { token: i64 },
@@ -3745,6 +3748,10 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                             token["name"].as_str().unwrap_or("-").to_string(),
                             token["scopes"].as_str().unwrap_or("-").to_string(),
                             token["actor"].as_str().unwrap_or("human").to_string(),
+                            match token["budget_requests"].as_i64() {
+                                Some(limit) => format!("{}/{}", token["budget_used"].as_i64().unwrap_or(0), limit),
+                                None => "-".to_string(),
+                            },
                             token["last_used_ip"].as_str().unwrap_or("-").to_string(),
                             token["expires_at"].as_str().unwrap_or("-").to_string(),
                             format!(
@@ -3756,7 +3763,10 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                     })
                     .collect::<Vec<_>>();
 
-                print_table(&["ID", "NAME", "SCOPES", "ACTOR", "LAST IP", "EXPIRES", "RATE"], &rows);
+                print_table(
+                    &["ID", "NAME", "SCOPES", "ACTOR", "BUDGET", "LAST IP", "EXPIRES", "RATE"],
+                    &rows,
+                );
             }
         }
         Command::TokenCreate {
@@ -3767,6 +3777,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             user,
             expires_in_days,
             actor,
+            budget,
         } => {
             let scopes = scopes.map(|scopes| {
                 scopes
@@ -3787,6 +3798,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         "user": user,
                         "expires_in_days": expires_in_days,
                         "actor": actor,
+                        "budget_requests": budget,
                     }),
                 )
                 .await?;
@@ -3796,9 +3808,13 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             } else {
                 println!("token: {}", result["token"].as_str().unwrap_or("?"));
                 println!(
-                    "id={} actor={} application={} expires={}",
+                    "id={} actor={} budget={} application={} expires={}",
                     result["id"],
                     result["actor"].as_str().unwrap_or("human"),
+                    result["budget_requests"]
+                        .as_i64()
+                        .map(|budget| budget.to_string())
+                        .unwrap_or_else(|| "unlimited".to_string()),
                     result["application"].as_str().unwrap_or("-"),
                     result["expires_at"].as_str().unwrap_or("never")
                 );

@@ -12,6 +12,17 @@ info:
     delete-pattern/revoke/discard/reset/clear). Without confirmation the API
     answers `428` with a plan. Send `X-Stratus-Dry-Run: true` on any request for
     a `200` plan without executing, or `X-Stratus-Confirm: true` to execute.
+
+    Scopes form a ladder: `read` (GET), `deploy` (deploy, rollback, restart,
+    cancel, commands, canary), `manage` (configuration and resource writes),
+    and `admin` (destructive actions plus tokens, users, roles, members,
+    clusters, and maintenance). `write` is the legacy full credential and is
+    equivalent to `admin`. A request that exceeds the token's capability gets
+    `403` with `code: insufficient_scope`.
+
+    A token may carry a lifetime `budget_requests`. Requests beyond it get `429`
+    with `code: budget_exhausted`; `X-Stratus-Budget-Limit` and
+    `X-Stratus-Budget-Remaining` are returned on responses.
 servers:
   - url: http://127.0.0.1:8000/api
     description: Local
@@ -6295,7 +6306,7 @@ paths:
                   type: array
                   items:
                     type: string
-                    enum: [read, write]
+                    enum: [read, deploy, manage, admin, write]
                 expires_in_days:
                   type: integer
                   minimum: 0
@@ -6316,6 +6327,10 @@ paths:
                   enum: [human, agent]
                   default: human
                   description: Agent tokens must confirm destructive requests
+                budget_requests:
+                  type: integer
+                  minimum: 1
+                  description: Lifetime request budget; omit for unlimited
       responses:
         "200":
           description: Token (plaintext returned once)
@@ -8051,6 +8066,12 @@ components:
         actor:
           type: string
           enum: [human, agent]
+        budget_requests:
+          type: [integer, "null"]
+        budget_used:
+          type: integer
+        budget_remaining:
+          type: [integer, "null"]
         last_used_at:
           type: [string, "null"]
         last_used_ip:
@@ -8092,6 +8113,8 @@ components:
         actor:
           type: string
           enum: [human, agent]
+        budget_requests:
+          type: [integer, "null"]
         expires_at:
           type: [string, "null"]
         application:

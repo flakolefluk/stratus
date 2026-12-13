@@ -1,7 +1,40 @@
-//! API token generation and hashing.
+//! API token generation, hashing, capabilities, and budgets.
 
 use rand::Rng;
 use sha2::{Digest, Sha256};
+
+use crate::services::effects::{self, Effect};
+
+/// Capability ladder. A token holding a rung may use every rung below it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Capability {
+    Read = 1,
+    Deploy = 2,
+    Manage = 3,
+    Admin = 4,
+}
+
+impl Capability {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Capability::Read => "read",
+            Capability::Deploy => "deploy",
+            Capability::Manage => "manage",
+            Capability::Admin => "admin",
+        }
+    }
+
+    fn from_scope(scope: &str) -> Option<Capability> {
+        match scope {
+            "read" => Some(Capability::Read),
+            "deploy" => Some(Capability::Deploy),
+            "manage" => Some(Capability::Manage),
+            // `write` predates the ladder and meant the full credential.
+            "admin" | "write" => Some(Capability::Admin),
+            _ => None,
+        }
+    }
+}
 
 pub fn generate() -> (String, String) {
     let random: String = rand::rng()
@@ -30,8 +63,10 @@ pub fn normalize_scopes(requested: &[String]) -> Result<String, String> {
         .map(|scope| scope.trim().to_ascii_lowercase())
         .collect::<Vec<_>>();
 
-    if let Some(unknown) = scopes.iter().find(|scope| !matches!(scope.as_str(), "read" | "write")) {
-        return Err(format!("unknown scope `{unknown}`; expected read or write"));
+    if let Some(unknown) = scopes.iter().find(|scope| Capability::from_scope(scope).is_none()) {
+        return Err(format!(
+            "unknown scope `{unknown}`; expected read, deploy, manage, admin, or write"
+        ));
     }
 
     scopes.sort();
@@ -40,8 +75,74 @@ pub fn normalize_scopes(requested: &[String]) -> Result<String, String> {
     Ok(scopes.join(","))
 }
 
+/// The strongest capability a token holds.
+pub fn capability(scopes: &str) -> Capability {
+    scopes
+        .split(',')
+        .filter_map(|scope| Capability::from_scope(scope.trim()))
+        .max()
+        .unwrap_or(Capability::Read)
+}
+
 pub fn has_scope(scopes: &str, required: &str) -> bool {
-    scopes.split(',').any(|scope| scope == required)
+    let Some(required) = Capability::from_scope(required) else {
+        return false;
+    };
+
+    capability(scopes) >= required
+}
+
+/// The capability a request needs.
+pub fn required_capability(method: &str, path: &str) -> Capability {
+    if effects::classify(method, path) == Effect::Destructive {
+        return Capability::Admin;
+    }
+
+    let method = method.to_ascii_uppercase();
+    let path = path.strip_prefix("/api").unwrap_or(path).to_ascii_lowercase();
+
+    // Credential and identity surfaces are admin even for reads.
+    if path.starts_with("/tokens")
+        || path.starts_with("/users")
+        || path.starts_with("/clusters")
+        || path.starts_with("/maintenance")
+        || path.starts_with("/metrics")
+        || path.starts_with("/invitations")
+        || path.contains("/roles")
+        || path.contains("/members")
+    {
+        return Capability::Admin;
+    }
+
+    if matches!(method.as_str(), "GET" | "HEAD" | "OPTIONS") {
+        return Capability::Read;
+    }
+
+    if [
+        "/deploy",
+        "/rollback",
+        "/restart",
+        "/cancel",
+        "/commands",
+        "/canary",
+        "/retry",
+    ]
+    .iter()
+    .any(|fragment| path.contains(fragment))
+    {
+        return Capability::Deploy;
+    }
+
+    Capability::Manage
+}
+
+/// Requests a token may still spend, if it has a budget.
+pub fn budget_remaining(limit: Option<i64>, used: Option<i64>) -> Option<i64> {
+    limit.map(|limit| (limit - used.unwrap_or(0)).max(0))
+}
+
+pub fn budget_exhausted(limit: Option<i64>, used: Option<i64>) -> bool {
+    limit.is_some_and(|limit| used.unwrap_or(0) >= limit)
 }
 
 #[cfg(test)]
@@ -55,13 +156,67 @@ mod tests {
             normalize_scopes(&["write".to_string(), "read".to_string(), "write".to_string()]).unwrap(),
             "read,write"
         );
-        assert!(normalize_scopes(&["admin".to_string()]).is_err());
+        assert_eq!(
+            normalize_scopes(&["deploy".to_string(), "read".to_string()]).unwrap(),
+            "deploy,read"
+        );
+        assert!(normalize_scopes(&["robot".to_string()]).is_err());
     }
 
     #[test]
-    fn checks_scopes() {
-        assert!(has_scope("read,write", "read"));
-        assert!(has_scope("read,write", "write"));
-        assert!(!has_scope("read", "write"));
+    fn capabilities_form_a_ladder() {
+        assert_eq!(capability("read"), Capability::Read);
+        assert_eq!(capability("read,deploy"), Capability::Deploy);
+        assert_eq!(capability("manage"), Capability::Manage);
+        assert_eq!(capability("read,write"), Capability::Admin);
+        assert_eq!(capability("admin"), Capability::Admin);
+
+        assert!(has_scope("read,deploy", "read"));
+        assert!(has_scope("read,deploy", "deploy"));
+        assert!(!has_scope("read,deploy", "manage"));
+        assert!(!has_scope("read,deploy", "admin"));
+        assert!(has_scope("read,write", "admin"));
+        assert!(has_scope("manage", "deploy"));
+    }
+
+    #[test]
+    fn classifies_required_capabilities() {
+        assert_eq!(required_capability("GET", "/api/applications"), Capability::Read);
+        assert_eq!(
+            required_capability("POST", "/api/environments/staging/deploy"),
+            Capability::Deploy
+        );
+        assert_eq!(
+            required_capability("POST", "/api/deployments/3/rollback"),
+            Capability::Deploy
+        );
+        assert_eq!(
+            required_capability("PATCH", "/api/environments/staging"),
+            Capability::Manage
+        );
+        assert_eq!(
+            required_capability("DELETE", "/api/applications/foo"),
+            Capability::Admin
+        );
+        assert_eq!(required_capability("POST", "/api/tokens"), Capability::Admin);
+        assert_eq!(required_capability("GET", "/api/tokens"), Capability::Admin);
+        assert_eq!(
+            required_capability("POST", "/api/organizations/acme/roles"),
+            Capability::Admin
+        );
+        assert_eq!(
+            required_capability("POST", "/api/organizations/acme/members"),
+            Capability::Admin
+        );
+    }
+
+    #[test]
+    fn tracks_budgets() {
+        assert_eq!(budget_remaining(None, Some(3)), None);
+        assert_eq!(budget_remaining(Some(5), Some(2)), Some(3));
+        assert_eq!(budget_remaining(Some(5), Some(9)), Some(0));
+        assert!(!budget_exhausted(Some(5), Some(4)));
+        assert!(budget_exhausted(Some(5), Some(5)));
+        assert!(budget_exhausted(None, Some(99)) == false);
     }
 }

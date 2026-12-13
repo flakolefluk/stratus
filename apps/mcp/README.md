@@ -229,4 +229,6 @@ The **control plane** is the authority. The server forwards
 `X-Stratus-Confirm` / `X-Stratus-Dry-Run`, and an `actor=agent` token gets
 `428` plus a plan for an unconfirmed destructive call. Create agent tokens with
 `stratus token-create --name agent --actor agent` or
-`create_api_token` (`actor: "agent"`).`
+`create_api_token` (`actor: "agent"`). Scopes form a ladder:
+`read` < `deploy` < `manage` < `admin` (`write` ranks as admin), and
+`budget_requests` caps lifetime calls with a `429 budget_exhausted` error.`

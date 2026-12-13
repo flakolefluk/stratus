@@ -10,8 +10,13 @@ agents use the same interface and security model (ADR-0010).
 
 - Dashboard → **Tokens** → create a token with **Actor: Agent**, scoped to the
   organization, application, or environment the agent should manage.
-- Or `stratus token-create --name agent --actor agent --scopes read,write`.
-- Tokens can expire; use a short lifetime for agents.
+- Or `stratus token-create --name agent --actor agent --scopes read,deploy
+  --budget 5000`.
+- Scopes are a ladder: `read` < `deploy` (deploy, rollback, restart, commands)
+  < `manage` (configuration and resource writes) < `admin` (deletes, tokens,
+  roles, members, clusters). `write` is the legacy full credential.
+- `--budget` caps lifetime requests; past it the API returns `429
+  budget_exhausted`. Tokens can expire; use a short lifetime for agents.
 
 Send it as `Authorization: Bearer <token>`; never put a token in a URL.
 
@@ -85,9 +90,9 @@ instead of retrying.
 
 ## 5. What agents cannot do yet
 
-- Agent tokens exist (`actor=agent`) and are gated server-side. Finer scopes
-  (`read/deploy/manage/admin`) and per-token budgets are designed in ADR-0010
-  but the API still exposes `read/write`.
+- Agent tokens exist (`actor=agent`), scopes are a `read/deploy/manage/admin`
+  ladder, and budgets cap lifetime requests. Organization-wide budgets and
+  digest-bound approval links are still pending.
 - Approvals are per environment (`requireApproval`); digest-bound approval
   links and agent attribution are the next slices.
 - Tool profiles (`read`, `deploy`, `admin`) are not exposed yet; the full

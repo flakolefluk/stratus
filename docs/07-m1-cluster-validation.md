@@ -8213,6 +8213,39 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Capability scopes and token budgets (loop 639)
+
+Token scopes became a capability ladder, and tokens can carry a lifetime
+request budget:
+
+- `read` < `deploy` (deploy, rollback, restart, cancel, commands, canary)
+  < `manage` (configuration and resource writes) < `admin` (destructive
+  actions plus tokens, users, roles, members, clusters, maintenance).
+  `write` is the legacy full credential and ranks as `admin`, so existing
+  `read,write` tokens keep working.
+- The control plane derives the required capability from method, path, and the
+  effect classifier. A token that lacks it gets `403` with
+  `code: insufficient_scope`, `required`, and `granted`.
+- `budget_requests` caps lifetime API requests. Requests past the cap get `429`
+  with `code: budget_exhausted`; responses carry `X-Stratus-Budget-Limit` and
+  `X-Stratus-Budget-Remaining`. Rejected requests (401/403/428) do not spend
+  budget.
+- Surfaces: dashboard form/rows, CSV, OpenAPI, generated client, CLI
+  (`token-create --scopes read,deploy --budget 100`, `tokens` table), MCP
+  (`create_api_token` scopes enum and `budget_requests`).
+
+Verified live:
+
+| Check | Result |
+|---|---|
+| `read,deploy` agent token: `GET /api/applications` | `200`, budget headers |
+| Same token: `PATCH /api/environments/staging` | `403 insufficient_scope` (`required=manage`) |
+| Same token: `DELETE /api/applications/...` | `403` (admin), not `428` |
+| Same token: `POST /api/environments/missing/deploy` | `404` (scope allowed) |
+| `budget_requests=3`, four reads | `200,200,200,429 budget_exhausted` |
+| `read,write` admin token | unchanged (`GET /api/tokens` 200) |
+| CLI/MCP token creation with scopes and budget | echoed back |
+
 ### Control-plane effect policy and agent tokens (loop 638)
 
 The destructive-effect policy moved from the MCP server into the control plane,
