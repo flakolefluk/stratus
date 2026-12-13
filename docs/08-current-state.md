@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **629 loops**. This pass (610-622) completed multi-cluster end
+> Snapshot after **631 loops**. This pass (610-622) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, and started bundled MySQL:
 >
@@ -30,6 +30,8 @@
 > - **627** PostgreSQL Prometheus metrics sidecar
 > - **628** MySQL 8.0/8.4 version selection
 > - **629** local-image second-release install smoke test
+> - **630** `make hosts` for browser access
+> - **631** backup Job pod cleanup
 >
 > Remaining v1.0: public install/publishing (images/CNPG/Zot/BuildKit and a
 > real host), keyless cosign, and multi-node HA.
@@ -88,6 +90,13 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 631 shipped:** backup pod cleanup. Deleting backups/databases now
+  removes orphaned completed Job pods by `job-name` (delete_for_database,
+  single delete, verify). Verified live: one backup pod before delete, zero
+  after cascade. Tests 281 control-plane + 31 operator (423 total).
+- **Loop 630 shipped:** `make hosts`/`make hosts-check` (scripts/dev-hosts.sh)
+  add/verify `/etc/hosts` entries and probe the gateway; docs/12 has the
+  browser URL list. Tested against a temp hosts file.
 - **Loop 629 shipped:** local install smoke test. `scripts/install-local-release.sh`
   (`make install-local`) builds images from prebuilt Linux binaries via
   `deploy/images/local`, loads them into kind, and installs a second release
@@ -1875,7 +1884,7 @@ Host processes and port-forwards are started manually; see **Restart** below.
 - API: `http://127.0.0.1:8000/api/...`
 - Health: `http://127.0.0.1:8000/up`, gateway `http://127.0.0.1:18084/healthz`
 - Production Siren: `http://127.0.0.1:18084/siren`
-- Staging: `http://staging.siren.local:18084/siren` (hosts entry needed)
+- Staging: `http://staging.siren.local:18084/siren` (`make hosts` adds the entry)
 - PR 7: `http://pr-7.siren.local:18084/siren` (hosts entry needed)
 - Reverb WS: `ws://ws.siren.local:18084/app/siren-key?...` (hosts entry needed)
 

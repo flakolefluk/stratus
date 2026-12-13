@@ -4,7 +4,7 @@ CARGO ?= $(HOME)/.cargo/bin/cargo
 KUBECTL ?= kubectl
 HELM ?= helm
 
-.PHONY: help test fmt clippy check check-light check-heavy dev cluster helm-lint chart-check yaml install install-local clean
+.PHONY: help test fmt clippy check check-light check-heavy dev cluster helm-lint chart-check yaml install install-local hosts hosts-check clean
 
 help:
 	@echo "Stratus — common targets"
@@ -18,6 +18,8 @@ help:
 	@echo "  make yaml        Parse all YAML files with Ruby"
 	@echo "  make install     Print the k3s install command"
 	@echo "  make install-local  Install a second release from locally built images"
+	@echo "  make hosts       Add siren.local hostnames to /etc/hosts (sudo)"
+	@echo "  make hosts-check Report whether the hostnames resolve"
 
 test:
 	$(CARGO) test --manifest-path crates/domain/Cargo.toml --offline
@@ -81,6 +83,12 @@ chart-check:
 
 yaml:
 	ruby -e 'require "yaml"; files = Dir.glob("{deploy/compose,deploy/dev/kind,deploy/helm/stratus/crds,packages}/**/*.{yaml,yml}").reject { |f| f.include?("node_modules") } + ["deploy/helm/stratus/values.yaml"]; files.each { |f| YAML.load_file(f); puts "ok #{f}" }'
+
+hosts:
+	./scripts/dev-hosts.sh --apply
+
+hosts-check:
+	./scripts/dev-hosts.sh
 
 install-local:
 	STRATUS_BIN_DIR=$${STRATUS_BIN_DIR:-/tmp} ./scripts/install-local-release.sh

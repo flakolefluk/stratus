@@ -8125,6 +8125,18 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### Backup pod cleanup (loop 631)
+
+Deleting a backup or a database left completed Job pods behind: deleting a Job
+with background propagation can orphan its pod. The backups service now
+removes pods by their `job-name` label after deleting the Job, for
+`delete_for_database`, single-backup deletes, and verify Jobs.
+
+Verified live: `pg-orphan` backup succeeded (1 pod), deleting the database
+returned 204 and left **0** pods for the backup or database.
+
+Tests unchanged at 281 control-plane + 31 operator (423 total).
+
 ### Local install smoke test (loop 629)
 
 `scripts/install-local-release.sh` (also `make install-local`) builds the four

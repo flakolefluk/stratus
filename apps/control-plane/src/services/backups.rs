@@ -81,6 +81,24 @@ impl BackupTarget {
         }
     }
 
+    /// Deleting a Job normally removes its pods, but background propagation
+    /// can leave completed pods behind; remove them by their `job-name` label.
+    async fn delete_job_pods(&self, job: &str) {
+        let pods: Api<Pod> = Api::namespaced(self.client.clone(), &self.namespace);
+        let Ok(list) = pods
+            .list(&ListParams::default().labels(&format!("job-name={job}")))
+            .await
+        else {
+            return;
+        };
+
+        for pod in list.items {
+            if let Some(name) = pod.metadata.name {
+                let _ = pods.delete(&name, &DeleteParams::default()).await;
+            }
+        }
+    }
+
     fn storage(&self) -> PersistentVolumeClaim {
         PersistentVolumeClaim {
             metadata: ObjectMeta {
@@ -301,6 +319,7 @@ impl BackupTarget {
                 jobs.delete(&name, &Default::default())
                     .await
                     .map_err(|error| error.to_string())?;
+                self.delete_job_pods(&name).await;
             }
             deleted += 1;
         }
@@ -761,6 +780,7 @@ echo "restored into $TARGET_DB"
                 if status.failed.unwrap_or(0) > 0 {
                     let logs = self.job_logs(&name, verify_container).await.unwrap_or_default();
                     let _ = jobs.delete(&name, &DeleteParams::background()).await;
+                    self.delete_job_pods(&name).await;
                     return Err(format!("backup verification failed: {logs}"));
                 }
             }
@@ -769,6 +789,7 @@ echo "restored into $TARGET_DB"
 
         if !finished {
             let _ = jobs.delete(&name, &DeleteParams::background()).await;
+            self.delete_job_pods(&name).await;
             return Err("backup verification timed out".to_string());
         }
 
@@ -779,6 +800,7 @@ echo "restored into $TARGET_DB"
             .and_then(|value| value.parse::<i64>().ok())
             .unwrap_or(0);
         let _ = jobs.delete(&name, &DeleteParams::background()).await;
+        self.delete_job_pods(&name).await;
 
         audit::record(
             "backup.verified",
@@ -1112,6 +1134,7 @@ echo "restored into $TARGET_DB"
         jobs.delete(name, &Default::default())
             .await
             .map_err(|error| error.to_string())?;
+        self.delete_job_pods(name).await;
 
         audit::record("backup.deleted", "backup", name, json!({})).await;
 

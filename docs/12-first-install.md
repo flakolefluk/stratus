@@ -185,3 +185,23 @@ STRATUS_BIN_DIR=/tmp/stratus-linux-bin make install-local
 The script health-checks `/api/health` with the release host as `Host` (the app
 rejects other hosts with 400) and prints the cleanup commands. It does not
 prove published images, CNPG, Zot, BuildKit, or a fresh node.
+
+## Browser access on the dev machine
+
+The dev gateway answers by `Host` header, so a browser needs the names in
+`/etc/hosts`:
+
+```sh
+make hosts        # appends siren.local + staging/pr-7/ws and flushes DNS (sudo)
+make hosts-check  # report missing entries without changing anything
+```
+
+Then:
+
+- http://siren.local:18084/siren
+- http://staging.siren.local:18084/siren
+- http://pr-7.siren.local:18084/siren
+- Control plane: http://127.0.0.1:8000/login (`stratus-dev` in the dev script)
+
+HTTPS on `:18443` uses the internal CA, so browsers warn until it is trusted;
+use HTTP for local browsing.
