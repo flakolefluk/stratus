@@ -5508,11 +5508,8 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 }
                 "amend" | "ask" => {
                     let note = note.ok_or_else(|| format!("`{decision}` needs a note"))?;
-                    api.post(
-                        &format!("/approvals/{approval}/{decision}"),
-                        &json!({ "note": note }),
-                    )
-                    .await?
+                    api.post(&format!("/approvals/{approval}/{decision}"), &json!({ "note": note }))
+                        .await?
                 }
                 other => return Err(format!("unknown decision `{other}`")),
             };
