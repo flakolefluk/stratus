@@ -8213,6 +8213,21 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Agent discovery and quickstart (loop 637)
+
+`GET /llms.txt` is a public, plain-text discovery document for agents. It names
+the live MCP URL (`STRATUS_MCP_URL`, default `<APP_URL>/mcp`), the JSON API,
+OpenAPI, dashboard and base domain, the bearer model, the first-deploy recipe,
+and the safety rules (confirm/dry-run, write-only secrets, approvals).
+
+`docs/13-agent-quickstart.md` expands the same material for people: token
+creation, client setup for Claude Code/Codex/Cursor/OpenCode, a safe first
+deploy loop, and troubleshooting. It is explicit about what is not there yet
+(agent scopes, budgets, digest-bound approvals, tool profiles).
+
+Verified live: `/llms.txt` returns 200 with the MCP URL, `confirm`/`dry_run`,
+and the deploy recipe; the control-plane test covers the content.
+
 ### MCP effect annotations and destructive gates (loop 636)
 
 The MCP catalog now carries effect annotations and the server enforces a

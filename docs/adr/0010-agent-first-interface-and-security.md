@@ -39,6 +39,12 @@ must not assume a human is present for every step.
 default and delegable by policy.** Coding agents are the beachhead, not a
 separate product tier.
 
+Stratus is the substrate, not the agent: it does not host or embed an LLM
+agent. Every autonomy level below belongs to an **external** agent acting with
+a scoped token — the customer's Claude Code, Codex, Cursor, chat agent, or CI
+job. There is no Stratus-owned deploy doctor, incident responder, or background
+reasoner in this design.
+
 ### 1. Agent-as-principal
 
 Every token records:

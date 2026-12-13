@@ -1,0 +1,100 @@
+//! Agent-facing discovery document served at `/llms.txt`.
+//!
+//! Kept short and stable: agents read this before choosing an interface. Links
+//! point at the live install, not the repository.
+
+use std::env;
+
+fn base_url() -> String {
+    env::var("APP_URL")
+        .unwrap_or_else(|_| "http://127.0.0.1:8000".to_string())
+        .trim_end_matches('/')
+        .to_string()
+}
+
+pub fn mcp_url() -> String {
+    env::var("STRATUS_MCP_URL").unwrap_or_else(|_| format!("{}/mcp", base_url()))
+}
+
+pub fn llms_txt() -> String {
+    let base = base_url();
+    let mcp = mcp_url();
+    let domain = env::var("STRATUS_BASE_DOMAIN").unwrap_or_else(|_| "siren.local".to_string());
+
+    format!(
+        r#"# Stratus
+
+> Self-hosted Laravel Cloud: deploy Laravel Rust applications to Kubernetes you
+> own. Environments, previews, managed databases/caches/queues, TLS, logs,
+> scale-to-zero, and an API/MCP/CLI for agents.
+
+## Interfaces
+
+- Remote MCP (preferred): {mcp}
+  - Streamable HTTP; send `Authorization: Bearer <token>` on every request.
+  - 281 tools. Destructive tools require `confirm: true`; `dry_run: true`
+    returns a plan without executing.
+- JSON API: {base}/api (same bearer token; idempotency keys supported)
+- OpenAPI: {base}/docs/openapi.yaml
+- Dashboard: {base}/login
+- Base domain for environments: {domain}
+
+## Authentication
+
+Create an API token in the dashboard (Tokens) or with `stratus token-create`.
+Tokens can be scoped to an organization, application, or environment and can
+expire. Send it as `Authorization: Bearer <token>`; never put it in a URL.
+
+## Connect an agent (Claude Code)
+
+```sh
+claude mcp add --transport http stratus {mcp} \
+  --header "Authorization: Bearer <token>"
+```
+
+Generic MCP client config:
+
+```json
+{{"mcpServers":{{"stratus":{{"type":"http","url":"{mcp}","headers":{{"Authorization":"Bearer <token>"}}}}}}}}
+```
+
+## First deploy
+
+1. `list_applications` to see what exists.
+2. `create_application` with a name, slug, and repository (GitHub owner/name).
+3. `create_environment` with the application, a branch, an image, and a host.
+4. `deploy` the environment, then `logs` / `get_environment_status` while it
+   rolls out.
+5. Use `rollback_environment` or `restart_environment` on failure.
+6. Prefer preview environments (`create_preview`) before production.
+
+## Safety rules
+
+- Destructive tools (`delete_*`, `prune_*`, `purge_*`, `cleanup_*`,
+  `terminate_*`, `reset_*`) require `confirm: true`; preview with
+  `dry_run: true` first.
+- Secrets are write-only: set values with `set_env_secret`; never ask for or
+  print them.
+- Production deploys respect environment approval settings; a deployment can
+  stay pending until a human approves it.
+- Errors come back as `isError: true` with a human-readable message; read it
+  before retrying.
+"#
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn describes_the_live_install_and_safety_rules() {
+        let text = llms_txt();
+
+        assert!(text.contains("/mcp"));
+        assert!(text.contains("confirm: true"));
+        assert!(text.contains("dry_run: true"));
+        assert!(text.contains("list_applications"));
+        assert!(text.contains("Authorization: Bearer"));
+    }
+}

@@ -1,0 +1,95 @@
+# Agent quickstart
+
+Stratus is agent-first: **your** AI agent can take an application from a
+repository to a running environment, inspect it, and roll it back. Stratus does
+not embed or run an agent of its own; it provides the interface, policy, and
+boundaries. Coding agents are the first audience; chat agents and headless CI
+agents use the same interface and security model (ADR-0010).
+
+## 1. Get a token
+
+- Dashboard → **Tokens** → create a token, scoped to the organization,
+  application, or environment the agent should manage.
+- Or `stratus token-create --name agent --scopes read,write`.
+- Tokens can expire; use a short lifetime for agents.
+
+Send it as `Authorization: Bearer <token>`; never put a token in a URL.
+
+## 2. Connect the agent
+
+Remote MCP (Streamable HTTP) is the preferred interface:
+
+```sh
+# Claude Code
+claude mcp add --transport http stratus https://cloud.example.com/mcp \
+  --header "Authorization: Bearer $STRATUS_TOKEN"
+```
+
+```json
+{
+  "mcpServers": {
+    "stratus": {
+      "type": "http",
+      "url": "https://cloud.example.com/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+Codex CLI: `codex mcp add stratus --url https://cloud.example.com/mcp` and
+complete the bearer setup it prompts for. Cursor, OpenCode, and other MCP
+clients accept the JSON form above (OpenCode uses `"mcp": { "stratus": { "type":
+"remote", "url": ... } }`).
+
+`GET /llms.txt` on the control plane returns the same discovery information
+plus the live MCP URL. API-only agents can use the JSON API at `/api` and the
+OpenAPI document at `/docs/openapi.yaml`.
+
+## 3. Deploy
+
+A safe first loop:
+
+1. `list_applications` — see what exists.
+2. `create_application` with name, slug, and repository (`owner/name`).
+3. `create_environment` with the application, branch, image, and host.
+4. `deploy`, then `logs` / `get_environment_status` until ready.
+5. `create_preview` for changes that should be reviewed first.
+6. `rollback_environment` if the new release is wrong.
+
+Production environments can require approval. A deployment then stays pending
+until a human approves it in the dashboard; the agent should report that state
+instead of retrying.
+
+## 4. Safety
+
+- **Destructive tools** (`delete_*`, `prune_*`, `purge_*`, `cleanup_*`,
+  `terminate_*`, `reset_*`) require `confirm: true`. Call with
+  `dry_run: true` first to see exactly what would run.
+- **Secrets are write-only.** Set them with `set_env_secret`; the API masks
+  them and reveal is a human capability. Never ask for a value in chat.
+- **Read before write.** Use list/get tools and `logs` to build context; do not
+  guess resource names.
+- **One change at a time.** Deploy, observe, then continue. Do not batch
+  destructive changes.
+- **Errors are explicit.** Tool results carry `isError: true` and a message
+  that says what failed; surface it rather than retrying blindly.
+
+## 5. What agents cannot do yet
+
+- Agent-specific scopes (`read/deploy/manage/admin`) and budgets are designed
+  in ADR-0010 but the API still exposes `read/write`.
+- Approvals are per environment (`requireApproval`); digest-bound approval
+  links and agent attribution are the next slices.
+- Tool profiles (`read`, `deploy`, `admin`) are not exposed yet; the full
+  catalog is available with effect annotations.
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| 401 from `/mcp` | Missing, expired, or wrong token |
+| 403 from `/mcp` | Browser Origin not in `STRATUS_MCP_ALLOWED_ORIGINS` |
+| `method not found` | Client speaks an older MCP version; the server is `2025-06-18` |
+| Tool returns `isError` | Read the message; destructive tools need `confirm: true` |
+| Deployment stays pending | The environment requires approval |

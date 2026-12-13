@@ -6,9 +6,10 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **636 loops**. This pass (610-622) completed multi-cluster end
+> Snapshot after **637 loops**. This pass (610-637) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
-> ACME issuance, and started bundled MySQL:
+> ACME issuance, completed the MySQL story, verified a CNPG install, and started
+> the agent-first program:
 >
 > - **610** application `cluster` + deploy/env/secret/command routing
 > - **611** Terraform `stratus_application.cluster`
@@ -37,6 +38,7 @@
 > - **634** ADR-0010 agent-first interface and security model
 > - **635** remote MCP over Streamable HTTP with bearer auth
 > - **636** MCP effect annotations, confirm, and dry-run
+> - **637** `/llms.txt` agent discovery and quickstart
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA. Agent-first next: control-plane
@@ -46,12 +48,18 @@
 
 ### State at this handoff
 
-- **Context:** **~655k / 1,000,000** after loops 620-636. **No in-flight
-  work**, tree clean, everything pushed (`git log --oneline -1`; loop 636 is
-  `04d32bb`). Re-read this file and `docs/09`, run the restart recipe and live
-  checks, then continue the agent-first slices in ADR-0010. Next: move the
-  effect policy into the control plane (API/CLI parity), then agent
-  tokens/scopes/budgets and approvals, then `llms.txt`/quickstart.
+- **Context:** **~675k / 1,000,000** after loops 620-637. **No in-flight
+  work**, tree clean, everything pushed (`git log --oneline -1`; loop 637 is
+  the head commit). Re-read this file and `docs/09`, run the restart recipe and
+  live checks, then continue the agent-first slices in ADR-0010.
+- **Product guardrail (loop 637):** Stratus does **not** embed or run its own
+  LLM agent. It is the substrate for **external** agents (coding agents, chat
+  agents, CI) acting with scoped tokens. Do not build a Stratus-owned deploy
+  doctor, incident agent, or background reasoner.
+- **Agent-first next:** move the MCP effect policy into the control plane so
+  the API/CLI share confirm/dry-run; then agent tokens (actor kind,
+  `read/deploy/manage/admin`, TTL, budgets) and digest-bound approvals; then
+  tool profiles and client setup polish.
 - **CI:** GitHub Actions stays on the free tier (no billing); hosted CI cannot
   gate anything. `make ci` and `make doctor` locally are the proof. The
   Terraform provider release workflow has never run.
@@ -76,7 +84,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 281 control-plane + 31 operator (423 total), 6 Go provider tests + 2 acceptance,
+- **Tests:** 282 control-plane + 31 operator (425 total), 6 Go provider tests + 2 acceptance,
   281 MCP tools; Rust client 233 models / 344 methods.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
@@ -102,6 +110,10 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 637 shipped:** agent discovery. Public `/llms.txt` names the live MCP
+  URL/API/OpenAPI/dashboard, bearer auth, the first-deploy recipe, and safety
+  rules; `docs/13-agent-quickstart.md` covers client setup, a safe deploy loop,
+  and current limits. Verified live and unit-tested.
 - **Loop 636 shipped:** MCP effect gates. All 281 tools carry read-only/
   destructive annotations; destructive tools require `confirm: true`, support
   `dry_run: true` plans, and strip `confirm` when the tool does not declare it.

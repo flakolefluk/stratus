@@ -1,4 +1,5 @@
 pub mod access;
+pub mod agent_docs;
 pub mod api_docs;
 pub mod api_rate_limit;
 pub mod application_export;

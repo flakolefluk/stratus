@@ -198,4 +198,6 @@ Operational gotchas:
   planned but pending, and the distance to v0.1/v0.3/v1.0.
 - `docs/11-github-previews.md` — wiring GitHub/GitLab webhooks, preview
   environment variables, and PR comments.
+- `docs/12-first-install.md` — install runbook, local smoke test, browser access.
+- `docs/13-agent-quickstart.md` — agent setup, first deploy, safety rules.
 - `docs/adr/` — decisions, including ADR-0005 (control plane in Laravel Rust).

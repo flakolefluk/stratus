@@ -199,6 +199,19 @@ kind. CNPG 1.31.0's CRDs exceed the client-side apply annotation limit; use
 `kubectl apply --server-side --force-conflicts`. The first install surfaced a
 real chart bug (bundled URL password), which is the point of the harness.
 
+### Agent-first start (loops 634-637)
+
+Four loops in one pass: ADR-0010, remote MCP, MCP effect gates, and `/llms.txt`.
+The MCP release builds take ~2 minutes; the control-plane build for the
+discovery route dominated wall time (25+ minutes at the handoff).
+
+Lessons: the MCP gate test exposed a design trap — the annotation pass adds
+`confirm` to destructive schemas for discoverability, which then made
+`tool_accepts_confirm` true and skipped stripping the synthetic argument. The
+catalog now records which tools declared `confirm` before annotation. Also keep
+the product framing explicit: Stratus is the substrate for external agents and
+does not embed an agent of its own.
+
 ### Local install smoke test (loop 629)
 
 The install harness needed Linux binaries; the `/tmp` release binaries are
