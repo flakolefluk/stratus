@@ -219,8 +219,11 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
         token.application_id,
         token.environment_id,
         crate::services::effects::with_actor(actor_kind, async {
-            crate::services::access::with_user(user, async {
-                crate::services::audit::with_actor(actor, next.run(request)).await
+            crate::services::audit::with_request_context(ip, user_agent, async {
+                crate::services::access::with_user(user, async {
+                    crate::services::audit::with_actor(actor, next.run(request)).await
+                })
+                .await
             })
             .await
         }),
