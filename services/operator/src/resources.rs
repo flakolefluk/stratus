@@ -1685,6 +1685,49 @@ pub fn database_deployment_for(database: &Database) -> Deployment {
         });
     }
 
+    containers.push(Container {
+        name: "exporter".to_string(),
+        image: Some(
+            std::env::var("STRATUS_PG_EXPORTER_IMAGE")
+                .unwrap_or_else(|_| "prometheuscommunity/postgres-exporter:v0.15.0".to_string()),
+        ),
+        command: Some(vec![
+            "sh".to_string(),
+            "-c".to_string(),
+            "DATA_SOURCE_NAME=\"postgresql://stratus:${PGPASSWORD}@127.0.0.1:5432/stratus?sslmode=disable\" \
+             exec /bin/postgres_exporter --web.listen-address=:9187"
+                .to_string(),
+        ]),
+        env: Some(vec![EnvVar {
+            name: "PGPASSWORD".to_string(),
+            value_from: Some(EnvVarSource {
+                secret_key_ref: Some(SecretKeySelector {
+                    key: "password".to_string(),
+                    name: format!("{name}-credentials"),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }]),
+        ports: Some(vec![ContainerPort {
+            name: Some("metrics".to_string()),
+            container_port: 9187,
+            protocol: Some("TCP".to_string()),
+            ..Default::default()
+        }]),
+        readiness_probe: Some(Probe {
+            tcp_socket: Some(TCPSocketAction {
+                port: IntOrString::Int(9187),
+                ..Default::default()
+            }),
+            initial_delay_seconds: Some(5),
+            period_seconds: Some(10),
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+
     let mut pod_labels = labels.clone();
     pod_labels.insert("stratus.dev/component".to_string(), "database".to_string());
 
@@ -1817,11 +1860,16 @@ pub fn database_service_for(database: &Database) -> Service {
                     protocol: Some("TCP".to_string()),
                     ..Default::default()
                 }];
-                if database_is_mysql(database) {
+                let metrics_port = if database_is_mysql(database) {
+                    Some(9104)
+                } else {
+                    Some(9187)
+                };
+                if let Some(metrics_port) = metrics_port {
                     ports.push(ServicePort {
                         name: Some("metrics".to_string()),
-                        port: 9104,
-                        target_port: Some(IntOrString::Int(9104)),
+                        port: metrics_port,
+                        target_port: Some(IntOrString::Int(metrics_port)),
                         protocol: Some("TCP".to_string()),
                         ..Default::default()
                     });
@@ -2958,6 +3006,14 @@ mod tests {
         let pod = deployment.spec.unwrap().template.spec.unwrap();
         let container = &pod.containers[0];
 
+        assert_eq!(pod.containers.len(), 2);
+        let exporter = &pod.containers[1];
+        assert_eq!(exporter.name, "exporter");
+        assert_eq!(
+            exporter.image.as_deref(),
+            Some("prometheuscommunity/postgres-exporter:v0.15.0")
+        );
+        assert_eq!(exporter.ports.as_ref().unwrap()[0].container_port, 9187);
         assert_eq!(container.image.as_deref(), Some("pgvector/pgvector:pg17"));
         assert_eq!(container.ports.as_ref().unwrap()[0].container_port, 5432);
         assert!(
@@ -2984,7 +3040,16 @@ mod tests {
         assert!(url.contains("siren-db.default.svc.cluster.local:5432/stratus"));
 
         let service = database_service_for(&database);
-        assert_eq!(service.spec.unwrap().ports.unwrap()[0].port, 5432);
+        let service_spec = service.spec.unwrap();
+        assert_eq!(service_spec.ports.as_ref().unwrap()[0].port, 5432);
+        assert!(
+            service_spec
+                .ports
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|port| port.name.as_deref() == Some("metrics") && port.port == 9187)
+        );
     }
 
     #[test]

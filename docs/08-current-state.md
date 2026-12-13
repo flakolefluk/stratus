@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **626 loops**. This pass (610-622) completed multi-cluster end
+> Snapshot after **627 loops**. This pass (610-622) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, and started bundled MySQL:
 >
@@ -27,6 +27,7 @@
 > - **624** MySQL slow queries, parameters, and maintenance
 > - **625** MySQL backups, restore, verify, clone, and schedules
 > - **626** MySQL Prometheus metrics sidecar
+> - **627** PostgreSQL Prometheus metrics sidecar
 >
 > Remaining v1.0: public install/publishing, keyless cosign, and multi-node HA.
 > Reverb/preview injected URLs still point at the local gateway; a real cloud
@@ -80,6 +81,11 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 627 shipped:** Postgres metrics. Managed Postgres Deployments gain a
+  `prometheuscommunity/postgres-exporter` sidecar on 9187 and a `metrics`
+  Service port, matching MySQL's 9104 exporter. Verified live: 2/2 containers,
+  ports 5432/9187, `pg_up 1` with 484 series. Tests unchanged at 281
+  control-plane + 31 operator (423 total).
 - **Loop 626 shipped:** MySQL metrics. MySQL Deployments gain a
   `prom/mysqld-exporter` sidecar on 9104 (configurable image) and the Service a
   `metrics` port; any Prometheus can scrape it. Verified live: 2/2 containers,

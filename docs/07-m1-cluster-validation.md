@@ -8125,6 +8125,24 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### PostgreSQL metrics (loop 627)
+
+Managed Postgres Deployments now include a
+`prometheuscommunity/postgres-exporter:v0.15.0` sidecar (configurable with
+`STRATUS_PG_EXPORTER_IMAGE`) on port 9187, using the pod's credentials through a
+DSN built in the shell, and the database Service exposes a `metrics` port.
+MySQL keeps its 9104 exporter.
+
+Verified live on `pg-metrics`:
+
+| Check | Result |
+|---|---|
+| Pod | `postgres` + `exporter`, **2/2 Running** |
+| Service ports | `postgres:5432`, `metrics:9187` |
+| Exporter scrape | `pg_up 1`, 484 `pg_*` series |
+
+Tests 281 control-plane + 31 operator (423 total).
+
 ### MySQL metrics (loop 626)
 
 MySQL Deployments now include a `prom/mysqld-exporter:v0.16.0` sidecar
