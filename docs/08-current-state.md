@@ -42,9 +42,9 @@
 
 ### State at this handoff
 
-- **Context:** **~487k / 1,000,000** after loops 620-629. **No in-flight
-  work**, tree clean, everything pushed (`git log --oneline -1`; loop 629 is
-  `a051bca`). Re-read this file and `docs/09`, run the restart recipe and live
+- **Context:** **~549k / 1,000,000** after loops 620-633. **No in-flight
+  work**, tree clean, everything pushed (`git log --oneline -1`; loop 633 is
+  `f002ed3`). Re-read this file and `docs/09`, run the restart recipe and live
   checks, then pick from the candidates below.
 - **CI:** GitHub Actions stays on the free tier (no billing); hosted CI cannot
   gate anything. `make ci` and `make doctor` locally are the proof. The
@@ -54,7 +54,9 @@
   postgres, valkey), 0 Jobs; health/staging/HTTPS all **200**; no managed
   databases; cluster registry empty; only `siren` installed; Zot catalog
   `siren` + `stratus/rust`; cert-manager v1.21.3 with the `stratus-ca` issuer;
-  disk **~5.2 GB**; kubectl context `kind-stratus`.
+  disk **~6.5 GB**; kubectl context `kind-stratus`. The CNPG operator and its
+  images are removed after loop 633; the local install harness re-installs
+  them on demand.
 - **Local install:** Linux release binaries for the four images are in
   `/Volumes/PortableSSD/stratus-linux-bin`; `make install-local` uses them to
   build `stratus/*:local` and install a second release. Rebuild them in a
