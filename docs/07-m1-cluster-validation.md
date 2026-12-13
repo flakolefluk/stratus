@@ -8125,6 +8125,34 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### Bundled Postgres install through CNPG (loop 633)
+
+The local install harness now takes `STRATUS_INSTALL_POSTGRES=bundled`:
+it installs CloudNativePG 1.31.0 (server-side apply for the oversized CRDs,
+host-pull + `kind load` because in-node ghcr pulls stalled), and the chart
+provisions a bundled `Cluster` instead of an external database.
+
+The test found a real chart bug: the bundled `DATABASE_URL` used the username as
+the password, but CNPG generates the owner password. The chart now generates a
+`<release>-postgres-credentials` Secret (`username`/`password`) and passes it to
+`bootstrap.initdb.secret`, so the URL and the server agree; the password is
+preserved on upgrades via `lookup`.
+
+Verified on the dev cluster:
+
+| Check | Result |
+|---|---|
+| `helm install stratus-two` with bundled Postgres | release deployed |
+| CNPG Cluster | `Cluster in healthy state`, 1/1 ready |
+| Control plane | rolled out; `/api/health` `{"status":"ok","database":true,...}` |
+| Migrations | 47 tables in the CNPG database, 0 organizations |
+| Gateway `/healthz` | **200** |
+
+Cleanup uninstalled the release, deleted the namespace, removed CNPG and its
+CRDs, and dropped the cached images; the dev release stayed healthy. Zot and
+BuildKit were not enabled (image pulls), so those remain untested in the
+install path. Tests unchanged at 281 control-plane + 31 operator (423 total).
+
 ### Dedicated MySQL exporter user (loop 632)
 
 The metrics sidecar no longer connects as root. The operator creates a

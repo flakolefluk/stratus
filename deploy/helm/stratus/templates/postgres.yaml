@@ -16,6 +16,8 @@ spec:
     initdb:
       database: {{ .Values.postgres.database }}
       owner: {{ .Values.postgres.username }}
+      secret:
+        name: {{ include "stratus.fullname" . }}-postgres-credentials
   monitoring:
     enablePodMonitor: false
 {{- end }}

@@ -183,8 +183,12 @@ STRATUS_BIN_DIR=/tmp/stratus-linux-bin make install-local
 ```
 
 The script health-checks `/api/health` with the release host as `Host` (the app
-rejects other hosts with 400) and prints the cleanup commands. It does not
-prove published images, CNPG, Zot, BuildKit, or a fresh node.
+rejects other hosts with 400) and prints the cleanup commands.
+
+`STRATUS_INSTALL_POSTGRES=bundled` installs CloudNativePG and uses the chart's
+bundled Postgres (`Cluster`) instead of the external database. The images are
+pulled on the host and loaded into kind because in-node pulls can stall. Zot,
+BuildKit, and a fresh node are still outside this smoke test.
 
 ## Browser access on the dev machine
 

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **632 loops**. This pass (610-622) completed multi-cluster end
+> Snapshot after **633 loops**. This pass (610-622) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, and started bundled MySQL:
 >
@@ -33,9 +33,10 @@
 > - **630** `make hosts` for browser access
 > - **631** backup Job pod cleanup
 > - **632** dedicated MySQL exporter user
+> - **633** bundled Postgres install through CNPG
 >
-> Remaining v1.0: public install/publishing (images/CNPG/Zot/BuildKit and a
-> real host), keyless cosign, and multi-node HA.
+> Remaining v1.0: published images, Zot/BuildKit in the install path, a real
+> host, keyless cosign, and multi-node HA.
 > Reverb/preview injected URLs still point at the local gateway; a real cloud
 > metadata endpoint is needed to close the CIDR-exception check.
 
@@ -91,6 +92,14 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 633 shipped:** bundled Postgres install. The harness supports
+  `STRATUS_INSTALL_POSTGRES=bundled` (CNPG 1.31.0 via SSA; host pull + kind
+  load because in-node ghcr pulls stalled). The test found and fixed a chart
+  bug: bundled `DATABASE_URL` used the username as the password; a generated
+  `<release>-postgres-credentials` Secret now feeds `initdb.secret` and the URL
+  (preserved on upgrade). Verified: healthy CNPG cluster, 47 tables,
+  `/api/health` database=true, gateway 200. Zot/BuildKit remain untested.
+  Tests 281 control-plane + 31 operator (423 total).
 - **Loop 632 shipped:** dedicated MySQL exporter user. The operator creates a
   `<db>-exporter` Secret (password + init SQL), mounts it at
   `/docker-entrypoint-initdb.d`, and gives `stratus_exporter` PROCESS,

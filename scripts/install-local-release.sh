@@ -18,6 +18,8 @@ PASSWORD="${STRATUS_INSTALL_PASSWORD:-stratus-install}"
 PORT="${STRATUS_INSTALL_PORT:-18000}"
 KIND_CLUSTER="${STRATUS_KIND_CLUSTER:-stratus}"
 PG_URL="${STRATUS_INSTALL_PG_URL:-postgres://postgres:postgres@stratus-postgres.default.svc.cluster.local:5432/stratus_two?sslmode=disable}"
+POSTGRES_MODE="${STRATUS_INSTALL_POSTGRES:-external}"
+CNPG_VERSION="${STRATUS_CNPG_VERSION:-1.31.0}"
 VALKEY_URL="${STRATUS_INSTALL_REDIS_URL:-redis://stratus-valkey.default.svc.cluster.local:6379}"
 
 for binary in stratus-control-plane stratus-operator stratus-gateway stratus-wake-proxy; do
@@ -52,24 +54,47 @@ docker build -q -t stratus/wake-proxy:local -f "$ROOT/deploy/images/local/wake-p
 echo "==> loading images into kind/$KIND_CLUSTER"
 kind load docker-image stratus/control-plane:local stratus/operator:local stratus/gateway:local stratus/wake-proxy:local --name "$KIND_CLUSTER"
 
-echo "==> ensuring the external database exists"
-kubectl exec deploy/stratus-postgres -- psql -U postgres -d postgres -tAc \
-  "select 1 from pg_database where datname = 'stratus_two'" | grep -q 1 \
-  || kubectl exec deploy/stratus-postgres -- psql -U postgres -d postgres -c "create database stratus_two"
+HELM_ARGS=(
+  --set image.repository=stratus/control-plane --set image.tag=local --set image.pullPolicy=Never
+  --set operator.enabled=false
+  --set operator.wakeProxyImage.repository=stratus/wake-proxy --set operator.wakeProxyImage.tag=local
+  --set gateway.image.repository=stratus/gateway --set gateway.image.tag=local --set gateway.image.pullPolicy=Never
+  --set valkey.enabled=false --set valkey.url="$VALKEY_URL"
+  --set registry.enabled=false --set buildkit.enabled=false --set build.cache.enabled=false
+  --set ingress.enabled=false --set ingress.host="console.$DOMAIN"
+  --set domain="$DOMAIN" --set secrets.dashboardPassword="$PASSWORD"
+)
+
+if [ "$POSTGRES_MODE" = "bundled" ]; then
+  echo "==> installing CloudNativePG $CNPG_VERSION for the bundled database"
+  if ! kubectl get crd clusters.postgresql.cnpg.io >/dev/null 2>&1; then
+    # Pull on the host and load into kind: in-node pulls from ghcr can stall.
+    docker pull "ghcr.io/cloudnative-pg/cloudnative-pg:$CNPG_VERSION"
+    kind load docker-image "ghcr.io/cloudnative-pg/cloudnative-pg:$CNPG_VERSION" --name "$KIND_CLUSTER"
+    # The CRDs exceed the client-side apply annotation limit; use SSA.
+    kubectl apply --server-side --force-conflicts -f "https://github.com/cloudnative-pg/cloudnative-pg/releases/download/v$CNPG_VERSION/cnpg-$CNPG_VERSION.yaml"
+  fi
+  kubectl -n cnpg-system rollout status deploy/cnpg-controller-manager --timeout=300s
+  docker pull ghcr.io/cloudnative-pg/postgresql:17
+  kind load docker-image ghcr.io/cloudnative-pg/postgresql:17 --name "$KIND_CLUSTER"
+  HELM_ARGS+=(--set postgres.mode=bundled --set postgres.storage=1Gi)
+else
+  echo "==> ensuring the external database exists"
+  kubectl exec deploy/stratus-postgres -- psql -U postgres -d postgres -tAc \
+    "select 1 from pg_database where datname = 'stratus_two'" | grep -q 1 \
+    || kubectl exec deploy/stratus-postgres -- psql -U postgres -d postgres -c "create database stratus_two"
+  HELM_ARGS+=(--set postgres.mode=external --set postgres.url="$PG_URL")
+fi
 
 echo "==> installing $RELEASE in $NAMESPACE"
 helm upgrade --install "$RELEASE" "$ROOT/deploy/helm/stratus" \
   --namespace "$NAMESPACE" --create-namespace \
-  --set image.repository=stratus/control-plane --set image.tag=local --set image.pullPolicy=Never \
-  --set operator.enabled=false \
-  --set operator.wakeProxyImage.repository=stratus/wake-proxy --set operator.wakeProxyImage.tag=local \
-  --set gateway.image.repository=stratus/gateway --set gateway.image.tag=local --set gateway.image.pullPolicy=Never \
-  --set postgres.mode=external --set postgres.url="$PG_URL" \
-  --set valkey.enabled=false --set valkey.url="$VALKEY_URL" \
-  --set registry.enabled=false --set buildkit.enabled=false --set build.cache.enabled=false \
-  --set ingress.enabled=false --set ingress.host="console.$DOMAIN" \
-  --set domain="$DOMAIN" --set secrets.dashboardPassword="$PASSWORD" \
-  --wait --timeout 6m
+  "${HELM_ARGS[@]}" \
+  --wait --timeout 8m
+
+if [ "$POSTGRES_MODE" = "bundled" ]; then
+  kubectl -n "$NAMESPACE" wait --for=condition=Ready "cluster/$RELEASE-postgres" --timeout=300s
+fi
 
 kubectl -n "$NAMESPACE" rollout status "deploy/$RELEASE-control-plane" --timeout=180s
 kubectl -n "$NAMESPACE" rollout status "deploy/$RELEASE-gateway" --timeout=180s
@@ -83,4 +108,8 @@ curl -fsS -H "Host: console.$DOMAIN" "http://127.0.0.1:$PORT/api/health"
 echo
 echo "installed: http://127.0.0.1:$PORT (port-forward stopped)"
 echo "cleanup: helm -n $NAMESPACE uninstall $RELEASE && kubectl delete namespace $NAMESPACE"
-echo "         kubectl exec deploy/stratus-postgres -- psql -U postgres -d postgres -c 'drop database stratus_two'"
+if [ "$POSTGRES_MODE" = "bundled" ]; then
+  echo "         CNPG stays installed in cnpg-system; remove it with kubectl delete -f the cnpg manifest"
+else
+  echo "         kubectl exec deploy/stratus-postgres -- psql -U postgres -d postgres -c 'drop database stratus_two'"
+fi

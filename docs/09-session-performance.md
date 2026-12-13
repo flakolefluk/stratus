@@ -191,6 +191,14 @@ loop was verified live against local provider stubs before its docs and commit.
 CI was batched and checked at milestones; two intermediate runs caught a
 software-crate workspace issue and nothing else.
 
+### Bundled CNPG install (loop 633)
+
+In-node pulls of `ghcr.io/cloudnative-pg/*` stalled for 20+ minutes while host
+`docker pull` took ~1 minute, so the harness pulls on the host and loads into
+kind. CNPG 1.31.0's CRDs exceed the client-side apply annotation limit; use
+`kubectl apply --server-side --force-conflicts`. The first install surfaced a
+real chart bug (bundled URL password), which is the point of the harness.
+
 ### Local install smoke test (loop 629)
 
 The install harness needed Linux binaries; the `/tmp` release binaries are
