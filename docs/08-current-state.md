@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **627 loops**. This pass (610-622) completed multi-cluster end
+> Snapshot after **628 loops**. This pass (610-622) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, and started bundled MySQL:
 >
@@ -28,6 +28,7 @@
 > - **625** MySQL backups, restore, verify, clone, and schedules
 > - **626** MySQL Prometheus metrics sidecar
 > - **627** PostgreSQL Prometheus metrics sidecar
+> - **628** MySQL 8.0/8.4 version selection
 >
 > Remaining v1.0: public install/publishing, keyless cosign, and multi-node HA.
 > Reverb/preview injected URLs still point at the local gateway; a real cloud
@@ -81,6 +82,11 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 628 shipped:** MySQL version selection. The image tag follows
+  `spec.version` (`8.0`/`8.4`, default 8.4; `STRATUS_MYSQL_IMAGE` still
+  overrides) and the API rejects other versions. Verified live: `mysql-80`
+  ran `mysql:8.0` (server 8.0.46) and 9.1 returned 422. Tests unchanged at 281
+  control-plane + 31 operator (423 total).
 - **Loop 627 shipped:** Postgres metrics. Managed Postgres Deployments gain a
   `prometheuscommunity/postgres-exporter` sidecar on 9187 and a `metrics`
   Service port, matching MySQL's 9104 exporter. Verified live: 2/2 containers,

@@ -180,6 +180,16 @@ fn managed_engine(form: &CreateDatabase) -> Result<&'static str, String> {
     };
 
     if engine == "mysql" {
+        if let Some(version) = form
+            .version
+            .as_deref()
+            .map(str::trim)
+            .filter(|version| !version.is_empty())
+            && !matches!(version, "8.0" | "8.4")
+        {
+            return Err("MySQL version must be 8.0 or 8.4".to_string());
+        }
+
         let unsupported = [
             (
                 form.extensions.as_ref().is_some_and(|values| !values.is_empty()),
@@ -1486,6 +1496,14 @@ mod tests {
         let mut backups = mysql_form();
         backups.backup_schedule = Some("0 2 * * *".to_string());
         assert!(managed_engine(&backups).is_ok());
+
+        let mut old = mysql_form();
+        old.version = Some("8.0".to_string());
+        assert!(managed_engine(&old).is_ok());
+
+        let mut unsupported = mysql_form();
+        unsupported.version = Some("9.1".to_string());
+        assert!(managed_engine(&unsupported).unwrap_err().contains("8.0 or 8.4"));
     }
 
     #[test]

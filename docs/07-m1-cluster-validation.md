@@ -8125,6 +8125,22 @@ branch/host: **PASS** in 0.4 s. It also caught a real wiring bug — the provide
 set `ResourceData` but not `DataSourceData`, so every data source panicked with
 a nil client. Both acceptance tests pass together (1.6 s + 0.4 s).
 
+### MySQL version selection (loop 628)
+
+The MySQL image tag now follows `spec.version`: `8.0` runs `mysql:8.0`, `8.4`
+(default) runs `mysql:8.4`, and `STRATUS_MYSQL_IMAGE` still overrides both for
+air-gapped installs. The API rejects other MySQL versions with 422.
+
+Verified live on `mysql-80`:
+
+| Check | Result |
+|---|---|
+| Create `version: 8.0` | Image `mysql:8.0`, pod ready |
+| Server version | `8.0.46` |
+| Create `version: 9.1` | **422** `MySQL version must be 8.0 or 8.4` |
+
+Tests 281 control-plane + 31 operator (423 total).
+
 ### PostgreSQL metrics (loop 627)
 
 Managed Postgres Deployments now include a

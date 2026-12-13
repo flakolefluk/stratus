@@ -1363,6 +1363,19 @@ fn database_port_name(database: &Database) -> &'static str {
     }
 }
 
+/// MySQL image tag follows the requested version (`8.0` or `8.4`); the env
+/// override wins for air-gapped installs.
+fn mysql_image_for(database: &Database) -> String {
+    if let Ok(image) = std::env::var("STRATUS_MYSQL_IMAGE") {
+        return image;
+    }
+
+    match database.spec.version.trim() {
+        "8" | "8.0" => "mysql:8.0".to_string(),
+        _ => "mysql:8.4".to_string(),
+    }
+}
+
 /// MySQL's official image takes `MYSQL_*` variables and stores data in
 /// `/var/lib/mysql`. It ignores the Postgres WAL, HBA, pooling, and replica
 /// machinery, so those pieces are only rendered for Postgres.
@@ -1371,7 +1384,7 @@ fn mysql_deployment_for(database: &Database) -> Deployment {
     let namespace = database.namespace().unwrap_or_else(|| "default".to_string());
     let labels = database_labels(database);
     let secret = format!("{name}-credentials");
-    let image = std::env::var("STRATUS_MYSQL_IMAGE").unwrap_or_else(|_| "mysql:8.4".to_string());
+    let image = mysql_image_for(database);
 
     let secret_env = |key: &str| EnvVarSource {
         secret_key_ref: Some(SecretKeySelector {
@@ -3083,6 +3096,10 @@ mod tests {
         let container = &pod.containers[0];
 
         assert_eq!(container.image.as_deref(), Some("mysql:8.4"));
+        let mut old = database.clone();
+        old.spec.version = "8.0".to_string();
+        let old_pod = database_deployment_for(&old).spec.unwrap().template.spec.unwrap();
+        assert_eq!(old_pod.containers[0].image.as_deref(), Some("mysql:8.0"));
         assert_eq!(pod.containers.len(), 2);
         let exporter = &pod.containers[1];
         assert_eq!(exporter.name, "exporter");

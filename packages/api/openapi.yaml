@@ -8315,7 +8315,7 @@ components:
           description: Bundled engine. MySQL supports provisioning, stats, activity, users, tuning, and backups; point-in-time restore and read replicas remain Postgres-only.
         version:
           type: string
-          description: Postgres defaults to 17, MySQL to 8.4.
+          description: Postgres defaults to 17; MySQL accepts 8.0 or 8.4 and defaults to 8.4.
         storage_gb:
           type: integer
           minimum: 1

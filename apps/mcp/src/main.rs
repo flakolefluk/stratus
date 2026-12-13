@@ -948,7 +948,7 @@ fn tools() -> Value {
                     "application": { "type": "string" },
                     "name": { "type": "string" },
                     "engine": { "type": "string", "enum": ["postgres", "mysql"], "default": "postgres", "description": "Bundled MySQL provisions the server and URL only; stats, users, and backups return 422." },
-                    "version": { "type": "string", "description": "Postgres defaults to 17, MySQL to 8.4." },
+                    "version": { "type": "string", "description": "Postgres defaults to 17; MySQL accepts 8.0 or 8.4 and defaults to 8.4." },
                     "storage_gb": { "type": "integer", "default": 1 },
                     "extensions": { "type": "array", "items": { "type": "string" } },
                     "backup_schedule": { "type": "string" },
