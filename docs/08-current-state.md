@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **635 loops**. This pass (610-622) completed multi-cluster end
+> Snapshot after **636 loops**. This pass (610-622) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, and started bundled MySQL:
 >
@@ -36,10 +36,11 @@
 > - **633** bundled Postgres install through CNPG
 > - **634** ADR-0010 agent-first interface and security model
 > - **635** remote MCP over Streamable HTTP with bearer auth
+> - **636** MCP effect annotations, confirm, and dry-run
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
-> host, keyless cosign, and multi-node HA. Agent-first next: effect gates,
-> agent tokens/budgets, approvals.
+> host, keyless cosign, and multi-node HA. Agent-first next: control-plane
+> effect policy, agent tokens/budgets, approvals.
 > Reverb/preview injected URLs still point at the local gateway; a real cloud
 > metadata endpoint is needed to close the CIDR-exception check.
 
@@ -100,6 +101,12 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 636 shipped:** MCP effect gates. All 281 tools carry read-only/
+  destructive annotations; destructive tools require `confirm: true`, support
+  `dry_run: true` plans, and strip `confirm` when the tool does not declare it.
+  Verified live: annotations, blocked call, dry-run plan, and a forwarded
+  confirmed call. The policy is in the MCP server; control-plane enforcement is
+  next.
 - **Loop 635 shipped:** remote MCP. `stratus-mcp --http`/`STRATUS_MCP_ADDR`
   serves Streamable HTTP at `POST /mcp` (single/batch JSON-RPC, 202 for
   notifications), validates the bearer against the control plane on every

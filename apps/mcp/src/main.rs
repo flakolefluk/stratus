@@ -11,6 +11,9 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
+use std::collections::HashSet;
+use std::sync::OnceLock;
+
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -179,7 +182,7 @@ async fn respond(api: &Api, request: Value) -> Option<Value> {
         })),
         "notifications/initialized" | "notifications/cancelled" => None,
         "ping" => Some(json!({})),
-        "tools/list" => Some(json!({ "tools": tools() })),
+        "tools/list" => Some(json!({ "tools": catalog().clone() })),
         "resources/list" => match list_resources(api).await {
             Ok(resources) => Some(json!({ "resources": resources })),
             Err(error) => Some(json!({ "resources": [], "error": error })),
@@ -397,8 +400,86 @@ async fn write_response(stdout: &mut tokio::io::Stdout, response: &Value) -> std
     stdout.flush().await
 }
 
+/// Read-only and destructive classification, used for MCP annotations and
+/// server-side gating. The model's opinion is not trusted; this function is.
+fn tool_effect(name: &str) -> (bool, bool) {
+    let destructive = [
+        "delete_",
+        "prune_",
+        "purge_",
+        "cleanup_",
+        "remove_",
+        "terminate_",
+        "reset_",
+        "clear_",
+        "revoke_",
+    ]
+    .iter()
+    .any(|prefix| name.starts_with(prefix));
+
+    let read_only = !destructive
+        && (["list_", "get_", "show_"].iter().any(|prefix| name.starts_with(prefix))
+            || matches!(name, "status" | "logs" | "search" | "doctor" | "diff_env_vars"));
+
+    (read_only, destructive)
+}
+
+/// The annotated tool catalog, built once per process.
+fn catalog() -> &'static Value {
+    static CATALOG: OnceLock<Value> = OnceLock::new();
+    CATALOG.get_or_init(tools)
+}
+
+/// Tools whose original schema already declares `confirm`; the annotation
+/// pass adds the parameter to the rest and must not be mistaken for support.
+static CONFIRM_TOOLS: OnceLock<HashSet<String>> = OnceLock::new();
+
+fn tool_accepts_confirm(name: &str) -> bool {
+    let _ = catalog();
+    CONFIRM_TOOLS.get().is_some_and(|tools| tools.contains(name))
+}
+
+#[derive(Debug)]
+enum Gate {
+    Run(Value),
+    DryRun(String),
+}
+
+/// Destructive tools require `confirm: true`; `dry_run: true` returns a plan.
+fn gate(name: &str, mut arguments: Value) -> Result<Gate, String> {
+    let (_, destructive) = tool_effect(name);
+    if !destructive {
+        return Ok(Gate::Run(arguments));
+    }
+
+    if arguments.get("dry_run").and_then(Value::as_bool).unwrap_or(false) {
+        if let Some(object) = arguments.as_object_mut() {
+            object.remove("dry_run");
+            object.remove("confirm");
+        }
+        return Ok(Gate::DryRun(format!(
+            "dry run: would run `{name}` with {}. Re-run with confirm: true to execute.",
+            arguments
+        )));
+    }
+
+    if arguments.get("confirm").and_then(Value::as_bool) != Some(true) {
+        return Err(format!(
+            "`{name}` is destructive. Inspect the target and re-run with `confirm: true`; use `dry_run: true` to preview."
+        ));
+    }
+
+    if !tool_accepts_confirm(name)
+        && let Some(object) = arguments.as_object_mut()
+    {
+        object.remove("confirm");
+    }
+
+    Ok(Gate::Run(arguments))
+}
+
 fn tools() -> Value {
-    json!([
+    let mut list = json!([
         {
             "name": "status",
             "description": "Check control-plane health.",
@@ -3365,7 +3446,43 @@ fn tools() -> Value {
                 "required": ["environment", "key"]
             }
         }
-    ])
+    ]);
+
+    let mut confirm_tools = HashSet::new();
+    if let Some(tools) = list.as_array_mut() {
+        for tool in tools {
+            let name = tool.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+            let (read_only, destructive) = tool_effect(&name);
+
+            if tool.pointer("/inputSchema/properties/confirm").is_some() {
+                confirm_tools.insert(name.clone());
+            }
+            tool["annotations"] = json!({
+                "readOnlyHint": read_only,
+                "destructiveHint": destructive,
+                "openWorldHint": false
+            });
+
+            if destructive
+                && let Some(properties) = tool
+                    .pointer_mut("/inputSchema/properties")
+                    .and_then(Value::as_object_mut)
+            {
+                properties.entry("confirm").or_insert(json!({
+                    "type": "boolean",
+                    "description": "Must be true to execute this destructive action."
+                }));
+                properties.entry("dry_run").or_insert(json!({
+                    "type": "boolean",
+                    "description": "Describe the action without executing it."
+                }));
+            }
+        }
+    }
+
+    let _ = CONFIRM_TOOLS.set(confirm_tools);
+
+    list
 }
 
 async fn list_resources(api: &Api) -> Result<Value, String> {
@@ -3635,6 +3752,11 @@ fn prompt(name: &str, arguments: &Value) -> Result<Value, String> {
 }
 
 async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, String> {
+    let arguments = match gate(name, arguments)? {
+        Gate::Run(arguments) => arguments,
+        Gate::DryRun(message) => return Ok(message),
+    };
+
     let text = match name {
         "status" => pretty(api.health().await?),
         "list_users" => {
@@ -6638,6 +6760,35 @@ mod tests {
                 .await
                 .is_none()
         );
+    }
+
+    #[test]
+    fn classifies_effects_and_gates_destructive_tools() {
+        assert_eq!(tool_effect("list_applications"), (true, false));
+        assert_eq!(tool_effect("delete_application"), (false, true));
+        assert_eq!(tool_effect("deploy"), (false, false));
+
+        let error = gate("delete_application", json!({ "application": "siren" })).unwrap_err();
+        assert!(error.contains("confirm"));
+
+        let dry = gate("delete_application", json!({ "application": "siren", "dry_run": true })).unwrap();
+        assert!(matches!(dry, Gate::DryRun(message) if message.contains("would run `delete_application`")));
+
+        assert!(!tool_accepts_confirm("delete_database"));
+        let run = gate("delete_database", json!({ "database": "siren-db", "confirm": true })).unwrap();
+        assert!(matches!(run, Gate::Run(arguments) if arguments.get("confirm").is_none()));
+
+        let catalog = catalog();
+        let tool = catalog
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|tool| tool["name"] == "delete_application")
+            .unwrap();
+        assert_eq!(tool["annotations"]["destructiveHint"], true);
+        assert_eq!(tool["annotations"]["readOnlyHint"], false);
+        assert!(tool.pointer("/inputSchema/properties/confirm").is_some());
+        assert!(tool.pointer("/inputSchema/properties/dry_run").is_some());
     }
 
     #[test]

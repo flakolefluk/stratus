@@ -8213,6 +8213,34 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### MCP effect annotations and destructive gates (loop 636)
+
+The MCP catalog now carries effect annotations and the server enforces a
+confirmation gate for destructive tools:
+
+- `annotations`: `readOnlyHint`, `destructiveHint`, `openWorldHint` on all 281
+  tools, derived from tool names (destructive prefixes such as `delete_`,
+  `prune_`, `purge_`, `cleanup_`, `terminate_`, `reset_`, `revoke_`).
+- Destructive tools require `confirm: true`; `dry_run: true` returns a plan and
+  executes nothing. `confirm` is stripped before forwarding when the tool did
+  not declare it (the catalog records which tools already support it).
+- `confirm`/`dry_run` are added to destructive tool schemas so agents can
+  discover them.
+
+Verified live over the remote endpoint:
+
+| Check | Result |
+|---|---|
+| `delete_database` | `destructiveHint=true`, schema adds `confirm`/`dry_run` |
+| `list_applications` | `readOnlyHint=true`, not destructive |
+| Call without `confirm` | `isError`, message explains confirm/dry-run |
+| Call with `dry_run` | plan returned, nothing executed |
+| Call with `confirm` | forwarded to the API (404 for a missing database) |
+
+The classification and gate live in the MCP server for now; moving the policy
+into the control plane (so the API and CLI share it) is the next effect-gate
+step.
+
 ### Remote MCP over Streamable HTTP (loop 635)
 
 `stratus-mcp --http <addr>` (or `STRATUS_MCP_ADDR`) now serves MCP over
