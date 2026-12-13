@@ -45,10 +45,11 @@
 
 ### State at this handoff
 
-- **Context:** **~549k / 1,000,000** after loops 620-633. **No in-flight
-  work**, tree clean, everything pushed (`git log --oneline -1`; loop 633 is
-  `f002ed3`). Re-read this file and `docs/09`, run the restart recipe and live
-  checks, then pick from the candidates below.
+- **Context:** **~626k / 1,000,000** after loops 620-635. **No in-flight
+  work**, tree clean, everything pushed (`git log --oneline -1`; loop 635 is
+  `dba1cc1`). Re-read this file and `docs/09`, run the restart recipe and live
+  checks, then continue the agent-first slices in ADR-0010 (effect gates,
+  agent tokens/budgets, approvals, `llms.txt`/quickstart).
 - **CI:** GitHub Actions stays on the free tier (no billing); hosted CI cannot
   gate anything. `make ci` and `make doctor` locally are the proof. The
   Terraform provider release workflow has never run.
@@ -57,9 +58,11 @@
   postgres, valkey), 0 Jobs; health/staging/HTTPS all **200**; no managed
   databases; cluster registry empty; only `siren` installed; Zot catalog
   `siren` + `stratus/rust`; cert-manager v1.21.3 with the `stratus-ca` issuer;
-  disk **~6.5 GB**; kubectl context `kind-stratus`. The CNPG operator and its
+  disk **~6.3 GB**; kubectl context `kind-stratus`. The CNPG operator and its
   images are removed after loop 633; the local install harness re-installs
-  them on demand.
+  them on demand. A remote MCP server is running on `127.0.0.1:8081`
+  (`/tmp/stratus-mcp --http`); restart it with
+  `STRATUS_API_URL=http://127.0.0.1:8000 /tmp/stratus-mcp --http 127.0.0.1:8081`.
 - **Local install:** Linux release binaries for the four images are in
   `/Volumes/PortableSSD/stratus-linux-bin`; `make install-local` uses them to
   build `stratus/*:local` and install a second release. Rebuild them in a
