@@ -34,11 +34,10 @@
 
 ### State at this handoff
 
-- **Context:** **~349k / 1,000,000** after loops 620-623 (the 610-619 pass
-  ended near 554k). **No in-flight work**, tree clean, everything pushed
-  (`git log --oneline -1`; loop 623 is `e96cc67`). Re-read this file and
-  `docs/09`, run the restart recipe and live checks, then pick from the
-  candidates below.
+- **Context:** **~428k / 1,000,000** after loops 620-626. **No in-flight
+  work**, tree clean, everything pushed (`git log --oneline -1`; loop 626 is
+  `8fa9a9f`). Re-read this file and `docs/09`, run the restart recipe and live
+  checks, then pick from the candidates below.
 - **CI:** GitHub Actions stays on the free tier (no billing); hosted CI cannot
   gate anything. `make ci` and `make doctor` locally are the proof. The
   Terraform provider release workflow has never run.
@@ -47,8 +46,11 @@
   postgres, valkey), 0 Jobs; health/staging/HTTPS all **200**; no managed
   databases; cluster registry empty; only `siren` installed; Zot catalog
   `siren` + `stratus/rust`; cert-manager v1.21.3 with the `stratus-ca` issuer;
-  disk **~3.8 GB** (the `mysql:8.4` layer is cached in the kind node);
-  kubectl context `kind-stratus`.
+  disk **~8.8 GB**; kubectl context `kind-stratus`.
+- **CI disk note:** `make ci` refuses to run under ~4 GB free. When the target
+  is on the SSD and host space is low, use
+  `STRATUS_CI_SKIP_DISK_CHECK=1 STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci`;
+  `docker image prune -a -f` frees VM space (the host file shrinks later).
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
