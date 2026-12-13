@@ -50,10 +50,9 @@
 
 ### State at this handoff
 
-- **Context:** fresh session after the loop-637 compaction; loop 638 shipped
-  with **~185k / 1,000,000** used. **No in-flight work**, tree clean, everything
-  pushed (`git log --oneline -1`; loop 638 head is `5388e94` plus the audit
-  context fix). Re-read this file and `docs/09`, run the restart recipe and
+- **Context:** fresh session after the loop-637 compaction; loops 638-639
+  shipped with **~218k / 1,000,000** used. **No in-flight work**, tree clean, everything
+  pushed (`git log --oneline -1`; loop 639 head is `ae09b68`). Re-read this file and `docs/09`, run the restart recipe and
   live checks, then continue the agent-first slices in ADR-0010.
 - **Product guardrail (loop 637):** Stratus does **not** embed or run its own
   LLM agent. It is the substrate for **external** agents (coding agents, chat
