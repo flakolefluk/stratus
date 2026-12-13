@@ -2,7 +2,7 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    agent, applications, audit_subscriptions, auth, backups, bitbucket, buckets, caches, canary, commands,
+    agent, applications, approvals, audit_subscriptions, auth, backups, bitbucket, buckets, caches, canary, commands,
     custom_roles, dashboard, database_users, databases, deploy, deploy_hooks, deployments, domains,
     environment_members, environments, failed_jobs, github, gitlab, invitations, maintenance, memberships, ops,
     organizations, password_resets, previews, queues, resource_grants, reverb, routes, saml, scheduled_runs, scim,
@@ -74,6 +74,12 @@ pub fn routes(route: &mut Router) {
         route.get("/auth/gitlab/callback", gitlab::oauth_callback);
         route.get("/auth/bitbucket/callback", bitbucket::oauth_callback);
         route.get("/", dashboard::index);
+        route.get("/approvals", approvals::index_page);
+        route.get("/approvals/{approval}", approvals::show_page);
+        route.post("/approvals/{approval}/approve", approvals::approve_web);
+        route.post("/approvals/{approval}/reject", approvals::reject_web);
+        route.post("/approvals/{approval}/amend", approvals::amend_web);
+        route.post("/approvals/{approval}/ask", approvals::ask_web);
         route.get("/routes", routes::page);
         route.get("/routes/export", routes::export);
         route.get("/certificates/export", routes::export_certificates);

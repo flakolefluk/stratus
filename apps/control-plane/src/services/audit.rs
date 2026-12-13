@@ -25,6 +25,11 @@ pub async fn with_request_context<F: std::future::Future>(
     REQUEST.scope((ip, user_agent), future).await
 }
 
+/// The actor behind the current request, for records that name their requester.
+pub fn actor() -> String {
+    current_actor()
+}
+
 fn current_actor() -> String {
     ACTOR
         .try_with(|actor| actor.clone())

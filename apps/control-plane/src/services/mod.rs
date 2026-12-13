@@ -6,6 +6,7 @@ pub mod application_export;
 pub mod application_import;
 pub mod applications;
 pub mod approval_reminders;
+pub mod approvals;
 pub mod audit;
 pub mod audit_integrity;
 pub mod audit_subscriptions;

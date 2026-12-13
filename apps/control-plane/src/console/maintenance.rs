@@ -206,6 +206,25 @@ pub async fn approval_reminders_scheduled() -> laravel::Result<()> {
     Ok(())
 }
 
+/// Expire approvals past their deadline and cancel their deployments.
+#[command("approvals:expire")]
+pub async fn expire_approvals(console: &mut Console) -> laravel::Result<()> {
+    let expired = crate::services::approvals::expire_pending()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+    console.info(format!("{expired} approval(s) expired"));
+
+    Ok(())
+}
+
+pub async fn expire_approvals_scheduled() -> laravel::Result<()> {
+    crate::services::approvals::expire_pending()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+
+    Ok(())
+}
+
 pub async fn domain_verification_scheduled() -> laravel::Result<()> {
     crate::services::domain_verification::verify_pending()
         .await

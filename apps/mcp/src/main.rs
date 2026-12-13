@@ -3347,6 +3347,39 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "list_approvals",
+            "description": "List decision requests. Decisions are bound to the artifact digest shown on each row.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "status": { "type": "string", "enum": ["pending", "approved", "rejected", "amended", "expired"] },
+                    "subject": { "type": "string" }
+                }
+            }
+        },
+        {
+            "name": "get_approval",
+            "description": "Show one approval, its digest, expiry, and signed decision link.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "approval": { "type": "integer" } },
+                "required": ["approval"]
+            }
+        },
+        {
+            "name": "decide_approval",
+            "description": "Decide an approval: approve, reject, amend (request changes), or ask a question. Approve requires the digest to still match the deployment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "approval": { "type": "integer" },
+                    "decision": { "type": "string", "enum": ["approve", "reject", "amend", "ask"] },
+                    "note": { "type": "string", "description": "Required for amend and ask" }
+                },
+                "required": ["approval", "decision"]
+            }
+        },
+        {
             "name": "approve_deployment",
             "description": "Release a deployment that is awaiting approval.",
             "inputSchema": {
@@ -5433,6 +5466,56 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         "disable_maintenance" => {
             let environment = required_string(&arguments, "environment")?;
             let result = api.delete(&format!("/environments/{environment}/maintenance")).await?;
+            pretty(result)
+        }
+        "list_approvals" => {
+            let mut path = "/approvals".to_string();
+            let mut query = Vec::new();
+            for field in ["status", "subject"] {
+                if let Some(value) = arguments.get(field).and_then(Value::as_str) {
+                    query.push(format!("{field}={}", urlencode(value)));
+                }
+            }
+            if !query.is_empty() {
+                path.push('?');
+                path.push_str(&query.join("&"));
+            }
+            let approvals: Value = api.get(&path).await?;
+            pretty(approvals)
+        }
+        "get_approval" => {
+            let approval = required_i64(&arguments, "approval")?;
+            let result: Value = api.get(&format!("/approvals/{approval}")).await?;
+            pretty(result)
+        }
+        "decide_approval" => {
+            let approval = required_i64(&arguments, "approval")?;
+            let decision = required_string(&arguments, "decision")?;
+            let note = arguments.get("note").and_then(Value::as_str).map(str::to_string);
+            let detail: Value = api.get(&format!("/approvals/{approval}")).await?;
+            let deployment = detail
+                .get("approval")
+                .and_then(|approval| approval.get("deployment_id"))
+                .and_then(Value::as_i64);
+            let result: Value = match decision.as_str() {
+                "approve" | "reject" => {
+                    let Some(deployment) = deployment else {
+                        return Err("approval has no deployment".to_string());
+                    };
+                    let action = if decision == "approve" { "approve" } else { "reject" };
+                    api.post(&format!("/deployments/{deployment}/{action}"), &json!({}))
+                        .await?
+                }
+                "amend" | "ask" => {
+                    let note = note.ok_or_else(|| format!("`{decision}` needs a note"))?;
+                    api.post(
+                        &format!("/approvals/{approval}/{decision}"),
+                        &json!({ "note": note }),
+                    )
+                    .await?
+                }
+                other => return Err(format!("unknown decision `{other}`")),
+            };
             pretty(result)
         }
         "approve_deployment" => {

@@ -7,6 +7,12 @@
         <strong>{{ application }}</strong> / {{ environment }} has deployment
         #{{ deployment_id }} waiting for an approver.
     </p>
+    <p><code>{{ summary }}</code></p>
+    <p>
+        Digest <code>{{ digest }}</code><br>
+        Decide by {{ expires_at }}.
+    </p>
 
-    {{ mail.button("Review deployments", url) }}
+    {{ mail.button("Review and decide", url) }}
+    <p>The link is bound to this digest; a different release needs a new request.</p>
 {% endblock %}

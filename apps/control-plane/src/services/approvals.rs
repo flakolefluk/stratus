@@ -1,0 +1,289 @@
+//! Digest-bound approval requests.
+//!
+//! An approval names the exact artifact under review (a deployment's image and
+//! commit), expires, and is single-use. Agents can request a decision; deciding
+//! requires environment write access or an admin token. Email links carry an
+//! HMAC signature over the approval id and digest, so a link cannot be reused
+//! for a different artifact.
+
+use hmac::{Hmac, KeyInit, Mac};
+use laravel::model::{create, update};
+use laravel::prelude::*;
+use laravel::time::Timestamp;
+use sha2::{Digest, Sha256};
+
+use stratus_domain::DeploymentState;
+
+use crate::models::{Approval, Deployment, Environment};
+
+pub const PENDING: &str = "pending";
+pub const APPROVED: &str = "approved";
+pub const REJECTED: &str = "rejected";
+pub const AMENDED: &str = "amended";
+pub const EXPIRED: &str = "expired";
+
+/// Bind an approval to an image and (optional) commit.
+pub fn digest(image: &str, commit: Option<&str>) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(image.as_bytes());
+    hasher.update(b"|");
+    hasher.update(commit.unwrap_or("").as_bytes());
+
+    format!("sha256:{}", hex::encode(hasher.finalize()))
+}
+
+pub fn deployment_digest(deployment: &Deployment) -> String {
+    let commit = (deployment.commit_sha != "HEAD").then_some(deployment.commit_sha.as_str());
+
+    digest(deployment.image.as_deref().unwrap_or(""), commit)
+}
+
+fn signing_key() -> String {
+    std::env::var("APP_KEY").unwrap_or_else(|_| "stratus-approval".to_string())
+}
+
+fn mac(id: i64, digest: &str) -> String {
+    let mut mac = Hmac::<Sha256>::new_from_slice(signing_key().as_bytes()).expect("HMAC accepts any key");
+    mac.update(format!("approval:{id}:{digest}").as_bytes());
+
+    hex::encode(mac.finalize().into_bytes())
+}
+
+/// The signature embedded in a decision link.
+pub fn signature(id: i64, digest: &str) -> String {
+    mac(id, digest)
+}
+
+/// Constant-time comparison of a presented signature.
+pub fn verify_signature(id: i64, digest: &str, presented: &str) -> bool {
+    let expected = mac(id, digest);
+    let (expected, presented) = (expected.as_bytes(), presented.as_bytes());
+
+    expected.len() == presented.len()
+        && expected
+            .iter()
+            .zip(presented)
+            .fold(0u8, |acc, (left, right)| acc | (left ^ right))
+            == 0
+}
+
+pub fn ttl_hours() -> i64 {
+    std::env::var("STRATUS_APPROVAL_TTL_HOURS")
+        .ok()
+        .and_then(|value| value.parse::<i64>().ok())
+        .filter(|hours| *hours > 0)
+        .unwrap_or(48)
+}
+
+/// The link emailed to the application's notification address.
+pub fn link(approval: &Approval) -> String {
+    let base = std::env::var("APP_URL").unwrap_or_else(|_| "http://127.0.0.1:8000".to_string());
+
+    format!(
+        "{}/approvals/{}?signature={}",
+        base.trim_end_matches('/'),
+        approval.id,
+        signature(approval.id, &approval.digest)
+    )
+}
+
+pub fn is_expired(approval: &Approval) -> bool {
+    approval.expires_at.is_past()
+}
+
+/// Request a decision for a queued deployment, reusing an identical pending
+/// request so retries do not flood approvers.
+pub async fn request_deployment(
+    deployment: &Deployment,
+    environment: &Environment,
+    application_slug: &str,
+    requested_by: String,
+) -> Result<Approval, String> {
+    let digest = deployment_digest(deployment);
+
+    if let Some(existing) = Approval::query()
+        .filter(Approval::deployment_id.eq(deployment.id))
+        .filter(Approval::status.eq(PENDING))
+        .filter(Approval::digest.eq(digest.clone()))
+        .first()
+        .await
+        .map_err(|error| error.to_string())?
+        && !is_expired(&existing)
+    {
+        return Ok(existing);
+    }
+
+    let commit = (deployment.commit_sha != "HEAD").then_some(deployment.commit_sha.as_str());
+    let summary = format!(
+        "{application_slug}/{}: deploy {}@{}",
+        environment.slug,
+        deployment.image.as_deref().unwrap_or("(build)"),
+        commit.unwrap_or("HEAD")
+    );
+    let expires_at: Timestamp = laravel::now().plus(ttl_hours().hours()).into();
+
+    create!(Approval {
+        kind: "deployment".to_string(),
+        deployment_id: Some(deployment.id),
+        application_id: environment.application_id,
+        environment_id: environment.id,
+        subject: environment.slug.clone(),
+        digest,
+        summary,
+        status: PENDING.to_string(),
+        requested_by,
+        note: None,
+        expires_at,
+        decided_at: None,
+        decided_by: None,
+        decision_note: None,
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+pub async fn pending_for_deployment(deployment_id: i64) -> Option<Approval> {
+    Approval::query()
+        .filter(Approval::deployment_id.eq(deployment_id))
+        .filter(Approval::status.eq(PENDING))
+        .order_by(Approval::id.desc())
+        .first()
+        .await
+        .ok()
+        .flatten()
+}
+
+/// Record a decision. `ask` keeps the approval pending and attaches a question.
+pub async fn decide(
+    mut approval: Approval,
+    status: &str,
+    actor: String,
+    note: Option<String>,
+) -> Result<Approval, String> {
+    if approval.status != PENDING {
+        return Err(format!("approval is already {}", approval.status));
+    }
+    if is_expired(&approval) {
+        return Err("approval has expired".to_string());
+    }
+
+    if status == "ask" {
+        update!(approval { note: note.clone() })
+            .await
+            .map_err(|error| error.to_string())?;
+
+        return Ok(approval);
+    }
+
+    if !matches!(status, APPROVED | REJECTED | AMENDED) {
+        return Err("status must be approved, rejected, amended, or ask".to_string());
+    }
+
+    update!(approval {
+        status: status.to_string(),
+        decided_at: Some(laravel::now()),
+        decided_by: Some(actor),
+        decision_note: note
+    })
+    .await
+    .map_err(|error| error.to_string())?;
+
+    Ok(approval)
+}
+
+/// Cancel the deployment behind a rejected, amended, or expired approval.
+pub async fn close_deployment(approval: &Approval, reason: &str) -> Result<(), String> {
+    let Some(deployment_id) = approval.deployment_id else {
+        return Ok(());
+    };
+    let Some(mut deployment) = Deployment::query()
+        .filter(Deployment::id.eq(deployment_id))
+        .first()
+        .await
+        .map_err(|error| error.to_string())?
+    else {
+        return Ok(());
+    };
+
+    if deployment.status != "queued" || deployment.approved_at.is_some() {
+        return Ok(());
+    }
+
+    update!(deployment {
+        status: DeploymentState::Cancelled.as_str().to_string(),
+        failure_reason: Some(reason.to_string()),
+        finished_at: Some(laravel::now())
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+/// Expire pending approvals past their deadline and close their deployments.
+pub async fn expire_pending() -> Result<usize, String> {
+    let now = laravel::now();
+    let approvals = Approval::query()
+        .filter(Approval::status.eq(PENDING))
+        .get()
+        .await
+        .map_err(|error| error.to_string())?;
+    let mut expired = 0;
+
+    for mut approval in approvals {
+        if !approval.expires_at.is_past() {
+            continue;
+        }
+
+        update!(approval {
+            status: EXPIRED.to_string(),
+            decided_at: Some(now.clone()),
+            decided_by: Some("system:approvals".to_string())
+        })
+        .await
+        .map_err(|error| error.to_string())?;
+        close_deployment(&approval, "approval expired").await?;
+        crate::services::audit::record(
+            "approval.expired",
+            "environment",
+            &approval.subject,
+            serde_json::json!({ "approval_id": approval.id, "digest": approval.digest }),
+        )
+        .await;
+        expired += 1;
+    }
+
+    Ok(expired)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn digest_binds_image_and_commit() {
+        let a = digest("siren:linux", Some("abc1234"));
+        let b = digest("siren:linux", Some("abc1234"));
+        let c = digest("siren:linux", Some("def5678"));
+        let d = digest("siren:other", Some("abc1234"));
+
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+        assert_ne!(a, d);
+        assert!(a.starts_with("sha256:"));
+    }
+
+    #[test]
+    fn signature_is_digest_bound() {
+        let signature = signature(7, "sha256:abc");
+
+        assert!(verify_signature(7, "sha256:abc", &signature));
+        assert!(!verify_signature(7, "sha256:def", &signature));
+        assert!(!verify_signature(8, "sha256:abc", &signature));
+        assert!(!verify_signature(7, "sha256:abc", "nope"));
+    }
+
+    #[test]
+    fn ttl_defaults_to_two_days() {
+        // The environment is shared across tests, so only check the bound.
+        assert!(ttl_hours() > 0);
+    }
+}

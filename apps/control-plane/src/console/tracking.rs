@@ -78,6 +78,10 @@ pub async fn approval_reminders() -> laravel::Result<()> {
     track("approval_reminders", super::maintenance::approval_reminders_scheduled()).await
 }
 
+pub async fn expire_approvals() -> laravel::Result<()> {
+    track("expire_approvals", super::maintenance::expire_approvals_scheduled()).await
+}
+
 pub async fn domain_pending_alerts() -> laravel::Result<()> {
     track(
         "domain_pending_alerts",

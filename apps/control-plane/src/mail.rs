@@ -112,6 +112,12 @@ pub struct ApprovalMail {
     pub environment: String,
     pub deployment_id: i64,
     pub url: String,
+    /// One-line description of the exact artifact under review.
+    pub summary: String,
+    /// `sha256:` digest the decision is bound to.
+    pub digest: String,
+    /// Deadline for the decision.
+    pub expires_at: String,
 }
 
 /// Periodic usage digest.

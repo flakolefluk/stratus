@@ -8213,6 +8213,41 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Digest-bound approvals (loop 640)
+
+Approvals are now first-class records instead of a flag on a queued
+deployment:
+
+- `approvals` rows carry `kind`, `subject`, `digest`, `summary`,
+  `requested_by`, `expires_at`, and a decision (`pending`, `approved`,
+  `rejected`, `amended`, `expired`) with who decided and why.
+- The digest is `sha256(image|commit)`. Approving re-computes it from the
+  deployment and refuses when it no longer matches, so a decision cannot be
+  replayed onto a different artifact.
+- Email links are HMAC-signed over `approval:{id}:{digest}`; the dashboard page
+  shows whether the presented link is verified. Links expire with the approval.
+- Approve releases the deployment; reject, amend, and expiry cancel it. `ask`
+  attaches a question and keeps the approval pending.
+- `STRATUS_APPROVAL_TTL_HOURS` (default 48) sets the deadline;
+  `approvals:expire` runs every five minutes and is also a console command.
+- Surfaces: `/api/approvals` (list/detail/amend/ask), deployment
+  approve/reject, dashboard `/approvals` list and detail page with
+  approve/reject/amend/ask forms, CLI `approvals`/`approval`/`approval-decide`,
+  MCP `list_approvals`/`get_approval`/`decide_approval`, OpenAPI + client.
+
+Verified live:
+
+| Check | Result |
+|---|---|
+| Deploy with `require_approval` | `awaiting_approval` + `approval_id`, `approval_digest`, expiry |
+| Approval list/detail | pending row, digest, signed link |
+| Approve | approval `approved`, deployment queued |
+| Reject | approval `rejected`, deployment `cancelled` |
+| Amend with note | approval `amended`, deployment cancelled with the note |
+| Ask | approval stays `pending` with the question attached |
+| Expire past deadline | approval `expired`, deployment cancelled |
+| Signed page without a session | redirects to login |
+
 ### Capability scopes and token budgets (loop 639)
 
 Token scopes became a capability ladder, and tokens can carry a lifetime

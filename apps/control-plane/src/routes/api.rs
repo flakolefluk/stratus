@@ -1,11 +1,11 @@
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    applications, audit_logs, audit_subscriptions, backups, bitbucket, buckets, build_plans, caches, canary, clusters,
-    commands, custom_roles, database_users, databases, deploy, deploy_hooks, deployments, domains, environment_members,
-    environments, failed_jobs, github, gitlab, health, importers, invitations, maintenance, memberships, metrics, ops,
-    organizations, previews, queues, registry, resource_grants, reverb, routes, scheduled_runs, search, tokens, usage,
-    users,
+    applications, approvals, audit_logs, audit_subscriptions, backups, bitbucket, buckets, build_plans, caches, canary,
+    clusters, commands, custom_roles, database_users, databases, deploy, deploy_hooks, deployments, domains,
+    environment_members, environments, failed_jobs, github, gitlab, health, importers, invitations, maintenance,
+    memberships, metrics, ops, organizations, previews, queues, registry, resource_grants, reverb, routes,
+    scheduled_runs, search, tokens, usage, users,
 };
 
 pub fn routes(route: &mut Router) {
@@ -529,6 +529,10 @@ pub fn routes(route: &mut Router) {
     route.get("/deployments/{deployment}/logs", deployments::logs);
     route.get("/deployments/{deployment}/logs/search", deployments::search_logs);
     route.post("/deployments/{deployment}/cancel", deployments::cancel);
+    route.get("/approvals", approvals::index_json);
+    route.get("/approvals/{approval}", approvals::show_json);
+    route.post("/approvals/{approval}/amend", approvals::amend);
+    route.post("/approvals/{approval}/ask", approvals::ask);
     route.post("/deployments/{deployment}/approve", deploy::approve);
     route.post("/deployments/{deployment}/reject", deploy::reject);
     route.post("/deployments/{deployment}/retry", deploy::retry);

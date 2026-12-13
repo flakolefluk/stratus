@@ -42,17 +42,37 @@ pub async fn send_reminders() -> Result<usize, String> {
             continue;
         };
 
-        let base = std::env::var("APP_URL").unwrap_or_else(|_| "http://127.0.0.1:8000".to_string());
+        let (url, summary, digest, expires_at) =
+            match crate::services::approvals::pending_for_deployment(deployment.id).await {
+                Some(approval) => (
+                    crate::services::approvals::link(&approval),
+                    approval.summary.clone(),
+                    approval.digest.clone(),
+                    approval.expires_at.to_string(),
+                ),
+                None => {
+                    let base = std::env::var("APP_URL").unwrap_or_else(|_| "http://127.0.0.1:8000".to_string());
+                    (
+                        format!(
+                            "{}/environments/{}/deployments",
+                            base.trim_end_matches('/'),
+                            environment.slug
+                        ),
+                        "deployment awaiting approval".to_string(),
+                        crate::services::approvals::deployment_digest(&deployment),
+                        "no deadline".to_string(),
+                    )
+                }
+            };
         match laravel::mail::to(email)
             .send(crate::mail::ApprovalMail {
                 application: application.name.clone(),
                 environment: environment.slug.clone(),
                 deployment_id: deployment.id,
-                url: format!(
-                    "{}/environments/{}/deployments",
-                    base.trim_end_matches('/'),
-                    environment.slug
-                ),
+                url,
+                summary,
+                digest,
+                expires_at,
             })
             .await
         {

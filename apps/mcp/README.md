@@ -47,6 +47,7 @@ Tools:
 - `get_bitbucket_connection` / `connect_bitbucket` / `disconnect_bitbucket` / `list_bitbucket_repositories` / `list_bitbucket_branches`
 - `get_maintenance_status` / `run_log_sink` / `prune_log_sink` / `prune_build_cache` / `reseal_secrets`
 - `create_api_token` / `delete_api_token` / `rotate_api_token`
+- `list_approvals` / `get_approval` / `decide_approval`
 - `duplicate_application`
 - `list_audit_subscriptions` / `create_audit_subscription` / `update_audit_subscription`
 - `delete_audit_subscription` / `test_audit_subscription` / `dispatch_audit_subscription`

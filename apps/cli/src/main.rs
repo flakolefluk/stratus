@@ -459,6 +459,19 @@ enum Command {
         #[arg(long)]
         copy_secrets: bool,
     },
+    /// List approval requests.
+    Approvals,
+    /// Show one approval, its digest, expiry, and signed link.
+    ApprovalShow { approval: i64 },
+    /// Decide an approval: approve, reject, amend, or ask.
+    ApprovalDecide {
+        approval: i64,
+        /// approve | reject | amend | ask
+        decision: String,
+        /// Required for amend and ask.
+        #[arg(long)]
+        note: Option<String>,
+    },
     /// Approve a deployment that is awaiting approval.
     DeployApprove { deployment: i64 },
     /// Reject a deployment that is awaiting approval.
@@ -6125,6 +6138,82 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                     .collect::<Vec<_>>();
 
                 print_table(&["NAME", "PHASE", "READY", "RESTARTS", "NODE"], &rows);
+            }
+        }
+        Command::Approvals => {
+            let approvals: Vec<serde_json::Value> = client.get("/approvals").await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&approvals)?);
+            } else {
+                let rows = approvals
+                    .iter()
+                    .map(|approval| {
+                        vec![
+                            approval["id"].to_string(),
+                            approval["subject"].as_str().unwrap_or("-").to_string(),
+                            approval["status"].as_str().unwrap_or("-").to_string(),
+                            approval["digest"].as_str().unwrap_or("-").to_string(),
+                            approval["expires_at"].as_str().unwrap_or("-").to_string(),
+                            approval["requested_by"].as_str().unwrap_or("-").to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+
+                print_table(&["ID", "SUBJECT", "STATUS", "DIGEST", "EXPIRES", "BY"], &rows);
+            }
+        }
+        Command::ApprovalShow { approval } => {
+            let detail: serde_json::Value = client.get(&format!("/approvals/{approval}")).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&detail)?);
+            } else {
+                let approval = &detail["approval"];
+                println!(
+                    "#{} {} {}",
+                    approval["id"],
+                    approval["subject"].as_str().unwrap_or("-"),
+                    approval["status"].as_str().unwrap_or("-")
+                );
+                println!("summary: {}", approval["summary"].as_str().unwrap_or("-"));
+                println!("digest: {}", approval["digest"].as_str().unwrap_or("-"));
+                println!("expires: {}", approval["expires_at"].as_str().unwrap_or("-"));
+                println!("link: {}", detail["link"].as_str().unwrap_or("-"));
+            }
+        }
+        Command::ApprovalDecide {
+            approval,
+            decision,
+            note,
+        } => {
+            let detail: serde_json::Value = client.get(&format!("/approvals/{approval}")).await?;
+            let deployment = detail["approval"]["deployment_id"].as_i64();
+            let result: serde_json::Value = match decision.as_str() {
+                "approve" | "reject" => {
+                    let Some(deployment) = deployment else {
+                        anyhow::bail!("approval {approval} has no deployment");
+                    };
+                    client
+                        .post(&format!("/deployments/{deployment}/{decision}"), &serde_json::json!({}))
+                        .await?
+                }
+                "amend" | "ask" => {
+                    let note = note.ok_or_else(|| anyhow::anyhow!("`{decision}` needs --note"))?;
+                    client
+                        .post(
+                            &format!("/approvals/{approval}/{decision}"),
+                            &serde_json::json!({ "note": note }),
+                        )
+                        .await?
+                }
+                other => anyhow::bail!("unknown decision `{other}`"),
+            };
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!("approval {approval}: {}", result["status"].as_str().unwrap_or("done"));
             }
         }
         Command::DeployApprove { deployment } => {

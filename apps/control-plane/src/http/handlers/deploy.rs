@@ -527,26 +527,44 @@ async fn deploy(
     let deployment_id = deployment.id;
 
     if requires_approval {
+        let approval = match crate::services::approvals::request_deployment(
+            &deployment,
+            &environment,
+            &application.slug,
+            audit::actor(),
+        )
+        .await
+        {
+            Ok(approval) => approval,
+            Err(error) => {
+                return Err((StatusCode::INTERNAL_SERVER_ERROR, error).into_response());
+            }
+        };
+
         audit::record(
             "deployment.awaiting_approval",
             "environment",
             &environment.slug,
-            json!({ "deployment_id": deployment_id, "image": form.image, "commit": commit }),
+            json!({
+                "deployment_id": deployment_id,
+                "approval_id": approval.id,
+                "digest": approval.digest,
+                "image": form.image,
+                "commit": commit,
+            }),
         )
         .await;
 
         if let Some(email) = application.notifications_email.as_deref() {
-            let base = std::env::var("APP_URL").unwrap_or_else(|_| "http://127.0.0.1:8000".to_string());
             if let Err(error) = laravel::mail::to(email)
                 .send(crate::mail::ApprovalMail {
                     application: application.name.clone(),
                     environment: environment.slug.clone(),
                     deployment_id,
-                    url: format!(
-                        "{}/environments/{}/deployments",
-                        base.trim_end_matches('/'),
-                        environment.slug
-                    ),
+                    url: crate::services::approvals::link(&approval),
+                    summary: approval.summary.clone(),
+                    digest: approval.digest.clone(),
+                    expires_at: approval.expires_at.to_string(),
                 })
                 .await
             {
@@ -558,6 +576,9 @@ async fn deploy(
             "deployment_id": deployment_id,
             "status": "awaiting_approval",
             "environment": environment.slug,
+            "approval_id": approval.id,
+            "approval_digest": approval.digest,
+            "approval_expires_at": approval.expires_at,
         }));
     }
 
@@ -760,6 +781,25 @@ pub async fn approve(Params(deployment): Params<String>) -> Response {
     let image = deployment.image.clone();
     let commit = (deployment.commit_sha != "HEAD").then(|| deployment.commit_sha.clone());
 
+    if let Some(approval) = crate::services::approvals::pending_for_deployment(deployment.id).await {
+        if crate::services::approvals::is_expired(&approval) {
+            return (StatusCode::CONFLICT, "approval has expired".to_string()).into_response();
+        }
+        if approval.digest != crate::services::approvals::deployment_digest(&deployment) {
+            return (
+                StatusCode::CONFLICT,
+                "approval digest does not match the deployment".to_string(),
+            )
+                .into_response();
+        }
+        if let Err(error) =
+            crate::services::approvals::decide(approval, crate::services::approvals::APPROVED, audit::actor(), None)
+                .await
+        {
+            return (StatusCode::CONFLICT, error).into_response();
+        }
+    }
+
     if let Err(error) = update!(deployment {
         approved_at: Some(laravel::now()),
     })
@@ -804,6 +844,15 @@ pub async fn reject(Params(deployment): Params<String>) -> Response {
 
     if deployment.status != "queued" || deployment.approved_at.is_some() {
         return (StatusCode::CONFLICT, "deployment is not awaiting approval".to_string()).into_response();
+    }
+
+    if let Some(approval) = crate::services::approvals::pending_for_deployment(deployment.id).await {
+        if let Err(error) =
+            crate::services::approvals::decide(approval, crate::services::approvals::REJECTED, audit::actor(), None)
+                .await
+        {
+            return (StatusCode::CONFLICT, error).into_response();
+        }
     }
 
     if let Err(error) = update!(deployment {

@@ -5049,6 +5049,114 @@ paths:
                 $ref: "#/components/schemas/DeployAccepted"
         "409":
           description: No stored image
+  /approvals:
+    get:
+      operationId: listApprovals
+      summary: List decision requests
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, approved, rejected, amended, expired]
+        - name: subject
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Approvals
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Approval"
+  /approvals/{approval}:
+    parameters:
+      - name: approval
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      operationId: getApproval
+      summary: Show an approval, its digest, expiry, and signed link
+      responses:
+        "200":
+          description: Approval
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [approval, signature, link]
+                properties:
+                  approval:
+                    $ref: "#/components/schemas/Approval"
+                  signature:
+                    type: string
+                  link:
+                    type: string
+  /approvals/{approval}/amend:
+    parameters:
+      - name: approval
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: amendApproval
+      summary: Request changes; closes the deployment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                note:
+                  type: string
+                  maxLength: 2000
+      responses:
+        "200":
+          description: Amended
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Approval"
+        "409":
+          description: Approval is not pending, expired, or the note is missing
+  /approvals/{approval}/ask:
+    parameters:
+      - name: approval
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: askApproval
+      summary: Ask the requester a question; the approval stays pending
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                note:
+                  type: string
+                  maxLength: 2000
+      responses:
+        "200":
+          description: Pending with the question attached
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Approval"
+        "409":
+          description: Approval is not pending or expired
   /deployments/{deployment}/approve:
     parameters:
       - name: deployment
@@ -10651,6 +10759,47 @@ components:
           type: [string, "null"]
         status:
           type: [string, "null"]
+    Approval:
+      type: object
+      required: [id, kind, subject, digest, summary, status, requested_by, expires_at, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+        kind:
+          type: string
+          enum: [deployment]
+        deployment_id:
+          type: [integer, "null"]
+        application_id:
+          type: integer
+        environment_id:
+          type: integer
+        subject:
+          type: string
+        digest:
+          type: string
+          description: sha256 digest the decision is bound to
+        summary:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, rejected, amended, expired]
+        requested_by:
+          type: string
+        note:
+          type: [string, "null"]
+        expires_at:
+          type: string
+        decided_at:
+          type: [string, "null"]
+        decided_by:
+          type: [string, "null"]
+        decision_note:
+          type: [string, "null"]
+        created_at:
+          type: string
+        updated_at:
+          type: string
     DeploymentDurations:
       type: object
       required: [count]

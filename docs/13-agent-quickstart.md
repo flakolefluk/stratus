@@ -62,9 +62,13 @@ A safe first loop:
 5. `create_preview` for changes that should be reviewed first.
 6. `rollback_environment` if the new release is wrong.
 
-Production environments can require approval. A deployment then stays pending
-until a human approves it in the dashboard; the agent should report that state
-instead of retrying.
+Production environments can require approval. A deployment then returns
+`awaiting_approval` with an `approval_id`, the artifact `approval_digest`, and
+an expiry. The agent should report that state instead of retrying. The approver
+can approve, reject, amend (request changes), or ask a question; a decision is
+bound to the digest, so a different release needs a new request. Approvals
+expire (`STRATUS_APPROVAL_TTL_HOURS`, default 48) and then cancel the
+deployment.
 
 ## 4. Safety
 
@@ -91,8 +95,10 @@ instead of retrying.
 ## 5. What agents cannot do yet
 
 - Agent tokens exist (`actor=agent`), scopes are a `read/deploy/manage/admin`
-  ladder, and budgets cap lifetime requests. Organization-wide budgets and
-  digest-bound approval links are still pending.
+  ladder, budgets cap lifetime requests, and deployment approvals are
+  digest-bound with signed links and expiry. Approval gates for arbitrary
+  agent actions (not just deployments) and organization-wide budgets are still
+  pending.
 - Approvals are per environment (`requireApproval`); digest-bound approval
   links and agent attribution are the next slices.
 - Tool profiles (`read`, `deploy`, `admin`) are not exposed yet; the full

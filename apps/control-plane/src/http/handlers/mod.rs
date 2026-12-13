@@ -1,5 +1,6 @@
 pub mod agent;
 pub mod applications;
+pub mod approvals;
 pub mod audit_logs;
 pub mod audit_subscriptions;
 pub mod auth;

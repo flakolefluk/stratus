@@ -218,6 +218,26 @@ pub struct Preview {
     pub status: String,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Approval {
+    pub id: i64,
+    pub kind: String,
+    pub deployment_id: Option<i64>,
+    pub application_id: Option<i64>,
+    pub environment_id: Option<i64>,
+    pub subject: String,
+    pub digest: String,
+    pub summary: String,
+    pub status: String,
+    pub requested_by: String,
+    pub note: Option<String>,
+    pub expires_at: String,
+    pub decided_at: Option<String>,
+    pub decided_by: Option<String>,
+    pub decision_note: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct AuditLogRecord {
     pub id: i64,
     pub actor: String,
@@ -2074,6 +2094,24 @@ impl Client {
             None,
         )
         .await
+    }
+    /// List decision requests
+    pub async fn list_approvals(&self, query: &[(&str, &str)]) -> Result<Vec<Approval>, Error> {
+        self.request("GET", &"/approvals", query, None).await
+    }
+    /// Show an approval, its digest, expiry, and signed link
+    pub async fn get_approval(&self, approval: &str) -> Result<serde_json::Value, Error> {
+        self.request("GET", &format!("/approvals/{approval}"), &[], None).await
+    }
+    /// Request changes; closes the deployment
+    pub async fn amend_approval(&self, approval: &str, body: &serde_json::Value) -> Result<Approval, Error> {
+        self.request("POST", &format!("/approvals/{approval}/amend"), &[], Some(body))
+            .await
+    }
+    /// Ask the requester a question; the approval stays pending
+    pub async fn ask_approval(&self, approval: &str, body: &serde_json::Value) -> Result<Approval, Error> {
+        self.request("POST", &format!("/approvals/{approval}/ask"), &[], Some(body))
+            .await
     }
     /// List audit events
     pub async fn list_audit_logs(&self, query: &[(&str, &str)]) -> Result<Vec<AuditLogRecord>, Error> {

@@ -74,6 +74,11 @@ Generic MCP client config:
 5. Use `rollback_environment` or `restart_environment` on failure.
 6. Prefer preview environments (`create_preview`) before production.
 
+If a deploy returns `awaiting_approval`, report the `approval_id`,
+`approval_digest`, and `approval_expires_at`; do not retry. A human decides in
+the dashboard or from the signed email link. Decisions are bound to the digest:
+a changed release needs a new request, and expired approvals cancel the deploy.
+
 ## Safety rules
 
 - Destructive tools (`delete_*`, `prune_*`, `purge_*`, `cleanup_*`,
@@ -82,8 +87,9 @@ Generic MCP client config:
   tokens and returns a plan in the `428` body.
 - Secrets are write-only: set values with `set_env_secret`; never ask for or
   print them.
-- Production deploys respect environment approval settings; a deployment can
-  stay pending until a human approves it.
+- Production deploys respect environment approval settings. Approvals are
+  digest-bound, signed, and expiring; `list_approvals` shows pending requests
+  and `decide_approval` records approve/reject/amend/ask.
 - Scoped tokens get `403 insufficient_scope` when the capability is too low;
   do not retry with the same token.
 - Errors come back as `isError: true` with a human-readable message; read it
