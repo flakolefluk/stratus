@@ -46,11 +46,12 @@
 
 ### State at this handoff
 
-- **Context:** **~626k / 1,000,000** after loops 620-635. **No in-flight
-  work**, tree clean, everything pushed (`git log --oneline -1`; loop 635 is
-  `dba1cc1`). Re-read this file and `docs/09`, run the restart recipe and live
-  checks, then continue the agent-first slices in ADR-0010 (effect gates,
-  agent tokens/budgets, approvals, `llms.txt`/quickstart).
+- **Context:** **~655k / 1,000,000** after loops 620-636. **No in-flight
+  work**, tree clean, everything pushed (`git log --oneline -1`; loop 636 is
+  `04d32bb`). Re-read this file and `docs/09`, run the restart recipe and live
+  checks, then continue the agent-first slices in ADR-0010. Next: move the
+  effect policy into the control plane (API/CLI parity), then agent
+  tokens/scopes/budgets and approvals, then `llms.txt`/quickstart.
 - **CI:** GitHub Actions stays on the free tier (no billing); hosted CI cannot
   gate anything. `make ci` and `make doctor` locally are the proof. The
   Terraform provider release workflow has never run.
