@@ -8213,6 +8213,13 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Final handoff refresh (loop 717)
+
+The handoff records the ~719k context position, the latest counts (360 REST
+operations, 290 tools, 13 resources, 11 prompts, 261 schemas, 306 CLI
+commands), deployment 249, and the refreshed documentation set. No code
+changed.
+
 ### Launch checklist (loop 716)
 
 `docs/23-launch-checklist.md` lists the v1.0 gate: images/supply chain,

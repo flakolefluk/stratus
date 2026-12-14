@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **716 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **717 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -119,6 +119,7 @@
 > - **714** agent workflow cookbook
 > - **715** glossary
 > - **716** launch checklist
+> - **717** final handoff refresh
 
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -139,7 +140,7 @@
 
 ### State at this handoff
 
-- **Context:** **~710k / 1,000,000** used after loops 638-713. **No in-flight
+- **Context:** **~719k / 1,000,000** used after loops 638-716. **No in-flight
   work**, tree clean, everything pushed. Re-read this file and `docs/09`, run
   the restart recipe and live checks, then pick a next candidate below. The
   75% stop line is **750,000 tokens**: do not start another loop at or above
@@ -187,8 +188,8 @@
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
 - **Tests:** 305 control-plane + 31 operator (456 total), 6 Go provider tests + 2 acceptance,
-  290 MCP tools, CLI 5; Rust client 240 models / 359 methods; 360 REST
-  operations, 261 schemas, 306 CLI commands.
+  290 MCP tools, CLI 5; Rust client 240 models / 360 methods; 360 REST
+  operations, 261 schemas, 306 CLI commands, 13 MCP resources, 11 prompts.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
   `KUBECONFIG`) before starting it, and after deleting a test cluster.
