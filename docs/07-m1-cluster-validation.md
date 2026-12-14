@@ -8213,6 +8213,14 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Generated environment-variable index (loop 699)
+
+`docs/17-environment-variables.md` scans the source tree and lists all 207
+`STRATUS_*`/integration variables grouped by area with the files that read
+them. Key defaults stay in the interface reference.
+
+No code changed.
+
 ### Environment and actor usage filters (loop 698)
 
 Usage records now store the token's environment, and the report/series/spike

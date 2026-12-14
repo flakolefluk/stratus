@@ -725,6 +725,11 @@ always enforced.
 | `STRATUS_AUDIT_RETENTION_DAYS` | `90` | Audit retention |
 | `STRATUS_MCP_PROFILE` | `admin` | MCP discovery profile (read/deploy/admin) |
 
+## Full variable index
+
+See `docs/17-environment-variables.md` for all 207 variables and their source
+files.
+
 ## CLI highlights
 
 | Area | Commands |
