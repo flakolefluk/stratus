@@ -8213,6 +8213,18 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Full MCP approval loop (loop 693)
+
+Acceptance for the agent-first loop over MCP:
+
+- An `admin` agent token pinned to `stratus-mcp/*` called
+  `delete_application` with `confirm: true`; the server returned
+  `202 approval_required` with approval 74 and a body-bound digest.
+- The agent's own approve attempt was rejected; a human approved it.
+- The same MCP tool call with `_approval: 74` executed the delete (the target
+  was absent, so the handler returned 404), consumed the approval, and wrote
+  `approval.consumed` with the agent token as actor and the approved digest.
+
 ### Approval inbox application filter (loop 692)
 
 The approvals page now carries the application filter alongside the status and
