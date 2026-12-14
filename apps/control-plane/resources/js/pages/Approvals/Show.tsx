@@ -32,7 +32,7 @@ export default function ApprovalShow({
     csrf_token,
 }: {
     approval: Approval;
-    environment: string;
+    environment: string | null;
     application: string | null;
     deployment: Deployment | null;
     verified: boolean;
@@ -50,7 +50,7 @@ export default function ApprovalShow({
             <h1 className="mt-4 text-3xl font-semibold">Approval #{approval.id}</h1>
             <p className="mt-1 text-sm text-neutral-500">
                 {application ? `${application}/` : ''}
-                {environment} · requested by {approval.requested_by}
+                {environment ?? approval.subject} · requested by {approval.requested_by}
             </p>
             {verified && (
                 <p className="mt-2 inline-block rounded border border-emerald-300 bg-emerald-50 px-2 py-1 text-xs">

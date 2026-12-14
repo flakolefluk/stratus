@@ -234,6 +234,7 @@ pub struct Approval {
     pub decided_at: Option<String>,
     pub decided_by: Option<String>,
     pub decision_note: Option<String>,
+    pub consumed_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -1685,6 +1686,7 @@ pub struct TokenSummary {
     pub budget_requests: Option<i64>,
     pub budget_used: Option<i64>,
     pub budget_remaining: Option<i64>,
+    pub require_approval: Option<bool>,
     pub last_used_at: Option<String>,
     pub last_used_ip: Option<String>,
     pub expires_at: Option<String>,
@@ -1707,6 +1709,7 @@ pub struct TokenCreated {
     pub scopes: Option<String>,
     pub actor: Option<String>,
     pub budget_requests: Option<i64>,
+    pub require_approval: Option<bool>,
     pub expires_at: Option<String>,
     pub application: Option<String>,
     pub environment: Option<String>,
@@ -2108,9 +2111,19 @@ impl Client {
         self.request("POST", &format!("/approvals/{approval}/amend"), &[], Some(body))
             .await
     }
+    /// Approve a deployment or action request
+    pub async fn approve_approval(&self, approval: &str) -> Result<Approval, Error> {
+        self.request("POST", &format!("/approvals/{approval}/approve"), &[], None)
+            .await
+    }
     /// Ask the requester a question; the approval stays pending
     pub async fn ask_approval(&self, approval: &str, body: &serde_json::Value) -> Result<Approval, Error> {
         self.request("POST", &format!("/approvals/{approval}/ask"), &[], Some(body))
+            .await
+    }
+    /// Reject a deployment or action request
+    pub async fn reject_approval(&self, approval: &str) -> Result<Approval, Error> {
+        self.request("POST", &format!("/approvals/{approval}/reject"), &[], None)
             .await
     }
     /// List audit events

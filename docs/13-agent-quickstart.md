@@ -17,6 +17,10 @@ agents use the same interface and security model (ADR-0010).
   roles, members, clusters). `write` is the legacy full credential.
 - `--budget` caps lifetime requests; past it the API returns `429
   budget_exhausted`. Tokens can expire; use a short lifetime for agents.
+- `--require-approval` turns destructive actions into decision requests: the
+  call returns `202` with an `approval_id`, and after a human approves it the
+  agent retries the identical request with `X-Stratus-Approval: <id>`. Each
+  approval runs once.
 
 Send it as `Authorization: Bearer <token>`; never put a token in a URL.
 
@@ -78,6 +82,10 @@ deployment.
 - **An agent cannot mint a human token.** Token creation by an agent
   principal always produces another `agent` token, so the gate cannot be
   stepped around.
+- **Approval instead of confirmation.** A token created with
+  `--require-approval` gets a `202 approval_required` (with `approval_id` and
+  digest) instead of a `428`; retry with `X-Stratus-Approval` after a human
+  decides. Do not create a second request; the same pending one is reused.
 - **The control plane enforces it.** An agent token that sends a destructive
   request (including a raw `DELETE` over the JSON API) gets `428` with a plan
   unless it sends `X-Stratus-Confirm: true`; `X-Stratus-Dry-Run: true` returns

@@ -30,6 +30,8 @@ pub struct Approval {
     pub decided_at: Option<Timestamp>,
     pub decided_by: Option<String>,
     pub decision_note: Option<String>,
+    /// Set when an approved action request is used; each approval runs once.
+    pub consumed_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

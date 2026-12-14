@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **640 loops**. This pass (610-637) completed multi-cluster end
+> Snapshot after **641 loops**. This pass (610-637) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL story, verified a CNPG install, and started
 > the agent-first program:
@@ -42,6 +42,7 @@
 > - **638** control-plane effect policy and agent tokens
 > - **639** capability scopes and token budgets
 > - **640** digest-bound approvals
+> - **641** action approvals for agent tokens
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA. Agent-first next: scopes/budgets,
@@ -113,6 +114,13 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 641 shipped:** action approvals. Agent tokens can set
+  `require_approval`; a destructive action then returns `202
+  approval_required` with an `approval_id` and a `sha256(method|path)` digest.
+  After a human approves, the agent retries with `X-Stratus-Approval`; each
+  approval executes once, and mismatch/reuse/expiry return typed `409`s.
+  Approve/reject became kind-agnostic. Verified live end to end, including
+  typed `approval_expired` after the deadline.
 - **Loop 640 shipped:** digest-bound approvals. New `approvals` table and
   service (digest, expiry, requester, decision), HMAC-signed email links,
   approve/reject/amend/ask/expire flows, an every-five-minute expiry task, and

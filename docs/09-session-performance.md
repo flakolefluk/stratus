@@ -199,6 +199,17 @@ kind. CNPG 1.31.0's CRDs exceed the client-side apply annotation limit; use
 `kubectl apply --server-side --force-conflicts`. The first install surfaced a
 real chart bug (bundled URL password), which is the point of the harness.
 
+### Action approvals (loop 641)
+
+Built on the loop-640 approval record instead of a second mechanism: a token
+flag turns the destructive gate's `428` into a `202` plus an approval id, and
+the retry carries `X-Stratus-Approval`. Each probe needed its own application
+because an approval is single-use and bound to the exact path.
+
+Lesson: choose the execution semantics explicitly. Consuming an approval before
+the handler runs gives at-most-once execution and a clear failure mode; replaying
+a failed request needs a new approval.
+
 ### Digest-bound approvals (loop 640)
 
 One control-plane, one CLI, and one MCP release build, then a throwaway

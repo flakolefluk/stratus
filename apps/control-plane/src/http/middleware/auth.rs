@@ -46,6 +46,44 @@ fn truthy_flag(request: &Request, name: &str) -> bool {
         .is_some_and(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
 }
 
+/// Load an approved action request and check it still matches this request.
+async fn approved_action(request: &Request, id: i64) -> laravel::Result<Result<crate::models::Approval, Response>> {
+    let Some(approval) = crate::models::Approval::query()
+        .filter(crate::models::Approval::id.eq(id))
+        .filter(crate::models::Approval::kind.eq(crate::services::approvals::ACTION))
+        .first()
+        .await?
+    else {
+        return Ok(Err(invalid_approval("approval not found", "approval_invalid")));
+    };
+
+    if approval.consumed_at.is_some() {
+        return Ok(Err(invalid_approval("approval was already used", "approval_consumed")));
+    }
+    if approval.status == crate::services::approvals::EXPIRED || crate::services::approvals::is_expired(&approval) {
+        return Ok(Err(invalid_approval("approval has expired", "approval_expired")));
+    }
+    if approval.status != crate::services::approvals::APPROVED {
+        return Ok(Err(invalid_approval(
+            "approval is not approved",
+            "approval_not_approved",
+        )));
+    }
+    let expected = crate::services::approvals::action_digest(request.method().as_str(), request.path());
+    if approval.digest != expected {
+        return Ok(Err(invalid_approval(
+            "approval does not match this request",
+            "approval_mismatch",
+        )));
+    }
+
+    Ok(Ok(approval))
+}
+
+fn invalid_approval(message: &str, code: &str) -> Response {
+    Response::new(Json(json!({ "error": message, "code": code }))).with_status(StatusCode::CONFLICT)
+}
+
 /// A server-generated plan for a destructive request: returned as `200` for a
 /// preview, or as `428` when an agent has not confirmed.
 fn effect_plan(status: StatusCode, request: &Request) -> Response {
@@ -140,9 +178,10 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
         return Ok(response);
     }
 
-    // Destructive-effect gate. Agents must confirm; any bearer token may ask
-    // for a server-generated preview. Endpoints with their own `dry_run` input
-    // plan in the handler instead, so their preview is the accurate one.
+    // Destructive-effect gate. Agents must confirm or hold an approved action
+    // request; any bearer token may ask for a server-generated preview.
+    // Endpoints with their own `dry_run` input plan in the handler instead, so
+    // their preview is the accurate one.
     if crate::services::effects::classify(request.method().as_str(), request.path())
         == crate::services::effects::Effect::Destructive
     {
@@ -150,23 +189,62 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
         let preview = truthy_flag(&request, "x-stratus-dry-run");
         let agent = token.actor == "agent";
 
-        if !confirmed && (preview || agent) {
+        if !confirmed {
             let method = request.method().as_str().to_ascii_uppercase();
-            let native_preview = if matches!(method.as_str(), "POST" | "PUT" | "PATCH") {
-                request.load_input().await?;
-                request.parse::<EffectGate>()?.dry_run.unwrap_or(false)
+            let native_preview = if preview || agent {
+                if matches!(method.as_str(), "POST" | "PUT" | "PATCH") {
+                    request.load_input().await?;
+                    request.parse::<EffectGate>()?.dry_run.unwrap_or(false)
+                } else {
+                    false
+                }
             } else {
                 false
             };
 
-            if !native_preview {
-                let status = if preview {
-                    StatusCode::OK
-                } else {
-                    StatusCode::PRECONDITION_REQUIRED
-                };
+            if preview && !native_preview {
+                return Ok(effect_plan(StatusCode::OK, &request));
+            }
 
-                return Ok(effect_plan(status, &request));
+            if agent && !native_preview {
+                if token.require_approval {
+                    if let Some(id) = request
+                        .header("x-stratus-approval")
+                        .and_then(|value| value.trim().parse::<i64>().ok())
+                    {
+                        match approved_action(&request, id).await? {
+                            Ok(approval) => {
+                                crate::services::approvals::consume(approval)
+                                    .await
+                                    .map_err(|error| laravel::abort_with(StatusCode::CONFLICT, error))?;
+                            }
+                            Err(response) => return Ok(response),
+                        }
+                    } else {
+                        let approval = crate::services::approvals::request_action(
+                            request.method().as_str(),
+                            request.path(),
+                            crate::services::audit::actor(),
+                            token.application_id,
+                            token.environment_id,
+                        )
+                        .await
+                        .map_err(|error| laravel::abort_with(StatusCode::INTERNAL_SERVER_ERROR, error))?;
+
+                        return Ok(Response::new(Json(json!({
+                            "status": "approval_required",
+                            "code": "approval_required",
+                            "approval_id": approval.id,
+                            "digest": approval.digest,
+                            "summary": approval.summary,
+                            "expires_at": approval.expires_at,
+                            "message": "A human must approve this action. Retry the same request with `X-Stratus-Approval: <approval_id>` after it is approved.",
+                        })))
+                        .with_status(StatusCode::ACCEPTED));
+                    }
+                } else {
+                    return Ok(effect_plan(StatusCode::PRECONDITION_REQUIRED, &request));
+                }
             }
         }
     }

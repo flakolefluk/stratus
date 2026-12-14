@@ -909,7 +909,7 @@ fn tools() -> Value {
             }
         },
         { "name": "duplicate_application", "description": "Copy an application's config and environments (paused; no resources/domains/previews).", "inputSchema": { "type": "object", "properties": { "application": { "type": "string" }, "name": { "type": "string" }, "slug": { "type": "string" } }, "required": ["application", "name", "slug"] } },
-        { "name": "create_api_token", "description": "Create an API token; the plaintext is returned once. Scopes form a ladder: read < deploy (deploy/rollback/restart/commands) < manage (config and resource writes) < admin (destructive actions, tokens, roles, members, clusters). `write` is the legacy full credential. Use actor=agent for autonomous agents (destructive calls then require confirm) and budget_requests to cap lifetime use.", "inputSchema": { "type": "object", "properties": { "name": { "type": "string" }, "scopes": { "type": "array", "items": { "type": "string", "enum": ["read", "deploy", "manage", "admin", "write"] } }, "organization": { "type": "string", "description": "Restrict to one organization slug" }, "application": { "type": "string", "description": "Restrict to one application slug" }, "user": { "type": "string" }, "expires_in_days": { "type": "integer" }, "actor": { "type": "string", "enum": ["human", "agent"], "default": "human" }, "budget_requests": { "type": "integer", "minimum": 1, "description": "Lifetime request budget; omit for unlimited" } }, "required": ["name"] } },
+        { "name": "create_api_token", "description": "Create an API token; the plaintext is returned once. Scopes form a ladder: read < deploy (deploy/rollback/restart/commands) < manage (config and resource writes) < admin (destructive actions, tokens, roles, members, clusters). `write` is the legacy full credential. Use actor=agent for autonomous agents (destructive calls then require confirm) and budget_requests to cap lifetime use.", "inputSchema": { "type": "object", "properties": { "name": { "type": "string" }, "scopes": { "type": "array", "items": { "type": "string", "enum": ["read", "deploy", "manage", "admin", "write"] } }, "organization": { "type": "string", "description": "Restrict to one organization slug" }, "application": { "type": "string", "description": "Restrict to one application slug" }, "user": { "type": "string" }, "expires_in_days": { "type": "integer" }, "actor": { "type": "string", "enum": ["human", "agent"], "default": "human" }, "budget_requests": { "type": "integer", "minimum": 1, "description": "Lifetime request budget; omit for unlimited" }, "require_approval": { "type": "boolean", "default": false, "description": "Destructive actions need a human-approved request instead of confirm" } }, "required": ["name"] } },
         { "name": "set_resource_preview", "description": "Attach or skip a managed resource in preview environments.", "inputSchema": { "type": "object", "properties": { "application": { "type": "string" }, "kind": { "type": "string", "enum": ["databases", "caches", "queues"] }, "name": { "type": "string" }, "preview": { "type": "boolean", "default": true } }, "required": ["application", "kind", "name"] } },
         { "name": "delete_api_token", "description": "Delete an API token.", "inputSchema": { "type": "object", "properties": { "token": { "type": "integer" } }, "required": ["token"] } },
         { "name": "rotate_api_token", "description": "Rotate an API token; the new plaintext is returned once.", "inputSchema": { "type": "object", "properties": { "token": { "type": "integer" } }, "required": ["token"] } },
@@ -4184,6 +4184,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "expires_in_days",
                 "actor",
                 "budget_requests",
+                "require_approval",
             ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();
@@ -5497,14 +5498,21 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .get("approval")
                 .and_then(|approval| approval.get("deployment_id"))
                 .and_then(Value::as_i64);
+            let kind = detail
+                .get("approval")
+                .and_then(|approval| approval.get("kind"))
+                .and_then(Value::as_str)
+                .unwrap_or("deployment");
             let result: Value = match decision.as_str() {
                 "approve" | "reject" => {
-                    let Some(deployment) = deployment else {
-                        return Err("approval has no deployment".to_string());
-                    };
                     let action = if decision == "approve" { "approve" } else { "reject" };
-                    api.post(&format!("/deployments/{deployment}/{action}"), &json!({}))
-                        .await?
+                    match (kind, deployment) {
+                        ("deployment", Some(deployment)) => {
+                            api.post(&format!("/deployments/{deployment}/{action}"), &json!({}))
+                                .await?
+                        }
+                        _ => api.post(&format!("/approvals/{approval}/{action}"), &json!({})).await?,
+                    }
                 }
                 "amend" | "ask" => {
                     let note = note.ok_or_else(|| format!("`{decision}` needs a note"))?;

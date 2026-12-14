@@ -16,6 +16,8 @@ use stratus_domain::DeploymentState;
 
 use crate::models::{Approval, Deployment, Environment};
 
+pub const DEPLOYMENT: &str = "deployment";
+pub const ACTION: &str = "action";
 pub const PENDING: &str = "pending";
 pub const APPROVED: &str = "approved";
 pub const REJECTED: &str = "rejected";
@@ -73,6 +75,78 @@ pub fn ttl_hours() -> i64 {
         .and_then(|value| value.parse::<i64>().ok())
         .filter(|hours| *hours > 0)
         .unwrap_or(48)
+}
+
+/// Bind a destructive API action to its method and path.
+pub fn action_digest(method: &str, path: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(method.to_ascii_uppercase().as_bytes());
+    hasher.update(b"|");
+    hasher.update(path.trim_start_matches("/api").as_bytes());
+
+    format!("sha256:{}", hex::encode(hasher.finalize()))
+}
+
+/// Request approval for a destructive action from a token marked
+/// `require_approval`. Identical pending requests are reused.
+pub async fn request_action(
+    method: &str,
+    path: &str,
+    requested_by: String,
+    application_id: Option<i64>,
+    environment_id: Option<i64>,
+) -> Result<Approval, String> {
+    let digest = action_digest(method, path);
+
+    if let Some(existing) = Approval::query()
+        .filter(Approval::kind.eq(ACTION))
+        .filter(Approval::status.eq(PENDING))
+        .filter(Approval::digest.eq(digest.clone()))
+        .filter(Approval::requested_by.eq(requested_by.clone()))
+        .first()
+        .await
+        .map_err(|error| error.to_string())?
+        && !is_expired(&existing)
+    {
+        return Ok(existing);
+    }
+
+    let subject = path.trim_start_matches("/api").to_string();
+    let expires_at: Timestamp = laravel::now().plus(ttl_hours().hours()).into();
+    let summary = format!("{} {}", method.to_ascii_uppercase(), subject);
+
+    create!(Approval {
+        kind: ACTION.to_string(),
+        deployment_id: None,
+        application_id: application_id.unwrap_or(0),
+        environment_id: environment_id.unwrap_or(0),
+        subject,
+        digest,
+        summary,
+        status: PENDING.to_string(),
+        requested_by,
+        note: None,
+        expires_at,
+        decided_at: None,
+        decided_by: None,
+        decision_note: None,
+        consumed_at: None,
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+/// Mark an approved action request as used, once.
+pub async fn consume(mut approval: Approval) -> Result<(), String> {
+    if approval.consumed_at.is_some() {
+        return Err("approval was already used".to_string());
+    }
+
+    update!(approval {
+        consumed_at: Some(laravel::now())
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 /// The link emailed to the application's notification address.
@@ -137,6 +211,7 @@ pub async fn request_deployment(
         decided_at: None,
         decided_by: None,
         decision_note: None,
+        consumed_at: None,
     })
     .await
     .map_err(|error| error.to_string())
@@ -279,6 +354,14 @@ mod tests {
         assert!(!verify_signature(7, "sha256:def", &signature));
         assert!(!verify_signature(8, "sha256:abc", &signature));
         assert!(!verify_signature(7, "sha256:abc", "nope"));
+    }
+
+    #[test]
+    fn action_digest_binds_method_and_path() {
+        let delete = action_digest("DELETE", "/api/applications/siren");
+        assert_eq!(delete, action_digest("delete", "/applications/siren"));
+        assert_ne!(delete, action_digest("PATCH", "/applications/siren"));
+        assert_ne!(delete, action_digest("DELETE", "/api/applications/other"));
     }
 
     #[test]

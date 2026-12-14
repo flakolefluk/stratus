@@ -531,6 +531,8 @@ pub fn routes(route: &mut Router) {
     route.post("/deployments/{deployment}/cancel", deployments::cancel);
     route.get("/approvals", approvals::index_json);
     route.get("/approvals/{approval}", approvals::show_json);
+    route.post("/approvals/{approval}/approve", approvals::approve);
+    route.post("/approvals/{approval}/reject", approvals::reject);
     route.post("/approvals/{approval}/amend", approvals::amend);
     route.post("/approvals/{approval}/ask", approvals::ask);
     route.post("/deployments/{deployment}/approve", deploy::approve);

@@ -90,6 +90,9 @@ a changed release needs a new request, and expired approvals cancel the deploy.
 - Production deploys respect environment approval settings. Approvals are
   digest-bound, signed, and expiring; `list_approvals` shows pending requests
   and `decide_approval` records approve/reject/amend/ask.
+- A token with `require_approval` gets `202` (`code: approval_required`) for a
+  destructive call; retry the identical request with `X-Stratus-Approval:
+  <approval_id>` after a human approves. Each approval runs once.
 - Scoped tokens get `403 insufficient_scope` when the capability is too low;
   do not retry with the same token.
 - Errors come back as `isError: true` with a human-readable message; read it

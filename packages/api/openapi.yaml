@@ -23,6 +23,12 @@ info:
     A token may carry a lifetime `budget_requests`. Requests beyond it get `429`
     with `code: budget_exhausted`; `X-Stratus-Budget-Limit` and
     `X-Stratus-Budget-Remaining` are returned on responses.
+
+    An agent token may set `require_approval`. A destructive request from it
+    then returns `202` with `code: approval_required` and an `approval_id`
+    instead of executing. A human approves the request, and the agent retries
+    the identical request with `X-Stratus-Approval: <approval_id>`; each
+    approval executes at most once and is bound to the method and path.
 servers:
   - url: http://127.0.0.1:8000/api
     description: Local
@@ -5097,6 +5103,44 @@ paths:
                     type: string
                   link:
                     type: string
+  /approvals/{approval}/approve:
+    parameters:
+      - name: approval
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: approveApproval
+      summary: Approve a deployment or action request
+      responses:
+        "200":
+          description: Approved (the deployment is released when it has one)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Approval"
+        "409":
+          description: Not pending, expired, or the digest no longer matches
+  /approvals/{approval}/reject:
+    parameters:
+      - name: approval
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: rejectApproval
+      summary: Reject a deployment or action request
+      responses:
+        "200":
+          description: Rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Approval"
+        "409":
+          description: Not pending or expired
   /approvals/{approval}/amend:
     parameters:
       - name: approval
@@ -6439,6 +6483,10 @@ paths:
                   type: integer
                   minimum: 1
                   description: Lifetime request budget; omit for unlimited
+                require_approval:
+                  type: boolean
+                  default: false
+                  description: Destructive actions need an approved request instead of confirm
       responses:
         "200":
           description: Token (plaintext returned once)
@@ -8180,6 +8228,8 @@ components:
           type: integer
         budget_remaining:
           type: [integer, "null"]
+        require_approval:
+          type: boolean
         last_used_at:
           type: [string, "null"]
         last_used_ip:
@@ -8223,6 +8273,8 @@ components:
           enum: [human, agent]
         budget_requests:
           type: [integer, "null"]
+        require_approval:
+          type: boolean
         expires_at:
           type: [string, "null"]
         application:
@@ -10767,7 +10819,7 @@ components:
           type: integer
         kind:
           type: string
-          enum: [deployment]
+          enum: [deployment, action]
         deployment_id:
           type: [integer, "null"]
         application_id:
@@ -10795,6 +10847,8 @@ components:
         decided_by:
           type: [string, "null"]
         decision_note:
+          type: [string, "null"]
+        consumed_at:
           type: [string, "null"]
         created_at:
           type: string

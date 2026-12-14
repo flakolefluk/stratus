@@ -32,6 +32,8 @@ pub struct CreateToken {
     /// Lifetime request budget. Omit for unlimited.
     #[validate(min_value(1), max_value(100_000_000))]
     budget_requests: Option<i64>,
+    /// Destructive actions need an approved request instead of `confirm`.
+    require_approval: Option<bool>,
 }
 
 async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
@@ -199,6 +201,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
         actor: actor.clone(),
         budget_requests: form.budget_requests,
         budget_used: Some(0),
+        require_approval: form.require_approval.unwrap_or(false),
         last_used_at: None,
         last_used_ip: None,
         expires_at,
@@ -218,6 +221,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
             "scopes": scopes,
             "actor": actor,
             "budget_requests": token.budget_requests,
+            "require_approval": token.require_approval,
             "expires_at": token.expires_at,
             "application": form.application,
             "environment": form.environment,
@@ -232,6 +236,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
         "scopes": scopes,
         "actor": actor,
         "budget_requests": token.budget_requests,
+        "require_approval": token.require_approval,
         "expires_at": token.expires_at,
         "application": form.application,
         "environment": form.environment,
@@ -291,6 +296,7 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
                     "budget_requests": token.budget_requests,
                     "budget_used": token.budget_used.unwrap_or(0),
                     "budget_remaining": crate::services::tokens::budget_remaining(token.budget_requests, token.budget_used),
+                    "require_approval": token.require_approval,
                     "last_used_at": token.last_used_at,
                     "last_used_ip": token.last_used_ip,
                     "expires_at": token.expires_at,
@@ -372,6 +378,7 @@ async fn render(created_token: Option<String>) -> laravel::Result<laravel::inert
                 "budget_requests": token.budget_requests,
                 "budget_used": token.budget_used.unwrap_or(0),
                 "budget_remaining": crate::services::tokens::budget_remaining(token.budget_requests, token.budget_used),
+                "require_approval": token.require_approval,
                 "last_used_at": token.last_used_at,
                 "last_used_ip": token.last_used_ip,
                 "expires_at": token.expires_at,
@@ -407,7 +414,7 @@ pub async fn export_tokens() -> Response {
     let users = User::query().get().await.unwrap_or_default();
 
     let mut csv = String::from(
-        "name,scopes,actor,budget_requests,budget_used,user,expires_at,days_remaining,last_used_at,days_since_used,stale\n",
+        "name,scopes,actor,budget_requests,budget_used,require_approval,user,expires_at,days_remaining,last_used_at,days_since_used,stale\n",
     );
     for token in tokens {
         let user = token
@@ -417,12 +424,13 @@ pub async fn export_tokens() -> Response {
             .unwrap_or_default();
         let idle = days_since_used(&token);
         csv.push_str(&format!(
-            "{},{},{},{},{},{},{},{},{},{},{}\n",
+            "{},{},{},{},{},{},{},{},{},{},{},{}\n",
             crate::services::exports::csv_field(&token.name),
             crate::services::exports::csv_field(&token.scopes),
             crate::services::exports::csv_field(&token.actor),
             token.budget_requests.map(|value| value.to_string()).unwrap_or_default(),
             token.budget_used.unwrap_or(0),
+            token.require_approval,
             crate::services::exports::csv_field(&user),
             token
                 .expires_at

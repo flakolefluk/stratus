@@ -373,6 +373,9 @@ enum Command {
         /// Lifetime request budget; omit for unlimited.
         #[arg(long)]
         budget: Option<i64>,
+        /// Destructive actions need an approved request instead of --yes.
+        #[arg(long)]
+        require_approval: bool,
     },
     /// Delete an API token.
     TokenDelete { token: i64 },
@@ -3791,6 +3794,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             expires_in_days,
             actor,
             budget,
+            require_approval,
         } => {
             let scopes = scopes.map(|scopes| {
                 scopes
@@ -3812,6 +3816,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         "expires_in_days": expires_in_days,
                         "actor": actor,
                         "budget_requests": budget,
+                        "require_approval": require_approval,
                     }),
                 )
                 .await?;
@@ -3821,13 +3826,18 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             } else {
                 println!("token: {}", result["token"].as_str().unwrap_or("?"));
                 println!(
-                    "id={} actor={} budget={} application={} expires={}",
+                    "id={} actor={} budget={} approvals={} application={} expires={}",
                     result["id"],
                     result["actor"].as_str().unwrap_or("human"),
                     result["budget_requests"]
                         .as_i64()
                         .map(|budget| budget.to_string())
                         .unwrap_or_else(|| "unlimited".to_string()),
+                    if result["require_approval"].as_bool().unwrap_or(false) {
+                        "required"
+                    } else {
+                        "confirm"
+                    },
                     result["application"].as_str().unwrap_or("-"),
                     result["expires_at"].as_str().unwrap_or("never")
                 );
@@ -6189,15 +6199,20 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
         } => {
             let detail: serde_json::Value = client.get(&format!("/approvals/{approval}")).await?;
             let deployment = detail["approval"]["deployment_id"].as_i64();
+            let kind = detail["approval"]["kind"].as_str().unwrap_or("deployment");
             let result: serde_json::Value = match decision.as_str() {
-                "approve" | "reject" => {
-                    let Some(deployment) = deployment else {
-                        anyhow::bail!("approval {approval} has no deployment");
-                    };
-                    client
-                        .post(&format!("/deployments/{deployment}/{decision}"), &serde_json::json!({}))
-                        .await?
-                }
+                "approve" | "reject" => match (kind, deployment) {
+                    ("deployment", Some(deployment)) => {
+                        client
+                            .post(&format!("/deployments/{deployment}/{decision}"), &serde_json::json!({}))
+                            .await?
+                    }
+                    _ => {
+                        client
+                            .post(&format!("/approvals/{approval}/{decision}"), &serde_json::json!({}))
+                            .await?
+                    }
+                },
                 "amend" | "ask" => {
                     let note = note.ok_or_else(|| anyhow::anyhow!("`{decision}` needs --note"))?;
                     client

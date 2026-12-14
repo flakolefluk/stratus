@@ -6,6 +6,7 @@ type Token = {
     budget_requests: number | null;
     budget_used: number;
     budget_remaining: number | null;
+    require_approval: boolean;
     last_used_at: string | null;
     last_used_ip: string | null;
     expires_at: string | null;
@@ -68,6 +69,7 @@ export default function TokensIndex({
                                 {token.budget_requests !== null
                                     ? `budget ${token.budget_used}/${token.budget_requests}`
                                     : 'budget unlimited'}
+                                {token.require_approval ? ' · approvals required' : ''}
                                 {' · '}
                                 rate {token.rate_limit_used}/{token.rate_limit_per_minute} per min
                                 {token.rate_limit_reset_seconds > 0
@@ -178,6 +180,10 @@ export default function TokensIndex({
                             placeholder="staging"
                             className="mt-1 w-full rounded border px-3 py-2"
                         />
+                    </label>
+                    <label className="flex items-center gap-2 text-sm">
+                        <input type="checkbox" name="require_approval" value="true" />
+                        require approval for destructive actions
                     </label>
                     <label className="flex items-center gap-2 text-sm">
                         <input type="checkbox" name="scopes[]" value="read" defaultChecked />

@@ -29,6 +29,8 @@ pub struct ApiToken {
     pub budget_requests: Option<i64>,
     /// Requests spent against the lifetime budget.
     pub budget_used: Option<i64>,
+    /// Destructive actions need an approved request instead of `confirm`.
+    pub require_approval: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

@@ -8213,6 +8213,39 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Action approvals for agent tokens (loop 641)
+
+An agent token can now require a human decision before any destructive action,
+not just deployment approval settings:
+
+- `api_tokens.require_approval` turns the `428` confirm gate into an approval
+  flow. A destructive request returns `202` with `code: approval_required`, an
+  `approval_id`, the `sha256(method|path)` digest, and an expiry.
+- A human approves it (`POST /api/approvals/{id}/approve` or the dashboard).
+  The agent retries the identical request with `X-Stratus-Approval: <id>`.
+- Each approval executes at most once: approving then using it sets
+  `consumed_at`, and a reused link or a different method/path is refused with
+  `409` (`approval_consumed`, `approval_not_approved`, `approval_mismatch`,
+  `approval_expired`).
+- Approve/reject now work for any approval kind; deployment approvals still
+  release or cancel their deployment. Amend/ask/expire cover action approvals
+  too.
+- Surfaces: token create/update on API/CLI/MCP/dashboard, OpenAPI + client,
+  `/llms.txt`.
+
+Verified live with a throwaway application:
+
+| Check | Result |
+|---|---|
+| Agent token (`require_approval`) DELETE | `202 approval_required` + digest |
+| Retry with the id before approval | `409 approval_not_approved` |
+| Approve, then retry with the id | `204`, application deleted |
+| Reuse the same approval | `409 approval_consumed` |
+| Approval for one path used on another | `409 approval_mismatch` |
+| Amend an action approval | `amended`, retry refused |
+| Expire, then retry | `409 approval_expired` |
+| Agent without the policy | `428` (unchanged) |
+
 ### Digest-bound approvals (loop 640)
 
 Approvals are now first-class records instead of a flag on a queued

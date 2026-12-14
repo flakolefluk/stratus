@@ -28,7 +28,27 @@ pub struct DecisionForm {
 }
 
 async fn environment_of(approval: &Approval) -> Option<Environment> {
+    if approval.environment_id == 0 {
+        return None;
+    }
+
     Environment::find_or_fail(approval.environment_id).await.ok()
+}
+
+/// Read access for an approval: scoped resources use environment access;
+/// action requests without an environment need a platform admin.
+async fn can_view(approval: &Approval) -> bool {
+    match environment_of(approval).await {
+        Some(environment) => access::require_environment(&environment, Access::View).await.is_ok(),
+        None => access::require_platform_admin().await.is_ok(),
+    }
+}
+
+async fn can_decide(approval: &Approval) -> bool {
+    match environment_of(approval).await {
+        Some(environment) => access::require_environment(&environment, Access::Write).await.is_ok(),
+        None => access::require_platform_admin().await.is_ok(),
+    }
 }
 
 fn matches(approval: &Approval, query: &ApprovalQuery) -> bool {
@@ -50,10 +70,7 @@ pub async fn index_json(Query(query): Query<ApprovalQuery>) -> laravel::Result<J
         if !matches(&approval, &query) {
             continue;
         }
-        let Some(environment) = environment_of(&approval).await else {
-            continue;
-        };
-        if access::require_environment(&environment, Access::View).await.is_ok() {
+        if can_view(&approval).await {
             visible.push(approval);
         }
     }
@@ -62,11 +79,8 @@ pub async fn index_json(Query(query): Query<ApprovalQuery>) -> laravel::Result<J
 }
 
 pub async fn show_json(approval: Approval) -> Response {
-    let Some(environment) = environment_of(&approval).await else {
-        return (StatusCode::NOT_FOUND, "environment not found").into_response();
-    };
-    if let Err(response) = access::require_environment(&environment, Access::View).await {
-        return response;
+    if !can_view(&approval).await {
+        return (StatusCode::NOT_FOUND, "approval not found").into_response();
     }
 
     Json(json!({
@@ -78,11 +92,8 @@ pub async fn show_json(approval: Approval) -> Response {
 }
 
 async fn decide(approval: Approval, status: &str, note: Option<String>) -> Response {
-    let Some(environment) = environment_of(&approval).await else {
-        return (StatusCode::NOT_FOUND, "environment not found").into_response();
-    };
-    if let Err(response) = access::require_environment(&environment, Access::Write).await {
-        return response;
+    if !can_decide(&approval).await {
+        return (StatusCode::FORBIDDEN, "you cannot decide this approval").into_response();
     }
 
     let decided = match service::decide(approval, status, audit::actor(), note.clone()).await {
@@ -124,6 +135,26 @@ fn home(approval: &Approval) -> serde_json::Value {
     })
 }
 
+pub async fn approve(approval: Approval) -> Response {
+    decision(approval, service::APPROVED).await
+}
+
+pub async fn reject(approval: Approval) -> Response {
+    decision(approval, service::REJECTED).await
+}
+
+async fn decision(approval: Approval, status: &str) -> Response {
+    if approval.kind != service::DEPLOYMENT {
+        return decide(approval, status, None).await;
+    }
+    let deployment = approval.deployment_id;
+    match (status, deployment) {
+        (service::APPROVED, Some(deployment)) => deploy::approve(Params(deployment.to_string())).await,
+        (_, Some(deployment)) => deploy::reject(Params(deployment.to_string())).await,
+        _ => (StatusCode::CONFLICT, "approval has no deployment").into_response(),
+    }
+}
+
 pub async fn amend(approval: Approval, Valid(form): Valid<DecisionForm>) -> Response {
     let note = form.note.as_deref().map(str::trim).filter(|note| !note.is_empty());
     if note.is_none() {
@@ -143,13 +174,16 @@ pub async fn ask(approval: Approval, Valid(form): Valid<DecisionForm>) -> Respon
 }
 
 async fn page_props(approval: &Approval, signature: Option<&str>) -> Option<serde_json::Value> {
-    let environment = environment_of(approval).await?;
-    if access::require_environment(&environment, Access::View).await.is_err() {
+    if !can_view(approval).await {
         return None;
     }
-    let application = crate::models::Application::find_or_fail(environment.application_id)
-        .await
-        .ok();
+    let environment = environment_of(approval).await;
+    let application = match &environment {
+        Some(environment) => crate::models::Application::find_or_fail(environment.application_id)
+            .await
+            .ok(),
+        None => None,
+    };
     let deployment = match approval.deployment_id {
         Some(id) => crate::models::Deployment::query()
             .filter(crate::models::Deployment::id.eq(id))
@@ -164,7 +198,7 @@ async fn page_props(approval: &Approval, signature: Option<&str>) -> Option<serd
 
     Some(json!({
         "approval": approval,
-        "environment": environment.slug,
+        "environment": environment.as_ref().map(|environment| environment.slug.clone()),
         "application": application.map(|application| application.slug),
         "deployment": deployment,
         "verified": verified,
@@ -185,10 +219,7 @@ pub async fn index_page() -> laravel::Result<laravel::inertia::Page> {
     let mut rows = Vec::new();
 
     for approval in approvals {
-        let Some(environment) = environment_of(&approval).await else {
-            continue;
-        };
-        if access::require_environment(&environment, Access::View).await.is_err() {
+        if !can_view(&approval).await {
             continue;
         }
         rows.push(json!({
@@ -210,6 +241,15 @@ pub async fn index_page() -> laravel::Result<laravel::inertia::Page> {
 }
 
 async fn web_decide(approval: Approval, status: &str, note: Option<String>) -> Response {
+    if approval.kind == service::ACTION {
+        let response = decide(approval, status, note).await;
+        return if response.status().is_success() {
+            Redirect::to("/approvals").into_response()
+        } else {
+            response
+        };
+    }
+
     if matches!(status, service::APPROVED | service::REJECTED) {
         let Some(deployment_id) = approval.deployment_id else {
             return (StatusCode::CONFLICT, "approval has no deployment").into_response();
