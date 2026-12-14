@@ -11,6 +11,8 @@ pub struct UsageQuery {
     days: u32,
     #[validate(max_length(120))]
     organization: Option<String>,
+    #[validate(max_length(255))]
+    application: Option<String>,
 }
 
 /// Resolve the organization filter and the organizations this principal may
@@ -397,10 +399,30 @@ pub async fn page(Query(query): Query<UsageQuery>) -> laravel::Result<Page> {
         }
     };
     let organizations = visible_organizations(allowed.as_ref()).await.unwrap_or_default();
-    let series = api_usage::series(query.days, organization_id, allowed.clone(), None, None, None)
+    let application_id = match resolve_application(query.application.as_ref()).await {
+        Ok(application_id) => application_id,
+        Err(response) => {
+            return Err(laravel::abort_with(response.status(), "usage report unavailable"));
+        }
+    };
+    let applications = crate::models::Application::query()
+        .order_by(crate::models::Application::name.asc())
+        .get()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|application| {
+            organization_id.is_none_or(|id| application.organization_id == id)
+                && allowed
+                    .as_ref()
+                    .is_none_or(|ids| ids.contains(&application.organization_id))
+        })
+        .map(|application| serde_json::json!({ "slug": application.slug, "name": application.name }))
+        .collect::<Vec<_>>();
+    let series = api_usage::series(query.days, organization_id, allowed.clone(), None, None, application_id)
         .await
         .unwrap_or_default();
-    let api = api_usage::report(query.days, organization_id, allowed, None)
+    let api = api_usage::report(query.days, organization_id, allowed, application_id)
         .await
         .unwrap_or(api_usage::ApiUsageReport {
             days: query.days,
@@ -421,6 +443,8 @@ pub async fn page(Query(query): Query<UsageQuery>) -> laravel::Result<Page> {
             series => series,
             organizations => organizations,
             organization => query.organization,
+            applications => applications,
+            application => query.application,
             days => query.days
         },
     ))

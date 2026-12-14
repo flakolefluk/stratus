@@ -8213,6 +8213,19 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Usage page application selector (loop 681)
+
+The dashboard usage page can now focus on one application:
+
+- `/usage?application=<slug>&organization=<slug>&days=N` filters the API
+  attribution report, the daily series, and the per-token table; the selector
+  is built from applications visible in the chosen organization.
+- CSV links carry both filters; an unknown slug returns 404.
+
+Verified live: the page data for `application=siren` contained only the
+siren-scoped probe token, its series showed the two requests, the applications
+list included siren, and an unknown slug returned 404.
+
 ### Usage filters by application (loop 680)
 
 Attribution can be narrowed to one application:

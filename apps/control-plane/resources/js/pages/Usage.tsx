@@ -60,6 +60,8 @@ export default function Usage({
     series,
     organizations,
     organization,
+    applications,
+    application,
     days,
 }: {
     report: Report;
@@ -68,9 +70,12 @@ export default function Usage({
     series: ApiPoint[];
     organizations: { slug: string; name: string }[];
     organization: string | null;
+    applications: { slug: string; name: string }[];
+    application: string | null;
     days: number;
 }) {
     const filter = organization ? `&organization=${encodeURIComponent(organization)}` : '';
+    const appFilter = application ? `&application=${encodeURIComponent(application)}` : '';
     const peak = Math.max(1, ...series.map((point) => point.requests));
 
     return (
@@ -93,6 +98,21 @@ export default function Usage({
                     >
                         <option value="">All organizations</option>
                         {organizations.map((entry) => (
+                            <option key={entry.slug} value={entry.slug}>
+                                {entry.name}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Application</span>
+                    <select
+                        name="application"
+                        defaultValue={application ?? ''}
+                        className="mt-1 rounded border px-3 py-2"
+                    >
+                        <option value="">All applications</option>
+                        {applications.map((entry) => (
                             <option key={entry.slug} value={entry.slug}>
                                 {entry.name}
                             </option>
@@ -239,7 +259,7 @@ export default function Usage({
                 )}
                 <a
                     className="mt-3 inline-block rounded-lg border px-3 py-2 text-sm font-medium"
-                    href={`/api/usage/api/export?days=${api.days}${filter}`}
+                    href={`/api/usage/api/export?days=${api.days}${filter}${appFilter}`}
                 >
                     Download API usage CSV
                 </a>
