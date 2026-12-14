@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **713 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **714 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -116,6 +116,7 @@
 > - **711** testing and verification guide
 > - **712** cross-application deployment list
 > - **713** final validation after the deployment list
+> - **714** agent workflow cookbook
 
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.

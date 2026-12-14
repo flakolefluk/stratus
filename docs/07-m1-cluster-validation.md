@@ -8213,6 +8213,15 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Agent workflow cookbook (loop 714)
+
+`docs/21-agent-workflow-cookbook.md` collects copy-paste recipes: token
+provisioning, deploys, approval retries, human inbox actions, fleet usage,
+denial/webhook investigation, webhook setup, token updates, rotation,
+deployment approvals, MCP setup, and retention. README/docs/13 link it.
+
+No code changed.
+
 ### Final validation after the deployment list (loop 713)
 
 Doctor passed; health/`/llms.txt`/MCP 200; 6 pods (production auto-zeroed after
