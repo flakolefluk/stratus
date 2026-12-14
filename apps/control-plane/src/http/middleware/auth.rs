@@ -333,6 +333,28 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
         .await;
     }
 
+    // Approvals are a human decision. An agent token cannot approve the
+    // request it created, even when it holds the admin scope.
+    if token.actor == "agent" && tokens::is_decision_path(request.path()) {
+        let token_name = token.name.clone();
+        crate::services::audit::with_actor(token_name, async {
+            crate::services::audit::record(
+                "token.decision_blocked",
+                "api_token",
+                &token.id.to_string(),
+                serde_json::json!({ "path": request.path() }),
+            )
+            .await;
+        })
+        .await;
+
+        return Ok(Response::new(Json(json!({
+            "error": "agent tokens cannot decide approvals; a human must decide",
+            "code": "agent_cannot_decide",
+        })))
+        .with_status(StatusCode::FORBIDDEN));
+    }
+
     // Attribute the admitted request to this token and self-reported client.
     crate::services::api_usage::record(&token, client.as_deref()).await;
 

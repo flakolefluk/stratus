@@ -141,6 +141,26 @@ pub fn required_capability(method: &str, path: &str) -> Capability {
     Capability::Manage
 }
 
+/// Decision endpoints are for humans. An agent token with the admin scope must
+/// not approve its own request (the destructive gate exists so a person
+/// decides); signed email links are web routes and are not affected.
+pub fn is_decision_path(path: &str) -> bool {
+    let path = path.strip_prefix("/api").unwrap_or(path).to_ascii_lowercase();
+
+    if path == "/approvals/bulk" {
+        return true;
+    }
+    if path.starts_with("/approvals/")
+        && ["/approve", "/reject", "/amend", "/ask"]
+            .iter()
+            .any(|suffix| path.ends_with(suffix))
+    {
+        return true;
+    }
+
+    path.starts_with("/deployments/") && ["/approve", "/reject"].iter().any(|suffix| path.ends_with(suffix))
+}
+
 /// Whether a caller's self-reported client may use this token. Patterns are
 /// comma-separated; `name/*` or `name/` matches a prefix, otherwise the value
 /// must match exactly. An empty list allows any client; a non-empty list also
@@ -253,6 +273,11 @@ mod tests {
             Capability::Admin
         );
         assert_eq!(required_capability("POST", "/api/tokens"), Capability::Admin);
+        assert!(is_decision_path("/api/approvals/7/approve"));
+        assert!(is_decision_path("/approvals/bulk"));
+        assert!(is_decision_path("/api/deployments/3/reject"));
+        assert!(!is_decision_path("/api/approvals"));
+        assert!(!is_decision_path("/api/deployments/3"));
         assert!(client_allowed(None, None));
         assert!(client_allowed(Some(""), Some("anything")));
         assert!(client_allowed(Some("stratus-cli/*"), Some("stratus-cli/0.1.0")));

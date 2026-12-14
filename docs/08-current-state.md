@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **661 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **662 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -64,6 +64,7 @@
 > - **659** token inventory request counts
 > - **660** approval webhooks through the retrying delivery log
 > - **661** Siren end-to-end regression with an agent deploy token
+> - **662** agents cannot decide approvals
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -154,6 +155,10 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 662 shipped:** agent tokens cannot decide approvals. Single, bulk,
+  and deployment approve/reject routes return `403 agent_cannot_decide` and
+  audit the attempt; humans and signed links still decide. Verified live,
+  including a signed no-session approval.
 - **Loop 661 shipped:** Siren end-to-end regression with an agent deploy
   token. Deploy 243 succeeded in ~22s, the pod rolled out, `staging.siren.local`
   returned 200, and usage attributed all 13 requests to the agent token and

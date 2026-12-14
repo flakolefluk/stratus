@@ -8213,6 +8213,22 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Agents cannot decide approvals (loop 662)
+
+An admin-scope agent token could previously call the approval decision routes
+itself, defeating the point of `require_approval`. The API now blocks it:
+
+- `/approvals/{id}/approve|reject|amend|ask`, `/approvals/bulk`, and
+  `/deployments/{id}/approve|reject` return `403 agent_cannot_decide` for
+  `actor=agent` tokens and audit `token.decision_blocked`.
+- Human tokens and the signed `/a/{id}` email links are unaffected; the
+  decision remains a human action bound to the digest.
+- `tokens::is_decision_path` is a pure, tested classifier.
+
+Verified live: an agent admin token got 403 on single, bulk, and deployment
+approve; the attempts were audited; a human token approved the same request;
+and a signed link without a session approved a second one as `approval-link`.
+
 ### Siren end-to-end with an agent deploy token (loop 661)
 
 The Siren acceptance path was rerun through the agent-first interface rather

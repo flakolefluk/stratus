@@ -59,7 +59,9 @@ Every token records:
 - **budget**: deployment/build/resource limits per token and organization.
 
 Humans and agents use the same authorization checks. There is no privileged
-agent path and no second, weaker API.
+agent path and no second, weaker API; the one deliberate asymmetry is that
+approval decisions reject `actor=agent` tokens, because an approval exists for
+a person to decide.
 
 ### 2. Autonomy ladder
 
