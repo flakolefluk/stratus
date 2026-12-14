@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **666 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **668 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -69,6 +69,8 @@
 > - **664** approval reminders for every approval
 > - **665** daily API usage series
 > - **666** approval retry from CLI and MCP
+> - **667** audit approved-action execution
+> - **668** body-bound action approvals
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -159,6 +161,12 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 668 shipped:** body-bound action approvals. `sha256(method|path|body)`
+  means a payload change gets `409 approval_mismatch` and different bodies
+  request different approvals. Verified live with `/metrics/prune` bodies.
+- **Loop 667 shipped:** audit approved-action execution. Consuming a one-shot
+  approval writes `approval.consumed` scoped to the executing token with the
+  kind, digest, subject, and decider. Verified live on an agent retry.
 - **Loop 666 shipped:** approval retry from CLI and MCP. Global
   `--approval`/`STRATUS_APPROVAL` and `_approval` tool arguments forward
   `X-Stratus-Approval`; a CLI 202 explains the exact retry. Verification found

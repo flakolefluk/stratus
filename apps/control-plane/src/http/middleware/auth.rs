@@ -84,7 +84,8 @@ async fn approved_action(request: &Request, id: i64) -> laravel::Result<Result<c
             "approval_not_approved",
         )));
     }
-    let expected = crate::services::approvals::action_digest(request.method().as_str(), request.path());
+    let body = request.content().map(|bytes| bytes.as_ref()).unwrap_or(&[]);
+    let expected = crate::services::approvals::action_digest(request.method().as_str(), request.path(), body);
     if approval.digest != expected {
         return Ok(Err(invalid_approval(
             "approval does not match this request",
@@ -390,15 +391,30 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
 
             if agent && !native_preview {
                 if token.require_approval {
+                    // The digest binds the body, so buffer it first. `load_input`
+                    // is idempotent and the handler can still parse it later.
+                    let has_payload = request
+                        .headers()
+                        .get("content-length")
+                        .and_then(|value| value.to_str().ok())
+                        .is_some_and(|length| length != "0")
+                        || request.headers().contains_key("content-type");
+                    if has_payload {
+                        request.load_input().await?;
+                    }
                     if let Some(id) = request
                         .header("x-stratus-approval")
                         .and_then(|value| value.trim().parse::<i64>().ok())
                     {
                         match approved_action(&request, id).await? {
                             Ok(approval) => {
-                                crate::services::approvals::consume(approval)
-                                    .await
-                                    .map_err(|error| laravel::abort_with(StatusCode::CONFLICT, error))?;
+                                let token_name = token.name.clone();
+                                crate::services::audit::with_actor(token_name, async {
+                                    crate::services::approvals::consume(approval)
+                                        .await
+                                        .map_err(|error| laravel::abort_with(StatusCode::CONFLICT, error))
+                                })
+                                .await?;
                             }
                             Err(response) => return Ok(response),
                         }
@@ -414,9 +430,11 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
                                 .unwrap_or_else(|| token.name.clone()),
                             None => token.name.clone(),
                         };
+                        let body = request.content().map(|bytes| bytes.as_ref()).unwrap_or(&[]);
                         let approval = crate::services::approvals::request_action(
                             request.method().as_str(),
                             request.path(),
+                            body,
                             requested_by,
                             token.application_id,
                             token.environment_id,

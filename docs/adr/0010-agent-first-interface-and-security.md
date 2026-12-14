@@ -23,7 +23,7 @@ experience points to the same gaps:
   decision bound to the exact action.
 - **Approval integrity.** Confirmation fields the model writes, or forms a
   client can auto-answer, are guardrails at best. Approvals must be rendered
-  from the real call, bound to it, and expire.
+  from the real call, bound to it (method, path, and body), and expire.
 - **Spend.** Quotas are per organization, not per agent/token, and nothing
   attributes API consumption to the fleet that caused it. Loop 650 adds hourly
   per-token/per-client API request buckets so agents can be compared and

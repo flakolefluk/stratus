@@ -77,12 +77,15 @@ pub fn ttl_hours() -> i64 {
         .unwrap_or(48)
 }
 
-/// Bind a destructive API action to its method and path.
-pub fn action_digest(method: &str, path: &str) -> String {
+/// Bind a destructive API action to its method, path, and body bytes. The
+/// body prevents an approval for one payload from authorizing another.
+pub fn action_digest(method: &str, path: &str, body: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(method.to_ascii_uppercase().as_bytes());
     hasher.update(b"|");
     hasher.update(path.trim_start_matches("/api").as_bytes());
+    hasher.update(b"|");
+    hasher.update(body);
 
     format!("sha256:{}", hex::encode(hasher.finalize()))
 }
@@ -245,11 +248,12 @@ async fn deliver(event: &str, approval_id: i64) -> Result<(), String> {
 pub async fn request_action(
     method: &str,
     path: &str,
+    body: &[u8],
     requested_by: String,
     application_id: Option<i64>,
     environment_id: Option<i64>,
 ) -> Result<Approval, String> {
-    let digest = action_digest(method, path);
+    let digest = action_digest(method, path, body);
 
     if let Some(existing) = Approval::query()
         .filter(Approval::kind.eq(ACTION))
@@ -329,7 +333,7 @@ pub async fn request_action(
     Ok(approval)
 }
 
-/// Mark an approved action request as used, once.
+/// Mark an approved action request as used, once, and audit the execution.
 pub async fn consume(mut approval: Approval) -> Result<(), String> {
     if approval.consumed_at.is_some() {
         return Err("approval was already used".to_string());
@@ -339,7 +343,21 @@ pub async fn consume(mut approval: Approval) -> Result<(), String> {
         consumed_at: Some(laravel::now())
     })
     .await
-    .map_err(|error| error.to_string())
+    .map_err(|error| error.to_string())?;
+    crate::services::audit::record(
+        "approval.consumed",
+        "approval",
+        &approval.id.to_string(),
+        serde_json::json!({
+            "kind": approval.kind,
+            "digest": approval.digest,
+            "decided_by": approval.decided_by,
+            "subject": approval.subject,
+        }),
+    )
+    .await;
+
+    Ok(())
 }
 
 /// The link emailed to the application's notification address.
@@ -571,10 +589,14 @@ mod tests {
 
     #[test]
     fn action_digest_binds_method_and_path() {
-        let delete = action_digest("DELETE", "/api/applications/siren");
-        assert_eq!(delete, action_digest("delete", "/applications/siren"));
-        assert_ne!(delete, action_digest("PATCH", "/applications/siren"));
-        assert_ne!(delete, action_digest("DELETE", "/api/applications/other"));
+        let delete = action_digest("DELETE", "/api/applications/siren", b"");
+        assert_eq!(delete, action_digest("delete", "/applications/siren", b""));
+        assert_ne!(delete, action_digest("PATCH", "/applications/siren", b""));
+        assert_ne!(delete, action_digest("DELETE", "/api/applications/other", b""));
+        assert_ne!(
+            delete,
+            action_digest("DELETE", "/api/applications/siren", br#"{"force":true}"#)
+        );
     }
 
     #[test]

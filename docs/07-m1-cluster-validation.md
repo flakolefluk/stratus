@@ -8213,6 +8213,38 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Body-bound action approvals (loop 668)
+
+Action digests previously covered only the method and path, so an approval for
+one payload could authorize another request to the same endpoint. The digest
+now includes the raw body bytes:
+
+- Approval-required agents have their body buffered before the digest is
+  computed; the same bytes are preserved for the handler on retry.
+- Creating an approval and comparing a retry both use
+  `sha256(method|path|body)`. A different payload gets `409 approval_mismatch`;
+  distinct payloads create distinct pending approvals.
+- Requests without a body keep the old shape with an empty body component.
+
+Verified live: `POST /metrics/prune {"older_than_days":365}` produced an
+approval; retrying with `30` was rejected as a mismatch, retrying with the
+approved body executed and consumed it, and two different payloads created two
+approvals.
+
+### Audit approved-action execution (loop 667)
+
+Using a one-shot approval now leaves a trace beyond `consumed_at`:
+
+- `approvals::consume` writes `approval.consumed` with the kind, digest,
+  subject, and deciding actor.
+- The middleware scopes that write to the executing token's actor, so the row
+  names the credential that actually ran the action, not a generic `api`.
+
+Verified live: an agent token retried an approved delete with
+`X-Stratus-Approval`; the handler returned 404 for the missing target, the
+approval was consumed, and the audit row named the agent token with the same
+digest the human approved.
+
 ### Retrying approved actions from the CLI and MCP (loop 666)
 
 A `202 approval_required` used to leave agents to construct the retry by hand:
