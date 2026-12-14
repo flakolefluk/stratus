@@ -52,6 +52,12 @@ deploy/compose/         Local dependencies (Postgres, Valkey, Zot, BuildKit)
 docs/                   Teardown, plan, ADRs, Siren contract
 ```
 
+## Release notes
+
+See [`docs/18-release-notes.md`](docs/18-release-notes.md) for the agent-first
+fleet pass (loops 634-706): identity, approvals, usage, webhooks, discovery,
+compatibility notes, and what is not included.
+
 ## Changelog
 
 See [`CHANGELOG.md`](CHANGELOG.md) for the generated commit history and

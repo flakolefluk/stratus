@@ -8213,6 +8213,15 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Release notes (loop 707)
+
+`docs/18-release-notes.md` summarizes the fleet pass for humans: identity,
+approvals, usage/cost/alerts, discovery, verification, compatibility breaks
+(body-bound digests, confirm bypass removal, client/IP pins), and the remaining
+non-agent blockers. README links it.
+
+No code changed.
+
 ### Final live state audit (loop 706)
 
 After the fleet work: doctor passed, health/`/llms.txt`/MCP were 200, staging's
