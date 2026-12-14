@@ -3792,6 +3792,12 @@ async fn list_resources(api: &Api) -> Result<Value, String> {
             "mimeType": "application/json",
         }),
         json!({
+            "uri": "stratus://deployments",
+            "name": "deployments",
+            "description": "The 50 most recent deployments across applications",
+            "mimeType": "application/json",
+        }),
+        json!({
             "uri": "stratus://usage",
             "name": "usage",
             "description": "Usage totals for the last 7 days",
@@ -3978,6 +3984,10 @@ async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
         let applications: Value = api.get("/applications").await?;
         return Ok(pretty(applications));
     }
+    if uri == "stratus://deployments" {
+        let deployments: Value = api.get("/deployments?limit=50").await?;
+        return Ok(pretty(deployments));
+    }
     if uri == "stratus://environments" {
         let applications: Value = api.get("/applications").await?;
         let mut environments = Vec::new();
@@ -4113,6 +4123,11 @@ fn prompts() -> Value {
             "arguments": [{ "name": "days", "required": false }]
         },
         {
+            "name": "review_deployments",
+            "description": "Summarize recent deployments across applications, focusing on queued and failed ones.",
+            "arguments": []
+        },
+        {
             "name": "review_environments",
             "description": "Summarize environments, scale-to-zero state, and any paused or unhealthy ones without changing them.",
             "arguments": []
@@ -4182,6 +4197,7 @@ fn prompt(name: &str, arguments: &Value) -> Result<Value, String> {
             "Call get_usage with days={} and organization when relevant, then summarize totals and any limits above 80%.",
             arg_i64(arguments, "days", 7)
         ),
+        "review_deployments" => "Read the stratus://deployments resource. Report recent deployments by application/environment, status, commit/image, and failure reason. Flag queued or failed deployments and stale queued rows; do not cancel or retry anything without a human request.".to_string(),
         "review_environments" => "Read the stratus://environments resource. For each environment report application, replicas, scale-to-zero, paused state, and scheduler. Flag paused environments, zero-replica non-scaled environments, and anything that looks stale. Do not change replicas or pause state.".to_string(),
         "troubleshoot_environment" => format!(
             "For environment={environment}: call list_deployments, get_deployment for the latest, then logs with tail=200. Summarize the failure and the most relevant log lines."

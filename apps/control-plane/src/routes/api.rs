@@ -522,6 +522,7 @@ pub fn routes(route: &mut Router) {
     route.post("/webhooks/bitbucket/{token}", previews::bitbucket_webhook);
 
     route.get("/environments/{environment}/deployments", deployments::index_json);
+    route.get("/deployments", deployments::fleet_json);
     route.get(
         "/environments/{environment}/deployments/export",
         deployments::export_environment,

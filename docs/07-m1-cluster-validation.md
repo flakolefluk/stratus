@@ -8213,6 +8213,16 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Cross-application deployment list (loop 712)
+
+`GET /api/deployments` (platform admin) lists recent deployments across
+applications with `status` and `application` filters; unknown application slugs
+are 404. `stratus://deployments` and `review_deployments` expose the same view to
+MCP agents for queued/failed triage.
+
+Verified live: the list started at deployment 249, the succeeded/siren filter
+held, an unknown app returned 404, and the MCP resource/prompt rendered.
+
 ### Testing and verification guide (loop 711)
 
 `docs/20-testing-and-verification.md` documents the seven test layers, the

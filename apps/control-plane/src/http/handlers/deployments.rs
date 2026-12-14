@@ -15,6 +15,72 @@ async fn authorize(deployment: &Deployment, access: Access) -> Result<(), Respon
     access::require_environment(&environment, access).await
 }
 
+#[laravel::query]
+pub struct FleetDeploymentQuery {
+    #[default = 50]
+    #[validate(min_value(1), max_value(200))]
+    limit: u32,
+    #[validate(max_length(64))]
+    status: Option<String>,
+    #[validate(max_length(255))]
+    application: Option<String>,
+}
+
+/// Recent deployments across applications (platform admin only).
+pub async fn fleet_json(Query(query): Query<FleetDeploymentQuery>) -> Response {
+    if let Err(response) = access::require_platform_admin().await {
+        return response;
+    }
+    let environments = match Environment::query().get().await {
+        Ok(environments) => environments
+            .into_iter()
+            .map(|environment| (environment.id, environment.application_id))
+            .collect::<std::collections::BTreeMap<_, _>>(),
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+    let application_id = match query
+        .application
+        .as_deref()
+        .map(str::trim)
+        .filter(|slug| !slug.is_empty())
+    {
+        Some(slug) => match crate::models::Application::query()
+            .filter(crate::models::Application::slug.eq(slug.to_string()))
+            .first()
+            .await
+        {
+            Ok(Some(application)) => Some(application.id),
+            Ok(None) => return (StatusCode::NOT_FOUND, "application not found").into_response(),
+            Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+        },
+        None => None,
+    };
+    let status = query
+        .status
+        .as_deref()
+        .map(str::trim)
+        .filter(|status| !status.is_empty());
+    let deployments = match Deployment::query()
+        .order_by(Deployment::id.desc())
+        .limit(500)
+        .get()
+        .await
+    {
+        Ok(deployments) => deployments,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+    let rows = deployments
+        .into_iter()
+        .filter(|deployment| {
+            status.is_none_or(|status| deployment.status == status)
+                && application_id.is_none_or(|id| environments.get(&deployment.environment_id) == Some(&id))
+        })
+        .take(query.limit as usize)
+        .collect::<Vec<_>>();
+
+    Json(rows).into_response()
+}
+
 pub async fn index_json(
     environment: Environment,
     Query(page): Query<PageQuery>,

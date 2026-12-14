@@ -1,7 +1,7 @@
 # Interface reference
 
 > Generated from `packages/api/openapi.yaml` and the running MCP server.
-> Counts: **360 REST operations**, **290 MCP tools**, **12 resources**, **10 prompts**,
+> Counts: **360 REST operations**, **290 MCP tools**, **13 resources**, **11 prompts**,
 > **261 schemas**, **306 CLI commands**.
 
 ## HTTP API
@@ -379,6 +379,7 @@ All routes are under `/api`; `/docs` serves the browsable reference and
 | --- | --- |
 | `stratus://applications` | All applications |
 | `stratus://environments` | Environments with app, replicas, and scale-to-zero |
+| `stratus://deployments` | 50 most recent deployments across applications |
 | `stratus://usage` | 7-day resource usage totals |
 | `stratus://usage/current` | Live resource usage |
 | `stratus://usage/api` | 7-day API attribution per token/client |
@@ -403,6 +404,7 @@ All routes are under `/api`; `/docs` serves the browsable reference and
 | `review_fleet_usage` | days |
 | `review_audit` | limit |
 | `review_environments` | — |
+| `review_deployments` | — |
 | `review_webhook_failures` | — |
 
 ## MCP tools

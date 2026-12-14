@@ -612,6 +612,17 @@ pub struct DatabaseUser {
     pub created_at: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Deployment {
+    pub id: i64,
+    pub environment_id: i64,
+    pub commit_sha: String,
+    pub status: String,
+    pub triggered_by: String,
+    pub image: Option<String>,
+    pub digest: Option<String>,
+    pub failure_reason: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct DeploymentCompare {
     pub from: DeploymentSummary,
     pub to: DeploymentSummary,
@@ -652,17 +663,6 @@ pub struct DeploymentPrune {
     pub deleted: i64,
     pub kept_latest: i64,
     pub dry_run: bool,
-}
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct Deployment {
-    pub id: i64,
-    pub environment_id: i64,
-    pub commit_sha: String,
-    pub status: String,
-    pub triggered_by: String,
-    pub image: Option<String>,
-    pub digest: Option<String>,
-    pub failure_reason: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct DeployAccepted {
@@ -2685,6 +2685,10 @@ impl Client {
     pub async fn rotate_database_user(&self, database: &str, user: &str) -> Result<DatabaseUser, Error> {
         self.request("POST", &format!("/databases/{database}/users/{user}/rotate"), &[], None)
             .await
+    }
+    /// Recent deployments across applications (platform admin)
+    pub async fn list_fleet_deployments(&self, query: &[(&str, &str)]) -> Result<Vec<Deployment>, Error> {
+        self.request("GET", &"/deployments", query, None).await
     }
     /// Compare two deployments' image, digest, commit, and environment
     pub async fn compare_deployments(&self, query: &[(&str, &str)]) -> Result<DeploymentCompare, Error> {
