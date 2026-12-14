@@ -235,6 +235,17 @@ async fn prune_token_rotations_inner() -> laravel::Result<usize> {
     Ok(cleared)
 }
 
+/// Remind humans about approvals that have waited too long.
+#[command("approvals:remind")]
+pub async fn approval_reminders(console: &mut Console) -> laravel::Result<()> {
+    let sent = crate::services::approval_reminders::send_reminders()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+    console.info(format!("{sent} reminder(s) sent"));
+
+    Ok(())
+}
+
 pub async fn approval_reminders_scheduled() -> laravel::Result<()> {
     crate::services::approval_reminders::send_reminders()
         .await

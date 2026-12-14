@@ -120,7 +120,9 @@ pub fn notify(event: &str, approval_id: i64) {
     });
 }
 
-async fn organization_for(approval: &Approval) -> Option<(crate::models::Application, crate::models::Organization)> {
+pub(crate) async fn organization_for(
+    approval: &Approval,
+) -> Option<(crate::models::Application, crate::models::Organization)> {
     let application_id = if approval.application_id != 0 {
         Some(approval.application_id)
     } else if approval.environment_id != 0 {

@@ -2,7 +2,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde_json::json;
 
-use crate::models::{Application, AuditLog, Deployment, Environment};
+use crate::models::{Approval, AuditLog};
 
 fn reminder_hours() -> i64 {
     std::env::var("STRATUS_APPROVAL_REMINDER_HOURS")
@@ -12,93 +12,111 @@ fn reminder_hours() -> i64 {
         .unwrap_or(12)
 }
 
-/// Email the application's alert address about deployments still waiting for
-/// approval, at most once a day per deployment.
+/// Remind humans about approvals that have waited longer than the reminder
+/// window, over webhook and email, at most once a day per approval.
 pub async fn send_reminders() -> Result<usize, String> {
     let cutoff: Timestamp = laravel::now().minus(reminder_hours().hours()).into();
-    let deployments = Deployment::query()
-        .filter(Deployment::status.eq("queued"))
-        .filter(Deployment::created_at.lt(cutoff))
+    let approvals = Approval::query()
+        .filter(Approval::status.eq(crate::services::approvals::PENDING))
+        .filter(Approval::created_at.lt(cutoff))
         .get()
         .await
         .map_err(|error| error.to_string())?;
     let mut sent = 0;
 
-    for deployment in deployments {
-        if deployment.approved_at.is_some() || recently_reminded(deployment.id).await? {
+    for approval in approvals {
+        if crate::services::approvals::is_expired(&approval) || recently_reminded(approval.id).await? {
             continue;
         }
-        let Ok(environment) = Environment::find_or_fail(deployment.environment_id).await else {
-            continue;
-        };
-        let Ok(application) = Application::find_or_fail(environment.application_id).await else {
-            continue;
-        };
-        let Some(email) = application
-            .notifications_email
-            .as_deref()
-            .filter(|email| !email.trim().is_empty())
-        else {
+        let Some((application, organization)) = crate::services::approvals::organization_for(&approval).await else {
             continue;
         };
 
-        let (url, summary, digest, expires_at) =
-            match crate::services::approvals::pending_for_deployment(deployment.id).await {
-                Some(approval) => (
-                    crate::services::approvals::link(&approval),
-                    approval.summary.clone(),
-                    approval.digest.clone(),
-                    approval.expires_at.to_string(),
-                ),
-                None => {
-                    let base = std::env::var("APP_URL").unwrap_or_else(|_| "http://127.0.0.1:8000".to_string());
-                    (
-                        format!(
-                            "{}/environments/{}/deployments",
-                            base.trim_end_matches('/'),
-                            environment.slug
-                        ),
-                        "deployment awaiting approval".to_string(),
-                        crate::services::approvals::deployment_digest(&deployment),
-                        "no deadline".to_string(),
-                    )
-                }
-            };
-        match laravel::mail::to(email)
-            .send(crate::mail::ApprovalMail {
-                application: application.name.clone(),
-                environment: environment.slug.clone(),
-                deployment_id: deployment.id,
-                url,
-                summary,
-                digest,
-                expires_at,
-            })
-            .await
-        {
-            Ok(_) => {
-                crate::services::audit::record(
-                    "deployment.approval_reminder",
-                    "deployment",
-                    &deployment.id.to_string(),
-                    json!({ "application": application.slug, "environment": environment.slug }),
-                )
-                .await;
-                sent += 1;
+        let link = crate::services::approvals::link(&approval);
+        let payload = json!({
+            "event": "approval.reminder",
+            "approval": {
+                "id": approval.id,
+                "kind": approval.kind,
+                "subject": approval.subject,
+                "summary": approval.summary,
+                "digest": approval.digest,
+                "requested_by": approval.requested_by,
+                "expires_at": approval.expires_at,
+                "url": link,
             }
-            Err(error) => tracing::warn!(%error, deployment = deployment.id, "approval reminder email failed"),
+        });
+        let mut channels = Vec::new();
+        let mut delivery_id = None;
+
+        if let Some(url) = organization
+            .notification_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|url| !url.is_empty())
+            && let Some(delivery) = crate::services::notifications::application_event(
+                url,
+                crate::services::approvals::webhook_secret().as_deref(),
+                &application.slug,
+                "approval.reminder",
+                payload,
+            )
+            .await
+            && delivery.status == "delivered"
+        {
+            channels.push("webhook");
+            delivery_id = Some(delivery.id);
         }
+
+        let email = application
+            .notifications_email
+            .clone()
+            .or_else(|| organization.notification_email.clone())
+            .filter(|email| !email.trim().is_empty());
+        if let Some(email) = email
+            && laravel::mail::to(&email)
+                .send(crate::mail::ApprovalMail {
+                    application: application.name.clone(),
+                    environment: approval.subject.clone(),
+                    deployment_id: approval.deployment_id.unwrap_or(0),
+                    url: link,
+                    summary: approval.summary.clone(),
+                    digest: approval.digest.clone(),
+                    expires_at: approval.expires_at.to_string(),
+                })
+                .await
+                .is_ok()
+        {
+            channels.push("email");
+        }
+
+        if channels.is_empty() {
+            continue;
+        }
+        crate::services::audit::record(
+            "approval.reminder",
+            "approval",
+            &approval.id.to_string(),
+            json!({
+                "channels": channels,
+                "delivery_id": delivery_id,
+                "application": application.slug,
+                "organization": organization.slug,
+            }),
+        )
+        .await;
+        sent += 1;
     }
 
     Ok(sent)
 }
 
-async fn recently_reminded(deployment_id: i64) -> Result<bool, String> {
+async fn recently_reminded(approval_id: i64) -> Result<bool, String> {
     let cutoff: Timestamp = laravel::now().minus(24.hours()).into();
 
     Ok(AuditLog::query()
-        .filter(AuditLog::action.eq("deployment.approval_reminder"))
-        .filter(AuditLog::subject_id.eq(deployment_id.to_string()))
+        .filter(AuditLog::action.eq("approval.reminder"))
+        .filter(AuditLog::subject_id.eq(approval_id.to_string()))
         .filter(AuditLog::created_at.gt(cutoff))
         .first()
         .await
