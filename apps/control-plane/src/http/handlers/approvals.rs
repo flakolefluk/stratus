@@ -13,6 +13,12 @@ use crate::services::audit;
 pub struct ApprovalQuery {
     status: Option<String>,
     subject: Option<String>,
+    #[default = 50]
+    #[validate(min_value(1), max_value(200))]
+    limit: u32,
+    #[default = 0]
+    #[validate(min_value(0), max_value(1_000_000))]
+    offset: u32,
 }
 
 #[laravel::query]
@@ -193,20 +199,35 @@ fn matches(approval: &Approval, query: &ApprovalQuery) -> bool {
     status.is_none_or(|status| approval.status == status) && subject.is_none_or(|subject| approval.subject == subject)
 }
 
-pub async fn index_json(Query(query): Query<ApprovalQuery>) -> laravel::Result<Json<Vec<Approval>>> {
+/// Every approval this principal may view, newest first.
+async fn visible_approvals() -> laravel::Result<Vec<Approval>> {
     let approvals = Approval::query().order_by(Approval::id.desc()).get().await?;
     let mut visible = Vec::new();
-
     for approval in approvals {
-        if !matches(&approval, &query) {
-            continue;
-        }
         if can_view(&approval).await {
             visible.push(approval);
         }
     }
 
-    Ok(Json(visible))
+    Ok(visible)
+}
+
+fn page_slice<T>(items: Vec<T>, query: &ApprovalQuery) -> Vec<T> {
+    items
+        .into_iter()
+        .skip(query.offset as usize)
+        .take(query.limit as usize)
+        .collect()
+}
+
+pub async fn index_json(Query(query): Query<ApprovalQuery>) -> laravel::Result<Json<Vec<Approval>>> {
+    let visible = visible_approvals().await?;
+    let filtered = visible
+        .into_iter()
+        .filter(|approval| matches(approval, &query))
+        .collect();
+
+    Ok(Json(page_slice(filtered, &query)))
 }
 
 pub async fn show_json(approval: Approval) -> Response {
@@ -398,29 +419,40 @@ pub async fn show_page(approval: Approval, Query(query): Query<LinkQuery>) -> Re
     }
 }
 
-pub async fn index_page() -> laravel::Result<laravel::inertia::Page> {
-    let approvals = Approval::query().order_by(Approval::id.desc()).get().await?;
-    let mut rows = Vec::new();
-
-    for approval in approvals {
-        if !can_view(&approval).await {
-            continue;
-        }
-        rows.push(json!({
-            "id": approval.id,
-            "subject": approval.subject,
-            "summary": approval.summary,
-            "status": approval.status,
-            "digest": approval.digest,
-            "expires_at": approval.expires_at,
-            "expired": service::is_expired(&approval),
-            "requested_by": approval.requested_by,
-        }));
+pub async fn index_page(Query(query): Query<ApprovalQuery>) -> laravel::Result<laravel::inertia::Page> {
+    let visible = visible_approvals().await?;
+    let mut counts = std::collections::BTreeMap::new();
+    counts.insert("all".to_string(), visible.len() as i64);
+    for approval in &visible {
+        *counts.entry(approval.status.clone()).or_insert(0) += 1;
     }
+
+    let filtered = visible.into_iter().filter(|approval| matches(approval, &query));
+    let rows = page_slice(filtered.collect(), &query)
+        .into_iter()
+        .map(|approval| {
+            json!({
+                "id": approval.id,
+                "subject": approval.subject,
+                "summary": approval.summary,
+                "status": approval.status,
+                "digest": approval.digest,
+                "expires_at": approval.expires_at,
+                "expired": service::is_expired(&approval),
+                "requested_by": approval.requested_by,
+            })
+        })
+        .collect::<Vec<_>>();
 
     Ok(laravel::inertia::render(
         "Approvals/Index",
-        laravel::inertia::props! { approvals => rows },
+        laravel::inertia::props! {
+            approvals => rows,
+            counts => counts,
+            status => query.status,
+            limit => query.limit,
+            offset => query.offset
+        },
     ))
 }
 

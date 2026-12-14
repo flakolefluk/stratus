@@ -3480,7 +3480,9 @@ fn tools() -> Value {
                 "type": "object",
                 "properties": {
                     "status": { "type": "string", "enum": ["pending", "approved", "rejected", "amended", "expired"] },
-                    "subject": { "type": "string" }
+                    "subject": { "type": "string" },
+                    "limit": { "type": "integer", "default": 50, "maximum": 200 },
+                    "offset": { "type": "integer", "default": 0 }
                 }
             }
         },
@@ -5678,6 +5680,11 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             for field in ["status", "subject"] {
                 if let Some(value) = arguments.get(field).and_then(Value::as_str) {
                     query.push(format!("{field}={}", urlencode(value)));
+                }
+            }
+            for field in ["limit", "offset"] {
+                if let Some(value) = arguments.get(field).and_then(Value::as_i64) {
+                    query.push(format!("{field}={value}"));
                 }
             }
             if !query.is_empty() {

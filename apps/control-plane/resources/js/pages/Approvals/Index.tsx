@@ -11,11 +11,24 @@ type Approval = {
     requested_by: string;
 };
 
+const TABS: [string, string][] = [
+    ['pending', 'Pending'],
+    ['approved', 'Approved'],
+    ['rejected', 'Rejected'],
+    ['amended', 'Amended'],
+    ['expired', 'Expired'],
+    ['', 'All'],
+];
+
 export default function ApprovalsIndex({
     approvals,
+    counts,
+    status,
     csrf_token,
 }: {
     approvals: Approval[];
+    counts: Record<string, number>;
+    status: string | null;
     csrf_token: string;
 }) {
     const [selected, setSelected] = useState<number[]>([]);
@@ -70,6 +83,24 @@ export default function ApprovalsIndex({
                 Decisions are bound to the digest shown here. An approval expires; a different release needs a new
                 request.
             </p>
+
+            <nav className="mt-4 flex flex-wrap gap-2 text-sm">
+                {TABS.map(([value, label]) => {
+                    const active = (status ?? '') === value;
+                    const count = counts[value === '' ? 'all' : value] ?? 0;
+                    return (
+                        <a
+                            key={label}
+                            href={value ? `/approvals?status=${value}` : '/approvals'}
+                            className={`rounded-full border px-3 py-1 ${
+                                active ? 'border-neutral-900 bg-neutral-900 text-white' : 'hover:bg-neutral-50'
+                            }`}
+                        >
+                            {label} <span className={active ? 'text-neutral-300' : 'text-neutral-500'}>{count}</span>
+                        </a>
+                    );
+                })}
+            </nav>
 
             {approvals.length === 0 && (
                 <p className="mt-6 rounded border border-dashed p-6 text-sm text-neutral-500">No approvals yet.</p>

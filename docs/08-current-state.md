@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **655 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **656 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -58,6 +58,7 @@
 > - **653** API usage spike alerts
 > - **654** token client binding
 > - **655** usage page organization scoping
+> - **656** approval inbox filters and pagination
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -147,6 +148,10 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 656 shipped:** approval inbox filters and pagination. `status`,
+  `subject`, `limit`, and `offset` on the API; status tabs with counts on the
+  dashboard; matching CLI/MCP arguments. Verified live: counts, filtered
+  lists, and a one-row page agreed across clients.
 - **Loop 655 shipped:** usage page organization scoping. One `scope()`
   helper feeds every usage endpoint and the dashboard page, the page gained an
   organization selector, and CSV links keep the filter. Verified live: a

@@ -8213,6 +8213,22 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Approval inbox filters and pagination (loop 656)
+
+The approvals list is now a queue that scales:
+
+- `GET /api/approvals` accepts `status`, `subject`, `limit` (default 50, max
+  200), and `offset`; visibility is still checked per row.
+- The dashboard `/approvals` page gets status tabs with counts (pending,
+  approved, rejected, amended, expired, all), keeps the same pagination, and
+  preserves the checkbox/bulk actions.
+- CLI `approvals --status pending --limit 20` and the MCP `list_approvals`
+  tool (now with limit/offset) use the same query.
+
+Verified live: three pending approvals and one rejected approval produced
+counts, `?status=pending` listed only pending rows, `limit=1` returned one,
+and the CLI/MCP filters matched the API.
+
 ### Usage page organization scoping (loop 655)
 
 The `/usage` dashboard page previously rendered the API attribution report for

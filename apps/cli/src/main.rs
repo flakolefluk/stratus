@@ -478,7 +478,13 @@ enum Command {
         profile: Option<String>,
     },
     /// List approval requests.
-    Approvals,
+    Approvals {
+        /// pending | approved | rejected | amended | expired
+        #[arg(long)]
+        status: Option<String>,
+        #[arg(long, default_value_t = 50)]
+        limit: u32,
+    },
     /// Show one approval, its digest, expiry, and signed link.
     ApprovalShow { approval: i64 },
     /// Decide an approval: approve, reject, amend, or ask.
@@ -6352,8 +6358,12 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 .unwrap_or_else(|| format!("{}/mcp", client.base));
             println!("{}", mcp_snippet(&client_kind, &mcp_url, profile.as_deref())?);
         }
-        Command::Approvals => {
-            let approvals: Vec<serde_json::Value> = client.get("/approvals").await?;
+        Command::Approvals { status, limit } => {
+            let mut path = format!("/approvals?limit={limit}");
+            if let Some(status) = &status {
+                path.push_str(&format!("&status={status}"));
+            }
+            let approvals: Vec<serde_json::Value> = client.get(&path).await?;
 
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&approvals)?);
