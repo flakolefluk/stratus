@@ -8213,6 +8213,22 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### MCP fleet usage resources (loop 658)
+
+Agents can now read fleet usage without composing tool calls:
+
+- `stratus://usage/api` returns the 7-day per-token/client report and
+  `stratus://usage/api/spikes` returns current spikes.
+- The `review_fleet_usage` prompt asks for total requests, top tokens and
+  clients with shares, the agent/human split, and spikes above 3x, explicitly
+  read-only (no budget, scope, or approval changes).
+- Prompt numeric arguments are parsed from strings, so `days` works the way
+  MCP clients send it (this also fixes `inspect_usage` and preview numbers).
+
+Verified over HTTP: `resources/list` included both URIs, each read returned
+the expected JSON, and `review_fleet_usage` with `days=30` produced the 30-day
+read-only instruction.
+
 ### Organization API budget warnings (loop 657)
 
 Spend safety now warns before the 429:

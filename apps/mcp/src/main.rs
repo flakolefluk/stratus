@@ -3725,6 +3725,18 @@ async fn list_resources(api: &Api) -> Result<Value, String> {
             "mimeType": "application/json",
         }),
         json!({
+            "uri": "stratus://usage/api",
+            "name": "usage-api",
+            "description": "API requests attributed to each token and client over 7 days",
+            "mimeType": "application/json",
+        }),
+        json!({
+            "uri": "stratus://usage/api/spikes",
+            "name": "usage-api-spikes",
+            "description": "Tokens whose last 24 hours dwarf their prior week",
+            "mimeType": "application/json",
+        }),
+        json!({
             "uri": "stratus://organizations",
             "name": "organizations",
             "description": "All organizations",
@@ -3871,6 +3883,14 @@ async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
         let usage: Value = api.get("/usage/current").await?;
         return Ok(pretty(usage));
     }
+    if uri == "stratus://usage/api" {
+        let usage: Value = api.get("/usage/api?days=7").await?;
+        return Ok(pretty(usage));
+    }
+    if uri == "stratus://usage/api/spikes" {
+        let spikes: Value = api.get("/usage/api/spikes").await?;
+        return Ok(pretty(spikes));
+    }
     if uri == "stratus://organizations" {
         let organizations: Value = api.get("/organizations").await?;
         return Ok(pretty(organizations));
@@ -3966,8 +3986,25 @@ fn prompts() -> Value {
             "name": "review_approvals",
             "description": "Summarize pending approvals and their digests without deciding.",
             "arguments": []
+        },
+        {
+            "name": "review_fleet_usage",
+            "description": "Summarize API usage per token and client, including spikes, without changing budgets.",
+            "arguments": [{ "name": "days", "required": false }]
         }
     ])
+}
+
+/// Prompt arguments are strings per the MCP schema; accept numbers too.
+fn arg_i64(arguments: &Value, key: &str, fallback: i64) -> i64 {
+    arguments
+        .get(key)
+        .and_then(|value| {
+            value
+                .as_i64()
+                .or_else(|| value.as_str().and_then(|text| text.trim().parse::<i64>().ok()))
+        })
+        .unwrap_or(fallback)
 }
 
 fn prompt(name: &str, arguments: &Value) -> Result<Value, String> {
@@ -3976,7 +4013,7 @@ fn prompt(name: &str, arguments: &Value) -> Result<Value, String> {
         .and_then(Value::as_str)
         .unwrap_or("production");
     let application = arguments.get("application").and_then(Value::as_str).unwrap_or("siren");
-    let pull_request = arguments.get("pull_request").and_then(Value::as_i64).unwrap_or(1);
+    let pull_request = arg_i64(arguments, "pull_request", 1);
     let branch = arguments.get("branch").and_then(Value::as_str).unwrap_or("main");
 
     let text = match name {
@@ -3988,12 +4025,16 @@ fn prompt(name: &str, arguments: &Value) -> Result<Value, String> {
         ),
         "inspect_usage" => format!(
             "Call get_usage with days={} and organization when relevant, then summarize totals and any limits above 80%.",
-            arguments.get("days").and_then(Value::as_i64).unwrap_or(7)
+            arg_i64(arguments, "days", 7)
         ),
         "troubleshoot_environment" => format!(
             "For environment={environment}: call list_deployments, get_deployment for the latest, then logs with tail=200. Summarize the failure and the most relevant log lines."
         ),
         "review_approvals" => "Read the stratus://approvals resource. For each pending approval report the id, subject, summary, digest, requester, and expiry. Do not call decide_approval until the human names a decision; approvals are digest-bound and a different artifact needs a new request.".to_string(),
+        "review_fleet_usage" => format!(
+            "Read the stratus://usage/api resource (days={}) and stratus://usage/api/spikes. Report total requests, the top tokens and clients with shares, agent versus human split, and any spike above 3x baseline. Do not change budgets, scopes, or approvals; this is a read-only review.",
+            arg_i64(arguments, "days", 7)
+        ),
         other => return Err(format!("unknown prompt: {other}")),
     };
 
@@ -7135,6 +7176,13 @@ mod tests {
                 .unwrap()
                 .iter()
                 .any(|prompt| prompt["name"] == "review_approvals")
+        );
+        assert!(
+            prompts["result"]["prompts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|prompt| prompt["name"] == "review_fleet_usage")
         );
     }
 
