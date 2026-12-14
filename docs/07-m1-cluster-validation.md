@@ -8213,6 +8213,11 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Resume prompt (loop 731)
+
+docs/08 gained a copy-paste resume prompt for the post-compaction session,
+including the live state and the next candidates. No code changed.
+
 ### Decision log (loop 730)
 
 `docs/33-decision-log.md` indexes the ADRs with status, code mapping, open

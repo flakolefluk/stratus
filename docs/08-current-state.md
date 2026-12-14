@@ -2385,6 +2385,14 @@ and rolls the environment. A cold build needs ~5 GB of VM headroom and ~14 min;
 the kind node volume (~9 GB) and Zot (~2 GB) leave little slack on this machine.
 Staging's env carries `SERVER_HOST=0.0.0.0` and `SERVER_PORT=8080` from loop 351.
 
+## Resume prompt (after compaction)
+
+Read `AGENTS.md`, this file, then `docs/09-session-performance.md`. Run the
+restart recipe and live checks below. Current state: 6 pods, deployment 249 on
+staging, production at 0, 0 Jobs/approvals, CI/doctor green, disk ~3 GB. The
+next candidates are the dashboard deliverables and the publishing/cold-install
+blockers; keep the 750k stop rule in mind.
+
 ## Restart recipe
 
 ```sh
