@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **648 loops**. This pass (610-637) completed multi-cluster end
+> Snapshot after **649 loops**. This pass (610-637) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL story, verified a CNPG install, and started
 > the agent-first program:
@@ -50,6 +50,7 @@
 > - **646** client attribution
 > - **647** approval resources and review prompt
 > - **648** signed approval pages without login
+> - **649** token rotation overlap
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA. Agent-first next: scopes/budgets,
@@ -121,6 +122,10 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 649 shipped:** token rotation overlap. Rotating keeps the old hash
+  valid for `STRATUS_TOKEN_ROTATION_GRACE_HOURS` (default 24), pruned daily by
+  `tokens:prune-rotations`; rotate responses and token rows show the overlap
+  expiry. Verified live: both hashes work, then the old one 401s.
 - **Loop 648 shipped:** signed approval pages. Email links go to `/a/{id}`
   with an HMAC signature; the page and its decision POSTs work without a
   dashboard session and are CSRF-exempt because the signature is the

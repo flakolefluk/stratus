@@ -1,5 +1,6 @@
 //! API token generation, hashing, capabilities, and budgets.
 
+use laravel::time::Dates;
 use rand::Rng;
 use sha2::{Digest, Sha256};
 
@@ -150,6 +151,25 @@ pub fn budget_exhausted(limit: Option<i64>, used: Option<i64>) -> bool {
     limit.is_some_and(|limit| used.unwrap_or(0) >= limit)
 }
 
+/// Hours an old token hash keeps working after rotation. 0 disables overlap.
+pub fn rotation_grace_hours() -> i64 {
+    std::env::var("STRATUS_TOKEN_ROTATION_GRACE_HOURS")
+        .ok()
+        .and_then(|value| value.parse::<i64>().ok())
+        .filter(|hours| *hours >= 0)
+        .unwrap_or(24)
+}
+
+pub fn previous_valid_at(expires_at: Option<&laravel::time::Timestamp>, now: &laravel::time::Timestamp) -> bool {
+    expires_at.is_none_or(|expires_at| expires_at.as_second() > now.as_second())
+}
+
+pub fn previous_still_valid(expires_at: Option<&laravel::time::Timestamp>) -> bool {
+    let now: laravel::time::Timestamp = laravel::now().into();
+
+    previous_valid_at(expires_at, &now)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -221,6 +241,17 @@ mod tests {
             required_capability("POST", "/api/deployments/3/reject"),
             Capability::Admin
         );
+    }
+
+    #[test]
+    fn rotation_grace_expires() {
+        let past = laravel::time::Timestamp::from_second(1_000_000_000).expect("timestamp");
+        let future = laravel::time::Timestamp::from_second(4_000_000_000).expect("timestamp");
+
+        assert!(rotation_grace_hours() >= 0);
+        assert!(previous_valid_at(None, &past));
+        assert!(!previous_valid_at(Some(&past), &future));
+        assert!(previous_valid_at(Some(&future), &past));
     }
 
     #[test]

@@ -300,6 +300,8 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
                     "last_used_at": token.last_used_at,
                     "last_used_ip": token.last_used_ip,
                     "last_used_client": token.last_used_client,
+                "previous_expires_at": token.previous_expires_at,
+                    "previous_expires_at": token.previous_expires_at,
                     "expires_at": token.expires_at,
                     "days_remaining": days_remaining(token.expires_at.as_ref()),
                     "days_since_used": idle_days,
@@ -480,13 +482,24 @@ pub async fn rotate_web(mut token: ApiToken) -> laravel::Result<Response> {
         return Err(laravel::abort_with(response.status(), "administrator access required"));
     }
     let (plaintext, token_hash) = tokens::generate();
+    let previous_token_hash = Some(token.token_hash.clone());
+    let previous_expires_at: Option<laravel::time::Timestamp> =
+        Some(laravel::now().plus(tokens::rotation_grace_hours().hours()).into());
     update!(token {
+        previous_token_hash,
+        previous_expires_at,
         token_hash,
         last_used_at: None,
     })
     .await?;
 
-    audit::record("token.rotated", "api_token", &token.id.to_string(), json!({})).await;
+    audit::record(
+        "token.rotated",
+        "api_token",
+        &token.id.to_string(),
+        json!({ "previous_expires_at": token.previous_expires_at }),
+    )
+    .await;
 
     Ok(render(Some(plaintext)).await?.into_response())
 }
@@ -520,8 +533,13 @@ pub async fn rotate(mut token: ApiToken) -> Response {
         return response;
     }
     let (plaintext, token_hash) = tokens::generate();
+    let previous_token_hash = Some(token.token_hash.clone());
+    let previous_expires_at: Option<laravel::time::Timestamp> =
+        Some(laravel::now().plus(tokens::rotation_grace_hours().hours()).into());
 
     if let Err(error) = update!(token {
+        previous_token_hash,
+        previous_expires_at,
         token_hash,
         last_used_at: None,
     })
@@ -530,13 +548,20 @@ pub async fn rotate(mut token: ApiToken) -> Response {
         return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
     }
 
-    audit::record("token.rotated", "api_token", &token.id.to_string(), json!({})).await;
+    audit::record(
+        "token.rotated",
+        "api_token",
+        &token.id.to_string(),
+        json!({ "previous_expires_at": token.previous_expires_at }),
+    )
+    .await;
 
     Json(json!({
         "id": token.id,
         "name": token.name,
         "scopes": token.scopes,
         "expires_at": token.expires_at,
+        "previous_expires_at": token.previous_expires_at,
         "token": plaintext,
     }))
     .into_response()

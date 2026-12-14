@@ -4,7 +4,7 @@ use laravel::console::{Console, command};
 use laravel::model::update;
 use laravel::prelude::*;
 
-use crate::models::{AuditLog, Deployment, Organization, ResourceIdempotencyKey};
+use crate::models::{ApiToken, AuditLog, Deployment, Organization, ResourceIdempotencyKey};
 use crate::services::{autoscale, backups::BackupTarget, certificates, previews, resources::ResourceTarget, usage};
 
 pub fn retention_days() -> u32 {
@@ -196,6 +196,41 @@ async fn prune_organization_retention() -> laravel::Result<()> {
     }
 
     Ok(())
+}
+
+/// Clear rotated token hashes whose overlap window has closed.
+#[command("tokens:prune-rotations")]
+pub async fn prune_token_rotations(console: &mut Console) -> laravel::Result<()> {
+    let cleared = prune_token_rotations_inner().await?;
+    console.info(format!("{cleared} rotated token hash(es) cleared"));
+
+    Ok(())
+}
+
+pub async fn prune_token_rotations_scheduled() -> laravel::Result<()> {
+    prune_token_rotations_inner().await?;
+
+    Ok(())
+}
+
+async fn prune_token_rotations_inner() -> laravel::Result<usize> {
+    let now: laravel::time::Timestamp = laravel::now().into();
+    let tokens = ApiToken::query()
+        .filter(ApiToken::previous_expires_at.lt(now))
+        .get()
+        .await?;
+    let mut cleared = 0;
+
+    for mut token in tokens {
+        update!(token {
+            previous_token_hash: None,
+            previous_expires_at: None
+        })
+        .await?;
+        cleared += 1;
+    }
+
+    Ok(cleared)
 }
 
 pub async fn approval_reminders_scheduled() -> laravel::Result<()> {

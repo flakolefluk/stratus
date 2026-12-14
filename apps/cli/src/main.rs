@@ -3908,6 +3908,9 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
                 println!("token {} rotated: {}", token, response["token"].as_str().unwrap_or("?"));
+                if let Some(expires) = response["previous_expires_at"].as_str() {
+                    println!("the previous token keeps working until {expires}");
+                }
                 println!("export STRATUS_TOKEN=<token>");
             }
         }

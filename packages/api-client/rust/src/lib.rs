@@ -1693,6 +1693,7 @@ pub struct TokenSummary {
     pub last_used_at: Option<String>,
     pub last_used_ip: Option<String>,
     pub last_used_client: Option<String>,
+    pub previous_expires_at: Option<String>,
     pub expires_at: Option<String>,
     pub days_remaining: Option<i64>,
     pub days_since_used: i64,
@@ -4177,7 +4178,7 @@ impl Client {
         self.request("GET", &"/tokens", &[], None).await
     }
     /// Create an API token
-    pub async fn create_token(&self, body: &serde_json::Value) -> Result<TokenCreated, Error> {
+    pub async fn create_token(&self, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
         self.request("POST", &"/tokens", &[], Some(body)).await
     }
     /// Download the API token inventory as CSV

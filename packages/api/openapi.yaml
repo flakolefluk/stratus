@@ -6493,7 +6493,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/TokenCreated"
+                allOf:
+                  - $ref: "#/components/schemas/TokenCreated"
+                  - type: object
+                    properties:
+                      previous_expires_at:
+                        type: [string, "null"]
+                        description: When the rotated-out token stops working
   /tokens/{token}/rotate:
     parameters:
       - name: token
@@ -8248,6 +8254,9 @@ components:
         last_used_client:
           type: [string, "null"]
           description: Self-reported client of the last call (e.g. stratus-mcp/1.0.0)
+        previous_expires_at:
+          type: [string, "null"]
+          description: Rotated-out token hash keeps working until this time
         expires_at:
           type: [string, "null"]
         days_remaining:

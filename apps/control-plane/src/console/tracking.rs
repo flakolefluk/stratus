@@ -82,6 +82,14 @@ pub async fn expire_approvals() -> laravel::Result<()> {
     track("expire_approvals", super::maintenance::expire_approvals_scheduled()).await
 }
 
+pub async fn prune_token_rotations() -> laravel::Result<()> {
+    track(
+        "prune_token_rotations",
+        super::maintenance::prune_token_rotations_scheduled(),
+    )
+    .await
+}
+
 pub async fn domain_pending_alerts() -> laravel::Result<()> {
     track(
         "domain_pending_alerts",

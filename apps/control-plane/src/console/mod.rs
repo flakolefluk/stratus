@@ -25,6 +25,7 @@ fn schedule(schedule: &mut laravel::schedule::Schedule) {
     schedule.call(tracking::verify_backups).daily_at("04:00");
     schedule.call(tracking::backup_alerts).daily_at("04:15");
     schedule.call(tracking::expire_approvals).every_five_minutes();
+    schedule.call(tracking::prune_token_rotations).daily_at("04:05");
     schedule.call(tracking::recover_deployments).every_five_minutes();
     schedule.call(tracking::queue_history).every_five_minutes();
     schedule.call(tracking::route_traffic).every_five_minutes();

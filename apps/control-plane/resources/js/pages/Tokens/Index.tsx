@@ -10,6 +10,7 @@ type Token = {
     last_used_at: string | null;
     last_used_ip: string | null;
     last_used_client: string | null;
+    previous_expires_at: string | null;
     expires_at: string | null;
     days_remaining: number | null;
     days_since_used: number;
@@ -64,6 +65,7 @@ export default function TokensIndex({
                                 {token.user ? ` · ${token.user}` : ''}
                                 {token.last_used_ip ? ` · from ${token.last_used_ip}` : ''}
                                 {token.last_used_client ? ` · via ${token.last_used_client}` : ''}
+                                {token.previous_expires_at ? ` · old token until ${token.previous_expires_at}` : ''}
                                 {token.organization ? ` · org ${token.organization}` : ''}
                                 {token.application ? ` · app ${token.application}` : ''}
                                 {token.environment ? ` · env ${token.environment}` : ''}

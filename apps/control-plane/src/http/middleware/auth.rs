@@ -139,8 +139,22 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
     };
     let hash = tokens::hash(plaintext);
 
-    let Some(mut token) = ApiToken::query().filter(ApiToken::token_hash.eq(hash)).first().await? else {
-        return Err(laravel::abort_with(StatusCode::UNAUTHORIZED, "invalid bearer token"));
+    let mut token = match ApiToken::query()
+        .filter(ApiToken::token_hash.eq(hash.clone()))
+        .first()
+        .await?
+    {
+        Some(token) => token,
+        None => match ApiToken::query()
+            .filter(ApiToken::previous_token_hash.eq(hash))
+            .first()
+            .await?
+        {
+            Some(token) if tokens::previous_still_valid(token.previous_expires_at.as_ref()) => token,
+            _ => {
+                return Err(laravel::abort_with(StatusCode::UNAUTHORIZED, "invalid bearer token"));
+            }
+        },
     };
 
     if token.expires_at.as_ref().is_some_and(|expires_at| expires_at.is_past()) {

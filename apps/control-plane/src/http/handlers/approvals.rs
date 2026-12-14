@@ -193,9 +193,12 @@ async fn public_decide(approval: Approval, form: SignedDecision, status: &str) -
     if !signature_valid(&approval, &form.signature) {
         return signed_denied();
     }
-    let response = web_decide(approval, status, form.note).await;
+    let id = approval.id;
+    let signature = form.signature.clone();
+    // Links are used without a session, so name the channel in the decision.
+    let response = audit::with_actor("approval-link".to_string(), web_decide(approval, status, form.note)).await;
     if response.status().is_redirection() {
-        return response;
+        return Redirect::to(&format!("/a/{id}?signature={signature}")).into_response();
     }
 
     response

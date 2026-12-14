@@ -6,6 +6,10 @@ pub struct ApiToken {
     pub id: i64,
     pub name: String,
     pub token_hash: String,
+    /// The hash replaced by the most recent rotation; honored until
+    /// `previous_expires_at` so running agents survive a rotation.
+    pub previous_token_hash: Option<String>,
+    pub previous_expires_at: Option<Timestamp>,
     pub scopes: String,
     /// Who the credential acts for: `human` (default) or `agent`. Agent
     /// principals answer to the destructive-effect confirmation gate.

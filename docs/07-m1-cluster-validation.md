@@ -8213,6 +8213,24 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Token rotation overlap (loop 649)
+
+Rotating a token no longer breaks running agents instantly:
+
+- Rotation moves the old hash to `previous_token_hash` and sets
+  `previous_expires_at = now + STRATUS_TOKEN_ROTATION_GRACE_HOURS` (default 24;
+  0 disables the overlap). Authentication accepts either hash, so in-flight
+  agents keep working while new clients take the new token.
+- A daily `tokens:prune-rotations` task (and the console command of the same
+  name) clears expired only-previous hashes.
+- Rotate responses and token rows expose `previous_expires_at`; the CLI prints
+  when the old token stops working; OpenAPI and the generated client include
+  the field.
+
+Verified live: rotate returned the new token and overlap expiry, both old and
+new tokens authenticated, and after moving `previous_expires_at` into the past
+the old token got `401` while the new one stayed `200`.
+
 ### Signed approval pages without login (loop 648)
 
 Approval emails now link to a page an approver can use on a phone without a
