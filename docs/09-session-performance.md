@@ -199,6 +199,22 @@ kind. CNPG 1.31.0's CRDs exceed the client-side apply annotation limit; use
 `kubectl apply --server-side --force-conflicts`. The first install surfaced a
 real chart bug (bundled URL password), which is the point of the harness.
 
+### Client setup, org budgets, attribution (loops 644-646)
+
+Three smaller loops closed the agent-fleet gaps:
+
+- **644** `stratus mcp-config` renders per-client setup. Lesson: Cursor and
+  OpenCode do not expand `${VAR}` in MCP JSON, so the snippet emits a `<token>`
+  placeholder instead of something that looks like it works.
+- **645** organization API budgets. `laravel::now()` returns a `ZonedDateTime`;
+  budget math wants `Timestamp`, so convert with `.into()`. Changing a budget
+  resets the window, which makes an exhausted organization recoverable.
+- **646** client attribution: the same `X-Stratus-Client` value feeds the token
+  row and the audit task-local, so one header covers both views.
+
+Builds: one CLI build for 644 and one MCP/CLI/control-plane sequence for 645-646;
+cold control-plane releases still dominate at ~10 minutes each.
+
 ### Approval notifications (loop 643)
 
 Small slice: an audit `approval.requested` event for both kinds, an action
