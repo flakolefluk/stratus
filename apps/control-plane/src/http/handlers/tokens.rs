@@ -1,8 +1,10 @@
+use std::collections::BTreeMap;
+
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
-use crate::models::{ApiToken, Organization, User};
+use crate::models::{ApiToken, ApiUsageRecord, Organization, User};
 use crate::services::access;
 use crate::services::{audit, tokens};
 
@@ -272,6 +274,7 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
     let organizations = Organization::query().get().await?;
     let applications = crate::models::Application::query().get().await?;
     let environments = crate::models::Environment::query().get().await?;
+    let (requests_day, requests_month) = usage_windows().await;
 
     Ok(Json(
         tokens
@@ -306,12 +309,13 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
                     "budget_used": token.budget_used.unwrap_or(0),
                     "budget_remaining": crate::services::tokens::budget_remaining(token.budget_requests, token.budget_used),
                     "require_approval": token.require_approval,
-                    "allowed_clients": token.allowed_clients,
                     "last_used_at": token.last_used_at,
                     "last_used_ip": token.last_used_ip,
                     "last_used_client": token.last_used_client,
-                "previous_expires_at": token.previous_expires_at,
+                    "allowed_clients": token.allowed_clients,
                     "previous_expires_at": token.previous_expires_at,
+                    "requests_24h": requests_day.get(&token.id).copied().unwrap_or(0),
+                    "requests_30d": requests_month.get(&token.id).copied().unwrap_or(0),
                     "expires_at": token.expires_at,
                     "days_remaining": days_remaining(token.expires_at.as_ref()),
                     "days_since_used": idle_days,
@@ -328,6 +332,28 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
             })
             .collect(),
     ))
+}
+
+/// Request counts per token for the last 24 hours and 30 days.
+async fn usage_windows() -> (BTreeMap<i64, i64>, BTreeMap<i64, i64>) {
+    let since_day: laravel::time::Timestamp = laravel::now().minus(24.hours()).into();
+    let since_month: laravel::time::Timestamp = laravel::now().minus(30.days()).into();
+    let records = ApiUsageRecord::query()
+        .filter(ApiUsageRecord::period_start.ge(since_month))
+        .get()
+        .await
+        .unwrap_or_default();
+    let mut day = BTreeMap::new();
+    let mut month = BTreeMap::new();
+
+    for record in records {
+        *month.entry(record.token_id).or_insert(0) += record.requests;
+        if record.period_start.as_second() >= since_day.as_second() {
+            *day.entry(record.token_id).or_insert(0) += record.requests;
+        }
+    }
+
+    (day, month)
 }
 
 fn rate_window(token: &ApiToken) -> (i64, i64, i64) {
@@ -362,6 +388,7 @@ async fn render(created_token: Option<String>) -> laravel::Result<laravel::inert
     let users = User::query().get().await?;
     let applications = crate::models::Application::query().get().await?;
     let environments = crate::models::Environment::query().get().await?;
+    let (requests_day, requests_month) = usage_windows().await;
     let rows = tokens
         .into_iter()
         .map(|token| {
@@ -395,6 +422,8 @@ async fn render(created_token: Option<String>) -> laravel::Result<laravel::inert
                 "last_used_at": token.last_used_at,
                 "last_used_ip": token.last_used_ip,
                 "last_used_client": token.last_used_client,
+                "requests_24h": requests_day.get(&token.id).copied().unwrap_or(0),
+                "requests_30d": requests_month.get(&token.id).copied().unwrap_or(0),
                 "expires_at": token.expires_at,
                 "days_remaining": days_remaining(token.expires_at.as_ref()),
                 "days_since_used": idle_days,
@@ -426,9 +455,10 @@ pub async fn export_tokens() -> Response {
         Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
     };
     let users = User::query().get().await.unwrap_or_default();
+    let (requests_day, requests_month) = usage_windows().await;
 
     let mut csv = String::from(
-        "name,scopes,actor,budget_requests,budget_used,require_approval,allowed_clients,user,expires_at,days_remaining,last_used_at,last_used_client,days_since_used,stale\n",
+        "name,scopes,actor,budget_requests,budget_used,require_approval,allowed_clients,user,expires_at,days_remaining,last_used_at,last_used_client,requests_24h,requests_30d,days_since_used,stale\n",
     );
     for token in tokens {
         let user = token
@@ -438,13 +468,18 @@ pub async fn export_tokens() -> Response {
             .unwrap_or_default();
         let idle = days_since_used(&token);
         csv.push_str(&format!(
-            "{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
+            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
             crate::services::exports::csv_field(&token.name),
             crate::services::exports::csv_field(&token.scopes),
             crate::services::exports::csv_field(&token.actor),
             token.budget_requests.map(|value| value.to_string()).unwrap_or_default(),
             token.budget_used.unwrap_or(0),
             token.require_approval,
+            token
+                .allowed_clients
+                .as_deref()
+                .map(crate::services::exports::csv_field)
+                .unwrap_or_default(),
             crate::services::exports::csv_field(&user),
             token
                 .expires_at
@@ -464,6 +499,8 @@ pub async fn export_tokens() -> Response {
                 .as_deref()
                 .map(crate::services::exports::csv_field)
                 .unwrap_or_default(),
+            requests_day.get(&token.id).copied().unwrap_or(0),
+            requests_month.get(&token.id).copied().unwrap_or(0),
             idle,
             idle >= 30,
         ));

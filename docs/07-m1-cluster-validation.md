@@ -8213,6 +8213,19 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Token inventory with request counts (loop 659)
+
+The token fleet view now answers "is this credential actually used?":
+
+- `/api/tokens`, the dashboard `/tokens` page, and the CSV export attach
+  `requests_24h` and `requests_30d`, computed from one pass over the usage
+  buckets.
+- The CSV also gained its missing `allowed_clients` column.
+- CLI `tokens` prints a `24H/30D` column next to budget and rate-limit state.
+
+Verified live: a fresh token made three requests and the API, CSV, CLI, and
+dashboard page all reported 3/24h and 3/30d for it.
+
 ### MCP fleet usage resources (loop 658)
 
 Agents can now read fleet usage without composing tool calls:

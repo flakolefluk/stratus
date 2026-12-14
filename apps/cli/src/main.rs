@@ -3861,6 +3861,11 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                                 None => "-".to_string(),
                             },
                             token["last_used_ip"].as_str().unwrap_or("-").to_string(),
+                            format!(
+                                "{} / {}",
+                                token["requests_24h"].as_i64().unwrap_or(0),
+                                token["requests_30d"].as_i64().unwrap_or(0)
+                            ),
                             token["expires_at"].as_str().unwrap_or("-").to_string(),
                             format!(
                                 "{}/{}",
@@ -3872,7 +3877,9 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                     .collect::<Vec<_>>();
 
                 print_table(
-                    &["ID", "NAME", "SCOPES", "ACTOR", "BUDGET", "LAST IP", "EXPIRES", "RATE"],
+                    &[
+                        "ID", "NAME", "SCOPES", "ACTOR", "BUDGET", "LAST IP", "24H/30D", "EXPIRES", "RATE",
+                    ],
                     &rows,
                 );
             }
