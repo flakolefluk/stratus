@@ -8213,6 +8213,12 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Final state (loop 729)
+
+End of pass: CI/doctor green, health/`/llms.txt`/MCP 200, 6 pods, deployment
+249, 0 Jobs, 0 approvals, disk 3.0 GB, tree clean. The handoff is ready for
+compaction.
+
 ### Metrics and telemetry catalog (loop 728)
 
 `docs/32-metrics-and-telemetry.md` lists scrapable endpoints, stored samples,
