@@ -6,10 +6,11 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **649 loops**. This pass (610-637) completed multi-cluster end
-> to end, closed the egress-enforcement proof, finished route telemetry, added
-> ACME issuance, completed the MySQL story, verified a CNPG install, and started
-> the agent-first program:
+> Snapshot after **649 loops**. Loops 610-633 completed multi-cluster end to
+> end, closed the egress-enforcement proof, finished route telemetry, added
+> ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
+> install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
+> end:
 >
 > - **610** application `cluster` + deploy/env/secret/command routing
 > - **611** Terraform `stratus_application.cluster`
@@ -53,34 +54,51 @@
 > - **649** token rotation overlap
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
-> host, keyless cosign, and multi-node HA. Agent-first next: scopes/budgets,
-> digest-bound approvals, tool profiles.
+> host, keyless cosign, and multi-node HA.
+>
+> The agent-first interface is live for **external** agents: remote MCP
+> (Streamable HTTP) with `read`/`deploy`/`admin` profiles and client-setup
+> snippets, effect annotations and a server-enforced destructive gate, token
+> scopes (`read/deploy/manage/admin`), per-token and per-organization request
+> budgets, digest-bound deployment and action approvals (signed email links
+> that work without a login), audit/client attribution, and rotation overlap.
+> Still open on that track: usage/cost attribution per token/client, a bulk
+> approval inbox, webhook delivery for approval requests beyond audit
+> subscriptions, and tighter admin capability boundaries.
+>
 > Reverb/preview injected URLs still point at the local gateway; a real cloud
 > metadata endpoint is needed to close the CIDR-exception check.
 
 ### State at this handoff
 
-- **Context:** fresh session after the loop-637 compaction; loops 638-649
-  shipped with **~500k / 1,000,000** used. **No in-flight work**, tree clean, everything
-  pushed (`git log --oneline -1`; loop 649 is the head commit). Re-read this file and `docs/09`, run the restart recipe and
-  live checks, then continue the agent-first slices in ADR-0010.
+- **Context:** **~470k / 1,000,000** used after loops 638-649 (2,843 messages).
+  **No in-flight work**, tree clean, everything pushed (`git log --oneline -1`;
+  loop 649 head is `cc8cbdd`). Re-read this file and `docs/09`, run the restart
+  recipe and live checks, then pick a next candidate below.
 - **Product guardrail (loop 637):** Stratus does **not** embed or run its own
   LLM agent. It is the substrate for **external** agents (coding agents, chat
   agents, CI) acting with scoped tokens. Do not build a Stratus-owned deploy
   doctor, incident agent, or background reasoner.
-- **Agent-first next:** agent tokens exist (`actor=human|agent`), the
-  destructive gate is enforced (loop 638), and scopes/budgets are live (loop
-  639). Next: digest-bound approvals (signed link, expiry, approve/amend/ask/
-  reject), then tool profiles and client setup polish.
+- **Agent-first status (loops 634-649):** agent tokens (`actor=human|agent`),
+  the destructive gate with approve-once action approvals, scopes
+  (`read/deploy/manage/admin`), per-token budgets, org budgets, deployment and
+  action approvals with signed no-login links, `read/deploy/admin` MCP
+  profiles, `stratus mcp-config`, client attribution, and rotation overlap are
+  all shipped and verified. Next candidates: usage/cost attribution per
+  token/client, a dashboard approval inbox with bulk decisions, approval
+  webhook delivery, then the publishing/cold-install blocker.
 - **CI:** GitHub Actions stays on the free tier (no billing); hosted CI cannot
   gate anything. `make ci` and `make doctor` locally are the proof. The
   Terraform provider release workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
   control plane; 6 pods (`smoke`, `staging`, `staging-reverb`, gateway,
   postgres, valkey), 0 Jobs; health/staging/HTTPS all **200**; no managed
-  databases; cluster registry empty; only `siren` installed; Zot catalog
-  `siren` + `stratus/rust`; cert-manager v1.21.3 with the `stratus-ca` issuer;
-  disk **~7.3 GB**; kubectl context `kind-stratus`. The CNPG operator and its
+  databases; cluster registry empty; only `siren` installed (all probes and
+  approvals cleaned); Zot catalog `siren` + `stratus/rust`; cert-manager
+  v1.21.3 with the `stratus-ca` issuer; disk **~6.0 GB**; kubectl context
+  `kind-stratus`. Migrations through `2027_03_08` are applied (`actor`,
+  token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
+  `api_request_budget`, `last_used_client`, `previous_token_hash`). The CNPG operator and its
   images are removed after loop 633; the local install harness re-installs
   them on demand. A remote MCP server is running on `127.0.0.1:8081`
   (`/tmp/stratus-mcp --http`); restart it with
@@ -97,7 +115,7 @@
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
 - **Tests:** 297 control-plane + 31 operator (441 total), 6 Go provider tests + 2 acceptance,
-  281 MCP tools; Rust client 233 models / 344 methods.
+  284 MCP tools, CLI 5; Rust client 234 models / 350 methods.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
   `KUBECONFIG`) before starting it, and after deleting a test cluster.
@@ -373,16 +391,19 @@
   update (including unset → local), import, and destroy verified with real
   `terraform apply/plan/destroy` against `alt`. Go tests 6 + 2 acceptance.
 - **Next pass candidates.**
-  1. **Public install/publishing.** Local-image install is verified (loop 629);
+  1. **Usage/cost attribution per token and client.** Usage records and the
+     audit trail already name actors and clients; roll requests, deploys, and
+     managed-resource time up per token/client so agent fleets can be charged
+     and compared (ADR-0010 follow-up).
+  2. **Approval inbox.** A dashboard page with bulk approve/reject plus
+     webhook delivery for `approval.requested`, so teams do not rely on email
+     and the audit stream alone.
+  3. **Public install/publishing.** Local-image install is verified (loop 629);
      publishing to ghcr needs an image-publishing decision, and a cold node
      needs a host. CNPG/Zot/BuildKit are still untested in the second release.
-  2. **Dedicated MySQL exporter user.** The metrics sidecar connects as root
-     inside the pod; create a PROCESS/REPLICATION CLIENT/SELECT user instead.
-  3. **Keyless cosign** (needs OIDC identity) and **multi-node HA** (needs
-     extra nodes and a Postgres HA operator). Blocked on infrastructure.
-  4. **DNS-01 against a real provider** (Route53/Cloudflare): the chart
-     renders the solvers but no live DNS credentials were exercised; a
-     Cloudflare token with a test zone would close it.
+  4. **Keyless cosign** (needs OIDC identity), **multi-node HA** (needs extra
+     nodes and a Postgres HA operator), and **DNS-01 against a real provider**
+     (needs DNS credentials with a test zone). Blocked on infrastructure.
   Practical rule: keep the dev context on `kind-stratus`, register test
   clusters through the API (sealed kubeconfig), run a second operator with
   that kubeconfig and `STRATUS_SECRET_KEY_FILE=/tmp/stratus-key`, and delete
