@@ -24,12 +24,18 @@ const TABS: [string, string][] = [
 export default function ApprovalsIndex({
     approvals,
     counts,
+    applications,
     status,
+    kind,
+    application,
     csrf_token,
 }: {
     approvals: Approval[];
     counts: Record<string, number>;
+    applications: { slug: string; name: string }[];
     status: string | null;
+    kind: string | null;
+    application: string | null;
     csrf_token: string;
 }) {
     const [selected, setSelected] = useState<number[]>([]);
@@ -37,13 +43,13 @@ export default function ApprovalsIndex({
     const [error, setError] = useState<string | null>(null);
 
     const open = approvals.filter((approval) => approval.status === 'pending' && !approval.expired);
-    const params = typeof window === 'undefined' ? new URLSearchParams() : new URLSearchParams(window.location.search);
-    const statusParam = params.get('status') ?? '';
-    const kindParam = params.get('kind') ?? '';
-    const kindLink = (kind: string) => {
+    const statusParam = status ?? '';
+    const kindParam = kind ?? '';
+    const kindLink = (nextKind: string) => {
         const next = new URLSearchParams();
         if (statusParam) next.set('status', statusParam);
-        if (kind) next.set('kind', kind);
+        if (nextKind) next.set('kind', nextKind);
+        if (application) next.set('application', application);
         const query = next.toString();
         return query ? `/approvals?${query}` : '/approvals';
     };
@@ -112,6 +118,25 @@ export default function ApprovalsIndex({
                     );
                 })}
             </nav>
+
+            {applications.length > 0 && (
+                <form method="get" action="/approvals" className="mt-3 flex items-center gap-2 text-xs">
+                    {statusParam && <input type="hidden" name="status" value={statusParam} />}
+                    {kindParam && <input type="hidden" name="kind" value={kindParam} />}
+                    <label className="text-neutral-500">Application</label>
+                    <select name="application" defaultValue={application ?? ''} className="rounded border px-2 py-1">
+                        <option value="">All applications</option>
+                        {applications.map((entry) => (
+                            <option key={entry.slug} value={entry.slug}>
+                                {entry.name}
+                            </option>
+                        ))}
+                    </select>
+                    <button type="submit" className="rounded border px-2 py-1">
+                        Filter
+                    </button>
+                </form>
+            )}
 
             <nav className="mt-2 flex flex-wrap gap-2 text-xs">
                 {[

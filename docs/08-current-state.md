@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **691 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **692 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -94,6 +94,7 @@
 > - **689** fleet runbook and ADR implementation status
 > - **690** per-organization webhook secrets
 > - **691** audit MCP resource and review prompt
+> - **692** approval inbox application filter
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -185,6 +186,8 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 692 shipped:** approval inbox application selector (with status/kind
+  preserved) over the existing query. Verified live.
 - **Loop 691 shipped:** `stratus://audit` resource and read-only
   `review_audit` prompt (denials/failures focus). Verified over HTTP.
 - **Loop 690 shipped:** per-organization webhook secrets. A sealed write-only

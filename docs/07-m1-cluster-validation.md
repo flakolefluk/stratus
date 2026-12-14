@@ -8213,6 +8213,15 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Approval inbox application filter (loop 692)
+
+The approvals page now carries the application filter alongside the status and
+kind tabs: a selector built from applications the viewer may see, with the
+active status/kind preserved in the form.
+
+Verified live with an action approval for siren: the siren page contained it,
+the `application=other` page did not, and the selector data/filter were echoed.
+
 ### Audit MCP resource and review prompt (loop 691)
 
 `stratus://audit` returns the 50 most recent audit events, and `review_audit`

@@ -207,7 +207,9 @@ fn matches(approval: &Approval, query: &ApprovalQuery, application_id: Option<i6
         && application_id.is_none_or(|application_id| approval.application_id == application_id)
 }
 
-async fn application_id(slug: Option<&String>) -> laravel::Result<Option<i64>> {
+/// `None` = no filter, `Some(Some(id))` = filter, `Some(None)` = unknown slug
+/// (matches nothing).
+async fn application_filter(slug: Option<&String>) -> laravel::Result<Option<Option<i64>>> {
     let Some(slug) = slug.map(|slug| slug.trim()).filter(|slug| !slug.is_empty()) else {
         return Ok(None);
     };
@@ -216,7 +218,7 @@ async fn application_id(slug: Option<&String>) -> laravel::Result<Option<i64>> {
         .first()
         .await?;
 
-    Ok(application.map(|application| application.id))
+    Ok(Some(application.map(|application| application.id)))
 }
 
 /// Every approval this principal may view, newest first.
@@ -242,10 +244,14 @@ fn page_slice<T>(items: Vec<T>, query: &ApprovalQuery) -> Vec<T> {
 
 pub async fn index_json(Query(query): Query<ApprovalQuery>) -> laravel::Result<Json<Vec<Approval>>> {
     let visible = visible_approvals().await?;
-    let application_id = application_id(query.application.as_ref()).await?;
+    let application_filter = application_filter(query.application.as_ref()).await?;
+    let visible = match application_filter {
+        Some(None) => Vec::new(),
+        _ => visible,
+    };
     let filtered = visible
         .into_iter()
-        .filter(|approval| matches(approval, &query, application_id))
+        .filter(|approval| matches(approval, &query, application_filter.flatten()))
         .collect();
 
     Ok(Json(page_slice(filtered, &query)))
@@ -448,10 +454,24 @@ pub async fn index_page(Query(query): Query<ApprovalQuery>) -> laravel::Result<l
         *counts.entry(approval.status.clone()).or_insert(0) += 1;
     }
 
-    let application_id = application_id(query.application.as_ref()).await?;
+    let application_filter = application_filter(query.application.as_ref()).await?;
+    let visible = match application_filter {
+        Some(None) => Vec::new(),
+        _ => visible,
+    };
     let filtered = visible
         .into_iter()
-        .filter(|approval| matches(approval, &query, application_id));
+        .filter(|approval| matches(approval, &query, application_filter.flatten()));
+    let mut applications = Vec::new();
+    for application in crate::models::Application::query()
+        .order_by(crate::models::Application::name.asc())
+        .get()
+        .await?
+    {
+        if access::can_view_application(&application).await.unwrap_or(false) {
+            applications.push(json!({ "slug": application.slug, "name": application.name }));
+        }
+    }
     let rows = page_slice(filtered.collect(), &query)
         .into_iter()
         .map(|approval| {
@@ -474,7 +494,10 @@ pub async fn index_page(Query(query): Query<ApprovalQuery>) -> laravel::Result<l
         laravel::inertia::props! {
             approvals => rows,
             counts => counts,
+            applications => applications,
             status => query.status,
+            kind => query.kind,
+            application => query.application,
             limit => query.limit,
             offset => query.offset
         },
