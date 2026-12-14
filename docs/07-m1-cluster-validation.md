@@ -8213,6 +8213,15 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Architecture and threat model (loop 694)
+
+`docs/15-architecture-and-threat-model.md` documents the control/data planes,
+the request path (including budgets, metering, and the effect gate ordering),
+secrets at rest, the agent threat table, failure domains, and extension points.
+README links it next to the fleet runbook.
+
+No code changed.
+
 ### Full MCP approval loop (loop 693)
 
 Acceptance for the agent-first loop over MCP:
