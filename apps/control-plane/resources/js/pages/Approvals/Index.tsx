@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 type Approval = {
     id: number;
     subject: string;
@@ -9,7 +11,55 @@ type Approval = {
     requested_by: string;
 };
 
-export default function ApprovalsIndex({ approvals }: { approvals: Approval[] }) {
+export default function ApprovalsIndex({
+    approvals,
+    csrf_token,
+}: {
+    approvals: Approval[];
+    csrf_token: string;
+}) {
+    const [selected, setSelected] = useState<number[]>([]);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const open = approvals.filter((approval) => approval.status === 'pending' && !approval.expired);
+
+    function toggle(id: number) {
+        setSelected((current) =>
+            current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
+        );
+    }
+
+    async function decide(decision: 'approve' | 'reject') {
+        if (selected.length === 0 || busy) {
+            return;
+        }
+        setBusy(true);
+        setError(null);
+        try {
+            const response = await fetch('/approvals/bulk', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrf_token,
+                },
+                body: JSON.stringify({ ids: selected, decision }),
+            });
+            if (!response.ok) {
+                setError(`bulk ${decision} failed (${response.status})`);
+                setBusy(false);
+                return;
+            }
+        } catch (failure) {
+            setError(String(failure));
+            setBusy(false);
+            return;
+        }
+        window.location.reload();
+    }
+
     return (
         <main className="mx-auto max-w-5xl p-8">
             <a className="text-sm underline" href="/">
@@ -25,25 +75,74 @@ export default function ApprovalsIndex({ approvals }: { approvals: Approval[] })
                 <p className="mt-6 rounded border border-dashed p-6 text-sm text-neutral-500">No approvals yet.</p>
             )}
 
+            {open.length > 0 && (
+                <div className="mt-4 flex flex-wrap items-center gap-3 rounded border bg-neutral-50 px-3 py-2 text-sm">
+                    <span className="text-neutral-600">
+                        {selected.length} of {open.length} pending selected
+                    </span>
+                    <button
+                        type="button"
+                        disabled={selected.length === 0 || busy}
+                        onClick={() => decide('approve')}
+                        className="rounded-lg border border-green-600 px-3 py-1 font-medium text-green-700 disabled:opacity-40"
+                    >
+                        Approve selected
+                    </button>
+                    <button
+                        type="button"
+                        disabled={selected.length === 0 || busy}
+                        onClick={() => decide('reject')}
+                        className="rounded-lg border border-red-600 px-3 py-1 font-medium text-red-700 disabled:opacity-40"
+                    >
+                        Reject selected
+                    </button>
+                    <button
+                        type="button"
+                        disabled={selected.length === 0 || busy}
+                        onClick={() => setSelected([])}
+                        className="rounded-lg border px-3 py-1 font-medium disabled:opacity-40"
+                    >
+                        Clear
+                    </button>
+                </div>
+            )}
+            {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+
             <ul className="mt-6 divide-y rounded border text-sm">
-                {approvals.map((approval) => (
-                    <li key={approval.id} className="flex items-center justify-between gap-3 px-3 py-3">
-                        <div>
-                            <p className="font-medium">
-                                <a className="underline" href={`/approvals/${approval.id}`}>
-                                    {approval.subject} · #{approval.id}
-                                </a>
-                            </p>
-                            <p className="text-xs text-neutral-500">{approval.summary}</p>
-                            <p className="mt-1 font-mono text-xs text-neutral-500">{approval.digest}</p>
-                        </div>
-                        <div className="text-right text-xs">
-                            <p className="font-medium">{approval.expired ? 'expired' : approval.status}</p>
-                            <p className="text-neutral-500">by {approval.requested_by}</p>
-                            <p className="text-neutral-500">until {approval.expires_at}</p>
-                        </div>
-                    </li>
-                ))}
+                {approvals.map((approval) => {
+                    const selectable = approval.status === 'pending' && !approval.expired;
+                    return (
+                        <li key={approval.id} className="flex items-center justify-between gap-3 px-3 py-3">
+                            <div className="flex items-start gap-3">
+                                {selectable ? (
+                                    <input
+                                        type="checkbox"
+                                        className="mt-1"
+                                        aria-label={`select approval ${approval.id}`}
+                                        checked={selected.includes(approval.id)}
+                                        onChange={() => toggle(approval.id)}
+                                    />
+                                ) : (
+                                    <span className="mt-1 w-4" />
+                                )}
+                                <div>
+                                    <p className="font-medium">
+                                        <a className="underline" href={`/approvals/${approval.id}`}>
+                                            {approval.subject} · #{approval.id}
+                                        </a>
+                                    </p>
+                                    <p className="text-xs text-neutral-500">{approval.summary}</p>
+                                    <p className="mt-1 font-mono text-xs text-neutral-500">{approval.digest}</p>
+                                </div>
+                            </div>
+                            <div className="text-right text-xs">
+                                <p className="font-medium">{approval.expired ? 'expired' : approval.status}</p>
+                                <p className="text-neutral-500">by {approval.requested_by}</p>
+                                <p className="text-neutral-500">until {approval.expires_at}</p>
+                            </div>
+                        </li>
+                    );
+                })}
             </ul>
         </main>
     );

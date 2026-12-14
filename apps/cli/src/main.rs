@@ -487,6 +487,15 @@ enum Command {
         #[arg(long)]
         note: Option<String>,
     },
+    /// Decide several approvals at once: approve or reject.
+    ApprovalBulk {
+        /// Comma-separated approval ids, e.g. 12,15,18.
+        ids: String,
+        /// approve | reject
+        decision: String,
+        #[arg(long)]
+        note: Option<String>,
+    },
     /// Approve a deployment that is awaiting approval.
     DeployApprove { deployment: i64 },
     /// Reject a deployment that is awaiting approval.
@@ -6388,6 +6397,41 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
                 println!("approval {approval}: {}", result["status"].as_str().unwrap_or("done"));
+            }
+        }
+        Command::ApprovalBulk { ids, decision, note } => {
+            let ids = ids
+                .split(',')
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(|value| value.parse::<i64>().map_err(|_| anyhow::anyhow!("invalid approval id `{value}`")))
+                .collect::<Result<Vec<_>, _>>()?;
+            if ids.is_empty() {
+                anyhow::bail!("pass at least one approval id");
+            }
+            let result: serde_json::Value = client
+                .post(
+                    "/approvals/bulk",
+                    &serde_json::json!({ "ids": ids, "decision": decision, "note": note }),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "{}: {} decided, {} skipped",
+                    result["decision"].as_str().unwrap_or("?"),
+                    result["decided"].as_array().map(Vec::len).unwrap_or(0),
+                    result["skipped"].as_array().map(Vec::len).unwrap_or(0),
+                );
+                for skipped in result["skipped"].as_array().cloned().unwrap_or_default() {
+                    println!(
+                        "  skipped #{}: {}",
+                        skipped["id"],
+                        skipped["reason"].as_str().unwrap_or("?")
+                    );
+                }
             }
         }
         Command::DeployApprove { deployment } => {

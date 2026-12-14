@@ -254,6 +254,62 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
         .await;
     }
 
+    let used_at = laravel::now();
+    let limit = crate::services::api_rate_limit::window_limit();
+    let slot = (limit > 0).then(|| {
+        crate::services::api_rate_limit::take_slot(
+            crate::services::api_rate_limit::unix_now(),
+            token.window_started_at,
+            token.window_count,
+            limit,
+        )
+    });
+
+    if let Some((start, count, Some(retry_after))) = slot {
+        let _ = update!(token {
+            window_started_at: Some(start),
+            window_count: Some(count)
+        })
+        .await;
+
+        let mut response = Response::new((StatusCode::TOO_MANY_REQUESTS, "api rate limit exceeded"));
+        let headers = response.headers_mut();
+        for (name, value) in [
+            ("x-ratelimit-limit", limit),
+            ("x-ratelimit-remaining", 0),
+            ("retry-after", retry_after),
+        ] {
+            if let Ok(value) = value.to_string().parse() {
+                headers.insert(name, value);
+            }
+        }
+
+        return Ok(response);
+    }
+
+    if let Some((start, count, None)) = slot {
+        let _ = update!(token {
+            last_used_at: Some(used_at),
+            last_used_ip: ip.clone(),
+            last_used_client: client.clone(),
+            window_started_at: Some(start),
+            window_count: Some(count),
+            budget_used: Some(budget_used + 1)
+        })
+        .await;
+    } else {
+        let _ = update!(token {
+            last_used_at: Some(used_at),
+            last_used_ip: ip.clone(),
+            last_used_client: client.clone(),
+            budget_used: Some(budget_used + 1)
+        })
+        .await;
+    }
+
+    // Attribute the admitted request to this token and self-reported client.
+    crate::services::api_usage::record(&token, client.as_deref()).await;
+
     // Destructive-effect gate. Agents must confirm or hold an approved action
     // request; any bearer token may ask for a server-generated preview.
     // Endpoints with their own `dry_run` input plan in the handler instead, so
@@ -335,62 +391,6 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
             }
         }
     }
-
-    let used_at = laravel::now();
-    let limit = crate::services::api_rate_limit::window_limit();
-    let slot = (limit > 0).then(|| {
-        crate::services::api_rate_limit::take_slot(
-            crate::services::api_rate_limit::unix_now(),
-            token.window_started_at,
-            token.window_count,
-            limit,
-        )
-    });
-
-    if let Some((start, count, Some(retry_after))) = slot {
-        let _ = update!(token {
-            window_started_at: Some(start),
-            window_count: Some(count)
-        })
-        .await;
-
-        let mut response = Response::new((StatusCode::TOO_MANY_REQUESTS, "api rate limit exceeded"));
-        let headers = response.headers_mut();
-        for (name, value) in [
-            ("x-ratelimit-limit", limit),
-            ("x-ratelimit-remaining", 0),
-            ("retry-after", retry_after),
-        ] {
-            if let Ok(value) = value.to_string().parse() {
-                headers.insert(name, value);
-            }
-        }
-
-        return Ok(response);
-    }
-
-    if let Some((start, count, None)) = slot {
-        let _ = update!(token {
-            last_used_at: Some(used_at),
-            last_used_ip: ip.clone(),
-            last_used_client: client.clone(),
-            window_started_at: Some(start),
-            window_count: Some(count),
-            budget_used: Some(budget_used + 1)
-        })
-        .await;
-    } else {
-        let _ = update!(token {
-            last_used_at: Some(used_at),
-            last_used_ip: ip.clone(),
-            last_used_client: client.clone(),
-            budget_used: Some(budget_used + 1)
-        })
-        .await;
-    }
-
-    // Attribute the admitted request to this token and self-reported client.
-    crate::services::api_usage::record(&token, client.as_deref()).await;
 
     let user = match token.user_id {
         Some(id) => User::query().filter(User::id.eq(id)).first().await?,

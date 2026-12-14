@@ -8213,6 +8213,29 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Bulk approval decisions (loop 651)
+
+The approval inbox is now a working queue rather than a list:
+
+- `POST /api/approvals/bulk` takes `{"ids":[...],"decision":"approve|reject",
+  "note"?:...}`. Every id is checked independently (`can_decide`), so a
+  non-pending row, missing id, or unauthorized id is reported in `skipped`
+  and does not abort the rest.
+- Deployment approvals route through the same digest/expiry checks as a
+  single decision; action approvals reuse the existing decide path and audit
+  event. An unknown decision returns `422 invalid_decision`.
+- `/api/approvals` POSTs require the `admin` capability (agents cannot bulk
+  approve with a deploy credential).
+- The dashboard `/approvals` page gets checkboxes, "Approve selected" /
+  "Reject selected", and a fetched `X-CSRF-TOKEN` POST; CLI
+  `approval-bulk <ids> <decision>` and MCP `bulk_decide_approvals` use the
+  same endpoint.
+
+Verified live: three agent action approvals bulk-rejected with no skips, an
+invalid decision returned 422, two more were bulk-approved via the CLI, the
+MCP tool approved one and reported a missing id as skipped, and two dashboard
+decisions via session + CSRF header landed as rejected.
+
 ### API usage attribution per token and client (loop 650)
 
 Every admitted bearer-token request now increments an hourly
@@ -8234,6 +8257,11 @@ Verified live: an `agent` token sent 3 `probe-cli/1.0.0`, 2 `probe-mcp/1.0.0`,
 and 1 unlabelled request; the report attributed all 6 to the token (actor
 `agent`, shares summing to 1.0), CSV rows matched, the CLI and MCP tool
 returned the same data, and the dashboard page rendered the section.
+
+While verifying loop 651, approval-gated `202` responses were found to return
+before the rate-limit, budget, and metering block. Those now run first, so an
+agent that spams destructive requests still spends its budget and appears in
+the usage report even when nothing executes.
 
 ### Token rotation overlap (loop 649)
 

@@ -29,6 +29,104 @@ pub struct DecisionForm {
 
 #[laravel::input]
 #[validate(anyone)]
+pub struct BulkDecision {
+    /// Pending approvals to decide in one call.
+    ids: Vec<i64>,
+    /// `approve` or `reject`.
+    decision: String,
+    #[validate(max_length(2000))]
+    note: Option<String>,
+}
+
+/// Decide several approvals with one request. Every id is checked
+/// independently; denied or already-decided rows are reported as skipped and
+/// do not abort the rest.
+async fn bulk(ids: Vec<i64>, decision: &str, note: Option<String>) -> serde_json::Value {
+    let status = match decision {
+        "approve" => service::APPROVED,
+        "reject" => service::REJECTED,
+        _ => "",
+    };
+    if status.is_empty() {
+        return json!({
+            "error": "decision must be approve or reject",
+            "code": "invalid_decision",
+        });
+    }
+
+    let mut decided = Vec::new();
+    let mut skipped = Vec::new();
+    for id in ids {
+        let Some(approval) = Approval::query()
+            .filter(Approval::id.eq(id))
+            .first()
+            .await
+            .ok()
+            .flatten()
+        else {
+            skipped.push(json!({ "id": id, "reason": "not found" }));
+            continue;
+        };
+        if !can_decide(&approval).await {
+            skipped.push(json!({ "id": id, "reason": "not allowed" }));
+            continue;
+        }
+
+        let outcome = if approval.kind == service::DEPLOYMENT {
+            let Some(deployment_id) = approval.deployment_id else {
+                skipped.push(json!({ "id": id, "reason": "no deployment" }));
+                continue;
+            };
+            let response = if status == service::APPROVED {
+                deploy::approve(Params(deployment_id.to_string())).await
+            } else {
+                deploy::reject(Params(deployment_id.to_string())).await
+            };
+            if response.status().is_success() {
+                Ok(())
+            } else {
+                Err(format!("deployment decision failed ({})", response.status().as_u16()))
+            }
+        } else {
+            decide(approval, status, note.clone())
+                .await
+                .status()
+                .is_success()
+                .then_some(())
+                .ok_or_else(|| "approval is not pending or has expired".to_string())
+        };
+
+        match outcome {
+            Ok(()) => decided.push(id),
+            Err(reason) => skipped.push(json!({ "id": id, "reason": reason })),
+        }
+    }
+
+    json!({
+        "decision": decision,
+        "decided": decided,
+        "skipped": skipped,
+    })
+}
+
+/// JSON API for bulk decisions, used by agents and the dashboard.
+pub async fn bulk_json(Valid(form): Valid<BulkDecision>) -> Response {
+    let result = bulk(form.ids, &form.decision, form.note).await;
+    if result.get("error").is_some() {
+        return (StatusCode::UNPROCESSABLE_ENTITY, Json(result)).into_response();
+    }
+
+    Json(result).into_response()
+}
+
+/// Dashboard bulk decisions; the page reloads after the redirect.
+pub async fn bulk_web(Valid(form): Valid<BulkDecision>) -> Response {
+    bulk(form.ids, &form.decision, form.note).await;
+    Redirect::to("/approvals").into_response()
+}
+
+#[laravel::input]
+#[validate(anyone)]
 pub struct SignedDecision {
     signature: String,
     #[validate(max_length(2000))]

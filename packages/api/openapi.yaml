@@ -4732,6 +4732,25 @@ paths:
       responses:
         "204":
           description: Removed
+  /approvals/bulk:
+    post:
+      operationId: bulkDecideApprovals
+      summary: Approve or reject several pending approvals in one call
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkApprovalDecision"
+      responses:
+        "200":
+          description: Per-id results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkDecisionResult"
+        "422":
+          description: Invalid decision
   /usage:
     get:
       operationId: getUsage
@@ -8614,6 +8633,37 @@ components:
         url:
           type: string
           description: Connection URL for an external database (postgres:// or mysql://).
+    BulkApprovalDecision:
+      type: object
+      required: [ids, decision]
+      properties:
+        ids:
+          type: array
+          items:
+            type: integer
+        decision:
+          type: string
+          enum: [approve, reject]
+        note:
+          type: [string, "null"]
+    BulkDecisionResult:
+      type: object
+      properties:
+        decision:
+          type: string
+        decided:
+          type: array
+          items:
+            type: integer
+        skipped:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              reason:
+                type: string
     UsageTotal:
       type: object
       properties:

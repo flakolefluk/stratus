@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **650 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **651 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -53,6 +53,7 @@
 > - **648** signed approval pages without login
 > - **649** token rotation overlap
 > - **650** API usage attribution per token and client
+> - **651** bulk approval decisions
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -117,7 +118,7 @@
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
 - **Tests:** 300 control-plane + 31 operator (451 total), 6 Go provider tests + 2 acceptance,
-  285 MCP tools, CLI 5; Rust client 237 models / 352 methods.
+  286 MCP tools, CLI 5; Rust client 238 models / 353 methods.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
   `KUBECONFIG`) before starting it, and after deleting a test cluster.
@@ -142,6 +143,15 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 651 shipped:** bulk approval decisions. `POST /api/approvals/bulk`
+  decides many approvals with per-id skips, admin capability required; the
+  dashboard inbox has checkboxes and bulk approve/reject, and CLI
+  `approval-bulk` plus MCP `bulk_decide_approvals` use the same endpoint.
+  Verified live: 3 rejected, 2 CLI-approved, 1 MCP-approved with a skipped
+  missing id, and 2 dashboard decisions. Verification exposed that approval
+  `202`s returned before rate limiting, budget counting, and metering; those
+  now run before the destructive gate, so spammed approval requests are
+  counted and limited.
 - **Loop 650 shipped:** API usage attribution. An hourly `api_usage_records`
   bucket per token/client/actor powers `GET /api/usage/api`, CSV export, the
   dashboard table, CLI `usage-api`, MCP `get_api_usage`, and the generated
@@ -402,9 +412,9 @@
      audit trail already name actors and clients; roll requests, deploys, and
      managed-resource time up per token/client so agent fleets can be charged
      and compared (ADR-0010 follow-up).
-  2. **Approval inbox.** A dashboard page with bulk approve/reject plus
-     webhook delivery for `approval.requested`, so teams do not rely on email
-     and the audit stream alone.
+  2. **Approval notifications.** The dashboard inbox now supports bulk
+     decisions (loop 651); add direct webhook delivery for
+     `approval.requested` (beyond audit subscriptions) and decision events.
   3. **Public install/publishing.** Local-image install is verified (loop 629);
      publishing to ghcr needs an image-publishing decision, and a cold node
      needs a host. CNPG/Zot/BuildKit are still untested in the second release.

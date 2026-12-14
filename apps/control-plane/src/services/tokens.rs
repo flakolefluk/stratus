@@ -115,7 +115,7 @@ pub fn required_capability(method: &str, path: &str) -> Capability {
     }
 
     // Deciding a release is an approver action, never the requester's.
-    if path.ends_with("/approve") || path.ends_with("/reject") {
+    if path.ends_with("/approve") || path.ends_with("/reject") || (method != "GET" && path.starts_with("/approvals")) {
         return Capability::Admin;
     }
 
@@ -223,6 +223,8 @@ mod tests {
             Capability::Admin
         );
         assert_eq!(required_capability("POST", "/api/tokens"), Capability::Admin);
+        assert_eq!(required_capability("POST", "/api/approvals/bulk"), Capability::Admin);
+        assert_eq!(required_capability("GET", "/api/approvals"), Capability::Read);
         assert_eq!(required_capability("GET", "/api/tokens"), Capability::Admin);
         assert_eq!(
             required_capability("POST", "/api/organizations/acme/roles"),

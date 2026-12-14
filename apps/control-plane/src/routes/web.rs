@@ -88,6 +88,7 @@ pub fn routes(route: &mut Router) {
         route.get("/auth/bitbucket/callback", bitbucket::oauth_callback);
         route.get("/", dashboard::index);
         route.get("/approvals", approvals::index_page);
+        route.post("/approvals/bulk", approvals::bulk_web);
         route.get("/approvals/{approval}", approvals::show_page);
         route.post("/approvals/{approval}/approve", approvals::approve_web);
         route.post("/approvals/{approval}/reject", approvals::reject_web);

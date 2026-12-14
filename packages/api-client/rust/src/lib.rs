@@ -239,6 +239,12 @@ pub struct Approval {
     pub updated_at: String,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct BulkDecisionResult {
+    pub decision: Option<String>,
+    pub decided: Option<Vec<i64>>,
+    pub skipped: Option<Vec<serde_json::Value>>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct AuditLogRecord {
     pub id: i64,
     pub actor: String,
@@ -2134,6 +2140,10 @@ impl Client {
     /// List decision requests
     pub async fn list_approvals(&self, query: &[(&str, &str)]) -> Result<Vec<Approval>, Error> {
         self.request("GET", &"/approvals", query, None).await
+    }
+    /// Approve or reject several pending approvals in one call
+    pub async fn bulk_decide_approvals(&self, body: &serde_json::Value) -> Result<BulkDecisionResult, Error> {
+        self.request("POST", &"/approvals/bulk", &[], Some(body)).await
     }
     /// Show an approval, its digest, expiry, and signed link
     pub async fn get_approval(&self, approval: &str) -> Result<serde_json::Value, Error> {

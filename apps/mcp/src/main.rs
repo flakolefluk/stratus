@@ -3497,6 +3497,19 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "bulk_decide_approvals",
+            "description": "Approve or reject several pending approvals in one call; per-id failures are reported, not fatal.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "ids": { "type": "array", "items": { "type": "integer" } },
+                    "decision": { "type": "string", "enum": ["approve", "reject"] },
+                    "note": { "type": "string" }
+                },
+                "required": ["ids", "decision"]
+            }
+        },
+        {
             "name": "approve_deployment",
             "description": "Release a deployment that is awaiting approval.",
             "inputSchema": {
@@ -5699,6 +5712,27 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let deployment = required_i64(&arguments, "deployment")?;
             let result: Value = api
                 .post(&format!("/deployments/{deployment}/approve"), &json!({}))
+                .await?;
+            pretty(result)
+        }
+        "bulk_decide_approvals" => {
+            let ids = arguments
+                .get("ids")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "missing required field: ids".to_string())?
+                .iter()
+                .filter_map(Value::as_i64)
+                .collect::<Vec<_>>();
+            let decision = required_string(&arguments, "decision")?;
+            let result: Value = api
+                .post(
+                    "/approvals/bulk",
+                    &json!({
+                        "ids": ids,
+                        "decision": decision,
+                        "note": arguments.get("note").cloned().unwrap_or(Value::Null),
+                    }),
+                )
                 .await?;
             pretty(result)
         }
