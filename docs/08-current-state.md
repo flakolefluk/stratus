@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **738 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **739 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -141,6 +141,7 @@
 > - **736** per-application approval webhooks
 > - **737** Zot registry in the local-image install
 > - **738** BuildKit in the local-image install
+> - **739** Terraform application approval webhook fields
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -163,9 +164,9 @@
 
 ### State at this handoff
 
-- **Context:** fresh session after the loop-734 compaction; loops 735-738
+- **Context:** fresh session after the loop-734 compaction; loops 735-739
   ended well under the 75% stop line. **No in-flight work**, tree clean and
-  pushed after the loop-738 commit. Re-read this file
+  pushed after the loop-739 commit. Re-read this file
   and `docs/09`, run the restart recipe and live checks, then pick a next
   candidate below. The 75% stop line is **750,000 tokens**: do not start
   another loop at or above it; record any in-flight state here and compact.
@@ -191,7 +192,7 @@
   deployment 249; production is scaled to 0; no managed
   databases; cluster registry empty; only `siren` installed (all probes and
   approvals cleaned); Zot catalog `siren` + `stratus/rust`; cert-manager
-  v1.21.3 with the `stratus-ca` issuer; disk **~6.9 GB**; kubectl context
+  v1.21.3 with the `stratus-ca` issuer; disk **~6.8 GB**; kubectl context
   `kind-stratus`. Migrations through `2027_03_18` are applied (`actor`,
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
   `api_request_budget`, `last_used_client`, `previous_token_hash`,
@@ -217,7 +218,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 309 control-plane + 31 operator (460 total), 6 Go provider tests + 2 acceptance,
+- **Tests:** 309 control-plane + 31 operator (460 total), 7 Go provider unit tests + 2 acceptance,
   290 MCP tools, CLI 5; Rust client 240 models / 360 methods; 360 REST
   operations, 261 schemas, 306 CLI commands, 13 MCP resources, 11 prompts.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
@@ -244,6 +245,13 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 739 shipped:** Terraform `stratus_application` approval webhook
+  fields: optional `approval_webhook_url` and sensitive write-only
+  `approval_webhook_secret` (unset/empty clears; reads preserve the secret);
+  the application data source exposes the URL. Unit tests cover setting and
+  clearing patches. Live acceptance passed plus a manual `terraform
+  apply/update/destroy` probe confirmed the URL and sealed `enc:v1:` secret in
+  Postgres, rotation/resealing, and cleanup. Go tests 7 unit + 2 acceptance.
 - **Loop 738 shipped:** BuildKit in the local-image install. The harness takes
   `STRATUS_INSTALL_BUILDKIT=1` (image/port overrides), reuses the kind-node
   image or loads it, enables the chart BuildKit Deployment, waits for rollout,

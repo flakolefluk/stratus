@@ -28,12 +28,14 @@ provider "stratus" {
 }
 
 resource "stratus_application" "probe" {
-  organization_id = 1
-  name            = "Terraform Probe"
-  slug            = "tfprobe"
-  region          = "local"
-  branch          = %q
-  build_commands  = "true"
+  organization_id         = 1
+  name                    = "Terraform Probe"
+  slug                    = "tfprobe"
+  region                  = "local"
+  branch                  = %q
+  build_commands          = "true"
+  approval_webhook_url    = "https://hooks.example.com/%s"
+  approval_webhook_secret = "probe-secret-%s"
 }
 
 resource "stratus_environment" "probe" {
@@ -76,7 +78,7 @@ resource "stratus_bucket" "probe" {
   access_key_id     = "probe"
   secret_access_key = "probe123"
 }
-`, endpoint, token, branch, branch, eviction, maxWorkers, bucketRegion)
+`, endpoint, token, branch, branch, branch, branch, eviction, maxWorkers, bucketRegion)
 	}
 
 	resource.Test(t, resource.TestCase{
@@ -88,6 +90,8 @@ resource "stratus_bucket" "probe" {
 					resource.TestCheckResourceAttr("stratus_application.probe", "slug", "tfprobe"),
 					resource.TestCheckResourceAttr("stratus_application.probe", "runtime", "laravel-rust"),
 					resource.TestCheckResourceAttr("stratus_application.probe", "id", "tfprobe"),
+					resource.TestCheckResourceAttr("stratus_application.probe", "approval_webhook_url", "https://hooks.example.com/main"),
+					resource.TestCheckResourceAttr("stratus_application.probe", "approval_webhook_secret", "probe-secret-main"),
 					resource.TestCheckResourceAttr("stratus_environment.probe", "slug", "tfprobe-production"),
 					resource.TestCheckResourceAttrSet("stratus_environment.probe", "host"),
 					resource.TestCheckResourceAttr("stratus_database.probe", "version", "external"),
@@ -106,6 +110,8 @@ resource "stratus_bucket" "probe" {
 				Config: config("release", "allkeys-lru", 3, "eu-west-1"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("stratus_application.probe", "branch", "release"),
+					resource.TestCheckResourceAttr("stratus_application.probe", "approval_webhook_url", "https://hooks.example.com/release"),
+					resource.TestCheckResourceAttr("stratus_application.probe", "approval_webhook_secret", "probe-secret-release"),
 					resource.TestCheckResourceAttr("stratus_environment.probe", "branch", "release"),
 					resource.TestCheckResourceAttr("stratus_bucket.probe", "region", "eu-west-1"),
 					resource.TestCheckResourceAttr("stratus_queue.probe", "max_workers", "3"),

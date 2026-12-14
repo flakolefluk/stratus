@@ -29,17 +29,18 @@ func New(endpoint, token string) *Client {
 
 // Application mirrors the fields the provider manages.
 type Application struct {
-	ID             int64   `json:"id"`
-	OrganizationID int64   `json:"organization_id"`
-	Name           string  `json:"name"`
-	Slug           string  `json:"slug"`
-	Region         string  `json:"region"`
-	Repository     *string `json:"repository"`
-	Branch         *string `json:"branch"`
-	Runtime        string  `json:"runtime"`
-	Framework      *string `json:"framework"`
-	BuildCommands  *string `json:"build_commands"`
-	Cluster        *string `json:"cluster"`
+	ID                 int64   `json:"id"`
+	OrganizationID     int64   `json:"organization_id"`
+	Name               string  `json:"name"`
+	Slug               string  `json:"slug"`
+	Region             string  `json:"region"`
+	Repository         *string `json:"repository"`
+	Branch             *string `json:"branch"`
+	Runtime            string  `json:"runtime"`
+	Framework          *string `json:"framework"`
+	BuildCommands      *string `json:"build_commands"`
+	Cluster            *string `json:"cluster"`
+	ApprovalWebhookURL *string `json:"approval_webhook_url"`
 }
 
 // CreateApplicationInput is the POST /applications body.

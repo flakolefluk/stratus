@@ -23,16 +23,17 @@ type applicationDataSource struct {
 }
 
 type applicationDataSourceModel struct {
-	ID             types.String `tfsdk:"id"`
-	OrganizationID types.Int64  `tfsdk:"organization_id"`
-	Name           types.String `tfsdk:"name"`
-	Slug           types.String `tfsdk:"slug"`
-	Region         types.String `tfsdk:"region"`
-	Repository     types.String `tfsdk:"repository"`
-	Branch         types.String `tfsdk:"branch"`
-	Framework      types.String `tfsdk:"framework"`
-	BuildCommands  types.String `tfsdk:"build_commands"`
-	Runtime        types.String `tfsdk:"runtime"`
+	ID                 types.String `tfsdk:"id"`
+	OrganizationID     types.Int64  `tfsdk:"organization_id"`
+	Name               types.String `tfsdk:"name"`
+	Slug               types.String `tfsdk:"slug"`
+	Region             types.String `tfsdk:"region"`
+	Repository         types.String `tfsdk:"repository"`
+	Branch             types.String `tfsdk:"branch"`
+	Framework          types.String `tfsdk:"framework"`
+	BuildCommands      types.String `tfsdk:"build_commands"`
+	ApprovalWebhookURL types.String `tfsdk:"approval_webhook_url"`
+	Runtime            types.String `tfsdk:"runtime"`
 }
 
 func (d *applicationDataSource) Metadata(_ context.Context, _ datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -56,7 +57,10 @@ func (d *applicationDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 			"branch":         schema.StringAttribute{Computed: true},
 			"framework":      schema.StringAttribute{Computed: true},
 			"build_commands": schema.StringAttribute{Computed: true},
-			"runtime":        schema.StringAttribute{Computed: true},
+			"approval_webhook_url": schema.StringAttribute{
+				Computed: true,
+			},
+			"runtime": schema.StringAttribute{Computed: true},
 			"slug": schema.StringAttribute{
 				Description: "Application slug.",
 				Required:    true,
@@ -103,6 +107,7 @@ func (d *applicationDataSource) Read(ctx context.Context, req datasource.ReadReq
 	config.Branch = stringValue(application.Branch)
 	config.Framework = stringValue(application.Framework)
 	config.BuildCommands = stringValue(application.BuildCommands)
+	config.ApprovalWebhookURL = stringValue(application.ApprovalWebhookURL)
 	config.Runtime = types.StringValue(application.Runtime)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)

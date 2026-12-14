@@ -8213,6 +8213,26 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Terraform application approval webhook fields (loop 739)
+
+The Go Terraform provider now manages the per-application approval webhook
+fields added in loop 736. `stratus_application` gains `approval_webhook_url`
+(in-place, unset clears and falls back to the organization webhook) and
+write-only sensitive `approval_webhook_secret` (unset/empty clears the sealed
+secret). The `stratus_application` data source exposes the URL; reads never
+overwrite the secret because the API never returns it.
+
+Verified against the live control plane:
+
+- `go vet ./...` and `go test ./...` passed (7 unit tests + 2 acceptance tests,
+  including new patch-construction tests for setting and clearing fields).
+- The live acceptance test applied, updated, imported, and destroyed the full
+  probe stack with the approval webhook URL/secret set and rotated.
+- A manual `terraform apply` created `tfwhprobe`; the database showed the URL
+  and a sealed `enc:v1:` secret. Changing both fields updated the URL and
+  resealed the secret. `terraform destroy` removed the app (0 rows remained);
+  0 Jobs, 6 pods on the dev stack.
+
 ### BuildKit in the local-image install (loop 738)
 
 The local-image second-release harness now accepts `STRATUS_INSTALL_BUILDKIT=1`

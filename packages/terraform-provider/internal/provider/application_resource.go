@@ -32,17 +32,19 @@ type applicationResource struct {
 }
 
 type applicationModel struct {
-	ID             types.String `tfsdk:"id"`
-	OrganizationID types.Int64  `tfsdk:"organization_id"`
-	Name           types.String `tfsdk:"name"`
-	Slug           types.String `tfsdk:"slug"`
-	Region         types.String `tfsdk:"region"`
-	Repository     types.String `tfsdk:"repository"`
-	Branch         types.String `tfsdk:"branch"`
-	Framework      types.String `tfsdk:"framework"`
-	BuildCommands  types.String `tfsdk:"build_commands"`
-	Cluster        types.String `tfsdk:"cluster"`
-	Runtime        types.String `tfsdk:"runtime"`
+	ID                    types.String `tfsdk:"id"`
+	OrganizationID        types.Int64  `tfsdk:"organization_id"`
+	Name                  types.String `tfsdk:"name"`
+	Slug                  types.String `tfsdk:"slug"`
+	Region                types.String `tfsdk:"region"`
+	Repository            types.String `tfsdk:"repository"`
+	Branch                types.String `tfsdk:"branch"`
+	Framework             types.String `tfsdk:"framework"`
+	BuildCommands         types.String `tfsdk:"build_commands"`
+	Cluster               types.String `tfsdk:"cluster"`
+	ApprovalWebhookURL    types.String `tfsdk:"approval_webhook_url"`
+	ApprovalWebhookSecret types.String `tfsdk:"approval_webhook_secret"`
+	Runtime               types.String `tfsdk:"runtime"`
 }
 
 func (r *applicationResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -116,6 +118,15 @@ func (r *applicationResource) Schema(_ context.Context, _ resource.SchemaRequest
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
+			"approval_webhook_url": schema.StringAttribute{
+				Description: "Per-application approval webhook URL; unset falls back to the organization's notification URL.",
+				Optional:    true,
+			},
+			"approval_webhook_secret": schema.StringAttribute{
+				Description: "HMAC-SHA256 secret for approval webhooks (write-only; unset clears it).",
+				Optional:    true,
+				Sensitive:   true,
+			},
 			"runtime": schema.StringAttribute{
 				Description: "Runtime the control plane assigned (v0.1: `laravel-rust`).",
 				Computed:    true,
@@ -168,6 +179,12 @@ func (r *applicationResource) Create(ctx context.Context, req resource.CreateReq
 	}
 	if !plan.BuildCommands.IsNull() {
 		patch["build_commands"] = plan.BuildCommands.ValueString()
+	}
+	if !plan.ApprovalWebhookURL.IsNull() && !plan.ApprovalWebhookURL.IsUnknown() {
+		patch["approval_webhook_url"] = plan.ApprovalWebhookURL.ValueString()
+	}
+	if !plan.ApprovalWebhookSecret.IsNull() && !plan.ApprovalWebhookSecret.IsUnknown() {
+		patch["approval_webhook_secret"] = plan.ApprovalWebhookSecret.ValueString()
 	}
 	if len(patch) > 0 {
 		if err := r.client.UpdateApplication(ctx, application.Slug, patch); err != nil {
@@ -234,6 +251,7 @@ func (r *applicationResource) Update(ctx context.Context, req resource.UpdateReq
 	} else {
 		patch["cluster"] = plan.Cluster.ValueString()
 	}
+	approvalWebhookPatch(plan, patch)
 
 	if err := r.client.UpdateApplication(ctx, plan.Slug.ValueString(), patch); err != nil {
 		resp.Diagnostics.AddError("Could not update application", err.Error())
@@ -270,6 +288,23 @@ func (r *applicationResource) ImportState(ctx context.Context, req resource.Impo
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
+func approvalWebhookPatch(model applicationModel, patch map[string]any) {
+	if !model.ApprovalWebhookURL.IsUnknown() {
+		if model.ApprovalWebhookURL.IsNull() {
+			patch["approval_webhook_url"] = nil
+		} else {
+			patch["approval_webhook_url"] = model.ApprovalWebhookURL.ValueString()
+		}
+	}
+	if !model.ApprovalWebhookSecret.IsUnknown() {
+		if model.ApprovalWebhookSecret.IsNull() || model.ApprovalWebhookSecret.ValueString() == "" {
+			patch["approval_webhook_secret"] = ""
+		} else {
+			patch["approval_webhook_secret"] = model.ApprovalWebhookSecret.ValueString()
+		}
+	}
+}
+
 func applyApplication(application *client.Application, model *applicationModel) {
 	model.ID = types.StringValue(application.Slug)
 	model.OrganizationID = types.Int64Value(application.OrganizationID)
@@ -281,5 +316,6 @@ func applyApplication(application *client.Application, model *applicationModel) 
 	model.Framework = stringValue(application.Framework)
 	model.BuildCommands = stringValue(application.BuildCommands)
 	model.Cluster = stringValue(application.Cluster)
+	model.ApprovalWebhookURL = stringValue(application.ApprovalWebhookURL)
 	model.Runtime = types.StringValue(application.Runtime)
 }

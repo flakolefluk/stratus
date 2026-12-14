@@ -55,15 +55,21 @@ resource "stratus_application" "web" {
   branch          = "main"
   build_commands  = "cargo build --release"
   cluster         = "alt" # optional registered cluster; unset means local
+  approval_webhook_url    = "https://hooks.example.com/approvals" # optional
+  approval_webhook_secret = var.approval_webhook_secret          # optional, write-only
 }
 ```
 
 `slug`, `name`, `region`, and `organization_id` replace the application when
 changed (the API has no rename or move). `repository`, `branch`, `framework`,
-`build_commands`, and `cluster` update in place. `runtime` is assigned by the
+`build_commands`, `cluster`, `approval_webhook_url`, and
+`approval_webhook_secret` update in place. `runtime` is assigned by the
 control plane. The cluster must already be registered (`stratus cluster-add`);
 removing `cluster` returns the application to the local cluster, and features
 that are not cluster-scoped yet still reject a routed application with 422.
+`approval_webhook_url` unset falls back to the organization notification URL;
+`approval_webhook_secret` is write-only (never returned by the API) and
+removing it clears the stored secret.
 
 ### `stratus_environment`
 
