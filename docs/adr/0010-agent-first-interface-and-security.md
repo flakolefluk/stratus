@@ -208,3 +208,25 @@ Negative:
 4. Agent tokens, scopes, budgets, and audit attribution.
 5. Approval workflow with digest binding and signed links.
 6. Non-expert quickstart, `llms.txt`, and the error catalog.
+
+## Implementation status
+
+Shipped and verified live between loops 634 and 688:
+
+| Decision area | Implementation | Loops |
+| --- | --- | --- |
+| Remote MCP transport | Streamable HTTP at `POST /mcp`, per-request bearer, batches, Origin allowlist, `/healthz` | 635 |
+| Discovery | `/llms.txt`, `docs/13-agent-quickstart.md`, `stratus mcp-config` | 637, 644 |
+| Effect policy | Server-side classifier, dry-run plans, `X-Stratus-Confirm`, `428` for agents | 636, 638 |
+| Agent identity | `actor=human|agent`, scopes `read/deploy/manage/admin`, `write` legacy admin | 638, 639 |
+| Spend controls | Per-token lifetime budget, per-token minute limit, org rolling 30-day budget, warnings | 639, 657, 663, 645 |
+| Approvals | Deployment digest, action digest (method/path/body), signed no-login links, expiry, approve/reject/amend/ask, approve-once, bulk decisions, reminders | 640, 641, 648, 651, 656, 664, 668 |
+| Human-only decisions | Agent tokens rejected on decision routes with audit | 662 |
+| Client/IP binding | `allowed_clients`, `allowed_ips`, rotation overlap | 649, 654, 688 |
+| Attribution | Per-token/client hourly buckets, report, series, spikes, cost, CSV, audit client column | 646, 650, 653, 665, 674, 678 |
+| Tool exposure | MCP profiles, resources (`usage`, `api`, `series`, `spikes`, `tokens`, `approvals`), prompts (`review_approvals`, `review_fleet_usage`, `review_token_hygiene`) | 642, 647, 658, 685 |
+| Notifications | Approval, reminder, budget, spike, token-expiry webhooks through a retrying delivery log with HMAC | 652, 660, 671, 684 |
+
+Operational guidance lives in `docs/14-agent-fleet-operations.md`. Remaining
+gaps: per-organization webhook signing secrets, environment-level usage
+attribution, and the publishing/HA items that are not agent-specific.

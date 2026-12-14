@@ -8213,6 +8213,16 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Fleet runbook and ADR status (loop 689)
+
+`docs/14-agent-fleet-operations.md` collects the operational model shipped in
+loops 634-688: provisioning checklist, approval flow, monitoring surfaces,
+webhook catalog, error → action table, retention, and known limits. The
+ADR-0010 appendix maps each decision area to its implementation loops, and
+README/docs/13 link the runbook.
+
+No code changed; documentation only.
+
 ### Per-token IP allowlists (loop 688)
 
 Tokens can be pinned to known egress addresses in addition to clients:

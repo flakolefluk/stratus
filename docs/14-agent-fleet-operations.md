@@ -1,0 +1,116 @@
+# Agent fleet operations
+
+> Companion to `docs/13-agent-quickstart.md` and ADR-0010. This is the
+> operator's runbook for running external agents against Stratus: what to set
+> up, what to watch, and what each error means. Stratus does not embed an
+> agent; every credential and policy here belongs to a customer-run client.
+
+## 1. Mental model
+
+| Concept | Where it lives | Notes |
+| --- | --- | --- |
+| Principal | `api_tokens.actor` | `human` (default) or `agent`; agents answer to the effect gate and cannot decide approvals |
+| Capability | `api_tokens.scopes` | `read` < `deploy` < `manage` < `admin`; `write` is the legacy full credential |
+| Binding | token organization/application/environment | Limits every request to that scope |
+| Client pin | `allowed_clients` | Exact names or `prefix/*`; a pinned token rejects missing headers |
+| IP pin | `allowed_ips` | Addresses/CIDRs; `403 token_ip_not_allowed` otherwise |
+| Request budgets | `budget_requests` (+ org `api_request_budget`) | Per-token lifetime and per-org rolling 30 days; approval `202`s count |
+| Rate | `rate_limit_override` or `STRATUS_API_RATE_LIMIT_PER_MINUTE` | One fixed minute window per token |
+| Approval | `approvals` | Bound to a deployment digest or `method|path|body`; expires; one use |
+
+## 2. Provisioning checklist
+
+1. Create an organization webhook (`notification_url`) and test it:
+   `stratus org-webhook-test <org>`.
+2. Create one token per fleet, not per machine:
+   `stratus token-create --name fleet-a --scopes deploy --application <app>
+   --actor agent --budget 2000 --allowed-clients 'stratus-cli/*,stratus-mcp/*'
+   --allowed-ips 203.0.113.0/24 --require-approval`.
+3. Configure the client: `stratus mcp-config claude` (or codex/cursor/opencode/json),
+   or export `STRATUS_TOKEN` for the CLI. Both send `X-Stratus-Client`.
+4. Keep `--require-approval` on for anything destructive; agents get `202`
+   with an approval id and retry with `--approval <id>` / `_approval`.
+5. Rotate before `STRATUS_TOKEN_EXPIRY_ALERT_DAYS` (default 7); rotation keeps
+   the old hash valid for `STRATUS_TOKEN_ROTATION_GRACE_HOURS` (default 24).
+
+## 3. Approval flow
+
+- Agent action: destructive call → `428` (confirm or dry-run), or `202
+  approval_required` when `require_approval` is set. `X-Stratus-Confirm` never
+  bypasses `require_approval`.
+- Human decision: dashboard inbox (status/kind/application filters, bulk
+  actions), `stratus approval-decide`, or the signed `/a/{id}` email link
+  (works without a login; decisions are attributed to `approval-link`).
+- Digests: deployment approvals bind image+commit; action approvals bind
+  method, path, and body. Any change needs a new approval; a used approval is
+  single-use.
+- Deployment approvals: `stratus deploy` returns immediately with
+  `awaiting_approval`; approve and the rollout starts automatically.
+- Reminders: `approvals:remind` (daily) covers deployment and action approvals
+  older than `STRATUS_APPROVAL_REMINDER_HOURS`, webhook + email, 24h cooldown.
+
+## 4. Monitoring the fleet
+
+- Dashboard landing card: 24h requests split by agent/human, active tokens, top
+  client, spike count.
+- `/usage`: organization and application selectors, per-token/client table,
+  daily bars, CSV downloads.
+- API/CLI/MCP: `GET /api/usage/api`, `/series`, `/spikes` with `organization`,
+  `application`, `token`, `client`; CLI `usage-api*`; MCP resources
+  `stratus://usage/api`, `/series`, `/spikes`, `/tokens` and the
+  `review_fleet_usage` / `review_token_hygiene` prompts.
+- Audit: filter by `client`, `actor`, `action`, `subject`, `ip`; CSV export.
+- Webhook history: application notification log (retry endpoint) and
+  per-organization audit subscriptions.
+
+## 5. Webhook catalog
+
+| Event | Trigger | Retries |
+| --- | --- | --- |
+| `approval.requested` / `.decided` / `.expired` | approval lifecycle | yes |
+| `approval.reminder` | stale approval | yes |
+| `organization.api_budget` | threshold crossed once per window | yes |
+| `api_usage.spike` | 24h >= factor × prior week, daily cooldown | yes |
+| `token.expiry_alert` | token inside expiry window | yes |
+| `organization.test` | `webhook-test` | yes |
+| `audit.events` | audit subscription (action/actor/client filters) | yes, with subscription secret |
+
+Set `STRATUS_WEBHOOK_SECRET` to sign bodies with `X-Stratus-Signature:
+sha256=...`; audit subscriptions use their own `secret`. Events also carry
+`X-Stratus-Event` and, for approvals, `X-Stratus-Approval`.
+
+## 6. Error → action
+
+| Response | Meaning | Action |
+| --- | --- | --- |
+| `401 invalid bearer token` | rotated/revoked/expired | use the new token; check the overlap window |
+| `403 insufficient_scope` | capability below route rung | raise `scopes` with `token-update` or use a narrower route |
+| `403 client_not_allowed` | pinned client mismatch | send the expected `X-Stratus-Client` |
+| `403 token_ip_not_allowed` | IP pin mismatch | call from an allowed CIDR or clear `allowed_ips` |
+| `429 budget_exhausted` | token lifetime budget | raise `budget_requests` (resets used to 0) |
+| `429 organization_budget_exhausted` | org 30-day budget | raise the org budget (starts a new window) |
+| `429` + `x-ratelimit-*` | minute window full | back off `retry-after` |
+| `202 approval_required` | human decision needed | wait, then retry with `--approval`/`_approval` |
+| `409 approval_mismatch` | method/path/body changed | request a new approval for the new call |
+| `409 approval_consumed` | approval already used | request a new approval |
+| `409 approval_expired` | TTL passed | request a new approval |
+| `403 agent_cannot_decide` | agent tried to approve | a human must decide |
+
+## 7. Retention
+
+- `usage:prune` (daily 04:10): resource + API buckets older than
+  `STRATUS_USAGE_RETENTION_DAYS` (90).
+- `notifications:prune` (daily 04:15): delivery records older than
+  `STRATUS_NOTIFICATION_RETENTION_DAYS` (30).
+- `prune:audit` (daily): `STRATUS_AUDIT_RETENTION_DAYS` (90), plus audit
+  integrity checkpoints.
+- Approvals expire via `approvals:expire` every five minutes.
+
+## 8. Known limits
+
+- One organization webhook URL; the signing secret is the platform
+  `STRATUS_WEBHOOK_SECRET` (per-organization secrets are a future item).
+- Usage filters are by token/application/organization; environment-level
+  attribution is not stored separately.
+- Publishing multi-arch images and a cold install on a real host remain the
+  v0.1 blockers; HA, keyless cosign, and real DNS-01 need infrastructure.
