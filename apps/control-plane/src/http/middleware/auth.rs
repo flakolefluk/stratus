@@ -4,7 +4,7 @@ use laravel::model::update;
 use laravel::time::Dates;
 use serde_json::json;
 
-use crate::models::{ApiToken, User};
+use crate::models::{ApiToken, Organization, User};
 use crate::services::tokens;
 
 fn client_address(request: &Request) -> Option<String> {
@@ -176,6 +176,52 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
             .insert("x-stratus-budget-remaining", "0".parse().expect("valid header"));
 
         return Ok(response);
+    }
+
+    // Organization-wide API budget, rolling 30 days. Only organization-scoped
+    // tokens count; platform credentials are not capped here.
+    if let Some(organization_id) = token.organization_id
+        && let Some(mut organization) = Organization::query()
+            .filter(Organization::id.eq(organization_id))
+            .first()
+            .await?
+        && let Some(limit) = organization.api_request_budget
+    {
+        let now: laravel::time::Timestamp = laravel::now().into();
+        let (used, started) =
+            if crate::services::budgets::window_expired(organization.api_requests_window_started_at.as_ref(), &now) {
+                (0, Some(now))
+            } else {
+                (
+                    organization.api_requests_used.unwrap_or(0),
+                    organization.api_requests_window_started_at,
+                )
+            };
+
+        if used >= limit {
+            let mut response = Response::new(Json(json!({
+                "error": "organization request budget exhausted",
+                "code": "organization_budget_exhausted",
+                "budget_requests": limit,
+                "budget_used": used,
+                "resets_at": crate::services::budgets::resets_at(started.as_ref()),
+            })))
+            .with_status(StatusCode::TOO_MANY_REQUESTS);
+            if let Ok(value) = limit.to_string().parse() {
+                response.headers_mut().insert("x-stratus-org-budget-limit", value);
+            }
+            response
+                .headers_mut()
+                .insert("x-stratus-org-budget-remaining", "0".parse().expect("valid header"));
+
+            return Ok(response);
+        }
+
+        let _ = update!(organization {
+            api_requests_used: Some(used + 1),
+            api_requests_window_started_at: started
+        })
+        .await;
     }
 
     // Destructive-effect gate. Agents must confirm or hold an approved action

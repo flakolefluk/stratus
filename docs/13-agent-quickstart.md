@@ -17,6 +17,9 @@ agents use the same interface and security model (ADR-0010).
   roles, members, clusters). `write` is the legacy full credential.
 - `--budget` caps lifetime requests; past it the API returns `429
   budget_exhausted`. Tokens can expire; use a short lifetime for agents.
+- Organization budgets cap all org-scoped tokens together (30-day window);
+  past the cap the API returns `429 organization_budget_exhausted`. Check the
+  organization's usage before a long agent run.
 - `--require-approval` turns destructive actions into decision requests: the
   call returns `202` with an `approval_id`, and after a human approves it the
   agent retries the identical request with `X-Stratus-Approval: <id>`. Each

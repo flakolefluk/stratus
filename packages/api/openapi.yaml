@@ -7683,6 +7683,13 @@ components:
         api_ip_allowlist:
           type: [string, "null"]
           description: Comma-separated IPv4/IPv6 addresses or CIDR blocks allowed to use the API; empty allows every address.
+        api_request_budget:
+          type: [integer, "null"]
+          description: API requests allowed per rolling 30-day window across the organization's tokens; null is unlimited.
+        api_requests_used:
+          type: [integer, "null"]
+        api_requests_window_started_at:
+          type: [string, "null"]
         max_compute_seconds:
           type: integer
           description: Rolling 30-day compute seconds cap
@@ -7768,6 +7775,10 @@ components:
         api_ip_allowlist:
           type: [string, "null"]
           maxLength: 4096
+        api_request_budget:
+          type: [integer, "null"]
+          minimum: 1
+          description: API requests allowed per rolling 30-day window; null clears the limit and starts a new window.
     Application:
       type: object
       required: [id, name, slug, region, runtime, branch]

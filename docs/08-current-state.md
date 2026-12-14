@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **643 loops**. This pass (610-637) completed multi-cluster end
+> Snapshot after **645 loops**. This pass (610-637) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL story, verified a CNPG install, and started
 > the agent-first program:
@@ -45,6 +45,8 @@
 > - **641** action approvals for agent tokens
 > - **642** MCP tool profiles
 > - **643** approval notifications and dashboard count
+> - **644** MCP client setup command
+> - **645** organization API request budgets
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA. Agent-first next: scopes/budgets,
@@ -116,6 +118,15 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 645 shipped:** organization API budgets. A rolling 30-day
+  `api_request_budget` caps organization-scoped tokens with `429
+  organization_budget_exhausted` and budget headers; platform tokens are
+  exempt, and setting a budget resets the window. CLI, MCP, dashboard,
+  OpenAPI, and client updated. Verified live with a budget of 3.
+- **Loop 644 shipped:** `stratus mcp-config` prints Claude Code, Codex,
+  Cursor, OpenCode, or generic JSON setup for the live install, resolving the
+  MCP URL from `--url`/`STRATUS_MCP_URL`/`<api>/mcp` and noting a server
+  profile. Unit-tested and verified per client.
 - **Loop 643 shipped:** approval notifications. Approval creation records
   `approval.requested` (audit subscriptions/webhooks fire for both kinds),
   action approvals email the application's notification address with digest,

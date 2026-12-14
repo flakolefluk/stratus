@@ -175,6 +175,9 @@ pub struct StoreOrganization {
     export_bucket: Option<String>,
     #[validate(max_length(4096))]
     api_ip_allowlist: Option<String>,
+    /// API requests allowed per rolling 30-day window; omit for unlimited.
+    #[validate(min_value(1))]
+    api_request_budget: Option<i64>,
 }
 
 #[laravel::input]
@@ -205,6 +208,9 @@ pub struct UpdateOrganization {
     audit_retention_days: Sometimes<Option<i32>>,
     #[validate(max_length(4096))]
     api_ip_allowlist: Sometimes<Option<String>>,
+    /// API requests allowed per rolling 30-day window; null clears the limit.
+    #[validate(min_value(1))]
+    api_request_budget: Sometimes<Option<i64>>,
 }
 
 /// Download the caller's visible organizations as CSV.
@@ -415,6 +421,9 @@ pub async fn store(Valid(form): Valid<StoreOrganization>) -> Response {
             .api_ip_allowlist
             .map(|list| list.trim().to_string())
             .filter(|list| !list.is_empty()),
+        api_request_budget: form.api_request_budget,
+        api_requests_used: Some(0),
+        api_requests_window_started_at: None,
     })
     .await
     {
@@ -489,6 +498,19 @@ pub async fn update(mut organization: Organization, Valid(form): Valid<UpdateOrg
             .into_response();
     }
     set_limit!(audit_retention_days, form.audit_retention_days);
+
+    if let Sometimes::Present(limit) = form.api_request_budget {
+        // A new limit starts a fresh window so an exhausted budget can recover.
+        if let Err(error) = update!(organization {
+            api_request_budget: limit,
+            api_requests_used: Some(0),
+            api_requests_window_started_at: None
+        })
+        .await
+        {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    }
 
     if let Sometimes::Present(list) = form.api_ip_allowlist {
         let list = list.map(|list| list.trim().to_string()).filter(|list| !list.is_empty());

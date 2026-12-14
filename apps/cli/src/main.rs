@@ -1056,6 +1056,9 @@ enum Command {
         /// Comma-separated IPv4/IPv6 addresses or CIDRs allowed to use the API.
         #[arg(long)]
         api_ip_allowlist: Option<String>,
+        /// API requests allowed per rolling 30-day window across the organization's tokens.
+        #[arg(long)]
+        api_budget: Option<i64>,
     },
     /// Delete an empty organization.
     OrgDelete {
@@ -2404,6 +2407,8 @@ struct StoreOrganization {
     max_previews: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     api_ip_allowlist: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    api_request_budget: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -5861,6 +5866,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             max_queues,
             max_previews,
             api_ip_allowlist,
+            api_budget,
         } => {
             let organization: Organization = client
                 .post(
@@ -5875,6 +5881,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         max_queues,
                         max_previews,
                         api_ip_allowlist,
+                        api_request_budget: api_budget,
                     },
                 )
                 .await?;

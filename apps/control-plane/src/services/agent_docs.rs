@@ -95,6 +95,8 @@ a changed release needs a new request, and expired approvals cancel the deploy.
 - A token with `require_approval` gets `202` (`code: approval_required`) for a
   destructive call; retry the identical request with `X-Stratus-Approval:
   <approval_id>` after a human approves. Each approval runs once.
+- Organization budgets cap org-scoped tokens together over 30 days; a `429
+  organization_budget_exhausted` means wait or ask an operator to raise it.
 - Scoped tokens get `403 insufficient_scope` when the capability is too low;
   do not retry with the same token.
 - Errors come back as `isError: true` with a human-readable message; read it

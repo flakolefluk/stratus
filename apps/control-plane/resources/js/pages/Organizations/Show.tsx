@@ -22,6 +22,8 @@ type Organization = {
     export_bucket?: string | null;
     audit_retention_days?: number | null;
     api_ip_allowlist?: string | null;
+    api_request_budget?: number | null;
+    api_requests_used?: number | null;
 };
 
 type Member = {
@@ -275,6 +277,21 @@ export default function OrganizationShow({
                             placeholder="203.0.113.0/24, 2001:db8::/32"
                             className="mt-1 w-full rounded border px-3 py-2 font-mono"
                         />
+                    </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">
+                            API request budget (30 days; blank is unlimited)
+                        </span>
+                        <input
+                            type="number"
+                            name="api_request_budget"
+                            min={1}
+                            defaultValue={organization.api_request_budget ?? ''}
+                            className="mt-1 w-full rounded border px-3 py-2"
+                        />
+                        <span className="mt-1 block text-xs text-neutral-500">
+                            {organization.api_requests_used ?? 0} used this window
+                        </span>
                     </label>
                     <label className="col-span-3 text-sm">
                         <span className="block text-neutral-500">

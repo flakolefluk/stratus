@@ -8213,6 +8213,33 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Organization API budgets (loop 645)
+
+A fleet of agent tokens can now be capped per organization:
+
+- `organizations.api_request_budget` limits API requests per rolling 30-day
+  window; `api_requests_used` and `api_requests_window_started_at` track the
+  window. `None` is unlimited.
+- Only organization-scoped tokens count; platform (unscoped) credentials stay
+  exempt, so an operator cannot lock themselves out with an agent token.
+- Past the limit, requests get `429` with
+  `code: organization_budget_exhausted`, `budget_requests`, `budget_used`,
+  `resets_at`, and `X-Stratus-Org-Budget-*` headers.
+- Setting a budget (or changing it) starts a fresh window, so an exhausted
+  organization can recover immediately.
+- Surfaces: organization JSON and PATCH, CLI `org-update --api-budget`,
+  `create_organization`/`update_organization` in MCP, the dashboard
+  organization form (blank clears), OpenAPI + generated client.
+
+Verified live with an organization-scoped token:
+
+| Check | Result |
+|---|---|
+| Budget 3, four calls | `200,200,200,429 organization_budget_exhausted` |
+| 429 headers/body | limit 3, used 3, `resets_at` present |
+| Unscoped admin token | unaffected |
+| Budget raised | used reset to 0 and requests succeed |
+
 ### MCP client setup command (loop 644)
 
 `stratus mcp-config` prints a ready-to-paste client configuration for the

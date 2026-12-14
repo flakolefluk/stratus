@@ -32,6 +32,13 @@ pub struct Organization {
     /// Comma-separated IPv4/IPv6 addresses and CIDR blocks allowed to call the
     /// API with this organization's tokens; empty allows every address.
     pub api_ip_allowlist: Option<String>,
+    /// API requests allowed per rolling 30-day window across this
+    /// organization's tokens; `None` is unlimited.
+    pub api_request_budget: Option<i64>,
+    /// Requests spent in the current window.
+    pub api_requests_used: Option<i64>,
+    /// Start of the current 30-day window.
+    pub api_requests_window_started_at: Option<Timestamp>,
     /// GitHub OAuth/PAT token; sealed at rest and never serialized.
     #[serde(skip)]
     pub github_token: Option<String>,

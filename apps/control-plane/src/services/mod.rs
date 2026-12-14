@@ -13,6 +13,7 @@ pub mod audit_subscriptions;
 pub mod autoscale;
 pub mod backups;
 pub mod bitbucket;
+pub mod budgets;
 pub mod build;
 pub mod build_cache;
 pub mod build_job;
