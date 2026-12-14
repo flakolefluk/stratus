@@ -62,7 +62,8 @@ compatibility notes, and what is not included.
 
 See [`CHANGELOG.md`](CHANGELOG.md) for the generated commit history and
 [`docs/07-m1-cluster-validation.md`](docs/07-m1-cluster-validation.md) for the
-per-loop verification record.
+per-loop verification record and [`docs/19-verification-index.md`](docs/19-verification-index.md)
+for its index.
 
 ## Status
 

@@ -8213,6 +8213,13 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Verification index (loop 708)
+
+`docs/19-verification-index.md` indexes all 105 loop records in this file with
+line numbers, linked from README. Generated, so it stays cheap to refresh.
+
+No code changed.
+
 ### Release notes (loop 707)
 
 `docs/18-release-notes.md` summarizes the fleet pass for humans: identity,
