@@ -8213,6 +8213,14 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Metrics and telemetry catalog (loop 728)
+
+`docs/32-metrics-and-telemetry.md` lists scrapable endpoints, stored samples,
+alerts and delivery channels, dashboard surfaces, logs, a spike-debug recipe,
+retention, and cardinality guidance.
+
+No code changed.
+
 ### Roadmap (loop 727)
 
 `docs/31-roadmap.md` separates the shipped v0.1 surface from the v0.1 launch
