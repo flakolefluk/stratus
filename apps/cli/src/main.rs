@@ -390,6 +390,9 @@ enum Command {
         /// Comma-separated clients allowed to use the token (e.g. stratus-cli/*).
         #[arg(long)]
         allowed_clients: Option<String>,
+        /// Comma-separated IP addresses/CIDRs allowed to use the token.
+        #[arg(long)]
+        allowed_ips: Option<String>,
         /// Per-token requests per minute; omit for the platform default.
         #[arg(long)]
         rate_limit: Option<i64>,
@@ -414,6 +417,9 @@ enum Command {
         /// Comma-separated client names/prefixes; empty clears the pin.
         #[arg(long)]
         allowed_clients: Option<String>,
+        /// Comma-separated IP addresses/CIDRs; empty clears the list.
+        #[arg(long)]
+        allowed_ips: Option<String>,
         #[arg(long)]
         rate_limit: Option<i64>,
         /// Days until expiry; 0 clears expiry.
@@ -4030,6 +4036,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             budget,
             require_approval,
             allowed_clients,
+            allowed_ips,
             rate_limit,
         } => {
             let scopes = scopes.map(|scopes| {
@@ -4054,6 +4061,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         "budget_requests": budget,
                         "require_approval": require_approval,
                         "allowed_clients": allowed_clients,
+                        "allowed_ips": allowed_ips,
                         "rate_limit_override": rate_limit,
                     }),
                 )
@@ -4090,6 +4098,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             require_approval,
             no_require_approval,
             allowed_clients,
+            allowed_ips,
             rate_limit,
             expires_in_days,
         } => {
@@ -4121,6 +4130,13 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                     serde_json::Value::Null
                 } else {
                     serde_json::json!(clients)
+                };
+            }
+            if let Some(ips) = allowed_ips {
+                body["allowed_ips"] = if ips.trim().is_empty() {
+                    serde_json::Value::Null
+                } else {
+                    serde_json::json!(ips)
                 };
             }
             if let Some(limit) = rate_limit {

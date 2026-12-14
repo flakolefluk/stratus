@@ -8213,6 +8213,20 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Per-token IP allowlists (loop 688)
+
+Tokens can be pinned to known egress addresses in addition to clients:
+
+- `allowed_ips` holds comma-separated addresses/CIDRs; the middleware checks
+  the caller's address before scopes and audits/presents
+  `403 token_ip_not_allowed` on mismatch. `null` or empty accepts any address.
+- Create/update accept it (CLI `--allowed-ips`), token rows show it, and MCP
+  `update_token` can change it.
+
+Verified live: a loopback-pinned token worked normally, a spoofed
+`X-Real-IP` was rejected and audited, clearing the list restored access, and a
+CLI-created token enforced the same rule.
+
 ### Handoff deploy and state checks (loop 687)
 
 Final acceptance for this pass: an agent deploy token (application siren,

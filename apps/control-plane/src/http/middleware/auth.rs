@@ -178,6 +178,27 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
         ));
     }
 
+    let allowed_ips = token.allowed_ips.as_deref().map(str::trim).unwrap_or("");
+    if !allowed_ips.is_empty() && !crate::services::ip_allowlist::allows(allowed_ips, ip.as_deref().unwrap_or("")) {
+        let token_name = token.name.clone();
+        crate::services::audit::with_actor(token_name, async {
+            crate::services::audit::record(
+                "token.ip_rejected",
+                "api_token",
+                &token.id.to_string(),
+                serde_json::json!({ "ip": ip, "path": request.path() }),
+            )
+            .await;
+        })
+        .await;
+
+        return Ok(Response::new(Json(json!({
+            "error": "this token does not allow calls from this address",
+            "code": "token_ip_not_allowed",
+        })))
+        .with_status(StatusCode::FORBIDDEN));
+    }
+
     if !tokens::client_allowed(token.allowed_clients.as_deref(), client.as_deref()) {
         let token_name = token.name.clone();
         crate::services::audit::with_actor(token_name, async {

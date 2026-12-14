@@ -22,6 +22,9 @@ pub struct ApiToken {
     /// Comma-separated client names or prefixes (`stratus-cli/*`); `None`
     /// accepts every client, including calls without a client header.
     pub allowed_clients: Option<String>,
+    /// Comma-separated IP addresses/CIDRs allowed to use the token; `None`
+    /// accepts every address.
+    pub allowed_ips: Option<String>,
     pub expires_at: Option<Timestamp>,
     pub user_id: Option<i64>,
     /// When set, the token can only touch this organization.

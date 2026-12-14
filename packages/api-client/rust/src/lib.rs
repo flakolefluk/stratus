@@ -1701,6 +1701,7 @@ pub struct TokenSummary {
     pub last_used_client: Option<String>,
     pub previous_expires_at: Option<String>,
     pub allowed_clients: Option<String>,
+    pub allowed_ips: Option<String>,
     pub rate_limit_override: Option<i64>,
     pub expires_at: Option<String>,
     pub days_remaining: Option<i64>,

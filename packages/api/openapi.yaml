@@ -8510,6 +8510,9 @@ components:
         allowed_clients:
           type: [string, "null"]
           description: Comma-separated clients allowed to use this token; null accepts any
+        allowed_ips:
+          type: [string, "null"]
+          description: Comma-separated IP addresses/CIDRs allowed to use this token
         rate_limit_override:
           type: [integer, "null"]
           description: Per-token requests per minute; null uses the platform default

@@ -40,6 +40,9 @@ pub struct CreateToken {
     /// Comma-separated clients allowed to use the token (`stratus-cli/*`).
     #[validate(max_length(255))]
     allowed_clients: Option<String>,
+    /// Comma-separated IP addresses/CIDRs allowed to use the token.
+    #[validate(max_length(512))]
+    allowed_ips: Option<String>,
     /// Per-token requests per minute; omit for the platform default.
     #[validate(min_value(1), max_value(1_000_000))]
     rate_limit_override: Option<i64>,
@@ -56,6 +59,8 @@ pub struct UpdateToken {
     require_approval: Option<bool>,
     #[validate(max_length(255))]
     allowed_clients: Sometimes<Option<String>>,
+    #[validate(max_length(512))]
+    allowed_ips: Sometimes<Option<String>>,
     #[validate(min_value(1), max_value(1_000_000))]
     rate_limit_override: Sometimes<Option<i64>>,
     #[validate(min_value(0), max_value(3650))]
@@ -116,6 +121,22 @@ pub async fn update(mut token: ApiToken, Valid(form): Valid<UpdateToken>) -> Res
         }
         changed.push("allowed_clients");
     }
+    if let Sometimes::Present(ips) = form.allowed_ips {
+        let ips = ips.map(|ips| ips.trim().to_string()).filter(|ips| !ips.is_empty());
+        if let Some(ips) = ips.as_deref()
+            && let Some(invalid) = crate::services::ip_allowlist::invalid_entry(ips)
+        {
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!("{invalid} is not an IP address or CIDR block"),
+            )
+                .into_response();
+        }
+        if let Err(error) = update!(token { allowed_ips: ips }).await {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+        changed.push("allowed_ips");
+    }
     if let Sometimes::Present(rate_limit) = form.rate_limit_override {
         if let Err(error) = update!(token {
             rate_limit_per_minute: rate_limit
@@ -152,6 +173,7 @@ pub async fn update(mut token: ApiToken, Valid(form): Valid<UpdateToken>) -> Res
         "budget_used": token.budget_used.unwrap_or(0),
         "require_approval": token.require_approval,
         "allowed_clients": token.allowed_clients,
+        "allowed_ips": token.allowed_ips,
         "rate_limit_override": token.rate_limit_per_minute,
         "expires_at": token.expires_at,
         "changed": changed,
@@ -329,6 +351,10 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
             .allowed_clients
             .map(|clients| clients.trim().to_string())
             .filter(|clients| !clients.is_empty()),
+        allowed_ips: form
+            .allowed_ips
+            .map(|ips| ips.trim().to_string())
+            .filter(|ips| !ips.is_empty()),
         rate_limit_per_minute: form.rate_limit_override,
         last_used_at: None,
         last_used_ip: None,
@@ -351,6 +377,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
             "budget_requests": token.budget_requests,
             "require_approval": token.require_approval,
             "allowed_clients": token.allowed_clients,
+            "allowed_ips": token.allowed_ips,
             "rate_limit_override": token.rate_limit_per_minute,
             "expires_at": token.expires_at,
             "application": form.application,
@@ -368,6 +395,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
         "budget_requests": token.budget_requests,
         "require_approval": token.require_approval,
         "allowed_clients": token.allowed_clients,
+        "allowed_ips": token.allowed_ips,
         "rate_limit_override": token.rate_limit_per_minute,
         "expires_at": token.expires_at,
         "application": form.application,
@@ -434,6 +462,7 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
                     "last_used_ip": token.last_used_ip,
                     "last_used_client": token.last_used_client,
                     "allowed_clients": token.allowed_clients,
+                    "allowed_ips": token.allowed_ips,
                     "rate_limit_override": token.rate_limit_per_minute,
                     "previous_expires_at": token.previous_expires_at,
                     "requests_24h": requests_day.get(&token.id).copied().unwrap_or(0),

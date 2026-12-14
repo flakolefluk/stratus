@@ -1044,6 +1044,7 @@ fn tools() -> Value {
                     "budget_requests": { "type": ["integer", "null"] },
                     "require_approval": { "type": "boolean" },
                     "allowed_clients": { "type": ["string", "null"] },
+                    "allowed_ips": { "type": ["string", "null"] },
                     "rate_limit_override": { "type": ["integer", "null"] },
                     "expires_in_days": { "type": ["integer", "null"] }
                 },
@@ -4546,6 +4547,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "budget_requests",
                 "require_approval",
                 "allowed_clients",
+                "allowed_ips",
                 "rate_limit_override",
                 "expires_in_days",
             ] {
