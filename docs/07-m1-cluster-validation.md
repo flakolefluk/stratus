@@ -8213,6 +8213,14 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Compaction preparation (loop 734)
+
+Final live check before compaction: health/`/llms.txt`/MCP 200, 6 pods,
+deployment 249, 0 Jobs/approvals, 7 tokens none expiring, disk 2.9 GB,
+`kind-stratus`, tree clean at `f4b90a5`. docs/08 now carries the exact context
+position (~749k), migration frontier (`2027_03_17`), live state, and resume
+prompt. No code changed.
+
 ### Pass summary (loop 732)
 
 `docs/34-pass-summary.md` condenses loops 638-731 into one page: shipped

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **733 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **734 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -136,6 +136,7 @@
 > - **731** resume prompt
 > - **732** pass summary
 > - **733** pass close
+> - **734** compaction preparation
 
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -156,23 +157,25 @@
 
 ### State at this handoff
 
-- **Context:** **~745k / 1,000,000** used after loops 638-729. **No in-flight
-  work**, tree clean, everything pushed. Re-read this file and `docs/09`, run
-  the restart recipe and live checks, then pick a next candidate below. The
-  75% stop line is **750,000 tokens**: do not start another loop at or above
-  it; record in-flight state here and compact.
+- **Context:** **~749k / 1,000,000** used after loops 638-733. **No in-flight
+  work**, tree clean, everything pushed (`git log --oneline -1`: `f4b90a5`
+  before this docs commit). Re-read this file and `docs/09`, run the restart
+  recipe and live checks, then pick a next candidate below. The 75% stop line
+  is **750,000 tokens**: do not start another loop at or above it; record any
+  in-flight state here and compact.
 - **Product guardrail (loop 637):** Stratus does **not** embed or run its own
   LLM agent. It is the substrate for **external** agents (coding agents, chat
   agents, CI) acting with scoped tokens. Do not build a Stratus-owned deploy
   doctor, incident agent, or background reasoner.
-- **Agent-first status (loops 634-649):** agent tokens (`actor=human|agent`),
-  the destructive gate with approve-once action approvals, scopes
-  (`read/deploy/manage/admin`), per-token budgets, org budgets, deployment and
-  action approvals with signed no-login links, `read/deploy/admin` MCP
-  profiles, `stratus mcp-config`, client attribution, and rotation overlap are
-  all shipped and verified. Next candidates: usage/cost attribution per
-  token/client, a dashboard approval inbox with bulk decisions, approval
-  webhook delivery, then the publishing/cold-install blocker.
+- **Agent-first status (loops 634-733):** the full fleet surface is shipped
+  and verified — tokens/actors/scopes, token/org budgets, rate limits, client
+  and IP pins, rotation overlap, token updates, body-bound approvals with
+  human-only decisions and signed links, bulk/per-row inbox, reminders, usage
+  attribution/series/spikes/cost/CSV with environment/actor/application
+  filters, dashboard fleet card/selectors, retrying signed webhooks with
+  per-org secrets and delivery inspection, MCP profiles/resources/prompts,
+  `stratus fleet`, retention jobs, and the docs 13/14/15/16/17/20/21/22/25/26/
+  27/28/29/30/31/32/33/34 set.
 - **CI:** GitHub Actions stays on the free tier (no billing); hosted CI cannot
   gate anything. `make ci` and `make doctor` locally are the proof. The
   Terraform provider release workflow has never run.
@@ -182,12 +185,16 @@
   deployment 249; production is scaled to 0; no managed
   databases; cluster registry empty; only `siren` installed (all probes and
   approvals cleaned); Zot catalog `siren` + `stratus/rust`; cert-manager
-  v1.21.3 with the `stratus-ca` issuer; disk **~3.1 GB**; kubectl context
-  `kind-stratus`. Migrations through `2027_03_09` are applied (`actor`,
+  v1.21.3 with the `stratus-ca` issuer; disk **~2.9 GB**; kubectl context
+  `kind-stratus`. Migrations through `2027_03_17` are applied (`actor`,
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
   `api_request_budget`, `last_used_client`, `previous_token_hash`,
   `api_usage_records`, `allowed_clients`, token
-  `rate_limit_per_minute`, org `api_requests_alerted_at`, audit `client`). Staging runs deployment 243 (`siren:linux`). The CNPG operator and its
+  `rate_limit_per_minute`, org `api_requests_alerted_at`, audit `client`,
+  audit-subscription `clients`, token `allowed_ips`, org `webhook_secret`,
+  usage `environment_id`). Staging runs deployment 249 (`siren:linux`);
+  production is scale-to-zero at 0. Docker images were pruned to recover disk;
+  rebuild local images with `make install-local` if needed. The CNPG operator and its
   images are removed after loop 633; the local install harness re-installs
   them on demand. A remote MCP server is running on `127.0.0.1:8081`
   (`/tmp/stratus-mcp --http`); restart it with
@@ -2388,8 +2395,9 @@ and rolls the environment. A cold build needs ~5 GB of VM headroom and ~14 min;
 the kind node volume (~9 GB) and Zot (~2 GB) leave little slack on this machine.
 Staging's env carries `SERVER_HOST=0.0.0.0` and `SERVER_PORT=8080` from loop 351.
 
-> **Pass complete.** All fleet-loop work is committed and pushed; CI/doctor
-> are green; the tree is clean. Start the next pass from the resume prompt.
+> **Pass complete; compaction ready.** All fleet-loop work is committed and
+> pushed; CI/doctor are green; the tree is clean. Start the next pass from the
+> resume prompt.
 
 ## Resume prompt (after compaction)
 
