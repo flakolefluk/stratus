@@ -8213,6 +8213,36 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Per-application approval webhooks (loop 736)
+
+Applications gained `approval_webhook_url` and a sealed
+`approval_webhook_secret` (migration `2027_03_18`). Approval events
+(`requested`/`decided`/`reminder`/`expired`) prefer the application override
+and fall back to the organization webhook URL and per-organization secret;
+reminders now use the organization secret too. `PATCH
+/api/applications/{slug}` validates http(s) URLs, seals the secret, masks
+audit changes, and never serializes it. The dashboard settings form, CLI
+`app-update --approval-webhook-url/--approval-webhook-secret/
+--clear-approval-webhook-secret`, MCP `update_application`, OpenAPI, TS
+schema, and generated Rust client were updated.
+
+Verified live on the dev stack after `migrate --force` (1 migration) and
+restarting with the rebuilt binary:
+
+- `PATCH` with `ftp://bad` returned **422**; setting a URL + secret returned
+  **200** echoing the URL with no secret field; the application list showed the
+  URL.
+- A temporary `require_approval` agent token bound to `siren` calling
+  `DELETE /api/tokens/999999` with confirm returned **202** approval 75. A
+  local hook received `approval.requested` whose `X-Stratus-Signature` matched
+  HMAC-SHA256 over the body with the application secret; human rejection fired
+  `approval.decided` with a matching signature and **200**.
+- Cleaned: temp token deleted (**204**), URL/secret cleared, probe delivery
+  rows and approval 75 deleted, 0 approvals, 0 Jobs, health **200**.
+- `npm run types:check`, `npm run build`, `cargo clippy --lib -D warnings`,
+  `cargo fmt --check`, CLI/MCP `cargo check`, regenerated Rust client, and
+  **309** control-plane tests passed.
+
 ### Per-delivery retry dashboard view (loop 735)
 
 Platform admins can inspect and retry webhook deliveries across every

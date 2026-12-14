@@ -1257,6 +1257,15 @@ enum Command {
         /// Remove the notification signing secret.
         #[arg(long)]
         clear_webhook_secret: bool,
+        /// Per-application webhook URL for approval events (empty falls back to the organization).
+        #[arg(long)]
+        approval_webhook_url: Option<String>,
+        /// HMAC-SHA256 secret for the approval webhook.
+        #[arg(long)]
+        approval_webhook_secret: Option<String>,
+        /// Remove the approval webhook signing secret.
+        #[arg(long)]
+        clear_approval_webhook_secret: bool,
         /// Move the application to this organization slug.
         #[arg(long)]
         organization: Option<String>,
@@ -2909,6 +2918,10 @@ struct UpdateApplication {
     notifications_email: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     notifications_secret: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    approval_webhook_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    approval_webhook_secret: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     organization: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -5604,6 +5617,9 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             notifications_email,
             webhook_secret,
             clear_webhook_secret,
+            approval_webhook_url,
+            approval_webhook_secret,
+            clear_approval_webhook_secret,
             organization,
             root_directory,
             framework,
@@ -5619,6 +5635,11 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             } else {
                 webhook_secret
             };
+            let approval_webhook_secret = if clear_approval_webhook_secret {
+                Some(String::new())
+            } else {
+                approval_webhook_secret
+            };
             let application: Application = client
                 .patch(
                     &format!("/applications/{application}"),
@@ -5628,6 +5649,8 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         notifications_url,
                         notifications_email,
                         notifications_secret,
+                        approval_webhook_url,
+                        approval_webhook_secret,
                         organization,
                         root_directory,
                         framework,

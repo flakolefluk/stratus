@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **735 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **736 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -138,6 +138,7 @@
 > - **733** pass close
 > - **734** compaction preparation
 > - **735** per-delivery retry dashboard view
+> - **736** per-application approval webhooks
 
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -151,17 +152,18 @@
 > for approvals/budgets/spikes/expiry, an org webhook secret, fleet/token/audit
 > MCP resources and prompts, `stratus fleet`, and retention jobs. The dashboard
 > presentation is complete (usage environment/actor filters in loop 705,
-> cross-application delivery inspection and retry in loop 735); remaining work
-> is non-agent v1.0 work.
+> cross-application delivery inspection and retry in loop 735, per-application
+> approval webhook overrides in loop 736); remaining work is non-agent v1.0
+> work.
 >
 > Reverb/preview injected URLs still point at the local gateway; a real cloud
 > metadata endpoint is needed to close the CIDR-exception check.
 
 ### State at this handoff
 
-- **Context:** fresh session after the loop-734 compaction; loop 735 ended
-  well under **~75k / 1,000,000** (far below the 75% stop line). **No in-flight
-  work**, tree clean and pushed after the loop-735 commit. Re-read this file
+- **Context:** fresh session after the loop-734 compaction; loops 735-736
+  ended well under the 75% stop line. **No in-flight work**, tree clean and
+  pushed after the loop-736 commit. Re-read this file
   and `docs/09`, run the restart recipe and live checks, then pick a next
   candidate below. The 75% stop line is **750,000 tokens**: do not start
   another loop at or above it; record any in-flight state here and compact.
@@ -188,13 +190,14 @@
   databases; cluster registry empty; only `siren` installed (all probes and
   approvals cleaned); Zot catalog `siren` + `stratus/rust`; cert-manager
   v1.21.3 with the `stratus-ca` issuer; disk **~7.8 GB**; kubectl context
-  `kind-stratus`. Migrations through `2027_03_17` are applied (`actor`,
+  `kind-stratus`. Migrations through `2027_03_18` are applied (`actor`,
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
   `api_request_budget`, `last_used_client`, `previous_token_hash`,
   `api_usage_records`, `allowed_clients`, token
   `rate_limit_per_minute`, org `api_requests_alerted_at`, audit `client`,
   audit-subscription `clients`, token `allowed_ips`, org `webhook_secret`,
-  usage `environment_id`). Staging runs deployment 249 (`siren:linux`);
+  usage `environment_id`, application `approval_webhook_url` and sealed
+  `approval_webhook_secret`). Staging runs deployment 249 (`siren:linux`);
   production is scale-to-zero at 0. Docker images were pruned to recover disk;
   rebuild local images with `make install-local` if needed. The CNPG operator and its
   images are removed after loop 633; the local install harness re-installs
@@ -212,7 +215,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 308 control-plane + 31 operator (459 total), 6 Go provider tests + 2 acceptance,
+- **Tests:** 309 control-plane + 31 operator (460 total), 6 Go provider tests + 2 acceptance,
   290 MCP tools, CLI 5; Rust client 240 models / 360 methods; 360 REST
   operations, 261 schemas, 306 CLI commands, 13 MCP resources, 11 prompts.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
@@ -239,6 +242,14 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 736 shipped:** per-application approval webhooks. Applications can
+  set `approval_webhook_url` and a sealed `approval_webhook_secret`; approval
+  events (requested/decided/reminder/expired) prefer them and fall back to the
+  organization webhook URL/secret (reminders now use the organization secret
+  too). API validation/masking, dashboard form, CLI flags, MCP fields, OpenAPI,
+  TS schema, and Rust client updated; migration `2027_03_18`. Verified live
+  with a signed `approval.requested` + `approval.decided` pair to a local hook,
+  then cleaned up; tests **309** control-plane (460 total).
 - **Loop 735 shipped:** per-delivery retry dashboard view. `/notifications`
   lists webhook deliveries across every application for platform admins with
   application/status/event/days filters, pagination, links to each

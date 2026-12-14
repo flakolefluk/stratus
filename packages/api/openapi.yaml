@@ -557,6 +557,12 @@ paths:
                 notifications_secret:
                   type: string
                   description: HMAC-SHA256 secret for notification webhooks; empty clears it
+                approval_webhook_url:
+                  type: [string, "null"]
+                  description: Webhook URL for approval events; empty falls back to the organization notification URL
+                approval_webhook_secret:
+                  type: string
+                  description: HMAC-SHA256 secret for approval webhooks; empty clears it
                 organization:
                   type: string
                   description: Move the application to this organization slug
@@ -8174,6 +8180,9 @@ components:
           type: [string, "null"]
         notifications_email:
           type: [string, "null"]
+        approval_webhook_url:
+          type: [string, "null"]
+          description: Per-application approval webhook URL; null falls back to the organization
         build_commands:
           type: [string, "null"]
         preview_database_branch:

@@ -24,7 +24,7 @@
 - `make ci` and `make doctor` green on the final head.
 - Health/`/llms.txt`/MCP 200; 6 pods; deployment 249 succeeded; 0 Jobs/
   approvals/queued; 7 tokens none expiring; disk ~3 GB.
-- 308 control-plane + 31 operator (459) tests; MCP 7; CLI 5; client 5.
+- 309 control-plane + 31 operator (460) tests; MCP 7; CLI 5; client 5.
 - 360 REST operations, 290 MCP tools, 13 resources, 11 prompts, 261 schemas,
   306 CLI commands.
 

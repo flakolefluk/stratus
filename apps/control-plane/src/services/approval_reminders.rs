@@ -49,23 +49,21 @@ pub async fn send_reminders() -> Result<usize, String> {
         let mut channels = Vec::new();
         let mut delivery_id = None;
 
-        if let Some(url) = organization
-            .notification_url
-            .as_deref()
-            .map(str::trim)
-            .filter(|url| !url.is_empty())
-            && let Some(delivery) = crate::services::notifications::application_event(
-                url,
-                crate::services::approvals::webhook_secret().as_deref(),
+        if let Some(url) = crate::services::approvals::approval_webhook_url(&application, &organization) {
+            let secret = crate::services::approvals::approval_webhook_secret(&application, &organization);
+            if let Some(delivery) = crate::services::notifications::application_event(
+                &url,
+                secret.as_deref(),
                 &application.slug,
                 "approval.reminder",
                 payload,
             )
             .await
-            && delivery.status == "delivered"
-        {
-            channels.push("webhook");
-            delivery_id = Some(delivery.id);
+                && delivery.status == "delivered"
+            {
+                channels.push("webhook");
+                delivery_id = Some(delivery.id);
+            }
         }
 
         let email = application

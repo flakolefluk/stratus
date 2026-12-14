@@ -12,7 +12,7 @@ use crate::services::secrets::{self, EnvironmentSecrets};
 
 /// Webhook destinations must be absolute HTTP(S) URLs; everything else is a
 /// typo or an unsupported transport.
-fn valid_webhook_url(url: &str) -> bool {
+pub(crate) fn valid_webhook_url(url: &str) -> bool {
     let url = url.trim();
     let rest = url
         .strip_prefix("https://")

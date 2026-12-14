@@ -25,6 +25,13 @@ pub struct Application {
     /// Optional HMAC secret for notification webhooks; never serialized.
     #[serde(skip)]
     pub notifications_secret: Option<String>,
+    /// Optional webhook URL for approval events; falls back to the
+    /// organization's notification URL.
+    pub approval_webhook_url: Option<String>,
+    /// Sealed HMAC secret for the approval webhook; falls back to the
+    /// organization's secret. Never serialized.
+    #[serde(skip)]
+    pub approval_webhook_secret: Option<String>,
     /// Client-supplied application creation idempotency key.
     #[serde(skip)]
     pub idempotency_key: Option<String>,

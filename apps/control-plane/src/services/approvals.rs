@@ -127,9 +127,44 @@ pub(crate) fn organization_webhook_secret(organization: &crate::models::Organiza
     webhook_secret()
 }
 
-/// Fire-and-forget delivery of `approval.requested` / `approval.decided` to the
-/// organization's notification URL. A slow or broken webhook never delays the
-/// API response that triggered it.
+fn non_empty(value: Option<&str>) -> Option<String> {
+    value
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToString::to_string)
+}
+
+fn pick_webhook_url(application: Option<&str>, organization: Option<&str>) -> Option<String> {
+    non_empty(application).or_else(|| non_empty(organization))
+}
+
+/// Where an approval event is delivered: the application's own webhook URL
+/// when set, otherwise the organization's notification URL.
+pub(crate) fn approval_webhook_url(
+    application: &crate::models::Application,
+    organization: &crate::models::Organization,
+) -> Option<String> {
+    pick_webhook_url(
+        application.approval_webhook_url.as_deref(),
+        organization.notification_url.as_deref(),
+    )
+}
+
+/// Signing secret for an approval webhook: the application's sealed secret
+/// wins, then the organization secret, then the platform fallback.
+pub(crate) fn approval_webhook_secret(
+    application: &crate::models::Application,
+    organization: &crate::models::Organization,
+) -> Option<String> {
+    match non_empty(application.approval_webhook_secret.as_deref()) {
+        Some(sealed) => Some(stratus_secrets::open(&sealed).unwrap_or(sealed)),
+        None => organization_webhook_secret(organization),
+    }
+}
+
+/// Fire-and-forget delivery of `approval.requested` / `approval.decided` to
+/// the application's approval webhook (or the organization's notification URL).
+/// A slow or broken webhook never delays the API response that triggered it.
 pub fn notify(event: &str, approval_id: i64) {
     let event = event.to_string();
     laravel::task::spawn(async move {
@@ -202,24 +237,15 @@ async fn deliver(event: &str, approval_id: i64) -> Result<(), String> {
     let Some((application, organization)) = organization_for(&approval).await else {
         return Ok(());
     };
-    let Some(url) = organization
-        .notification_url
-        .as_deref()
-        .map(str::trim)
-        .filter(|url| !url.is_empty())
-    else {
+    let Some(url) = approval_webhook_url(&application, &organization) else {
         return Ok(());
     };
 
     let payload = webhook_payload(event, &approval);
-    let delivery = crate::services::notifications::application_event(
-        url,
-        organization_webhook_secret(&organization).as_deref(),
-        &application.slug,
-        event,
-        payload,
-    )
-    .await;
+    let secret = approval_webhook_secret(&application, &organization);
+    let delivery =
+        crate::services::notifications::application_event(&url, secret.as_deref(), &application.slug, event, payload)
+            .await;
 
     match delivery {
         Some(delivery) if delivery.status == "delivered" => {
@@ -613,6 +639,19 @@ mod tests {
             delete,
             action_digest("DELETE", "/api/applications/siren", br#"{"force":true}"#)
         );
+    }
+
+    #[test]
+    fn approval_webhook_url_prefers_the_application_and_falls_back() {
+        assert_eq!(
+            pick_webhook_url(Some(" https://app.example/hook "), Some("https://org.example/hook")),
+            Some("https://app.example/hook".to_string())
+        );
+        assert_eq!(
+            pick_webhook_url(Some("  "), Some("https://org.example/hook")),
+            Some("https://org.example/hook".to_string())
+        );
+        assert_eq!(pick_webhook_url(None, Some("")), None);
     }
 
     #[test]

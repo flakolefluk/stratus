@@ -18,6 +18,7 @@ pub struct Application {
     pub runtime: String,
     pub notifications_url: Option<String>,
     pub notifications_email: Option<String>,
+    pub approval_webhook_url: Option<String>,
     pub build_commands: Option<String>,
     pub preview_database_branch: Option<bool>,
     pub buildkit_addr: Option<String>,

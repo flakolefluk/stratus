@@ -32,6 +32,8 @@ who did what, from which client and address, at what cost.
   reminders for every approval, bulk decisions, per-row and bulk inbox actions,
   status/kind/application filters, and signed no-login `/a/{id}` links.
 - CLI `--approval`, MCP `_approval`, and clear retry errors close the loop.
+- Per-application approval webhook URL and sealed signing secret override the
+  organization defaults (loop 736).
 
 ### Usage, cost, and alerts
 
@@ -64,7 +66,7 @@ Every loop has a live record in `docs/07-m1-cluster-validation.md`. The final
 state: staging runs deployment 249, 6 pods, 0 Jobs, 0 approvals, no queued
 deployments, doctor green, health/`/llms.txt`/MCP 200, 7 tokens none expiring.
 
-Tests at this point: **305 control-plane + 31 operator (456)**, MCP 7, CLI 5,
+Tests at this point: **309 control-plane + 31 operator (460)**, MCP 7, CLI 5,
 generated client 5; 360 REST operations and 290 MCP tools.
 
 ## Compatibility notes

@@ -9,6 +9,7 @@ type Application = {
     branch: string;
     repository?: string | null;
     notifications_url?: string | null;
+    approval_webhook_url?: string | null;
     notifications_slack_url?: string | null;
     log_drain_url?: string | null;
     traffic_alert_5xx?: number | null;
@@ -83,6 +84,7 @@ export default function ApplicationShow({
     members,
     deliveries,
     has_notifications_secret,
+    has_approval_webhook_secret,
     activity,
     pending,
     github_repositories,
@@ -97,6 +99,7 @@ export default function ApplicationShow({
     members: ApplicationMember[];
     deliveries: Delivery[];
     has_notifications_secret: boolean;
+    has_approval_webhook_secret: boolean;
     activity: AuditEntry[];
     pending: Record<string, number>;
     github_repositories: GithubRepository[];
@@ -322,6 +325,36 @@ export default function ApplicationShow({
                     <label className="col-span-2 flex items-center gap-2 text-sm">
                         <input type="checkbox" name="clear_notifications_secret" value="true" />
                         <span className="text-neutral-500">Clear the signing secret</span>
+                    </label>
+                ) : null}
+                <label className="col-span-2 text-sm">
+                    <span className="block text-neutral-500">
+                        Approval webhook URL (optional; defaults to the organization webhook)
+                    </span>
+                    <input
+                        name="approval_webhook_url"
+                        defaultValue={application.approval_webhook_url ?? ''}
+                        placeholder="https://hooks.example.com/approvals"
+                        className="mt-1 w-full rounded border px-3 py-2"
+                    />
+                </label>
+                <label className="col-span-2 text-sm">
+                    <span className="block text-neutral-500">
+                        Approval webhook signing secret
+                        {has_approval_webhook_secret ? ' (set; leave blank to keep)' : ' (optional; defaults to the organization secret)'}
+                    </span>
+                    <input
+                        type="password"
+                        name="approval_webhook_secret"
+                        autoComplete="off"
+                        placeholder={has_approval_webhook_secret ? '••••••••' : 'HMAC-SHA256 key'}
+                        className="mt-1 w-full rounded border px-3 py-2"
+                    />
+                </label>
+                {has_approval_webhook_secret ? (
+                    <label className="col-span-2 flex items-center gap-2 text-sm">
+                        <input type="checkbox" name="clear_approval_webhook_secret" value="true" />
+                        <span className="text-neutral-500">Clear the approval webhook signing secret</span>
                     </label>
                 ) : null}
                 <label className="text-sm">

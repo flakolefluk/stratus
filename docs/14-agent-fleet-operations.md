@@ -21,7 +21,8 @@
 ## 2. Provisioning checklist
 
 1. Create an organization webhook (`notification_url`) and test it:
-   `stratus org-webhook-test <org>`.
+   `stratus org-webhook-test <org>`. Optionally override the URL/secret per
+   application with `approval_webhook_url`/`approval_webhook_secret`.
 2. Create one token per fleet, not per machine:
    `stratus token-create --name fleet-a --scopes deploy --application <app>
    --actor agent --budget 2000 --allowed-clients 'stratus-cli/*,stratus-mcp/*'
@@ -111,8 +112,10 @@ use their own secret.
 
 ## 8. Known limits
 
-- One webhook URL per organization (per-application URLs are separate);
-  signing is per organization with a platform fallback.
+- Approval webhooks use the organization `notification_url` and per-org
+  secret by default; an application can override either with
+  `approval_webhook_url` / `approval_webhook_secret` (sealed), and the
+  platform env secret remains the last fallback.
 - Usage filters are by token/application/organization; environment-level
   attribution is not stored separately.
 - Publishing multi-arch images and a cold install on a real host remain the

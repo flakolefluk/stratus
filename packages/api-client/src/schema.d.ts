@@ -4376,6 +4376,8 @@ export interface components {
             runtime: "laravel-rust";
             notifications_url?: string | null;
             notifications_email?: string | null;
+            /** @description Per-application approval webhook URL; null falls back to the organization */
+            approval_webhook_url?: string | null;
             build_commands?: string | null;
             /** Format: date-time */
             created_at?: string;
@@ -5278,6 +5280,10 @@ export interface operations {
                     notifications_email?: string | null;
                     /** @description HMAC-SHA256 secret for notification webhooks; empty clears it */
                     notifications_secret?: string;
+                    /** @description Webhook URL for approval events; empty falls back to the organization notification URL */
+                    approval_webhook_url?: string | null;
+                    /** @description HMAC-SHA256 secret for approval webhooks; empty clears it */
+                    approval_webhook_secret?: string;
                     /** @description Move the application to this organization slug */
                     organization?: string;
                     root_directory?: string | null;

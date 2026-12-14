@@ -198,6 +198,7 @@ pub async fn show(application: Application) -> laravel::Result<Page> {
         .await?;
 
     let has_notifications_secret = application.notifications_secret.is_some();
+    let has_approval_webhook_secret = application.approval_webhook_secret.is_some();
     let bitbucket_repositories = match crate::services::bitbucket::token_for(application.organization_id).await {
         Ok(Some(token)) => crate::services::bitbucket::BitbucketClient::new(token)
             .repositories()
@@ -233,7 +234,7 @@ pub async fn show(application: Application) -> laravel::Result<Page> {
 
     Ok(inertia::render(
         "Applications/Show",
-        props! { application => application, environments => environments, previews => previews, organizations => organizations, members => members, deliveries => deliveries, has_notifications_secret => has_notifications_secret, activity => activity, pending => pending, github_repositories => github_repositories, gitlab_projects => gitlab_projects, bitbucket_repositories => bitbucket_repositories },
+        props! { application => application, environments => environments, previews => previews, organizations => organizations, members => members, deliveries => deliveries, has_notifications_secret => has_notifications_secret, has_approval_webhook_secret => has_approval_webhook_secret, activity => activity, pending => pending, github_repositories => github_repositories, gitlab_projects => gitlab_projects, bitbucket_repositories => bitbucket_repositories },
     ))
 }
 
@@ -673,6 +674,12 @@ pub struct UpdateApplication {
     /// HMAC secret for notification webhooks; empty clears it.
     #[validate(max_length(255))]
     notifications_secret: Sometimes<Option<String>>,
+    /// Per-application webhook URL for approval events; null falls back to the organization's.
+    #[validate(max_length(2048))]
+    approval_webhook_url: Sometimes<Option<String>>,
+    /// HMAC secret for approval webhooks; empty clears it.
+    #[validate(max_length(255))]
+    approval_webhook_secret: Sometimes<Option<String>>,
     #[validate(max_length(120))]
     organization: Sometimes<Option<String>>,
     #[validate(max_length(255))]
@@ -1011,6 +1018,11 @@ pub struct ApplicationSettings {
     #[validate(max_length(255))]
     notifications_secret: Option<String>,
     clear_notifications_secret: Option<bool>,
+    #[validate(max_length(2048))]
+    approval_webhook_url: Option<String>,
+    #[validate(max_length(255))]
+    approval_webhook_secret: Option<String>,
+    clear_approval_webhook_secret: Option<bool>,
     #[validate(max_length(255))]
     root_directory: Option<String>,
     #[validate(max_length(64))]
@@ -1133,6 +1145,19 @@ pub async fn settings_web(application: Application, Valid(form): Valid<Applicati
                     None => Sometimes::Missing,
                 }
             },
+            approval_webhook_url: Sometimes::Present(form.approval_webhook_url.filter(|url| !url.trim().is_empty())),
+            approval_webhook_secret: if form.clear_approval_webhook_secret.unwrap_or(false) {
+                Sometimes::Present(None)
+            } else {
+                match form
+                    .approval_webhook_secret
+                    .map(|secret| secret.trim().to_string())
+                    .filter(|secret| !secret.is_empty())
+                {
+                    Some(secret) => Sometimes::Present(Some(secret)),
+                    None => Sometimes::Missing,
+                }
+            },
             organization: Sometimes::Missing,
             root_directory: Sometimes::Present(form.root_directory.filter(|value| !value.trim().is_empty())),
             framework: Sometimes::Present(form.framework.filter(|value| !value.trim().is_empty())),
@@ -1240,6 +1265,15 @@ pub async fn update(mut application: Application, Valid(form): Valid<UpdateAppli
             json!(secret.as_deref().is_some_and(|secret| !secret.trim().is_empty())),
         );
     }
+    if let Sometimes::Present(url) = &form.approval_webhook_url {
+        changes.insert("approval_webhook_url".to_string(), json!(url));
+    }
+    if let Sometimes::Present(secret) = &form.approval_webhook_secret {
+        changes.insert(
+            "approval_webhook_secret".to_string(),
+            json!(secret.as_deref().is_some_and(|secret| !secret.trim().is_empty())),
+        );
+    }
     if let Sometimes::Present(value) = &form.traffic_alert_5xx {
         changes.insert("traffic_alert_5xx".to_string(), json!(value));
     }
@@ -1326,6 +1360,41 @@ pub async fn update(mut application: Application, Valid(form): Valid<UpdateAppli
 
         if let Err(error) = update!(application {
             notifications_secret: secret
+        })
+        .await
+        {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    }
+
+    if let Sometimes::Present(url) = form.approval_webhook_url {
+        let url = url.map(|url| url.trim().to_string()).filter(|url| !url.is_empty());
+        if let Some(url) = url.as_deref()
+            && !super::organizations::valid_webhook_url(url)
+        {
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "approval_webhook_url must be an http(s) URL",
+            )
+                .into_response();
+        }
+        if let Err(error) = update!(application {
+            approval_webhook_url: url
+        })
+        .await
+        {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    }
+
+    if let Sometimes::Present(secret) = form.approval_webhook_secret {
+        let secret = secret
+            .map(|secret| secret.trim().to_string())
+            .filter(|secret| !secret.is_empty())
+            .map(|secret| stratus_secrets::seal(&secret));
+
+        if let Err(error) = update!(application {
+            approval_webhook_secret: secret
         })
         .await
         {
@@ -2181,6 +2250,8 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
             .and_then(serde_json::Value::as_str)
             .map(ToString::to_string),
         notifications_secret: None,
+        approval_webhook_url: None,
+        approval_webhook_secret: None,
         build_commands: build_commands,
         preview_database_branch: false,
         buildkit_addr: None,
@@ -2598,6 +2669,8 @@ pub async fn store(
         notifications_url: None,
         notifications_email: None,
         notifications_secret: None,
+        approval_webhook_url: None,
+        approval_webhook_secret: None,
         build_commands: None,
         preview_database_branch: false,
         cluster,
@@ -2670,6 +2743,8 @@ pub async fn store_web(Valid(form): Valid<StoreApplication>) -> laravel::Result<
         notifications_url: None,
         notifications_email: None,
         notifications_secret: None,
+        approval_webhook_url: None,
+        approval_webhook_secret: None,
         build_commands: None,
         preview_database_branch: false,
         buildkit_addr: None,
