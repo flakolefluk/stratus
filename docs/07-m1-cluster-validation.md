@@ -8213,6 +8213,16 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Final live state audit (loop 706)
+
+After the fleet work: doctor passed, health/`/llms.txt`/MCP were 200, staging's
+latest deployment was 249 `succeeded`, no Jobs/approvals/queued deployments
+existed, all 7 tokens were non-expiring, and disk was 4.7 GB on `kind-stratus`.
+
+Note: `make doctor` probes the local app URL and can transiently wake
+production (host `127.0.0.1`); scale-to-zero returns it to 0 replicas within
+~20 seconds.
+
 ### Usage page environment and actor selectors (loop 705)
 
 The usage page now exposes the filters added in loop 698: environment and actor
