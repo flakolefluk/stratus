@@ -8213,6 +8213,14 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Autonomy ladder guide (loop 719)
+
+`docs/25-autonomy-ladder.md` turns ADR-0010's L0-L4 into concrete tokens and
+guardrails (scopes, bindings, pins, budgets, `require_approval`, webhooks,
+rotation), with a selection table, anti-patterns, and a new-fleet checklist.
+
+No code changed.
+
 ### FAQ (loop 718)
 
 `docs/24-faq.md` answers the recurring questions: managed vs self-hosted, no
