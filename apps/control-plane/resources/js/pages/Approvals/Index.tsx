@@ -225,10 +225,34 @@ export default function ApprovalsIndex({
                                     <p className="mt-1 font-mono text-xs text-neutral-500">{approval.digest}</p>
                                 </div>
                             </div>
+                            <div className="flex items-start gap-2 text-right text-xs">
+                                {selectable && (
+                                    <div className="flex gap-1">
+                                        <form method="post" action={`/approvals/${approval.id}/approve`}>
+                                            <input type="hidden" name="_token" value={csrf_token} />
+                                            <button
+                                                type="submit"
+                                                className="rounded border border-green-600 px-2 py-1 font-medium text-green-700"
+                                            >
+                                                Approve
+                                            </button>
+                                        </form>
+                                        <form method="post" action={`/approvals/${approval.id}/reject`}>
+                                            <input type="hidden" name="_token" value={csrf_token} />
+                                            <button
+                                                type="submit"
+                                                className="rounded border border-red-600 px-2 py-1 font-medium text-red-700"
+                                            >
+                                                Reject
+                                            </button>
+                                        </form>
+                                    </div>
+                                )}
                             <div className="text-right text-xs">
                                 <p className="font-medium">{approval.expired ? 'expired' : approval.status}</p>
                                 <p className="text-neutral-500">by {approval.requested_by}</p>
                                 <p className="text-neutral-500">until {approval.expires_at}</p>
+                                </div>
                             </div>
                         </li>
                     );

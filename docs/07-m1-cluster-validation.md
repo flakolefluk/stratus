@@ -8213,6 +8213,15 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Per-row decisions in the approval inbox (loop 696)
+
+Each pending row now has Approve and Reject forms posting to the existing
+session+CSRF web routes, so a reviewer can decide one item without opening the
+detail page or selecting checkboxes. Bulk actions remain for batches.
+
+The routes were exercised in loops 651/662; this loop is presentation only and
+the built bundle contains the new controls.
+
 ### Cross-application delivery inspection (loop 695)
 
 Webhook history can now be inspected globally:
