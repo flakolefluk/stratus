@@ -974,6 +974,9 @@ enum Command {
         /// Filter by client address.
         #[arg(long)]
         ip: Option<String>,
+        /// Filter by self-reported client (exact or trailing * prefix).
+        #[arg(long)]
+        client: Option<String>,
         /// Filter by user agent.
         #[arg(long)]
         user_agent: Option<String>,
@@ -5937,6 +5940,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             subject_id,
             actor,
             ip,
+            client: client_filter,
             user_agent,
             before_id,
             days,
@@ -5944,6 +5948,9 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             let mut path = format!("/audit-logs?limit={limit}");
             if let Some(ip) = ip {
                 path.push_str(&format!("&ip={ip}"));
+            }
+            if let Some(client) = &client_filter {
+                path.push_str(&format!("&client={}", url_encode(client)));
             }
             if let Some(user_agent) = user_agent {
                 path.push_str(&format!("&user_agent={}", url_encode(&user_agent)));

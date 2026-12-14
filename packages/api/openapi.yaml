@@ -4998,6 +4998,11 @@ paths:
           schema:
             type: string
           description: Client address (exact or trailing *)
+        - name: client
+          in: query
+          schema:
+            type: string
+          description: Self-reported client (exact or trailing *)
         - name: days
           in: query
           schema:

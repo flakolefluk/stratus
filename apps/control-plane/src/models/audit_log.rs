@@ -13,6 +13,8 @@ pub struct AuditLog {
     pub ip: Option<String>,
     /// Client user agent, when present.
     pub user_agent: Option<String>,
+    /// Self-reported client from `X-Stratus-Client`, when present.
+    pub client: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

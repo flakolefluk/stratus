@@ -67,6 +67,9 @@ pub struct AuditQuery {
     /// Filter by user agent (exact or trailing `*` prefix).
     #[validate(max_length(512))]
     user_agent: Option<String>,
+    /// Filter by self-reported client (exact or trailing `*` prefix).
+    #[validate(max_length(100))]
+    client: Option<String>,
     before_id: Option<i64>,
     /// Only events from the last N days.
     #[validate(min_value(1), max_value(3650))]
@@ -96,15 +99,16 @@ pub async fn export(Query(query): Query<AuditQuery>) -> Response {
         Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
     };
 
-    let mut csv = String::from("id,created_at,actor,ip,user_agent,action,subject_type,subject_id,metadata\n");
+    let mut csv = String::from("id,created_at,actor,ip,user_agent,client,action,subject_type,subject_id,metadata\n");
     for event in events {
         csv.push_str(&format!(
-            "{},{},{},{},{},{},{},{},{}\n",
+            "{},{},{},{},{},{},{},{},{},{}\n",
             event.id,
             csv_field(&event.created_at.to_string()),
             csv_field(&event.actor),
             csv_field(event.ip.as_deref().unwrap_or_default()),
             csv_field(event.user_agent.as_deref().unwrap_or_default()),
+            csv_field(event.client.as_deref().unwrap_or_default()),
             csv_field(&event.action),
             csv_field(&event.subject_type),
             csv_field(&event.subject_id),
@@ -162,6 +166,12 @@ async fn filtered(query: &AuditQuery) -> laravel::Result<Vec<AuditLog>> {
         audit = match agent.strip_suffix('*') {
             Some(prefix) => audit.filter(AuditLog::user_agent.like(format!("{prefix}%"))),
             None => audit.filter(AuditLog::user_agent.eq(agent.clone())),
+        };
+    }
+    if let Some(client) = &query.client {
+        audit = match client.strip_suffix('*') {
+            Some(prefix) => audit.filter(AuditLog::client.like(format!("{prefix}%"))),
+            None => audit.filter(AuditLog::client.eq(client.clone())),
         };
     }
     if let Some(before_id) = query.before_id {

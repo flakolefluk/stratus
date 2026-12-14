@@ -8213,6 +8213,20 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Audit client column and filter (loop 674)
+
+Self-reported clients were merged into audit metadata; they are now a column:
+
+- `audit_logs.client` is written from `X-Stratus-Client` on every audit row
+  (metadata still carries it), and `/api/audit-logs` accepts `client` with the
+  same exact-or-`*` matching as the other filters.
+- CSV export includes the column; CLI `audit --client` and MCP
+  `list_audit_logs` accept it.
+
+Verified live: a token created with `X-Stratus-Client: acme-bot/2.0` was found
+through the API, CSV, CLI, and MCP filters, and every returned row carried the
+client.
+
 ### CLI stops on a deployment awaiting approval (loop 673)
 
 `stratus deploy` used to poll a queued deployment forever when staging required

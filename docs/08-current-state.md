@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **673 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **674 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -76,6 +76,7 @@
 > - **671** webhook validation and test delivery
 > - **672** dashboard fleet card
 > - **673** CLI stops on a deployment awaiting approval
+> - **674** audit client column and filter
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -124,7 +125,7 @@
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
   `api_request_budget`, `last_used_client`, `previous_token_hash`,
   `api_usage_records`, `allowed_clients`, token
-  `rate_limit_per_minute`, org `api_requests_alerted_at`). Staging runs deployment 243 (`siren:linux`). The CNPG operator and its
+  `rate_limit_per_minute`, org `api_requests_alerted_at`, audit `client`). Staging runs deployment 243 (`siren:linux`). The CNPG operator and its
   images are removed after loop 633; the local install harness re-installs
   them on demand. A remote MCP server is running on `127.0.0.1:8081`
   (`/tmp/stratus-mcp --http`); restart it with
@@ -166,6 +167,9 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 674 shipped:** audit client column and filter. Audit rows store the
+  `X-Stratus-Client` value and `/api/audit-logs?client=` (plus CSV, CLI, MCP)
+  filters on it. Verified live with `acme-bot/2.0`.
 - **Loop 673 shipped:** CLI stops on a deployment awaiting approval instead of
   polling a queued row; it names the approval and signed link. Verified live:
   prompt return, human approval, then `succeeded`.

@@ -47,7 +47,7 @@ fn current_request() -> (Option<String>, Option<String>, Option<String>) {
 pub async fn record(action: &str, subject_type: &str, subject_id: &str, metadata: Value) {
     let (ip, user_agent, client) = current_request();
     // Name the calling client on every event it can be inferred for.
-    let metadata = match (client, metadata) {
+    let metadata = match (client.clone(), metadata) {
         (Some(client), Value::Object(mut map)) => {
             map.insert("client".to_string(), Value::String(client));
             Value::Object(map)
@@ -63,6 +63,7 @@ pub async fn record(action: &str, subject_type: &str, subject_id: &str, metadata
         metadata: Some(metadata.to_string()),
         ip,
         user_agent,
+        client,
     })
     .await;
 

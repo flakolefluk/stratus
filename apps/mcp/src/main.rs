@@ -2951,6 +2951,7 @@ fn tools() -> Value {
                     "actor": { "type": "string" },
                     "ip": { "type": "string", "description": "Client address (exact or trailing *)" },
                     "user_agent": { "type": "string", "description": "User agent (exact or trailing *)" },
+                    "client": { "type": "string", "description": "Self-reported client (exact or trailing *)" },
                     "before_id": { "type": "integer" },
                     "days": { "type": "integer" }
                 }
@@ -5307,7 +5308,15 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         "list_audit_logs" => {
             let limit = arguments.get("limit").and_then(Value::as_i64).unwrap_or(50);
             let mut path = format!("/audit-logs?limit={limit}");
-            for field in ["action", "subject_type", "subject_id", "actor", "ip", "user_agent"] {
+            for field in [
+                "action",
+                "subject_type",
+                "subject_id",
+                "actor",
+                "ip",
+                "user_agent",
+                "client",
+            ] {
                 if let Some(value) = arguments.get(field).and_then(Value::as_str) {
                     path.push_str(&format!("&{field}={}", url_encode(value)));
                 }

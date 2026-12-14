@@ -139,6 +139,14 @@ export default function AuditIndex({
                             className="mt-1 w-full rounded border px-3 py-2 font-mono"
                         />
                     </label>
+                    <label className="text-sm">
+                        <span className="block text-neutral-500">Client</span>
+                        <input
+                            name="client"
+                            placeholder="stratus-mcp/*"
+                            className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                        />
+                    </label>
                 <label className="text-sm">
                     <span className="block text-neutral-500">Subject type</span>
                     <input
