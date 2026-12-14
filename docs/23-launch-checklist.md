@@ -1,0 +1,93 @@
+# Launch checklist
+
+> For a v0.1/v1.0 launch. Items marked **blocked** need an external decision,
+> credentials, or hardware; everything else is verifiable on kind today.
+
+## 1. Images and supply chain
+
+- [x] Local-image second-release install smoke test (`make install-local`).
+- [ ] **blocked — decision** Publish multi-arch images to a registry (ghcr or
+  self-hosted Zot). Needed for a cold node.
+- [ ] **blocked — decision** Put Zot/BuildKit in the install path (today the
+  local harness loads binaries directly).
+- [ ] **blocked — OIDC** Keyless cosign signing and verification in the chart.
+- [ ] SBOM generation and secret scan in CI are present (`make ci`); attach
+  them to the release.
+- [ ] Pin image digests in the chart and document the upgrade path.
+
+## 2. Install and upgrade
+
+- [x] One-command k3s installer and Helm chart render/lint.
+- [x] CNPG Postgres install verified; bundled MySQL story verified.
+- [x] `make hosts`, local CA, ACME chart issuer, TLS sync to remote edges.
+- [ ] **blocked — host** Cold install on a real host/cloud account with DNS.
+- [ ] Upgrade from v0.1 to v0.2 with migrations and rollback notes.
+- [ ] Backup/restore of the control-plane Postgres itself (not just tenant DBs).
+
+## 3. Identity and access
+
+- [x] Dashboard password, OIDC, SAML wiring, session revocation.
+- [x] Users, memberships, org/application/environment roles and permissions.
+- [x] Scoped API tokens: actor, capability, bindings, budgets, client/IP pins,
+  expiry, rotation overlap, updates.
+- [x] Agents cannot decide approvals; signed no-login links for humans.
+- [ ] Document the break-glass admin procedure and key rotation.
+- [ ] Audit every credential creation/rotation/deletion (done for create/update/
+  rotate; verify delete/expiry coverage at launch).
+
+## 4. Delivery and data
+
+- [x] Zero-downtime deploys, rollback, retry, cancel, restart, canary.
+- [x] Staged config, sealed snapshots, doctor rules, previews.
+- [x] Managed Postgres/MySQL/Valkey/queues/buckets/backups/Reverb.
+- [x] Read replicas, PITR, restores, verify, clone, schedules, metrics sidecars.
+- [ ] **blocked — hardware** Multi-node HA: extra nodes + Postgres HA operator.
+- [ ] **blocked — DNS creds** DNS-01 against a real provider.
+- [ ] Disaster recovery drill on a second cluster with a real registry.
+
+## 5. Agent fleet
+
+- [x] Remote MCP + profiles + client setup; `/llms.txt`.
+- [x] Effect gate, dry-run, action approvals, deployment approvals.
+- [x] Usage attribution/series/spikes/cost/CSV and dashboard/CLI/MCP surfaces.
+- [x] Retrying signed webhooks (approvals, budgets, spikes, expiry, audit),
+  per-org secret, delivery inspection.
+- [x] Audit client column/filter and audit subscription client filters.
+- [x] Fleet overview command, token inventory with usage, review prompts.
+- [x] Retention for usage, deliveries, audit.
+- [ ] Per-application webhook URLs for approvals (organization URL today).
+- [ ] Environment-level compute attribution (API requests only).
+- [ ] Load test with a simulated fleet (many tokens, concurrent requests,
+  budget exhaustion, approval storms).
+
+## 6. Operations
+
+- [x] Health endpoints, `/healthz` on MCP, doctor, audit integrity checkpoints.
+- [x] Retention jobs, backup alerts, certificate/domain/queue/route/health alerts.
+- [x] Metrics endpoint, route traffic aggregation, gateway metrics.
+- [ ] Alerting on control-plane availability and DB saturation.
+- [ ] Runbook rehearsals: Postgres down, operator down, gateway down, webhook
+  endpoint down, disk full.
+- [ ] Capacity plan for N apps/environments/previews per cluster.
+
+## 7. Documentation
+
+- [x] Plan, teardown, service map, dogfood contract.
+- [x] Current-state handoff, per-loop verification record, session notes.
+- [x] Agent quickstart, fleet runbook, interface/environment references,
+  architecture/threat model, testing guide, release notes, cookbook, glossary.
+- [ ] Publish a versioned docs site and changelog per release.
+
+## 8. Final acceptance
+
+- [ ] Fresh host, fresh cluster, published images, domain + TLS, Siren deploy,
+  database, cache, queue, Reverb, preview, backup/restore, agent deploy with an
+  approval, usage + webhook verification.
+- [ ] `make ci` and `make doctor` green on the release commit.
+- [ ] Record the acceptance run in `docs/07` and freeze a tag.
+
+## Known non-blockers
+
+- Shared Reverb presence across replicas (pinned today).
+- Multi-cluster apps choose one cluster's edge (no global anycast).
+- Cost model is per-request attribution; no invoices or payment integration.

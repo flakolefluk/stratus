@@ -8213,6 +8213,15 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Launch checklist (loop 716)
+
+`docs/23-launch-checklist.md` lists the v1.0 gate: images/supply chain,
+install/upgrade, identity, delivery/data, agent fleet, operations,
+documentation, and a final fresh-host acceptance run, separating done items
+from the blocked ones (publishing, OIDC, host, HA, DNS credentials).
+
+No code changed.
+
 ### Glossary (loop 715)
 
 `docs/22-glossary.md` defines the platform vocabulary (tokens, digests,
