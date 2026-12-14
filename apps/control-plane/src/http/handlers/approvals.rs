@@ -13,6 +13,10 @@ use crate::services::audit;
 pub struct ApprovalQuery {
     status: Option<String>,
     subject: Option<String>,
+    /// `deployment` or `action`.
+    kind: Option<String>,
+    /// Application slug.
+    application: Option<String>,
     #[default = 50]
     #[validate(min_value(1), max_value(200))]
     limit: u32,
@@ -188,15 +192,31 @@ async fn can_decide(approval: &Approval) -> bool {
     }
 }
 
-fn matches(approval: &Approval, query: &ApprovalQuery) -> bool {
+fn matches(approval: &Approval, query: &ApprovalQuery, application_id: Option<i64>) -> bool {
     let status = query.status.as_deref().map(str::trim).filter(|value| !value.is_empty());
     let subject = query
         .subject
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty());
+    let kind = query.kind.as_deref().map(str::trim).filter(|value| !value.is_empty());
 
-    status.is_none_or(|status| approval.status == status) && subject.is_none_or(|subject| approval.subject == subject)
+    status.is_none_or(|status| approval.status == status)
+        && subject.is_none_or(|subject| approval.subject == subject)
+        && kind.is_none_or(|kind| approval.kind == kind)
+        && application_id.is_none_or(|application_id| approval.application_id == application_id)
+}
+
+async fn application_id(slug: Option<&String>) -> laravel::Result<Option<i64>> {
+    let Some(slug) = slug.map(|slug| slug.trim()).filter(|slug| !slug.is_empty()) else {
+        return Ok(None);
+    };
+    let application = crate::models::Application::query()
+        .filter(crate::models::Application::slug.eq(slug.to_string()))
+        .first()
+        .await?;
+
+    Ok(application.map(|application| application.id))
 }
 
 /// Every approval this principal may view, newest first.
@@ -222,9 +242,10 @@ fn page_slice<T>(items: Vec<T>, query: &ApprovalQuery) -> Vec<T> {
 
 pub async fn index_json(Query(query): Query<ApprovalQuery>) -> laravel::Result<Json<Vec<Approval>>> {
     let visible = visible_approvals().await?;
+    let application_id = application_id(query.application.as_ref()).await?;
     let filtered = visible
         .into_iter()
-        .filter(|approval| matches(approval, &query))
+        .filter(|approval| matches(approval, &query, application_id))
         .collect();
 
     Ok(Json(page_slice(filtered, &query)))
@@ -427,7 +448,10 @@ pub async fn index_page(Query(query): Query<ApprovalQuery>) -> laravel::Result<l
         *counts.entry(approval.status.clone()).or_insert(0) += 1;
     }
 
-    let filtered = visible.into_iter().filter(|approval| matches(approval, &query));
+    let application_id = application_id(query.application.as_ref()).await?;
+    let filtered = visible
+        .into_iter()
+        .filter(|approval| matches(approval, &query, application_id));
     let rows = page_slice(filtered.collect(), &query)
         .into_iter()
         .map(|approval| {
@@ -436,6 +460,7 @@ pub async fn index_page(Query(query): Query<ApprovalQuery>) -> laravel::Result<l
                 "subject": approval.subject,
                 "summary": approval.summary,
                 "status": approval.status,
+                "kind": approval.kind,
                 "digest": approval.digest,
                 "expires_at": approval.expires_at,
                 "expired": service::is_expired(&approval),

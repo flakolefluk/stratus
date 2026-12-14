@@ -490,6 +490,12 @@ enum Command {
         /// pending | approved | rejected | amended | expired
         #[arg(long)]
         status: Option<String>,
+        /// deployment | action
+        #[arg(long)]
+        kind: Option<String>,
+        /// Application slug.
+        #[arg(long)]
+        application: Option<String>,
         #[arg(long, default_value_t = 50)]
         limit: u32,
     },
@@ -6513,10 +6519,21 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 .unwrap_or_else(|| format!("{}/mcp", client.base));
             println!("{}", mcp_snippet(&client_kind, &mcp_url, profile.as_deref())?);
         }
-        Command::Approvals { status, limit } => {
+        Command::Approvals {
+            status,
+            kind,
+            application,
+            limit,
+        } => {
             let mut path = format!("/approvals?limit={limit}");
             if let Some(status) = &status {
                 path.push_str(&format!("&status={status}"));
+            }
+            if let Some(kind) = &kind {
+                path.push_str(&format!("&kind={kind}"));
+            }
+            if let Some(application) = &application {
+                path.push_str(&format!("&application={application}"));
             }
             let approvals: Vec<serde_json::Value> = client.get(&path).await?;
 

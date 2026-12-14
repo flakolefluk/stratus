@@ -5,6 +5,7 @@ type Approval = {
     subject: string;
     summary: string;
     status: string;
+    kind: string;
     digest: string;
     expires_at: string;
     expired: boolean;
@@ -162,7 +163,12 @@ export default function ApprovalsIndex({
                                             {approval.subject} · #{approval.id}
                                         </a>
                                     </p>
-                                    <p className="text-xs text-neutral-500">{approval.summary}</p>
+                                    <p className="text-xs text-neutral-500">
+                                        <span className="mr-2 rounded bg-neutral-100 px-1.5 py-0.5 font-mono">
+                                            {approval.kind}
+                                        </span>
+                                        {approval.summary}
+                                    </p>
                                     <p className="mt-1 font-mono text-xs text-neutral-500">{approval.digest}</p>
                                 </div>
                             </div>

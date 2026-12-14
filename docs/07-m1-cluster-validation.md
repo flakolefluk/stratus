@@ -8213,6 +8213,19 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Approval kind and application filters (loop 675)
+
+The approval queue can be narrowed to what a reviewer is looking at:
+
+- `/api/approvals` accepts `kind` (`deployment` or `action`) and `application`
+  (slug), in addition to status/subject/pagination.
+- Rows now include `kind`; the dashboard shows a small kind badge, and CLI
+  `approvals --kind --application` plus MCP `list_approvals` accept both.
+
+Verified live with one action and one deployment approval for the same
+application: each kind filter returned only its own rows and excluded the
+other, and CLI/MCP matched.
+
 ### Audit client column and filter (loop 674)
 
 Self-reported clients were merged into audit metadata; they are now a column:

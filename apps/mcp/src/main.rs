@@ -3518,6 +3518,8 @@ fn tools() -> Value {
                 "properties": {
                     "status": { "type": "string", "enum": ["pending", "approved", "rejected", "amended", "expired"] },
                     "subject": { "type": "string" },
+                    "kind": { "type": "string", "enum": ["deployment", "action"] },
+                    "application": { "type": "string" },
                     "limit": { "type": "integer", "default": 50, "maximum": 200 },
                     "offset": { "type": "integer", "default": 0 }
                 }
@@ -5783,7 +5785,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
         "list_approvals" => {
             let mut path = "/approvals".to_string();
             let mut query = Vec::new();
-            for field in ["status", "subject"] {
+            for field in ["status", "subject", "kind", "application"] {
                 if let Some(value) = arguments.get(field).and_then(Value::as_str) {
                     query.push(format!("{field}={}", urlencode(value)));
                 }
