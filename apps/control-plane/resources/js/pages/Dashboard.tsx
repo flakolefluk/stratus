@@ -8,12 +8,23 @@ type Application = {
     repository?: string | null;
 };
 
+type Fleet = {
+    requests_24h: number;
+    agent_requests: number;
+    human_requests: number;
+    tokens_used: number;
+    top_client: string | null;
+    spikes: number;
+};
+
 export default function Dashboard({
     applications,
     pending_approvals,
+    fleet,
 }: {
     applications: Application[];
     pending_approvals: number;
+    fleet: Fleet;
 }) {
     return (
         <main className="mx-auto max-w-4xl p-8">
@@ -76,6 +87,33 @@ export default function Dashboard({
                     Profile
                 </a>
             </header>
+
+            <section className="mb-8 grid gap-3 sm:grid-cols-3">
+                <div className="rounded border p-4">
+                    <p className="text-xs uppercase tracking-wide text-neutral-500">API requests (24h)</p>
+                    <p className="mt-1 text-2xl font-semibold">{fleet.requests_24h.toLocaleString()}</p>
+                    <p className="mt-1 text-xs text-neutral-500">
+                        {fleet.agent_requests.toLocaleString()} from agents · {fleet.human_requests.toLocaleString()}{' '}
+                        from humans
+                    </p>
+                </div>
+                <div className="rounded border p-4">
+                    <p className="text-xs uppercase tracking-wide text-neutral-500">Active tokens (24h)</p>
+                    <p className="mt-1 text-2xl font-semibold">{fleet.tokens_used}</p>
+                    <p className="mt-1 text-xs text-neutral-500">
+                        top client: {fleet.top_client ?? 'none yet'}
+                    </p>
+                </div>
+                <div className="rounded border p-4">
+                    <p className="text-xs uppercase tracking-wide text-neutral-500">Usage spikes</p>
+                    <p className="mt-1 text-2xl font-semibold">{fleet.spikes}</p>
+                    <p className="mt-1 text-xs text-neutral-500">
+                        <a className="underline" href="/usage">
+                            Review usage
+                        </a>
+                    </p>
+                </div>
+            </section>
 
             {applications.length === 0 ? (
                 <p className="rounded-lg border border-dashed p-8 text-neutral-500">

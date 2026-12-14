@@ -63,7 +63,38 @@ pub async fn index() -> laravel::Result<Page> {
     let applications = visible;
     let pending_approvals = crate::http::handlers::approvals::pending_count().await;
 
-    Ok(inertia::render("Dashboard", props! { applications, pending_approvals }))
+    let usage = crate::services::api_usage::report(1, None, None)
+        .await
+        .unwrap_or(crate::services::api_usage::ApiUsageReport {
+            days: 1,
+            requests: 0,
+            tokens_used: 0,
+            price_micros_per_1k_requests: crate::services::api_usage::price_micros_per_1k_requests(),
+            cost_micros: 0,
+            tokens: Vec::new(),
+            clients: Vec::new(),
+        });
+    let spikes = crate::services::api_usage::spikes().await.unwrap_or_default().len();
+    let agent_requests = usage
+        .tokens
+        .iter()
+        .filter(|token| token.actor == "agent")
+        .map(|token| token.requests)
+        .sum::<i64>();
+    let top_client = usage.clients.first().map(|client| client.client.clone());
+    let fleet = serde_json::json!({
+        "requests_24h": usage.requests,
+        "agent_requests": agent_requests,
+        "human_requests": (usage.requests - agent_requests).max(0),
+        "tokens_used": usage.tokens_used,
+        "top_client": top_client,
+        "spikes": spikes,
+    });
+
+    Ok(inertia::render(
+        "Dashboard",
+        props! { applications, pending_approvals, fleet },
+    ))
 }
 
 async fn bucket_credentials_ready(secrets: Option<&Api<Secret>>, name: &str) -> bool {

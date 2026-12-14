@@ -8213,6 +8213,19 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Dashboard fleet card (loop 672)
+
+The landing page now surfaces the agent fleet:
+
+- A three-column card shows 24h API requests split by agent/human, active
+  tokens and the top client, and the current spike count, linking to `/usage`.
+- The handler reuses `api_usage::report(1, ...)` and `spikes()` so the numbers
+  match the usage page and API.
+
+Verified live: after two agent requests the dashboard data reported
+`agent_requests >= 2`, the split summed to the total, and tokens/clients were
+populated.
+
 ### Webhook validation and test delivery (loop 671)
 
 Organization webhooks are now verifiable before they matter:
