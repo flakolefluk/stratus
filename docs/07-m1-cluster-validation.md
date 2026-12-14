@@ -8213,6 +8213,21 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Webhook validation and test delivery (loop 671)
+
+Organization webhooks are now verifiable before they matter:
+
+- Create/update reject `notification_url` values that are not absolute
+  `http(s)` URLs with `422`.
+- `POST /api/organizations/{org}/webhook-test` sends `organization.test`
+  through the retrying delivery log and returns `delivered`, status, attempts,
+  and delivery id; CLI `org-webhook-test` and MCP
+  `test_organization_webhook` use it. No URL configured is a clear `422`.
+
+Verified live: `ftp://…` was rejected, a valid listener received
+`organization.test` on the first attempt, CLI and MCP reported delivered, and
+clearing the URL produced the 422 guidance.
+
 ### Token expiry alerts for fleets (loop 670)
 
 Expiry alerts were email-only and skipped tokens without a user, which is most

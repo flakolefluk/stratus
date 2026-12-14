@@ -1997,6 +1997,15 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "test_organization_webhook",
+            "description": "Send a sample event to an organization's notification URL and report delivery.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "organization": { "type": "string" } },
+                "required": ["organization"]
+            }
+        },
+        {
             "name": "send_usage_digest",
             "description": "Email the 30-day usage digest to organizations with a notification email.",
             "inputSchema": { "type": "object", "properties": {} }
@@ -6664,6 +6673,13 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                     ),
                     &body,
                 )
+                .await?;
+            pretty(result)
+        }
+        "test_organization_webhook" => {
+            let organization = required_string(&arguments, "organization")?;
+            let result: Value = api
+                .post(&format!("/organizations/{organization}/webhook-test"), &json!({}))
                 .await?;
             pretty(result)
         }

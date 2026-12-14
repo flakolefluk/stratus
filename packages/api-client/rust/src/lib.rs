@@ -3966,6 +3966,16 @@ impl Client {
         )
         .await
     }
+    /// Send a sample event to the organization webhook
+    pub async fn test_organization_webhook(&self, organization: &str) -> Result<serde_json::Value, Error> {
+        self.request(
+            "POST",
+            &format!("/organizations/{organization}/webhook-test"),
+            &[],
+            None,
+        )
+        .await
+    }
     /// List or delete previews older than N days
     pub async fn prune_previews(&self, body: &serde_json::Value) -> Result<PreviewPrune, Error> {
         self.request("POST", &"/previews/prune", &[], Some(body)).await

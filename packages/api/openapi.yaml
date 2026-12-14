@@ -446,6 +446,30 @@ paths:
           description: Deleted
         "409":
           description: Organization still has applications
+  /organizations/{organization}/webhook-test:
+    post:
+      operationId: testOrganizationWebhook
+      summary: Send a sample event to the organization webhook
+      responses:
+        "200":
+          description: Delivery result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  delivered:
+                    type: boolean
+                  status:
+                    type: [integer, "null"]
+                  attempts:
+                    type: integer
+                  delivery_id:
+                    type: [integer, "null"]
+                  error:
+                    type: [string, "null"]
+        "422":
+          description: No notification URL configured
   /organizations/{organization}/overview:
     parameters:
       - name: organization

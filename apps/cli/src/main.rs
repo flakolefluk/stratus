@@ -1119,6 +1119,8 @@ enum Command {
         #[arg(long)]
         api_budget: Option<i64>,
     },
+    /// Send a sample event to the organization webhook.
+    OrgWebhookTest { organization: String },
     /// Delete an empty organization.
     OrgDelete {
         organization: String,
@@ -6201,6 +6203,32 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 println!("{}", serde_json::to_string_pretty(&organization)?);
             } else {
                 println!("organization {} updated", organization.slug);
+            }
+        }
+        Command::OrgWebhookTest { organization } => {
+            let result: serde_json::Value = client
+                .post(
+                    &format!("/organizations/{organization}/webhook-test"),
+                    &serde_json::json!({}),
+                )
+                .await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "delivered={} status={} attempts={} delivery_id={}",
+                    result["delivered"].as_bool().unwrap_or(false),
+                    result["status"]
+                        .as_i64()
+                        .map(|status| status.to_string())
+                        .unwrap_or_else(|| "-".into()),
+                    result["attempts"].as_i64().unwrap_or(0),
+                    result["delivery_id"]
+                        .as_i64()
+                        .map(|id| id.to_string())
+                        .unwrap_or_else(|| "-".into()),
+                );
             }
         }
         Command::OrgDelete {

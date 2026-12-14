@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **670 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **671 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -73,6 +73,7 @@
 > - **668** body-bound action approvals
 > - **669** deployment approval end to end
 > - **670** token expiry alerts for fleets
+> - **671** webhook validation and test delivery
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -138,7 +139,7 @@
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
 - **Tests:** 305 control-plane + 31 operator (456 total), 6 Go provider tests + 2 acceptance,
-  288 MCP tools, CLI 5; Rust client 240 models / 355 methods.
+  289 MCP tools, CLI 5; Rust client 240 models / 356 methods.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
   `KUBECONFIG`) before starting it, and after deleting a test cluster.
@@ -163,6 +164,10 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 671 shipped:** webhook validation and test delivery. Invalid
+  notification URLs get 422; `POST /organizations/{org}/webhook-test`, CLI
+  `org-webhook-test`, and MCP `test_organization_webhook` send
+  `organization.test` through the delivery log. Verified live.
 - **Loop 670 shipped:** token expiry alerts for fleets. Expiring tokens send
   `token.expiry_alert` to the organization webhook (with the retrying delivery
   log) as well as email to the owner; `tokens:expiry-alerts` runs it on demand.

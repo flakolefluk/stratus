@@ -10,6 +10,18 @@ use crate::services::applications;
 use crate::services::resources::ResourceTarget;
 use crate::services::secrets::{self, EnvironmentSecrets};
 
+/// Webhook destinations must be absolute HTTP(S) URLs; everything else is a
+/// typo or an unsupported transport.
+fn valid_webhook_url(url: &str) -> bool {
+    let url = url.trim();
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+        .unwrap_or("");
+
+    !rest.is_empty() && !rest.starts_with('/') && !rest.contains(char::is_whitespace)
+}
+
 #[laravel::input]
 #[validate(anyone)]
 pub struct OrganizationSecrets {
@@ -213,7 +225,61 @@ pub struct UpdateOrganization {
     api_request_budget: Sometimes<Option<i64>>,
 }
 
-/// Download the caller's visible organizations as CSV.
+/// Send a sample event to the organization webhook and report the result.
+pub async fn webhook_test(organization: Organization) -> Response {
+    if let Err(response) = crate::services::access::authorize_permission(
+        organization.id,
+        crate::services::access::Permission::OrganizationManage,
+    )
+    .await
+    {
+        return response;
+    }
+    let Some(url) = organization
+        .notification_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|url| !url.is_empty())
+    else {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "set notification_url first").into_response();
+    };
+
+    let payload = serde_json::json!({
+        "event": "organization.test",
+        "organization": { "id": organization.id, "slug": organization.slug },
+        "message": "Stratus webhook test",
+    });
+    let delivery = crate::services::notifications::application_event(
+        url,
+        crate::services::approvals::webhook_secret().as_deref(),
+        &organization.slug,
+        "organization.test",
+        payload,
+    )
+    .await;
+
+    let result = match delivery {
+        Some(delivery) => serde_json::json!({
+            "delivered": delivery.status == "delivered",
+            "status": delivery.response_code,
+            "attempts": delivery.attempts,
+            "delivery_id": delivery.id,
+            "error": delivery.error,
+        }),
+        None => serde_json::json!({ "delivered": false, "error": "delivery was not recorded" }),
+    };
+    crate::services::audit::record(
+        "organization.webhook_test",
+        "organization",
+        &organization.slug,
+        result.clone(),
+    )
+    .await;
+
+    Json(result).into_response()
+}
+
+/// Download the caller's visible organizations as CSV./// Download the caller's visible organizations as CSV.
 pub async fn export_organizations() -> Response {
     let allowed = match crate::services::access::member_organization_ids().await {
         Ok(allowed) => allowed,
@@ -397,6 +463,16 @@ pub async fn store(Valid(form): Valid<StoreOrganization>) -> Response {
         Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
     }
 
+    if let Some(url) = form.notification_url.as_deref()
+        && !valid_webhook_url(url)
+    {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "notification_url must be an http(s) URL",
+        )
+            .into_response();
+    }
+
     match create!(Organization {
         name: form.name,
         slug: form.slug,
@@ -530,6 +606,15 @@ pub async fn update(mut organization: Organization, Valid(form): Valid<UpdateOrg
 
     if let Sometimes::Present(url) = form.notification_url {
         let url = url.map(|url| url.trim().to_string()).filter(|url| !url.is_empty());
+        if let Some(url) = url.as_deref()
+            && !valid_webhook_url(url)
+        {
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "notification_url must be an http(s) URL",
+            )
+                .into_response();
+        }
         if let Err(error) = update!(organization { notification_url: url }).await {
             return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
         }

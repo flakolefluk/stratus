@@ -139,6 +139,10 @@ pub fn routes(route: &mut Router) {
         importers::cloud_import,
     );
     route.patch("/organizations/{organization}", organizations::update);
+    route.post(
+        "/organizations/{organization}/webhook-test",
+        organizations::webhook_test,
+    );
     route.delete("/organizations/{organization}", organizations::destroy);
 
     route.get("/users", users::index_json);
