@@ -8213,6 +8213,20 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Audit subscription client filters (loop 682)
+
+Audit webhooks can route by client as well as action and actor:
+
+- `audit_subscriptions.clients` holds comma-separated client patterns
+  (`*`, exact names, or prefixes); empty/`*` matches every client, and a
+  filtered subscription does not match events without a client.
+- Create/update accept `clients`, list rows show it, and CLI
+  `audit-subscription-create/update --clients` plus MCP tools expose it.
+
+Verified live: a subscription limited to `probe-client/*` delivered a
+`token.created` event from that client and skipped the same action from
+`other-client/1.0`.
+
 ### Usage page application selector (loop 681)
 
 The dashboard usage page can now focus on one application:

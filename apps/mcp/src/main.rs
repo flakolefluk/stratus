@@ -1921,6 +1921,7 @@ fn tools() -> Value {
                     "url": { "type": "string" },
                     "actions": { "type": "string", "default": "*" },
                     "actors": { "type": "string", "default": "*", "description": "Actor filters, for example system:*" },
+                    "clients": { "type": "string", "default": "*", "description": "Client filters, for example stratus-mcp/*" },
                     "secret": { "type": "string" }
                 },
                 "required": ["organization", "url"]
@@ -1937,6 +1938,7 @@ fn tools() -> Value {
                     "url": { "type": "string" },
                     "actions": { "type": "string" },
                     "actors": { "type": "string" },
+                    "clients": { "type": "string" },
                     "secret": { "type": "string" },
                     "active": { "type": "boolean" }
                 },
@@ -6623,6 +6625,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "url": required_string(&arguments, "url")?,
                 "actions": arguments.get("actions").and_then(Value::as_str).unwrap_or("*"),
                 "actors": arguments.get("actors").and_then(Value::as_str).unwrap_or("*"),
+                "clients": arguments.get("clients").and_then(Value::as_str).unwrap_or("*"),
             });
             if let Some(secret) = arguments
                 .get("secret")
@@ -6643,7 +6646,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let organization = required_string(&arguments, "organization")?;
             let subscription = required_i64(&arguments, "subscription")?;
             let mut body = serde_json::Map::new();
-            for field in ["url", "actions", "actors", "secret"] {
+            for field in ["url", "actions", "actors", "clients", "secret"] {
                 if let Some(value) = arguments.get(field).and_then(Value::as_str) {
                     body.insert(field.to_string(), json!(value));
                 }

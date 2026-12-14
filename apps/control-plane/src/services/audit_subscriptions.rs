@@ -218,6 +218,37 @@ pub fn normalize_actions(input: Option<&str>) -> Result<String, String> {
 }
 
 /// Normalize a comma/space-separated actor filter to a canonical list.
+/// Normalize client patterns (`*`, exact names, or prefixes ending in `*`).
+pub fn normalize_clients(input: Option<&str>) -> Result<String, String> {
+    let raw = input.unwrap_or("*");
+    let mut patterns: Vec<String> = Vec::new();
+
+    for part in raw.split([',', ' ', '\n', '\t']) {
+        let pattern = part.trim();
+        if pattern.is_empty() {
+            continue;
+        }
+        let wildcard_ok = pattern == "*" || (!pattern.contains('*') || pattern.ends_with('*'));
+        let characters_ok = pattern
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || "@._:-/*".contains(character));
+        if !wildcard_ok || !characters_ok {
+            return Err(format!(
+                "invalid client pattern `{pattern}`; use names like stratus-mcp/* or acme-bot/1.0"
+            ));
+        }
+        if !patterns.iter().any(|existing| existing == pattern) {
+            patterns.push(pattern.to_string());
+        }
+    }
+
+    Ok(if patterns.is_empty() {
+        "*".to_string()
+    } else {
+        patterns.join(",")
+    })
+}
+
 pub fn normalize_actors(input: Option<&str>) -> Result<String, String> {
     let raw = input.unwrap_or("*");
     let mut patterns: Vec<String> = Vec::new();
@@ -264,6 +295,21 @@ pub fn action_matches(patterns: &str, action: &str) -> bool {
 /// Whether `actor` matches any comma-separated pattern (`*` and `prefix*`).
 pub fn actor_matches(patterns: &str, actor: &str) -> bool {
     action_matches(patterns, actor)
+}
+
+/// Whether an event's self-reported client passes the subscription filter.
+/// Missing or empty patterns match everything; a filtered subscription does
+/// not match events without a client.
+pub fn client_matches(patterns: Option<&str>, client: Option<&str>) -> bool {
+    let patterns = patterns.map(str::trim).unwrap_or("");
+    if patterns.is_empty() || patterns == "*" {
+        return true;
+    }
+    let Some(client) = client.map(str::trim).filter(|client| !client.is_empty()) else {
+        return false;
+    };
+
+    action_matches(patterns, client)
 }
 
 fn signature(secret: &str, body: &[u8]) -> String {
@@ -329,6 +375,7 @@ async fn dispatch_one(mut subscription: AuditSubscription, resolver: &Resolver) 
         .filter(|event| {
             action_matches(&subscription.actions, &event.action)
                 && actor_matches(&subscription.actors, &event.actor)
+                && client_matches(subscription.clients.as_deref(), event.client.as_deref())
                 && resolver.organization_for_event(event) == Some(subscription.organization_id)
         })
         .collect::<Vec<_>>();

@@ -24,6 +24,7 @@ fn present(subscription: &AuditSubscription) -> Value {
         "url": subscription.url,
         "actions": subscription.actions,
         "actors": subscription.actors,
+        "clients": subscription.clients,
         "active": subscription.active,
         "has_secret": subscription
             .secret
@@ -54,6 +55,8 @@ pub struct StoreAuditSubscription {
     actions: Option<String>,
     #[validate(max_length(1024))]
     actors: Option<String>,
+    #[validate(max_length(1024))]
+    clients: Option<String>,
     #[validate(max_length(255))]
     secret: Option<String>,
 }
@@ -67,6 +70,8 @@ pub struct UpdateAuditSubscription {
     actions: Option<String>,
     #[validate(max_length(1024))]
     actors: Option<String>,
+    #[validate(max_length(1024))]
+    clients: Option<String>,
     #[validate(max_length(255))]
     secret: Option<String>,
     active: Option<bool>,
@@ -253,6 +258,10 @@ pub async fn store(organization: Organization, Valid(form): Valid<StoreAuditSubs
         Ok(actors) => actors,
         Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
     };
+    let clients = match audit_subscriptions::normalize_clients(form.clients.as_deref()) {
+        Ok(clients) => clients,
+        Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
+    };
     let secret = form
         .secret
         .map(|secret| secret.trim().to_string())
@@ -267,6 +276,7 @@ pub async fn store(organization: Organization, Valid(form): Valid<StoreAuditSubs
         url: form.url.trim().to_string(),
         actions,
         actors,
+        clients: Some(clients),
         secret,
         active: true,
         last_audit_id,
@@ -323,6 +333,16 @@ pub async fn update(
             Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
         };
         if let Err(error) = update!(subscription { actors: actors }).await {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    }
+
+    if let Some(clients) = form.clients {
+        let clients = match audit_subscriptions::normalize_clients(Some(&clients)) {
+            Ok(clients) => clients,
+            Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
+        };
+        if let Err(error) = update!(subscription { clients: Some(clients) }).await {
             return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
         }
     }
