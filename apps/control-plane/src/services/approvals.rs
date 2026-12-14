@@ -87,6 +87,142 @@ pub fn action_digest(method: &str, path: &str) -> String {
     format!("sha256:{}", hex::encode(hasher.finalize()))
 }
 
+/// HMAC used on approval webhook payloads when a signing secret is configured.
+fn webhook_signature(secret: &str, body: &[u8]) -> String {
+    let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key");
+    mac.update(body);
+
+    format!("sha256={}", hex::encode(mac.finalize().into_bytes()))
+}
+
+/// Fire-and-forget delivery of `approval.requested` / `approval.decided` to the
+/// organization's notification URL. A slow or broken webhook never delays the
+/// API response that triggered it.
+pub fn notify(event: &str, approval_id: i64) {
+    let event = event.to_string();
+    laravel::task::spawn(async move {
+        if let Err(error) = deliver(&event, approval_id).await {
+            tracing::warn!(%error, approval = approval_id, "approval webhook failed");
+        }
+    });
+}
+
+async fn organization_for(approval: &Approval) -> Option<crate::models::Organization> {
+    let application_id = if approval.application_id != 0 {
+        Some(approval.application_id)
+    } else if approval.environment_id != 0 {
+        Environment::query()
+            .filter(Environment::id.eq(approval.environment_id))
+            .first()
+            .await
+            .ok()
+            .flatten()
+            .map(|environment| environment.application_id)
+    } else {
+        None
+    };
+    let application_id = application_id?;
+    let application = crate::models::Application::query()
+        .filter(crate::models::Application::id.eq(application_id))
+        .first()
+        .await
+        .ok()
+        .flatten()?;
+
+    crate::models::Organization::query()
+        .filter(crate::models::Organization::id.eq(application.organization_id))
+        .first()
+        .await
+        .ok()
+        .flatten()
+}
+
+fn webhook_payload(event: &str, approval: &Approval) -> serde_json::Value {
+    serde_json::json!({
+        "event": event,
+        "approval": {
+            "id": approval.id,
+            "kind": approval.kind,
+            "subject": approval.subject,
+            "summary": approval.summary,
+            "digest": approval.digest,
+            "status": approval.status,
+            "requested_by": approval.requested_by,
+            "expires_at": approval.expires_at,
+            "decided_by": approval.decided_by,
+            "decision_note": approval.decision_note,
+            "url": link(approval),
+        }
+    })
+}
+
+async fn deliver(event: &str, approval_id: i64) -> Result<(), String> {
+    let approval = Approval::query()
+        .filter(Approval::id.eq(approval_id))
+        .first()
+        .await
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "approval not found".to_string())?;
+    let Some(organization) = organization_for(&approval).await else {
+        return Ok(());
+    };
+    let Some(url) = organization
+        .notification_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|url| !url.is_empty())
+    else {
+        return Ok(());
+    };
+
+    let payload = webhook_payload(event, &approval);
+    let body = payload.to_string();
+    let mut request = laravel::http::client::post(url)
+        .header("X-Stratus-Event", event)
+        .header("X-Stratus-Approval", approval.id.to_string());
+    if let Ok(secret) = std::env::var("STRATUS_APPROVAL_WEBHOOK_SECRET")
+        && !secret.trim().is_empty()
+    {
+        request = request.header("X-Stratus-Signature", webhook_signature(secret.trim(), body.as_bytes()));
+    }
+
+    match request.body(body, "application/json").timeout(10.seconds()).await {
+        Ok(response) if response.status().is_success() => {
+            crate::services::audit::record(
+                "approval.webhook_delivered",
+                "approval",
+                &approval.id.to_string(),
+                serde_json::json!({ "event": event, "status": response.status().as_u16() }),
+            )
+            .await;
+
+            Ok(())
+        }
+        Ok(response) => {
+            crate::services::audit::record(
+                "approval.webhook_failed",
+                "approval",
+                &approval.id.to_string(),
+                serde_json::json!({ "event": event, "status": response.status().as_u16() }),
+            )
+            .await;
+
+            Err(format!("webhook returned {}", response.status().as_u16()))
+        }
+        Err(error) => {
+            crate::services::audit::record(
+                "approval.webhook_failed",
+                "approval",
+                &approval.id.to_string(),
+                serde_json::json!({ "event": event, "error": error.to_string() }),
+            )
+            .await;
+
+            Err(error.to_string())
+        }
+    }
+}
+
 /// Request approval for a destructive action from a token marked
 /// `require_approval`. Identical pending requests are reused.
 pub async fn request_action(
@@ -147,6 +283,8 @@ pub async fn request_action(
         }),
     )
     .await;
+
+    notify("approval.requested", approval.id);
 
     if let Some(application_id) = application_id
         && let Ok(Some(application)) = crate::models::Application::query()
@@ -267,6 +405,8 @@ pub async fn request_deployment(
     )
     .await;
 
+    notify("approval.requested", approval.id);
+
     Ok(approval)
 }
 
@@ -315,6 +455,8 @@ pub async fn decide(
     })
     .await
     .map_err(|error| error.to_string())?;
+
+    notify("approval.decided", approval.id);
 
     Ok(approval)
 }
@@ -376,6 +518,7 @@ pub async fn expire_pending() -> Result<usize, String> {
             serde_json::json!({ "approval_id": approval.id, "digest": approval.digest }),
         )
         .await;
+        notify("approval.expired", approval.id);
         expired += 1;
     }
 
@@ -415,6 +558,56 @@ mod tests {
         assert_eq!(delete, action_digest("delete", "/applications/siren"));
         assert_ne!(delete, action_digest("PATCH", "/applications/siren"));
         assert_ne!(delete, action_digest("DELETE", "/api/applications/other"));
+    }
+
+    #[test]
+    fn webhook_signature_binds_the_body() {
+        let signed = webhook_signature("secret", b"{\"event\":\"approval.requested\"}");
+
+        assert!(signed.starts_with("sha256="));
+        assert_ne!(
+            signed,
+            webhook_signature("other", b"{\"event\":\"approval.requested\"}")
+        );
+        assert_ne!(signed, webhook_signature("secret", b"{\"event\":\"approval.decided\"}"));
+    }
+
+    #[test]
+    fn webhook_payload_names_the_approval_and_link() {
+        let now = Timestamp::from_second(1_700_000_000).expect("valid timestamp");
+        let approval = Approval {
+            id: 12,
+            kind: ACTION.to_string(),
+            deployment_id: None,
+            application_id: 3,
+            environment_id: 0,
+            subject: "/applications/siren".to_string(),
+            digest: "sha256:abc".to_string(),
+            summary: "DELETE /applications/siren".to_string(),
+            status: APPROVED.to_string(),
+            requested_by: "deploy-bot".to_string(),
+            note: None,
+            expires_at: now.clone(),
+            decided_at: Some(now.clone()),
+            decided_by: Some("ops@example.com".to_string()),
+            decision_note: Some("ship it".to_string()),
+            consumed_at: None,
+            created_at: now.clone(),
+            updated_at: now,
+            __connection: Default::default(),
+        };
+
+        let payload = webhook_payload("approval.decided", &approval);
+
+        assert_eq!(payload["event"], "approval.decided");
+        assert_eq!(payload["approval"]["id"], 12);
+        assert_eq!(payload["approval"]["digest"], "sha256:abc");
+        assert_eq!(payload["approval"]["decided_by"], "ops@example.com");
+        assert!(
+            payload["approval"]["url"]
+                .as_str()
+                .is_some_and(|url| url.contains("/a/12?signature="))
+        );
     }
 
     #[test]

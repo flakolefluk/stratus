@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **651 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **652 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -54,6 +54,7 @@
 > - **649** token rotation overlap
 > - **650** API usage attribution per token and client
 > - **651** bulk approval decisions
+> - **652** approval webhook delivery
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -117,7 +118,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 300 control-plane + 31 operator (451 total), 6 Go provider tests + 2 acceptance,
+- **Tests:** 302 control-plane + 31 operator (453 total), 6 Go provider tests + 2 acceptance,
   286 MCP tools, CLI 5; Rust client 238 models / 353 methods.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
@@ -143,6 +144,11 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 652 shipped:** approval webhooks. `approval.requested`,
+  `approval.decided`, and `approval.expired` POST to the organization's
+  `notification_url` from a spawned task, with a signed no-login link, optional
+  `STRATUS_APPROVAL_WEBHOOK_SECRET` HMAC, and delivery audit rows. Verified
+  live against a local listener for both request and decision events.
 - **Loop 651 shipped:** bulk approval decisions. `POST /api/approvals/bulk`
   decides many approvals with per-id skips, admin capability required; the
   dashboard inbox has checkboxes and bulk approve/reject, and CLI
@@ -412,9 +418,10 @@
      audit trail already name actors and clients; roll requests, deploys, and
      managed-resource time up per token/client so agent fleets can be charged
      and compared (ADR-0010 follow-up).
-  2. **Approval notifications.** The dashboard inbox now supports bulk
-     decisions (loop 651); add direct webhook delivery for
-     `approval.requested` (beyond audit subscriptions) and decision events.
+  2. **Agent fleet observability.** Usage attribution (650), bulk decisions
+     (651), and approval webhooks (652) are live. Next: roll usage into the
+     organization dashboard and alert on a token or client whose share or
+     spend jumps, so fleets can be watched without reading the audit log.
   3. **Public install/publishing.** Local-image install is verified (loop 629);
      publishing to ghcr needs an image-publishing decision, and a cold node
      needs a host. CNPG/Zot/BuildKit are still untested in the second release.

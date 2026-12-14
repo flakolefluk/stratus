@@ -8213,6 +8213,29 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Approval webhooks (loop 652)
+
+Approvals now leave the platform instead of only emailing:
+
+- When an approval is requested (`approval.requested`), decided
+  (`approval.decided`), or expires (`approval.expired`), the organization's
+  `notification_url` receives a JSON webhook. Delivery is fire-and-forget
+  (`laravel::task::spawn`), so a slow webhook cannot delay the API response.
+- Payload: `{"event", "approval": {id, kind, subject, summary, digest, status,
+  requested_by, expires_at, decided_by, decision_note, url}}` where `url` is
+  the signed no-login decision link. Headers `X-Stratus-Event` and
+  `X-Stratus-Approval` identify the delivery.
+- If `STRATUS_APPROVAL_WEBHOOK_SECRET` is set, the body is signed with
+  `X-Stratus-Signature: sha256=...`. Delivery outcomes are audited as
+  `approval.webhook_delivered` / `approval.webhook_failed`.
+- Only approvals tied to an application (directly or through an environment)
+  resolve an organization and therefore a webhook.
+
+Verified live: an application-scoped agent requested an approval and a local
+listener received `approval.requested` with the matching id, digest, and
+signed `/a/{id}` URL; approving it produced `approval.decided` with status
+`approved` and the deciding actor, and both deliveries were audited.
+
 ### Bulk approval decisions (loop 651)
 
 The approval inbox is now a working queue rather than a list:
