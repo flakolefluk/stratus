@@ -209,3 +209,13 @@ Then:
 
 HTTPS on `:18443` uses the internal CA, so browsers warn until it is trusted;
 use HTTP for local browsing.
+
+## Agent fleet setup
+
+After the first install:
+
+1. Read `docs/13-agent-quickstart.md` and `/llms.txt` on the control plane.
+2. Create a scoped token (`stratus token-create --name ... --scopes deploy --application ... --actor agent --budget 500 --allowed-clients 'stratus-cli/*'`).
+3. Point agents at `stratus mcp-config claude` (or codex/cursor/opencode/json) for MCP, or the CLI with `STRATUS_TOKEN`.
+4. Set the organization `notification_url` (Organizations page) and use `stratus org-webhook-test <org>`; approvals, budget warnings, usage spikes, and token-expiry alerts then retry through the delivery log.
+5. Keep destructive actions behind approvals with `--require-approval`; humans decide with `stratus approval-decide` or the signed email link, and can bulk-decide in the dashboard.

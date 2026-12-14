@@ -8213,6 +8213,14 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Documentation refresh for the fleet features (loop 686)
+
+README, `docs/10`, and the install runbook were stale after loops 650-685.
+They now describe the agent-fleet surface (scopes, budgets, client pins,
+body-bound approvals, human-only decisions, usage attribution/series/spikes,
+retrying webhooks) and carry the current counts: 305 control-plane tests, 31
+operator tests, 290 MCP tools, and the stdio + remote HTTP transports.
+
 ### Token and series MCP resources (loop 685)
 
 Agents can inspect the fleet and its trends directly:
