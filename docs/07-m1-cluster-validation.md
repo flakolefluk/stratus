@@ -8213,6 +8213,58 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Retrying approved actions from the CLI and MCP (loop 666)
+
+A `202 approval_required` used to leave agents to construct the retry by hand:
+
+- CLI has a global `--approval <id>` (or `STRATUS_APPROVAL`), forwarded as
+  `X-Stratus-Approval` on every request. A 202 now fails with a message that
+  names the approval id and the exact retry flag.
+- MCP tools accept `_approval` in their arguments; the server strips it from
+  the tool input and attaches the header for that call.
+- The dashboard and signed links are unchanged.
+- Verification exposed a bypass: `X-Stratus-Confirm: true` skipped
+  `require_approval` entirely. The gate now requires an approved request
+  regardless of confirmation, and the CLI treats `202` as an error instead of
+  reporting a delete as done.
+
+Verified live: an agent token hit 202 (including with a confirm header), a
+human approved, and the same CLI command with `--approval` executed; the MCP
+tool with `_approval` consumed a second approved request.
+
+### Daily API usage series (loop 665)
+
+Fleet trends are now queryable and visible:
+
+- `GET /api/usage/api/series?days=30[&organization=&token=&client=]` returns
+  zero-filled UTC-day buckets; the sum matches the attribution report for the
+  same filters, give or take the report request itself (metered before it
+  runs).
+- The dashboard `/usage` page renders the same series as a simple bar row
+  above the per-token table.
+- CLI `usage-api-series` and MCP `get_api_usage_series` read the endpoint.
+
+Verified live: seven buckets started at UTC midnight, their total matched the
+7-day report within its own metered request, a token and a client filter each
+showed the two probe requests on the current day, and the dashboard data
+carried the series.
+
+### Approval reminders for every approval (loop 664)
+
+Reminders previously covered only queued deployments and only email. They now
+cover every pending approval (deployment and action) over webhook and email:
+
+- `approvals:remind` and the daily schedule scan approvals older than
+  `STRATUS_APPROVAL_REMINDER_HOURS` (default 12), skip expired ones, and send
+  `approval.reminder` to the organization webhook through the retrying
+  delivery log, plus email to the application/org address when set.
+- A 24-hour `approval.reminder` audit row keyed to the approval id suppresses
+  repeats; metadata names the channels and delivery id.
+
+Verified live: a backdated action approval produced one reminder webhook with
+the signed `/a/{id}` link, a delivered `approval.reminder` row, and an audit
+row; a second run sent nothing.
+
 ### Per-token rate limits (loop 663)
 
 Fleet fairness no longer depends on one platform-wide window:

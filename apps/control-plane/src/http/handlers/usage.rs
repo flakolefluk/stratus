@@ -158,6 +158,39 @@ pub async fn api_index(Query(query): Query<ApiUsageQuery>) -> Response {
     }
 }
 
+#[laravel::query]
+pub struct ApiSeriesQuery {
+    #[default = 30]
+    #[validate(min_value(1), max_value(365))]
+    days: u32,
+    #[validate(max_length(120))]
+    organization: Option<String>,
+    token: Option<i64>,
+    #[validate(max_length(100))]
+    client: Option<String>,
+}
+
+/// Daily request buckets for charts and sparklines.
+pub async fn api_series(Query(query): Query<ApiSeriesQuery>) -> Response {
+    let (organization_id, allowed) = match scope(query.organization.as_ref()).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
+
+    match api_usage::series(
+        query.days,
+        organization_id,
+        allowed,
+        query.token,
+        query.client.as_deref(),
+    )
+    .await
+    {
+        Ok(points) => Json(points).into_response(),
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
 /// Tokens whose last 24 hours dwarf their prior week.
 pub async fn api_spikes(Query(query): Query<ApiUsageQuery>) -> Response {
     let (organization_id, allowed) = match scope(query.organization.as_ref()).await {
@@ -234,6 +267,9 @@ pub async fn page(Query(query): Query<UsageQuery>) -> laravel::Result<Page> {
         }
     };
     let organizations = visible_organizations(allowed.as_ref()).await.unwrap_or_default();
+    let series = api_usage::series(query.days, organization_id, allowed.clone(), None, None)
+        .await
+        .unwrap_or_default();
     let api = api_usage::report(query.days, organization_id, allowed)
         .await
         .unwrap_or(api_usage::ApiUsageReport {
@@ -252,6 +288,7 @@ pub async fn page(Query(query): Query<UsageQuery>) -> laravel::Result<Page> {
             report => report,
             current => current,
             api => api,
+            series => series,
             organizations => organizations,
             organization => query.organization,
             days => query.days

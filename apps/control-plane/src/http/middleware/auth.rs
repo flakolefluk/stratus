@@ -369,7 +369,9 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
         let preview = truthy_flag(&request, "x-stratus-dry-run");
         let agent = token.actor == "agent";
 
-        if !confirmed {
+        // Confirmation never bypasses `require_approval`: such a token always
+        // needs an approved action request, even if it sends the confirm flag.
+        if !confirmed || (agent && token.require_approval) {
             let method = request.method().as_str().to_ascii_uppercase();
             let native_preview = if preview || agent {
                 if matches!(method.as_str(), "POST" | "PUT" | "PATCH") {

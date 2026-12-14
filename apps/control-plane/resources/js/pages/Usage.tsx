@@ -30,6 +30,7 @@ type ApiToken = {
     cost_micros: number;
     clients: ApiClient[];
 };
+type ApiPoint = { period_start: string; requests: number };
 type ApiUsage = {
     days: number;
     requests: number;
@@ -56,6 +57,7 @@ export default function Usage({
     report,
     current,
     api,
+    series,
     organizations,
     organization,
     days,
@@ -63,11 +65,13 @@ export default function Usage({
     report: Report;
     current: Current[];
     api: ApiUsage;
+    series: ApiPoint[];
     organizations: { slug: string; name: string }[];
     organization: string | null;
     days: number;
 }) {
     const filter = organization ? `&organization=${encodeURIComponent(organization)}` : '';
+    const peak = Math.max(1, ...series.map((point) => point.requests));
 
     return (
         <main className="mx-auto max-w-4xl p-8">
@@ -165,6 +169,23 @@ export default function Usage({
                 {report.applications.length === 0 && (
                     <p className="mt-2 text-sm text-neutral-500">No application usage.</p>
                 )}
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">API requests per day</h2>
+                <div className="mt-3 flex h-24 items-end gap-1 rounded border p-2">
+                    {series.map((point) => (
+                        <div
+                            key={point.period_start}
+                            title={`${point.period_start.slice(0, 10)}: ${point.requests.toLocaleString()} requests`}
+                            className="min-w-0 flex-1 rounded-sm bg-neutral-800"
+                            style={{ height: `${Math.max(2, (point.requests / peak) * 100)}%` }}
+                        />
+                    ))}
+                </div>
+                <p className="mt-1 text-xs text-neutral-500">
+                    {series.length} day(s), peak {peak.toLocaleString()} request(s).
+                </p>
             </section>
 
             <section className="mt-10">

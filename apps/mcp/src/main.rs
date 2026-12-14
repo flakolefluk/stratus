@@ -27,6 +27,8 @@ struct Api {
     confirm: bool,
     /// Send `X-Stratus-Dry-Run`, asking for a server-generated plan.
     dry_run: bool,
+    /// Send `X-Stratus-Approval`, retrying an approved action request.
+    approval: Option<i64>,
 }
 
 impl Api {
@@ -43,6 +45,7 @@ impl Api {
             http: reqwest::Client::new(),
             confirm: false,
             dry_run: false,
+            approval: None,
         }
     }
 
@@ -54,7 +57,15 @@ impl Api {
             http: self.http.clone(),
             confirm,
             dry_run,
+            approval: None,
         }
+    }
+
+    /// The same client, attaching an approved action-approval id.
+    fn with_approval(mut self, approval: i64) -> Self {
+        self.approval = Some(approval);
+
+        self
     }
 
     fn url(&self, path: &str) -> String {
@@ -73,6 +84,9 @@ impl Api {
         }
         if self.dry_run {
             request = request.header("x-stratus-dry-run", "true");
+        }
+        if let Some(approval) = self.approval {
+            request = request.header("x-stratus-approval", approval.to_string());
         }
 
         request
@@ -3048,6 +3062,19 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "get_api_usage_series",
+            "description": "Daily API request totals for charts, optionally filtered by token or client.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "days": { "type": "integer", "default": 30, "minimum": 1, "maximum": 365 },
+                    "organization": { "type": "string" },
+                    "token": { "type": "integer" },
+                    "client": { "type": "string" }
+                }
+            }
+        },
+        {
             "name": "get_api_usage_spikes",
             "description": "Show tokens whose last 24 hours dwarf their prior weekly API volume.",
             "inputSchema": {
@@ -4059,6 +4086,11 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
     let arguments = gate.arguments;
     // The control plane owns the effect policy; forward the decision.
     let api = api.effect(gate.confirm, gate.dry_run);
+    // `_approval` lets an agent retry a 202 with a human-approved request.
+    let api = match arguments.get("_approval").and_then(Value::as_i64) {
+        Some(approval) => api.with_approval(approval),
+        None => api,
+    };
 
     let text = match name {
         "status" => pretty(api.health().await?),
@@ -5375,6 +5407,21 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             }
             let report: Value = api.get(&path).await?;
             pretty(report)
+        }
+        "get_api_usage_series" => {
+            let days = arguments.get("days").and_then(Value::as_u64).unwrap_or(30);
+            let mut path = format!("/usage/api/series?days={days}");
+            if let Some(organization) = arguments.get("organization").and_then(Value::as_str) {
+                path.push_str(&format!("&organization={}", urlencode(organization)));
+            }
+            if let Some(token) = arguments.get("token").and_then(Value::as_i64) {
+                path.push_str(&format!("&token={token}"));
+            }
+            if let Some(client) = arguments.get("client").and_then(Value::as_str) {
+                path.push_str(&format!("&client={}", urlencode(client)));
+            }
+            let points: Value = api.get(&path).await?;
+            pretty(points)
         }
         "get_api_usage_spikes" => {
             let mut path = "/usage/api/spikes".to_string();
@@ -7115,6 +7162,7 @@ mod tests {
             "get_usage",
             "get_api_usage",
             "get_api_usage_spikes",
+            "get_api_usage_series",
             "export_usage",
             "list_resource_grants",
             "set_resource_grant",

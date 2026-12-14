@@ -1773,6 +1773,11 @@ pub struct ApiUsageClient {
     pub cost_micros: Option<i64>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ApiUsagePoint {
+    pub period_start: Option<String>,
+    pub requests: Option<i64>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ApiUsageSpike {
     pub token_id: Option<i64>,
     pub token_name: Option<String>,
@@ -4260,6 +4265,10 @@ impl Client {
     /// Download the per-token/client API usage report as CSV
     pub async fn export_api_usage(&self, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
         self.request_value("GET", &"/usage/api/export", query, None).await
+    }
+    /// Daily API request totals for charts
+    pub async fn get_api_usage_series(&self, query: &[(&str, &str)]) -> Result<Vec<ApiUsagePoint>, Error> {
+        self.request("GET", &"/usage/api/series", query, None).await
     }
     /// Tokens whose last 24 hours dwarf their prior weekly API volume
     pub async fn get_api_usage_spikes(&self, query: &[(&str, &str)]) -> Result<Vec<ApiUsageSpike>, Error> {

@@ -27,6 +27,11 @@ struct Cli {
     #[arg(long, global = true, env = "STRATUS_CONFIRM")]
     yes: bool,
 
+    /// Approved action-approval id to attach (`X-Stratus-Approval`) when
+    /// retrying a request that returned 202 approval_required.
+    #[arg(long, global = true, env = "STRATUS_APPROVAL")]
+    approval: Option<i64>,
+
     #[command(subcommand)]
     command: Command,
 }
@@ -927,6 +932,17 @@ enum Command {
         days: u32,
         #[arg(long)]
         organization: Option<String>,
+    },
+    /// Show daily API request totals.
+    UsageApiSeries {
+        #[arg(long, default_value_t = 30)]
+        days: u32,
+        #[arg(long)]
+        organization: Option<String>,
+        #[arg(long)]
+        token: Option<i64>,
+        #[arg(long)]
+        client: Option<String>,
     },
     /// Show tokens whose API usage spiked versus the prior week.
     UsageApiSpikes {
@@ -2231,15 +2247,17 @@ struct Client {
     token: Option<String>,
     http: reqwest::Client,
     confirm: bool,
+    approval: Option<i64>,
 }
 
 impl Client {
-    fn new(api_url: impl Into<String>, token: Option<String>, confirm: bool) -> Self {
+    fn new(api_url: impl Into<String>, token: Option<String>, confirm: bool, approval: Option<i64>) -> Self {
         Self {
             base: api_url.into().trim_end_matches('/').to_string(),
             token,
             http: reqwest::Client::new(),
             confirm,
+            approval,
         }
     }
 
@@ -2264,6 +2282,9 @@ impl Client {
         }
         if env_flag("STRATUS_DRY_RUN") {
             request = request.header("x-stratus-dry-run", "true");
+        }
+        if let Some(approval) = self.approval {
+            request = request.header("x-stratus-approval", approval.to_string());
         }
 
         request
@@ -2387,17 +2408,17 @@ impl Client {
             .send()
             .await
             .with_context(|| format!("DELETE {}", self.api(path)))?;
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
 
-        if response.status().is_success() {
+        if let Some(message) = approval_required_message(&body) {
+            bail!("{message}");
+        }
+        if status.is_success() {
             return Ok(());
         }
 
-        bail!(
-            "DELETE {} failed: {} {}",
-            self.api(path),
-            response.status(),
-            response.text().await.unwrap_or_default()
-        )
+        bail!("DELETE {} failed: {} {}", self.api(path), status, body)
     }
 
     async fn delete_json<T: DeserializeOwned>(&self, path: &str) -> anyhow::Result<T> {
@@ -2422,12 +2443,54 @@ impl Client {
     }
 }
 
+/// A `202 approval_required` body turned into an actionable error, if it is one.
+fn approval_required_message(body: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(body).ok()?;
+    if value.get("code").and_then(serde_json::Value::as_str) != Some("approval_required") {
+        return None;
+    }
+    let id = value
+        .get("approval_id")
+        .and_then(serde_json::Value::as_i64)
+        .unwrap_or(0);
+    let summary = value
+        .get("summary")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("destructive action");
+
+    Some(format!(
+        "approval required: {summary}. After a human approves it, retry the same command with --approval {id} (or STRATUS_APPROVAL={id})."
+    ))
+}
+
 async fn decode<T: DeserializeOwned>(response: reqwest::Response) -> anyhow::Result<T> {
     let status = response.status();
     let body = response.text().await.unwrap_or_default();
 
     if !status.is_success() {
         bail!("request failed: {status} {body}");
+    }
+
+    if status == reqwest::StatusCode::ACCEPTED {
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&body)
+            && value.get("code").and_then(serde_json::Value::as_str) == Some("approval_required")
+        {
+            bail!(
+                "approval required: {}. After a human approves it, retry the same command with --approval {} (or STRATUS_APPROVAL={}).",
+                value
+                    .get("summary")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("destructive action"),
+                value
+                    .get("approval_id")
+                    .and_then(serde_json::Value::as_i64)
+                    .unwrap_or(0),
+                value
+                    .get("approval_id")
+                    .and_then(serde_json::Value::as_i64)
+                    .unwrap_or(0),
+            );
+        }
     }
 
     serde_json::from_str(&body).with_context(|| format!("failed to decode response: {body}"))
@@ -2828,7 +2891,7 @@ async fn main() -> ExitCode {
         .clone()
         .or_else(|| config.api_url.clone())
         .unwrap_or_else(|| "http://127.0.0.1:8000".to_string());
-    let client = Client::new(api_url, cli.token.clone(), cli.yes);
+    let client = Client::new(api_url, cli.token.clone(), cli.yes, cli.approval);
 
     match run(cli, client, &config).await {
         Ok(()) => ExitCode::SUCCESS,
@@ -5775,6 +5838,33 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 }
                 if report["price_micros_per_1k_requests"].as_i64().unwrap_or(0) == 0 {
                     println!("(no per-request price configured; costs are zero)");
+                }
+            }
+        }
+        Command::UsageApiSeries {
+            days,
+            organization,
+            token,
+            client: client_filter,
+        } => {
+            let mut path = format!("/usage/api/series?days={days}");
+            if let Some(organization) = organization {
+                path.push_str(&format!("&organization={organization}"));
+            }
+            if let Some(token) = token {
+                path.push_str(&format!("&token={token}"));
+            }
+            if let Some(client) = &client_filter {
+                path.push_str(&format!("&client={}", url_encode(client)));
+            }
+            let points: serde_json::Value = client.get(&path).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&points)?);
+            } else {
+                for point in points.as_array().cloned().unwrap_or_default() {
+                    let day = point["period_start"].as_str().unwrap_or("?").get(..10).unwrap_or("?");
+                    println!("{} {:>8}", day, point["requests"].as_i64().unwrap_or(0));
                 }
             }
         }
@@ -9308,7 +9398,7 @@ mod tests {
 
     #[test]
     fn api_paths_are_built_from_the_base_url() {
-        let client = Client::new("http://127.0.0.1:8000/", None, false);
+        let client = Client::new("http://127.0.0.1:8000/", None, false, None);
         assert_eq!(client.api("/applications"), "http://127.0.0.1:8000/api/applications");
     }
 }

@@ -318,6 +318,72 @@ pub fn is_spike(recent: i64, baseline_daily: f64, factor: f64, min_requests: i64
     baseline_daily >= 1.0 && recent >= min_requests && recent as f64 >= baseline_daily * factor
 }
 
+/// First second of the UTC day containing `timestamp`.
+pub fn day_start(timestamp: &laravel::time::Timestamp) -> i64 {
+    timestamp.as_second().div_euclid(86_400) * 86_400
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ApiUsagePoint {
+    pub period_start: laravel::time::Timestamp,
+    pub requests: i64,
+}
+
+/// Daily request buckets, zero-filled across the whole window. Optional token
+/// and client filters keep the series small enough for charts and sparklines.
+pub async fn series(
+    days: u32,
+    organization_id: Option<i64>,
+    allowed_organizations: Option<Vec<i64>>,
+    token_id: Option<i64>,
+    client: Option<&str>,
+) -> Result<Vec<ApiUsagePoint>, String> {
+    let days = days.clamp(1, 365);
+    let today = day_start(&laravel::now().into());
+    let first = today - i64::from(days - 1) * 86_400;
+    let since: laravel::time::Timestamp =
+        laravel::time::Timestamp::from_second(first).map_err(|error| error.to_string())?;
+    let records = ApiUsageRecord::query()
+        .filter(ApiUsageRecord::period_start.ge(since))
+        .get()
+        .await
+        .map_err(|error| error.to_string())?;
+    let client = client.map(str::trim).filter(|client| !client.is_empty());
+    let mut buckets: BTreeMap<i64, i64> = BTreeMap::new();
+
+    for record in records {
+        if let Some(organization) = organization_id
+            && record.organization_id != Some(organization)
+        {
+            continue;
+        }
+        if let Some(allowed) = &allowed_organizations
+            && record.organization_id.is_none_or(|id| !allowed.contains(&id))
+        {
+            continue;
+        }
+        if token_id.is_some_and(|token| record.token_id != token) {
+            continue;
+        }
+        if client.is_some_and(|client| record.client != client) {
+            continue;
+        }
+        *buckets.entry(day_start(&record.period_start)).or_default() += record.requests;
+    }
+
+    let mut points = Vec::new();
+    let mut day = first;
+    while day <= today {
+        points.push(ApiUsagePoint {
+            period_start: laravel::time::Timestamp::from_second(day).map_err(|error| error.to_string())?,
+            requests: buckets.get(&day).copied().unwrap_or(0),
+        });
+        day += 86_400;
+    }
+
+    Ok(points)
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct ApiUsageSpike {
     pub token_id: i64,
@@ -501,6 +567,14 @@ mod tests {
         assert_eq!(bucket.as_second(), 1_700_000_000 - 1_700_000_000 % 3_600);
         assert_eq!(bucket.as_second() % 3_600, 0);
         assert!(bucket.as_second() <= now.as_second());
+    }
+
+    #[test]
+    fn days_start_at_utc_midnight() {
+        let timestamp = Timestamp::from_second(1_700_003_456).expect("valid timestamp");
+
+        assert_eq!(day_start(&timestamp), 1_700_000_000 - 1_700_000_000 % 86_400);
+        assert_eq!(day_start(&timestamp) % 86_400, 0);
     }
 
     #[test]

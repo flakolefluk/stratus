@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **663 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **666 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -66,6 +66,9 @@
 > - **661** Siren end-to-end regression with an agent deploy token
 > - **662** agents cannot decide approvals
 > - **663** per-token rate limits
+> - **664** approval reminders for every approval
+> - **665** daily API usage series
+> - **666** approval retry from CLI and MCP
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -130,8 +133,8 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 304 control-plane + 31 operator (455 total), 6 Go provider tests + 2 acceptance,
-  287 MCP tools, CLI 5; Rust client 239 models / 354 methods.
+- **Tests:** 305 control-plane + 31 operator (456 total), 6 Go provider tests + 2 acceptance,
+  288 MCP tools, CLI 5; Rust client 240 models / 355 methods.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
   `KUBECONFIG`) before starting it, and after deleting a test cluster.
@@ -156,6 +159,19 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 666 shipped:** approval retry from CLI and MCP. Global
+  `--approval`/`STRATUS_APPROVAL` and `_approval` tool arguments forward
+  `X-Stratus-Approval`; a CLI 202 explains the exact retry. Verification found
+  and fixed a confirm-header bypass of `require_approval` and a CLI delete
+  that treated 202 as success.
+- **Loop 665 shipped:** daily API usage series. `/api/usage/api/series`
+  returns zero-filled UTC-day buckets with optional organization/token/client
+  filters, the Usage page draws them, and CLI/MCP expose the data. Verified
+  live: totals matched the report and filters isolated a probe token.
+- **Loop 664 shipped:** approval reminders for every approval. `approvals:remind`
+  covers deployment and action approvals, sends `approval.reminder` over the
+  retrying webhook path plus email, and holds a 24h cooldown via audit.
+  Verified live on a backdated action approval.
 - **Loop 663 shipped:** per-token rate limits. `rate_limit_override` replaces
   the platform window for a token; rows show override and effective limit.
   Verified live at 2/minute while a sibling token kept the default.

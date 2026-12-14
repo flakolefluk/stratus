@@ -4809,6 +4809,39 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiUsageReport"
+  /usage/api/series:
+    get:
+      operationId: getApiUsageSeries
+      summary: Daily API request totals for charts
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            default: 30
+            minimum: 1
+            maximum: 365
+        - name: organization
+          in: query
+          schema:
+            type: string
+        - name: token
+          in: query
+          schema:
+            type: integer
+        - name: client
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Daily buckets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiUsagePoint"
   /usage/api/spikes:
     get:
       operationId: getApiUsageSpikes
@@ -8785,6 +8818,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiUsageClient"
+    ApiUsagePoint:
+      type: object
+      properties:
+        period_start:
+          type: string
+        requests:
+          type: integer
     ApiUsageSpike:
       type: object
       properties:

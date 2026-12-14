@@ -104,7 +104,7 @@ a changed release needs a new request, and expired approvals cancel the deploy.
   (admin capability), and per-id failures come back in `skipped`. Approval
   webhooks (`approval.requested`/`decided`/`expired`) go to the organization's
   notification URL when configured; `GET /api/usage/api/spikes` flags fleet
-  volume spikes; MCP serves them as `stratus://usage/api` and
+  volume spikes; `GET /api/usage/api/series` returns daily buckets. MCP serves them as `stratus://usage/api` and
   `stratus://usage/api/spikes` with a `review_fleet_usage` prompt. A token with
   `allowed_clients` only works from those client
   labels; other or missing clients get `403 client_not_allowed`.
