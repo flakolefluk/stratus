@@ -8213,6 +8213,17 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### CLI stops on a deployment awaiting approval (loop 673)
+
+`stratus deploy` used to poll a queued deployment forever when staging required
+approval. It now recognizes `awaiting_approval`, prints the approval id and a
+pointer to the signed link, and returns instead of waiting; the deploy starts
+when a human approves.
+
+Verified live with staging in approval mode: the agent deploy returned in under
+15 seconds with the approval message, a human approved, and the same deployment
+reached `succeeded`; the flag and probe credential were then removed.
+
 ### Dashboard fleet card (loop 672)
 
 The landing page now surfaces the agent fleet:

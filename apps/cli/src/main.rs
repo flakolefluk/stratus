@@ -2882,6 +2882,12 @@ struct DeployResponse {
     status: String,
     #[serde(default)]
     environment: Option<String>,
+    #[serde(default)]
+    approval_id: Option<i64>,
+    #[serde(default)]
+    approval_digest: Option<String>,
+    #[serde(default)]
+    approval_expires_at: Option<String>,
 }
 
 #[tokio::main]
@@ -4170,6 +4176,18 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 println!("{}", serde_json::to_string_pretty(&response)?);
             } else {
                 println!("deployment {} {}", response.deployment_id, response.status);
+            }
+
+            if response.status == "awaiting_approval" {
+                if !cli.json {
+                    match response.approval_id {
+                        Some(approval) => println!(
+                            "a human must approve request {approval}; the deployment starts after that. Use `stratus approval-show {approval}` for the signed link.",
+                        ),
+                        None => println!("a human must approve this deployment; it starts after that."),
+                    }
+                }
+                return Ok(());
             }
 
             if no_wait {
