@@ -8213,6 +8213,13 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Decision log (loop 730)
+
+`docs/33-decision-log.md` indexes the ADRs with status, code mapping, open
+decisions, and the rules for superseding a decision.
+
+No code changed.
+
 ### Final state (loop 729)
 
 End of pass: CI/doctor green, health/`/llms.txt`/MCP 200, 6 pods, deployment
