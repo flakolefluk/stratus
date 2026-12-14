@@ -8213,6 +8213,23 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Approval notifications and dashboard count (loop 643)
+
+Requests now announce themselves:
+
+- Every approval creation records an `approval.requested` audit event
+  (kind, digest, summary, requester), so audit subscriptions and webhooks fire
+  for both deployment and action requests.
+- Action approvals email the application's notification address with a
+  dedicated template (summary, digest, deadline, signed link), when the token
+  is application-scoped. Deployment approvals keep their existing email.
+- The dashboard index shows a "N approvals waiting" banner linking to
+  `/approvals`; the count respects the viewer's access.
+
+Verified live: a pending action request appeared in the audit log as
+`approval.requested`, the dashboard payload reported `pending_approvals: 1`
+for an authenticated session, and deciding the request cleared the count.
+
 ### MCP tool profiles (loop 642)
 
 The MCP server can expose a curated catalog per client instead of all 284

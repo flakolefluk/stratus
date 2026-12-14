@@ -221,10 +221,21 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
                             Err(response) => return Ok(response),
                         }
                     } else {
+                        // The audit actor is scoped after this gate, so name the
+                        // credential here.
+                        let requested_by = match token.user_id {
+                            Some(id) => User::query()
+                                .filter(User::id.eq(id))
+                                .first()
+                                .await?
+                                .map(|user| user.email)
+                                .unwrap_or_else(|| token.name.clone()),
+                            None => token.name.clone(),
+                        };
                         let approval = crate::services::approvals::request_action(
                             request.method().as_str(),
                             request.path(),
-                            crate::services::audit::actor(),
+                            requested_by,
                             token.application_id,
                             token.environment_id,
                         )

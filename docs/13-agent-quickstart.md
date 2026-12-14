@@ -78,7 +78,8 @@ an expiry. The agent should report that state instead of retrying. The approver
 can approve, reject, amend (request changes), or ask a question; a decision is
 bound to the digest, so a different release needs a new request. Approvals
 expire (`STRATUS_APPROVAL_TTL_HOURS`, default 48) and then cancel the
-deployment.
+deployment. Approval requests also appear on the dashboard and in the
+application's notification email; agent action requests follow the same flow.
 
 ## 4. Safety
 

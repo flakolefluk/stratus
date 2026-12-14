@@ -199,6 +199,14 @@ kind. CNPG 1.31.0's CRDs exceed the client-side apply annotation limit; use
 `kubectl apply --server-side --force-conflicts`. The first install surfaced a
 real chart bug (bundled URL password), which is the point of the harness.
 
+### Approval notifications (loop 643)
+
+Small slice: an audit `approval.requested` event for both kinds, an action
+approval email, and a dashboard pending count. It surfaced an attribution bug:
+the effect gate runs before the audit actor scope is installed, so action
+approvals were recorded as `api`. The middleware now names the credential (user
+email when bound, otherwise the token name) before creating the request.
+
 ### Action approvals (loop 641)
 
 Built on the loop-640 approval record instead of a second mechanism: a token

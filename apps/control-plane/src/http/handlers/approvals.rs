@@ -35,6 +35,23 @@ async fn environment_of(approval: &Approval) -> Option<Environment> {
     Environment::find_or_fail(approval.environment_id).await.ok()
 }
 
+/// Count pending approvals the current principal may view.
+pub async fn pending_count() -> usize {
+    let approvals = Approval::query()
+        .filter(Approval::status.eq(service::PENDING))
+        .get()
+        .await
+        .unwrap_or_default();
+    let mut count = 0;
+    for approval in approvals {
+        if can_view(&approval).await {
+            count += 1;
+        }
+    }
+
+    count
+}
+
 /// Read access for an approval: scoped resources use environment access;
 /// action requests without an environment need a platform admin.
 async fn can_view(approval: &Approval) -> bool {

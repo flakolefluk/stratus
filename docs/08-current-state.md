@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **642 loops**. This pass (610-637) completed multi-cluster end
+> Snapshot after **643 loops**. This pass (610-637) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL story, verified a CNPG install, and started
 > the agent-first program:
@@ -44,6 +44,7 @@
 > - **640** digest-bound approvals
 > - **641** action approvals for agent tokens
 > - **642** MCP tool profiles
+> - **643** approval notifications and dashboard count
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA. Agent-first next: scopes/budgets,
@@ -115,6 +116,12 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 643 shipped:** approval notifications. Approval creation records
+  `approval.requested` (audit subscriptions/webhooks fire for both kinds),
+  action approvals email the application's notification address with digest,
+  deadline, and signed link, and the dashboard shows a pending-approval banner
+  with an access-filtered count. Verified live via the audit log and the
+  dashboard payload.
 - **Loop 642 shipped:** MCP tool profiles. `STRATUS_MCP_PROFILE`/`--profile`
   selects `read` (read-only), `deploy` (read + deploy/rollback/cancel/canary/
   commands/preview-create/retry), or `admin` (all 284). `tools/list` is

@@ -8,7 +8,13 @@ type Application = {
     repository?: string | null;
 };
 
-export default function Dashboard({ applications }: { applications: Application[] }) {
+export default function Dashboard({
+    applications,
+    pending_approvals,
+}: {
+    applications: Application[];
+    pending_approvals: number;
+}) {
     return (
         <main className="mx-auto max-w-4xl p-8">
             <header className="mb-8">
@@ -20,6 +26,13 @@ export default function Dashboard({ applications }: { applications: Application[
                 <p className="mt-2 text-neutral-600">
                     Laravel Rust environments on your own Kubernetes cluster.
                 </p>
+                {pending_approvals > 0 && (
+                    <p className="mt-3 inline-block rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm">
+                        <a className="font-medium underline" href="/approvals">
+                            {pending_approvals} approval{pending_approvals === 1 ? '' : 's'} waiting
+                        </a>
+                    </p>
+                )}
                 <form method="get" action="/search" className="mt-4 flex items-center gap-2">
                     <input
                         type="text"

@@ -89,8 +89,9 @@ a changed release needs a new request, and expired approvals cancel the deploy.
 - Secrets are write-only: set values with `set_env_secret`; never ask for or
   print them.
 - Production deploys respect environment approval settings. Approvals are
-  digest-bound, signed, and expiring; `list_approvals` shows pending requests
-  and `decide_approval` records approve/reject/amend/ask.
+  digest-bound, signed, expiring, announced by email and audit events, and
+  counted on the dashboard; `list_approvals` shows pending requests and
+  `decide_approval` records approve/reject/amend/ask.
 - A token with `require_approval` gets `202` (`code: approval_required`) for a
   destructive call; retry the identical request with `X-Stratus-Approval:
   <approval_id>` after a human approves. Each approval runs once.

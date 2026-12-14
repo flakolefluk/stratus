@@ -120,6 +120,18 @@ pub struct ApprovalMail {
     pub expires_at: String,
 }
 
+/// Destructive action awaiting a human decision.
+#[derive(Mailable)]
+#[mail(subject = "{application}: action needs approval", view = "mail.action-approval")]
+pub struct ActionApprovalMail {
+    pub application: String,
+    pub requested_by: String,
+    pub summary: String,
+    pub digest: String,
+    pub url: String,
+    pub expires_at: String,
+}
+
 /// Periodic usage digest.
 #[derive(Mailable)]
 #[mail(subject = "{organization}: usage digest", view = "mail.usage-digest")]

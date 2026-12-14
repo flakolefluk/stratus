@@ -115,7 +115,7 @@ pub async fn request_action(
     let expires_at: Timestamp = laravel::now().plus(ttl_hours().hours()).into();
     let summary = format!("{} {}", method.to_ascii_uppercase(), subject);
 
-    create!(Approval {
+    let approval = create!(Approval {
         kind: ACTION.to_string(),
         deployment_id: None,
         application_id: application_id.unwrap_or(0),
@@ -133,7 +133,45 @@ pub async fn request_action(
         consumed_at: None,
     })
     .await
-    .map_err(|error| error.to_string())
+    .map_err(|error| error.to_string())?;
+
+    crate::services::audit::record(
+        "approval.requested",
+        "approval",
+        &approval.id.to_string(),
+        serde_json::json!({
+            "kind": ACTION,
+            "digest": approval.digest,
+            "summary": approval.summary,
+            "requested_by": approval.requested_by,
+        }),
+    )
+    .await;
+
+    if let Some(application_id) = application_id
+        && let Ok(Some(application)) = crate::models::Application::query()
+            .filter(crate::models::Application::id.eq(application_id))
+            .first()
+            .await
+        && let Some(email) = application
+            .notifications_email
+            .as_deref()
+            .filter(|email| !email.trim().is_empty())
+        && let Err(error) = laravel::mail::to(email)
+            .send(crate::mail::ActionApprovalMail {
+                application: application.name.clone(),
+                requested_by: approval.requested_by.clone(),
+                summary: approval.summary.clone(),
+                digest: approval.digest.clone(),
+                url: link(&approval),
+                expires_at: approval.expires_at.to_string(),
+            })
+            .await
+    {
+        tracing::warn!(%error, "action approval email failed");
+    }
+
+    Ok(approval)
 }
 
 /// Mark an approved action request as used, once.
@@ -196,7 +234,7 @@ pub async fn request_deployment(
     );
     let expires_at: Timestamp = laravel::now().plus(ttl_hours().hours()).into();
 
-    create!(Approval {
+    let approval = create!(Approval {
         kind: "deployment".to_string(),
         deployment_id: Some(deployment.id),
         application_id: environment.application_id,
@@ -214,7 +252,22 @@ pub async fn request_deployment(
         consumed_at: None,
     })
     .await
-    .map_err(|error| error.to_string())
+    .map_err(|error| error.to_string())?;
+
+    crate::services::audit::record(
+        "approval.requested",
+        "approval",
+        &approval.id.to_string(),
+        serde_json::json!({
+            "kind": DEPLOYMENT,
+            "digest": approval.digest,
+            "summary": approval.summary,
+            "requested_by": approval.requested_by,
+        }),
+    )
+    .await;
+
+    Ok(approval)
 }
 
 pub async fn pending_for_deployment(deployment_id: i64) -> Option<Approval> {

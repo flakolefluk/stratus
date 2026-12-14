@@ -61,8 +61,9 @@ pub async fn index() -> laravel::Result<Page> {
     }
 
     let applications = visible;
+    let pending_approvals = crate::http::handlers::approvals::pending_count().await;
 
-    Ok(inertia::render("Dashboard", props! { applications }))
+    Ok(inertia::render("Dashboard", props! { applications, pending_approvals }))
 }
 
 async fn bucket_credentials_ready(secrets: Option<&Api<Secret>>, name: &str) -> bool {
