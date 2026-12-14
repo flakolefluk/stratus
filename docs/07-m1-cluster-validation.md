@@ -8213,6 +8213,15 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Upgrade guide (loop 723)
+
+`docs/28-upgrade-guide.md` covers the upgrade order (control plane -> operator
+-> gateway -> clients), forward-only migrations, compatibility notes (body
+digests, confirm bypass removal, unknown slugs, pins, scope ladder), rollback,
+agent upgrades, post-upgrade checks, and versioning policy.
+
+No code changed.
+
 ### Release-candidate CI and live checks (loop 722)
 
 `make ci` passed and `make doctor` passed on the release-candidate head.
