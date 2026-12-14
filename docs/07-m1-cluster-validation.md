@@ -8213,6 +8213,14 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Pass summary (loop 732)
+
+`docs/34-pass-summary.md` condenses loops 638-731 into one page: shipped
+features, verification numbers, open blockers, and resume steps. README links
+it.
+
+No code changed.
+
 ### Resume prompt (loop 731)
 
 docs/08 gained a copy-paste resume prompt for the post-compaction session,
