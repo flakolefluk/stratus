@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **712 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **713 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -115,6 +115,7 @@
 > - **710** final compaction handoff
 > - **711** testing and verification guide
 > - **712** cross-application deployment list
+> - **713** final validation after the deployment list
 
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -135,7 +136,7 @@
 
 ### State at this handoff
 
-- **Context:** **~693k / 1,000,000** used after loops 638-709. **No in-flight
+- **Context:** **~710k / 1,000,000** used after loops 638-713. **No in-flight
   work**, tree clean, everything pushed. Re-read this file and `docs/09`, run
   the restart recipe and live checks, then pick a next candidate below. The
   75% stop line is **750,000 tokens**: do not start another loop at or above
@@ -161,7 +162,7 @@
   deployment 249; production is scaled to 0; no managed
   databases; cluster registry empty; only `siren` installed (all probes and
   approvals cleaned); Zot catalog `siren` + `stratus/rust`; cert-manager
-  v1.21.3 with the `stratus-ca` issuer; disk **~4.7 GB**; kubectl context
+  v1.21.3 with the `stratus-ca` issuer; disk **~3.0 GB**; kubectl context
   `kind-stratus`. Migrations through `2027_03_09` are applied (`actor`,
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
   `api_request_budget`, `last_used_client`, `previous_token_hash`,

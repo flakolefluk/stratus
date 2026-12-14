@@ -8213,6 +8213,12 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Final validation after the deployment list (loop 713)
+
+Doctor passed; health/`/llms.txt`/MCP 200; 6 pods (production auto-zeroed after
+the doctor wake), 0 Jobs, 0 approvals; the fleet deployment list returned 249
+`succeeded`; disk 3.0 GB.
+
 ### Cross-application deployment list (loop 712)
 
 `GET /api/deployments` (platform admin) lists recent deployments across
