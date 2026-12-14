@@ -1036,6 +1036,13 @@ enum Command {
         #[arg(long)]
         output: Option<String>,
     },
+    /// One-screen agent-fleet overview: usage, approvals, spikes, expiring tokens.
+    Fleet {
+        #[arg(long, default_value_t = 1)]
+        days: u32,
+        #[arg(long)]
+        organization: Option<String>,
+    },
     /// List recent notification deliveries across applications.
     NotificationDeliveries {
         #[arg(long, default_value_t = 50)]
@@ -6189,6 +6196,66 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                     println!("wrote {file}");
                 }
                 None => print!("{body}"),
+            }
+        }
+        Command::Fleet { days, organization } => {
+            let mut query = format!("days={days}");
+            if let Some(organization) = &organization {
+                query.push_str(&format!("&organization={organization}"));
+            }
+            let report: serde_json::Value = client.get(&format!("/usage/api?{query}")).await?;
+            let approvals: serde_json::Value = client.get("/approvals?status=pending&limit=200").await?;
+            let spikes: serde_json::Value = client.get("/usage/api/spikes").await?;
+            let tokens: serde_json::Value = client.get("/tokens").await?;
+
+            let requests = report["requests"].as_i64().unwrap_or(0);
+            let agent_requests = report["tokens"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .iter()
+                .filter(|token| token["actor"].as_str() == Some("agent"))
+                .map(|token| token["requests"].as_i64().unwrap_or(0))
+                .sum::<i64>();
+            let top_client = report["clients"]
+                .as_array()
+                .and_then(|clients| clients.first())
+                .and_then(|client| client["client"].as_str())
+                .unwrap_or("none");
+            let pending = approvals.as_array().map(Vec::len).unwrap_or(0);
+            let spike_count = spikes.as_array().map(Vec::len).unwrap_or(0);
+            let expiring = tokens
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .iter()
+                .filter(|token| token["days_remaining"].as_i64().is_some_and(|days| days <= 7))
+                .count();
+            let token_count = report["tokens_used"].as_i64().unwrap_or(0);
+
+            if cli.json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "days": days,
+                        "requests": requests,
+                        "agent_requests": agent_requests,
+                        "human_requests": (requests - agent_requests).max(0),
+                        "tokens_used": token_count,
+                        "top_client": top_client,
+                        "pending_approvals": pending,
+                        "spikes": spike_count,
+                        "expiring_tokens": expiring,
+                    }))?
+                );
+            } else {
+                println!("Fleet ({} day(s))", days);
+                println!(
+                    "  requests: {requests}  agent: {agent_requests}  human: {}",
+                    (requests - agent_requests).max(0)
+                );
+                println!("  tokens used: {token_count}  top client: {top_client}");
+                println!("  pending approvals: {pending}  spikes: {spike_count}  expiring tokens: {expiring}");
             }
         }
         Command::NotificationDeliveries {

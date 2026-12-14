@@ -8213,6 +8213,17 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Fleet overview command (loop 702)
+
+`stratus fleet [--days N]` prints one screen: requests split by agent/human,
+tokens used, top client, pending approvals, usage spikes, and expiring tokens.
+It combines `/usage/api`, `/approvals?status=pending`, `/usage/api/spikes`, and
+`/tokens`; `--json` returns the same object.
+
+Verified live: the table and JSON agreed (the request count moves between calls
+because the CLI calls are themselves metered). Two leftover probe tokens were
+removed during cleanup.
+
 ### Environments resource and review prompt (loop 701)
 
 `stratus://environments` flattens each application's environments (app,
