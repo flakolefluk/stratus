@@ -8213,6 +8213,14 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Retention and backup policy (loop 721)
+
+`docs/27-data-retention-and-backups.md` documents control-plane retention
+windows and jobs, tenant data/backups, the restore order (Postgres + sealing key
+first), policy choices, and legal/operational notes.
+
+No code changed.
+
 ### Security checklist (loop 720)
 
 `docs/26-security-checklist.md` covers credentials/sealing, token policy,
