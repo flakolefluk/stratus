@@ -199,6 +199,21 @@ kind. CNPG 1.31.0's CRDs exceed the client-side apply annotation limit; use
 `kubectl apply --server-side --force-conflicts`. The first install surfaced a
 real chart bug (bundled URL password), which is the point of the harness.
 
+### Approvals in MCP, signed links, rotation overlap (loops 647-649)
+
+- **647** added approval resources plus a `review_approvals` prompt (MCP-only
+  build).
+- **648** made emailed links usable without a dashboard session. The signed
+  POSTs are CSRF-exempt because the HMAC is the capability; a public decision
+  must redirect back to `/a/...`, not the dashboard, and it should name the
+  channel (`approval-link`) since no session actor exists.
+- **649** added rotation overlap. `Timestamp::is_past()` needs `Dates` and an
+  application scope, so the testable seam is a pure `previous_valid_at(expires,
+  now)`; the request path wraps it with `laravel::now()`.
+
+Because disk was down to 4.7 GB, 648's redirect/attribution fix and all of 649
+shared one control-plane release build, with both verified live in sequence.
+
 ### Client setup, org budgets, attribution (loops 644-646)
 
 Three smaller loops closed the agent-fleet gaps:

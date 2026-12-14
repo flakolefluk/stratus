@@ -60,9 +60,9 @@
 
 ### State at this handoff
 
-- **Context:** fresh session after the loop-637 compaction; loops 638-646
-  shipped with **~420k / 1,000,000** used. **No in-flight work**, tree clean, everything
-  pushed (`git log --oneline -1`; loop 646 is the head commit). Re-read this file and `docs/09`, run the restart recipe and
+- **Context:** fresh session after the loop-637 compaction; loops 638-649
+  shipped with **~500k / 1,000,000** used. **No in-flight work**, tree clean, everything
+  pushed (`git log --oneline -1`; loop 649 is the head commit). Re-read this file and `docs/09`, run the restart recipe and
   live checks, then continue the agent-first slices in ADR-0010.
 - **Product guardrail (loop 637):** Stratus does **not** embed or run its own
   LLM agent. It is the substrate for **external** agents (coding agents, chat
@@ -96,7 +96,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 296 control-plane + 31 operator (440 total), 6 Go provider tests + 2 acceptance,
+- **Tests:** 297 control-plane + 31 operator (441 total), 6 Go provider tests + 2 acceptance,
   281 MCP tools; Rust client 233 models / 344 methods.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
