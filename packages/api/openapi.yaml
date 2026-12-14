@@ -6681,6 +6681,35 @@ paths:
         required: true
         schema:
           type: integer
+    patch:
+      operationId: updateToken
+      summary: Change a token's scopes, budget, expiry, clients, or approval policy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                scopes:
+                  type: array
+                  items:
+                    type: string
+                budget_requests:
+                  type: [integer, "null"]
+                require_approval:
+                  type: boolean
+                allowed_clients:
+                  type: [string, "null"]
+                rate_limit_override:
+                  type: [integer, "null"]
+                expires_in_days:
+                  type: [integer, "null"]
+      responses:
+        "200":
+          description: Updated token
     delete:
       operationId: deleteToken
       summary: Revoke a token

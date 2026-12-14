@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::validation::Sometimes;
 use serde_json::{Value, json};
 
 use crate::models::{ApiToken, ApiUsageRecord, Organization, User};
@@ -42,6 +43,120 @@ pub struct CreateToken {
     /// Per-token requests per minute; omit for the platform default.
     #[validate(min_value(1), max_value(1_000_000))]
     rate_limit_override: Option<i64>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct UpdateToken {
+    #[validate(max_length(100))]
+    name: Option<String>,
+    scopes: Option<Vec<String>>,
+    #[validate(min_value(1), max_value(100_000_000))]
+    budget_requests: Sometimes<Option<i64>>,
+    require_approval: Option<bool>,
+    #[validate(max_length(255))]
+    allowed_clients: Sometimes<Option<String>>,
+    #[validate(min_value(1), max_value(1_000_000))]
+    rate_limit_override: Sometimes<Option<i64>>,
+    #[validate(min_value(0), max_value(3650))]
+    expires_in_days: Sometimes<Option<u32>>,
+}
+
+/// Change a token's policy without rotating its secret. Actor and scope
+/// bindings are deliberately immutable: mint a new token for those.
+pub async fn update(mut token: ApiToken, Valid(form): Valid<UpdateToken>) -> Response {
+    if let Err(response) = access::require_platform_admin().await {
+        return response;
+    }
+
+    let mut changed: Vec<&str> = Vec::new();
+    if let Some(name) = form
+        .name
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty())
+    {
+        if let Err(error) = update!(token { name }).await {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+        changed.push("name");
+    }
+    if let Some(scopes) = form.scopes {
+        let scopes = match tokens::normalize_scopes(&scopes) {
+            Ok(scopes) => scopes,
+            Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
+        };
+        if let Err(error) = update!(token { scopes }).await {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+        changed.push("scopes");
+    }
+    if let Sometimes::Present(budget) = form.budget_requests {
+        if let Err(error) = update!(token {
+            budget_requests: budget,
+            budget_used: Some(0)
+        })
+        .await
+        {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+        changed.push("budget_requests");
+    }
+    if let Some(require_approval) = form.require_approval {
+        if let Err(error) = update!(token { require_approval }).await {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+        changed.push("require_approval");
+    }
+    if let Sometimes::Present(allowed_clients) = form.allowed_clients {
+        let allowed_clients = allowed_clients
+            .map(|clients| clients.trim().to_string())
+            .filter(|clients| !clients.is_empty());
+        if let Err(error) = update!(token { allowed_clients }).await {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+        changed.push("allowed_clients");
+    }
+    if let Sometimes::Present(rate_limit) = form.rate_limit_override {
+        if let Err(error) = update!(token {
+            rate_limit_per_minute: rate_limit
+        })
+        .await
+        {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+        changed.push("rate_limit_override");
+    }
+    if let Sometimes::Present(days) = form.expires_in_days {
+        let expires_at: Option<laravel::time::Timestamp> =
+            days.map(|days| laravel::now().plus(i64::from(days).days()).into());
+        if let Err(error) = update!(token { expires_at }).await {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+        changed.push("expires_at");
+    }
+
+    audit::record(
+        "token.updated",
+        "api_token",
+        &token.id.to_string(),
+        json!({ "changed": changed, "scopes": token.scopes }),
+    )
+    .await;
+
+    Json(json!({
+        "id": token.id,
+        "name": token.name,
+        "scopes": token.scopes,
+        "actor": token.actor,
+        "budget_requests": token.budget_requests,
+        "budget_used": token.budget_used.unwrap_or(0),
+        "require_approval": token.require_approval,
+        "allowed_clients": token.allowed_clients,
+        "rate_limit_override": token.rate_limit_per_minute,
+        "expires_at": token.expires_at,
+        "changed": changed,
+    }))
+    .into_response()
 }
 
 async fn issue_token(form: CreateToken) -> laravel::Result<Value> {

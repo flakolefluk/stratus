@@ -388,6 +388,32 @@ enum Command {
         #[arg(long)]
         rate_limit: Option<i64>,
     },
+    /// Change a token's scopes, budget, expiry, clients, or approval policy.
+    TokenUpdate {
+        token: i64,
+        #[arg(long)]
+        name: Option<String>,
+        /// Comma-separated scopes: read, deploy, manage, admin.
+        #[arg(long)]
+        scopes: Option<String>,
+        #[arg(long)]
+        budget: Option<i64>,
+        /// Remove the lifetime request budget.
+        #[arg(long)]
+        clear_budget: bool,
+        #[arg(long)]
+        require_approval: bool,
+        #[arg(long)]
+        no_require_approval: bool,
+        /// Comma-separated client names/prefixes; empty clears the pin.
+        #[arg(long)]
+        allowed_clients: Option<String>,
+        #[arg(long)]
+        rate_limit: Option<i64>,
+        /// Days until expiry; 0 clears expiry.
+        #[arg(long)]
+        expires_in_days: Option<u32>,
+    },
     /// Delete an API token.
     TokenDelete { token: i64 },
     /// Rotate a token, returning the new plaintext once.
@@ -4026,6 +4052,81 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                     },
                     result["application"].as_str().unwrap_or("-"),
                     result["expires_at"].as_str().unwrap_or("never")
+                );
+            }
+        }
+        Command::TokenUpdate {
+            token,
+            name,
+            scopes,
+            budget,
+            clear_budget,
+            require_approval,
+            no_require_approval,
+            allowed_clients,
+            rate_limit,
+            expires_in_days,
+        } => {
+            let mut body = serde_json::json!({});
+            if let Some(name) = name {
+                body["name"] = serde_json::json!(name);
+            }
+            if let Some(scopes) = scopes {
+                let scopes = scopes
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|scope| !scope.is_empty())
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>();
+                body["scopes"] = serde_json::json!(scopes);
+            }
+            if let Some(budget) = budget {
+                body["budget_requests"] = serde_json::json!(budget);
+            } else if clear_budget {
+                body["budget_requests"] = serde_json::Value::Null;
+            }
+            if require_approval {
+                body["require_approval"] = serde_json::json!(true);
+            } else if no_require_approval {
+                body["require_approval"] = serde_json::json!(false);
+            }
+            if let Some(clients) = allowed_clients {
+                body["allowed_clients"] = if clients.trim().is_empty() {
+                    serde_json::Value::Null
+                } else {
+                    serde_json::json!(clients)
+                };
+            }
+            if let Some(limit) = rate_limit {
+                body["rate_limit_override"] = serde_json::json!(limit);
+            }
+            if let Some(days) = expires_in_days {
+                body["expires_in_days"] = if days == 0 {
+                    serde_json::Value::Null
+                } else {
+                    serde_json::json!(days)
+                };
+            }
+            let result: serde_json::Value = client.patch(&format!("/tokens/{token}"), &body).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "token {token} updated: scopes={} budget={} approvals={} clients={} rate={} expires={}",
+                    result["scopes"].as_str().unwrap_or("-"),
+                    result["budget_requests"]
+                        .as_i64()
+                        .map(|budget| budget.to_string())
+                        .unwrap_or_else(|| "unlimited".to_string()),
+                    if result["require_approval"].as_bool().unwrap_or(false) {
+                        "required"
+                    } else {
+                        "confirm"
+                    },
+                    result["allowed_clients"].as_str().unwrap_or("any"),
+                    result["rate_limit_override"].as_i64().unwrap_or(0),
+                    result["expires_at"].as_str().unwrap_or("never"),
                 );
             }
         }

@@ -1032,6 +1032,24 @@ fn tools() -> Value {
         { "name": "create_api_token", "description": "Create an API token; the plaintext is returned once. Scopes form a ladder: read < deploy (deploy/rollback/restart/commands) < manage (config and resource writes) < admin (destructive actions, tokens, roles, members, clusters). `write` is the legacy full credential. Use actor=agent for autonomous agents (destructive calls then require confirm) and budget_requests to cap lifetime use.", "inputSchema": { "type": "object", "properties": { "name": { "type": "string" }, "scopes": { "type": "array", "items": { "type": "string", "enum": ["read", "deploy", "manage", "admin", "write"] } }, "organization": { "type": "string", "description": "Restrict to one organization slug" }, "application": { "type": "string", "description": "Restrict to one application slug" }, "user": { "type": "string" }, "expires_in_days": { "type": "integer" }, "actor": { "type": "string", "enum": ["human", "agent"], "default": "human" }, "budget_requests": { "type": "integer", "minimum": 1, "description": "Lifetime request budget; omit for unlimited" }, "require_approval": { "type": "boolean", "default": false, "description": "Destructive actions need a human-approved request instead of confirm" } }, "required": ["name"] } },
         { "name": "set_resource_preview", "description": "Attach or skip a managed resource in preview environments.", "inputSchema": { "type": "object", "properties": { "application": { "type": "string" }, "kind": { "type": "string", "enum": ["databases", "caches", "queues"] }, "name": { "type": "string" }, "preview": { "type": "boolean", "default": true } }, "required": ["application", "kind", "name"] } },
         { "name": "delete_api_token", "description": "Delete an API token.", "inputSchema": { "type": "object", "properties": { "token": { "type": "integer" } }, "required": ["token"] } },
+        {
+            "name": "update_token",
+            "description": "Change a token's scopes, budget, expiry, allowed clients, rate limit, or approval policy.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "token": { "type": "integer" },
+                    "name": { "type": "string" },
+                    "scopes": { "type": "array", "items": { "type": "string" } },
+                    "budget_requests": { "type": ["integer", "null"] },
+                    "require_approval": { "type": "boolean" },
+                    "allowed_clients": { "type": ["string", "null"] },
+                    "rate_limit_override": { "type": ["integer", "null"] },
+                    "expires_in_days": { "type": ["integer", "null"] }
+                },
+                "required": ["token"]
+            }
+        },
         { "name": "rotate_api_token", "description": "Rotate an API token; the new plaintext is returned once.", "inputSchema": { "type": "object", "properties": { "token": { "type": "integer" } }, "required": ["token"] } },
         { "name": "get_maintenance_status", "description": "Platform log-sink and build-cache settings.", "inputSchema": { "type": "object", "properties": {} } },
         { "name": "run_log_sink", "description": "Copy retained logs to the configured sink now.", "inputSchema": { "type": "object", "properties": { "dry_run": { "type": "boolean" } } } },
@@ -4485,6 +4503,25 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 .and_then(Value::as_i64)
                 .ok_or_else(|| "missing integer `token`".to_string())?;
             let result = api.delete(&format!("/tokens/{token}")).await?;
+            pretty(result)
+        }
+        "update_token" => {
+            let token = required_i64(&arguments, "token")?;
+            let mut body = json!({});
+            for field in [
+                "name",
+                "scopes",
+                "budget_requests",
+                "require_approval",
+                "allowed_clients",
+                "rate_limit_override",
+                "expires_in_days",
+            ] {
+                if let Some(value) = arguments.get(field) {
+                    body[field] = value.clone();
+                }
+            }
+            let result: Value = api.patch(&format!("/tokens/{token}"), &body).await?;
             pretty(result)
         }
         "rotate_api_token" => {

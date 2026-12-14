@@ -215,6 +215,7 @@ pub fn routes(route: &mut Router) {
     route.get("/tokens", tokens::index_json);
     route.get("/tokens/export", tokens::export_tokens);
     route.post("/tokens", tokens::store);
+    route.patch("/tokens/{api_token}", tokens::update);
     route.delete("/tokens/{api_token}", tokens::destroy);
     route.post("/tokens/{api_token}/rotate", tokens::rotate);
     route.get("/applications/{application}/activity.csv", applications::activity_csv);

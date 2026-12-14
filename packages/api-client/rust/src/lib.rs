@@ -4250,6 +4250,11 @@ impl Client {
     pub async fn export_tokens(&self) -> Result<serde_json::Value, Error> {
         self.request_value("GET", &"/tokens/export", &[], None).await
     }
+    /// Change a token's scopes, budget, expiry, clients, or approval policy
+    pub async fn update_token(&self, token: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
+        self.request_value("PATCH", &format!("/tokens/{token}"), &[], Some(body))
+            .await
+    }
     /// Revoke a token
     pub async fn delete_token(&self, token: &str) -> Result<serde_json::Value, Error> {
         self.request_value("DELETE", &format!("/tokens/{token}"), &[], None)

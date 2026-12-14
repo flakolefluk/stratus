@@ -8213,6 +8213,21 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Token updates (loop 676)
+
+Tokens can now be adjusted without rotating the secret:
+
+- `PATCH /api/tokens/{id}` changes name, scopes, lifetime budget (reset to 0),
+  `require_approval`, `allowed_clients`, `rate_limit_override`, and expiry
+  (`expires_in_days: null` clears it). Actor and scope bindings stay immutable.
+- Every change audits `token.updated`; CLI `token-update` and MCP
+  `update_token` expose it.
+
+Verified live: an agent read/5 token became admin/10 with approval required, a
+client pin, a 3/min limit, and a two-day expiry; the pin rejected another
+client, a destructive call returned 202 (action approvals need the admin
+capability), and CLI/MCP further updates landed.
+
 ### Approval kind and application filters (loop 675)
 
 The approval queue can be narrowed to what a reviewer is looking at:

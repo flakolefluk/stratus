@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **675 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **676 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -78,6 +78,7 @@
 > - **673** CLI stops on a deployment awaiting approval
 > - **674** audit client column and filter
 > - **675** approval kind and application filters
+> - **676** token updates
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -143,7 +144,7 @@
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
 - **Tests:** 305 control-plane + 31 operator (456 total), 6 Go provider tests + 2 acceptance,
-  289 MCP tools, CLI 5; Rust client 240 models / 356 methods.
+  290 MCP tools, CLI 5; Rust client 240 models / 357 methods.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
   `KUBECONFIG`) before starting it, and after deleting a test cluster.
@@ -168,6 +169,10 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 676 shipped:** token updates. `PATCH /tokens/{id}` changes scopes,
+  budget (reset), approval policy, clients, rate limit, and expiry with a
+  `token.updated` audit; CLI/MCP expose it. Verified live through several
+  updates and enforcement checks (admin scope for destructive calls).
 - **Loop 675 shipped:** approval kind and application filters. The list
   accepts `kind` and `application`, rows show kind, and CLI/MCP expose both.
   Verified live with one action and one deployment approval.
