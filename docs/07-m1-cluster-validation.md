@@ -8213,6 +8213,12 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Final compaction handoff (loop 710)
+
+The handoff now states the real context position (~693k/1M), the exact 750k stop
+rule, current counts, deployment 249, and the migration frontier. No code
+changed.
+
 ### Client models and CLI command index (loop 709)
 
 The interface reference now lists all 261 OpenAPI schema names and all 306 CLI

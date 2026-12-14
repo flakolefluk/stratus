@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **709 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **710 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -112,6 +112,7 @@
 > - **707** release notes
 > - **708** verification index
 > - **709** client models and CLI command index
+> - **710** final compaction handoff
 
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -132,10 +133,11 @@
 
 ### State at this handoff
 
-- **Context:** **~470k / 1,000,000** used after loops 638-649 (2,843 messages).
-  **No in-flight work**, tree clean, everything pushed (`git log --oneline -1`;
-  loop 650 head to be recorded). Re-read this file and `docs/09`, run the restart
-  recipe and live checks, then pick a next candidate below.
+- **Context:** **~693k / 1,000,000** used after loops 638-709. **No in-flight
+  work**, tree clean, everything pushed. Re-read this file and `docs/09`, run
+  the restart recipe and live checks, then pick a next candidate below. The
+  75% stop line is **750,000 tokens**: do not start another loop at or above
+  it; record in-flight state here and compact.
 - **Product guardrail (loop 637):** Stratus does **not** embed or run its own
   LLM agent. It is the substrate for **external** agents (coding agents, chat
   agents, CI) acting with scoped tokens. Do not build a Stratus-owned deploy
@@ -179,7 +181,8 @@
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
 - **Tests:** 305 control-plane + 31 operator (456 total), 6 Go provider tests + 2 acceptance,
-  290 MCP tools, CLI 5; Rust client 240 models / 359 methods.
+  290 MCP tools, CLI 5; Rust client 240 models / 359 methods; 360 REST
+  operations, 261 schemas, 306 CLI commands.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
   `KUBECONFIG`) before starting it, and after deleting a test cluster.
