@@ -62,6 +62,9 @@ export default function Usage({
     organization,
     applications,
     application,
+    environments,
+    environment,
+    actor,
     days,
 }: {
     report: Report;
@@ -72,10 +75,15 @@ export default function Usage({
     organization: string | null;
     applications: { slug: string; name: string }[];
     application: string | null;
+    environments: { slug: string; name: string }[];
+    environment: string | null;
+    actor: string | null;
     days: number;
 }) {
     const filter = organization ? `&organization=${encodeURIComponent(organization)}` : '';
     const appFilter = application ? `&application=${encodeURIComponent(application)}` : '';
+    const envFilter = environment ? `&environment=${encodeURIComponent(environment)}` : '';
+    const actorFilter = actor ? `&actor=${encodeURIComponent(actor)}` : '';
     const peak = Math.max(1, ...series.map((point) => point.requests));
 
     return (
@@ -117,6 +125,29 @@ export default function Usage({
                                 {entry.name}
                             </option>
                         ))}
+                    </select>
+                </label>
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Environment</span>
+                    <select
+                        name="environment"
+                        defaultValue={environment ?? ''}
+                        className="mt-1 rounded border px-3 py-2"
+                    >
+                        <option value="">All environments</option>
+                        {environments.map((entry) => (
+                            <option key={entry.slug} value={entry.slug}>
+                                {entry.name}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Actor</span>
+                    <select name="actor" defaultValue={actor ?? ''} className="mt-1 rounded border px-3 py-2">
+                        <option value="">All actors</option>
+                        <option value="agent">Agents</option>
+                        <option value="human">Humans</option>
                     </select>
                 </label>
                 <label className="text-sm">
@@ -259,7 +290,7 @@ export default function Usage({
                 )}
                 <a
                     className="mt-3 inline-block rounded-lg border px-3 py-2 text-sm font-medium"
-                    href={`/api/usage/api/export?days=${api.days}${filter}${appFilter}`}
+                    href={`/api/usage/api/export?days=${api.days}${filter}${appFilter}${envFilter}${actorFilter}`}
                 >
                     Download API usage CSV
                 </a>

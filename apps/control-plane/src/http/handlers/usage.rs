@@ -13,6 +13,10 @@ pub struct UsageQuery {
     organization: Option<String>,
     #[validate(max_length(255))]
     application: Option<String>,
+    #[validate(max_length(255))]
+    environment: Option<String>,
+    #[validate(max_length(16))]
+    actor: Option<String>,
 }
 
 /// Resolve the organization filter and the organizations this principal may
@@ -493,6 +497,38 @@ pub async fn page(Query(query): Query<UsageQuery>) -> laravel::Result<Page> {
             return Err(laravel::abort_with(response.status(), "usage report unavailable"));
         }
     };
+    let visible_application_ids = crate::models::Application::query()
+        .get()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|application| {
+            organization_id.is_none_or(|id| application.organization_id == id)
+                && allowed
+                    .as_ref()
+                    .is_none_or(|ids| ids.contains(&application.organization_id))
+        })
+        .map(|application| application.id)
+        .collect::<std::collections::BTreeSet<_>>();
+    let environments = crate::models::Environment::query()
+        .order_by(crate::models::Environment::slug.asc())
+        .get()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|environment| {
+            visible_application_ids.contains(&environment.application_id)
+                && application_id.is_none_or(|id| environment.application_id == id)
+        })
+        .map(|environment| serde_json::json!({ "slug": environment.slug, "name": environment.name }))
+        .collect::<Vec<_>>();
+    let environment_id = match resolve_environment(query.environment.as_ref()).await {
+        Ok(environment_id) => environment_id,
+        Err(response) => {
+            return Err(laravel::abort_with(response.status(), "usage report unavailable"));
+        }
+    };
+    let actor = query.actor.as_deref().and_then(actor_filter);
     let applications = crate::models::Application::query()
         .order_by(crate::models::Application::name.asc())
         .get()
@@ -514,22 +550,29 @@ pub async fn page(Query(query): Query<UsageQuery>) -> laravel::Result<Page> {
         None,
         None,
         application_id,
-        None,
-        None,
+        environment_id,
+        actor.as_deref(),
     )
     .await
     .unwrap_or_default();
-    let api = api_usage::report(query.days, organization_id, allowed, application_id, None, None)
-        .await
-        .unwrap_or(api_usage::ApiUsageReport {
-            days: query.days,
-            requests: 0,
-            tokens_used: 0,
-            price_micros_per_1k_requests: api_usage::price_micros_per_1k_requests(),
-            cost_micros: 0,
-            tokens: Vec::new(),
-            clients: Vec::new(),
-        });
+    let api = api_usage::report(
+        query.days,
+        organization_id,
+        allowed,
+        application_id,
+        environment_id,
+        actor.as_deref(),
+    )
+    .await
+    .unwrap_or(api_usage::ApiUsageReport {
+        days: query.days,
+        requests: 0,
+        tokens_used: 0,
+        price_micros_per_1k_requests: api_usage::price_micros_per_1k_requests(),
+        cost_micros: 0,
+        tokens: Vec::new(),
+        clients: Vec::new(),
+    });
 
     Ok(inertia::render(
         "Usage",
@@ -542,6 +585,9 @@ pub async fn page(Query(query): Query<UsageQuery>) -> laravel::Result<Page> {
             organization => query.organization,
             applications => applications,
             application => query.application,
+            environments => environments,
+            environment => query.environment,
+            actor => query.actor,
             days => query.days
         },
     ))

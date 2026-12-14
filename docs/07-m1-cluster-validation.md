@@ -8213,6 +8213,16 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Usage page environment and actor selectors (loop 705)
+
+The usage page now exposes the filters added in loop 698: environment and actor
+selectors in the form, carried into the API CSV link, built from environments
+visible under the selected organization/application.
+
+Verified live: `environment=staging&actor=agent` rendered only the
+environment-scoped agent probe, excluded the human platform token, echoed both
+filters, listed the environments, and an unknown environment returned 404.
+
 ### Compaction handoff refresh (loop 704)
 
 docs/08 now describes the completed fleet surface (instead of listing it as
