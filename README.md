@@ -14,7 +14,7 @@ Coolify and Dokploy are excellent self-hosted panels, but they are generic Docke
 
 Stratus is the missing middle: **Laravel Cloud's developer experience, self-hosted, Apache-2.0.**
 
-**"Self-hosted" means your infrastructure, not a simulated cloud.** Laravel Cloud is a control plane plus a data plane; Laravel operates both on AWS. Stratus runs the same control plane on your VPS, your Kubernetes cluster, or your own cloud account, and deploys your app there. Your app keeps its repo, build commands, deploy commands, and env keys. See [`docs/02-deploying-to-your-own-cloud.md`](docs/02-deploying-to-your-own-cloud.md). For running external agent fleets against Stratus, see [`docs/14-agent-fleet-operations.md`](docs/14-agent-fleet-operations.md); the system view and threat model are in [`docs/15-architecture-and-threat-model.md`](docs/15-architecture-and-threat-model.md).
+**"Self-hosted" means your infrastructure, not a simulated cloud.** Laravel Cloud is a control plane plus a data plane; Laravel operates both on AWS. Stratus runs the same control plane on your VPS, your Kubernetes cluster, or your own cloud account, and deploys your app there. Your app keeps its repo, build commands, deploy commands, and env keys. See [`docs/02-deploying-to-your-own-cloud.md`](docs/02-deploying-to-your-own-cloud.md). For running external agent fleets against Stratus, see [`docs/14-agent-fleet-operations.md`](docs/14-agent-fleet-operations.md); the system view and threat model are in [`docs/15-architecture-and-threat-model.md`](docs/15-architecture-and-threat-model.md); every HTTP operation, MCP tool, resource, and prompt is listed in [`docs/16-interface-reference.md`](docs/16-interface-reference.md).
 
 ---
 

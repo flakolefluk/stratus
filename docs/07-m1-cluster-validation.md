@@ -8213,6 +8213,15 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Generated interface reference (loop 697)
+
+`docs/16-interface-reference.md` is generated from the OpenAPI spec and the
+running MCP server: 360 REST operations, 290 tools, 11 resources, 9 prompts,
+the MCP profile rules, agent environment variables, and CLI highlights.
+README and docs/13 link it.
+
+No code changed.
+
 ### Per-row decisions in the approval inbox (loop 696)
 
 Each pending row now has Approve and Reject forms posting to the existing
