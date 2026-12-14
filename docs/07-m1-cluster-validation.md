@@ -8213,6 +8213,24 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Organization API budget warnings (loop 657)
+
+Spend safety now warns before the 429:
+
+- When an org-scoped token pushes `api_requests_used` past
+  `usage_alert_threshold` percent of `api_request_budget`, the organization's
+  `notification_url` receives `organization.api_budget` with used, limit,
+  percent, and reset time. The payload is signed with
+  `STRATUS_WEBHOOK_SECRET` when set.
+- `organizations.api_requests_alerted_at` holds a once-per-window marker;
+  raising or changing the budget resets the window and the marker.
+- Warning and delivery outcomes are audited as
+  `organization.api_budget_warning` / `_delivered` / `_failed`.
+
+Verified live: with a 4-request budget and a 50% threshold, request 2
+delivered one warning (used=2), requests 3 and 4 did not repeat it, and
+raising the budget to 10 started a fresh window that warned again at 5/10.
+
 ### Approval inbox filters and pagination (loop 656)
 
 The approvals list is now a queue that scales:

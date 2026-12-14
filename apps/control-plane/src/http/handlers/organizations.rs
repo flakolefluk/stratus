@@ -424,6 +424,7 @@ pub async fn store(Valid(form): Valid<StoreOrganization>) -> Response {
         api_request_budget: form.api_request_budget,
         api_requests_used: Some(0),
         api_requests_window_started_at: None,
+        api_requests_alerted_at: None,
     })
     .await
     {
@@ -504,7 +505,8 @@ pub async fn update(mut organization: Organization, Valid(form): Valid<UpdateOrg
         if let Err(error) = update!(organization {
             api_request_budget: limit,
             api_requests_used: Some(0),
-            api_requests_window_started_at: None
+            api_requests_window_started_at: None,
+            api_requests_alerted_at: None
         })
         .await
         {

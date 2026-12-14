@@ -1,6 +1,10 @@
 //! Rolling-window budget arithmetic for organization API limits.
 
+use laravel::model::update;
+use laravel::prelude::*;
 use laravel::time::Timestamp;
+
+use crate::models::Organization;
 
 /// Organization budgets reset every 30 days.
 pub const WINDOW_SECONDS: i64 = 30 * 24 * 60 * 60;
@@ -18,6 +22,119 @@ pub fn resets_at(started: Option<&Timestamp>) -> Option<i64> {
     started.map(|started| started.as_second() + WINDOW_SECONDS)
 }
 
+/// Whether this window still needs a warning. A fresh limit resets the window
+/// and the alert marker, so each window warns at most once.
+pub fn should_alert(
+    used: i64,
+    limit: i64,
+    percent: i32,
+    alerted_at: Option<&Timestamp>,
+    window_started: Option<&Timestamp>,
+) -> bool {
+    let percent = i64::from(percent.clamp(0, 100));
+    if percent == 0 || limit <= 0 || used * 100 < limit * percent {
+        return false;
+    }
+
+    match (alerted_at, window_started) {
+        (Some(alerted), Some(started)) => alerted.as_second() < started.as_second(),
+        (Some(_), None) => false,
+        (None, _) => true,
+    }
+}
+
+/// Warn an organization once per window when API usage crosses its alert
+/// percentage. Runs fire-and-forget so the request that crossed the line is
+/// not delayed.
+pub fn maybe_alert_api_budget(organization: Organization, used: i64, limit: i64) {
+    if !should_alert(
+        used,
+        limit,
+        organization.usage_alert_threshold,
+        organization.api_requests_alerted_at.as_ref(),
+        organization.api_requests_window_started_at.as_ref(),
+    ) {
+        return;
+    }
+
+    let slug = organization.slug.clone();
+    let organization_id = organization.id;
+    let url = organization.notification_url.clone();
+    let percent = i64::from(organization.usage_alert_threshold.clamp(0, 100));
+    let resets_at = resets_at(organization.api_requests_window_started_at.as_ref());
+    let mut organization = organization;
+    laravel::task::spawn(async move {
+        let _ = update!(organization {
+            api_requests_alerted_at: Some(laravel::now())
+        })
+        .await;
+
+        crate::services::audit::record(
+            "organization.api_budget_warning",
+            "organization",
+            &slug,
+            serde_json::json!({
+                "organization_id": organization_id,
+                "budget_requests": limit,
+                "budget_used": used,
+                "percent": percent,
+                "resets_at": resets_at,
+            }),
+        )
+        .await;
+
+        let Some(url) = url.filter(|url| !url.trim().is_empty()) else {
+            return;
+        };
+        let payload = serde_json::json!({
+            "event": "organization.api_budget",
+            "organization": { "id": organization_id, "slug": slug },
+            "budget_requests": limit,
+            "budget_used": used,
+            "percent": percent,
+            "resets_at": resets_at,
+        });
+        let body = payload.to_string();
+        let mut request = laravel::http::client::post(url).header("X-Stratus-Event", "organization.api_budget");
+        if let Some(secret) = crate::services::approvals::webhook_secret() {
+            request = request.header(
+                "X-Stratus-Signature",
+                crate::services::approvals::webhook_signature(&secret, body.as_bytes()),
+            );
+        }
+
+        match request.body(body, "application/json").timeout(10.seconds()).await {
+            Ok(response) if response.status().is_success() => {
+                crate::services::audit::record(
+                    "organization.api_budget_delivered",
+                    "organization",
+                    &slug,
+                    serde_json::json!({ "status": response.status().as_u16() }),
+                )
+                .await;
+            }
+            Ok(response) => {
+                crate::services::audit::record(
+                    "organization.api_budget_failed",
+                    "organization",
+                    &slug,
+                    serde_json::json!({ "status": response.status().as_u16() }),
+                )
+                .await;
+            }
+            Err(error) => {
+                crate::services::audit::record(
+                    "organization.api_budget_failed",
+                    "organization",
+                    &slug,
+                    serde_json::json!({ "error": error.to_string() }),
+                )
+                .await;
+            }
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -31,6 +148,20 @@ mod tests {
         assert!(window_expired(None, &now));
         assert!(window_expired(Some(&old), &now));
         assert!(!window_expired(Some(&recent), &now));
+    }
+
+    #[test]
+    fn budget_alerts_fire_once_past_the_threshold() {
+        let start = Timestamp::from_second(1_700_000_000).expect("valid timestamp");
+        let before = Timestamp::from_second(1_699_000_000).expect("valid timestamp");
+        let during = Timestamp::from_second(1_700_100_000).expect("valid timestamp");
+
+        assert!(should_alert(80, 100, 80, None, Some(&start)));
+        assert!(!should_alert(79, 100, 80, None, Some(&start)));
+        assert!(!should_alert(90, 100, 80, Some(&during), Some(&start)));
+        assert!(should_alert(90, 100, 80, Some(&before), Some(&start)));
+        assert!(!should_alert(90, 100, 0, None, Some(&start)));
+        assert!(!should_alert(1_000, 0, 80, None, Some(&start)));
     }
 
     #[test]

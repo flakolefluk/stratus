@@ -39,6 +39,8 @@ pub struct Organization {
     pub api_requests_used: Option<i64>,
     /// Start of the current 30-day window.
     pub api_requests_window_started_at: Option<Timestamp>,
+    /// Last time the organization was warned about this window's budget.
+    pub api_requests_alerted_at: Option<Timestamp>,
     /// GitHub OAuth/PAT token; sealed at rest and never serialized.
     #[serde(skip)]
     pub github_token: Option<String>,

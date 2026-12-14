@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **656 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **657 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -59,6 +59,7 @@
 > - **654** token client binding
 > - **655** usage page organization scoping
 > - **656** approval inbox filters and pagination
+> - **657** organization API budget warnings
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -106,7 +107,8 @@
   `kind-stratus`. Migrations through `2027_03_09` are applied (`actor`,
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
   `api_request_budget`, `last_used_client`, `previous_token_hash`,
-  `api_usage_records`, `allowed_clients`). The CNPG operator and its
+  `api_usage_records`, `allowed_clients`, org
+  `api_requests_alerted_at`). The CNPG operator and its
   images are removed after loop 633; the local install harness re-installs
   them on demand. A remote MCP server is running on `127.0.0.1:8081`
   (`/tmp/stratus-mcp --http`); restart it with
@@ -122,7 +124,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 303 control-plane + 31 operator (454 total), 6 Go provider tests + 2 acceptance,
+- **Tests:** 304 control-plane + 31 operator (455 total), 6 Go provider tests + 2 acceptance,
   287 MCP tools, CLI 5; Rust client 239 models / 354 methods.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
@@ -148,6 +150,11 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 657 shipped:** organization API budget warnings. Crossing
+  `usage_alert_threshold` percent of `api_request_budget` posts
+  `organization.api_budget` once per window; a budget change resets the
+  window and marker. Verified live: one warning at 2/4 (the 50% mark), none
+  later in that window, and a fresh warning at 5/10 after raising the limit.
 - **Loop 656 shipped:** approval inbox filters and pagination. `status`,
   `subject`, `limit`, and `offset` on the API; status tabs with counts on the
   dashboard; matching CLI/MCP arguments. Verified live: counts, filtered

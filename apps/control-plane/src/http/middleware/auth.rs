@@ -277,6 +277,7 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
             api_requests_window_started_at: started
         })
         .await;
+        crate::services::budgets::maybe_alert_api_budget(organization, used + 1, limit);
     }
 
     let used_at = laravel::now();
