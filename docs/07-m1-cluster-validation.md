@@ -8213,6 +8213,24 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Terraform `stratus_domain` resource (loop 740)
+
+The Terraform provider now manages custom environment domains. `stratus_domain`
+takes `environment` and `hostname` (both replace on change), reports `id`,
+`kind`, and `status`, imports with `<environment>/<hostname>`, and deletes
+through the existing domain API (which also removes the hostname from the
+environment).
+
+Verified against the live control plane:
+
+- Client unit coverage extended for listing and deleting domains; provider
+  tests (7 unit + 2 acceptance) and `go vet` passed.
+- The live acceptance test applied `tfprobe.example.test` under the probe
+  environment (`kind=custom`, `status=active`), imported it with
+  `tfprobe-production/tfprobe.example.test` (`ImportStateVerify`), and
+  destroyed the stack. The database showed 0 domains / 0 tfprobe applications
+  afterwards; the dev stack stayed healthy (0 Jobs, gateway rolled out cleanly).
+
 ### Terraform application approval webhook fields (loop 739)
 
 The Go Terraform provider now manages the per-application approval webhook

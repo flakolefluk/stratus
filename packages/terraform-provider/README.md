@@ -87,6 +87,19 @@ resource "stratus_environment" "production" {
 update in place. `host` is derived by the control plane when omitted and
 reported back.
 
+### `stratus_domain`
+
+```hcl
+resource "stratus_domain" "app" {
+  environment = stratus_environment.production.slug
+  hostname    = "app.example.com"
+}
+```
+
+`environment` and `hostname` replace the domain when changed. `kind` and
+`status` are reported by the control plane; removing the resource removes the
+hostname from the environment.
+
 ### `stratus_database`
 
 ```hcl
@@ -205,6 +218,7 @@ resources:
 ```sh
 terraform import stratus_application.web my-app
 terraform import stratus_environment.production siren/staging
+terraform import stratus_domain.app production/app.example.com
 terraform import stratus_database.main siren/siren-db
 terraform import stratus_cache.main siren/siren-cache
 terraform import stratus_queue.worker siren/siren-worker

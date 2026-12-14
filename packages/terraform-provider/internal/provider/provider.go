@@ -92,6 +92,7 @@ func (p *stratusProvider) Resources(_ context.Context) []func() resource.Resourc
 		NewCacheResource,
 		NewQueueResource,
 		NewBucketResource,
+		NewDomainResource,
 	}
 }
 

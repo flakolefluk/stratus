@@ -120,7 +120,9 @@ func TestManagedResourcePaths(t *testing.T) {
 			_ = json.NewEncoder(w).Encode([]Cache{{Name: "probe-cache", Spec: CacheSpec{Application: "probe", EvictionPolicy: "allkeys-lru", External: true}}})
 		case "/api/applications/probe/buckets":
 			_ = json.NewEncoder(w).Encode([]Bucket{{Name: "probe-bucket", Endpoint: "http://s3", Region: "us-east-1", BucketName: "probe"}})
-		case "/api/buckets/probe-bucket":
+		case "/api/environments/probe-staging/domains":
+			_ = json.NewEncoder(w).Encode([]Domain{{ID: 7, EnvironmentID: 2, Hostname: "app.example.test", Kind: "custom", Status: "active"}})
+		case "/api/buckets/probe-bucket", "/api/domains/app.example.test":
 			w.WriteHeader(http.StatusNoContent)
 		}
 	}))
@@ -144,12 +146,21 @@ func TestManagedResourcePaths(t *testing.T) {
 	if err := api.DeleteBucket(ctx, "probe-bucket"); err != nil {
 		t.Fatalf("delete bucket: %v", err)
 	}
+	domain, err := api.FindDomain(ctx, "probe-staging", "app.example.test")
+	if err != nil || domain == nil || domain.Status != "active" {
+		t.Fatalf("domain = %+v, %v", domain, err)
+	}
+	if err := api.DeleteDomain(ctx, "app.example.test"); err != nil {
+		t.Fatalf("delete domain: %v", err)
+	}
 
 	want := []string{
 		"GET /api/applications/probe/databases",
 		"GET /api/applications/probe/caches",
 		"GET /api/applications/probe/buckets",
 		"DELETE /api/buckets/probe-bucket",
+		"GET /api/environments/probe-staging/domains",
+		"DELETE /api/domains/app.example.test",
 	}
 	if len(paths) != len(want) {
 		t.Fatalf("paths = %v", paths)

@@ -78,6 +78,11 @@ resource "stratus_bucket" "probe" {
   access_key_id     = "probe"
   secret_access_key = "probe123"
 }
+
+resource "stratus_domain" "probe" {
+  environment = stratus_environment.probe.slug
+  hostname    = "tfprobe.example.test"
+}
 `, endpoint, token, branch, branch, branch, branch, eviction, maxWorkers, bucketRegion)
 	}
 
@@ -104,6 +109,9 @@ resource "stratus_bucket" "probe" {
 					resource.TestCheckResourceAttr("stratus_queue.probe", "queue_name", "default"),
 					resource.TestCheckResourceAttr("stratus_queue.probe", "max_workers", "2"),
 					resource.TestCheckResourceAttr("stratus_queue.probe", "keep_awake", "false"),
+					resource.TestCheckResourceAttr("stratus_domain.probe", "id", "tfprobe.example.test"),
+					resource.TestCheckResourceAttr("stratus_domain.probe", "kind", "custom"),
+					resource.TestCheckResourceAttr("stratus_domain.probe", "status", "active"),
 				),
 			},
 			{
@@ -149,6 +157,12 @@ resource "stratus_bucket" "probe" {
 				ImportStateId:           "tfprobe/tfprobe-bucket",
 				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"access_key_id", "secret_access_key"},
+			},
+			{
+				ResourceName:      "stratus_domain.probe",
+				ImportState:       true,
+				ImportStateId:     "tfprobe-production/tfprobe.example.test",
+				ImportStateVerify: true,
 			},
 		},
 	})

@@ -166,6 +166,54 @@ func (c *Client) DeleteEnvironment(ctx context.Context, slug string) error {
 	return c.do(ctx, http.MethodDelete, "/api/environments/"+slug, nil, nil)
 }
 
+// Domain is a custom hostname attached to an environment.
+type Domain struct {
+	ID            int64  `json:"id"`
+	EnvironmentID int64  `json:"environment_id"`
+	Hostname      string `json:"hostname"`
+	Kind          string `json:"kind"`
+	Status        string `json:"status"`
+}
+
+// ListDomains returns the custom domains of an environment.
+func (c *Client) ListDomains(ctx context.Context, environment string) ([]Domain, error) {
+	var domains []Domain
+	path := fmt.Sprintf("/api/environments/%s/domains", environment)
+	if err := c.do(ctx, http.MethodGet, path, nil, &domains); err != nil {
+		return nil, err
+	}
+	return domains, nil
+}
+
+// FindDomain returns the domain with the given hostname in an environment, or nil.
+func (c *Client) FindDomain(ctx context.Context, environment, hostname string) (*Domain, error) {
+	domains, err := c.ListDomains(ctx, environment)
+	if err != nil {
+		return nil, err
+	}
+	for i := range domains {
+		if domains[i].Hostname == hostname {
+			return &domains[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// CreateDomain attaches a custom hostname to an environment.
+func (c *Client) CreateDomain(ctx context.Context, environment, hostname string) (*Domain, error) {
+	var domain Domain
+	path := fmt.Sprintf("/api/environments/%s/domains", environment)
+	if err := c.do(ctx, http.MethodPost, path, map[string]string{"hostname": hostname}, &domain); err != nil {
+		return nil, err
+	}
+	return &domain, nil
+}
+
+// DeleteDomain removes a custom hostname.
+func (c *Client) DeleteDomain(ctx context.Context, hostname string) error {
+	return c.do(ctx, http.MethodDelete, "/api/domains/"+hostname, nil, nil)
+}
+
 func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
 	var payload io.Reader
 	if body != nil {
