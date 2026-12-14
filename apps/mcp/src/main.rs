@@ -3814,6 +3814,12 @@ async fn list_resources(api: &Api) -> Result<Value, String> {
             "mimeType": "application/json",
         }),
         json!({
+            "uri": "stratus://audit",
+            "name": "audit",
+            "description": "The 50 most recent audit events",
+            "mimeType": "application/json",
+        }),
+        json!({
             "uri": "stratus://organizations",
             "name": "organizations",
             "description": "All organizations",
@@ -3976,6 +3982,10 @@ async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
         let tokens: Value = api.get("/tokens").await?;
         return Ok(pretty(tokens));
     }
+    if uri == "stratus://audit" {
+        let audit: Value = api.get("/audit-logs?limit=50").await?;
+        return Ok(pretty(audit));
+    }
     if uri == "stratus://organizations" {
         let organizations: Value = api.get("/organizations").await?;
         return Ok(pretty(organizations));
@@ -4073,6 +4083,11 @@ fn prompts() -> Value {
             "arguments": []
         },
         {
+            "name": "review_audit",
+            "description": "Summarize recent audit events, focusing on denials, failures, and approval activity without changing anything.",
+            "arguments": [{ "name": "limit", "required": false }]
+        },
+        {
             "name": "review_token_hygiene",
             "description": "Review the token inventory for unused, stale, or expiring credentials without revoking them.",
             "arguments": []
@@ -4121,6 +4136,10 @@ fn prompt(name: &str, arguments: &Value) -> Result<Value, String> {
             "For environment={environment}: call list_deployments, get_deployment for the latest, then logs with tail=200. Summarize the failure and the most relevant log lines."
         ),
         "review_approvals" => "Read the stratus://approvals resource. For each pending approval report the id, subject, summary, digest, requester, and expiry. Do not call decide_approval until the human names a decision; approvals are digest-bound and a different artifact needs a new request.".to_string(),
+        "review_audit" => format!(
+            "Read the stratus://audit resource (limit={}). Summarize denials and failures (insufficient_scope, client_not_allowed, token_ip_not_allowed, agent_cannot_decide, approval.*, *.failed), and note the actors and clients involved. Do not mutate anything.",
+            arg_i64(arguments, "limit", 50)
+        ),
         "review_token_hygiene" => "Read the stratus://tokens resource. For each token report name, actor, scopes, budget use, 24h/30d requests, last client, and expiry. Flag tokens with zero requests in 30 days, idle >= 30 days, or expiry within 7 days, and note client pins or approval requirements. Do not revoke, rotate, or change scopes; ask the human first.".to_string(),
         "review_fleet_usage" => format!(
             "Read the stratus://usage/api resource (days={}) and stratus://usage/api/spikes. Report total requests, the top tokens and clients with shares, agent versus human split, and any spike above 3x baseline. Do not change budgets, scopes, or approvals; this is a read-only review.",

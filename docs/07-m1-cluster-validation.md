@@ -8213,6 +8213,15 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Audit MCP resource and review prompt (loop 691)
+
+`stratus://audit` returns the 50 most recent audit events, and `review_audit`
+asks for a read-only summary of denials, failures, approval activity, and the
+actors/clients involved (optional `limit` argument).
+
+Verified over HTTP: the resource listed and returned 50 rows, and the prompt
+with `limit=25` rendered the requested instruction.
+
 ### Per-organization webhook secrets (loop 690)
 
 Webhook signing no longer has to share one platform secret:
