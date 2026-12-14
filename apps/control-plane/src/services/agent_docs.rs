@@ -103,7 +103,8 @@ a changed release needs a new request, and expired approvals cancel the deploy.
   same table. Approvals can be decided in bulk with `POST /api/approvals/bulk`
   (admin capability), and per-id failures come back in `skipped`. Approval
   webhooks (`approval.requested`/`decided`/`expired`) go to the organization's
-  notification URL when configured.
+  notification URL when configured; `GET /api/usage/api/spikes` flags fleet
+  volume spikes.
 - Organization budgets cap org-scoped tokens together over 30 days; a `429
   organization_budget_exhausted` means wait or ask an operator to raise it.
 - Scoped tokens get `403 insufficient_scope` when the capability is too low;

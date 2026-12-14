@@ -916,6 +916,11 @@ enum Command {
         #[arg(long)]
         organization: Option<String>,
     },
+    /// Show tokens whose API usage spiked versus the prior week.
+    UsageApiSpikes {
+        #[arg(long)]
+        organization: Option<String>,
+    },
     /// Download the per-token/client API usage report as CSV.
     UsageApiExport {
         #[arg(long, default_value_t = 30)]
@@ -5747,6 +5752,30 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 }
                 if report["price_micros_per_1k_requests"].as_i64().unwrap_or(0) == 0 {
                     println!("(no per-request price configured; costs are zero)");
+                }
+            }
+        }
+        Command::UsageApiSpikes { organization } => {
+            let mut path = "/usage/api/spikes".to_string();
+            if let Some(organization) = organization {
+                path.push_str(&format!("?organization={organization}"));
+            }
+            let spikes: serde_json::Value = client.get(&path).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&spikes)?);
+            } else if spikes.as_array().is_none_or(Vec::is_empty) {
+                println!("no usage spikes");
+            } else {
+                for spike in spikes.as_array().cloned().unwrap_or_default() {
+                    println!(
+                        "  {:<24} {:<6} {:>6} requests/24h  {:.1}x baseline ({:.1}/day)",
+                        spike["token_name"].as_str().unwrap_or("?"),
+                        spike["actor"].as_str().unwrap_or("?"),
+                        spike["requests_24h"].as_i64().unwrap_or(0),
+                        spike["factor"].as_f64().unwrap_or(0.0),
+                        spike["baseline_daily"].as_f64().unwrap_or(0.0),
+                    );
                 }
             }
         }

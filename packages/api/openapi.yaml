@@ -4809,6 +4809,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiUsageReport"
+  /usage/api/spikes:
+    get:
+      operationId: getApiUsageSpikes
+      summary: Tokens whose last 24 hours dwarf their prior weekly API volume
+      parameters:
+        - name: organization
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Spike report
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiUsageSpike"
   /usage/api/export:
     get:
       operationId: exportApiUsage
@@ -8748,6 +8766,23 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiUsageClient"
+    ApiUsageSpike:
+      type: object
+      properties:
+        token_id:
+          type: integer
+        token_name:
+          type: string
+        actor:
+          type: string
+        organization_id:
+          type: [integer, "null"]
+        requests_24h:
+          type: integer
+        baseline_daily:
+          type: number
+        factor:
+          type: number
     ApiUsageReport:
       type: object
       properties:

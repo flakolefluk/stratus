@@ -5,7 +5,9 @@ use laravel::model::update;
 use laravel::prelude::*;
 
 use crate::models::{ApiToken, AuditLog, Deployment, Organization, ResourceIdempotencyKey};
-use crate::services::{autoscale, backups::BackupTarget, certificates, previews, resources::ResourceTarget, usage};
+use crate::services::{
+    api_usage, autoscale, backups::BackupTarget, certificates, previews, resources::ResourceTarget, usage,
+};
 
 pub fn retention_days() -> u32 {
     std::env::var("STRATUS_AUDIT_RETENTION_DAYS")
@@ -398,6 +400,24 @@ pub async fn renew_certificates_scheduled() -> laravel::Result<()> {
         .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
 
     Ok(())
+}
+
+/// Notify organizations whose token API usage jumped in the last 24 hours.
+#[command("usage:api-spikes")]
+pub async fn api_usage_spikes(console: &mut Console) -> laravel::Result<()> {
+    let sent = api_usage::send_spike_alerts()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))?;
+    console.info(format!("{sent} organization(s) notified"));
+
+    Ok(())
+}
+
+pub async fn api_usage_spikes_scheduled() -> laravel::Result<()> {
+    api_usage::send_spike_alerts()
+        .await
+        .map(|_| ())
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::SERVICE_UNAVAILABLE, error))
 }
 
 /// Snapshot live resources into hourly usage buckets.

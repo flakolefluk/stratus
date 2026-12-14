@@ -10,7 +10,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde::Serialize;
 
-use crate::models::{ApiToken, ApiUsageRecord};
+use crate::models::{ApiToken, ApiUsageRecord, Application, AuditLog, Environment};
 
 /// Hour bucket a request belongs to.
 pub fn period_start(now: laravel::time::Timestamp) -> laravel::time::Timestamp {
@@ -51,6 +51,37 @@ fn metering_enabled() -> bool {
         .is_none_or(|value| !matches!(value.trim(), "0" | "false" | "off"))
 }
 
+/// Organization to attribute a request to. Org-scoped tokens name it
+/// directly; application- and environment-scoped tokens inherit it so fleet
+/// reports and alerts still find them.
+async fn organization_for(token: &ApiToken) -> Option<i64> {
+    if let Some(organization_id) = token.organization_id {
+        return Some(organization_id);
+    }
+
+    let application_id = if let Some(application_id) = token.application_id {
+        Some(application_id)
+    } else if let Some(environment_id) = token.environment_id {
+        Environment::query()
+            .filter(Environment::id.eq(environment_id))
+            .first()
+            .await
+            .ok()
+            .flatten()
+            .map(|environment| environment.application_id)
+    } else {
+        None
+    }?;
+
+    Application::query()
+        .filter(Application::id.eq(application_id))
+        .first()
+        .await
+        .ok()
+        .flatten()
+        .map(|application| application.organization_id)
+}
+
 /// Count one admitted request. Failures are ignored: metering must never fail
 /// the request it measures.
 pub async fn record(token: &ApiToken, client: Option<&str>) {
@@ -59,6 +90,7 @@ pub async fn record(token: &ApiToken, client: Option<&str>) {
     }
 
     let client = client_label(client);
+    let organization_id = organization_for(token).await;
     let bucket = period_start(laravel::now().into());
 
     let existing = ApiUsageRecord::query()
@@ -77,7 +109,7 @@ pub async fn record(token: &ApiToken, client: Option<&str>) {
         }
         Ok(None) => {
             let _ = create!(ApiUsageRecord {
-                organization_id: token.organization_id,
+                organization_id,
                 token_id: token.id,
                 client,
                 actor: token.actor.clone(),
@@ -260,6 +292,202 @@ pub async fn report(
     })
 }
 
+/// Spike multiplier: recent 24h volume above this many times the prior
+/// 7-day daily average is notable.
+pub fn spike_factor() -> f64 {
+    std::env::var("STRATUS_API_USAGE_SPIKE_FACTOR")
+        .ok()
+        .and_then(|value| value.trim().parse::<f64>().ok())
+        .filter(|factor| *factor > 0.0)
+        .unwrap_or(3.0)
+}
+
+/// Small fleets should not alert on a handful of requests.
+pub fn spike_min_requests() -> i64 {
+    std::env::var("STRATUS_API_USAGE_SPIKE_MIN_REQUESTS")
+        .ok()
+        .and_then(|value| value.trim().parse::<i64>().ok())
+        .filter(|minimum| *minimum > 0)
+        .unwrap_or(50)
+}
+
+/// A token spikes when the last 24h is at least `factor` times the prior
+/// 7-day daily average, above a floor, and the token already has a baseline
+/// (so a brand-new token does not alert on its first request).
+pub fn is_spike(recent: i64, baseline_daily: f64, factor: f64, min_requests: i64) -> bool {
+    baseline_daily >= 1.0 && recent >= min_requests && recent as f64 >= baseline_daily * factor
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ApiUsageSpike {
+    pub token_id: i64,
+    pub token_name: String,
+    pub actor: String,
+    pub organization_id: Option<i64>,
+    pub requests_24h: i64,
+    pub baseline_daily: f64,
+    /// Multiple of the baseline represented by the last 24 hours.
+    pub factor: f64,
+}
+
+/// Tokens whose last 24 hours dwarf their prior week.
+pub async fn spikes() -> Result<Vec<ApiUsageSpike>, String> {
+    let recent_since: laravel::time::Timestamp = laravel::now().minus(24.hours()).into();
+    let baseline_since: laravel::time::Timestamp = laravel::now().minus(8.days()).into();
+    let records = ApiUsageRecord::query()
+        .filter(ApiUsageRecord::period_start.ge(baseline_since))
+        .get()
+        .await
+        .map_err(|error| error.to_string())?;
+
+    let factor = spike_factor();
+    let minimum = spike_min_requests();
+    let mut per_token: BTreeMap<i64, TokenBucket> = BTreeMap::new();
+    let mut recent: BTreeMap<i64, i64> = BTreeMap::new();
+
+    for record in records {
+        let entry = per_token.entry(record.token_id).or_insert_with(|| TokenBucket {
+            name: format!("token-{}", record.token_id),
+            actor: record.actor.clone(),
+            organization_id: record.organization_id,
+            requests: 0,
+            clients: BTreeMap::new(),
+        });
+        if record.period_start.as_second() >= recent_since.as_second() {
+            *recent.entry(record.token_id).or_default() += record.requests;
+        } else {
+            entry.requests += record.requests;
+        }
+    }
+
+    let mut spikes = Vec::new();
+    for (token_id, bucket) in &mut per_token {
+        let requests_24h = recent.get(token_id).copied().unwrap_or(0);
+        let baseline_daily = bucket.requests as f64 / 7.0;
+        if !is_spike(requests_24h, baseline_daily, factor, minimum) {
+            continue;
+        }
+        if let Ok(Some(token)) = ApiToken::query().filter(ApiToken::id.eq(*token_id)).first().await {
+            bucket.name = token.name;
+        }
+        spikes.push(ApiUsageSpike {
+            token_id: *token_id,
+            token_name: bucket.name.clone(),
+            actor: bucket.actor.clone(),
+            organization_id: bucket.organization_id,
+            requests_24h,
+            baseline_daily,
+            factor: requests_24h as f64 / baseline_daily.max(1.0),
+        });
+    }
+    spikes.sort_by_key(|spike| std::cmp::Reverse(spike.requests_24h));
+
+    Ok(spikes)
+}
+
+/// Notify organizations whose tokens spiked, at most once per 24 hours.
+pub async fn send_spike_alerts() -> Result<usize, String> {
+    let spikes = spikes().await?;
+    if spikes.is_empty() {
+        return Ok(0);
+    }
+
+    let mut by_organization: BTreeMap<i64, Vec<ApiUsageSpike>> = BTreeMap::new();
+    for spike in spikes {
+        if let Some(organization) = spike.organization_id {
+            by_organization.entry(organization).or_default().push(spike);
+        }
+    }
+
+    let cutoff: laravel::time::Timestamp = laravel::now().minus(24.hours()).into();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .map_err(|error| error.to_string())?;
+    let mut sent = 0;
+
+    for (organization_id, spikes) in by_organization {
+        let Some(organization) = crate::models::Organization::query()
+            .filter(crate::models::Organization::id.eq(organization_id))
+            .first()
+            .await
+            .map_err(|error| error.to_string())?
+        else {
+            continue;
+        };
+        let Some(url) = organization
+            .notification_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|url| !url.is_empty())
+        else {
+            continue;
+        };
+        let already = AuditLog::query()
+            .filter(AuditLog::action.eq("api_usage.spike_sent".to_string()))
+            .filter(AuditLog::subject_id.eq(organization.slug.clone()))
+            .filter(AuditLog::created_at.gt(cutoff))
+            .first()
+            .await
+            .map_err(|error| error.to_string())?
+            .is_some();
+        if already {
+            continue;
+        }
+
+        let payload = serde_json::json!({
+            "event": "api_usage.spike",
+            "organization": { "id": organization.id, "slug": organization.slug },
+            "window_hours": 24,
+            "spikes": spikes.iter().take(10).collect::<Vec<_>>(),
+        });
+        let body = payload.to_string();
+        let mut request = client
+            .post(url)
+            .header("content-type", "application/json")
+            .header("X-Stratus-Event", "api_usage.spike");
+        if let Some(secret) = crate::services::approvals::webhook_secret() {
+            request = request.header(
+                "X-Stratus-Signature",
+                crate::services::approvals::webhook_signature(&secret, body.as_bytes()),
+            );
+        }
+
+        match request.body(body).send().await {
+            Ok(response) if response.status().is_success() => {
+                crate::services::audit::record(
+                    "api_usage.spike_sent",
+                    "organization",
+                    &organization.slug,
+                    serde_json::json!({ "spikes": spikes.len() }),
+                )
+                .await;
+                sent += 1;
+            }
+            Ok(response) => {
+                crate::services::audit::record(
+                    "api_usage.spike_failed",
+                    "organization",
+                    &organization.slug,
+                    serde_json::json!({ "status": response.status().as_u16() }),
+                )
+                .await;
+            }
+            Err(error) => {
+                crate::services::audit::record(
+                    "api_usage.spike_failed",
+                    "organization",
+                    &organization.slug,
+                    serde_json::json!({ "error": error.to_string() }),
+                )
+                .await;
+            }
+        }
+    }
+
+    Ok(sent)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -280,6 +508,18 @@ mod tests {
         assert_eq!(client_label(None), UNKNOWN_CLIENT);
         assert_eq!(client_label(Some("   ")), UNKNOWN_CLIENT);
         assert_eq!(client_label(Some("stratus-cli/1.0.0")), "stratus-cli/1.0.0");
+    }
+
+    #[test]
+    fn spikes_need_volume_and_a_baseline() {
+        assert!(is_spike(100, 10.0, 3.0, 50));
+        assert!(!is_spike(100, 40.0, 3.0, 50));
+        assert!(!is_spike(10, 1.0, 3.0, 50));
+        assert!(!is_spike(100, 0.0, 3.0, 50));
+        assert!(
+            is_spike(100, 10.0, 3.0, 0),
+            "zero floor only comes from a bad env value"
+        );
     }
 
     #[test]

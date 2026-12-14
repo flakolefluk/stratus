@@ -3048,6 +3048,16 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "get_api_usage_spikes",
+            "description": "Show tokens whose last 24 hours dwarf their prior weekly API volume.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "organization": { "type": "string" }
+                }
+            }
+        },
+        {
             "name": "get_environment_metrics",
             "description": "Pod/restart/deployment metrics summary for an environment.",
             "inputSchema": {
@@ -5323,6 +5333,14 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let report: Value = api.get(&path).await?;
             pretty(report)
         }
+        "get_api_usage_spikes" => {
+            let mut path = "/usage/api/spikes".to_string();
+            if let Some(organization) = arguments.get("organization").and_then(Value::as_str) {
+                path.push_str(&format!("?organization={organization}"));
+            }
+            let spikes: Value = api.get(&path).await?;
+            pretty(spikes)
+        }
         "get_environment_metrics" => {
             let environment = required_string(&arguments, "environment")?;
             let metrics: Value = api.get(&format!("/environments/{environment}/metrics")).await?;
@@ -7048,6 +7066,7 @@ mod tests {
             "get_environment_metrics",
             "get_usage",
             "get_api_usage",
+            "get_api_usage_spikes",
             "export_usage",
             "list_resource_grants",
             "set_resource_grant",

@@ -87,12 +87,25 @@ pub fn action_digest(method: &str, path: &str) -> String {
     format!("sha256:{}", hex::encode(hasher.finalize()))
 }
 
-/// HMAC used on approval webhook payloads when a signing secret is configured.
-fn webhook_signature(secret: &str, body: &[u8]) -> String {
+/// HMAC used on organization webhook payloads when a signing secret is set.
+pub(crate) fn webhook_signature(secret: &str, body: &[u8]) -> String {
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key");
     mac.update(body);
 
     format!("sha256={}", hex::encode(mac.finalize().into_bytes()))
+}
+
+/// Webhook signing secret: the general name wins, the approval-specific name
+/// remains for installs configured by loop 652.
+pub(crate) fn webhook_secret() -> Option<String> {
+    ["STRATUS_WEBHOOK_SECRET", "STRATUS_APPROVAL_WEBHOOK_SECRET"]
+        .iter()
+        .find_map(|name| {
+            std::env::var(name)
+                .ok()
+                .map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+        })
 }
 
 /// Fire-and-forget delivery of `approval.requested` / `approval.decided` to the
@@ -180,10 +193,8 @@ async fn deliver(event: &str, approval_id: i64) -> Result<(), String> {
     let mut request = laravel::http::client::post(url)
         .header("X-Stratus-Event", event)
         .header("X-Stratus-Approval", approval.id.to_string());
-    if let Ok(secret) = std::env::var("STRATUS_APPROVAL_WEBHOOK_SECRET")
-        && !secret.trim().is_empty()
-    {
-        request = request.header("X-Stratus-Signature", webhook_signature(secret.trim(), body.as_bytes()));
+    if let Some(secret) = webhook_secret() {
+        request = request.header("X-Stratus-Signature", webhook_signature(&secret, body.as_bytes()));
     }
 
     match request.body(body, "application/json").timeout(10.seconds()).await {

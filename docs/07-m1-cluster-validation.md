@@ -8213,6 +8213,27 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### API usage spike alerts (loop 653)
+
+Attribution now watches the fleet:
+
+- `GET /api/usage/api/spikes` lists tokens whose last 24 hours are at least
+  `STRATUS_API_USAGE_SPIKE_FACTOR` (default 3) times their prior 7-day daily
+  average, with at least `STRATUS_API_USAGE_SPIKE_MIN_REQUESTS` (default 50)
+  requests and an existing baseline (a brand-new token does not alert).
+- `usage:api-spikes` (hourly at :20) groups spikes per organization, POSTs
+  `api_usage.spike` to `notification_url` with the top tokens, and signs it
+  with `STRATUS_WEBHOOK_SECRET` when set. A 24-hour audit-based cooldown keeps
+  it to one webhook per organization per day; outcomes are audited as
+  `api_usage.spike_sent` / `api_usage.spike_failed`.
+- CLI `usage-api-spikes` and MCP `get_api_usage_spikes` read the same report.
+
+Verified live: an application-scoped token with seeded 5/day baseline sent 60
+requests; the report showed it at ~12x baseline, the console command delivered
+one `api_usage.spike` webhook to a local listener with the token's 24h volume
+and baseline, a second run was suppressed by the cooldown, and CLI/MCP
+returned the same row.
+
 ### Approval webhooks (loop 652)
 
 Approvals now leave the platform instead of only emailing:

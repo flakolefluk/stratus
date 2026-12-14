@@ -184,6 +184,47 @@ pub async fn api_index(Query(query): Query<ApiUsageQuery>) -> Response {
     }
 }
 
+/// Tokens whose last 24 hours dwarf their prior week.
+pub async fn api_spikes(Query(query): Query<ApiUsageQuery>) -> Response {
+    let allowed = match access::permitted_organization_ids(Permission::BillingRead).await {
+        Ok(allowed) => allowed,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+    let organization_id = match &query.organization {
+        Some(slug) => {
+            let organization = match usage::organization_for(slug).await {
+                Ok(Some(organization)) => organization,
+                Ok(None) => return (StatusCode::NOT_FOUND, "organization not found").into_response(),
+                Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+            };
+            if let Some(allowed) = &allowed
+                && !allowed.contains(&organization.id)
+            {
+                return (
+                    StatusCode::FORBIDDEN,
+                    "requires the billing:read permission in this organization",
+                )
+                    .into_response();
+            }
+            Some(organization.id)
+        }
+        None => None,
+    };
+
+    match api_usage::spikes().await {
+        Ok(mut spikes) => {
+            spikes.retain(|spike| {
+                organization_id.is_none_or(|id| spike.organization_id == Some(id))
+                    && allowed
+                        .as_ref()
+                        .is_none_or(|ids| spike.organization_id.is_some_and(|id| ids.contains(&id)))
+            });
+            Json(spikes).into_response()
+        }
+        Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
 /// Download the per-token/client API usage report as CSV.
 pub async fn api_export(Query(query): Query<ApiUsageQuery>) -> Response {
     let report = match api_report(&query).await {
