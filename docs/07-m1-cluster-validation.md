@@ -8213,6 +8213,24 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Approval webhooks use the retrying delivery log (loop 660)
+
+Approval webhooks no longer make a single best-effort POST:
+
+- `approval.requested`/`decided`/`expired` deliveries go through the same
+  `NotificationDelivery` path as deployment notifications: three attempts with
+  backoff, a stored payload, response code, and error.
+- Every delivery appears in the application's notification history, so the
+  existing retry endpoint can redeliver it. Audit rows now include `attempts`
+  and `delivery_id`.
+- `X-Stratus-Event` is sent on every delivery (previously only when a signing
+  secret existed).
+
+Verified live with a listener that returned 500, 500, then 200: the approval
+webhook was posted three times with the matching approval id, the delivery row
+ended `delivered` with `attempts=3` and `response_code=200`, and the audit
+metadata recorded the retry count.
+
 ### Token inventory with request counts (loop 659)
 
 The token fleet view now answers "is this credential actually used?":

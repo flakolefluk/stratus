@@ -120,7 +120,7 @@ pub fn notify(event: &str, approval_id: i64) {
     });
 }
 
-async fn organization_for(approval: &Approval) -> Option<crate::models::Organization> {
+async fn organization_for(approval: &Approval) -> Option<(crate::models::Application, crate::models::Organization)> {
     let application_id = if approval.application_id != 0 {
         Some(approval.application_id)
     } else if approval.environment_id != 0 {
@@ -142,12 +142,14 @@ async fn organization_for(approval: &Approval) -> Option<crate::models::Organiza
         .ok()
         .flatten()?;
 
-    crate::models::Organization::query()
+    let organization = crate::models::Organization::query()
         .filter(crate::models::Organization::id.eq(application.organization_id))
         .first()
         .await
         .ok()
-        .flatten()
+        .flatten()?;
+
+    Some((application, organization))
 }
 
 fn webhook_payload(event: &str, approval: &Approval) -> serde_json::Value {
@@ -176,7 +178,7 @@ async fn deliver(event: &str, approval_id: i64) -> Result<(), String> {
         .await
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "approval not found".to_string())?;
-    let Some(organization) = organization_for(&approval).await else {
+    let Some((application, organization)) = organization_for(&approval).await else {
         return Ok(());
     };
     let Some(url) = organization
@@ -189,48 +191,50 @@ async fn deliver(event: &str, approval_id: i64) -> Result<(), String> {
     };
 
     let payload = webhook_payload(event, &approval);
-    let body = payload.to_string();
-    let mut request = laravel::http::client::post(url)
-        .header("X-Stratus-Event", event)
-        .header("X-Stratus-Approval", approval.id.to_string());
-    if let Some(secret) = webhook_secret() {
-        request = request.header("X-Stratus-Signature", webhook_signature(&secret, body.as_bytes()));
-    }
+    let delivery = crate::services::notifications::application_event(
+        url,
+        webhook_secret().as_deref(),
+        &application.slug,
+        event,
+        payload,
+    )
+    .await;
 
-    match request.body(body, "application/json").timeout(10.seconds()).await {
-        Ok(response) if response.status().is_success() => {
+    match delivery {
+        Some(delivery) if delivery.status == "delivered" => {
             crate::services::audit::record(
                 "approval.webhook_delivered",
                 "approval",
                 &approval.id.to_string(),
-                serde_json::json!({ "event": event, "status": response.status().as_u16() }),
+                serde_json::json!({
+                    "event": event,
+                    "status": delivery.response_code,
+                    "attempts": delivery.attempts,
+                    "delivery_id": delivery.id,
+                }),
             )
             .await;
 
             Ok(())
         }
-        Ok(response) => {
+        Some(delivery) => {
             crate::services::audit::record(
                 "approval.webhook_failed",
                 "approval",
                 &approval.id.to_string(),
-                serde_json::json!({ "event": event, "status": response.status().as_u16() }),
+                serde_json::json!({
+                    "event": event,
+                    "status": delivery.response_code,
+                    "attempts": delivery.attempts,
+                    "delivery_id": delivery.id,
+                    "error": delivery.error,
+                }),
             )
             .await;
 
-            Err(format!("webhook returned {}", response.status().as_u16()))
+            Err(delivery.error.unwrap_or_else(|| "delivery failed".to_string()))
         }
-        Err(error) => {
-            crate::services::audit::record(
-                "approval.webhook_failed",
-                "approval",
-                &approval.id.to_string(),
-                serde_json::json!({ "event": event, "error": error.to_string() }),
-            )
-            .await;
-
-            Err(error.to_string())
-        }
+        None => Err("approval webhook was not recorded".to_string()),
     }
 }
 

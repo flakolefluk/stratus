@@ -146,6 +146,18 @@ fn signature(secret: &str, body: &[u8]) -> String {
     format!("sha256={}", hex::encode(mac.finalize().into_bytes()))
 }
 
+/// Deliver an event for an application through the retrying delivery log.
+/// Used by approval webhooks so failures retry and stay visible.
+pub async fn application_event(
+    url: &str,
+    secret: Option<&str>,
+    application: &str,
+    event: &str,
+    body: serde_json::Value,
+) -> Option<NotificationDelivery> {
+    deliver_body(Some(url), secret, application, event, body.clone(), body).await
+}
+
 async fn deliver(url: Option<&str>, secret: Option<&str>, payload: serde_json::Value) -> Option<i64> {
     let application = payload
         .get("application")
@@ -158,7 +170,9 @@ async fn deliver(url: Option<&str>, secret: Option<&str>, payload: serde_json::V
         .unwrap_or("unknown")
         .to_string();
 
-    deliver_body(url, secret, &application, &event, payload.clone(), payload).await
+    deliver_body(url, secret, &application, &event, payload.clone(), payload)
+        .await
+        .map(|delivery| delivery.id)
 }
 
 async fn deliver_body(
@@ -168,7 +182,7 @@ async fn deliver_body(
     event: &str,
     stored_payload: serde_json::Value,
     body: serde_json::Value,
-) -> Option<i64> {
+) -> Option<NotificationDelivery> {
     let url = url.filter(|url| !url.is_empty())?;
     let application = application.to_string();
     let event = event.to_string();
@@ -181,11 +195,11 @@ async fn deliver_body(
     for attempt in 1..=MAX_ATTEMPTS {
         attempts = attempt;
 
-        let mut request = laravel::http::client::post(url).json(body.clone());
+        let mut request = laravel::http::client::post(url)
+            .json(body.clone())
+            .header("X-Stratus-Event", event.clone());
         if let Some(secret) = secret.filter(|secret| !secret.is_empty()) {
-            request = request
-                .header("X-Stratus-Signature", signature(secret, stored.as_bytes()))
-                .header("X-Stratus-Event", event.clone());
+            request = request.header("X-Stratus-Signature", signature(secret, stored.as_bytes()));
         }
 
         match request.timeout(5.seconds()).await {
@@ -211,7 +225,7 @@ async fn deliver_body(
 
     let status = if error.is_none() { "delivered" } else { "failed" };
 
-    match create!(NotificationDelivery {
+    create!(NotificationDelivery {
         application,
         event,
         url: url.to_string(),
@@ -223,10 +237,7 @@ async fn deliver_body(
         secret: secret.filter(|secret| !secret.is_empty()).map(str::to_string),
     })
     .await
-    {
-        Ok(delivery) => Some(delivery.id),
-        Err(_) => None,
-    }
+    .ok()
 }
 
 #[cfg(test)]

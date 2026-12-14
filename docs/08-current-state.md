@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **659 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **660 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -62,6 +62,7 @@
 > - **657** organization API budget warnings
 > - **658** MCP fleet usage resources and prompt
 > - **659** token inventory request counts
+> - **660** approval webhooks through the retrying delivery log
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -152,6 +153,11 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 660 shipped:** approval webhooks through the retrying delivery log.
+  Three attempts with backoff, `NotificationDelivery` rows visible in the
+  application history, redelivery via the existing retry endpoint, and
+  attempts/delivery id in the audit row. Verified live with a 500/500/200
+  listener.
 - **Loop 659 shipped:** token inventory request counts. `/api/tokens`, the
   dashboard, and CSV export carry `requests_24h`/`requests_30d`; the CSV also
   gained `allowed_clients`, and CLI `tokens` shows a 24h/30d column. Verified
