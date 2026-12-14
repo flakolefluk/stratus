@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **724 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **725 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -127,6 +127,7 @@
 > - **722** release-candidate CI and live checks
 > - **723** upgrade guide
 > - **724** troubleshooting guide
+> - **725** final handoff state
 
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -147,7 +148,7 @@
 
 ### State at this handoff
 
-- **Context:** **~719k / 1,000,000** used after loops 638-716. **No in-flight
+- **Context:** **~734k / 1,000,000** used after loops 638-724. **No in-flight
   work**, tree clean, everything pushed. Re-read this file and `docs/09`, run
   the restart recipe and live checks, then pick a next candidate below. The
   75% stop line is **750,000 tokens**: do not start another loop at or above

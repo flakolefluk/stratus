@@ -8213,6 +8213,11 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Final handoff state (loop 725)
+
+The handoff again records the current context position (~734k), the loop
+history, and the documentation set. No code changed.
+
 ### Troubleshooting guide (loop 724)
 
 `docs/29-troubleshooting.md` maps symptoms to first checks and fixes across the
