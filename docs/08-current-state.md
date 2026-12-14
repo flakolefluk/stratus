@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **703 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **704 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -106,19 +106,21 @@
 > - **701** environments MCP resource and prompt
 > - **702** fleet overview command
 > - **703** generated changelog
+> - **704** compaction handoff refresh
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
 >
-> The agent-first interface is live for **external** agents: remote MCP
-> (Streamable HTTP) with `read`/`deploy`/`admin` profiles and client-setup
-> snippets, effect annotations and a server-enforced destructive gate, token
-> scopes (`read/deploy/manage/admin`), per-token and per-organization request
-> budgets, digest-bound deployment and action approvals (signed email links
-> that work without a login), audit/client attribution, and rotation overlap.
-> Still open on that track: usage/cost attribution per token/client, a bulk
-> approval inbox, webhook delivery for approval requests beyond audit
-> subscriptions, and tighter admin capability boundaries.
+> The agent-first interface is live for **external** agents and has grown into
+> a fleet surface: remote MCP with profiles, effect annotations, scopes,
+> token/org budgets, per-token rate limits, client and IP pins, rotation
+> overlap, body-bound one-shot approvals (human-only decisions, signed links,
+> bulk/per-row inbox, reminders), usage attribution with daily series, spikes,
+> cost, CSV, environment/actor/application filters, retrying signed webhooks
+> for approvals/budgets/spikes/expiry, an org webhook secret, fleet/token/audit
+> MCP resources and prompts, `stratus fleet`, and retention jobs.
+> Remaining on that track is presentation work (environment/actor filters on
+> the dashboard usage page, a per-delivery retry UI) and non-agent v1.0 work.
 >
 > Reverb/preview injected URLs still point at the local gateway; a real cloud
 > metadata endpoint is needed to close the CIDR-exception check.
@@ -632,14 +634,12 @@
   update (including unset → local), import, and destroy verified with real
   `terraform apply/plan/destroy` against `alt`. Go tests 6 + 2 acceptance.
 - **Next pass candidates.**
-  1. **Usage/cost attribution per token and client.** Usage records and the
-     audit trail already name actors and clients; roll requests, deploys, and
-     managed-resource time up per token/client so agent fleets can be charged
-     and compared (ADR-0010 follow-up).
-  2. **Agent fleet observability.** Usage attribution (650), bulk decisions
-     (651), and approval webhooks (652) are live. Next: roll usage into the
-     organization dashboard and alert on a token or client whose share or
-     spend jumps, so fleets can be watched without reading the audit log.
+  1. **Dashboard usage environment/actor filters.** The API/CLI/MCP accept
+     `environment` and `actor`; add both selects to `/usage` (the page already
+     has organization/application).
+  2. **Per-delivery retry UI.** `GET /notifications` exposes history and the
+     applications page has retry; a dashboard deliveries view could link the
+     failed row to its retry.
   3. **Public install/publishing.** Local-image install is verified (loop 629);
      publishing to ghcr needs an image-publishing decision, and a cold node
      needs a host. CNPG/Zot/BuildKit are still untested in the second release.

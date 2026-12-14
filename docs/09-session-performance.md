@@ -214,6 +214,18 @@ real chart bug (bundled URL password), which is the point of the harness.
 Because disk was down to 4.7 GB, 648's redirect/attribution fix and all of 649
 shared one control-plane release build, with both verified live in sequence.
 
+### Fleet polish and handoff (loops 688-704)
+
+- Usage metering gained environment/actor columns and filters; every new
+  filter is exposed through CLI and MCP, and CSV twins track the JSON shapes.
+- Two builds hit low host disk. The build target belongs on the SSD
+  (`STRATUS_TARGET_DIR=/Volumes/PortableSSD/stratus-target`), and Docker image
+  pruning recovered several GB when the host hit 700 MB.
+- Keep verification scripts idempotent: leftover queued deployments block the
+  next deploy, and leftover probe tokens show up in fleet expiry counts.
+- Generated docs (interface reference, env index, changelog) are cheap and
+  accurate; regenerate after adding endpoints/tools rather than hand-editing.
+
 ### Agent-fleet operations (loops 650-687)
 
 - Usage attribution, series, spikes, and retention all work from the same

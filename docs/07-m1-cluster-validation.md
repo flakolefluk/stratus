@@ -8213,6 +8213,16 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Compaction handoff refresh (loop 704)
+
+docs/08 now describes the completed fleet surface (instead of listing it as
+open work), the current live state (deployment 249, 6 pods, 0 jobs/approvals,
+disk 3.7 GB), the migration frontier (`2027_03_17`), the 750k stop rule, and a
+refreshed candidate list. docs/09 records the low-disk and leftover-deployment
+lessons from this pass.
+
+No code changed.
+
 ### Generated changelog (loop 703)
 
 `CHANGELOG.md` is generated from the last 400 commits (7 dates) with loop
