@@ -37,6 +37,16 @@ export default function ApprovalsIndex({
     const [error, setError] = useState<string | null>(null);
 
     const open = approvals.filter((approval) => approval.status === 'pending' && !approval.expired);
+    const params = typeof window === 'undefined' ? new URLSearchParams() : new URLSearchParams(window.location.search);
+    const statusParam = params.get('status') ?? '';
+    const kindParam = params.get('kind') ?? '';
+    const kindLink = (kind: string) => {
+        const next = new URLSearchParams();
+        if (statusParam) next.set('status', statusParam);
+        if (kind) next.set('kind', kind);
+        const query = next.toString();
+        return query ? `/approvals?${query}` : '/approvals';
+    };
 
     function toggle(id: number) {
         setSelected((current) =>
@@ -101,6 +111,24 @@ export default function ApprovalsIndex({
                         </a>
                     );
                 })}
+            </nav>
+
+            <nav className="mt-2 flex flex-wrap gap-2 text-xs">
+                {[
+                    ['', 'All kinds'],
+                    ['deployment', 'Deployments'],
+                    ['action', 'Actions'],
+                ].map(([value, label]) => (
+                    <a
+                        key={label}
+                        href={kindLink(value)}
+                        className={`rounded border px-2 py-1 ${
+                            kindParam === value ? 'border-neutral-900 bg-neutral-900 text-white' : 'hover:bg-neutral-50'
+                        }`}
+                    >
+                        {label}
+                    </a>
+                ))}
             </nav>
 
             {approvals.length === 0 && (

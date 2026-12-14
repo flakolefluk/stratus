@@ -8213,6 +8213,16 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Approval inbox kind links (loop 683)
+
+The approval page now exposes the kind filter added in loop 675: an
+All kinds / Deployments / Actions row that preserves the current status tab
+in its links.
+
+Verified live with one action and one deployment approval: the action page
+contained only `kind=action` rows and the deployment page only
+`kind=deployment` rows.
+
 ### Audit subscription client filters (loop 682)
 
 Audit webhooks can route by client as well as action and actor:
