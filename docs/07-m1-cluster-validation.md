@@ -8213,6 +8213,14 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Glossary (loop 715)
+
+`docs/22-glossary.md` defines the platform vocabulary (tokens, digests,
+approvals, effects, usage buckets, MCP profiles, retention, sealing, and more)
+for new contributors and agents.
+
+No code changed.
+
 ### Agent workflow cookbook (loop 714)
 
 `docs/21-agent-workflow-cookbook.md` collects copy-paste recipes: token
