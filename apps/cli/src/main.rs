@@ -6404,7 +6404,11 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 .split(',')
                 .map(str::trim)
                 .filter(|value| !value.is_empty())
-                .map(|value| value.parse::<i64>().map_err(|_| anyhow::anyhow!("invalid approval id `{value}`")))
+                .map(|value| {
+                    value
+                        .parse::<i64>()
+                        .map_err(|_| anyhow::anyhow!("invalid approval id `{value}`"))
+                })
                 .collect::<Result<Vec<_>, _>>()?;
             if ids.is_empty() {
                 anyhow::bail!("pass at least one approval id");
