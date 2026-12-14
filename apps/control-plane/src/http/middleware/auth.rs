@@ -389,6 +389,9 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
         .await;
     }
 
+    // Attribute the admitted request to this token and self-reported client.
+    crate::services::api_usage::record(&token, client.as_deref()).await;
+
     let user = match token.user_id {
         Some(id) => User::query().filter(User::id.eq(id)).first().await?,
         None => None,

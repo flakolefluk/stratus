@@ -1737,6 +1737,34 @@ pub struct UsageTotal {
     pub monthly_forecast: Option<f64>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ApiUsageReport {
+    pub days: Option<i64>,
+    pub requests: Option<i64>,
+    pub tokens_used: Option<i64>,
+    pub price_micros_per_1k_requests: Option<i64>,
+    pub cost_micros: Option<i64>,
+    pub tokens: Option<Vec<ApiUsageToken>>,
+    pub clients: Option<Vec<ApiUsageClient>>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ApiUsageToken {
+    pub token_id: Option<i64>,
+    pub token_name: Option<String>,
+    pub actor: Option<String>,
+    pub organization_id: Option<i64>,
+    pub requests: Option<i64>,
+    pub share: Option<f64>,
+    pub cost_micros: Option<i64>,
+    pub clients: Option<Vec<ApiUsageClient>>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct ApiUsageClient {
+    pub client: Option<String>,
+    pub requests: Option<i64>,
+    pub share: Option<f64>,
+    pub cost_micros: Option<i64>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct CurrentUsage {
     pub application: Option<String>,
     pub organization_id: Option<i64>,
@@ -4202,6 +4230,14 @@ impl Client {
     /// Send usage threshold alerts now
     pub async fn send_usage_alerts(&self) -> Result<SentCount, Error> {
         self.request("POST", &"/usage/alerts", &[], None).await
+    }
+    /// API requests attributed to each token and client
+    pub async fn get_api_usage(&self, query: &[(&str, &str)]) -> Result<ApiUsageReport, Error> {
+        self.request("GET", &"/usage/api", query, None).await
+    }
+    /// Download the per-token/client API usage report as CSV
+    pub async fn export_api_usage(&self, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
+        self.request_value("GET", &"/usage/api/export", query, None).await
     }
     /// Live resource usage from the CRs
     pub async fn get_current_usage(&self) -> Result<Vec<CurrentUsage>, Error> {

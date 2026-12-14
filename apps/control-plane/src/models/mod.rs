@@ -1,4 +1,5 @@
 pub mod api_token;
+pub mod api_usage_record;
 pub mod application;
 pub mod application_member;
 pub mod approval;
@@ -35,6 +36,7 @@ pub mod usage_record;
 pub mod user;
 
 pub use api_token::ApiToken;
+pub use api_usage_record::ApiUsageRecord;
 pub use application::Application;
 pub use application_member::ApplicationMember;
 pub use approval::Approval;

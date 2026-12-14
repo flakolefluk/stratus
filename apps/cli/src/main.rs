@@ -900,6 +900,23 @@ enum Command {
         #[arg(long)]
         output: Option<String>,
     },
+    /// Show API requests attributed to each token and client.
+    UsageApi {
+        #[arg(long, default_value_t = 30)]
+        days: u32,
+        #[arg(long)]
+        organization: Option<String>,
+    },
+    /// Download the per-token/client API usage report as CSV.
+    UsageApiExport {
+        #[arg(long, default_value_t = 30)]
+        days: u32,
+        #[arg(long)]
+        organization: Option<String>,
+        /// Write to this file instead of stdout.
+        #[arg(long)]
+        output: Option<String>,
+    },
     /// Show recent audit events.
     Audit {
         #[arg(long, default_value_t = 50)]
@@ -5666,6 +5683,70 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             output,
         } => {
             let mut path = format!("/usage/export?days={days}");
+            if let Some(organization) = organization {
+                path.push_str(&format!("&organization={organization}"));
+            }
+            let body = client.get_text(&path).await?;
+            match output {
+                Some(file) => {
+                    std::fs::write(&file, body).map_err(|error| anyhow::anyhow!("writing {file}: {error}"))?;
+                    println!("wrote {file}");
+                }
+                None => print!("{body}"),
+            }
+        }
+        Command::UsageApi { days, organization } => {
+            let mut path = format!("/usage/api?days={days}");
+            if let Some(organization) = organization {
+                path.push_str(&format!("&organization={organization}"));
+            }
+            let report: serde_json::Value = client.get(&path).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                println!(
+                    "{} request(s) from {} token(s) over {} day(s)",
+                    report["requests"].as_i64().unwrap_or(0),
+                    report["tokens_used"].as_i64().unwrap_or(0),
+                    report["days"].as_i64().unwrap_or(0),
+                );
+                for token in report["tokens"].as_array().cloned().unwrap_or_default() {
+                    let clients = token["clients"]
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_default()
+                        .iter()
+                        .map(|client| {
+                            format!(
+                                "{} ({})",
+                                client["client"].as_str().unwrap_or("?"),
+                                client["requests"].as_i64().unwrap_or(0)
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    println!(
+                        "  {:<24} {:<6} {:>8} requests {:>6.1}%  {:.2} USD  via {}",
+                        token["token_name"].as_str().unwrap_or("?"),
+                        token["actor"].as_str().unwrap_or("?"),
+                        token["requests"].as_i64().unwrap_or(0),
+                        token["share"].as_f64().unwrap_or(0.0) * 100.0,
+                        token["cost_micros"].as_i64().unwrap_or(0) as f64 / 1_000_000.0,
+                        clients,
+                    );
+                }
+                if report["price_micros_per_1k_requests"].as_i64().unwrap_or(0) == 0 {
+                    println!("(no per-request price configured; costs are zero)");
+                }
+            }
+        }
+        Command::UsageApiExport {
+            days,
+            organization,
+            output,
+        } => {
+            let mut path = format!("/usage/api/export?days={days}");
             if let Some(organization) = organization {
                 path.push_str(&format!("&organization={organization}"));
             }

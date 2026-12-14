@@ -24,7 +24,10 @@ experience points to the same gaps:
 - **Approval integrity.** Confirmation fields the model writes, or forms a
   client can auto-answer, are guardrails at best. Approvals must be rendered
   from the real call, bound to it, and expire.
-- **Spend.** Quotas are per organization, not per agent/token.
+- **Spend.** Quotas are per organization, not per agent/token, and nothing
+  attributes API consumption to the fleet that caused it. Loop 650 adds hourly
+  per-token/per-client API request buckets so agents can be compared and
+  charged; infrastructure usage stays attributed to applications.
 - **Attribution and discovery.** Audit rows do not identify the agent, client,
   or MCP session, and there is no agent-facing documentation.
 

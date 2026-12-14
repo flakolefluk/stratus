@@ -98,7 +98,9 @@ a changed release needs a new request, and expired approvals cancel the deploy.
   <approval_id>` after a human approves. Each approval runs once.
 - Send `X-Stratus-Client: <name>/<version>` so tokens and audit rows show the
   calling client. Rotation keeps the previous token valid for a grace window
-  (default 24h); switch before it ends.
+  (default 24h); switch before it ends. `GET /api/usage/api?days=30` attributes
+  requests per token and client, and the `/usage` dashboard page shows the
+  same table.
 - Organization budgets cap org-scoped tokens together over 30 days; a `429
   organization_budget_exhausted` means wait or ask an operator to raise it.
 - Scoped tokens get `403 insufficient_scope` when the capability is too low;

@@ -52,6 +52,8 @@ pub fn routes(route: &mut Router) {
     route.post("/resources/{kind}/{name}/grants", resource_grants::store);
     route.delete("/resources/{kind}/{name}/grants/{grant}", resource_grants::destroy);
     route.get("/usage/current", usage::live);
+    route.get("/usage/api", usage::api_index);
+    route.get("/usage/api/export", usage::api_export);
     route.get("/audit-logs", audit_logs::index);
     route.get("/audit-logs/export", audit_logs::export);
     route.post("/audit-logs/prune", audit_logs::prune);

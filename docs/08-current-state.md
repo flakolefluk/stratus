@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **649 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **650 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -52,6 +52,7 @@
 > - **647** approval resources and review prompt
 > - **648** signed approval pages without login
 > - **649** token rotation overlap
+> - **650** API usage attribution per token and client
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -73,7 +74,7 @@
 
 - **Context:** **~470k / 1,000,000** used after loops 638-649 (2,843 messages).
   **No in-flight work**, tree clean, everything pushed (`git log --oneline -1`;
-  loop 649 head is `cc8cbdd`). Re-read this file and `docs/09`, run the restart
+  loop 650 head to be recorded). Re-read this file and `docs/09`, run the restart
   recipe and live checks, then pick a next candidate below.
 - **Product guardrail (loop 637):** Stratus does **not** embed or run its own
   LLM agent. It is the substrate for **external** agents (coding agents, chat
@@ -96,9 +97,10 @@
   databases; cluster registry empty; only `siren` installed (all probes and
   approvals cleaned); Zot catalog `siren` + `stratus/rust`; cert-manager
   v1.21.3 with the `stratus-ca` issuer; disk **~6.0 GB**; kubectl context
-  `kind-stratus`. Migrations through `2027_03_08` are applied (`actor`,
+  `kind-stratus`. Migrations through `2027_03_09` are applied (`actor`,
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
-  `api_request_budget`, `last_used_client`, `previous_token_hash`). The CNPG operator and its
+  `api_request_budget`, `last_used_client`, `previous_token_hash`,
+  `api_usage_records`). The CNPG operator and its
   images are removed after loop 633; the local install harness re-installs
   them on demand. A remote MCP server is running on `127.0.0.1:8081`
   (`/tmp/stratus-mcp --http`); restart it with
@@ -114,8 +116,8 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 297 control-plane + 31 operator (441 total), 6 Go provider tests + 2 acceptance,
-  284 MCP tools, CLI 5; Rust client 234 models / 350 methods.
+- **Tests:** 300 control-plane + 31 operator (451 total), 6 Go provider tests + 2 acceptance,
+  285 MCP tools, CLI 5; Rust client 237 models / 352 methods.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
   `KUBECONFIG`) before starting it, and after deleting a test cluster.
@@ -140,6 +142,11 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 650 shipped:** API usage attribution. An hourly `api_usage_records`
+  bucket per token/client/actor powers `GET /api/usage/api`, CSV export, the
+  dashboard table, CLI `usage-api`, MCP `get_api_usage`, and the generated
+  client. Pricing is optional via `STRATUS_API_COST_MICROS_PER_1K_REQUESTS`.
+  Verified live: 6 probe requests attributed to the right clients and actor.
 - **Loop 649 shipped:** token rotation overlap. Rotating keeps the old hash
   valid for `STRATUS_TOKEN_ROTATION_GRACE_HOURS` (default 24), pruned daily by
   `tokens:prune-rotations`; rotate responses and token rows show the overlap

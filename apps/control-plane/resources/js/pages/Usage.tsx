@@ -19,6 +19,34 @@ type Current = {
     quantity: number;
     unit: string;
 };
+type ApiClient = { client: string; requests: number; share: number; cost_micros: number };
+type ApiToken = {
+    token_id: number;
+    token_name: string;
+    actor: string;
+    organization_id: number | null;
+    requests: number;
+    share: number;
+    cost_micros: number;
+    clients: ApiClient[];
+};
+type ApiUsage = {
+    days: number;
+    requests: number;
+    tokens_used: number;
+    price_micros_per_1k_requests: number;
+    cost_micros: number;
+    tokens: ApiToken[];
+    clients: ApiClient[];
+};
+
+function percent(share: number) {
+    return `${(share * 100).toFixed(1)}%`;
+}
+
+function money(micros: number) {
+    return `$${(micros / 1_000_000).toFixed(2)}`;
+}
 
 function format(quantity: number) {
     return quantity >= 1000 ? quantity.toLocaleString() : quantity.toFixed(2);
@@ -27,10 +55,12 @@ function format(quantity: number) {
 export default function Usage({
     report,
     current,
+    api,
     days,
 }: {
     report: Report;
     current: Current[];
+    api: ApiUsage;
     days: number;
 }) {
     return (
@@ -114,6 +144,63 @@ export default function Usage({
                 {report.applications.length === 0 && (
                     <p className="mt-2 text-sm text-neutral-500">No application usage.</p>
                 )}
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">API requests by token</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    {api.requests.toLocaleString()} requests from {api.tokens_used} token(s) over the last{' '}
+                    {api.days} day(s).{' '}
+                    {api.price_micros_per_1k_requests > 0
+                        ? `Priced at ${money(api.price_micros_per_1k_requests)} per 1,000 requests.`
+                        : 'No per-request price configured.'}
+                </p>
+                <table className="mt-3 w-full text-left text-sm">
+                    <thead className="text-neutral-500">
+                        <tr>
+                            <th className="py-2">Token</th>
+                            <th>Actor</th>
+                            <th>Clients</th>
+                            <th className="text-right">Requests</th>
+                            <th className="text-right">Share</th>
+                            <th className="text-right">Cost</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                        {api.tokens.map((token) => (
+                            <tr key={token.token_id}>
+                                <td className="py-2">
+                                    {token.token_name}
+                                    <span className="ml-2 font-mono text-xs text-neutral-400">
+                                        #{token.token_id}
+                                    </span>
+                                </td>
+                                <td className={token.actor === 'agent' ? 'text-amber-700' : ''}>
+                                    {token.actor}
+                                </td>
+                                <td className="text-neutral-500">
+                                    {token.clients
+                                        .map((client) => `${client.client} (${client.requests.toLocaleString()})`)
+                                        .join(', ')}
+                                </td>
+                                <td className="text-right">{token.requests.toLocaleString()}</td>
+                                <td className="text-right">{percent(token.share)}</td>
+                                <td className="text-right">{money(token.cost_micros)}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+                {api.tokens.length === 0 && (
+                    <p className="mt-2 text-sm text-neutral-500">
+                        No metered API requests yet. Requests are bucketed hourly by token and client.
+                    </p>
+                )}
+                <a
+                    className="mt-3 inline-block rounded-lg border px-3 py-2 text-sm font-medium"
+                    href={`/api/usage/api/export?days=${api.days}`}
+                >
+                    Download API usage CSV
+                </a>
             </section>
 
             <section className="mt-10">

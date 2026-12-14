@@ -4767,6 +4767,50 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SentCount"
+  /usage/api:
+    get:
+      operationId: getApiUsage
+      summary: API requests attributed to each token and client
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            default: 30
+            minimum: 1
+            maximum: 365
+        - name: organization
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: API usage report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiUsageReport"
+  /usage/api/export:
+    get:
+      operationId: exportApiUsage
+      summary: Download the per-token/client API usage report as CSV
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            default: 30
+        - name: organization
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: CSV API usage report
+          content:
+            text/csv:
+              schema:
+                type: string
   /usage/alerts:
     post:
       operationId: sendUsageAlerts
@@ -8622,6 +8666,60 @@ components:
           type: number
         unit:
           type: string
+    ApiUsageClient:
+      type: object
+      properties:
+        client:
+          type: string
+        requests:
+          type: integer
+        share:
+          type: number
+        cost_micros:
+          type: integer
+    ApiUsageToken:
+      type: object
+      properties:
+        token_id:
+          type: integer
+        token_name:
+          type: string
+        actor:
+          type: string
+        organization_id:
+          type: [integer, "null"]
+        requests:
+          type: integer
+        share:
+          type: number
+        cost_micros:
+          type: integer
+        clients:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiUsageClient"
+    ApiUsageReport:
+      type: object
+      properties:
+        days:
+          type: integer
+        requests:
+          type: integer
+        tokens_used:
+          type: integer
+        price_micros_per_1k_requests:
+          type: integer
+          description: Configured price in micro-USD; 0 means unpriced
+        cost_micros:
+          type: integer
+        tokens:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiUsageToken"
+        clients:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiUsageClient"
     Bucket:
       type: object
       required: [id, application_id, name, endpoint, region, bucket_name, path_style]

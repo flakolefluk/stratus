@@ -2,6 +2,7 @@ pub mod access;
 pub mod agent_docs;
 pub mod api_docs;
 pub mod api_rate_limit;
+pub mod api_usage;
 pub mod application_export;
 pub mod application_import;
 pub mod applications;

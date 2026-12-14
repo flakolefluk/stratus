@@ -8213,6 +8213,28 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### API usage attribution per token and client (loop 650)
+
+Every admitted bearer-token request now increments an hourly
+`api_usage_records` bucket keyed by token, `X-Stratus-Client`, and actor kind.
+Metering failures never fail the request, and `STRATUS_API_USAGE_METERING=0`
+turns it off. `STRATUS_API_COST_MICROS_PER_1K_REQUESTS` (micro-USD per 1,000
+requests, default 0) prices the report; shares and costs are computed per
+token and per client.
+
+- `GET /api/usage/api?days=30[&organization=]` returns totals, per-token rows
+  with nested client breakdowns, and a client rollup.
+- `GET /api/usage/api/export` streams the same data as CSV.
+- The dashboard `/usage` page shows an "API requests by token" table with
+  actor, clients, share, and cost.
+- CLI `usage-api` / `usage-api-export`, MCP `get_api_usage`, and the generated
+  Rust client expose the same report.
+
+Verified live: an `agent` token sent 3 `probe-cli/1.0.0`, 2 `probe-mcp/1.0.0`,
+and 1 unlabelled request; the report attributed all 6 to the token (actor
+`agent`, shares summing to 1.0), CSV rows matched, the CLI and MCP tool
+returned the same data, and the dashboard page rendered the section.
+
 ### Token rotation overlap (loop 649)
 
 Rotating a token no longer breaks running agents instantly:
