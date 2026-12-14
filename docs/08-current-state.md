@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **686 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **687 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -89,6 +89,7 @@
 > - **684** budget and spike alerts use the delivery log
 > - **685** token and series MCP resources
 > - **686** documentation refresh for the fleet features
+> - **687** handoff deploy and state checks
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -129,10 +130,11 @@
   Terraform provider release workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
   control plane; 6 pods (`smoke`, `staging`, `staging-reverb`, gateway,
-  postgres, valkey), 0 Jobs; health/staging/HTTPS all **200**; no managed
+  postgres, valkey), 0 Jobs; health/staging/HTTPS all **200**; staging runs
+  deployment 248; production is scaled to 0; no managed
   databases; cluster registry empty; only `siren` installed (all probes and
   approvals cleaned); Zot catalog `siren` + `stratus/rust`; cert-manager
-  v1.21.3 with the `stratus-ca` issuer; disk **~6.0 GB**; kubectl context
+  v1.21.3 with the `stratus-ca` issuer; disk **~9.3 GB**; kubectl context
   `kind-stratus`. Migrations through `2027_03_09` are applied (`actor`,
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
   `api_request_budget`, `last_used_client`, `previous_token_hash`,
@@ -154,7 +156,7 @@
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
 - **Tests:** 305 control-plane + 31 operator (456 total), 6 Go provider tests + 2 acceptance,
-  290 MCP tools, CLI 5; Rust client 240 models / 357 methods.
+  290 MCP tools, CLI 5; Rust client 240 models / 359 methods.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
   `KUBECONFIG`) before starting it, and after deleting a test cluster.
@@ -179,6 +181,10 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 687 shipped:** handoff acceptance. Deployment 248 succeeded from an
+  agent token, the staging URL returned 200, usage attributed 5 requests to
+  the token/client, doctor passed, 6 pods/0 jobs/0 approvals, production
+  scaled back to 0.
 - **Loop 686 shipped:** README, docs/10, and docs/12 refreshed for the
   agent-fleet surface and current test/tool counts.
 - **Loop 685 shipped:** `stratus://tokens` and `stratus://usage/api/series`

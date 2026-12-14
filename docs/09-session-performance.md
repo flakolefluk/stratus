@@ -214,6 +214,18 @@ real chart bug (bundled URL password), which is the point of the harness.
 Because disk was down to 4.7 GB, 648's redirect/attribution fix and all of 649
 shared one control-plane release build, with both verified live in sequence.
 
+### Agent-fleet operations (loops 650-687)
+
+- Usage attribution, series, spikes, and retention all work from the same
+  hourly buckets; every CSV report has a JSON twin, and CLI/MCP share filters.
+- Approval integrity hardened in three passes: confirm cannot bypass
+  `require_approval`, action digests cover the body, and agent tokens cannot
+  decide approvals. Verification scripts must send the same body on retry.
+- A queued deployment left by a verification blocks later deploys (one active
+  deployment per environment); always cancel queued test deployments.
+- Tiered webhooks (approvals, budgets, spikes, token expiry) all share the
+  retrying delivery log; the flaky listener is the quick way to prove retries.
+
 ### Client setup, org budgets, attribution (loops 644-646)
 
 Three smaller loops closed the agent-fleet gaps:

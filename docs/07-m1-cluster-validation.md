@@ -8213,6 +8213,20 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Handoff deploy and state checks (loop 687)
+
+Final acceptance for this pass: an agent deploy token (application siren,
+`allowed_clients=stratus-cli/*`, 50 requests) deployed staging with
+`stratus deploy staging --image siren:linux`. Deployment 248 reached
+`succeeded`, `Host: staging.siren.local` returned 200, and the usage report
+attributed the 5 requests to `handoff-e2e`, actor `agent`, client
+`stratus-cli/0.1.0`.
+
+`make doctor` passed; control-plane health, `/llms.txt`, and MCP `/healthz`
+were 200; 6 pods ran with 0 Jobs, 0 approvals, and no queued deployments;
+production was scaled back to 0; disk was 9.3 GB. The probe token and its usage
+rows were removed.
+
 ### Documentation refresh for the fleet features (loop 686)
 
 README, `docs/10`, and the install runbook were stale after loops 650-685.
