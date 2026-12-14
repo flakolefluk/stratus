@@ -8354,6 +8354,9 @@ components:
         allowed_clients:
           type: [string, "null"]
           description: Comma-separated clients allowed to use this token; null accepts any
+        rate_limit_override:
+          type: [integer, "null"]
+          description: Per-token requests per minute; null uses the platform default
         expires_at:
           type: [string, "null"]
         days_remaining:

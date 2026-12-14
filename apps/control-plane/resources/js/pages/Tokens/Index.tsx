@@ -11,6 +11,7 @@ type Token = {
     last_used_ip: string | null;
     last_used_client: string | null;
     allowed_clients: string | null;
+    rate_limit_override: number | null;
     requests_24h: number;
     requests_30d: number;
     previous_expires_at: string | null;
@@ -69,6 +70,7 @@ export default function TokensIndex({
                                 {token.last_used_ip ? ` · from ${token.last_used_ip}` : ''}
                                 {token.last_used_client ? ` · via ${token.last_used_client}` : ''}
                                 {token.allowed_clients ? ` · only ${token.allowed_clients}` : ''}
+                                {token.rate_limit_override ? ` · limit ${token.rate_limit_override}/min` : ''}
                                 {` · ${token.requests_24h.toLocaleString()} req/24h · ${token.requests_30d.toLocaleString()} req/30d`}
                                 {token.previous_expires_at ? ` · old token until ${token.previous_expires_at}` : ''}
                                 {token.organization ? ` · org ${token.organization}` : ''}

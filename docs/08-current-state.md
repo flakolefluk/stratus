@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **662 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **663 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -65,6 +65,7 @@
 > - **660** approval webhooks through the retrying delivery log
 > - **661** Siren end-to-end regression with an agent deploy token
 > - **662** agents cannot decide approvals
+> - **663** per-token rate limits
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -112,8 +113,8 @@
   `kind-stratus`. Migrations through `2027_03_09` are applied (`actor`,
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
   `api_request_budget`, `last_used_client`, `previous_token_hash`,
-  `api_usage_records`, `allowed_clients`, org
-  `api_requests_alerted_at`). Staging runs deployment 243 (`siren:linux`). The CNPG operator and its
+  `api_usage_records`, `allowed_clients`, token
+  `rate_limit_per_minute`, org `api_requests_alerted_at`). Staging runs deployment 243 (`siren:linux`). The CNPG operator and its
   images are removed after loop 633; the local install harness re-installs
   them on demand. A remote MCP server is running on `127.0.0.1:8081`
   (`/tmp/stratus-mcp --http`); restart it with
@@ -155,6 +156,9 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 663 shipped:** per-token rate limits. `rate_limit_override` replaces
+  the platform window for a token; rows show override and effective limit.
+  Verified live at 2/minute while a sibling token kept the default.
 - **Loop 662 shipped:** agent tokens cannot decide approvals. Single, bulk,
   and deployment approve/reject routes return `403 agent_cannot_decide` and
   audit the attempt; humans and signed links still decide. Verified live,

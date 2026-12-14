@@ -281,7 +281,7 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
     }
 
     let used_at = laravel::now();
-    let limit = crate::services::api_rate_limit::window_limit();
+    let limit = crate::services::api_rate_limit::effective_limit(token.rate_limit_per_minute);
     let slot = (limit > 0).then(|| {
         crate::services::api_rate_limit::take_slot(
             crate::services::api_rate_limit::unix_now(),

@@ -8213,6 +8213,21 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Per-token rate limits (loop 663)
+
+Fleet fairness no longer depends on one platform-wide window:
+
+- A token can carry `rate_limit_override` (API/CLI `--rate-limit`); the
+  middleware uses it instead of `STRATUS_API_RATE_LIMIT_PER_MINUTE`, while
+  `null` keeps the default. Token rows show both the override and the
+  effective window.
+- The limiter still stores one fixed window per token, so it works across
+  replicas.
+
+Verified live: a token with a 2/minute override passed two calls, refused the
+third with `429` and `x-ratelimit-limit: 2`, while a sibling token without an
+override kept the platform default and passed all three.
+
 ### Agents cannot decide approvals (loop 662)
 
 An admin-scope agent token could previously call the approval decision routes

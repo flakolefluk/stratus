@@ -34,6 +34,8 @@ pub struct ApiToken {
     pub window_started_at: Option<i64>,
     /// Requests already spent in the current window.
     pub window_count: Option<i32>,
+    /// Per-token requests per minute; `None` uses the platform default.
+    pub rate_limit_per_minute: Option<i64>,
     /// Lifetime request budget; `None` means unlimited.
     pub budget_requests: Option<i64>,
     /// Requests spent against the lifetime budget.

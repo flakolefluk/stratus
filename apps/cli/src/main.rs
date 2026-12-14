@@ -379,6 +379,9 @@ enum Command {
         /// Comma-separated clients allowed to use the token (e.g. stratus-cli/*).
         #[arg(long)]
         allowed_clients: Option<String>,
+        /// Per-token requests per minute; omit for the platform default.
+        #[arg(long)]
+        rate_limit: Option<i64>,
     },
     /// Delete an API token.
     TokenDelete { token: i64 },
@@ -3895,6 +3898,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             budget,
             require_approval,
             allowed_clients,
+            rate_limit,
         } => {
             let scopes = scopes.map(|scopes| {
                 scopes
@@ -3918,6 +3922,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         "budget_requests": budget,
                         "require_approval": require_approval,
                         "allowed_clients": allowed_clients,
+                        "rate_limit_override": rate_limit,
                     }),
                 )
                 .await?;

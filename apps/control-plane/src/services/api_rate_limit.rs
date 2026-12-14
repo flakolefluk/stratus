@@ -22,6 +22,11 @@ pub fn window_limit() -> i64 {
         .unwrap_or(600)
 }
 
+/// A token's own limit when set, otherwise the platform default.
+pub fn effective_limit(token_limit: Option<i64>) -> i64 {
+    token_limit.filter(|limit| *limit > 0).unwrap_or_else(window_limit)
+}
+
 /// Advance the fixed window and return `(start, count, retry_after)`.
 ///
 /// `retry_after` is set only when this request is refused.
@@ -41,7 +46,14 @@ pub fn take_slot(now: i64, started_at: Option<i64>, count: Option<i32>, limit: i
 
 #[cfg(test)]
 mod tests {
-    use super::{WINDOW_SECONDS, take_slot};
+    use super::{WINDOW_SECONDS, effective_limit, take_slot};
+
+    #[test]
+    fn token_limits_override_the_platform_default() {
+        assert_eq!(effective_limit(Some(5)), 5);
+        assert_eq!(effective_limit(None), super::window_limit());
+        assert_eq!(effective_limit(Some(0)), super::window_limit());
+    }
 
     #[test]
     fn spends_slots_inside_one_window() {

@@ -39,6 +39,9 @@ pub struct CreateToken {
     /// Comma-separated clients allowed to use the token (`stratus-cli/*`).
     #[validate(max_length(255))]
     allowed_clients: Option<String>,
+    /// Per-token requests per minute; omit for the platform default.
+    #[validate(min_value(1), max_value(1_000_000))]
+    rate_limit_override: Option<i64>,
 }
 
 async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
@@ -211,6 +214,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
             .allowed_clients
             .map(|clients| clients.trim().to_string())
             .filter(|clients| !clients.is_empty()),
+        rate_limit_per_minute: form.rate_limit_override,
         last_used_at: None,
         last_used_ip: None,
         expires_at,
@@ -232,6 +236,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
             "budget_requests": token.budget_requests,
             "require_approval": token.require_approval,
             "allowed_clients": token.allowed_clients,
+            "rate_limit_override": token.rate_limit_per_minute,
             "expires_at": token.expires_at,
             "application": form.application,
             "environment": form.environment,
@@ -248,6 +253,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
         "budget_requests": token.budget_requests,
         "require_approval": token.require_approval,
         "allowed_clients": token.allowed_clients,
+        "rate_limit_override": token.rate_limit_per_minute,
         "expires_at": token.expires_at,
         "application": form.application,
         "environment": form.environment,
@@ -313,6 +319,7 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
                     "last_used_ip": token.last_used_ip,
                     "last_used_client": token.last_used_client,
                     "allowed_clients": token.allowed_clients,
+                    "rate_limit_override": token.rate_limit_per_minute,
                     "previous_expires_at": token.previous_expires_at,
                     "requests_24h": requests_day.get(&token.id).copied().unwrap_or(0),
                     "requests_30d": requests_month.get(&token.id).copied().unwrap_or(0),
@@ -422,6 +429,7 @@ async fn render(created_token: Option<String>) -> laravel::Result<laravel::inert
                 "last_used_at": token.last_used_at,
                 "last_used_ip": token.last_used_ip,
                 "last_used_client": token.last_used_client,
+                "rate_limit_override": token.rate_limit_per_minute,
                 "requests_24h": requests_day.get(&token.id).copied().unwrap_or(0),
                 "requests_30d": requests_month.get(&token.id).copied().unwrap_or(0),
                 "expires_at": token.expires_at,
@@ -458,7 +466,7 @@ pub async fn export_tokens() -> Response {
     let (requests_day, requests_month) = usage_windows().await;
 
     let mut csv = String::from(
-        "name,scopes,actor,budget_requests,budget_used,require_approval,allowed_clients,user,expires_at,days_remaining,last_used_at,last_used_client,requests_24h,requests_30d,days_since_used,stale\n",
+        "name,scopes,actor,budget_requests,budget_used,require_approval,allowed_clients,rate_limit_override,user,expires_at,days_remaining,last_used_at,last_used_client,requests_24h,requests_30d,days_since_used,stale\n",
     );
     for token in tokens {
         let user = token
@@ -468,7 +476,7 @@ pub async fn export_tokens() -> Response {
             .unwrap_or_default();
         let idle = days_since_used(&token);
         csv.push_str(&format!(
-            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
+            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
             crate::services::exports::csv_field(&token.name),
             crate::services::exports::csv_field(&token.scopes),
             crate::services::exports::csv_field(&token.actor),
@@ -479,6 +487,10 @@ pub async fn export_tokens() -> Response {
                 .allowed_clients
                 .as_deref()
                 .map(crate::services::exports::csv_field)
+                .unwrap_or_default(),
+            token
+                .rate_limit_per_minute
+                .map(|limit| limit.to_string())
                 .unwrap_or_default(),
             crate::services::exports::csv_field(&user),
             token
