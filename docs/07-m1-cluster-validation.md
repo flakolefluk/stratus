@@ -8213,6 +8213,15 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### FAQ (loop 718)
+
+`docs/24-faq.md` answers the recurring questions: managed vs self-hosted, no
+embedded agent, 428/202/409/429 meanings, agent decision bans, signed links,
+spend metering, webhooks, HA/backup limits, rotation, scopes, and where the
+agent docs live.
+
+No code changed.
+
 ### Final handoff refresh (loop 717)
 
 The handoff records the ~719k context position, the latest counts (360 REST
