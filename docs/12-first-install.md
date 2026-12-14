@@ -171,7 +171,8 @@ Before touching a real host, `make install-local` installs a second release from
 locally built images into the current kind cluster. It builds
 `stratus/{control-plane,operator,gateway,wake-proxy}:local` from prebuilt Linux
 binaries (`deploy/images/local`), loads them with `kind load`, and installs
-against external Postgres/Valkey with CNPG, Zot, and BuildKit disabled.
+against external Postgres/Valkey with CNPG, Zot, and BuildKit disabled by
+default.
 
 ```sh
 # Build the Linux binaries once (macOS binaries do not run in the image):
@@ -187,8 +188,12 @@ rejects other hosts with 400) and prints the cleanup commands.
 
 `STRATUS_INSTALL_POSTGRES=bundled` installs CloudNativePG and uses the chart's
 bundled Postgres (`Cluster`) instead of the external database. The images are
-pulled on the host and loaded into kind because in-node pulls can stall. Zot,
-BuildKit, and a fresh node are still outside this smoke test.
+pulled on the host and loaded into kind because in-node pulls can stall.
+`STRATUS_INSTALL_REGISTRY=1` loads the local Zot image into kind and enables
+the chart registry; it waits for the Deployment and probes `/v2/_catalog`
+(`STRATUS_INSTALL_REGISTRY_IMAGE`/`STRATUS_INSTALL_REGISTRY_PORT` override the
+image and health-check port). BuildKit and a fresh node are still outside this
+smoke test.
 
 ## Browser access on the dev machine
 

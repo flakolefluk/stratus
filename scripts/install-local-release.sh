@@ -6,7 +6,8 @@
 #
 # This is an install smoke test for the chart: it exercises release-scoped
 # names, migrations, secrets, the control plane, and the gateway without
-# publishing images. It does not install CNPG, Zot, or BuildKit.
+# publishing images. CNPG (bundled Postgres) and Zot (registry) are opt-in;
+# BuildKit stays disabled in this harness.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,11 +17,14 @@ NAMESPACE="${STRATUS_RELEASE_NAMESPACE:-stratus-two}"
 DOMAIN="${STRATUS_INSTALL_DOMAIN:-two.local}"
 PASSWORD="${STRATUS_INSTALL_PASSWORD:-stratus-install}"
 PORT="${STRATUS_INSTALL_PORT:-18000}"
+REGISTRY_PORT="${STRATUS_INSTALL_REGISTRY_PORT:-18001}"
 KIND_CLUSTER="${STRATUS_KIND_CLUSTER:-stratus}"
 PG_URL="${STRATUS_INSTALL_PG_URL:-postgres://postgres:postgres@stratus-postgres.default.svc.cluster.local:5432/stratus_two?sslmode=disable}"
 POSTGRES_MODE="${STRATUS_INSTALL_POSTGRES:-external}"
 CNPG_VERSION="${STRATUS_CNPG_VERSION:-1.31.0}"
 VALKEY_URL="${STRATUS_INSTALL_REDIS_URL:-redis://stratus-valkey.default.svc.cluster.local:6379}"
+REGISTRY_MODE="${STRATUS_INSTALL_REGISTRY:-0}"
+REGISTRY_IMAGE="${STRATUS_INSTALL_REGISTRY_IMAGE:-ghcr.io/project-zot/zot:latest}"
 
 for binary in stratus-control-plane stratus-operator stratus-gateway stratus-wake-proxy; do
   if [ ! -x "$BIN_DIR/$binary" ]; then
@@ -60,10 +64,19 @@ HELM_ARGS=(
   --set operator.wakeProxyImage.repository=stratus/wake-proxy --set operator.wakeProxyImage.tag=local
   --set gateway.image.repository=stratus/gateway --set gateway.image.tag=local --set gateway.image.pullPolicy=Never
   --set valkey.enabled=false --set valkey.url="$VALKEY_URL"
-  --set registry.enabled=false --set buildkit.enabled=false --set build.cache.enabled=false
+  --set buildkit.enabled=false --set build.cache.enabled=false
   --set ingress.enabled=false --set ingress.host="console.$DOMAIN"
   --set domain="$DOMAIN" --set secrets.dashboardPassword="$PASSWORD"
 )
+
+if [ "$REGISTRY_MODE" = "1" ] || [ "$REGISTRY_MODE" = "true" ]; then
+  echo "==> loading $REGISTRY_IMAGE for the bundled registry"
+  docker image inspect "$REGISTRY_IMAGE" >/dev/null 2>&1 || docker pull "$REGISTRY_IMAGE"
+  kind load docker-image "$REGISTRY_IMAGE" --name "$KIND_CLUSTER"
+  HELM_ARGS+=(--set registry.enabled=true --set registry.image="$REGISTRY_IMAGE")
+else
+  HELM_ARGS+=(--set registry.enabled=false)
+fi
 
 if [ "$POSTGRES_MODE" = "bundled" ]; then
   echo "==> installing CloudNativePG $CNPG_VERSION for the bundled database"
@@ -98,14 +111,26 @@ fi
 
 kubectl -n "$NAMESPACE" rollout status "deploy/$RELEASE-control-plane" --timeout=180s
 kubectl -n "$NAMESPACE" rollout status "deploy/$RELEASE-gateway" --timeout=180s
+if [ "$REGISTRY_MODE" = "1" ] || [ "$REGISTRY_MODE" = "true" ]; then
+  kubectl -n "$NAMESPACE" rollout status "deploy/$RELEASE-registry" --timeout=180s
+fi
 
 echo "==> health check"
 kubectl -n "$NAMESPACE" port-forward "svc/$RELEASE-control-plane" "$PORT:80" >/dev/null 2>&1 &
 FORWARD_PID=$!
-trap 'kill "$FORWARD_PID" 2>/dev/null || true' EXIT
+REGISTRY_FORWARD_PID=""
+trap 'kill "$FORWARD_PID" ${REGISTRY_FORWARD_PID:-} 2>/dev/null || true' EXIT
 sleep 3
 curl -fsS -H "Host: console.$DOMAIN" "http://127.0.0.1:$PORT/api/health"
 echo
+if [ "$REGISTRY_MODE" = "1" ] || [ "$REGISTRY_MODE" = "true" ]; then
+  kubectl -n "$NAMESPACE" port-forward "svc/$RELEASE-registry" "$REGISTRY_PORT:5000" >/dev/null 2>&1 &
+  REGISTRY_FORWARD_PID=$!
+  sleep 2
+  echo -n "registry catalog: "
+  curl -fsS "http://127.0.0.1:$REGISTRY_PORT/v2/_catalog"
+  echo
+fi
 echo "installed: http://127.0.0.1:$PORT (port-forward stopped)"
 echo "cleanup: helm -n $NAMESPACE uninstall $RELEASE && kubectl delete namespace $NAMESPACE"
 if [ "$POSTGRES_MODE" = "bundled" ]; then

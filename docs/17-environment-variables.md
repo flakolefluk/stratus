@@ -172,6 +172,9 @@
 | `STRATUS_INSTALL_PORT` | `scripts/install-local-release.sh` |
 | `STRATUS_INSTALL_POSTGRES` | `scripts/install-local-release.sh` |
 | `STRATUS_INSTALL_REDIS_URL` | `scripts/install-local-release.sh` |
+| `STRATUS_INSTALL_REGISTRY` | `scripts/install-local-release.sh` |
+| `STRATUS_INSTALL_REGISTRY_IMAGE` | `scripts/install-local-release.sh` |
+| `STRATUS_INSTALL_REGISTRY_PORT` | `scripts/install-local-release.sh` |
 | `STRATUS_KIND_CLUSTER` | `scripts/install-local-release.sh` |
 | `STRATUS_KMS_TOKEN` | `crates/secrets/src/lib.rs`, `deploy/helm/stratus/templates/secret.yaml` |
 | `STRATUS_KMS_TRANSIT_KEY` | `crates/secrets/src/lib.rs`, `deploy/helm/stratus/templates/configmap.yaml` |

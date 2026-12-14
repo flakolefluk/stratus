@@ -8213,6 +8213,36 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Zot registry in the local-image install (loop 737)
+
+The local-image second-release harness now accepts `STRATUS_INSTALL_REGISTRY=1`
+(`STRATUS_INSTALL_REGISTRY_IMAGE`/`STRATUS_INSTALL_REGISTRY_PORT` override the
+defaults): it loads the Zot image into kind, enables the chart registry, waits
+for its Deployment, and probes `/v2/_catalog` through a port-forward. This
+exposed a real chart bug: the registry ConfigMap still carried a legacy
+`distributions` key that Zot v2 rejects (`Config has invalid keys:
+distributions`), so the registry pod CrashLooped. The chart now renders the
+minimal v2 config (`storage.rootDirectory` + `http`).
+
+Verified on the dev cluster:
+
+- `helm install stratus-two` with the registry enabled rolled out the control
+  plane, gateway, and registry; `/api/health` returned `{"status":"ok",
+  "database":true,"organizations":0,...}`; the control plane printed
+  `STRATUS_REGISTRY=stratus-two-registry:5000`.
+- The registry pod reached 1/1 and `/v2/_catalog` returned **200**
+  `{"repositories":[]}` (logged by Zot v2 as an HTTP 200). The second release
+  database had 47 tables and 0 organizations.
+- Cleanup uninstalled the release, deleted the namespace, dropped `stratus_two`,
+  and removed the staged images; the dev release stayed healthy (6 pods, 0
+  Jobs).
+
+BuildKit remains outside this harness (its image is not present locally); CNPG
+was verified in loop 633. The prebuilt Linux binaries in `stratus-linux-bin`
+predate loops 735/736, so their embedded migrations end at `2027_03_17`; the
+chart and registry behavior are independent. Tests unchanged at 309
+control-plane + 31 operator (460 total).
+
 ### Per-application approval webhooks (loop 736)
 
 Applications gained `approval_webhook_url` and a sealed
