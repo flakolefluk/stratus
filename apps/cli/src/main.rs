@@ -376,6 +376,9 @@ enum Command {
         /// Destructive actions need an approved request instead of --yes.
         #[arg(long)]
         require_approval: bool,
+        /// Comma-separated clients allowed to use the token (e.g. stratus-cli/*).
+        #[arg(long)]
+        allowed_clients: Option<String>,
     },
     /// Delete an API token.
     TokenDelete { token: i64 },
@@ -3878,6 +3881,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             actor,
             budget,
             require_approval,
+            allowed_clients,
         } => {
             let scopes = scopes.map(|scopes| {
                 scopes
@@ -3900,6 +3904,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         "actor": actor,
                         "budget_requests": budget,
                         "require_approval": require_approval,
+                        "allowed_clients": allowed_clients,
                     }),
                 )
                 .await?;

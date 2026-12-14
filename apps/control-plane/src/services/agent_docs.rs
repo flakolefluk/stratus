@@ -104,7 +104,8 @@ a changed release needs a new request, and expired approvals cancel the deploy.
   (admin capability), and per-id failures come back in `skipped`. Approval
   webhooks (`approval.requested`/`decided`/`expired`) go to the organization's
   notification URL when configured; `GET /api/usage/api/spikes` flags fleet
-  volume spikes.
+  volume spikes. A token with `allowed_clients` only works from those client
+  labels; other or missing clients get `403 client_not_allowed`.
 - Organization budgets cap org-scoped tokens together over 30 days; a `429
   organization_budget_exhausted` means wait or ask an operator to raise it.
 - Scoped tokens get `403 insufficient_scope` when the capability is too low;

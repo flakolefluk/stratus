@@ -19,6 +19,9 @@ pub struct ApiToken {
     pub last_used_ip: Option<String>,
     /// Self-reported client (e.g. `stratus-mcp/1.0.0`) of the last call.
     pub last_used_client: Option<String>,
+    /// Comma-separated client names or prefixes (`stratus-cli/*`); `None`
+    /// accepts every client, including calls without a client header.
+    pub allowed_clients: Option<String>,
     pub expires_at: Option<Timestamp>,
     pub user_id: Option<i64>,
     /// When set, the token can only touch this organization.

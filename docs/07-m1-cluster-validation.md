@@ -8213,6 +8213,25 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Token client binding (loop 654)
+
+Tokens can now be pinned to the clients allowed to use them:
+
+- `allowed_clients` on a token is a comma-separated list; `stratus-cli/*`
+  (or any trailing `*`) matches a prefix, otherwise the client must match
+  exactly. `null`/empty accepts any client, including calls without the
+  header.
+- When a token has a list, a request from another (or missing) client gets
+  `403 client_not_allowed`, and the rejection is audited as
+  `token.client_rejected` with the presented and allowed clients.
+- Token create (API/CLI `--allowed-clients`) stores the list; token rows and
+  CSV exports show it, and the OpenAPI schema includes the field.
+
+Verified live: a token pinned to `stratus-cli/*` accepted a request carrying
+`X-Stratus-Client: stratus-cli/0.1.0`, rejected the same call with
+`stratus-mcp/0.1.0` and with no header (403), and the rejection appeared in
+the audit log.
+
 ### API usage spike alerts (loop 653)
 
 Attribution now watches the fleet:

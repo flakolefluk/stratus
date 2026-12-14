@@ -34,6 +34,9 @@ pub struct CreateToken {
     budget_requests: Option<i64>,
     /// Destructive actions need an approved request instead of `confirm`.
     require_approval: Option<bool>,
+    /// Comma-separated clients allowed to use the token (`stratus-cli/*`).
+    #[validate(max_length(255))]
+    allowed_clients: Option<String>,
 }
 
 async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
@@ -202,6 +205,10 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
         budget_requests: form.budget_requests,
         budget_used: Some(0),
         require_approval: form.require_approval.unwrap_or(false),
+        allowed_clients: form
+            .allowed_clients
+            .map(|clients| clients.trim().to_string())
+            .filter(|clients| !clients.is_empty()),
         last_used_at: None,
         last_used_ip: None,
         expires_at,
@@ -222,6 +229,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
             "actor": actor,
             "budget_requests": token.budget_requests,
             "require_approval": token.require_approval,
+            "allowed_clients": token.allowed_clients,
             "expires_at": token.expires_at,
             "application": form.application,
             "environment": form.environment,
@@ -237,6 +245,7 @@ async fn issue_token(form: CreateToken) -> laravel::Result<Value> {
         "actor": actor,
         "budget_requests": token.budget_requests,
         "require_approval": token.require_approval,
+        "allowed_clients": token.allowed_clients,
         "expires_at": token.expires_at,
         "application": form.application,
         "environment": form.environment,
@@ -297,6 +306,7 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
                     "budget_used": token.budget_used.unwrap_or(0),
                     "budget_remaining": crate::services::tokens::budget_remaining(token.budget_requests, token.budget_used),
                     "require_approval": token.require_approval,
+                    "allowed_clients": token.allowed_clients,
                     "last_used_at": token.last_used_at,
                     "last_used_ip": token.last_used_ip,
                     "last_used_client": token.last_used_client,
@@ -418,7 +428,7 @@ pub async fn export_tokens() -> Response {
     let users = User::query().get().await.unwrap_or_default();
 
     let mut csv = String::from(
-        "name,scopes,actor,budget_requests,budget_used,require_approval,user,expires_at,days_remaining,last_used_at,last_used_client,days_since_used,stale\n",
+        "name,scopes,actor,budget_requests,budget_used,require_approval,allowed_clients,user,expires_at,days_remaining,last_used_at,last_used_client,days_since_used,stale\n",
     );
     for token in tokens {
         let user = token

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **653 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **654 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -56,6 +56,7 @@
 > - **651** bulk approval decisions
 > - **652** approval webhook delivery
 > - **653** API usage spike alerts
+> - **654** token client binding
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -103,7 +104,7 @@
   `kind-stratus`. Migrations through `2027_03_09` are applied (`actor`,
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
   `api_request_budget`, `last_used_client`, `previous_token_hash`,
-  `api_usage_records`). The CNPG operator and its
+  `api_usage_records`, `allowed_clients`). The CNPG operator and its
   images are removed after loop 633; the local install harness re-installs
   them on demand. A remote MCP server is running on `127.0.0.1:8081`
   (`/tmp/stratus-mcp --http`); restart it with
@@ -145,6 +146,11 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 654 shipped:** token client binding. `allowed_clients` pins a token
+  to client names/prefixes; mismatches and missing headers get 403
+  `client_not_allowed` and an audit row. Token rows, CSV, CLI, and OpenAPI
+  expose it. Verified live: pinned token accepted `stratus-cli/*`, rejected
+  `stratus-mcp/*` and no header.
 - **Loop 653 shipped:** API usage spike alerts. `GET /api/usage/api/spikes`
   flags tokens at 3x their prior 7-day baseline (configurable floor), the
   hourly `usage:api-spikes` task posts `api_usage.spike` to the organization

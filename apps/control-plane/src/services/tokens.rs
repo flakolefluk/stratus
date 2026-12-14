@@ -141,6 +141,36 @@ pub fn required_capability(method: &str, path: &str) -> Capability {
     Capability::Manage
 }
 
+/// Whether a caller's self-reported client may use this token. Patterns are
+/// comma-separated; `name/*` or `name/` matches a prefix, otherwise the value
+/// must match exactly. An empty list allows any client; a non-empty list also
+/// rejects calls that send no client header.
+pub fn client_allowed(patterns: Option<&str>, client: Option<&str>) -> bool {
+    let patterns = patterns
+        .map(|patterns| {
+            patterns
+                .split(',')
+                .map(str::trim)
+                .filter(|pattern| !pattern.is_empty())
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    if patterns.is_empty() {
+        return true;
+    }
+    let Some(client) = client.map(str::trim).filter(|client| !client.is_empty()) else {
+        return false;
+    };
+
+    patterns.iter().any(|pattern| {
+        if let Some(prefix) = pattern.strip_suffix('*') {
+            client.starts_with(prefix)
+        } else {
+            *pattern == client
+        }
+    })
+}
+
 /// Requests a token may still spend, if it has a budget.
 pub fn budget_remaining(limit: Option<i64>, used: Option<i64>) -> Option<i64> {
     limit.map(|limit| (limit - used.unwrap_or(0)).max(0))
@@ -223,6 +253,12 @@ mod tests {
             Capability::Admin
         );
         assert_eq!(required_capability("POST", "/api/tokens"), Capability::Admin);
+        assert!(client_allowed(None, None));
+        assert!(client_allowed(Some(""), Some("anything")));
+        assert!(client_allowed(Some("stratus-cli/*"), Some("stratus-cli/0.1.0")));
+        assert!(client_allowed(Some("stratus-mcp/0.1.0"), Some("stratus-mcp/0.1.0")));
+        assert!(!client_allowed(Some("stratus-cli/*"), Some("stratus-mcp/0.1.0")));
+        assert!(!client_allowed(Some("stratus-cli/*"), None));
         assert_eq!(required_capability("POST", "/api/approvals/bulk"), Capability::Admin);
         assert_eq!(required_capability("GET", "/api/approvals"), Capability::Read);
         assert_eq!(required_capability("GET", "/api/tokens"), Capability::Admin);

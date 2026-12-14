@@ -8338,6 +8338,9 @@ components:
         previous_expires_at:
           type: [string, "null"]
           description: Rotated-out token hash keeps working until this time
+        allowed_clients:
+          type: [string, "null"]
+          description: Comma-separated clients allowed to use this token; null accepts any
         expires_at:
           type: [string, "null"]
         days_remaining:

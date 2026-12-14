@@ -177,6 +177,31 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
         ));
     }
 
+    if !tokens::client_allowed(token.allowed_clients.as_deref(), client.as_deref()) {
+        let token_name = token.name.clone();
+        crate::services::audit::with_actor(token_name, async {
+            crate::services::audit::record(
+                "token.client_rejected",
+                "api_token",
+                &token.id.to_string(),
+                serde_json::json!({
+                    "client": client.as_deref().unwrap_or("none"),
+                    "allowed_clients": token.allowed_clients,
+                    "path": request.path(),
+                }),
+            )
+            .await;
+        })
+        .await;
+
+        return Ok(Response::new(Json(json!({
+            "error": "this token does not allow the calling client",
+            "code": "client_not_allowed",
+            "allowed_clients": token.allowed_clients,
+        })))
+        .with_status(StatusCode::FORBIDDEN));
+    }
+
     let required = tokens::required_capability(request.method().as_str(), request.path());
     if !tokens::has_scope(&token.scopes, required.as_str()) {
         return Ok(Response::new(Json(json!({
