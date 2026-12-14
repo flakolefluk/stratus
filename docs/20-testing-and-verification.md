@@ -1,0 +1,104 @@
+# Testing and verification guide
+
+> How Stratus proves a loop. Unit tests alone are not acceptance; every loop
+> also runs against the live kind cluster and records the result in
+> `docs/07-m1-cluster-validation.md`.
+
+## 1. Test layers
+
+| Layer | Location | What it proves |
+| --- | --- | --- |
+| Domain | `crates/domain` | State machines, env parsing/masking, autoscale decisions, digest rules |
+| Control plane unit | `apps/control-plane/src/**/tests` | Pure helpers: slug rules, effect classification, token scopes/budgets, approval digests/signatures, usage math, IP/client patterns, retention predicates |
+| Control plane feature | inline `#[tokio::test]` handlers with a test database | HTTP routes, policies, validation, pagination, CSV, webhooks with fakes |
+| Operator | `services/operator` | CRD reconciliation into Deployments/Services/PVCs/CronJobs, scale-to-zero, canaries |
+| Gateway | `services/gateway` | Routing, TLS metadata, auth, cache, rate limit, bodies, WebSocket handshake/fan-out |
+| CLI | `apps/cli` | Command decoding, approval-required messages, `.stratus` config |
+| MCP | `apps/mcp` | Protocol responses, profiles, effect gates, resources, prompts |
+| Client | `packages/api-client/rust` | Generated models/methods against a mock server |
+
+Counts at the end of the fleet pass: **305 control-plane + 31 operator (456)**,
+gateway 47, domain 37, MCP 7, CLI 5, client 5.
+
+## 2. Conventions
+
+- One model per file with its enums/policy/factory; handlers resource-oriented.
+- Tests use the installed framework's helpers, not raw SQL. Use factories and
+  `queue::fake`/subsystem fakes; assert the side effect that matters.
+- `laravel::now()` requires an application scope. In unit tests use
+  `Timestamp::from_second(...)`; expose pure helpers for time-dependent rules
+  (for example `previous_valid_at`, `window_expired`, `should_alert`) and test
+  those.
+- Approval/digest tests construct models directly when possible; remember the
+  hidden `__connection: Default::default()` field added by `#[model]`.
+- Every platform service needs a conformance test (worker, scheduler, queue,
+  cache, database, bucket, route, TLS, backup, usage, audit, webhooks).
+
+## 3. Live loop harness
+
+1. **Orient:** read `docs/08-current-state.md`; `kubectl get pods`; check host
+   processes and `df -h /`.
+2. **Build:** one binary per `STRATUS_TARGET_DIR`, `CARGO_INCREMENTAL=0`, via
+   `scripts/build-watchdog.py` (it checks disk, clears stale locks, enforces a
+   timeout). Keep runnable binaries in `/tmp` (`stratus-control-plane`,
+   `stratus-operator`, `stratus-cli`, `stratus-mcp`).
+3. **Migrate/restart:** migrations use the new control-plane binary with the dev
+   env (`/tmp/migrate-*.sh` derives from `/tmp/start-cp-keyfile.sh`); restart
+   the control plane from `apps/control-plane` and restart MCP with
+   `STRATUS_API_URL=http://127.0.0.1:8000 /tmp/stratus-mcp --http 127.0.0.1:8081`.
+4. **Probe:** use `curl` with `Authorization: Bearer $(cat /tmp/stratus-token)`,
+   the CLI/MCP, and the dashboard session (`stratus-dev` / password; CSRF from
+   the login page) as appropriate.
+5. **Accept:** throwaway resources only; clean CRs, Jobs, PVCs, Secrets, probe
+   tokens, approvals, and usage rows. Cancel queued test deployments (one active
+   deployment per environment blocks the next).
+6. **Record:** append the loop section to docs/07, update loop lists/handoff in
+   docs/08, and note build/perf lessons in docs/09.
+7. **Gate:** `make ci` (SSD target, skip disk check when needed) and
+   `make doctor`; push at a milestone, not every commit.
+
+## 4. Fakes and fixtures
+
+- Queues: `queue::fake` and assert pushed jobs; run jobs directly for behavior.
+- Mail: log mailer; assert audit rows rather than SMTP.
+- Kubernetes: `ResourceTarget`/fake API for unit tests; the operator uses
+  `kube::fake` where possible.
+- Webhooks: a local Python HTTP listener on `127.0.0.1:8099`; variants for
+  success (`approval_hook.py`) and retry (`flaky_hook.py`, 500/500/200).
+- Dashboard: cookie jar plus CSRF token; Inertia props are in `data-page` but
+  the HTML is client-rendered, so grep props or inspect the built bundle for
+  UI-only changes.
+- Approval flows: agent token with `require_approval`, a destructive call, a
+  human approve, then retry with `--approval`/`_approval`; assert
+  `approved` + consumed and the `approval.consumed` audit row.
+
+## 5. Common failures
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `make ci` diff in `packages/api-client/rust/src/lib.rs` | Generated client not regenerated/formatted before commit | `python3 packages/api-client/generate-rust.py`, `cargo fmt --manifest-path packages/api-client/rust/Cargo.toml`, commit |
+| clippy `collapsible_if`, `needless_borrow`, clone-on-copy | Style drift | Collapse/borrow; `Timestamp` is `Copy` |
+| `laravel::now()` panic in a unit test | No app scope | Use `Timestamp::from_second` or a pure helper |
+| 401 “missing bearer token” from CLI/MCP | `STRATUS_TOKEN` empty or shell variable typo | Re-export from `/tmp/stratus-token` or the token JSON |
+| 403 `client_not_allowed` / `token_ip_not_allowed` | Pins active | Send the pinned header or call from the pinned address |
+| 409 “deployment still queued” | Leftover test deployment | Cancel it (`POST /deployments/{id}/cancel`) |
+| Usage totals off by a few | The reading request is metered | Expect small deltas, or compare before/after |
+| Webhook not received | No `notification_url`, client filter, or org resolution | Test with `org-webhook-test`, inspect `/notifications` |
+| `No space left on device` | Cargo target/temp/caches on the host | Use the SSD target, prune Docker images, remove stale targets |
+| CI hangs on a stale target lock | Dead cargo/rustc holding the lock | Kill stale processes; let the watchdog clear it |
+
+## 6. Committed gates
+
+- `make test` — workspace tests.
+- `make ci` — fmt, clippy `-D warnings`, tests, generated client diff, chart
+  lint/template, shell checks, SBOM, secrets.
+- `make doctor` — cluster/control-plane contract checks.
+- `make install-local` — local-image second-release smoke test (needs the Linux
+  binaries on the SSD).
+
+## 7. What a good loop record contains
+
+The loop number, what shipped, the exact commands sent, the observed output
+(statuses, ids, counts), the tests added/updated, the migration name, and any
+cleanup performed. If a loop changes behavior, name the compatibility break in
+`docs/18-release-notes.md`.

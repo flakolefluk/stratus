@@ -8213,6 +8213,15 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Testing and verification guide (loop 711)
+
+`docs/20-testing-and-verification.md` documents the seven test layers, the
+framework conventions (fakes, timestamps, model fields), the live loop harness,
+fake listeners, common failure modes, committed gates, and what a good loop
+record contains. README links it.
+
+No code changed.
+
 ### Final compaction handoff (loop 710)
 
 The handoff now states the real context position (~693k/1M), the exact 750k stop
