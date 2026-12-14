@@ -199,6 +199,22 @@ kind. CNPG 1.31.0's CRDs exceed the client-side apply annotation limit; use
 `kubectl apply --server-side --force-conflicts`. The first install surfaced a
 real chart bug (bundled URL password), which is the point of the harness.
 
+### Digest-bound approvals (loop 640)
+
+One control-plane, one CLI, and one MCP release build, then a throwaway
+application/environment to exercise the flow. The deploy lock treats an
+awaiting-approval deployment as in progress, so each probe had to be resolved
+(approve then cancel, amend, reject, expire) before the next deploy.
+
+Expiry was verified by moving `expires_at` into the past in Postgres and
+running `approvals:expire`. The dashboard bundle is tracked in the repository,
+so the new Inertia pages needed `npm run build` and the regenerated assets
+committed with the loop.
+
+Lesson: deciding a release is an approver action. The capability classifier
+must require `admin` for `/approve` and `/reject`; otherwise a deploy-scoped
+agent could release its own deployment.
+
 ### Capability scopes and budgets (loop 639)
 
 One MCP, one CLI, and one control-plane release build (the three share a target

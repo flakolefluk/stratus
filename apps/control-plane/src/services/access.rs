@@ -857,7 +857,6 @@ mod tests {
     use super::*;
 
     #[test]
-    #[test]
     fn permissions_round_trip_through_the_catalog() {
         for permission in Permission::ALL {
             assert_eq!(Permission::parse(permission.as_str()), Some(permission));

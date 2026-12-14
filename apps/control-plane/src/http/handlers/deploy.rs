@@ -555,8 +555,8 @@ async fn deploy(
         )
         .await;
 
-        if let Some(email) = application.notifications_email.as_deref() {
-            if let Err(error) = laravel::mail::to(email)
+        if let Some(email) = application.notifications_email.as_deref()
+            && let Err(error) = laravel::mail::to(email)
                 .send(crate::mail::ApprovalMail {
                     application: application.name.clone(),
                     environment: environment.slug.clone(),
@@ -567,9 +567,8 @@ async fn deploy(
                     expires_at: approval.expires_at.to_string(),
                 })
                 .await
-            {
-                tracing::warn!(%error, "approval email failed");
-            }
+        {
+            tracing::warn!(%error, "approval email failed");
         }
 
         return Ok(json!({
@@ -846,13 +845,12 @@ pub async fn reject(Params(deployment): Params<String>) -> Response {
         return (StatusCode::CONFLICT, "deployment is not awaiting approval".to_string()).into_response();
     }
 
-    if let Some(approval) = crate::services::approvals::pending_for_deployment(deployment.id).await {
-        if let Err(error) =
+    if let Some(approval) = crate::services::approvals::pending_for_deployment(deployment.id).await
+        && let Err(error) =
             crate::services::approvals::decide(approval, crate::services::approvals::REJECTED, audit::actor(), None)
                 .await
-        {
-            return (StatusCode::CONFLICT, error).into_response();
-        }
+    {
+        return (StatusCode::CONFLICT, error).into_response();
     }
 
     if let Err(error) = update!(deployment {
