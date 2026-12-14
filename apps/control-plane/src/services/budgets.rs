@@ -21,14 +21,16 @@ pub fn resets_at(started: Option<&Timestamp>) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use laravel::prelude::*;
 
     #[test]
     fn windows_close_after_thirty_days() {
-        let now = laravel::now();
+        let now = Timestamp::from_second(1_700_000_000).expect("valid timestamp");
+        let old = Timestamp::from_second(now.as_second() - 31 * 24 * 60 * 60).expect("valid timestamp");
+        let recent = Timestamp::from_second(now.as_second() - 24 * 60 * 60).expect("valid timestamp");
+
         assert!(window_expired(None, &now));
-        assert!(window_expired(Some(&now.clone().minus(31.days())), &now));
-        assert!(!window_expired(Some(&now.clone().minus(1.days())), &now));
+        assert!(window_expired(Some(&old), &now));
+        assert!(!window_expired(Some(&recent), &now));
     }
 
     #[test]
