@@ -13,18 +13,18 @@ pub struct UsageQuery {
     organization: Option<String>,
 }
 
-async fn report(query: &UsageQuery) -> Result<usage::UsageReport, Response> {
+/// Resolve the organization filter and the organizations this principal may
+/// read billing data for. `None` means every organization.
+async fn scope(query_organization: Option<&String>) -> Result<(Option<i64>, Option<Vec<i64>>), Response> {
     let allowed = access::permitted_organization_ids(Permission::BillingRead)
         .await
         .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
-
-    let organization_id = match &query.organization {
+    let organization_id = match query_organization {
         Some(slug) => {
             let organization = usage::organization_for(slug)
                 .await
                 .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error).into_response())?
                 .ok_or_else(|| (StatusCode::NOT_FOUND, "organization not found").into_response())?;
-
             if let Some(allowed) = &allowed
                 && !allowed.contains(&organization.id)
             {
@@ -34,11 +34,30 @@ async fn report(query: &UsageQuery) -> Result<usage::UsageReport, Response> {
                 )
                     .into_response());
             }
-
             Some(organization.id)
         }
         None => None,
     };
+
+    Ok((organization_id, allowed))
+}
+
+async fn visible_organizations(allowed: Option<&Vec<i64>>) -> Result<Vec<serde_json::Value>, Response> {
+    let organizations = crate::models::Organization::query()
+        .order_by(crate::models::Organization::name.asc())
+        .get()
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
+
+    Ok(organizations
+        .into_iter()
+        .filter(|organization| allowed.is_none_or(|ids| ids.contains(&organization.id)))
+        .map(|organization| serde_json::json!({ "slug": organization.slug, "name": organization.name }))
+        .collect())
+}
+
+async fn report(query: &UsageQuery) -> Result<usage::UsageReport, Response> {
+    let (organization_id, allowed) = scope(query.organization.as_ref()).await?;
 
     usage::report(query.days, organization_id, allowed)
         .await
@@ -46,28 +65,7 @@ async fn report(query: &UsageQuery) -> Result<usage::UsageReport, Response> {
 }
 
 async fn current(query: &UsageQuery) -> Result<Vec<usage::CurrentUsage>, Response> {
-    let allowed = access::permitted_organization_ids(Permission::BillingRead)
-        .await
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
-    let organization_id = match &query.organization {
-        Some(slug) => {
-            let organization = usage::organization_for(slug)
-                .await
-                .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error).into_response())?
-                .ok_or_else(|| (StatusCode::NOT_FOUND, "organization not found").into_response())?;
-            if let Some(allowed) = &allowed
-                && !allowed.contains(&organization.id)
-            {
-                return Err((
-                    StatusCode::FORBIDDEN,
-                    "requires the billing:read permission in this organization",
-                )
-                    .into_response());
-            }
-            Some(organization.id)
-        }
-        None => None,
-    };
+    let (organization_id, allowed) = scope(query.organization.as_ref()).await?;
 
     let mut records = usage::current()
         .await
@@ -145,31 +143,7 @@ pub struct ApiUsageQuery {
 }
 
 async fn api_report(query: &ApiUsageQuery) -> Result<api_usage::ApiUsageReport, Response> {
-    let allowed = access::permitted_organization_ids(Permission::BillingRead)
-        .await
-        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?;
-
-    let organization_id = match &query.organization {
-        Some(slug) => {
-            let organization = usage::organization_for(slug)
-                .await
-                .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error).into_response())?
-                .ok_or_else(|| (StatusCode::NOT_FOUND, "organization not found").into_response())?;
-
-            if let Some(allowed) = &allowed
-                && !allowed.contains(&organization.id)
-            {
-                return Err((
-                    StatusCode::FORBIDDEN,
-                    "requires the billing:read permission in this organization",
-                )
-                    .into_response());
-            }
-
-            Some(organization.id)
-        }
-        None => None,
-    };
+    let (organization_id, allowed) = scope(query.organization.as_ref()).await?;
 
     api_usage::report(query.days, organization_id, allowed)
         .await
@@ -186,29 +160,9 @@ pub async fn api_index(Query(query): Query<ApiUsageQuery>) -> Response {
 
 /// Tokens whose last 24 hours dwarf their prior week.
 pub async fn api_spikes(Query(query): Query<ApiUsageQuery>) -> Response {
-    let allowed = match access::permitted_organization_ids(Permission::BillingRead).await {
-        Ok(allowed) => allowed,
-        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
-    };
-    let organization_id = match &query.organization {
-        Some(slug) => {
-            let organization = match usage::organization_for(slug).await {
-                Ok(Some(organization)) => organization,
-                Ok(None) => return (StatusCode::NOT_FOUND, "organization not found").into_response(),
-                Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
-            };
-            if let Some(allowed) = &allowed
-                && !allowed.contains(&organization.id)
-            {
-                return (
-                    StatusCode::FORBIDDEN,
-                    "requires the billing:read permission in this organization",
-                )
-                    .into_response();
-            }
-            Some(organization.id)
-        }
-        None => None,
+    let (organization_id, allowed) = match scope(query.organization.as_ref()).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
     };
 
     match api_usage::spikes().await {
@@ -273,7 +227,14 @@ pub async fn page(Query(query): Query<UsageQuery>) -> laravel::Result<Page> {
         }
     };
     let current = current(&query).await.unwrap_or_default();
-    let api = api_usage::report(query.days, None, None)
+    let (organization_id, allowed) = match scope(query.organization.as_ref()).await {
+        Ok(scope) => scope,
+        Err(response) => {
+            return Err(laravel::abort_with(response.status(), "usage report unavailable"));
+        }
+    };
+    let organizations = visible_organizations(allowed.as_ref()).await.unwrap_or_default();
+    let api = api_usage::report(query.days, organization_id, allowed)
         .await
         .unwrap_or(api_usage::ApiUsageReport {
             days: query.days,
@@ -287,7 +248,14 @@ pub async fn page(Query(query): Query<UsageQuery>) -> laravel::Result<Page> {
 
     Ok(inertia::render(
         "Usage",
-        props! { report => report, current => current, api => api, days => query.days },
+        props! {
+            report => report,
+            current => current,
+            api => api,
+            organizations => organizations,
+            organization => query.organization,
+            days => query.days
+        },
     ))
 }
 

@@ -56,13 +56,19 @@ export default function Usage({
     report,
     current,
     api,
+    organizations,
+    organization,
     days,
 }: {
     report: Report;
     current: Current[];
     api: ApiUsage;
+    organizations: { slug: string; name: string }[];
+    organization: string | null;
     days: number;
 }) {
+    const filter = organization ? `&organization=${encodeURIComponent(organization)}` : '';
+
     return (
         <main className="mx-auto max-w-4xl p-8">
             <a className="text-sm underline" href="/">
@@ -73,7 +79,22 @@ export default function Usage({
                 {report.records} hourly buckets over the last {days} day(s).
             </p>
 
-            <form method="get" action="/usage" className="mt-4 flex items-end gap-3">
+            <form method="get" action="/usage" className="mt-4 flex flex-wrap items-end gap-3">
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Organization</span>
+                    <select
+                        name="organization"
+                        defaultValue={organization ?? ''}
+                        className="mt-1 rounded border px-3 py-2"
+                    >
+                        <option value="">All organizations</option>
+                        {organizations.map((entry) => (
+                            <option key={entry.slug} value={entry.slug}>
+                                {entry.name}
+                            </option>
+                        ))}
+                    </select>
+                </label>
                 <label className="text-sm">
                     <span className="block text-neutral-500">Days</span>
                     <input
@@ -90,7 +111,7 @@ export default function Usage({
                 </button>
                 <a
                     className="rounded-lg border px-3 py-2 text-sm font-medium"
-                    href={`/api/usage/export?days=${days}`}
+                    href={`/api/usage/export?days=${days}${filter}`}
                 >
                     Download CSV
                 </a>
@@ -197,7 +218,7 @@ export default function Usage({
                 )}
                 <a
                     className="mt-3 inline-block rounded-lg border px-3 py-2 text-sm font-medium"
-                    href={`/api/usage/api/export?days=${api.days}`}
+                    href={`/api/usage/api/export?days=${api.days}${filter}`}
                 >
                     Download API usage CSV
                 </a>

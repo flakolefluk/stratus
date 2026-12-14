@@ -8213,6 +8213,25 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Usage page organization scoping (loop 655)
+
+The `/usage` dashboard page previously rendered the API attribution report for
+every organization regardless of `billing:read` visibility. It now resolves
+the organization filter and permitted set once:
+
+- Both the resource report and the per-token API report use the same
+  `scope()` helper, so a user restricted to one organization cannot see
+  another organization's tokens or requests.
+- The page takes an `organization` query parameter, shows a selector built
+  from the visible organizations, and carries the filter into both CSV links.
+- `/api/usage`, `/api/usage/current`, `/api/usage/api`, and
+  `/api/usage/api/spikes` share the helper, removing four copies of the
+  authorization logic.
+
+Verified live: a second organization with one token produced a report visible
+under `?organization=probe-usage`, absent from `?organization=local`, and the
+dashboard pages matched; the selector rendered "All organizations".
+
 ### Token client binding (loop 654)
 
 Tokens can now be pinned to the clients allowed to use them:
