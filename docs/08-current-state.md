@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **646 loops**. This pass (610-637) completed multi-cluster end
+> Snapshot after **648 loops**. This pass (610-637) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL story, verified a CNPG install, and started
 > the agent-first program:
@@ -48,6 +48,8 @@
 > - **644** MCP client setup command
 > - **645** organization API request budgets
 > - **646** client attribution
+> - **647** approval resources and review prompt
+> - **648** signed approval pages without login
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA. Agent-first next: scopes/budgets,
@@ -119,6 +121,14 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 648 shipped:** signed approval pages. Email links go to `/a/{id}`
+  with an HMAC signature; the page and its decision POSTs work without a
+  dashboard session and are CSRF-exempt because the signature is the
+  capability. Dashboard routes are unchanged. Verified live without cookies.
+- **Loop 647 shipped:** MCP approval resources and the `review_approvals`
+  prompt. `stratus://approvals` plus per-approval URIs expose pending requests
+  with digests; the prompt tells clients to summarize and not decide without an
+  explicit human choice. Verified over HTTP.
 - **Loop 646 shipped:** client attribution. `X-Stratus-Client` lands on the
   token (`last_used_client`) and in every audit event (`metadata.client`); the
   CLI, MCP, and dashboard sessions identify themselves. Token list, CSV,

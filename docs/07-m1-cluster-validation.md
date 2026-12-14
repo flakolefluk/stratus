@@ -8213,6 +8213,40 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Signed approval pages without login (loop 648)
+
+Approval emails now link to a page an approver can use on a phone without a
+dashboard session:
+
+- `GET /a/{approval}?signature=...` renders the approval; a missing or wrong
+  signature is `403`.
+- Decisions POST to `/a/{approval}/approve|reject|amend|ask` with the signature
+  in the form. Those routes are outside the dashboard session group and exempt
+  from CSRF: the HMAC over the approval id and digest is the capability.
+- The page still shows the digest and expiry and refuses non-pending or expired
+  requests; dashboard `/approvals` keeps using the session routes.
+- Email links (`services::approvals::link`) point at `/a/...`; the Inertia page
+  posts to the matching base so both paths share one component.
+
+Verified live without cookies: signed page `200` with `verified: true`, a wrong
+signature `403`, approve `302` and the approval moved to `approved`, and amend
+with a note produced `amended`.
+
+### Approval resources and review prompt (loop 647)
+
+The MCP server exposes approvals for chat clients that prefer resources and
+prompts over tools:
+
+- `stratus://approvals` lists pending decision requests (requester, digest,
+  expiry); each pending approval also appears as `stratus://approvals/{id}`
+  with its signed link.
+- A `review_approvals` prompt instructs the model to summarize every pending
+  approval and explicitly not to decide until the human names a decision.
+
+Verified over HTTP: `resources/list` includes the approvals resource and
+per-approval entries, `resources/read` returns the pending request, and
+`prompts/get review_approvals` returns the guardrail text.
+
 ### Client attribution (loop 646)
 
 Requests can name the client that made them:

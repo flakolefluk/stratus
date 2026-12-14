@@ -90,7 +90,8 @@ A safe first loop:
 Production environments can require approval. A deployment then returns
 `awaiting_approval` with an `approval_id`, the artifact `approval_digest`, and
 an expiry. The agent should report that state instead of retrying. The approver
-can approve, reject, amend (request changes), or ask a question; a decision is
+can decide from the dashboard or the signed email link (no login needed on
+mobile); they can approve, reject, amend (request changes), or ask a question; a decision is
 bound to the digest, so a different release needs a new request. Approvals
 expire (`STRATUS_APPROVAL_TTL_HOURS`, default 48) and then cancel the
 deployment. Approval requests also appear on the dashboard and in the

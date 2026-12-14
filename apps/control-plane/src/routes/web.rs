@@ -36,6 +36,19 @@ pub fn routes(route: &mut Router) {
     route.post("/two-factor", two_factor::verify);
     route.post("/two-factor/resend", two_factor::resend);
     route.post("/two-factor/cancel", two_factor::cancel);
+    route.get("/a/{approval}", approvals::public_page);
+    route
+        .post("/a/{approval}/approve", approvals::public_approve)
+        .without_middleware::<PreventRequestForgery>();
+    route
+        .post("/a/{approval}/reject", approvals::public_reject)
+        .without_middleware::<PreventRequestForgery>();
+    route
+        .post("/a/{approval}/amend", approvals::public_amend)
+        .without_middleware::<PreventRequestForgery>();
+    route
+        .post("/a/{approval}/ask", approvals::public_ask)
+        .without_middleware::<PreventRequestForgery>();
     route.get("/invitations/{token}", invitations::show_page);
     route.post("/invitations/{token}", invitations::accept);
     route.post("/logout", auth::logout);

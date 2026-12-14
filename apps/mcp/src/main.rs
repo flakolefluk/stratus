@@ -3668,6 +3668,7 @@ fn tools() -> Value {
 
 async fn list_resources(api: &Api) -> Result<Value, String> {
     let applications: Value = api.get("/applications").await?;
+    let approvals: Value = api.get("/approvals?status=pending").await.unwrap_or(json!([]));
     let mut resources = vec![
         json!({
             "uri": "stratus://applications",
@@ -3693,7 +3694,29 @@ async fn list_resources(api: &Api) -> Result<Value, String> {
             "description": "All organizations",
             "mimeType": "application/json",
         }),
+        json!({
+            "uri": "stratus://approvals",
+            "name": "approvals",
+            "description": "Pending decision requests, each bound to an artifact digest",
+            "mimeType": "application/json",
+        }),
     ];
+
+    if let Some(items) = approvals.as_array() {
+        for approval in items {
+            if let Some(id) = approval.get("id").and_then(Value::as_i64) {
+                resources.push(json!({
+                    "uri": format!("stratus://approvals/{id}"),
+                    "name": format!("approval-{id}"),
+                    "description": approval
+                        .get("summary")
+                        .and_then(Value::as_str)
+                        .unwrap_or("Pending approval"),
+                    "mimeType": "application/json",
+                }));
+            }
+        }
+    }
 
     if let Some(items) = applications.as_array() {
         for application in items {
@@ -3816,6 +3839,15 @@ async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
         let organizations: Value = api.get("/organizations").await?;
         return Ok(pretty(organizations));
     }
+    if uri == "stratus://approvals" {
+        let approvals: Value = api.get("/approvals?status=pending").await?;
+        return Ok(pretty(approvals));
+    }
+    if let Some(id) = uri.strip_prefix("stratus://approvals/") {
+        let id: i64 = id.parse().map_err(|_| format!("unknown resource: {uri}"))?;
+        let approval: Value = api.get(&format!("/approvals/{id}")).await?;
+        return Ok(pretty(approval));
+    }
 
     if let Some(path) = uri.strip_prefix("stratus://organizations/") {
         let (organization, kind) = path.split_once('/').ok_or_else(|| format!("unknown resource: {uri}"))?;
@@ -3893,6 +3925,11 @@ fn prompts() -> Value {
             "name": "troubleshoot_environment",
             "description": "Inspect deployments and logs for an environment.",
             "arguments": [{ "name": "environment", "required": true }]
+        },
+        {
+            "name": "review_approvals",
+            "description": "Summarize pending approvals and their digests without deciding.",
+            "arguments": []
         }
     ])
 }
@@ -3920,6 +3957,7 @@ fn prompt(name: &str, arguments: &Value) -> Result<Value, String> {
         "troubleshoot_environment" => format!(
             "For environment={environment}: call list_deployments, get_deployment for the latest, then logs with tail=200. Summarize the failure and the most relevant log lines."
         ),
+        "review_approvals" => "Read the stratus://approvals resource. For each pending approval report the id, subject, summary, digest, requester, and expiry. Do not call decide_approval until the human names a decision; approvals are digest-bound and a different artifact needs a new request.".to_string(),
         other => return Err(format!("unknown prompt: {other}")),
     };
 
@@ -7005,6 +7043,17 @@ mod tests {
             respond(&api, json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
                 .await
                 .is_none()
+        );
+
+        let prompts = respond(&api, json!({ "jsonrpc": "2.0", "id": 9, "method": "prompts/list" }))
+            .await
+            .expect("prompts");
+        assert!(
+            prompts["result"]["prompts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|prompt| prompt["name"] == "review_approvals")
         );
     }
 

@@ -48,6 +48,8 @@ Tools:
 - `get_maintenance_status` / `run_log_sink` / `prune_log_sink` / `prune_build_cache` / `reseal_secrets`
 - `create_api_token` / `delete_api_token` / `rotate_api_token`
 - `list_approvals` / `get_approval` / `decide_approval`
+- Resources `stratus://approvals` and `stratus://approvals/{id}`; prompt
+  `review_approvals` (summarize, never decide unprompted)
 - `duplicate_application`
 - `list_audit_subscriptions` / `create_audit_subscription` / `update_audit_subscription`
 - `delete_audit_subscription` / `test_audit_subscription` / `dispatch_audit_subscription`

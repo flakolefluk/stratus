@@ -77,7 +77,8 @@ Generic MCP client config:
 
 If a deploy returns `awaiting_approval`, report the `approval_id`,
 `approval_digest`, and `approval_expires_at`; do not retry. A human decides in
-the dashboard or from the signed email link. Decisions are bound to the digest:
+the dashboard or from the signed email link (which works without a dashboard
+login). Decisions are bound to the digest:
 a changed release needs a new request, and expired approvals cancel the deploy.
 
 ## Safety rules

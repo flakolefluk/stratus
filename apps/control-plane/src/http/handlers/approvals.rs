@@ -27,6 +27,22 @@ pub struct DecisionForm {
     note: Option<String>,
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct SignedDecision {
+    signature: String,
+    #[validate(max_length(2000))]
+    note: Option<String>,
+}
+
+fn signature_valid(approval: &Approval, signature: &str) -> bool {
+    service::verify_signature(approval.id, &approval.digest, signature.trim())
+}
+
+fn signed_denied() -> Response {
+    (StatusCode::FORBIDDEN, "the approval link is missing or invalid").into_response()
+}
+
 async fn environment_of(approval: &Approval) -> Option<Environment> {
     if approval.environment_id == 0 {
         return None;
@@ -152,6 +168,55 @@ fn home(approval: &Approval) -> serde_json::Value {
     })
 }
 
+/// A decision page reachable from a signed email link without a dashboard
+/// session. The HMAC signature over the id and digest is the capability.
+pub async fn public_page(approval: Approval, Query(query): Query<LinkQuery>) -> Response {
+    let Some(signature) = query
+        .signature
+        .as_deref()
+        .filter(|signature| !signature.trim().is_empty())
+    else {
+        return signed_denied();
+    };
+    if !signature_valid(&approval, signature) {
+        return signed_denied();
+    }
+    let Some(mut props) = page_props(&approval, Some(signature)).await else {
+        return (StatusCode::NOT_FOUND, "approval not found").into_response();
+    };
+    props["action_base"] = json!(format!("/a/{}", approval.id));
+
+    laravel::inertia::render("Approvals/Show", props).into_response()
+}
+
+async fn public_decide(approval: Approval, form: SignedDecision, status: &str) -> Response {
+    if !signature_valid(&approval, &form.signature) {
+        return signed_denied();
+    }
+    let response = web_decide(approval, status, form.note).await;
+    if response.status().is_redirection() {
+        return response;
+    }
+
+    response
+}
+
+pub async fn public_approve(approval: Approval, Valid(form): Valid<SignedDecision>) -> Response {
+    public_decide(approval, form, service::APPROVED).await
+}
+
+pub async fn public_reject(approval: Approval, Valid(form): Valid<SignedDecision>) -> Response {
+    public_decide(approval, form, service::REJECTED).await
+}
+
+pub async fn public_amend(approval: Approval, Valid(form): Valid<SignedDecision>) -> Response {
+    public_decide(approval, form, service::AMENDED).await
+}
+
+pub async fn public_ask(approval: Approval, Valid(form): Valid<SignedDecision>) -> Response {
+    public_decide(approval, form, "ask").await
+}
+
 pub async fn approve(approval: Approval) -> Response {
     decision(approval, service::APPROVED).await
 }
@@ -220,6 +285,7 @@ async fn page_props(approval: &Approval, signature: Option<&str>) -> Option<serd
         "deployment": deployment,
         "verified": verified,
         "signature": service::signature(approval.id, &approval.digest),
+        "action_base": format!("/approvals/{}", approval.id),
         "expired": service::is_expired(approval),
     }))
 }

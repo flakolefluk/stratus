@@ -192,7 +192,7 @@ pub fn link(approval: &Approval) -> String {
     let base = std::env::var("APP_URL").unwrap_or_else(|_| "http://127.0.0.1:8000".to_string());
 
     format!(
-        "{}/approvals/{}?signature={}",
+        "{}/a/{}?signature={}",
         base.trim_end_matches('/'),
         approval.id,
         signature(approval.id, &approval.digest)

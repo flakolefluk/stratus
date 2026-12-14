@@ -28,6 +28,7 @@ export default function ApprovalShow({
     deployment,
     verified,
     signature,
+    action_base,
     expired,
     csrf_token,
 }: {
@@ -37,8 +38,9 @@ export default function ApprovalShow({
     deployment: Deployment | null;
     verified: boolean;
     signature: string;
+    action_base: string;
     expired: boolean;
-    csrf_token: string;
+    csrf_token?: string;
 }) {
     const pending = approval.status === 'pending' && !expired;
 
@@ -96,22 +98,22 @@ export default function ApprovalShow({
             {pending ? (
                 <section className="mt-8 space-y-6">
                     <div className="flex gap-3">
-                        <form method="post" action={`/approvals/${approval.id}/approve`}>
-                            <input type="hidden" name="_token" value={csrf_token} />
+                        <form method="post" action={`${action_base}/approve`}>
+                            <input type="hidden" name="_token" value={csrf_token ?? ''} />
                             <input type="hidden" name="signature" value={signature} />
                             <button className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-medium">
                                 Approve
                             </button>
                         </form>
-                        <form method="post" action={`/approvals/${approval.id}/reject`}>
-                            <input type="hidden" name="_token" value={csrf_token} />
+                        <form method="post" action={`${action_base}/reject`}>
+                            <input type="hidden" name="_token" value={csrf_token ?? ''} />
                             <input type="hidden" name="signature" value={signature} />
                             <button className="rounded-lg border px-3 py-2 text-sm font-medium">Reject</button>
                         </form>
                     </div>
 
-                    <form method="post" action={`/approvals/${approval.id}/amend`} className="rounded border p-4">
-                        <input type="hidden" name="_token" value={csrf_token} />
+                    <form method="post" action={`${action_base}/amend`} className="rounded border p-4">
+                        <input type="hidden" name="_token" value={csrf_token ?? ''} />
                         <input type="hidden" name="signature" value={signature} />
                         <label className="block text-sm">
                             <span className="block text-neutral-500">Request changes</span>
@@ -126,8 +128,8 @@ export default function ApprovalShow({
                         <button className="mt-2 rounded-lg border px-3 py-2 text-sm font-medium">Amend</button>
                     </form>
 
-                    <form method="post" action={`/approvals/${approval.id}/ask`} className="rounded border p-4">
-                        <input type="hidden" name="_token" value={csrf_token} />
+                    <form method="post" action={`${action_base}/ask`} className="rounded border p-4">
+                        <input type="hidden" name="_token" value={csrf_token ?? ''} />
                         <input type="hidden" name="signature" value={signature} />
                         <label className="block text-sm">
                             <span className="block text-neutral-500">Ask a question (keeps the approval pending)</span>
