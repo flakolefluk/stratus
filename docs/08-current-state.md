@@ -93,7 +93,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 294 control-plane + 31 operator (437 total), 6 Go provider tests + 2 acceptance,
+- **Tests:** 296 control-plane + 31 operator (440 total), 6 Go provider tests + 2 acceptance,
   281 MCP tools; Rust client 233 models / 344 methods.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
