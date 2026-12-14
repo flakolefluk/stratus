@@ -299,6 +299,7 @@ pub async fn index_json() -> laravel::Result<Json<Vec<Value>>> {
                     "require_approval": token.require_approval,
                     "last_used_at": token.last_used_at,
                     "last_used_ip": token.last_used_ip,
+                    "last_used_client": token.last_used_client,
                     "expires_at": token.expires_at,
                     "days_remaining": days_remaining(token.expires_at.as_ref()),
                     "days_since_used": idle_days,
@@ -381,6 +382,7 @@ async fn render(created_token: Option<String>) -> laravel::Result<laravel::inert
                 "require_approval": token.require_approval,
                 "last_used_at": token.last_used_at,
                 "last_used_ip": token.last_used_ip,
+                "last_used_client": token.last_used_client,
                 "expires_at": token.expires_at,
                 "days_remaining": days_remaining(token.expires_at.as_ref()),
                 "days_since_used": idle_days,
@@ -414,7 +416,7 @@ pub async fn export_tokens() -> Response {
     let users = User::query().get().await.unwrap_or_default();
 
     let mut csv = String::from(
-        "name,scopes,actor,budget_requests,budget_used,require_approval,user,expires_at,days_remaining,last_used_at,days_since_used,stale\n",
+        "name,scopes,actor,budget_requests,budget_used,require_approval,user,expires_at,days_remaining,last_used_at,last_used_client,days_since_used,stale\n",
     );
     for token in tokens {
         let user = token
@@ -424,7 +426,7 @@ pub async fn export_tokens() -> Response {
             .unwrap_or_default();
         let idle = days_since_used(&token);
         csv.push_str(&format!(
-            "{},{},{},{},{},{},{},{},{},{},{},{}\n",
+            "{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
             crate::services::exports::csv_field(&token.name),
             crate::services::exports::csv_field(&token.scopes),
             crate::services::exports::csv_field(&token.actor),
@@ -444,6 +446,11 @@ pub async fn export_tokens() -> Response {
                 .last_used_at
                 .as_ref()
                 .map(|used| crate::services::exports::csv_field(&used.to_string()))
+                .unwrap_or_default(),
+            token
+                .last_used_client
+                .as_deref()
+                .map(crate::services::exports::csv_field)
                 .unwrap_or_default(),
             idle,
             idle >= 30,

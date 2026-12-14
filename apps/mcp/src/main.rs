@@ -67,6 +67,7 @@ impl Api {
         if let Some(token) = &self.token {
             request = request.bearer_auth(token);
         }
+        request = request.header("x-stratus-client", concat!("stratus-mcp/", env!("CARGO_PKG_VERSION")));
         if self.confirm {
             request = request.header("x-stratus-confirm", "true");
         }

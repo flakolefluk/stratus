@@ -17,6 +17,9 @@ agents use the same interface and security model (ADR-0010).
   roles, members, clusters). `write` is the legacy full credential.
 - `--budget` caps lifetime requests; past it the API returns `429
   budget_exhausted`. Tokens can expire; use a short lifetime for agents.
+- The CLI and MCP server identify themselves (`stratus-cli/<version>`,
+  `stratus-mcp/<version>`) via `X-Stratus-Client`; custom agents can send the
+  same header so tokens and audit rows show where a call came from.
 - Organization budgets cap all org-scoped tokens together (30-day window);
   past the cap the API returns `429 organization_budget_exhausted`. Check the
   organization's usage before a long agent run.

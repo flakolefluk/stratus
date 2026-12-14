@@ -8,7 +8,7 @@ use crate::models::AuditLog;
 
 tokio::task_local! {
     static ACTOR: String;
-    static REQUEST: (Option<String>, Option<String>);
+    static REQUEST: (Option<String>, Option<String>, Option<String>);
 }
 
 /// Run a future with the authenticated principal recorded on audit events.
@@ -16,13 +16,15 @@ pub async fn with_actor<F: std::future::Future>(actor: String, future: F) -> F::
     ACTOR.scope(actor, future).await
 }
 
-/// Run a future with the client address and user agent for audit events.
+/// Run a future with the client address, user agent, and client name for
+/// audit events.
 pub async fn with_request_context<F: std::future::Future>(
     ip: Option<String>,
     user_agent: Option<String>,
+    client: Option<String>,
     future: F,
 ) -> F::Output {
-    REQUEST.scope((ip, user_agent), future).await
+    REQUEST.scope((ip, user_agent, client), future).await
 }
 
 /// The actor behind the current request, for records that name their requester.
@@ -36,12 +38,23 @@ fn current_actor() -> String {
         .unwrap_or_else(|_| "api".to_string())
 }
 
-fn current_request() -> (Option<String>, Option<String>) {
-    REQUEST.try_with(|request| request.clone()).unwrap_or((None, None))
+fn current_request() -> (Option<String>, Option<String>, Option<String>) {
+    REQUEST
+        .try_with(|request| request.clone())
+        .unwrap_or((None, None, None))
 }
 
 pub async fn record(action: &str, subject_type: &str, subject_id: &str, metadata: Value) {
-    let (ip, user_agent) = current_request();
+    let (ip, user_agent, client) = current_request();
+    // Name the calling client on every event it can be inferred for.
+    let metadata = match (client, metadata) {
+        (Some(client), Value::Object(mut map)) => {
+            map.insert("client".to_string(), Value::String(client));
+            Value::Object(map)
+        }
+        (Some(client), other) => serde_json::json!({ "client": client, "metadata": other }),
+        (None, metadata) => metadata,
+    };
     let result = create!(AuditLog {
         actor: current_actor(),
         action: action.to_string(),

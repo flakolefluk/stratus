@@ -37,7 +37,8 @@ pub async fn require_dashboard_session(session: Session, request: Request, next:
     let ip = client_address(&request);
     let user_agent = user_agent(&request);
 
-    crate::services::audit::with_request_context(ip, user_agent, handle(session, request, next)).await
+    let client = Some("stratus-dashboard".to_string());
+    crate::services::audit::with_request_context(ip, user_agent, client, handle(session, request, next)).await
 }
 
 async fn handle(session: Session, request: Request, next: Next) -> laravel::Result<Response> {

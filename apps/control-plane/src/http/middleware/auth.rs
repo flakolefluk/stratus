@@ -25,6 +25,21 @@ fn client_address(request: &Request) -> Option<String> {
         })
 }
 
+fn client_name(request: &Request) -> Option<String> {
+    request
+        .header("x-stratus-client")
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| {
+            value
+                .chars()
+                .filter(|character| character.is_ascii_graphic() || *character == ' ')
+                .take(100)
+                .collect::<String>()
+        })
+        .filter(|value| !value.is_empty())
+}
+
 fn user_agent(request: &Request) -> Option<String> {
     request
         .headers()
@@ -103,6 +118,7 @@ fn effect_plan(status: StatusCode, request: &Request) -> Response {
 pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Result<Response> {
     let ip = client_address(&request);
     let user_agent = user_agent(&request);
+    let client = client_name(&request);
     let required = std::env::var("STRATUS_AUTH_REQUIRED")
         .ok()
         .is_some_and(|value| value == "true" || value == "1");
@@ -343,6 +359,7 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
         let _ = update!(token {
             last_used_at: Some(used_at),
             last_used_ip: ip.clone(),
+            last_used_client: client.clone(),
             window_started_at: Some(start),
             window_count: Some(count),
             budget_used: Some(budget_used + 1)
@@ -352,6 +369,7 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
         let _ = update!(token {
             last_used_at: Some(used_at),
             last_used_ip: ip.clone(),
+            last_used_client: client.clone(),
             budget_used: Some(budget_used + 1)
         })
         .await;
@@ -372,7 +390,7 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
         token.application_id,
         token.environment_id,
         crate::services::effects::with_actor(actor_kind, async {
-            crate::services::audit::with_request_context(ip, user_agent, async {
+            crate::services::audit::with_request_context(ip, user_agent, client, async {
                 crate::services::access::with_user(user, async {
                     crate::services::audit::with_actor(actor, next.run(request)).await
                 })

@@ -8213,6 +8213,22 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Client attribution (loop 646)
+
+Requests can name the client that made them:
+
+- `X-Stratus-Client` (trimmed, printable, 100 chars max) is stored on the
+  token as `last_used_client` and merged into every audit event as
+  `metadata.client`. Dashboard sessions record `stratus-dashboard`.
+- The CLI sends `stratus-cli/<version>`; the MCP server sends
+  `stratus-mcp/<version>`.
+- The token list, CSV export, dashboard rows, and audit metadata expose it;
+  OpenAPI and the generated client include the field.
+
+Verified live: a CLI request set `last_used_client` to `stratus-cli/<version>`
+on the agent token, an MCP call recorded `stratus-mcp/<version>` in the audit
+metadata, and the dashboard rendered the client next to the last-used address.
+
 ### Organization API budgets (loop 645)
 
 A fleet of agent tokens can now be capped per organization:

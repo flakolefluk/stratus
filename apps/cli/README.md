@@ -290,4 +290,5 @@ client configuration. The endpoint defaults to `STRATUS_MCP_URL`, then
 `--json` is global. Authenticate with `stratus auth --name cli` and export
 `STRATUS_TOKEN`. `auth` creates a token; all other configured commands send it.
 
-Configuration comes from `STRATUS_API_URL` and `STRATUS_TOKEN`.
+Configuration comes from `STRATUS_API_URL` and `STRATUS_TOKEN`. The CLI sends
+`X-Stratus-Client: stratus-cli/<version>` on every request.

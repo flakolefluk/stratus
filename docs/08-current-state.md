@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **645 loops**. This pass (610-637) completed multi-cluster end
+> Snapshot after **646 loops**. This pass (610-637) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL story, verified a CNPG install, and started
 > the agent-first program:
@@ -47,6 +47,7 @@
 > - **643** approval notifications and dashboard count
 > - **644** MCP client setup command
 > - **645** organization API request budgets
+> - **646** client attribution
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA. Agent-first next: scopes/budgets,
@@ -118,6 +119,10 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 646 shipped:** client attribution. `X-Stratus-Client` lands on the
+  token (`last_used_client`) and in every audit event (`metadata.client`); the
+  CLI, MCP, and dashboard sessions identify themselves. Token list, CSV,
+  dashboard, OpenAPI, and the client expose the field. Verified live.
 - **Loop 645 shipped:** organization API budgets. A rolling 30-day
   `api_request_budget` caps organization-scoped tokens with `429
   organization_budget_exhausted` and budget headers; platform tokens are

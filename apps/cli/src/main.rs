@@ -2211,6 +2211,8 @@ impl Client {
             request = request.bearer_auth(token);
         }
 
+        request = request.header("x-stratus-client", concat!("stratus-cli/", env!("CARGO_PKG_VERSION")));
+
         // A human typed this command. Agent principals still need the control
         // plane's confirmation header, which `STRATUS_CONFIRM=true` supplies
         // when an agent drives the CLI. `STRATUS_DRY_RUN=true` asks for a plan.

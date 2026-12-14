@@ -1692,6 +1692,7 @@ pub struct TokenSummary {
     pub require_approval: Option<bool>,
     pub last_used_at: Option<String>,
     pub last_used_ip: Option<String>,
+    pub last_used_client: Option<String>,
     pub expires_at: Option<String>,
     pub days_remaining: Option<i64>,
     pub days_since_used: i64,

@@ -8245,6 +8245,9 @@ components:
           type: [string, "null"]
         last_used_ip:
           type: [string, "null"]
+        last_used_client:
+          type: [string, "null"]
+          description: Self-reported client of the last call (e.g. stratus-mcp/1.0.0)
         expires_at:
           type: [string, "null"]
         days_remaining:
