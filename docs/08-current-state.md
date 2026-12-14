@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **641 loops**. This pass (610-637) completed multi-cluster end
+> Snapshot after **642 loops**. This pass (610-637) completed multi-cluster end
 > to end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL story, verified a CNPG install, and started
 > the agent-first program:
@@ -43,6 +43,7 @@
 > - **639** capability scopes and token budgets
 > - **640** digest-bound approvals
 > - **641** action approvals for agent tokens
+> - **642** MCP tool profiles
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA. Agent-first next: scopes/budgets,
@@ -114,6 +115,11 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 642 shipped:** MCP tool profiles. `STRATUS_MCP_PROFILE`/`--profile`
+  selects `read` (read-only), `deploy` (read + deploy/rollback/cancel/canary/
+  commands/preview-create/retry), or `admin` (all 284). `tools/list` is
+  filtered, out-of-profile calls are refused, and `initialize` names the
+  profile. Verified live per profile.
 - **Loop 641 shipped:** action approvals. Agent tokens can set
   `require_approval`; a destructive action then returns `202
   approval_required` with an `approval_id` and a `sha256(method|path)` digest.

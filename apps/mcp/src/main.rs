@@ -202,11 +202,15 @@ async fn respond(api: &Api, request: Value) -> Option<Value> {
         "initialize" => Some(json!({
             "protocolVersion": "2025-06-18",
             "serverInfo": { "name": "stratus", "version": env!("CARGO_PKG_VERSION") },
-            "capabilities": { "tools": {}, "resources": {}, "prompts": {} }
+            "capabilities": { "tools": {}, "resources": {}, "prompts": {} },
+            "instructions": format!(
+                "Stratus MCP server. Profile: {}. Set STRATUS_MCP_PROFILE=read|deploy|admin to curate the catalog.",
+                profile().as_str()
+            )
         })),
         "notifications/initialized" | "notifications/cancelled" => None,
         "ping" => Some(json!({})),
-        "tools/list" => Some(json!({ "tools": catalog().clone() })),
+        "tools/list" => Some(profile_catalog()),
         "resources/list" => match list_resources(api).await {
             Ok(resources) => Some(json!({ "resources": resources })),
             Err(error) => Some(json!({ "resources": [], "error": error })),
@@ -265,15 +269,33 @@ async fn respond(api: &Api, request: Value) -> Option<Value> {
 async fn main() -> std::io::Result<()> {
     let mut args = std::env::args().skip(1);
     let mut addr = std::env::var("STRATUS_MCP_ADDR").ok().filter(|addr| !addr.is_empty());
+    let mut profile_arg: Option<String> = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--http" => addr = args.next(),
+            "--profile" => profile_arg = args.next(),
             "--help" | "-h" => {
-                println!("stratus-mcp [--http <addr>]\n\nstdio by default; STRATUS_MCP_ADDR also selects HTTP.");
+                println!(
+                    "stratus-mcp [--http <addr>] [--profile read|deploy|admin]\n\nstdio by default; STRATUS_MCP_ADDR also selects HTTP; STRATUS_MCP_PROFILE also selects the profile."
+                );
                 return Ok(());
             }
             _ => {}
         }
+    }
+
+    if let Some(profile) = profile_arg {
+        let profile = profile.trim().to_ascii_lowercase();
+        if !matches!(profile.as_str(), "read" | "deploy" | "admin") {
+            eprintln!("unknown profile `{profile}`; expected read, deploy, or admin");
+            std::process::exit(2);
+        }
+        let parsed = match profile.as_str() {
+            "read" => Profile::Read,
+            "deploy" => Profile::Deploy,
+            _ => Profile::Admin,
+        };
+        let _ = PROFILE.set(parsed);
     }
 
     match addr {
@@ -422,6 +444,87 @@ async fn write_response(stdout: &mut tokio::io::Stdout, response: &Value) -> std
     stdout.write_all(response.to_string().as_bytes()).await?;
     stdout.write_all(b"\n").await?;
     stdout.flush().await
+}
+
+/// Curated tool profiles: read < deploy < admin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Profile {
+    Read,
+    Deploy,
+    Admin,
+}
+
+impl Profile {
+    fn as_str(self) -> &'static str {
+        match self {
+            Profile::Read => "read",
+            Profile::Deploy => "deploy",
+            Profile::Admin => "admin",
+        }
+    }
+}
+
+static PROFILE: OnceLock<Profile> = OnceLock::new();
+
+/// Tools a deploy-profile client may call beyond the read-only set.
+const DEPLOY_TOOLS: &[&str] = &[
+    "deploy",
+    "deploy_environment",
+    "rollback_environment",
+    "cancel_deployment",
+    "start_canary",
+    "promote_canary",
+    "abort_canary",
+    "run_command",
+    "create_preview",
+    "retry_deployment",
+    "retry_failed_job",
+    "retry_all_failed_jobs",
+];
+
+fn profile() -> Profile {
+    *PROFILE.get_or_init(parse_profile)
+}
+
+fn parse_profile() -> Profile {
+    match std::env::var("STRATUS_MCP_PROFILE")
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "read" => Profile::Read,
+        "deploy" => Profile::Deploy,
+        _ => Profile::Admin,
+    }
+}
+
+fn profile_allows(profile: Profile, name: &str) -> bool {
+    match profile {
+        Profile::Admin => true,
+        Profile::Read => tool_effect(name).0,
+        Profile::Deploy => tool_effect(name).0 || DEPLOY_TOOLS.contains(&name),
+    }
+}
+
+fn profile_catalog() -> Value {
+    let profile = profile();
+    let tools = catalog()
+        .as_array()
+        .map(|tools| {
+            tools
+                .iter()
+                .filter(|tool| {
+                    tool.get("name")
+                        .and_then(Value::as_str)
+                        .is_some_and(|name| profile_allows(profile, name))
+                })
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+
+    json!({ "tools": tools })
 }
 
 /// Read-only and destructive classification, used for MCP annotations and
@@ -3827,6 +3930,13 @@ fn prompt(name: &str, arguments: &Value) -> Result<Value, String> {
 }
 
 async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, String> {
+    if !profile_allows(profile(), name) {
+        return Err(format!(
+            "`{name}` is not available in the `{}` profile",
+            profile().as_str()
+        ));
+    }
+
     let gate = gate(name, arguments)?;
     let arguments = gate.arguments;
     // The control plane owns the effect policy; forward the decision.
@@ -6892,6 +7002,18 @@ mod tests {
                 .await
                 .is_none()
         );
+    }
+
+    #[test]
+    fn profiles_curate_the_catalog() {
+        assert!(profile_allows(Profile::Admin, "delete_application"));
+        assert!(profile_allows(Profile::Read, "list_applications"));
+        assert!(!profile_allows(Profile::Read, "deploy"));
+        assert!(profile_allows(Profile::Deploy, "deploy"));
+        assert!(profile_allows(Profile::Deploy, "rollback_environment"));
+        assert!(!profile_allows(Profile::Deploy, "delete_application"));
+        assert!(!profile_allows(Profile::Deploy, "set_env_secret"));
+        assert!(!profile_allows(Profile::Read, "delete_database"));
     }
 
     #[test]

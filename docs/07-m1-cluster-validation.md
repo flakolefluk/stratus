@@ -8213,6 +8213,33 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### MCP tool profiles (loop 642)
+
+The MCP server can expose a curated catalog per client instead of all 284
+tools:
+
+- `STRATUS_MCP_PROFILE` or `--profile` accepts `read`, `deploy`, or `admin`.
+  Unset/unknown defaults to `admin`; `--profile` rejects unknown values at
+  startup.
+- `read` lists only read-only tools (`readOnlyHint`).
+- `deploy` adds the deployment family: `deploy`, `deploy_environment`,
+  `rollback_environment`, `cancel_deployment`, canary start/promote/abort,
+  `run_command`, `create_preview`, and the retry tools. It excludes deletes,
+  secret/variable writes, and approval decisions.
+- `deploy`/`admin` still enforce the destructive effect gate, capabilities, and
+  budgets; a profile is a catalog, not a second permission system.
+- `tools/list` is filtered, out-of-profile calls are refused with a clear
+  message, and `initialize` names the active profile.
+
+Verified live on separate ports:
+
+| Profile | Catalog |
+|---|---|
+| `read` | read-only subset |
+| `deploy` | read + deploy family (`deploy` present, `set_env_secret` and `delete_application` absent) |
+| `admin` (default) | 284 tools |
+| Out-of-profile call | `isError` naming the profile |
+
 ### Action approvals for agent tokens (loop 641)
 
 An agent token can now require a human decision before any destructive action,

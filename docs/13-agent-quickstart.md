@@ -46,6 +46,12 @@ claude mcp add --transport http stratus https://cloud.example.com/mcp \
 }
 ```
 
+Start the server with a curated catalog when the client should not see every
+tool: `--profile read`, `--profile deploy`, or `--profile admin` (default).
+`read` exposes read-only tools; `deploy` adds deploy/rollback/restart/cancel/
+commands/canary plus preview creation. Profiles are a catalog filter, not a
+permission system: token scopes, budgets, and the destructive gate still apply.
+
 Codex CLI: `codex mcp add stratus --url https://cloud.example.com/mcp` and
 complete the bearer setup it prompts for. Cursor, OpenCode, and other MCP
 clients accept the JSON form above (OpenCode uses `"mcp": { "stratus": { "type":

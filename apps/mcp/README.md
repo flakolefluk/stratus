@@ -194,6 +194,11 @@ STRATUS_API_URL=http://127.0.0.1:8000 /tmp/stratus-mcp --http 127.0.0.1:8081
 - `STRATUS_MCP_ALLOWED_ORIGINS` (comma-separated) allows browser Origins;
   requests with any other Origin are rejected with `403`.
 - Requests are stateless: no session id, no token storage.
+- `STRATUS_MCP_PROFILE` or `--profile` curates the catalog: `read` (read-only),
+  `deploy` (read + deploy/rollback/cancel/canary/commands/preview-create/
+  retry), `admin` (default, all 284). `tools/list` is filtered and
+  out-of-profile calls are refused. Profiles filter discovery; token scopes,
+  budgets, and the destructive gate remain the enforcement points.
 
 Client setup (Claude Code):
 

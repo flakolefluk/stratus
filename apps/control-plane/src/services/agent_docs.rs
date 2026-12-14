@@ -32,8 +32,9 @@ pub fn llms_txt() -> String {
 
 - Remote MCP (preferred): {mcp}
   - Streamable HTTP; send `Authorization: Bearer <token>` on every request.
-  - 281 tools. Destructive tools require `confirm: true`; `dry_run: true`
-    returns a plan without executing.
+  - Curated profiles via `STRATUS_MCP_PROFILE`/`--profile`: `read`, `deploy`,
+    or `admin` (default). 284 tools in admin; destructive tools require
+    `confirm: true`; `dry_run: true` returns a plan without executing.
 - JSON API: {base}/api (same bearer token; idempotency keys supported)
 - OpenAPI: {base}/docs/openapi.yaml
 - Dashboard: {base}/login
