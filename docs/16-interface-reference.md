@@ -1,7 +1,8 @@
 # Interface reference
 
 > Generated from `packages/api/openapi.yaml` and the running MCP server.
-> Counts: **360 REST operations**, **290 MCP tools**, **12 resources**, **10 prompts**.
+> Counts: **360 REST operations**, **290 MCP tools**, **12 resources**, **10 prompts**,
+> **261 schemas**, **306 CLI commands**.
 
 ## HTTP API
 
@@ -731,6 +732,587 @@ always enforced.
 
 See `docs/17-environment-variables.md` for all 207 variables and their source
 files.
+
+## Client models
+
+261 OpenAPI schemas are generated into Rust/TS clients.
+
+<details><summary>Schema names</summary>
+
+- `ScimBearer`
+- `bearerAuth`
+- `ApplicationSlug`
+- `OrganizationSlug`
+- `EnvironmentSlug`
+- `Limit`
+- `Offset`
+- `ValidationError`
+- `Organization`
+- `CreateOrganization`
+- `UpdateOrganization`
+- `Application`
+- `Cluster`
+- `User`
+- `Membership`
+- `Invitation`
+- `Domain`
+- `PendingSummary`
+- `PendingChanges`
+- `FailedJobs`
+- `EnvironmentReplicas`
+- `DeploymentStatus`
+- `EnvironmentStatus`
+- `PodMetrics`
+- `LatestDeployment`
+- `EnvironmentMetrics`
+- `HealthHistory`
+- `ApplicationMemberSummary`
+- `Command`
+- `OverviewApplication`
+- `OverviewEnvironment`
+- `OverviewLatestDeployment`
+- `OverviewDeployments`
+- `OverviewResources`
+- `ApplicationOverview`
+- `OrganizationUsage`
+- `OverviewOrganization`
+- `OrganizationOverviewApplication`
+- `OrganizationOverviewTotals`
+- `OrganizationOverview`
+- `OrganizationRole`
+- `TokenSummary`
+- `TokenCreated`
+- `CreateApplication`
+- `BuildPlan`
+- `Environment`
+- `CreateEnvironment`
+- `UpdateEnvironment`
+- `ManagedResource`
+- `CreateDatabase`
+- `BulkApprovalDecision`
+- `BulkDecisionResult`
+- `UsageTotal`
+- `UsageReport`
+- `CurrentUsage`
+- `ApiUsageClient`
+- `ApiUsageToken`
+- `ApiUsagePoint`
+- `ApiUsageSpike`
+- `ApiUsageReport`
+- `Bucket`
+- `ResourceGrant`
+- `EnvironmentMember`
+- `ApplicationMember`
+- `DomainCertificate`
+- `CreateCache`
+- `Backup`
+- `Preview`
+- `CreatePreview`
+- `DeployRequest`
+- `Deployment`
+- `ScheduledTaskResult`
+- `ScheduledRun`
+- `ScheduledRuns`
+- `RetentionMatch`
+- `RetentionDeployments`
+- `RetentionPreviews`
+- `RetentionMetricSamples`
+- `OrganizationRetention`
+- `RetentionPreview`
+- `CertificateSummary`
+- `Route`
+- `RoutePage`
+- `RouteWake`
+- `RouteWakes`
+- `AuditEntry`
+- `RouteAlertState`
+- `RouteAlertStates`
+- `RouteAlertHistory`
+- `RouteAlertCleared`
+- `HostAlertCleared`
+- `RouteAlertsSent`
+- `RouteSampleResult`
+- `EnvironmentPauseState`
+- `EnvironmentLockState`
+- `EnvironmentPendingDiscarded`
+- `EnvironmentMaintenance`
+- `CanaryStatus`
+- `CanarySummary`
+- `CanaryStartResult`
+- `CanaryPromoted`
+- `CommandQueued`
+- `Pod`
+- `EnvironmentEvent`
+- `SchedulerRun`
+- `EnvironmentRestart`
+- `DeployHook`
+- `NotificationDeliveryRecord`
+- `NotificationTest`
+- `NotificationRetry`
+- `DoctorCheck`
+- `DoctorCounts`
+- `DoctorReport`
+- `EnvironmentDoctor`
+- `CachePurge`
+- `LogDrainRun`
+- `HealthSample`
+- `ApplicationMemberSet`
+- `DatabaseRestore`
+- `DatabaseMaintenanceResult`
+- `DatabaseExtension`
+- `DatabaseActivity`
+- `DatabaseParameter`
+- `DatabaseParameters`
+- `AuditChange`
+- `DatabaseParameterHistory`
+- `DatabaseTable`
+- `DatabaseTerminate`
+- `DatabaseReset`
+- `SlowQuery`
+- `SlowQueries`
+- `DatabaseStats`
+- `DatabaseUser`
+- `DatabaseRestart`
+- `DatabasePromote`
+- `BackupCleanup`
+- `BackupSchedule`
+- `BackupUpload`
+- `BackupClone`
+- `BackupRestore`
+- `BackupVerify`
+- `CacheStats`
+- `CacheKey`
+- `CacheKeys`
+- `CacheValue`
+- `CachePatternDelete`
+- `CacheKeyDelete`
+- `CacheFlush`
+- `CacheRestart`
+- `CacheSample`
+- `CacheStatSample`
+- `CacheHistory`
+- `CacheUpsize`
+- `QueueChange`
+- `QueueChanges`
+- `QueueScaleHint`
+- `QueueDepthSample`
+- `QueueAlertState`
+- `QueueAlertStates`
+- `QueueAlertCleared`
+- `QueueAlertStateCleared`
+- `QueueAlertsSent`
+- `QueueSample`
+- `QueuePurged`
+- `QueueDepth`
+- `CertificateAlerts`
+- `BucketObject`
+- `BucketObjects`
+- `BucketUpload`
+- `BucketRawUpload`
+- `BucketPrefixDelete`
+- `BucketCopy`
+- `BucketPreview`
+- `BucketPresign`
+- `EnvironmentMemberRow`
+- `EnvironmentProtection`
+- `RegistryAttach`
+- `ReverbStatus`
+- `ReverbPrune`
+- `FailedJobRetry`
+- `FailedJobForget`
+- `FailedJobError`
+- `FailedJobRetryAll`
+- `EnvironmentVariables`
+- `EnvironmentSecrets`
+- `VariablePair`
+- `VariableChange`
+- `SecretDiff`
+- `EnvironmentVariableDiff`
+- `SecretsPromote`
+- `PreviewDatabase`
+- `PreviewPruneRow`
+- `PreviewPrune`
+- `PreviewWebhook`
+- `ImportApplication`
+- `ImportDomain`
+- `ImportEnvironment`
+- `ImportResource`
+- `ImportBucket`
+- `ImportReverb`
+- `ImportPreview`
+- `ImportSkipped`
+- `ApplicationImport`
+- `MembershipAdd`
+- `MembershipUpdate`
+- `InvitationCreated`
+- `AuditLogRecord`
+- `AuditPrune`
+- `AuditSubscription`
+- `AuditDelivery`
+- `AuditTestResult`
+- `AuditDispatchResult`
+- `OrganizationSecrets`
+- `GitConnection`
+- `GithubRepository`
+- `GitlabProject`
+- `BitbucketRepository`
+- `Branch`
+- `RepositoryDetection`
+- `ForgeSite`
+- `ForgePreview`
+- `HerokuApp`
+- `HerokuPreview`
+- `CloudApp`
+- `CloudPreview`
+- `DeploymentSummary`
+- `ConfigChange`
+- `ConfigChanges`
+- `DeploymentCompare`
+- `DeploymentPrune`
+- `LogMatch`
+- `LogGroupLine`
+- `LogGroup`
+- `DeploymentLogSearch`
+- `DeployAccepted`
+- `Approval`
+- `DeploymentDurations`
+- `MaintenanceLogSink`
+- `MaintenanceBuildCache`
+- `MaintenanceStatus`
+- `LogSinkReport`
+- `LogSinkPrune`
+- `BuildCachePrune`
+- `SecretsReseal`
+- `Release`
+- `RegistryPruneReport`
+- `RegistryPrune`
+- `SentCount`
+- `ScimList`
+- `ScimName`
+- `ScimEmail`
+- `ScimRoleGroup`
+- `ScimMeta`
+- `ScimUser`
+- `ScimGroupMember`
+- `ScimGroup`
+- `ScimCapability`
+- `ScimAuthScheme`
+- `ScimServiceConfig`
+- `AuditCheckpointResult`
+- `AuditVerifyResult`
+
+</details>
+
+## CLI command index
+
+| Command | Description |
+| --- | --- |
+| `status` | Show control-plane health |
+| `search` | Search applications, environments, resources, buckets, and domains |
+| `routes` | List gateway routes (host -> application/environment) |
+| `routes-issue` | Issue or renew the certificate for a routed host |
+| `routes-remove-tls` | Remove a routed host's certificate without deleting its domain |
+| `routes-sample` | Record a traffic sample for every routed host now |
+| `routes-alerts` | Send gateway threshold alerts now |
+| `health-alerts` | Alert application owners about unready environments |
+| `certificates-alerts` | Email/webhook owners about certificates close to expiry |
+| `routes-alerts-history` | List recent route alert deliveries |
+| `routes-alerts-states` | Show current route alert dedupe windows |
+| `routes-alert-state-clear` | Clear a host's route alert dedupe window |
+| `routes-alert-states-clear-all` | Clear every route alert dedupe window |
+| `routes-wakes` | List recent scale-to-zero wakes |
+| `routes-traffic-export` | Download sampled gateway traffic as CSV |
+| `schedules` | Show the last run of each scheduled maintenance task |
+| `schedules-retention-preview` | Preview what retention tasks would delete without deleting anything |
+| `schedules-run` | Run one scheduled maintenance task now |
+| `auth` | Authenticate this machine with a control plane |
+| `users` | List users |
+| `user-create` | Create a user |
+| `user-password` | Set a user's dashboard password |
+| `user-delete` | Delete a user and their memberships |
+| `members` | List organization members |
+| `roles` | List custom roles for an organization |
+| `role-create` | Create a named custom role backed by a built-in role |
+| `role-update` | Replace a custom role's permissions |
+| `role-delete` | Delete a custom role that no member or invitation uses |
+| `member-add` | Add a user to an organization |
+| `member-role` | Change a member's role |
+| `member-remove` | Remove a member from an organization |
+| `invite` | Invite someone to an organization; prints the one-time link |
+| `invitations` | List pending organization invitations |
+| `invitation-revoke` | Revoke a pending invitation |
+| `invitation-resend` | Regenerate a pending invitation's one-time link |
+| `audit-subscriptions` | List an organization's audit webhook subscriptions |
+| `audit-subscription-create` | Create an audit webhook subscription |
+| `audit-subscription-update` | Update an audit webhook subscription |
+| `audit-subscription-delete` | Delete an audit webhook subscription |
+| `audit-subscription-deliveries` | List recent delivery attempts for an audit webhook |
+| `audit-subscription-test` | Send a sample event to an audit webhook |
+| `audit-subscription-dispatch` | Deliver pending audit events to a subscription now |
+| `audit-subscription-redeliver` | Re-send the newest matching audit event to one subscription |
+| `clusters` | List registered clusters |
+| `cluster-add` | Register a Kubernetes cluster from a kubeconfig file |
+| `cluster-remove` | Remove a registered cluster |
+| `cluster-health` | Check a registered cluster |
+| `tokens` | List API tokens |
+| `token-create` | Create an API token (plaintext is printed once) |
+| `token-update` | Change a token's scopes, budget, expiry, clients, or approval policy |
+| `token-delete` | Delete an API token |
+| `token-rotate` | Rotate a token, returning the new plaintext once |
+| `ship` | Create an application, environment, and first deployment |
+| `deploy` | Deploy an environment |
+| `rollback` | Roll an environment back to its last succeeded image |
+| `releases` | List succeeded releases for an environment |
+| `deployments-prune` | Delete terminal deployment history older than the retention window |
+| `env-clone` | Clone an environment |
+| `mcp-config` | Print a ready-to-paste MCP client configuration for this install |
+| `approvals` | List approval requests |
+| `approval-show` | Show one approval, its digest, expiry, and signed link |
+| `approval-decide` | Decide an approval: approve, reject, amend, or ask |
+| `approval-bulk` | Decide several approvals at once: approve or reject |
+| `deploy-approve` | Approve a deployment that is awaiting approval |
+| `deploy-reject` | Reject a deployment that is awaiting approval |
+| `restart` | Restart an environment's pods |
+| `scheduler-run` | Run the environment's scheduler command once as a Job |
+| `doctor` | Check an environment's configuration against the runtime rules |
+| `secrets-promote` | Move sensitive variables from the environment spec into its Secret |
+| `org-secrets` | Organization-wide secrets injected into every environment |
+| `org-secret-set` | Set an organization secret |
+| `org-secret-delete` | Remove an organization secret |
+| `github-status` | Show the organization's GitHub connection status |
+| `github-connect` | Connect a GitHub token (validated, sealed at rest) |
+| `github-disconnect` | Disconnect the organization's GitHub token |
+| `github-repos` | List GitHub repositories the token can push to |
+| `github-branches` | List branches for a repository (owner/name) |
+| `github-detect` | Detect the runtime from a repository's root files |
+| `forge-preview` | Preview sites on a Laravel Forge server |
+| `ops-status` | Show platform maintenance settings |
+| `log-sink-run` | Copy retained logs to the sink now (or dry-run) |
+| `log-sink-prune` | Delete sink objects beyond retention (or dry-run) |
+| `build-cache-prune` | Measure and prune the shared BuildKit cache |
+| `secrets-reseal` | Re-seal secrets at rest with the current key |
+| `gitlab-status` | Show the organization's GitLab connection status |
+| `gitlab-connect` | Connect a GitLab token (validated, sealed at rest) |
+| `gitlab-disconnect` | Disconnect the organization's GitLab token |
+| `gitlab-projects` | List GitLab projects the token can see |
+| `gitlab-branches` | List branches for a GitLab project |
+| `bitbucket-status` | Show the organization's Bitbucket connection status |
+| `bitbucket-connect` | Connect a Bitbucket access token (validated, sealed at rest) |
+| `bitbucket-disconnect` | Disconnect the organization's Bitbucket token |
+| `bitbucket-repos` | List Bitbucket repositories the token can see |
+| `bitbucket-branches` | List branches for a Bitbucket repository |
+| `forge-import` | Import one Laravel Forge site as an application |
+| `heroku-preview` | Preview Heroku apps and their config var counts |
+| `heroku-import` | Import one Heroku app with its config vars |
+| `cloud-preview` | Preview Laravel Cloud applications and environment counts |
+| `cloud-import` | Import one Laravel Cloud application with its environments |
+| `purge-cache` | Purge the gateway's cached responses for an environment |
+| `deploy-hook` | Show, rotate, or revoke an environment's public deploy hook |
+| `reverb-prune` | Delete Reverb resources whose environment no longer exists |
+| `reverb` | Show, enable, or disable managed Reverb for an environment |
+| `env-health` | Show readiness samples and uptime for an environment |
+| `env-health-sample` | Record readiness samples for every environment now |
+| `env-export` | Download non-secret environment variables as a `.env` file |
+| `env-import` | Merge a `.env` file into an environment |
+| `protect` | Require HTTP Basic auth for an environment's hosts |
+| `unprotect` | Remove HTTP Basic auth from an environment |
+| `registry-set` | Attach private registry credentials for an environment's image |
+| `registry-clear` | Remove an environment's registry credentials |
+| `registry-ecr` | Attach AWS ECR credentials; temporary tokens refresh automatically |
+| `registry-prune` | Report or delete old image tags from the registry |
+| `domains` | List custom domains for an environment |
+| `domain-add` | Attach a custom domain |
+| `domain-remove` | Remove a custom domain |
+| `domain-verify` | Check DNS resolution for a custom domain |
+| `domain-certificate` | Show a domain's certificate |
+| `domain-certificate-issue` | Issue or renew a domain certificate |
+| `deployment` | Show a deployment |
+| `deployment-logs` | Print build logs for a deployment, optionally filtering by text |
+| `deployment-cancel` | Cancel a queued or running deployment |
+| `deployments-durations` | Summarize deployment durations for an environment |
+| `deployments-durations-export` | Download per-deployment durations as CSV |
+| `deploy-compare` | Compare two deployments' image, digest, and commit |
+| `logs` | Stream logs for an environment |
+| `logs-archive` | Capture an environment's current logs into the archive |
+| `logs-archives` | List archived log chunks (metadata only) |
+| `logs-archive-export` | Download retained log chunks as newline-delimited JSON |
+| `logs-archive-search` | Search retained log chunks for a case-insensitive substring |
+| `logs-archive-show` | Print one archived log chunk |
+| `logs-archive-prune` | Delete archived logs older than N days |
+| `metrics` | Show Prometheus metrics |
+| `metrics-prune` | Prune old metric samples (dry run unless --confirm) |
+| `events` | Show recent Kubernetes events for an environment |
+| `usage` | Show hourly usage totals |
+| `resource-grants` | List explicit grants on a database, cache, or queue |
+| `resource-grant-add` | Grant a user access to one managed resource |
+| `resource-grant-remove` | Remove a managed-resource grant |
+| `usage-export` | Download the usage report as CSV |
+| `usage-api` | Show API requests attributed to each token and client |
+| `usage-api-series` | Show daily API request totals |
+| `usage-api-spikes` | Show tokens whose API usage spiked versus the prior week |
+| `usage-api-export` | Download the per-token/client API usage report as CSV |
+| `fleet` | One-screen agent-fleet overview: usage, approvals, spikes, expiring tokens |
+| `notification-deliveries` | List recent notification deliveries across applications |
+| `audit` | Show recent audit events |
+| `audit-export` | Download the audit log as CSV |
+| `resource-activity` | Download one resource's audit timeline as CSV |
+| `org-activity` | Download an organization's audit stream as CSV |
+| `audit-checkpoint` | Hash and store the audit rows since the newest checkpoint |
+| `audit-verify` | Recompute the newest audit checkpoint and report whether it matches |
+| `audit-prune` | Dry-run or delete audit events older than N days |
+| `previews-prune` | Dry-run or delete previews older than N days |
+| `deployment-retry` | Retry a deployment using its stored image |
+| `orgs` | List organizations |
+| `org-create` | Create an organization |
+| `org-overview` | Show usage summary for an organization |
+| `org-update` | Update an organization's name, slug, or quotas |
+| `org-webhook-test` | Send a sample event to the organization webhook |
+| `org-delete` | Delete an empty organization |
+| `apps` | List applications |
+| `app-update` | Update an application's repository or branch |
+| `app-route-alert-test` | Send a sample route alert to the application's notification channels |
+| `app-duplicate` | Copy an application's configuration and environments |
+| `app-overview` | Show usage and deployment summary for an application |
+| `app-members` | List explicit members for an application |
+| `app-member-add` | Add or update an application member |
+| `app-member-remove` | Remove an application member |
+| `notifications` | List recent notification deliveries for an application |
+| `app-import` | Import an application manifest: app config plus paused environments |
+| `app-export` | Export an application manifest as JSON |
+| `app-delete` | Delete an application and its environments |
+| `envs` | List environments for an application |
+| `env-members` | List explicit grants for an environment |
+| `env-member-add` | Grant a user access to one environment |
+| `env-member-remove` | Remove an environment grant |
+| `env-create` | Create an environment and its Kubernetes objects |
+| `env-delete` | Delete an environment and its Kubernetes objects |
+| `env-vars` | List an environment's non-secret variables |
+| `env-vars-diff` | Compare non-secret variables with another environment |
+| `env-status` | Show environment deployment and linked-resource readiness |
+| `env-pods` | List pods for an environment |
+| `env-metrics` | Show a metrics summary for an environment |
+| `env-run` | Run a one-off command in an environment |
+| `env-commands` | List recent one-off commands for an environment |
+| `env-command-logs` | Print logs for a one-off command |
+| `env-command-delete` | Delete a one-off command Job |
+| `env-canary` | Show the canary image and readiness for an environment |
+| `env-canary-start` | Start a canary Deployment with a candidate image |
+| `env-canary-promote` | Promote the canary image to the environment |
+| `env-canary-abort` | Discard the canary Deployment |
+| `env-lock` | Refuse deploys, rollbacks, retries, and canary promotes |
+| `env-unlock` | Allow deployments again |
+| `env-pause` | Scale an environment to zero and serve a paused page |
+| `env-resume` | Resume a paused environment |
+| `env-maintenance` | Show maintenance mode for an environment |
+| `env-maintenance-on` | Serve a maintenance page from the gateway |
+| `env-maintenance-off` | Disable maintenance mode |
+| `env-set` | Set environment variables (merged): KEY=VALUE ... |
+| `env-unset` | Remove an environment variable |
+| `env-secrets` | List secret keys for an environment (values are never returned) |
+| `env-secret-set` | Set environment secrets (merged): KEY=VALUE ... |
+| `env-secret-unset` | Remove one environment secret |
+| `databases` | List managed databases for an application |
+| `database-create` | Create a managed database |
+| `database-delete` | Delete a managed database |
+| `database-restart` | Restart a managed database's pods |
+| `database-promote-replica` | Promote a read replica to primary (one-way; stops the old primary) |
+| `database-pause` | Stop a managed database, keeping its data |
+| `database-resume` | Start a paused database |
+| `database` | Show one managed database |
+| `database-update` | Update a database's storage, extensions, or backup retention |
+| `database-users` | List extra database users |
+| `database-user-create` | Create a read-only or read-write database user |
+| `database-user-rotate` | Rotate a database user's password and return the new URL |
+| `database-user-delete` | Drop a database user |
+| `usage-digest` | Email the 30-day usage digest to organizations with a notification email |
+| `usage-alerts` | Send usage threshold alerts now |
+| `notification-retry` | Re-send a stored notification delivery |
+| `notification-test` | Send a test notification for an application |
+| `backups-alert` | Email organizations whose databases have failed or stale backups |
+| `database-stats` | Show a database's size, connections, tables, and cache-hit statistics |
+| `database-slow-queries-reset` | Clear pg_stat_statements for a managed database |
+| `database-slow-queries` | List the slowest statements by total execution time |
+| `database-tables` | List tables with row counts and sizes |
+| `database-parameters` | List editable PostgreSQL parameters |
+| `database-parameter-set` | Set an editable PostgreSQL parameter |
+| `database-parameter-history` | Show recent parameter changes for a database |
+| `database-activity` | List active database queries with state and duration |
+| `database-terminate` | Terminate one active backend by PID |
+| `database-extensions` | List installed PostgreSQL extensions |
+| `database-maintenance` | Run VACUUM (ANALYZE) or ANALYZE on a database or table |
+| `cache-restart` | Restart a cache's pods |
+| `cache-stats` | Show a cache's live memory, key, and hit statistics |
+| `cache-keys` | List keys matching a pattern with their type and TTL |
+| `cache-key-get` | Show a key's type, TTL, and value preview |
+| `cache-history` | Show sampled memory/key history for a cache |
+| `cache-sample` | Record a stat sample for every cache now |
+| `cache-key-delete` | Delete one key from a cache |
+| `cache-delete-pattern` | Delete up to a limit of keys matching a glob pattern |
+| `cache-flush` | Delete all keys in a cache |
+| `cache-auto-upsize` | Grow a cache when its sampled memory stays above 90% |
+| `database-backup-cleanup` | Apply the database's backup retention now |
+| `database-backup-schedule` | Show the database's automatic backup schedule |
+| `database-backup` | Run an on-demand backup of a managed database |
+| `database-backups` | List backups for a managed database |
+| `database-backup-verify` | Restore a backup into a scratch database and verify it |
+| `database-restore` | Restore a backup into a managed database |
+| `database-clone-backup` | Create a new managed database from a finished backup |
+| `database-backup-delete` | Delete a backup Job and its file |
+| `database-backup-upload` | Copy a finished backup to an attached S3 bucket |
+| `database-restore-time` | Recover a copy of a database as of an RFC3339 time using the WAL archive |
+| `database-backup-download` | Download a backup file to disk |
+| `buckets` | List object storage buckets for an application |
+| `bucket-create` | Attach an external S3-compatible bucket |
+| `bucket-delete` | Detach an object storage bucket |
+| `bucket-objects` | List objects in an attached bucket |
+| `bucket-put` | Upload a text object to a bucket |
+| `bucket-object-delete` | Delete an object from a bucket |
+| `bucket-put-file` | Upload a local file to a bucket |
+| `bucket-object-get` | Download an object (stdout, or --output PATH) |
+| `bucket-update` | Update a bucket's endpoint, region, name, path-style flag, or credentials |
+| `bucket-delete-prefix` | Delete every object under a prefix |
+| `bucket-presign` | Create a presigned download URL for a bucket object |
+| `bucket-presign-upload` | Create a presigned upload URL for a bucket object |
+| `bucket-object-copy` | Copy or move an object to another key |
+| `bucket-object-preview` | Preview a text object (truncated to 64 KiB) |
+| `caches` | List managed caches for an application |
+| `cache-create` | Create a managed cache |
+| `resource-preview` | Attach or skip a resource in preview environments |
+| `cache-delete` | Delete a managed cache |
+| `cache-pause` | Stop a managed cache, keeping its volume |
+| `cache-resume` | Start a paused cache |
+| `cache` | Show one managed cache |
+| `cache-update` | Update a cache's size or eviction policy |
+| `queues` | List queue workers for an application |
+| `queue-create` | Create a queue worker |
+| `queue-delete` | Delete a queue worker |
+| `queue` | Show one queue worker |
+| `queue-depth` | Show the pending job depth for a queue |
+| `queue-history` | Show the sampled backlog history for a queue |
+| `queue-scale-hint` | Suggest a worker count from the current backlog and 24h history |
+| `queue-history-export` | Download a queue's sampled backlog as CSV |
+| `queue-sample` | Record a backlog sample for every queue now |
+| `queue-alerts` | Send queue backlog alerts now |
+| `queues-alerts-states` | List queue backlog alert dedupe windows |
+| `queue-alert-state-clear` | Clear one queue's backlog alert dedupe window |
+| `queue-alert-states-clear-all` | Clear every queue backlog alert dedupe window |
+| `queue-pause` | Stop a queue's workers without deleting the queue |
+| `queue-resume` | Resume a paused queue's workers |
+| `queue-purge` | Delete every pending job in a queue |
+| `failed-jobs` | List failed jobs from an environment's database |
+| `failed-job-retry` | Push a failed job's payload back onto its queue |
+| `failed-jobs-purge` | Delete the oldest failed jobs without retrying them |
+| `failed-jobs-retry-all` | Retry the oldest failed jobs in an environment |
+| `failed-job-forget` | Delete a failed job without retrying it |
+| `queue-autoscale` | Recompute worker counts from backlog depth |
+| `queue-update` | Update a queue worker's replicas, queue, command, FIFO, or keep-awake |
+| `env-update` | Update an environment's branch, image, host, replicas, or env vars |
+| `previews` | List pull-request previews for an application |
+| `preview-create` | Create or update a preview |
+| `preview-delete` | Delete a preview |
+| `preview-refresh` | Copy the base database into a fresh preview branch |
+| `preview-update` | Update a preview's branch, host, image, base environment, or env vars |
+| `help` | Print this message or the help of the given subcommand(s) |
 
 ## CLI highlights
 

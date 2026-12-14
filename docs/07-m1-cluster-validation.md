@@ -8213,6 +8213,13 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Client models and CLI command index (loop 709)
+
+The interface reference now lists all 261 OpenAPI schema names and all 306 CLI
+commands with descriptions, generated from the spec and `stratus --help`.
+
+No code changed.
+
 ### Verification index (loop 708)
 
 `docs/19-verification-index.md` indexes all 105 loop records in this file with
