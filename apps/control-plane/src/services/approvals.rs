@@ -112,6 +112,21 @@ pub(crate) fn webhook_secret() -> Option<String> {
         })
 }
 
+/// Signing secret for an organization: its own sealed secret wins, then the
+/// platform `STRATUS_WEBHOOK_SECRET`.
+pub(crate) fn organization_webhook_secret(organization: &crate::models::Organization) -> Option<String> {
+    if let Some(sealed) = organization
+        .webhook_secret
+        .as_deref()
+        .map(str::trim)
+        .filter(|secret| !secret.is_empty())
+    {
+        return Some(stratus_secrets::open(sealed).unwrap_or_else(|| sealed.to_string()));
+    }
+
+    webhook_secret()
+}
+
 /// Fire-and-forget delivery of `approval.requested` / `approval.decided` to the
 /// organization's notification URL. A slow or broken webhook never delays the
 /// API response that triggered it.
@@ -199,7 +214,7 @@ async fn deliver(event: &str, approval_id: i64) -> Result<(), String> {
     let payload = webhook_payload(event, &approval);
     let delivery = crate::services::notifications::application_event(
         url,
-        webhook_secret().as_deref(),
+        organization_webhook_secret(&organization).as_deref(),
         &application.slug,
         event,
         payload,

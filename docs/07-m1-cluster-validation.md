@@ -8213,6 +8213,21 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Per-organization webhook secrets (loop 690)
+
+Webhook signing no longer has to share one platform secret:
+
+- `organizations.webhook_secret` is sealed at rest, write-only in the API
+  (`webhook_secret` on organization update, `null` clears), never serialized,
+  and shown only indirectly through webhook tests/audits.
+- Approval, reminder, budget, spike, token-expiry, and test deliveries use the
+  organization secret when set, then fall back to `STRATUS_WEBHOOK_SECRET`.
+- CLI `org-update --webhook-secret` and MCP `update_organization` accept it.
+
+Verified live: a test event carried an HMAC matching the organization secret,
+clearing the secret made the next event unsigned, and the CLI-set value was
+stored sealed.
+
 ### Fleet runbook and ADR status (loop 689)
 
 `docs/14-agent-fleet-operations.md` collects the operational model shipped in

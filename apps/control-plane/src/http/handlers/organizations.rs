@@ -213,6 +213,9 @@ pub struct UpdateOrganization {
     notification_url: Sometimes<Option<String>>,
     #[validate(max_length(255))]
     notification_email: Sometimes<Option<String>>,
+    /// HMAC secret for this organization's webhooks; empty clears it.
+    #[validate(max_length(255))]
+    webhook_secret: Sometimes<Option<String>>,
     #[validate(min_value(0), max_value(100))]
     usage_alert_threshold: Sometimes<i32>,
     #[validate(max_length(63))]
@@ -251,7 +254,7 @@ pub async fn webhook_test(organization: Organization) -> Response {
     });
     let delivery = crate::services::notifications::application_event(
         url,
-        crate::services::approvals::webhook_secret().as_deref(),
+        crate::services::approvals::organization_webhook_secret(&organization).as_deref(),
         &organization.slug,
         "organization.test",
         payload,
@@ -618,6 +621,23 @@ pub async fn update(mut organization: Organization, Valid(form): Valid<UpdateOrg
         if let Err(error) = update!(organization { notification_url: url }).await {
             return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
         }
+    }
+
+    if let Sometimes::Present(secret) = form.webhook_secret {
+        let secret = secret
+            .map(|secret| secret.trim().to_string())
+            .filter(|secret| !secret.is_empty())
+            .map(|secret| stratus_secrets::seal(&secret));
+        if let Err(error) = update!(organization { webhook_secret: secret }).await {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+        crate::services::audit::record(
+            "organization.webhook_secret_updated",
+            "organization",
+            &organization.slug,
+            serde_json::json!({ "set": organization.webhook_secret.is_some() }),
+        )
+        .await;
     }
 
     if let Sometimes::Present(email) = form.notification_email {

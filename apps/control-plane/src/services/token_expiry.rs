@@ -99,7 +99,7 @@ pub async fn send_alerts() -> Result<usize, String> {
             });
             if let Some(delivery) = crate::services::notifications::application_event(
                 url,
-                crate::services::approvals::webhook_secret().as_deref(),
+                crate::services::approvals::organization_webhook_secret(&organization).as_deref(),
                 label,
                 "token.expiry_alert",
                 payload,

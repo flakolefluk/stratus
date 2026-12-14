@@ -95,7 +95,7 @@ pub fn maybe_alert_api_budget(organization: Organization, used: i64, limit: i64)
         });
         let delivery = crate::services::notifications::application_event(
             &url,
-            crate::services::approvals::webhook_secret().as_deref(),
+            crate::services::approvals::organization_webhook_secret(&organization).as_deref(),
             &slug,
             "organization.api_budget",
             payload,

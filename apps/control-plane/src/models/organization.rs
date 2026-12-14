@@ -23,6 +23,9 @@ pub struct Organization {
     pub notification_url: Option<String>,
     /// Email for usage threshold alerts.
     pub notification_email: Option<String>,
+    /// Sealed HMAC secret for this organization's webhooks.
+    #[serde(skip)]
+    pub webhook_secret: Option<String>,
     /// Percent of a quota that triggers an alert (default 80).
     pub usage_alert_threshold: i32,
     /// Bucket CR that receives this organization's daily usage CSV.

@@ -1180,6 +1180,9 @@ enum Command {
         /// API requests allowed per rolling 30-day window across the organization's tokens.
         #[arg(long)]
         api_budget: Option<i64>,
+        /// HMAC secret for this organization's webhooks; empty clears it.
+        #[arg(long)]
+        webhook_secret: Option<String>,
     },
     /// Send a sample event to the organization webhook.
     OrgWebhookTest { organization: String },
@@ -2621,6 +2624,8 @@ struct UpdateOrganization {
     api_ip_allowlist: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     api_request_budget: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    webhook_secret: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -6397,6 +6402,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             audit_retention_days,
             api_ip_allowlist,
             api_budget,
+            webhook_secret,
         } => {
             let organization: Organization = client
                 .patch(
@@ -6420,6 +6426,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         audit_retention_days,
                         api_ip_allowlist,
                         api_request_budget: api_budget,
+                        webhook_secret,
                     },
                 )
                 .await?;

@@ -8035,6 +8035,9 @@ components:
           type: [integer, "null"]
           minimum: 1
           description: API requests allowed per rolling 30-day window; null clears the limit and starts a new window.
+        webhook_secret:
+          type: [string, "null"]
+          description: Write-only HMAC secret for this organization's webhooks; null clears it.
     Application:
       type: object
       required: [id, name, slug, region, runtime, branch]

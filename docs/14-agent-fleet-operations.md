@@ -75,9 +75,11 @@
 | `organization.test` | `webhook-test` | yes |
 | `audit.events` | audit subscription (action/actor/client filters) | yes, with subscription secret |
 
-Set `STRATUS_WEBHOOK_SECRET` to sign bodies with `X-Stratus-Signature:
-sha256=...`; audit subscriptions use their own `secret`. Events also carry
-`X-Stratus-Event` and, for approvals, `X-Stratus-Approval`.
+Each organization can set its own sealed `webhook_secret`
+(`stratus org-update <org> --webhook-secret ...`); `STRATUS_WEBHOOK_SECRET` is
+the fallback. Bodies carry `X-Stratus-Signature: sha256=...`, plus
+`X-Stratus-Event` and, for approvals, `X-Stratus-Approval`. Audit subscriptions
+use their own secret.
 
 ## 6. Error → action
 
@@ -108,8 +110,8 @@ sha256=...`; audit subscriptions use their own `secret`. Events also carry
 
 ## 8. Known limits
 
-- One organization webhook URL; the signing secret is the platform
-  `STRATUS_WEBHOOK_SECRET` (per-organization secrets are a future item).
+- One webhook URL per organization (per-application URLs are separate);
+  signing is per organization with a platform fallback.
 - Usage filters are by token/application/organization; environment-level
   attribution is not stored separately.
 - Publishing multi-arch images and a cold install on a real host remain the

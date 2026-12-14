@@ -841,7 +841,8 @@ fn tools() -> Value {
                     "max_queues": { "type": "integer" },
                     "max_previews": { "type": "integer" },
                     "api_ip_allowlist": { "type": "string", "description": "Comma-separated IPv4/IPv6 addresses or CIDR blocks allowed to use the API." },
-                    "api_request_budget": { "type": "integer", "minimum": 1, "description": "API requests allowed per rolling 30-day window across the organization's tokens." }
+                    "api_request_budget": { "type": "integer", "minimum": 1, "description": "API requests allowed per rolling 30-day window across the organization's tokens." },
+                    "webhook_secret": { "type": "string", "description": "HMAC secret for this organization's webhooks; empty clears it." }
                 },
                 "required": ["name", "slug"]
             }
@@ -4344,6 +4345,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "audit_retention_days",
                 "api_ip_allowlist",
                 "api_request_budget",
+                "webhook_secret",
             ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();
