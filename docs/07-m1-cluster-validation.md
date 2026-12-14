@@ -8213,6 +8213,20 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Deployment approval end to end (loop 669)
+
+The deployment-approval path was exercised with an agent token:
+
+- Staging was set to `requireApproval`. An agent `deploy` token queued
+  deployment 244, which returned `awaiting_approval` and stayed `queued` with
+  no `approved_at`.
+- A pending deployment approval (id 65) appeared for the deployment digest;
+  the agent's attempt to decide it was rejected (client binding blocked the
+  headerless curl before the decision check).
+- A human approved; the deployment reached `succeeded` and the staging rollout
+  completed.
+- Staging's flag was reset to false and the probe token/approval were removed.
+
 ### Body-bound action approvals (loop 668)
 
 Action digests previously covered only the method and path, so an approval for
