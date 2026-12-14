@@ -281,8 +281,24 @@ pub async fn export_web(application: Application) -> Response {
     }
 }
 
-/// Retry from the dashboard, then return to the application.
-pub async fn retry_notification_web(Params(delivery): Params<i64>) -> Response {
+#[laravel::query]
+pub struct RetryNotificationQuery {
+    #[validate(max_length(64))]
+    return_to: Option<String>,
+}
+
+fn retry_redirect(application: &str, return_to: Option<&str>) -> String {
+    match return_to.map(str::trim) {
+        Some("notifications") => "/notifications".to_string(),
+        _ => format!("/applications/{application}"),
+    }
+}
+
+/// Retry from the dashboard, then return to the application or deliveries view.
+pub async fn retry_notification_web(
+    Params(delivery): Params<i64>,
+    Query(query): Query<RetryNotificationQuery>,
+) -> Response {
     let application = NotificationDelivery::find_or_fail(delivery)
         .await
         .map(|delivery| delivery.application)
@@ -290,7 +306,7 @@ pub async fn retry_notification_web(Params(delivery): Params<i64>) -> Response {
     let response = retry_notification(Params(delivery)).await;
 
     if response.status().is_success() {
-        Redirect::to(format!("/applications/{application}")).into_response()
+        Redirect::to(retry_redirect(&application, query.return_to.as_deref())).into_response()
     } else {
         response
     }
@@ -2662,4 +2678,20 @@ pub async fn store_web(Valid(form): Valid<StoreApplication>) -> laravel::Result<
     .await?;
 
     Ok(Redirect::to("/"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::retry_redirect;
+
+    #[test]
+    fn retry_redirects_to_app_by_default() {
+        assert_eq!(retry_redirect("siren", None), "/applications/siren");
+        assert_eq!(retry_redirect("siren", Some("elsewhere")), "/applications/siren");
+    }
+
+    #[test]
+    fn retry_redirects_to_deliveries_view_when_requested() {
+        assert_eq!(retry_redirect("siren", Some("notifications")), "/notifications");
+    }
 }

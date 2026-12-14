@@ -47,7 +47,10 @@ export default function PlatformIndex({
 
             <h1 className="mt-4 text-3xl font-semibold">Platform metrics</h1>
             <p className="mt-1 text-sm text-neutral-500">
-                The same gauges Prometheus scrapes from <code className="font-mono">/metrics</code>.
+                The same gauges Prometheus scrapes from <code className="font-mono">/metrics</code>.{' '}
+                <a className="underline" href="/notifications">
+                    Notification deliveries
+                </a>
             </p>
 
             <section className="mt-6 grid grid-cols-2 gap-3 text-sm md:grid-cols-4">

@@ -1,12 +1,12 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-12**. Local kind validation environment.
+> Snapshot: **2026-12-14**. Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
 ## Compaction checkpoint
 
-> Snapshot after **734 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **735 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -137,6 +137,7 @@
 > - **732** pass summary
 > - **733** pass close
 > - **734** compaction preparation
+> - **735** per-delivery retry dashboard view
 
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -148,21 +149,22 @@
 > bulk/per-row inbox, reminders), usage attribution with daily series, spikes,
 > cost, CSV, environment/actor/application filters, retrying signed webhooks
 > for approvals/budgets/spikes/expiry, an org webhook secret, fleet/token/audit
-> MCP resources and prompts, `stratus fleet`, and retention jobs.
-> Remaining on that track is presentation work (environment/actor filters on
-> the dashboard usage page, a per-delivery retry UI) and non-agent v1.0 work.
+> MCP resources and prompts, `stratus fleet`, and retention jobs. The dashboard
+> presentation is complete (usage environment/actor filters in loop 705,
+> cross-application delivery inspection and retry in loop 735); remaining work
+> is non-agent v1.0 work.
 >
 > Reverb/preview injected URLs still point at the local gateway; a real cloud
 > metadata endpoint is needed to close the CIDR-exception check.
 
 ### State at this handoff
 
-- **Context:** **~749k / 1,000,000** used after loops 638-733. **No in-flight
-  work**, tree clean, everything pushed (`git log --oneline -1`: `f4b90a5`
-  before this docs commit). Re-read this file and `docs/09`, run the restart
-  recipe and live checks, then pick a next candidate below. The 75% stop line
-  is **750,000 tokens**: do not start another loop at or above it; record any
-  in-flight state here and compact.
+- **Context:** fresh session after the loop-734 compaction; loop 735 ended
+  well under **~75k / 1,000,000** (far below the 75% stop line). **No in-flight
+  work**, tree clean and pushed after the loop-735 commit. Re-read this file
+  and `docs/09`, run the restart recipe and live checks, then pick a next
+  candidate below. The 75% stop line is **750,000 tokens**: do not start
+  another loop at or above it; record any in-flight state here and compact.
 - **Product guardrail (loop 637):** Stratus does **not** embed or run its own
   LLM agent. It is the substrate for **external** agents (coding agents, chat
   agents, CI) acting with scoped tokens. Do not build a Stratus-owned deploy
@@ -185,7 +187,7 @@
   deployment 249; production is scaled to 0; no managed
   databases; cluster registry empty; only `siren` installed (all probes and
   approvals cleaned); Zot catalog `siren` + `stratus/rust`; cert-manager
-  v1.21.3 with the `stratus-ca` issuer; disk **~2.9 GB**; kubectl context
+  v1.21.3 with the `stratus-ca` issuer; disk **~7.8 GB**; kubectl context
   `kind-stratus`. Migrations through `2027_03_17` are applied (`actor`,
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
   `api_request_budget`, `last_used_client`, `previous_token_hash`,
@@ -210,7 +212,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 305 control-plane + 31 operator (456 total), 6 Go provider tests + 2 acceptance,
+- **Tests:** 308 control-plane + 31 operator (459 total), 6 Go provider tests + 2 acceptance,
   290 MCP tools, CLI 5; Rust client 240 models / 360 methods; 360 REST
   operations, 261 schemas, 306 CLI commands, 13 MCP resources, 11 prompts.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
@@ -237,6 +239,15 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 735 shipped:** per-delivery retry dashboard view. `/notifications`
+  lists webhook deliveries across every application for platform admins with
+  application/status/event/days filters, pagination, links to each
+  application's delivery log, and retry forms that return to the same view;
+  linked from the dashboard header and Platform metrics page. Verified live
+  with a seeded failed probe: filtered props/total, pagination, unauthenticated
+  redirect, retry redirect to `/notifications`, local hook receipt, and a new
+  delivered row (original stayed failed); probe rows removed. Frontend
+  types/build clean; tests **308** control-plane (459 total).
 - **Loop 703 shipped:** `CHANGELOG.md` generated from the last 400 commits,
   linked from README.
 - **Loop 702 shipped:** `stratus fleet` one-screen overview (usage split,
@@ -672,16 +683,12 @@
   update (including unset → local), import, and destroy verified with real
   `terraform apply/plan/destroy` against `alt`. Go tests 6 + 2 acceptance.
 - **Next pass candidates.**
-  1. **Dashboard usage environment/actor filters.** The API/CLI/MCP accept
-     `environment` and `actor`; add both selects to `/usage` (the page already
-     has organization/application).
-  2. **Per-delivery retry UI.** `GET /notifications` exposes history and the
-     applications page has retry; a dashboard deliveries view could link the
-     failed row to its retry.
-  3. **Public install/publishing.** Local-image install is verified (loop 629);
-     publishing to ghcr needs an image-publishing decision, and a cold node
-     needs a host. CNPG/Zot/BuildKit are still untested in the second release.
-  4. **Keyless cosign** (needs OIDC identity), **multi-node HA** (needs extra
+  1. **Public install/publishing.** Local-image install is verified (loop 629);
+     publishing to ghcr needs an image-publishing decision (still an open
+     decision in `docs/33-decision-log.md`), and a cold node needs a host.
+     CNPG/Zot/BuildKit are still untested in the second release (a local
+     harness slice that does not need a host).
+  2. **Keyless cosign** (needs OIDC identity), **multi-node HA** (needs extra
      nodes and a Postgres HA operator), and **DNS-01 against a real provider**
      (needs DNS credentials with a test zone). Blocked on infrastructure.
   Practical rule: keep the dev context on `kind-stratus`, register test
@@ -2403,9 +2410,10 @@ Staging's env carries `SERVER_HOST=0.0.0.0` and `SERVER_PORT=8080` from loop 351
 
 Read `AGENTS.md`, this file, then `docs/09-session-performance.md`. Run the
 restart recipe and live checks below. Current state: 6 pods, deployment 249 on
-staging, production at 0, 0 Jobs/approvals, CI/doctor green, disk ~3 GB. The
-next candidates are the dashboard deliverables and the publishing/cold-install
-blockers; keep the 750k stop rule in mind.
+staging, production at 0, 0 Jobs/approvals, CI/doctor green, disk ~7.8 GB. The
+dashboard deliverables are complete (loops 705 and 735); the next candidates
+are the publishing/cold-install blockers, with the registry decision still
+open in `docs/33-decision-log.md`. Keep the 750k stop rule in mind.
 
 ## Restart recipe
 

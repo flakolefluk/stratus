@@ -4,9 +4,9 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     agent, applications, approvals, audit_subscriptions, auth, backups, bitbucket, buckets, caches, canary, commands,
     custom_roles, dashboard, database_users, databases, deploy, deploy_hooks, deployments, domains,
-    environment_members, environments, failed_jobs, github, gitlab, invitations, maintenance, memberships, ops,
-    organizations, password_resets, previews, queues, resource_grants, reverb, routes, saml, scheduled_runs, scim,
-    search, sso, tokens, two_factor, usage, users,
+    environment_members, environments, failed_jobs, github, gitlab, invitations, maintenance, memberships,
+    notifications, ops, organizations, password_resets, previews, queues, resource_grants, reverb, routes, saml,
+    scheduled_runs, scim, search, sso, tokens, two_factor, usage, users,
 };
 use crate::http::middleware::require_dashboard_session;
 
@@ -212,6 +212,7 @@ pub fn routes(route: &mut Router) {
         );
         route.get("/audit", dashboard::audit);
         route.get("/platform", dashboard::platform);
+        route.get("/notifications", notifications::page);
         route.post("/audit/checkpoint", dashboard::audit_checkpoint_web);
         route.get("/usage", usage::page);
         route.get("/profile", users::profile_page);

@@ -8213,6 +8213,31 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Per-delivery retry dashboard view (loop 735)
+
+Platform admins can inspect and retry webhook deliveries across every
+application at `/notifications` (linked from the dashboard header and the
+platform metrics page). The page mirrors the cross-application API filters:
+application, status (`delivered`/`failed`), event (exact or `prefix*`), last N
+days, plus limit/offset pagination with total counts. Each row links to the
+application's delivery log and posts to the existing retry endpoint with
+`return_to=notifications` so success returns to the same view; a retryable row
+creates a new delivery through the retrying log. Non-admins get 403 and
+anonymous requests redirect to `/login`.
+
+Verified live with a seeded failed probe delivery and a local hook:
+
+- `/notifications?status=failed&application=siren&event=probe.*&days=1`
+  returned only the probe (total 1), echoed the filters, and carried the retry
+  form with a CSRF token; `limit=2&offset=0` returned total 11.
+- Posting the retry form returned **302** `Location: /notifications`, the hook
+  received the payload, and the new delivery row was `delivered` with response
+  **200** while the original row stayed `failed`.
+- The dashboard bundle included the `/notifications` link; an unauthenticated
+  request redirected to `/login`. Probe rows were removed afterwards.
+- `npm run types:check`, `npm run build`, `cargo clippy --lib -D warnings`,
+  and **308** control-plane tests passed.
+
 ### Compaction preparation (loop 734)
 
 Final live check before compaction: health/`/llms.txt`/MCP 200, 6 pods,

@@ -28,7 +28,8 @@ with real credentials, keyless cosign, and a fresh-host acceptance run. See
 - HA: extra nodes, a Postgres HA operator, control-plane replicas behind a
   service, operator leader election, gateway replicas.
 - Backups for the control-plane Postgres + sealing key as a documented drill.
-- Per-application webhook URLs for approvals; per-delivery retry UI.
+- Per-application webhook URLs for approvals (per-delivery retry UI shipped
+  in loop 735).
 - Environment-level compute attribution (today API requests only).
 
 ## v0.3 — second runtime and scale

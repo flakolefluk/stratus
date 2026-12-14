@@ -65,6 +65,9 @@ export default function Dashboard({
                 <a className="mt-2 ml-4 inline-block text-sm underline" href="/platform">
                     Platform metrics
                 </a>
+                <a className="mt-2 ml-4 inline-block text-sm underline" href="/notifications">
+                    Notification deliveries
+                </a>
                 <a className="mt-2 ml-4 inline-block text-sm underline" href="/usage">
                     Usage
                 </a>
