@@ -91,6 +91,7 @@ pub fn action_digest(method: &str, path: &str, body: &[u8]) -> String {
 }
 
 /// HMAC used on organization webhook payloads when a signing secret is set.
+#[cfg(test)]
 pub(crate) fn webhook_signature(secret: &str, body: &[u8]) -> String {
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key");
     mac.update(body);

@@ -8213,6 +8213,17 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Budget and spike alerts use the delivery log (loop 684)
+
+Organization API-budget warnings and usage-spike alerts previously made one
+best-effort POST. They now go through `notifications::application_event`, so
+they retry three times with backoff, appear in the delivery history, and audit
+the attempt count and delivery id.
+
+Verified live with the flaky listener (500, 500, 200): a 2-request budget at
+50% was posted three times, the app_budget delivery row ended delivered with
+attempts=3, and the audit carried the attempt count.
+
 ### Approval inbox kind links (loop 683)
 
 The approval page now exposes the kind filter added in loop 675: an

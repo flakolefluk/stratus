@@ -497,10 +497,6 @@ pub async fn send_spike_alerts() -> Result<usize, String> {
     }
 
     let cutoff: laravel::time::Timestamp = laravel::now().minus(24.hours()).into();
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|error| error.to_string())?;
     let mut sent = 0;
 
     for (organization_id, spikes) in by_organization {
@@ -538,44 +534,49 @@ pub async fn send_spike_alerts() -> Result<usize, String> {
             "window_hours": 24,
             "spikes": spikes.iter().take(10).collect::<Vec<_>>(),
         });
-        let body = payload.to_string();
-        let mut request = client
-            .post(url)
-            .header("content-type", "application/json")
-            .header("X-Stratus-Event", "api_usage.spike");
-        if let Some(secret) = crate::services::approvals::webhook_secret() {
-            request = request.header(
-                "X-Stratus-Signature",
-                crate::services::approvals::webhook_signature(&secret, body.as_bytes()),
-            );
-        }
+        let delivery = crate::services::notifications::application_event(
+            url,
+            crate::services::approvals::webhook_secret().as_deref(),
+            &organization.slug,
+            "api_usage.spike",
+            payload,
+        )
+        .await;
 
-        match request.body(body).send().await {
-            Ok(response) if response.status().is_success() => {
+        match delivery {
+            Some(delivery) if delivery.status == "delivered" => {
                 crate::services::audit::record(
                     "api_usage.spike_sent",
                     "organization",
                     &organization.slug,
-                    serde_json::json!({ "spikes": spikes.len() }),
+                    serde_json::json!({
+                        "spikes": spikes.len(),
+                        "attempts": delivery.attempts,
+                        "delivery_id": delivery.id,
+                    }),
                 )
                 .await;
                 sent += 1;
             }
-            Ok(response) => {
+            Some(delivery) => {
                 crate::services::audit::record(
                     "api_usage.spike_failed",
                     "organization",
                     &organization.slug,
-                    serde_json::json!({ "status": response.status().as_u16() }),
+                    serde_json::json!({
+                        "attempts": delivery.attempts,
+                        "delivery_id": delivery.id,
+                        "error": delivery.error,
+                    }),
                 )
                 .await;
             }
-            Err(error) => {
+            None => {
                 crate::services::audit::record(
                     "api_usage.spike_failed",
                     "organization",
                     &organization.slug,
-                    serde_json::json!({ "error": error.to_string() }),
+                    serde_json::json!({ "error": "delivery was not recorded" }),
                 )
                 .await;
             }

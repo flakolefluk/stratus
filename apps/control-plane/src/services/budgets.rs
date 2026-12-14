@@ -1,7 +1,6 @@
 //! Rolling-window budget arithmetic for organization API limits.
 
 use laravel::model::update;
-use laravel::prelude::*;
 use laravel::time::Timestamp;
 
 use crate::models::Organization;
@@ -94,40 +93,49 @@ pub fn maybe_alert_api_budget(organization: Organization, used: i64, limit: i64)
             "percent": percent,
             "resets_at": resets_at,
         });
-        let body = payload.to_string();
-        let mut request = laravel::http::client::post(url).header("X-Stratus-Event", "organization.api_budget");
-        if let Some(secret) = crate::services::approvals::webhook_secret() {
-            request = request.header(
-                "X-Stratus-Signature",
-                crate::services::approvals::webhook_signature(&secret, body.as_bytes()),
-            );
-        }
+        let delivery = crate::services::notifications::application_event(
+            &url,
+            crate::services::approvals::webhook_secret().as_deref(),
+            &slug,
+            "organization.api_budget",
+            payload,
+        )
+        .await;
 
-        match request.body(body, "application/json").timeout(10.seconds()).await {
-            Ok(response) if response.status().is_success() => {
+        match delivery {
+            Some(delivery) if delivery.status == "delivered" => {
                 crate::services::audit::record(
                     "organization.api_budget_delivered",
                     "organization",
                     &slug,
-                    serde_json::json!({ "status": response.status().as_u16() }),
+                    serde_json::json!({
+                        "status": delivery.response_code,
+                        "attempts": delivery.attempts,
+                        "delivery_id": delivery.id,
+                    }),
                 )
                 .await;
             }
-            Ok(response) => {
+            Some(delivery) => {
                 crate::services::audit::record(
                     "organization.api_budget_failed",
                     "organization",
                     &slug,
-                    serde_json::json!({ "status": response.status().as_u16() }),
+                    serde_json::json!({
+                        "status": delivery.response_code,
+                        "attempts": delivery.attempts,
+                        "delivery_id": delivery.id,
+                        "error": delivery.error,
+                    }),
                 )
                 .await;
             }
-            Err(error) => {
+            None => {
                 crate::services::audit::record(
                     "organization.api_budget_failed",
                     "organization",
                     &slug,
-                    serde_json::json!({ "error": error.to_string() }),
+                    serde_json::json!({ "error": "delivery was not recorded" }),
                 )
                 .await;
             }
