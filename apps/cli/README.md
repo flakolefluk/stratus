@@ -282,6 +282,11 @@ stratus metrics
 stratus deploy <environment> [--image IMAGE] [--no-wait] [--idempotency-key KEY]
 ```
 
+`stratus mcp-config --client claude|codex|cursor|opencode|json
+[--url MCP_URL] [--profile read|deploy|admin]` prints a ready-to-paste MCP
+client configuration. The endpoint defaults to `STRATUS_MCP_URL`, then
+`<api>/mcp`.
+
 `--json` is global. Authenticate with `stratus auth --name cli` and export
 `STRATUS_TOKEN`. `auth` creates a token; all other configured commands send it.
 

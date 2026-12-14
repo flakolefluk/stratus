@@ -462,6 +462,18 @@ enum Command {
         #[arg(long)]
         copy_secrets: bool,
     },
+    /// Print a ready-to-paste MCP client configuration for this install.
+    McpConfig {
+        /// claude, codex, cursor, opencode, or json.
+        #[arg(long, default_value = "json")]
+        client: String,
+        /// MCP endpoint override (defaults to STRATUS_MCP_URL or <api>/mcp).
+        #[arg(long)]
+        url: Option<String>,
+        /// Note the server profile (read, deploy, admin) in the output.
+        #[arg(long)]
+        profile: Option<String>,
+    },
     /// List approval requests.
     Approvals,
     /// Show one approval, its digest, expiry, and signed link.
@@ -996,6 +1008,9 @@ enum Command {
         /// Comma-separated IPv4/IPv6 addresses or CIDRs allowed to use the API.
         #[arg(long)]
         api_ip_allowlist: Option<String>,
+        /// API requests allowed per rolling 30-day window across the organization's tokens.
+        #[arg(long)]
+        api_budget: Option<i64>,
     },
     /// Show usage summary for an organization.
     OrgOverview { organization: String },
@@ -2132,6 +2147,34 @@ enum Command {
     },
 }
 
+/// Ready-to-paste MCP client setup for this install.
+fn mcp_snippet(client: &str, mcp_url: &str, profile: Option<&str>) -> anyhow::Result<String> {
+    let profile_note = match profile {
+        Some(profile) => {
+            format!("# Start the MCP server with STRATUS_MCP_PROFILE={profile} (or --profile {profile}).\n")
+        }
+        None => String::new(),
+    };
+    let body = match client {
+        "claude" => format!(
+            "# Claude Code\nexport STRATUS_TOKEN=...\nclaude mcp add --transport http stratus {mcp_url} \\\n  --header \"Authorization: Bearer $STRATUS_TOKEN\"\n"
+        ),
+        "codex" => format!("# Codex CLI\nexport STRATUS_TOKEN=...\ncodex mcp add stratus --url {mcp_url}\n"),
+        "cursor" => format!(
+            "# Cursor (~/.cursor/mcp.json); replace <token> with your API token.\n{{\n  \"mcpServers\": {{\n    \"stratus\": {{\n      \"url\": \"{mcp_url}\",\n      \"headers\": {{ \"Authorization\": \"Bearer <token>\" }}\n    }}\n  }}\n}}\n"
+        ),
+        "opencode" => format!(
+            "# OpenCode (~/.config/opencode/opencode.json); replace <token> with your API token.\n{{\n  \"mcp\": {{\n    \"stratus\": {{\n      \"type\": \"remote\",\n      \"url\": \"{mcp_url}\",\n      \"enabled\": true,\n      \"headers\": {{ \"Authorization\": \"Bearer <token>\" }}\n    }}\n  }}\n}}\n"
+        ),
+        "json" => format!(
+            "# Generic MCP client\n{{\n  \"mcpServers\": {{\n    \"stratus\": {{\n      \"type\": \"http\",\n      \"url\": \"{mcp_url}\",\n      \"headers\": {{ \"Authorization\": \"Bearer <token>\" }}\n    }}\n  }}\n}}\n"
+        ),
+        other => anyhow::bail!("unknown client `{other}`; expected claude, codex, cursor, opencode, or json"),
+    };
+
+    Ok(format!("{profile_note}{body}"))
+}
+
 fn env_flag(name: &str) -> bool {
     std::env::var(name).is_ok_and(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
 }
@@ -2399,6 +2442,8 @@ struct UpdateOrganization {
     audit_retention_days: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     api_ip_allowlist: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    api_request_budget: Option<i64>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -5880,6 +5925,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             usage_alert_threshold,
             audit_retention_days,
             api_ip_allowlist,
+            api_budget,
         } => {
             let organization: Organization = client
                 .patch(
@@ -5902,6 +5948,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         usage_alert_threshold,
                         audit_retention_days,
                         api_ip_allowlist,
+                        api_request_budget: api_budget,
                     },
                 )
                 .await?;
@@ -6149,6 +6196,25 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
 
                 print_table(&["NAME", "PHASE", "READY", "RESTARTS", "NODE"], &rows);
             }
+        }
+        Command::McpConfig {
+            client: client_kind,
+            url,
+            profile,
+        } => {
+            if let Some(profile) = profile.as_deref()
+                && !matches!(profile, "read" | "deploy" | "admin")
+            {
+                anyhow::bail!("unknown profile `{profile}`; expected read, deploy, or admin");
+            }
+            let mcp_url = url
+                .or_else(|| {
+                    std::env::var("STRATUS_MCP_URL")
+                        .ok()
+                        .filter(|url| !url.trim().is_empty())
+                })
+                .unwrap_or_else(|| format!("{}/mcp", client.base));
+            println!("{}", mcp_snippet(&client_kind, &mcp_url, profile.as_deref())?);
         }
         Command::Approvals => {
             let approvals: Vec<serde_json::Value> = client.get("/approvals").await?;
@@ -9005,6 +9071,25 @@ mod tests {
             ..environment
         };
         assert_eq!(clean.staged(), 0);
+    }
+
+    #[test]
+    fn renders_mcp_client_snippets() {
+        let json = mcp_snippet("json", "https://cloud.example.com/mcp", Some("deploy")).unwrap();
+        assert!(json.contains("\"url\": \"https://cloud.example.com/mcp\""));
+        assert!(json.contains("STRATUS_MCP_PROFILE=deploy"));
+        assert!(json.contains("Bearer <token>"));
+
+        let claude = mcp_snippet("claude", "https://cloud.example.com/mcp", None).unwrap();
+        assert!(claude.contains("claude mcp add --transport http stratus"));
+
+        let cursor = mcp_snippet("cursor", "https://cloud.example.com/mcp", None).unwrap();
+        assert!(cursor.contains("\"mcpServers\""));
+
+        let opencode = mcp_snippet("opencode", "https://cloud.example.com/mcp", None).unwrap();
+        assert!(opencode.contains("\"type\": \"remote\""));
+
+        assert!(mcp_snippet("robot", "https://cloud.example.com/mcp", None).is_err());
     }
 
     #[test]

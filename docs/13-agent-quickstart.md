@@ -26,7 +26,16 @@ Send it as `Authorization: Bearer <token>`; never put a token in a URL.
 
 ## 2. Connect the agent
 
-Remote MCP (Streamable HTTP) is the preferred interface:
+Remote MCP (Streamable HTTP) is the preferred interface. Print the snippet for
+your client instead of copying it by hand:
+
+```sh
+stratus mcp-config --client claude --profile deploy
+stratus mcp-config --client cursor
+stratus mcp-config --client opencode --url https://cloud.example.com/mcp
+```
+
+Claude Code form:
 
 ```sh
 # Claude Code

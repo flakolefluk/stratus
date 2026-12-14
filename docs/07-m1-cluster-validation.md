@@ -8213,6 +8213,21 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### MCP client setup command (loop 644)
+
+`stratus mcp-config` prints a ready-to-paste client configuration for the
+current install:
+
+- `--client claude|codex|cursor|opencode|json` (default `json`).
+- The endpoint comes from `--url`, then `STRATUS_MCP_URL`, then `<api>/mcp`.
+- `--profile read|deploy|admin` adds a note naming the server profile
+  (`STRATUS_MCP_PROFILE` is a server-side setting for remote MCP).
+- Unknown clients or profiles fail with a clear error.
+
+Verified output: Claude Code (`claude mcp add ... --header`), Codex CLI,
+Cursor `mcpServers` JSON, OpenCode `mcp` remote JSON, and the generic JSON
+form; the profile note appears when requested.
+
 ### Approval notifications and dashboard count (loop 643)
 
 Requests now announce themselves:
