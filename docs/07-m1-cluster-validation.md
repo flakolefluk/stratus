@@ -8213,6 +8213,40 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### BuildKit in the local-image install (loop 738)
+
+The local-image second-release harness now accepts `STRATUS_INSTALL_BUILDKIT=1`
+(`STRATUS_INSTALL_BUILDKIT_IMAGE`/`STRATUS_INSTALL_BUILDKIT_PORT` override the
+defaults): it reuses the image already present in the kind node (or loads it
+from the host), enables the chart BuildKit Deployment, waits for rollout, and
+runs `buildctl debug workers` through a port-forward.
+
+This exposed a second real chart bug: the BuildKit pod CrashLooped with
+`[rootlesskit:parent] error: failed to setup UID/GID map: newuidmap ...
+operation not permitted`. The rootless image relies on file capabilities on
+`newuidmap`/`newgidmap`, and the chart's `capabilities.drop: ["ALL"]` removed
+the bounding capabilities they need. The chart now keeps `drop: ["ALL"]` and
+adds back only `SETUID` and `SETGID`.
+
+Verified on the dev cluster with registry and BuildKit together:
+
+- `helm install stratus-two` rolled out control plane, gateway, registry, and
+  BuildKit; `/api/health` returned `status: ok`, `/v2/_catalog` returned 200
+  `{"repositories":[]}`, and `buildctl debug workers` listed one worker
+  supporting all platforms.
+- A scratch Dockerfile built through the release BuildKit
+  (`buildctl build --output type=local`) copied `hello` into the output
+  directory; the control plane printed
+  `STRATUS_BUILDKIT_ADDR=tcp://stratus-two-buildkit:1234`.
+- Cleanup uninstalled the release, deleted the namespace, dropped
+  `stratus_two`, and removed staged images; the dev release stayed at 6 pods,
+  0 Jobs, disk ~6.9 GB.
+
+BuildKit now joins external Postgres, bundled CNPG, and the bundled Zot
+registry in the local-image harness. Published images and a fresh host remain
+the v0.1 acceptance gaps. Tests unchanged at 309 control-plane + 31 operator
+(460 total).
+
 ### Zot registry in the local-image install (loop 737)
 
 The local-image second-release harness now accepts `STRATUS_INSTALL_REGISTRY=1`

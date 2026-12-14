@@ -192,8 +192,11 @@ pulled on the host and loaded into kind because in-node pulls can stall.
 `STRATUS_INSTALL_REGISTRY=1` loads the local Zot image into kind and enables
 the chart registry; it waits for the Deployment and probes `/v2/_catalog`
 (`STRATUS_INSTALL_REGISTRY_IMAGE`/`STRATUS_INSTALL_REGISTRY_PORT` override the
-image and health-check port). BuildKit and a fresh node are still outside this
-smoke test.
+image and health-check port). `STRATUS_INSTALL_BUILDKIT=1` enables the chart
+BuildKit Deployment (reusing the kind-node image or loading it via
+`STRATUS_INSTALL_BUILDKIT_IMAGE`) and runs `buildctl debug workers` when
+`buildctl` is installed (`STRATUS_INSTALL_BUILDKIT_PORT` overrides the
+port-forward port). A fresh node is still outside this smoke test.
 
 ## Browser access on the dev machine
 

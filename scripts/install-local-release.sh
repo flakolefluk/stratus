@@ -6,8 +6,8 @@
 #
 # This is an install smoke test for the chart: it exercises release-scoped
 # names, migrations, secrets, the control plane, and the gateway without
-# publishing images. CNPG (bundled Postgres) and Zot (registry) are opt-in;
-# BuildKit stays disabled in this harness.
+# publishing images. CNPG (bundled Postgres), Zot (registry), and BuildKit are
+# opt-in.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,6 +25,9 @@ CNPG_VERSION="${STRATUS_CNPG_VERSION:-1.31.0}"
 VALKEY_URL="${STRATUS_INSTALL_REDIS_URL:-redis://stratus-valkey.default.svc.cluster.local:6379}"
 REGISTRY_MODE="${STRATUS_INSTALL_REGISTRY:-0}"
 REGISTRY_IMAGE="${STRATUS_INSTALL_REGISTRY_IMAGE:-ghcr.io/project-zot/zot:latest}"
+BUILDKIT_MODE="${STRATUS_INSTALL_BUILDKIT:-0}"
+BUILDKIT_IMAGE="${STRATUS_INSTALL_BUILDKIT_IMAGE:-moby/buildkit:rootless}"
+BUILDKIT_PORT="${STRATUS_INSTALL_BUILDKIT_PORT:-18002}"
 
 for binary in stratus-control-plane stratus-operator stratus-gateway stratus-wake-proxy; do
   if [ ! -x "$BIN_DIR/$binary" ]; then
@@ -64,7 +67,7 @@ HELM_ARGS=(
   --set operator.wakeProxyImage.repository=stratus/wake-proxy --set operator.wakeProxyImage.tag=local
   --set gateway.image.repository=stratus/gateway --set gateway.image.tag=local --set gateway.image.pullPolicy=Never
   --set valkey.enabled=false --set valkey.url="$VALKEY_URL"
-  --set buildkit.enabled=false --set build.cache.enabled=false
+  --set build.cache.enabled=false
   --set ingress.enabled=false --set ingress.host="console.$DOMAIN"
   --set domain="$DOMAIN" --set secrets.dashboardPassword="$PASSWORD"
 )
@@ -76,6 +79,18 @@ if [ "$REGISTRY_MODE" = "1" ] || [ "$REGISTRY_MODE" = "true" ]; then
   HELM_ARGS+=(--set registry.enabled=true --set registry.image="$REGISTRY_IMAGE")
 else
   HELM_ARGS+=(--set registry.enabled=false)
+fi
+
+if [ "$BUILDKIT_MODE" = "1" ] || [ "$BUILDKIT_MODE" = "true" ]; then
+  echo "==> preparing $BUILDKIT_IMAGE for the bundled buildkit"
+  if ! docker exec "${KIND_CLUSTER}-control-plane" crictl inspecti "$BUILDKIT_IMAGE" >/dev/null 2>&1 \
+    && ! docker exec "${KIND_CLUSTER}-control-plane" crictl inspecti "docker.io/$BUILDKIT_IMAGE" >/dev/null 2>&1; then
+    docker image inspect "$BUILDKIT_IMAGE" >/dev/null 2>&1 || docker pull "$BUILDKIT_IMAGE"
+    kind load docker-image "$BUILDKIT_IMAGE" --name "$KIND_CLUSTER"
+  fi
+  HELM_ARGS+=(--set buildkit.enabled=true --set buildkit.image="$BUILDKIT_IMAGE")
+else
+  HELM_ARGS+=(--set buildkit.enabled=false)
 fi
 
 if [ "$POSTGRES_MODE" = "bundled" ]; then
@@ -114,12 +129,16 @@ kubectl -n "$NAMESPACE" rollout status "deploy/$RELEASE-gateway" --timeout=180s
 if [ "$REGISTRY_MODE" = "1" ] || [ "$REGISTRY_MODE" = "true" ]; then
   kubectl -n "$NAMESPACE" rollout status "deploy/$RELEASE-registry" --timeout=180s
 fi
+if [ "$BUILDKIT_MODE" = "1" ] || [ "$BUILDKIT_MODE" = "true" ]; then
+  kubectl -n "$NAMESPACE" rollout status "deploy/$RELEASE-buildkit" --timeout=180s
+fi
 
 echo "==> health check"
 kubectl -n "$NAMESPACE" port-forward "svc/$RELEASE-control-plane" "$PORT:80" >/dev/null 2>&1 &
 FORWARD_PID=$!
 REGISTRY_FORWARD_PID=""
-trap 'kill "$FORWARD_PID" ${REGISTRY_FORWARD_PID:-} 2>/dev/null || true' EXIT
+BUILDKIT_FORWARD_PID=""
+trap 'kill "$FORWARD_PID" ${REGISTRY_FORWARD_PID:-} ${BUILDKIT_FORWARD_PID:-} 2>/dev/null || true' EXIT
 sleep 3
 curl -fsS -H "Host: console.$DOMAIN" "http://127.0.0.1:$PORT/api/health"
 echo
@@ -130,6 +149,15 @@ if [ "$REGISTRY_MODE" = "1" ] || [ "$REGISTRY_MODE" = "true" ]; then
   echo -n "registry catalog: "
   curl -fsS "http://127.0.0.1:$REGISTRY_PORT/v2/_catalog"
   echo
+fi
+if [ "$BUILDKIT_MODE" = "1" ] || [ "$BUILDKIT_MODE" = "true" ]; then
+  kubectl -n "$NAMESPACE" port-forward "svc/$RELEASE-buildkit" "$BUILDKIT_PORT:1234" >/dev/null 2>&1 &
+  BUILDKIT_FORWARD_PID=$!
+  sleep 2
+  if command -v buildctl >/dev/null 2>&1; then
+    echo "==> buildkit workers"
+    buildctl --addr "tcp://127.0.0.1:$BUILDKIT_PORT" debug workers
+  fi
 fi
 echo "installed: http://127.0.0.1:$PORT (port-forward stopped)"
 echo "cleanup: helm -n $NAMESPACE uninstall $RELEASE && kubectl delete namespace $NAMESPACE"

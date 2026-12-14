@@ -30,8 +30,8 @@
 
 ## Open
 
-- v1.0 blockers: published images, BuildKit in install (Zot registry harness
-  verified in loop 737), real host, keyless cosign, HA, real DNS-01.
+- v1.0 blockers: published images, real host, keyless cosign, HA, real DNS-01.
+  (Local-image harness now covers CNPG, Zot in 737, and BuildKit in 738.)
 - Dashboard presentation is complete (usage filters in loop 705, per-delivery
   retry UI in loop 735); further fleet cards are optional.
 - Runtime breadth (PHP/Laravel next) after the Rust install is proven.

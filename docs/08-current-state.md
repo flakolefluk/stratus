@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **737 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **738 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -140,9 +140,10 @@
 > - **735** per-delivery retry dashboard view
 > - **736** per-application approval webhooks
 > - **737** Zot registry in the local-image install
+> - **738** BuildKit in the local-image install
 
-> Remaining v1.0: published images, BuildKit in the install path, a real
-> host, keyless cosign, and multi-node HA.
+> Remaining v1.0: published images, a real host, keyless cosign, and
+> multi-node HA.
 >
 > The agent-first interface is live for **external** agents and has grown into
 > a fleet surface: remote MCP with profiles, effect annotations, scopes,
@@ -162,9 +163,9 @@
 
 ### State at this handoff
 
-- **Context:** fresh session after the loop-734 compaction; loops 735-737
+- **Context:** fresh session after the loop-734 compaction; loops 735-738
   ended well under the 75% stop line. **No in-flight work**, tree clean and
-  pushed after the loop-737 commit. Re-read this file
+  pushed after the loop-738 commit. Re-read this file
   and `docs/09`, run the restart recipe and live checks, then pick a next
   candidate below. The 75% stop line is **750,000 tokens**: do not start
   another loop at or above it; record any in-flight state here and compact.
@@ -190,7 +191,7 @@
   deployment 249; production is scaled to 0; no managed
   databases; cluster registry empty; only `siren` installed (all probes and
   approvals cleaned); Zot catalog `siren` + `stratus/rust`; cert-manager
-  v1.21.3 with the `stratus-ca` issuer; disk **~7.4 GB**; kubectl context
+  v1.21.3 with the `stratus-ca` issuer; disk **~6.9 GB**; kubectl context
   `kind-stratus`. Migrations through `2027_03_18` are applied (`actor`,
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
   `api_request_budget`, `last_used_client`, `previous_token_hash`,
@@ -243,6 +244,16 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 738 shipped:** BuildKit in the local-image install. The harness takes
+  `STRATUS_INSTALL_BUILDKIT=1` (image/port overrides), reuses the kind-node
+  image or loads it, enables the chart BuildKit Deployment, waits for rollout,
+  and runs `buildctl debug workers`. Found and fixed a real chart bug: dropping
+  ALL capabilities removed the bounding capabilities `newuidmap`/`newgidmap`
+  need, so rootless BuildKit CrashLooped; the chart now adds back only
+  `SETUID` and `SETGID`. Verified with registry + BuildKit: all deployments
+  rolled out, health 200, `/v2/_catalog` 200, one worker listed, and a scratch
+  Dockerfile built to a local output with `hello-buildkit`; cleanup left the
+  dev release at 6 pods/0 Jobs. Docs/12/16/17/10/34 updated.
 - **Loop 737 shipped:** Zot registry in the local-image install. The install
   harness accepts `STRATUS_INSTALL_REGISTRY=1` (with image/port overrides),
   loads the local Zot image into kind, enables the chart registry, and probes
@@ -708,12 +719,11 @@
   `terraform apply/plan/destroy` against `alt`. Go tests 6 + 2 acceptance.
 - **Next pass candidates.**
   1. **Public install/publishing.** Local-image install is verified (loop 629),
-     bundled Postgres through CNPG (loop 633), and the bundled Zot registry
-     (loop 737, including the Zot v2 config fix). Publishing to ghcr needs an
+     bundled Postgres through CNPG (loop 633), the bundled Zot registry (loop
+     737, including the Zot v2 config fix), and BuildKit (loop 738, including
+     the SETUID/SETGID bounding-capability fix). Publishing to ghcr needs an
      image-publishing decision (still an open decision in
-     `docs/33-decision-log.md`), and a cold node needs a host. BuildKit is
-     still untested in the second release and needs its image available
-     locally or a registry pull.
+     `docs/33-decision-log.md`), and a cold node needs a host.
   2. **Keyless cosign** (needs OIDC identity), **multi-node HA** (needs extra
      nodes and a Postgres HA operator), and **DNS-01 against a real provider**
      (needs DNS credentials with a test zone). Blocked on infrastructure.
@@ -2436,12 +2446,13 @@ Staging's env carries `SERVER_HOST=0.0.0.0` and `SERVER_PORT=8080` from loop 351
 
 Read `AGENTS.md`, this file, then `docs/09-session-performance.md`. Run the
 restart recipe and live checks below. Current state: 6 pods, deployment 249 on
-staging, production at 0, 0 Jobs/approvals, CI/doctor green, disk ~7.4 GB. The
+staging, production at 0, 0 Jobs/approvals, CI/doctor green, disk ~6.9 GB. The
 dashboard deliverables are complete (loops 705 and 735), and the local-image
-harness covers external Postgres, bundled CNPG (633), and the bundled Zot
-registry (737). The next candidates are the publishing/cold-install blockers,
-with the registry decision still open in `docs/33-decision-log.md` and
-BuildKit/fresh-host work remaining. Keep the 750k stop rule in mind.
+harness covers external Postgres, bundled CNPG (633), the bundled Zot registry
+(737), and BuildKit (738). The next candidates are the publishing/cold-install
+blockers, with the registry decision still open in
+`docs/33-decision-log.md` and a fresh-host acceptance run still needed. Keep
+the 750k stop rule in mind.
 
 ## Restart recipe
 

@@ -166,6 +166,9 @@
 | `STRATUS_IDEMPOTENCY_RETENTION_DAYS` | `apps/control-plane/src/console/maintenance.rs`, `scripts/dev.sh` |
 | `STRATUS_IMAGE_REPOSITORY` | `deploy/install/k3s.sh` |
 | `STRATUS_IMAGE_TAG` | `deploy/install/k3s.sh` |
+| `STRATUS_INSTALL_BUILDKIT` | `scripts/install-local-release.sh` |
+| `STRATUS_INSTALL_BUILDKIT_IMAGE` | `scripts/install-local-release.sh` |
+| `STRATUS_INSTALL_BUILDKIT_PORT` | `scripts/install-local-release.sh` |
 | `STRATUS_INSTALL_DOMAIN` | `scripts/install-local-release.sh` |
 | `STRATUS_INSTALL_PASSWORD` | `scripts/install-local-release.sh` |
 | `STRATUS_INSTALL_PG_URL` | `scripts/install-local-release.sh` |
