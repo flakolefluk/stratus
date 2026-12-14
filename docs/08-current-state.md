@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **732 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **733 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -135,6 +135,7 @@
 > - **730** decision log
 > - **731** resume prompt
 > - **732** pass summary
+> - **733** pass close
 
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -2386,6 +2387,9 @@ Then `POST /api/environments/staging/deploy` with `{}` builds, pushes to Zot,
 and rolls the environment. A cold build needs ~5 GB of VM headroom and ~14 min;
 the kind node volume (~9 GB) and Zot (~2 GB) leave little slack on this machine.
 Staging's env carries `SERVER_HOST=0.0.0.0` and `SERVER_PORT=8080` from loop 351.
+
+> **Pass complete.** All fleet-loop work is committed and pushed; CI/doctor
+> are green; the tree is clean. Start the next pass from the resume prompt.
 
 ## Resume prompt (after compaction)
 
