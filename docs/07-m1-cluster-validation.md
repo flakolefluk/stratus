@@ -8213,6 +8213,24 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Siren end-to-end with an agent deploy token (loop 661)
+
+The Siren acceptance path was rerun through the agent-first interface rather
+than a human token:
+
+- Created an `agent` token with the `deploy` scope, application `siren`,
+  `allowed_clients=stratus-cli/*`, and a 50-request budget. A headerless curl
+  got `403 client_not_allowed`.
+- `stratus deploy staging --image siren:linux` with that token queued
+  deployment 243, followed it through health checks, and reached `succeeded`
+  in ~22 seconds; the staging pod rolled out and `Host: staging.siren.local`
+  returned `200` through the gateway.
+- `GET /api/usage/api?days=1` attributed all 13 requests to
+  `siren-agent-e2e`, actor `agent`, client `stratus-cli/0.1.0`.
+
+No code changed; this is the regression check that the new scopes, client
+binding, metering, and deploy path do not break the dogfood fixture.
+
 ### Approval webhooks use the retrying delivery log (loop 660)
 
 Approval webhooks no longer make a single best-effort POST:

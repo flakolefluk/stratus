@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **660 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **661 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -63,6 +63,7 @@
 > - **658** MCP fleet usage resources and prompt
 > - **659** token inventory request counts
 > - **660** approval webhooks through the retrying delivery log
+> - **661** Siren end-to-end regression with an agent deploy token
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -111,7 +112,7 @@
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
   `api_request_budget`, `last_used_client`, `previous_token_hash`,
   `api_usage_records`, `allowed_clients`, org
-  `api_requests_alerted_at`). The CNPG operator and its
+  `api_requests_alerted_at`). Staging runs deployment 243 (`siren:linux`). The CNPG operator and its
   images are removed after loop 633; the local install harness re-installs
   them on demand. A remote MCP server is running on `127.0.0.1:8081`
   (`/tmp/stratus-mcp --http`); restart it with
@@ -153,6 +154,10 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 661 shipped:** Siren end-to-end regression with an agent deploy
+  token. Deploy 243 succeeded in ~22s, the pod rolled out, `staging.siren.local`
+  returned 200, and usage attributed all 13 requests to the agent token and
+  `stratus-cli/0.1.0`; a headerless call was rejected by client binding.
 - **Loop 660 shipped:** approval webhooks through the retrying delivery log.
   Three attempts with backoff, `NotificationDelivery` rows visible in the
   application history, redelivery via the existing retry endpoint, and
