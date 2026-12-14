@@ -8213,6 +8213,18 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Final agent deploy and state validation (loop 700)
+
+The final acceptance deploy used an agent token scoped to application siren and
+environment staging: `stratus deploy staging --image siren:linux` reached
+deployment 249 `succeeded`, `Host: staging.siren.local` returned 200, and
+`/usage/api?environment=staging&actor=agent` attributed the 5 requests to
+`final-e2e`.
+
+`make doctor` passed, health/`/llms.txt`/MCP were 200, 6 pods ran with 0 Jobs,
+0 approvals, no queued deployments, and production was back at 0 replicas. Disk
+was 3.7 GB. The probe token and usage rows were removed.
+
 ### Generated environment-variable index (loop 699)
 
 `docs/17-environment-variables.md` scans the source tree and lists all 207
