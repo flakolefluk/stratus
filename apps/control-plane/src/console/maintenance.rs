@@ -289,6 +289,17 @@ pub async fn domain_pending_alerts_scheduled() -> laravel::Result<()> {
     Ok(())
 }
 
+/// Alert owners and webhooks about tokens expiring soon.
+#[command("tokens:expiry-alerts")]
+pub async fn token_expiry_alerts(console: &mut Console) -> laravel::Result<()> {
+    let sent = crate::services::token_expiry::send_alerts()
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+    console.info(format!("{sent} token expiry alert(s) sent"));
+
+    Ok(())
+}
+
 pub async fn token_expiry_alerts_scheduled() -> laravel::Result<()> {
     crate::services::token_expiry::send_alerts()
         .await

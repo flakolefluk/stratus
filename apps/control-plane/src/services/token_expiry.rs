@@ -2,7 +2,7 @@ use laravel::prelude::*;
 use laravel::time::{Timestamp, ToSpan};
 use serde_json::json;
 
-use crate::models::{ApiToken, AuditLog, User};
+use crate::models::{ApiToken, Application, AuditLog, Environment, Organization, User};
 
 fn threshold_days() -> i64 {
     std::env::var("STRATUS_TOKEN_EXPIRY_ALERT_DAYS")
@@ -12,7 +12,46 @@ fn threshold_days() -> i64 {
         .unwrap_or(7)
 }
 
-/// Email token owners about tokens expiring within the threshold window.
+async fn application_for(token: &ApiToken) -> Option<Application> {
+    let application_id = if let Some(application_id) = token.application_id {
+        Some(application_id)
+    } else if let Some(environment_id) = token.environment_id {
+        Environment::query()
+            .filter(Environment::id.eq(environment_id))
+            .first()
+            .await
+            .ok()
+            .flatten()
+            .map(|environment| environment.application_id)
+    } else {
+        None
+    }?;
+
+    Application::query()
+        .filter(Application::id.eq(application_id))
+        .first()
+        .await
+        .ok()
+        .flatten()
+}
+
+async fn context_for(token: &ApiToken) -> Option<(Option<Application>, Organization)> {
+    let application = application_for(token).await;
+    let organization_id = token
+        .organization_id
+        .or_else(|| application.as_ref().map(|application| application.organization_id))?;
+    let organization = Organization::query()
+        .filter(Organization::id.eq(organization_id))
+        .first()
+        .await
+        .ok()
+        .flatten()?;
+
+    Some((application, organization))
+}
+
+/// Alert token owners and the organization webhook about tokens expiring
+/// within the threshold window.
 pub async fn send_alerts() -> Result<usize, String> {
     let threshold = threshold_days();
     let now = laravel::now();
@@ -32,40 +71,78 @@ pub async fn send_alerts() -> Result<usize, String> {
         if expires_at.is_past() || recently_alerted(token.id).await? {
             continue;
         }
-        let Some(user_id) = token.user_id else {
-            continue;
-        };
-        let Some(user) = User::query()
-            .filter(User::id.eq(user_id))
-            .first()
-            .await
-            .map_err(|error| error.to_string())?
-        else {
-            continue;
-        };
-
         let days = ((expires_at.as_second() - now_ts.as_second()) / 86_400).max(0);
-        match laravel::mail::to(&user.email)
-            .send(crate::mail::TokenExpiryMail {
-                name: user.name.clone(),
-                token: token.name.clone(),
-                days,
-                expires_at: expires_at.to_string(),
-            })
-            .await
+        let mut channels = Vec::new();
+        let mut delivery_id = None;
+
+        if let Some((application, organization)) = context_for(&token).await
+            && let Some(url) = organization
+                .notification_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|url| !url.is_empty())
         {
-            Ok(_) => {
-                crate::services::audit::record(
-                    "token.expiry_alert",
-                    "api_token",
-                    &token.id.to_string(),
-                    json!({ "token": token.name, "user": user.email, "days": days }),
-                )
-                .await;
-                sent += 1;
+            let label = application
+                .as_ref()
+                .map(|application| application.slug.as_str())
+                .unwrap_or(organization.slug.as_str());
+            let payload = json!({
+                "event": "token.expiry_alert",
+                "organization": { "id": organization.id, "slug": organization.slug },
+                "token": {
+                    "id": token.id,
+                    "name": token.name,
+                    "actor": token.actor,
+                    "expires_at": expires_at,
+                    "days": days,
+                }
+            });
+            if let Some(delivery) = crate::services::notifications::application_event(
+                url,
+                crate::services::approvals::webhook_secret().as_deref(),
+                label,
+                "token.expiry_alert",
+                payload,
+            )
+            .await
+                && delivery.status == "delivered"
+            {
+                channels.push("webhook");
+                delivery_id = Some(delivery.id);
             }
-            Err(error) => tracing::warn!(%error, token = token.id, "token expiry email failed"),
         }
+
+        if let Some(user_id) = token.user_id
+            && let Ok(Some(user)) = User::query().filter(User::id.eq(user_id)).first().await
+            && laravel::mail::to(&user.email)
+                .send(crate::mail::TokenExpiryMail {
+                    name: user.name.clone(),
+                    token: token.name.clone(),
+                    days,
+                    expires_at: expires_at.to_string(),
+                })
+                .await
+                .is_ok()
+        {
+            channels.push("email");
+        }
+
+        if channels.is_empty() {
+            continue;
+        }
+        crate::services::audit::record(
+            "token.expiry_alert",
+            "api_token",
+            &token.id.to_string(),
+            json!({
+                "token": token.name,
+                "days": days,
+                "channels": channels,
+                "delivery_id": delivery_id,
+            }),
+        )
+        .await;
+        sent += 1;
     }
 
     Ok(sent)

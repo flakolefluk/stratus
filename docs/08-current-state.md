@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **669 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **670 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -72,6 +72,7 @@
 > - **667** audit approved-action execution
 > - **668** body-bound action approvals
 > - **669** deployment approval end to end
+> - **670** token expiry alerts for fleets
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -162,6 +163,10 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 670 shipped:** token expiry alerts for fleets. Expiring tokens send
+  `token.expiry_alert` to the organization webhook (with the retrying delivery
+  log) as well as email to the owner; `tokens:expiry-alerts` runs it on demand.
+  Verified live with a one-day agent token.
 - **Loop 669 shipped:** deployment approval end to end. An agent deploy queued
   deployment 244 with staging `requireApproval`, waited as `queued`, and ran
   to `succeeded` after a human approved; staging is back to no approval and

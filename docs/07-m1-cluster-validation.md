@@ -8213,6 +8213,22 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Token expiry alerts for fleets (loop 670)
+
+Expiry alerts were email-only and skipped tokens without a user, which is most
+agent credentials. They now also reach the organization webhook:
+
+- Tokens expiring inside `STRATUS_TOKEN_EXPIRY_ALERT_DAYS` (default 7) send
+  `token.expiry_alert` with id, name, actor, expiry, and days left through the
+  retrying delivery log; email still goes to the owning user when set.
+- The organization is resolved from the token, its application, or its
+  environment; a 24-hour audit cooldown prevents repeats.
+- `tokens:expiry-alerts` runs the check on demand.
+
+Verified live: an application-scoped agent token expiring in one day produced
+one webhook with the right token id, a delivered row, and a channels audit; a
+second run sent nothing.
+
 ### Deployment approval end to end (loop 669)
 
 The deployment-approval path was exercised with an agent token:
