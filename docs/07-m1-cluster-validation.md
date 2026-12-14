@@ -8213,6 +8213,17 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Usage bucket retention (loop 677)
+
+Hourly resource and API buckets grew without bound. `usage:prune` now deletes
+both tables past `STRATUS_USAGE_RETENTION_DAYS` (default 90) and runs daily at
+04:10; `--dry-run` and `--older-than-days` are available, and each real run
+audits `usage.pruned` with both counts.
+
+Verified live: a 100-day-old resource bucket and API bucket were counted by the
+dry run, removed by the real run, the current-day API rows were untouched, and
+the audit row recorded the counts.
+
 ### Token updates (loop 676)
 
 Tokens can now be adjusted without rotating the secret:

@@ -11,7 +11,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::models::{Application, Organization, UsageRecord};
+use crate::models::{ApiUsageRecord, Application, Organization, UsageRecord};
 
 type UsageTotals = BTreeMap<(String, String), f64>;
 type ApplicationUsageTotals = BTreeMap<i64, (String, UsageTotals)>;
@@ -430,7 +430,34 @@ async fn collect_current(
     Ok(())
 }
 
-/// Send usage threshold alerts over webhook and/or email.
+/// Days to keep hourly usage buckets (`STRATUS_USAGE_RETENTION_DAYS`, 90).
+pub fn retention_days() -> u32 {
+    std::env::var("STRATUS_USAGE_RETENTION_DAYS")
+        .ok()
+        .and_then(|value| value.parse::<u32>().ok())
+        .filter(|days| *days > 0)
+        .unwrap_or(90)
+}
+
+/// Delete resource and API usage buckets older than `days`. Returns
+/// `(resource_buckets, api_buckets)`.
+pub async fn prune(days: u32) -> Result<(u64, u64), String> {
+    let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days.max(1)).days()).into();
+    let resources = UsageRecord::query()
+        .filter(UsageRecord::recorded_at.lt(cutoff))
+        .delete()
+        .await
+        .map_err(|error| error.to_string())?;
+    let api = ApiUsageRecord::query()
+        .filter(ApiUsageRecord::period_start.lt(cutoff))
+        .delete()
+        .await
+        .map_err(|error| error.to_string())?;
+
+    Ok((resources, api))
+}
+
+/// Send usage threshold alerts over webhook and/or email./// Send usage threshold alerts over webhook and/or email.
 /// At most one alert is sent per organization per 24 hours.
 pub async fn send_alerts() -> Result<usize, String> {
     let organizations = Organization::query().get().await.map_err(|error| error.to_string())?;

@@ -424,7 +424,68 @@ pub async fn renew_certificates_scheduled() -> laravel::Result<()> {
     Ok(())
 }
 
-/// Notify organizations whose token API usage jumped in the last 24 hours.
+/// Delete resource and API usage buckets past retention.
+#[command("usage:prune")]
+pub async fn prune_usage(
+    /// Days to keep; defaults to STRATUS_USAGE_RETENTION_DAYS or 90.
+    #[arg(long)]
+    older_than_days: Option<u32>,
+    #[arg(long)] dry_run: bool,
+    console: &mut Console,
+) -> laravel::Result<()> {
+    let days = older_than_days.unwrap_or_else(usage::retention_days);
+
+    if dry_run {
+        let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days).days()).into();
+        let resources = crate::models::UsageRecord::query()
+            .filter(crate::models::UsageRecord::recorded_at.lt(cutoff))
+            .count()
+            .await?;
+        let api = crate::models::ApiUsageRecord::query()
+            .filter(crate::models::ApiUsageRecord::period_start.lt(cutoff))
+            .count()
+            .await?;
+        console.info(format!(
+            "{resources} resource bucket(s) and {api} API bucket(s) would be removed"
+        ));
+
+        return Ok(());
+    }
+
+    let (resources, api) = usage::prune(days)
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+    crate::services::audit::record(
+        "usage.pruned",
+        "usage",
+        "buckets",
+        serde_json::json!({ "days": days, "resources": resources, "api": api }),
+    )
+    .await;
+    console.info(format!(
+        "{resources} resource bucket(s) and {api} API bucket(s) removed"
+    ));
+
+    Ok(())
+}
+
+pub async fn prune_usage_scheduled() -> laravel::Result<()> {
+    let days = usage::retention_days();
+    let (resources, api) = usage::prune(days)
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+    crate::services::audit::record(
+        "usage.pruned",
+        "usage",
+        "buckets",
+        serde_json::json!({ "days": days, "resources": resources, "api": api }),
+    )
+    .await;
+
+    Ok(())
+}
+
+/// Notify organizations whose token API usage jumped in the last 24 hours./// Notify organizations whose token API usage jumped in the last 24 hours.
 #[command("usage:api-spikes")]
 pub async fn api_usage_spikes(console: &mut Console) -> laravel::Result<()> {
     let sent = api_usage::send_spike_alerts()
