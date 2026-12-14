@@ -424,7 +424,60 @@ pub async fn renew_certificates_scheduled() -> laravel::Result<()> {
     Ok(())
 }
 
-/// Delete resource and API usage buckets past retention.
+/// Delete notification delivery history past retention.
+#[command("notifications:prune")]
+pub async fn prune_notifications(
+    /// Days to keep; defaults to STRATUS_NOTIFICATION_RETENTION_DAYS or 30.
+    #[arg(long)]
+    older_than_days: Option<u32>,
+    #[arg(long)] dry_run: bool,
+    console: &mut Console,
+) -> laravel::Result<()> {
+    let days = older_than_days.unwrap_or_else(crate::services::notifications::retention_days);
+
+    if dry_run {
+        let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days).days()).into();
+        let matched = crate::models::NotificationDelivery::query()
+            .filter(crate::models::NotificationDelivery::created_at.lt(cutoff))
+            .count()
+            .await?;
+        console.info(format!("{matched} delivery record(s) would be removed"));
+
+        return Ok(());
+    }
+
+    let removed = crate::services::notifications::prune(days)
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+    crate::services::audit::record(
+        "notification.pruned",
+        "notification_delivery",
+        "history",
+        serde_json::json!({ "days": days, "removed": removed }),
+    )
+    .await;
+    console.info(format!("{removed} delivery record(s) removed"));
+
+    Ok(())
+}
+
+pub async fn prune_notifications_scheduled() -> laravel::Result<()> {
+    let days = crate::services::notifications::retention_days();
+    let removed = crate::services::notifications::prune(days)
+        .await
+        .map_err(|error| laravel::abort_with(laravel::http::StatusCode::INTERNAL_SERVER_ERROR, error))?;
+    crate::services::audit::record(
+        "notification.pruned",
+        "notification_delivery",
+        "history",
+        serde_json::json!({ "days": days, "removed": removed }),
+    )
+    .await;
+
+    Ok(())
+}
+
+/// Delete resource and API usage buckets past retention./// Delete resource and API usage buckets past retention.
 #[command("usage:prune")]
 pub async fn prune_usage(
     /// Days to keep; defaults to STRATUS_USAGE_RETENTION_DAYS or 90.

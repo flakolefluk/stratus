@@ -130,6 +130,14 @@ pub async fn autoscale_queues() -> laravel::Result<()> {
     track("autoscale_queues", super::maintenance::autoscale_queues_scheduled()).await
 }
 
+pub async fn prune_notifications() -> laravel::Result<()> {
+    track(
+        "prune_notifications",
+        super::maintenance::prune_notifications_scheduled(),
+    )
+    .await
+}
+
 pub async fn prune_usage() -> laravel::Result<()> {
     track("prune_usage", super::maintenance::prune_usage_scheduled()).await
 }

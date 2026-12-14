@@ -8213,6 +8213,16 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Notification delivery retention (loop 679)
+
+Webhook history also grew without bound. `notifications:prune` deletes
+`notification_deliveries` older than `STRATUS_NOTIFICATION_RETENTION_DAYS`
+(default 30), runs daily at 04:15, supports `--dry-run`/`--older-than-days`,
+and audits `notification.pruned`.
+
+Verified live: a 40-day-old delivery was counted by the dry run, removed by the
+real run, the same-day delivery survived, and the audit recorded the count.
+
 ### Usage series and spike CSV exports (loop 678)
 
 Fleet reporting can leave the UI:

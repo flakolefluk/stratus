@@ -10,6 +10,27 @@ use crate::models::NotificationDelivery;
 
 const MAX_ATTEMPTS: i32 = 3;
 
+/// How long delivery history is kept (`STRATUS_NOTIFICATION_RETENTION_DAYS`,
+/// 30 days).
+pub fn retention_days() -> u32 {
+    std::env::var("STRATUS_NOTIFICATION_RETENTION_DAYS")
+        .ok()
+        .and_then(|value| value.parse::<u32>().ok())
+        .filter(|days| *days > 0)
+        .unwrap_or(30)
+}
+
+/// Delete delivery history older than `days`.
+pub async fn prune(days: u32) -> Result<u64, String> {
+    let cutoff: laravel::time::Timestamp = laravel::now().minus(i64::from(days.max(1)).days()).into();
+
+    NotificationDelivery::query()
+        .filter(NotificationDelivery::created_at.lt(cutoff))
+        .delete()
+        .await
+        .map_err(|error| error.to_string())
+}
+
 /// POST a deployment event to the application's notification URL, if set.
 pub async fn deployment(
     url: Option<&str>,
