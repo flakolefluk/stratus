@@ -52,7 +52,7 @@
 ### State at this handoff
 
 - **Context:** fresh session after the loop-637 compaction; loops 638-640
-  shipped with **~260k / 1,000,000** used. **No in-flight work**, tree clean, everything
+  shipped with **~298k / 1,000,000** used. **No in-flight work**, tree clean, everything
   pushed (`git log --oneline -1`; loop 640 is the head commit). Re-read this file and `docs/09`, run the restart recipe and
   live checks, then continue the agent-first slices in ADR-0010.
 - **Product guardrail (loop 637):** Stratus does **not** embed or run its own
