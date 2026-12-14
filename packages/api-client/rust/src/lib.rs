@@ -4285,9 +4285,19 @@ impl Client {
     pub async fn get_api_usage_series(&self, query: &[(&str, &str)]) -> Result<Vec<ApiUsagePoint>, Error> {
         self.request("GET", &"/usage/api/series", query, None).await
     }
+    /// Download the daily API request series as CSV
+    pub async fn export_api_usage_series(&self, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
+        self.request_value("GET", &"/usage/api/series/export", query, None)
+            .await
+    }
     /// Tokens whose last 24 hours dwarf their prior weekly API volume
     pub async fn get_api_usage_spikes(&self, query: &[(&str, &str)]) -> Result<Vec<ApiUsageSpike>, Error> {
         self.request("GET", &"/usage/api/spikes", query, None).await
+    }
+    /// Download the current usage spikes as CSV
+    pub async fn export_api_usage_spikes(&self, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
+        self.request_value("GET", &"/usage/api/spikes/export", query, None)
+            .await
     }
     /// Live resource usage from the CRs
     pub async fn get_current_usage(&self) -> Result<Vec<CurrentUsage>, Error> {

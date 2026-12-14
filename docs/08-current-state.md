@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **677 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **678 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -80,6 +80,7 @@
 > - **675** approval kind and application filters
 > - **676** token updates
 > - **677** usage bucket retention
+> - **678** usage series and spike CSV exports
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -170,6 +171,9 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 678 shipped:** usage series and spike CSV exports. Both JSON
+  endpoints have CSV twins, and CLI series/spikes accept `--output`.
+  Verified live against the JSON data.
 - **Loop 677 shipped:** usage bucket retention. `usage:prune` removes resource
   and API buckets past `STRATUS_USAGE_RETENTION_DAYS` (90) daily, with dry run
   and audit. Verified live on 100-day-old rows while current rows survived.

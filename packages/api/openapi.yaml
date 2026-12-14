@@ -4884,6 +4884,51 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/ApiUsageSpike"
+  /usage/api/series/export:
+    get:
+      operationId: exportApiUsageSeries
+      summary: Download the daily API request series as CSV
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            default: 30
+        - name: organization
+          in: query
+          schema:
+            type: string
+        - name: token
+          in: query
+          schema:
+            type: integer
+        - name: client
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: CSV daily series
+          content:
+            text/csv:
+              schema:
+                type: string
+  /usage/api/spikes/export:
+    get:
+      operationId: exportApiUsageSpikes
+      summary: Download the current usage spikes as CSV
+      parameters:
+        - name: organization
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: CSV spikes
+          content:
+            text/csv:
+              schema:
+                type: string
   /usage/api/export:
     get:
       operationId: exportApiUsage

@@ -8213,6 +8213,19 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Usage series and spike CSV exports (loop 678)
+
+Fleet reporting can leave the UI:
+
+- `/api/usage/api/series/export` and `/api/usage/api/spikes/export` return
+  `date,requests` and the spike columns as CSV, using the same filters as the
+  JSON endpoints.
+- CLI `usage-api-series --output` and `usage-api-spikes --output` write the
+  same CSV locally.
+
+Verified live: the series export had one header plus seven daily rows matching
+the JSON series, and the spikes export returned its header.
+
 ### Usage bucket retention (loop 677)
 
 Hourly resource and API buckets grew without bound. `usage:prune` now deletes

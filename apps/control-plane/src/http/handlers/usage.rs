@@ -212,7 +212,82 @@ pub async fn api_spikes(Query(query): Query<ApiUsageQuery>) -> Response {
     }
 }
 
-/// Download the per-token/client API usage report as CSV.
+/// Download the daily API series as CSV.
+pub async fn api_series_export(Query(query): Query<ApiSeriesQuery>) -> Response {
+    let (organization_id, allowed) = match scope(query.organization.as_ref()).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
+    let points = match api_usage::series(
+        query.days,
+        organization_id,
+        allowed,
+        query.token,
+        query.client.as_deref(),
+    )
+    .await
+    {
+        Ok(points) => points,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+
+    let mut csv = String::from("date,requests\n");
+    for point in &points {
+        csv.push_str(&format!(
+            "{},{}\n",
+            &point.period_start.to_string()[..10],
+            point.requests
+        ));
+    }
+    csv_download(csv, format!("api-usage-series-{}-days.csv", query.days))
+}
+
+/// Download the current spikes as CSV.
+pub async fn api_spikes_export(Query(query): Query<ApiUsageQuery>) -> Response {
+    let (organization_id, allowed) = match scope(query.organization.as_ref()).await {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
+    let spikes = match api_usage::spikes().await {
+        Ok(spikes) => spikes,
+        Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    };
+    let mut csv = String::from("token_id,token,actor,organization_id,requests_24h,baseline_daily,factor\n");
+    for spike in spikes.into_iter().filter(|spike| {
+        organization_id.is_none_or(|id| spike.organization_id == Some(id))
+            && allowed
+                .as_ref()
+                .is_none_or(|ids| spike.organization_id.is_some_and(|id| ids.contains(&id)))
+    }) {
+        csv.push_str(&format!(
+            "{},{},{},{},{},{:.2},{:.2}\n",
+            spike.token_id,
+            crate::services::exports::csv_field(&spike.token_name),
+            spike.actor,
+            spike.organization_id.map(|id| id.to_string()).unwrap_or_default(),
+            spike.requests_24h,
+            spike.baseline_daily,
+            spike.factor
+        ));
+    }
+    csv_download(csv, "api-usage-spikes.csv".to_string())
+}
+
+fn csv_download(body: String, filename: String) -> Response {
+    let mut response = body.into_response();
+    let headers = response.headers_mut();
+    headers.insert("content-type", "text/csv; charset=utf-8".parse().expect("valid header"));
+    headers.insert(
+        "content-disposition",
+        format!("attachment; filename=\"{filename}\"")
+            .parse()
+            .expect("valid header"),
+    );
+
+    response
+}
+
+/// Download the per-token/client API usage report as CSV./// Download the per-token/client API usage report as CSV.
 pub async fn api_export(Query(query): Query<ApiUsageQuery>) -> Response {
     let report = match api_report(&query).await {
         Ok(report) => report,

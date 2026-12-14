@@ -975,11 +975,17 @@ enum Command {
         token: Option<i64>,
         #[arg(long)]
         client: Option<String>,
+        /// Write CSV to this file instead of a table.
+        #[arg(long)]
+        output: Option<String>,
     },
     /// Show tokens whose API usage spiked versus the prior week.
     UsageApiSpikes {
         #[arg(long)]
         organization: Option<String>,
+        /// Write CSV to this file instead of a table.
+        #[arg(long)]
+        output: Option<String>,
     },
     /// Download the per-token/client API usage report as CSV.
     UsageApiExport {
@@ -5976,6 +5982,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             organization,
             token,
             client: client_filter,
+            output,
         } => {
             let mut path = format!("/usage/api/series?days={days}");
             if let Some(organization) = organization {
@@ -5989,7 +5996,15 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             }
             let points: serde_json::Value = client.get(&path).await?;
 
-            if cli.json {
+            if let Some(file) = output {
+                let mut csv = String::from("date,requests\n");
+                for point in points.as_array().cloned().unwrap_or_default() {
+                    let day = point["period_start"].as_str().unwrap_or("?").get(..10).unwrap_or("?");
+                    csv.push_str(&format!("{},{}\n", day, point["requests"].as_i64().unwrap_or(0)));
+                }
+                std::fs::write(&file, csv).map_err(|error| anyhow::anyhow!("writing {file}: {error}"))?;
+                println!("wrote {file}");
+            } else if cli.json {
                 println!("{}", serde_json::to_string_pretty(&points)?);
             } else {
                 for point in points.as_array().cloned().unwrap_or_default() {
@@ -5998,14 +6013,33 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 }
             }
         }
-        Command::UsageApiSpikes { organization } => {
+        Command::UsageApiSpikes { organization, output } => {
             let mut path = "/usage/api/spikes".to_string();
             if let Some(organization) = organization {
                 path.push_str(&format!("?organization={organization}"));
             }
             let spikes: serde_json::Value = client.get(&path).await?;
 
-            if cli.json {
+            if let Some(file) = output {
+                let mut csv = String::from("token_id,token,actor,organization_id,requests_24h,baseline_daily,factor\n");
+                for spike in spikes.as_array().cloned().unwrap_or_default() {
+                    csv.push_str(&format!(
+                        "{},{},{},{},{},{:.2},{:.2}\n",
+                        spike["token_id"].as_i64().unwrap_or(0),
+                        spike["token_name"].as_str().unwrap_or("?"),
+                        spike["actor"].as_str().unwrap_or("?"),
+                        spike["organization_id"]
+                            .as_i64()
+                            .map(|id| id.to_string())
+                            .unwrap_or_default(),
+                        spike["requests_24h"].as_i64().unwrap_or(0),
+                        spike["baseline_daily"].as_f64().unwrap_or(0.0),
+                        spike["factor"].as_f64().unwrap_or(0.0),
+                    ));
+                }
+                std::fs::write(&file, csv).map_err(|error| anyhow::anyhow!("writing {file}: {error}"))?;
+                println!("wrote {file}");
+            } else if cli.json {
                 println!("{}", serde_json::to_string_pretty(&spikes)?);
             } else if spikes.as_array().is_none_or(Vec::is_empty) {
                 println!("no usage spikes");
