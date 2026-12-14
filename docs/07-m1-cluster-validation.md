@@ -8213,6 +8213,17 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Environment and actor usage filters (loop 698)
+
+Usage records now store the token's environment, and the report/series/spike
+endpoints accept `environment` (slug) and `actor` (`human` or `agent`) in
+addition to organization/application/token/client. CLI and MCP pass them
+through; unknown environment slugs are 404.
+
+Verified live with an agent token bound to staging: the agent filter returned
+it, the human filter excluded it, the series counted its requests, and an
+unknown environment returned 404.
+
 ### Generated interface reference (loop 697)
 
 `docs/16-interface-reference.md` is generated from the OpenAPI spec and the

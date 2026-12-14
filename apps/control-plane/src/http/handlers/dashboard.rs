@@ -63,8 +63,9 @@ pub async fn index() -> laravel::Result<Page> {
     let applications = visible;
     let pending_approvals = crate::http::handlers::approvals::pending_count().await;
 
-    let usage = crate::services::api_usage::report(1, None, None, None).await.unwrap_or(
-        crate::services::api_usage::ApiUsageReport {
+    let usage = crate::services::api_usage::report(1, None, None, None, None, None)
+        .await
+        .unwrap_or(crate::services::api_usage::ApiUsageReport {
             days: 1,
             requests: 0,
             tokens_used: 0,
@@ -72,8 +73,7 @@ pub async fn index() -> laravel::Result<Page> {
             cost_micros: 0,
             tokens: Vec::new(),
             clients: Vec::new(),
-        },
-    );
+        });
     let spikes = crate::services::api_usage::spikes().await.unwrap_or_default().len();
     let agent_requests = usage
         .tokens

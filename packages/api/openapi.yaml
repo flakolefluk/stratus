@@ -4830,6 +4830,15 @@ paths:
           in: query
           schema:
             type: string
+        - name: environment
+          in: query
+          schema:
+            type: string
+        - name: actor
+          in: query
+          schema:
+            type: string
+            enum: [human, agent]
       responses:
         "200":
           description: API usage report
@@ -4865,6 +4874,15 @@ paths:
           in: query
           schema:
             type: string
+        - name: environment
+          in: query
+          schema:
+            type: string
+        - name: actor
+          in: query
+          schema:
+            type: string
+            enum: [human, agent]
       responses:
         "200":
           description: Daily buckets
@@ -4887,6 +4905,15 @@ paths:
           in: query
           schema:
             type: string
+        - name: environment
+          in: query
+          schema:
+            type: string
+        - name: actor
+          in: query
+          schema:
+            type: string
+            enum: [human, agent]
       responses:
         "200":
           description: Spike report
@@ -4922,6 +4949,15 @@ paths:
           in: query
           schema:
             type: string
+        - name: environment
+          in: query
+          schema:
+            type: string
+        - name: actor
+          in: query
+          schema:
+            type: string
+            enum: [human, agent]
       responses:
         "200":
           description: CSV daily series
@@ -4942,6 +4978,15 @@ paths:
           in: query
           schema:
             type: string
+        - name: environment
+          in: query
+          schema:
+            type: string
+        - name: actor
+          in: query
+          schema:
+            type: string
+            enum: [human, agent]
       responses:
         "200":
           description: CSV spikes

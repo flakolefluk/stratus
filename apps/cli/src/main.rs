@@ -979,6 +979,12 @@ enum Command {
         /// Application slug.
         #[arg(long)]
         application: Option<String>,
+        /// Environment slug.
+        #[arg(long)]
+        environment: Option<String>,
+        /// human | agent
+        #[arg(long)]
+        actor: Option<String>,
     },
     /// Show daily API request totals.
     UsageApiSeries {
@@ -993,6 +999,12 @@ enum Command {
         /// Application slug.
         #[arg(long)]
         application: Option<String>,
+        /// Environment slug.
+        #[arg(long)]
+        environment: Option<String>,
+        /// human | agent
+        #[arg(long)]
+        actor: Option<String>,
         /// Write CSV to this file instead of a table.
         #[arg(long)]
         output: Option<String>,
@@ -1004,6 +1016,12 @@ enum Command {
         /// Application slug.
         #[arg(long)]
         application: Option<String>,
+        /// Environment slug.
+        #[arg(long)]
+        environment: Option<String>,
+        /// human | agent
+        #[arg(long)]
+        actor: Option<String>,
         /// Write CSV to this file instead of a table.
         #[arg(long)]
         output: Option<String>,
@@ -5987,6 +6005,8 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             days,
             organization,
             application,
+            environment,
+            actor,
         } => {
             let mut path = format!("/usage/api?days={days}");
             if let Some(organization) = organization {
@@ -5994,6 +6014,12 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             }
             if let Some(application) = application {
                 path.push_str(&format!("&application={application}"));
+            }
+            if let Some(environment) = environment {
+                path.push_str(&format!("&environment={environment}"));
+            }
+            if let Some(actor) = actor {
+                path.push_str(&format!("&actor={actor}"));
             }
             let report: serde_json::Value = client.get(&path).await?;
 
@@ -6042,11 +6068,19 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             token,
             client: client_filter,
             application,
+            environment,
+            actor,
             output,
         } => {
             let mut path = format!("/usage/api/series?days={days}");
             if let Some(application) = &application {
                 path.push_str(&format!("&application={application}"));
+            }
+            if let Some(environment) = &environment {
+                path.push_str(&format!("&environment={environment}"));
+            }
+            if let Some(actor) = &actor {
+                path.push_str(&format!("&actor={actor}"));
             }
             if let Some(organization) = organization {
                 path.push_str(&format!("&organization={organization}"));
@@ -6079,6 +6113,8 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
         Command::UsageApiSpikes {
             organization,
             application,
+            environment,
+            actor,
             output,
         } => {
             let mut path = "/usage/api/spikes".to_string();
@@ -6088,6 +6124,12 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             }
             if let Some(application) = application {
                 query.push(format!("application={application}"));
+            }
+            if let Some(environment) = environment {
+                query.push(format!("environment={environment}"));
+            }
+            if let Some(actor) = actor {
+                query.push(format!("actor={actor}"));
             }
             if !query.is_empty() {
                 path.push('?');

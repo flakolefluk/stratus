@@ -72,6 +72,25 @@ async fn resolve_application(slug: Option<&String>) -> Result<Option<i64>, Respo
     Ok(Some(application.id))
 }
 
+async fn resolve_environment(slug: Option<&String>) -> Result<Option<i64>, Response> {
+    let Some(slug) = slug.map(|slug| slug.trim()).filter(|slug| !slug.is_empty()) else {
+        return Ok(None);
+    };
+    let environment = crate::models::Environment::query()
+        .filter(crate::models::Environment::slug.eq(slug.to_string()))
+        .first()
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?
+        .ok_or_else(|| (StatusCode::NOT_FOUND, "environment not found").into_response())?;
+
+    Ok(Some(environment.id))
+}
+
+fn actor_filter(query: &str) -> Option<String> {
+    let actor = query.trim().to_ascii_lowercase();
+    matches!(actor.as_str(), "human" | "agent").then_some(actor)
+}
+
 async fn report(query: &UsageQuery) -> Result<usage::UsageReport, Response> {
     let (organization_id, allowed) = scope(query.organization.as_ref()).await?;
 
@@ -158,15 +177,28 @@ pub struct ApiUsageQuery {
     organization: Option<String>,
     #[validate(max_length(255))]
     application: Option<String>,
+    #[validate(max_length(255))]
+    environment: Option<String>,
+    #[validate(max_length(16))]
+    actor: Option<String>,
 }
 
 async fn api_report(query: &ApiUsageQuery) -> Result<api_usage::ApiUsageReport, Response> {
     let (organization_id, allowed) = scope(query.organization.as_ref()).await?;
     let application_id = resolve_application(query.application.as_ref()).await?;
+    let environment_id = resolve_environment(query.environment.as_ref()).await?;
+    let actor = query.actor.as_deref().and_then(actor_filter);
 
-    api_usage::report(query.days, organization_id, allowed, application_id)
-        .await
-        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())
+    api_usage::report(
+        query.days,
+        organization_id,
+        allowed,
+        application_id,
+        environment_id,
+        actor.as_deref(),
+    )
+    .await
+    .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())
 }
 
 /// API request attribution per token and client.
@@ -189,6 +221,10 @@ pub struct ApiSeriesQuery {
     client: Option<String>,
     #[validate(max_length(255))]
     application: Option<String>,
+    #[validate(max_length(255))]
+    environment: Option<String>,
+    #[validate(max_length(16))]
+    actor: Option<String>,
 }
 
 /// Daily request buckets for charts and sparklines.
@@ -202,6 +238,11 @@ pub async fn api_series(Query(query): Query<ApiSeriesQuery>) -> Response {
         Ok(application_id) => application_id,
         Err(response) => return response,
     };
+    let environment_id = match resolve_environment(query.environment.as_ref()).await {
+        Ok(environment_id) => environment_id,
+        Err(response) => return response,
+    };
+    let actor = query.actor.as_deref().and_then(actor_filter);
 
     match api_usage::series(
         query.days,
@@ -210,6 +251,8 @@ pub async fn api_series(Query(query): Query<ApiSeriesQuery>) -> Response {
         query.token,
         query.client.as_deref(),
         application_id,
+        environment_id,
+        actor.as_deref(),
     )
     .await
     {
@@ -229,13 +272,31 @@ pub async fn api_spikes(Query(query): Query<ApiUsageQuery>) -> Response {
         Ok(application_id) => application_id,
         Err(response) => return response,
     };
-    let token_ids = match application_id {
+    let environment_id = match resolve_environment(query.environment.as_ref()).await {
+        Ok(environment_id) => environment_id,
+        Err(response) => return response,
+    };
+    let mut token_ids = match application_id {
         Some(application_id) => match api_usage::token_ids_for_application(application_id).await {
             Ok(ids) => Some(ids),
             Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
         },
         None => None,
     };
+    if let Some(environment_id) = environment_id {
+        let environment_tokens = match api_usage::token_ids_for_environment(environment_id).await {
+            Ok(ids) => ids,
+            Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+        };
+        token_ids = Some(match token_ids {
+            Some(existing) => existing
+                .into_iter()
+                .filter(|id| environment_tokens.contains(id))
+                .collect(),
+            None => environment_tokens,
+        });
+    }
+    let actor = query.actor.as_deref().and_then(actor_filter);
 
     match api_usage::spikes().await {
         Ok(mut spikes) => {
@@ -245,6 +306,7 @@ pub async fn api_spikes(Query(query): Query<ApiUsageQuery>) -> Response {
                         .as_ref()
                         .is_none_or(|ids| spike.organization_id.is_some_and(|id| ids.contains(&id)))
                     && token_ids.as_ref().is_none_or(|ids| ids.contains(&spike.token_id))
+                    && actor.as_deref().is_none_or(|actor| spike.actor == actor)
             });
             Json(spikes).into_response()
         }
@@ -262,6 +324,11 @@ pub async fn api_series_export(Query(query): Query<ApiSeriesQuery>) -> Response 
         Ok(application_id) => application_id,
         Err(response) => return response,
     };
+    let environment_id = match resolve_environment(query.environment.as_ref()).await {
+        Ok(environment_id) => environment_id,
+        Err(response) => return response,
+    };
+    let actor = query.actor.as_deref().and_then(actor_filter);
     let points = match api_usage::series(
         query.days,
         organization_id,
@@ -269,6 +336,8 @@ pub async fn api_series_export(Query(query): Query<ApiSeriesQuery>) -> Response 
         query.token,
         query.client.as_deref(),
         application_id,
+        environment_id,
+        actor.as_deref(),
     )
     .await
     {
@@ -301,13 +370,31 @@ pub async fn api_spikes_export(Query(query): Query<ApiUsageQuery>) -> Response {
         Ok(application_id) => application_id,
         Err(response) => return response,
     };
-    let token_ids = match application_id {
+    let environment_id = match resolve_environment(query.environment.as_ref()).await {
+        Ok(environment_id) => environment_id,
+        Err(response) => return response,
+    };
+    let mut token_ids = match application_id {
         Some(application_id) => match api_usage::token_ids_for_application(application_id).await {
             Ok(ids) => Some(ids),
             Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
         },
         None => None,
     };
+    if let Some(environment_id) = environment_id {
+        let environment_tokens = match api_usage::token_ids_for_environment(environment_id).await {
+            Ok(ids) => ids,
+            Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+        };
+        token_ids = Some(match token_ids {
+            Some(existing) => existing
+                .into_iter()
+                .filter(|id| environment_tokens.contains(id))
+                .collect(),
+            None => environment_tokens,
+        });
+    }
+    let actor = query.actor.as_deref().and_then(actor_filter);
     let mut csv = String::from("token_id,token,actor,organization_id,requests_24h,baseline_daily,factor\n");
     for spike in spikes.into_iter().filter(|spike| {
         organization_id.is_none_or(|id| spike.organization_id == Some(id))
@@ -315,6 +402,7 @@ pub async fn api_spikes_export(Query(query): Query<ApiUsageQuery>) -> Response {
                 .as_ref()
                 .is_none_or(|ids| spike.organization_id.is_some_and(|id| ids.contains(&id)))
             && token_ids.as_ref().is_none_or(|ids| ids.contains(&spike.token_id))
+            && actor.as_deref().is_none_or(|actor| spike.actor == actor)
     }) {
         csv.push_str(&format!(
             "{},{},{},{},{},{:.2},{:.2}\n",
@@ -419,10 +507,19 @@ pub async fn page(Query(query): Query<UsageQuery>) -> laravel::Result<Page> {
         })
         .map(|application| serde_json::json!({ "slug": application.slug, "name": application.name }))
         .collect::<Vec<_>>();
-    let series = api_usage::series(query.days, organization_id, allowed.clone(), None, None, application_id)
-        .await
-        .unwrap_or_default();
-    let api = api_usage::report(query.days, organization_id, allowed, application_id)
+    let series = api_usage::series(
+        query.days,
+        organization_id,
+        allowed.clone(),
+        None,
+        None,
+        application_id,
+        None,
+        None,
+    )
+    .await
+    .unwrap_or_default();
+    let api = api_usage::report(query.days, organization_id, allowed, application_id, None, None)
         .await
         .unwrap_or(api_usage::ApiUsageReport {
             days: query.days,

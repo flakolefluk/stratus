@@ -3079,7 +3079,9 @@ fn tools() -> Value {
                 "properties": {
                     "days": { "type": "integer", "default": 7 },
                     "organization": { "type": "string" },
-                    "application": { "type": "string" }
+                    "application": { "type": "string" },
+                    "environment": { "type": "string" },
+                    "actor": { "type": "string", "enum": ["human", "agent"] }
                 }
             }
         },
@@ -3091,7 +3093,9 @@ fn tools() -> Value {
                 "properties": {
                     "days": { "type": "integer", "default": 30 },
                     "organization": { "type": "string" },
-                    "application": { "type": "string" }
+                    "application": { "type": "string" },
+                    "environment": { "type": "string" },
+                    "actor": { "type": "string", "enum": ["human", "agent"] }
                 }
             }
         },
@@ -3105,7 +3109,9 @@ fn tools() -> Value {
                     "organization": { "type": "string" },
                     "token": { "type": "integer" },
                     "client": { "type": "string" },
-                    "application": { "type": "string" }
+                    "application": { "type": "string" },
+                    "environment": { "type": "string" },
+                    "actor": { "type": "string", "enum": ["human", "agent"] }
                 }
             }
         },
@@ -3116,7 +3122,9 @@ fn tools() -> Value {
                 "type": "object",
                 "properties": {
                     "organization": { "type": "string" },
-                    "application": { "type": "string" }
+                    "application": { "type": "string" },
+                    "environment": { "type": "string" },
+                    "actor": { "type": "string", "enum": ["human", "agent"] }
                 }
             }
         },
@@ -5527,6 +5535,12 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             if let Some(application) = arguments.get("application").and_then(Value::as_str) {
                 path.push_str(&format!("&application={application}"));
             }
+            if let Some(environment) = arguments.get("environment").and_then(Value::as_str) {
+                path.push_str(&format!("&environment={environment}"));
+            }
+            if let Some(actor) = arguments.get("actor").and_then(Value::as_str) {
+                path.push_str(&format!("&actor={actor}"));
+            }
             let report: Value = api.get(&path).await?;
             pretty(report)
         }
@@ -5557,6 +5571,12 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             if let Some(application) = arguments.get("application").and_then(Value::as_str) {
                 path.push_str(&format!("&application={}", urlencode(application)));
             }
+            if let Some(environment) = arguments.get("environment").and_then(Value::as_str) {
+                path.push_str(&format!("&environment={}", urlencode(environment)));
+            }
+            if let Some(actor) = arguments.get("actor").and_then(Value::as_str) {
+                path.push_str(&format!("&actor={}", urlencode(actor)));
+            }
             let points: Value = api.get(&path).await?;
             pretty(points)
         }
@@ -5568,6 +5588,12 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             }
             if let Some(application) = arguments.get("application").and_then(Value::as_str) {
                 query.push(format!("application={}", urlencode(application)));
+            }
+            if let Some(environment) = arguments.get("environment").and_then(Value::as_str) {
+                query.push(format!("environment={}", urlencode(environment)));
+            }
+            if let Some(actor) = arguments.get("actor").and_then(Value::as_str) {
+                query.push(format!("actor={}", urlencode(actor)));
             }
             if !query.is_empty() {
                 path.push('?');

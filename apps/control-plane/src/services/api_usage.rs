@@ -110,6 +110,7 @@ pub async fn record(token: &ApiToken, client: Option<&str>) {
         Ok(None) => {
             let _ = create!(ApiUsageRecord {
                 organization_id,
+                environment_id: token.environment_id,
                 token_id: token.id,
                 client,
                 actor: token.actor.clone(),
@@ -128,6 +129,18 @@ pub async fn record(token: &ApiToken, client: Option<&str>) {
 pub async fn token_ids_for_application(application_id: i64) -> Result<Vec<i64>, String> {
     Ok(ApiToken::query()
         .filter(ApiToken::application_id.eq(application_id))
+        .get()
+        .await
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .map(|token| token.id)
+        .collect())
+}
+
+/// Token ids bound to an environment, for environment-scoped reports.
+pub async fn token_ids_for_environment(environment_id: i64) -> Result<Vec<i64>, String> {
+    Ok(ApiToken::query()
+        .filter(ApiToken::environment_id.eq(environment_id))
         .get()
         .await
         .map_err(|error| error.to_string())?
@@ -188,11 +201,23 @@ pub async fn report(
     organization_id: Option<i64>,
     allowed_organizations: Option<Vec<i64>>,
     application_id: Option<i64>,
+    environment_id: Option<i64>,
+    actor: Option<&str>,
 ) -> Result<ApiUsageReport, String> {
-    let token_ids = match application_id {
+    let mut token_ids = match application_id {
         Some(application_id) => Some(token_ids_for_application(application_id).await?),
         None => None,
     };
+    if let Some(environment_id) = environment_id {
+        let environment_tokens = token_ids_for_environment(environment_id).await?;
+        token_ids = Some(match token_ids {
+            Some(existing) => existing
+                .into_iter()
+                .filter(|id| environment_tokens.contains(id))
+                .collect(),
+            None => environment_tokens,
+        });
+    }
     let since = laravel::now().minus(i64::from(days.max(1)).days());
     let records = ApiUsageRecord::query()
         .filter(ApiUsageRecord::period_start.ge(since))
@@ -220,6 +245,9 @@ pub async fn report(
             continue;
         }
         if !in_application(token_ids.as_ref(), record.token_id) {
+            continue;
+        }
+        if actor.is_some_and(|actor| record.actor != actor) {
             continue;
         }
 
@@ -355,6 +383,7 @@ pub struct ApiUsagePoint {
 
 /// Daily request buckets, zero-filled across the whole window. Optional token
 /// and client filters keep the series small enough for charts and sparklines.
+#[allow(clippy::too_many_arguments)]
 pub async fn series(
     days: u32,
     organization_id: Option<i64>,
@@ -362,11 +391,23 @@ pub async fn series(
     token_id: Option<i64>,
     client: Option<&str>,
     application_id: Option<i64>,
+    environment_id: Option<i64>,
+    actor: Option<&str>,
 ) -> Result<Vec<ApiUsagePoint>, String> {
-    let token_ids = match application_id {
+    let mut token_ids = match application_id {
         Some(application_id) => Some(token_ids_for_application(application_id).await?),
         None => None,
     };
+    if let Some(environment_id) = environment_id {
+        let environment_tokens = token_ids_for_environment(environment_id).await?;
+        token_ids = Some(match token_ids {
+            Some(existing) => existing
+                .into_iter()
+                .filter(|id| environment_tokens.contains(id))
+                .collect(),
+            None => environment_tokens,
+        });
+    }
     let days = days.clamp(1, 365);
     let today = day_start(&laravel::now().into());
     let first = today - i64::from(days - 1) * 86_400;
@@ -393,6 +434,7 @@ pub async fn series(
         }
         if token_id.is_some_and(|token| record.token_id != token)
             || !in_application(token_ids.as_ref(), record.token_id)
+            || actor.is_some_and(|actor| record.actor != actor)
         {
             continue;
         }

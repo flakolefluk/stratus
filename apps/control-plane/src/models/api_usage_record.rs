@@ -6,6 +6,8 @@ use laravel::time::Timestamp;
 pub struct ApiUsageRecord {
     pub id: i64,
     pub organization_id: Option<i64>,
+    /// Environment binding of the token, when it has one.
+    pub environment_id: Option<i64>,
     pub token_id: i64,
     /// Self-reported client, or `unknown` when the caller sent no header.
     pub client: String,
