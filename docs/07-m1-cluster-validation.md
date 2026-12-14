@@ -8213,6 +8213,14 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Security checklist (loop 720)
+
+`docs/26-security-checklist.md` covers credentials/sealing, token policy,
+approvals, edge/network, secrets/data/backups, webhooks, supply chain, audit and
+incident response, and a pre-launch minimum.
+
+No code changed.
+
 ### Autonomy ladder guide (loop 719)
 
 `docs/25-autonomy-ladder.md` turns ADR-0010's L0-L4 into concrete tokens and
