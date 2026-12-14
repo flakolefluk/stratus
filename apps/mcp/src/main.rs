@@ -3800,6 +3800,18 @@ async fn list_resources(api: &Api) -> Result<Value, String> {
             "mimeType": "application/json",
         }),
         json!({
+            "uri": "stratus://usage/api/series",
+            "name": "usage-api-series",
+            "description": "Daily API request totals for the last 7 days",
+            "mimeType": "application/json",
+        }),
+        json!({
+            "uri": "stratus://tokens",
+            "name": "tokens",
+            "description": "API token inventory with scopes, budgets, and 24h/30d request counts",
+            "mimeType": "application/json",
+        }),
+        json!({
             "uri": "stratus://organizations",
             "name": "organizations",
             "description": "All organizations",
@@ -3954,6 +3966,14 @@ async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
         let spikes: Value = api.get("/usage/api/spikes").await?;
         return Ok(pretty(spikes));
     }
+    if uri == "stratus://usage/api/series" {
+        let series: Value = api.get("/usage/api/series?days=7").await?;
+        return Ok(pretty(series));
+    }
+    if uri == "stratus://tokens" {
+        let tokens: Value = api.get("/tokens").await?;
+        return Ok(pretty(tokens));
+    }
     if uri == "stratus://organizations" {
         let organizations: Value = api.get("/organizations").await?;
         return Ok(pretty(organizations));
@@ -4051,6 +4071,11 @@ fn prompts() -> Value {
             "arguments": []
         },
         {
+            "name": "review_token_hygiene",
+            "description": "Review the token inventory for unused, stale, or expiring credentials without revoking them.",
+            "arguments": []
+        },
+        {
             "name": "review_fleet_usage",
             "description": "Summarize API usage per token and client, including spikes, without changing budgets.",
             "arguments": [{ "name": "days", "required": false }]
@@ -4094,6 +4119,7 @@ fn prompt(name: &str, arguments: &Value) -> Result<Value, String> {
             "For environment={environment}: call list_deployments, get_deployment for the latest, then logs with tail=200. Summarize the failure and the most relevant log lines."
         ),
         "review_approvals" => "Read the stratus://approvals resource. For each pending approval report the id, subject, summary, digest, requester, and expiry. Do not call decide_approval until the human names a decision; approvals are digest-bound and a different artifact needs a new request.".to_string(),
+        "review_token_hygiene" => "Read the stratus://tokens resource. For each token report name, actor, scopes, budget use, 24h/30d requests, last client, and expiry. Flag tokens with zero requests in 30 days, idle >= 30 days, or expiry within 7 days, and note client pins or approval requirements. Do not revoke, rotate, or change scopes; ask the human first.".to_string(),
         "review_fleet_usage" => format!(
             "Read the stratus://usage/api resource (days={}) and stratus://usage/api/spikes. Report total requests, the top tokens and clients with shares, agent versus human split, and any spike above 3x baseline. Do not change budgets, scopes, or approvals; this is a read-only review.",
             arg_i64(arguments, "days", 7)

@@ -8213,6 +8213,20 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Token and series MCP resources (loop 685)
+
+Agents can inspect the fleet and its trends directly:
+
+- `stratus://tokens` returns the token inventory (scopes, budgets, 24h/30d
+  requests, last client, expiry) and `stratus://usage/api/series` returns the
+  7-day daily series.
+- `review_token_hygiene` asks for unused/stale/expiring tokens, client pins,
+  and approval requirements, explicitly without revoking or changing anything.
+
+Verified over HTTP: both resources listed and read, the inventory carried
+request counts, the series had seven points, and the prompt rendered the
+read-only instruction.
+
 ### Budget and spike alerts use the delivery log (loop 684)
 
 Organization API-budget warnings and usage-spike alerts previously made one

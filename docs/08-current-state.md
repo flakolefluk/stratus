@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **684 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **685 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -87,6 +87,7 @@
 > - **682** audit subscription client filters
 > - **683** approval inbox kind links
 > - **684** budget and spike alerts use the delivery log
+> - **685** token and series MCP resources
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -177,6 +178,8 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 685 shipped:** `stratus://tokens` and `stratus://usage/api/series`
+  resources plus a read-only `review_token_hygiene` prompt. Verified over HTTP.
 - **Loop 684 shipped:** budget and spike alerts use the retrying delivery log
   (3 attempts, delivery rows, audit attempts/id). Verified live with a
   500/500/200 listener.
