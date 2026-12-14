@@ -8213,6 +8213,15 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Roadmap (loop 727)
+
+`docs/31-roadmap.md` separates the shipped v0.1 surface from the v0.1 launch
+blockers, v0.2 (publishing, Zot/BuildKit, HA, upgrade drill), v0.3 (second
+runtime, load/cost work), v1.0 contracts, out-of-scope items, and the order in
+which items get picked.
+
+No code changed.
+
 ### Support matrix (loop 726)
 
 `docs/30-support-matrix.md` states what is supported today (Laravel Rust only,

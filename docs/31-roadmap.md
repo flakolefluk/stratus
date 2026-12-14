@@ -1,0 +1,64 @@
+# Roadmap
+
+> Status-driven, not date-driven. Each item links to the loop that shipped it
+> where applicable. Blocked items need a decision, credentials, or hardware.
+
+## v0.1 — Laravel Rust, self-hosted (current)
+
+Shipped and verified:
+
+- Control plane, operator, gateway, resource manager, CLI, MCP, dashboard.
+- Zero-downtime deploys, rollback/retry/cancel/restart, canaries, previews.
+- Managed Postgres/MySQL/Valkey/queues/buckets/Reverb, backups/restores.
+- Domains/TLS (local CA + ACME chart issuer), routes, auth, cache, rate limits.
+- Audit + webhooks, usage/quotas/alerts/digests, retention.
+- Agent-first: scopes, budgets, pins, approvals, usage/cost, MCP profiles,
+  remote MCP, fleet resources/prompts, signed no-login links.
+- Multi-cluster routing, per-cluster gateways, local-image install smoke test.
+
+Still needed for v0.1 launch: published images, a real host + domain, DNS-01
+with real credentials, keyless cosign, and a fresh-host acceptance run. See
+`docs/23-launch-checklist.md`.
+
+## v0.2 — ship it to a stranger
+
+- Publish multi-arch images (ghcr or self-hosted Zot) and pin digests.
+- Zot/BuildKit in the install path (no local binary loading).
+- Upgrade guide rehearsal from v0.1 to v0.2 on a second host.
+- HA: extra nodes, a Postgres HA operator, control-plane replicas behind a
+  service, operator leader election, gateway replicas.
+- Backups for the control-plane Postgres + sealing key as a documented drill.
+- Per-application webhook URLs for approvals; per-delivery retry UI.
+- Environment-level compute attribution (today API requests only).
+
+## v0.3 — second runtime and scale
+
+- PHP/Laravel runtime spec + image (Octane, Horizon, scheduler).
+- Runtime catalog and per-runtime doctor rules.
+- Fleet load test (many tokens, concurrent requests, approval storms,
+  budget exhaustion) and capacity guidance.
+- Cost model refinements (compute/storage/request pricing, invoices optional).
+- Audit/usage export to customer buckets at scale; retention tiers.
+
+## v1.0 — stable contracts
+
+- Stable JSON:API/OpenAPI/CLI/MCP surfaces with a deprecation policy.
+- Chart/images versioned together; last two minors upgradable.
+- Documented SLOs for control plane and edge.
+- Security review: cosign/SBOM attached, threat model updated.
+- Billing/invoices integrated if the product requires them (optional today).
+- Multi-region story (registered clusters + per-cluster edges) documented.
+
+## Explicitly out of scope
+
+- A Stratus-owned LLM agent (deploy doctor, incident bot, background reasoner).
+- Running tenant code on the control plane.
+- A hosted SaaS operated by the project.
+- Non-Kubernetes targets in v1.0 (design may allow later).
+
+## How items get picked
+
+1. A blocked v0.1 item that unblocks a real install (images/host/DNS).
+2. A correctness/security gap in the agent surface.
+3. Operator ergonomics (inbox, deliveries, usage UI).
+4. A new runtime only after the Rust path survives a stranger's install.
