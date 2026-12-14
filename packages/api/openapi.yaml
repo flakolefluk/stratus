@@ -5032,6 +5032,39 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/CurrentUsage"
+  /notifications:
+    get:
+      operationId: listNotificationDeliveries
+      summary: List recent webhook deliveries across applications
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            minimum: 1
+            maximum: 500
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: application
+          in: query
+          schema:
+            type: string
+        - name: event
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deliveries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/NotificationDeliveryRecord"
   /audit-logs:
     get:
       operationId: listAuditLogs

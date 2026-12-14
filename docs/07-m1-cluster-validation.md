@@ -8213,6 +8213,19 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Cross-application delivery inspection (loop 695)
+
+Webhook history can now be inspected globally:
+
+- `GET /api/notifications` (platform admin) lists recent deliveries with
+  `status`, `application`, `event` (exact or `prefix*`), and `limit`.
+- CLI `notification-deliveries` and MCP `stratus://notifications` expose the
+  same data; `review_webhook_failures` summarizes failures and points at the
+  per-application retry without retrying automatically.
+
+Verified live with seeded failed/delivered rows: the API and CLI returned only
+the failed probe, the MCP resource included it, and the prompt rendered.
+
 ### Architecture and threat model (loop 694)
 
 `docs/15-architecture-and-threat-model.md` documents the control/data planes,

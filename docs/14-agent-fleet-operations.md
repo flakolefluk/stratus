@@ -60,8 +60,9 @@
   `stratus://usage/api`, `/series`, `/spikes`, `/tokens` and the
   `review_fleet_usage` / `review_token_hygiene` prompts.
 - Audit: filter by `client`, `actor`, `action`, `subject`, `ip`; CSV export.
-- Webhook history: application notification log (retry endpoint) and
-  per-organization audit subscriptions.
+- Webhook history: `GET /api/notifications` (status/application/event),
+  CLI `notification-deliveries`, MCP `stratus://notifications` and
+  `review_webhook_failures`; per-application retry plus audit subscriptions.
 
 ## 5. Webhook catalog
 

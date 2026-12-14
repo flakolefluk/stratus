@@ -3820,6 +3820,12 @@ async fn list_resources(api: &Api) -> Result<Value, String> {
             "mimeType": "application/json",
         }),
         json!({
+            "uri": "stratus://notifications",
+            "name": "notifications",
+            "description": "The 50 most recent webhook deliveries across applications",
+            "mimeType": "application/json",
+        }),
+        json!({
             "uri": "stratus://organizations",
             "name": "organizations",
             "description": "All organizations",
@@ -3986,6 +3992,10 @@ async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
         let audit: Value = api.get("/audit-logs?limit=50").await?;
         return Ok(pretty(audit));
     }
+    if uri == "stratus://notifications" {
+        let deliveries: Value = api.get("/notifications?limit=50").await?;
+        return Ok(pretty(deliveries));
+    }
     if uri == "stratus://organizations" {
         let organizations: Value = api.get("/organizations").await?;
         return Ok(pretty(organizations));
@@ -4083,6 +4093,11 @@ fn prompts() -> Value {
             "arguments": []
         },
         {
+            "name": "review_webhook_failures",
+            "description": "Summarize failed webhook deliveries and suggest redelivery without retrying automatically.",
+            "arguments": []
+        },
+        {
             "name": "review_audit",
             "description": "Summarize recent audit events, focusing on denials, failures, and approval activity without changing anything.",
             "arguments": [{ "name": "limit", "required": false }]
@@ -4136,6 +4151,7 @@ fn prompt(name: &str, arguments: &Value) -> Result<Value, String> {
             "For environment={environment}: call list_deployments, get_deployment for the latest, then logs with tail=200. Summarize the failure and the most relevant log lines."
         ),
         "review_approvals" => "Read the stratus://approvals resource. For each pending approval report the id, subject, summary, digest, requester, and expiry. Do not call decide_approval until the human names a decision; approvals are digest-bound and a different artifact needs a new request.".to_string(),
+        "review_webhook_failures" => "Read the stratus://notifications resource. List failed deliveries with application, event, attempts, response code/error, and created_at. Group repeats by application/event, and suggest the application notification retry endpoint for the chosen delivery. Do not retry automatically.".to_string(),
         "review_audit" => format!(
             "Read the stratus://audit resource (limit={}). Summarize denials and failures (insufficient_scope, client_not_allowed, token_ip_not_allowed, agent_cannot_decide, approval.*, *.failed), and note the actors and clients involved. Do not mutate anything.",
             arg_i64(arguments, "limit", 50)

@@ -1018,6 +1018,17 @@ enum Command {
         #[arg(long)]
         output: Option<String>,
     },
+    /// List recent notification deliveries across applications.
+    NotificationDeliveries {
+        #[arg(long, default_value_t = 50)]
+        limit: u32,
+        #[arg(long)]
+        status: Option<String>,
+        #[arg(long)]
+        application: Option<String>,
+        #[arg(long)]
+        event: Option<String>,
+    },
     /// Show recent audit events.
     Audit {
         #[arg(long, default_value_t = 50)]
@@ -6136,6 +6147,47 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                     println!("wrote {file}");
                 }
                 None => print!("{body}"),
+            }
+        }
+        Command::NotificationDeliveries {
+            limit,
+            status,
+            application,
+            event,
+        } => {
+            let mut path = format!("/notifications?limit={limit}");
+            if let Some(status) = &status {
+                path.push_str(&format!("&status={status}"));
+            }
+            if let Some(application) = &application {
+                path.push_str(&format!("&application={application}"));
+            }
+            if let Some(event) = &event {
+                path.push_str(&format!("&event={}", url_encode(event)));
+            }
+            let rows: Vec<serde_json::Value> = client.get(&path).await?;
+
+            if cli.json {
+                println!("{}", serde_json::to_string_pretty(&rows)?);
+            } else {
+                let table = rows
+                    .iter()
+                    .map(|row| {
+                        vec![
+                            row["id"].to_string(),
+                            row["application"].as_str().unwrap_or("-").to_string(),
+                            row["event"].as_str().unwrap_or("-").to_string(),
+                            row["status"].as_str().unwrap_or("-").to_string(),
+                            row["attempts"].to_string(),
+                            row["response_code"].to_string(),
+                            row["created_at"].as_str().unwrap_or("-").to_string(),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                print_table(
+                    &["ID", "APPLICATION", "EVENT", "STATUS", "ATTEMPTS", "CODE", "CREATED"],
+                    &table,
+                );
             }
         }
         Command::Audit {

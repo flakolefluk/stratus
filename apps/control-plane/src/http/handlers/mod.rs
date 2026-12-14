@@ -31,6 +31,7 @@ pub mod invitations;
 pub mod maintenance;
 pub mod memberships;
 pub mod metrics;
+pub mod notifications;
 pub mod ops;
 pub mod organizations;
 pub mod pagination;

@@ -4,8 +4,8 @@ use crate::http::handlers::{
     applications, approvals, audit_logs, audit_subscriptions, backups, bitbucket, buckets, build_plans, caches, canary,
     clusters, commands, custom_roles, database_users, databases, deploy, deploy_hooks, deployments, domains,
     environment_members, environments, failed_jobs, github, gitlab, health, importers, invitations, maintenance,
-    memberships, metrics, ops, organizations, previews, queues, registry, resource_grants, reverb, routes,
-    scheduled_runs, search, tokens, usage, users,
+    memberships, metrics, notifications, ops, organizations, previews, queues, registry, resource_grants, reverb,
+    routes, scheduled_runs, search, tokens, usage, users,
 };
 
 pub fn routes(route: &mut Router) {
@@ -59,6 +59,7 @@ pub fn routes(route: &mut Router) {
     route.get("/usage/api/series/export", usage::api_series_export);
     route.get("/usage/api/series", usage::api_series);
     route.get("/audit-logs", audit_logs::index);
+    route.get("/notifications", notifications::index_json);
     route.get("/audit-logs/export", audit_logs::export);
     route.post("/audit-logs/prune", audit_logs::prune);
     route.post("/audit-logs/checkpoint", audit_logs::checkpoint);
