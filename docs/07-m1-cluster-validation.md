@@ -8213,6 +8213,15 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Support matrix (loop 726)
+
+`docs/30-support-matrix.md` states what is supported today (Laravel Rust only,
+with the shared platform/agent features), what is planned per runtime, the
+blocked infra items, out-of-scope work (billing, a Stratus-owned agent), and
+the compatibility contracts.
+
+No code changed.
+
 ### Final handoff state (loop 725)
 
 The handoff again records the current context position (~734k), the loop

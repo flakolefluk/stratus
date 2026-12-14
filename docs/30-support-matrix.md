@@ -1,0 +1,65 @@
+# Support matrix
+
+> What works today, what is planned, and what is intentionally out of scope.
+> v0.1 is Laravel Rust only; this table prevents accidental promises to other
+> runtimes.
+
+## Runtimes
+
+| Runtime | Build | Deploy | Scale-to-zero | Managed resources | Previews | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| Laravel Rust | yes | yes | yes | yes | yes | v0.1 supported |
+| PHP/Laravel | planned | planned | planned | yes (resource layer) | planned | v0.2+ |
+| Node/Next | planned | planned | planned | yes | planned | v0.2+ |
+| Python | planned | planned | planned | yes | planned | later |
+| Go | planned | planned | planned | yes | planned | later |
+| Ruby | planned | planned | planned | yes | planned | later |
+
+The gateway/operator/resource layers are runtime-agnostic; runtime specs define
+build commands, ports, health checks, and env injection.
+
+## Platform features (all runtimes unless noted)
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| Zero-downtime deploy/rollback/retry/cancel/restart | done | one active deployment per env |
+| Staged config, sealed snapshots, doctor | done | Rust doctor rules today |
+| Environments, replicas, autoscale, awake windows, pause/maintenance | done | |
+| Previews + DB branching | done | GitHub/GitLab/Bitbucket webhooks |
+| Postgres (CNPG), MySQL, Valkey, queues, buckets, Reverb | done | CNPG/MySQL install paths verified |
+| Backups/restore/verify/clone/schedules, PITR, read replicas | done | |
+| Domains, TLS (local CA/ACME), HTTP/3? | done (no HTTP/3) | ACME chart issuer |
+| Routes, auth, rate limits, cache, gzip, security headers | done | |
+| Metrics, logs, route traffic, wake history | done | Prometheus endpoint |
+| Audit, audit webhooks, retention | done | integrity checkpoints |
+| Usage, quotas, alerts, digests, CSV | done | |
+| Clients: API/CLI/MCP | done | remote MCP + profiles |
+| Agent fleet: scopes, budgets, pins, approvals, usage, webhooks | done | ADR-0010 |
+| Multi-cluster routing + per-cluster gateways | done | managed resources local-only |
+| Published multi-arch images / cold install | blocked | needs registry decision/host |
+| Zot/BuildKit in install path | deferred | local harness loads binaries |
+| Keyless cosign | blocked | needs OIDC identity |
+| Multi-node HA | blocked | needs nodes + Postgres HA operator |
+| DNS-01 real provider | blocked | needs DNS credentials |
+| Billing/invoices | out of scope v0.1 | usage attribution exists |
+| Stratus-owned AI agent | out of scope | external agents only |
+
+## Agent interfaces by runtime
+
+| Interface | v0.1 | Notes |
+| --- | --- | --- |
+| JSON:API + OpenAPI | done | 360 operations |
+| Rust client | done | 240 models / 360 methods |
+| TypeScript client | generated | via OpenAPI |
+| CLI | done | 306 commands |
+| MCP stdio + HTTP | done | 290 tools, 13 resources, 11 prompts |
+| Webhooks | done | retrying, signed, inspectable |
+| Terraform provider | Go, plugin protocol | app cluster field shipped |
+
+## Compatibility contracts
+
+- A runtime spec is YAML under `packages/runtime-specs/`; adding a runtime must
+  not fork the control plane.
+- Environment semantics (env vars, secrets, staged config, probes) are shared.
+- Agent security (scopes, gates, approvals, budgets, pins) is shared.
+- Anything runtime-specific belongs in the runtime image/spec, not the API.
