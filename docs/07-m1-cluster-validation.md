@@ -8213,6 +8213,15 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Environments resource and review prompt (loop 701)
+
+`stratus://environments` flattens each application's environments (app,
+replicas, scale-to-zero, paused, scheduler), and `review_environments` asks for
+a read-only summary of paused or zero-replica environments.
+
+Verified over HTTP: the resource listed/read all three environments and the
+prompt rendered.
+
 ### Final agent deploy and state validation (loop 700)
 
 The final acceptance deploy used an agent token scoped to application siren and

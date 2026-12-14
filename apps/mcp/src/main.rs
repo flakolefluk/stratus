@@ -3786,6 +3786,12 @@ async fn list_resources(api: &Api) -> Result<Value, String> {
             "mimeType": "application/json",
         }),
         json!({
+            "uri": "stratus://environments",
+            "name": "environments",
+            "description": "All environments with app, replicas, and scale-to-zero settings",
+            "mimeType": "application/json",
+        }),
+        json!({
             "uri": "stratus://usage",
             "name": "usage",
             "description": "Usage totals for the last 7 days",
@@ -3972,6 +3978,22 @@ async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
         let applications: Value = api.get("/applications").await?;
         return Ok(pretty(applications));
     }
+    if uri == "stratus://environments" {
+        let applications: Value = api.get("/applications").await?;
+        let mut environments = Vec::new();
+        for application in applications.as_array().cloned().unwrap_or_default() {
+            let Some(slug) = application.get("slug").and_then(Value::as_str) else {
+                continue;
+            };
+            if let Ok(rows) = api
+                .get::<Value>(&format!("/applications/{}/environments", urlencode(slug)))
+                .await
+            {
+                environments.extend(rows.as_array().cloned().unwrap_or_default());
+            }
+        }
+        return Ok(pretty(Value::Array(environments)));
+    }
     if uri == "stratus://usage" {
         let usage: Value = api.get("/usage?days=7").await?;
         return Ok(pretty(usage));
@@ -4091,6 +4113,11 @@ fn prompts() -> Value {
             "arguments": [{ "name": "days", "required": false }]
         },
         {
+            "name": "review_environments",
+            "description": "Summarize environments, scale-to-zero state, and any paused or unhealthy ones without changing them.",
+            "arguments": []
+        },
+        {
             "name": "troubleshoot_environment",
             "description": "Inspect deployments and logs for an environment.",
             "arguments": [{ "name": "environment", "required": true }]
@@ -4155,6 +4182,7 @@ fn prompt(name: &str, arguments: &Value) -> Result<Value, String> {
             "Call get_usage with days={} and organization when relevant, then summarize totals and any limits above 80%.",
             arg_i64(arguments, "days", 7)
         ),
+        "review_environments" => "Read the stratus://environments resource. For each environment report application, replicas, scale-to-zero, paused state, and scheduler. Flag paused environments, zero-replica non-scaled environments, and anything that looks stale. Do not change replicas or pause state.".to_string(),
         "troubleshoot_environment" => format!(
             "For environment={environment}: call list_deployments, get_deployment for the latest, then logs with tail=200. Summarize the failure and the most relevant log lines."
         ),

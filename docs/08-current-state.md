@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **700 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **701 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -103,6 +103,7 @@
 > - **698** environment and actor usage filters
 > - **699** generated environment-variable index
 > - **700** final agent deploy and state validation
+> - **701** environments MCP resource and prompt
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -194,6 +195,8 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 701 shipped:** `stratus://environments` resource and read-only
+  `review_environments` prompt. Verified over HTTP.
 - **Loop 700 shipped:** final deploy 249 from an environment-scoped agent
   token, staging URL 200, environment/actor-filtered usage, doctor and live
   checks green, production back at 0, disk 3.7 GB.
