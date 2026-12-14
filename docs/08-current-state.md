@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **702 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **703 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -105,6 +105,7 @@
 > - **700** final agent deploy and state validation
 > - **701** environments MCP resource and prompt
 > - **702** fleet overview command
+> - **703** generated changelog
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -196,6 +197,8 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 703 shipped:** `CHANGELOG.md` generated from the last 400 commits,
+  linked from README.
 - **Loop 702 shipped:** `stratus fleet` one-screen overview (usage split,
   tokens, top client, approvals, spikes, expiring). Verified live; leftover
   probe tokens removed.

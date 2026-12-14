@@ -8213,6 +8213,13 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Generated changelog (loop 703)
+
+`CHANGELOG.md` is generated from the last 400 commits (7 dates) with loop
+verification left in docs/07 and the handoff in docs/08. README links it.
+
+No code changed.
+
 ### Fleet overview command (loop 702)
 
 `stratus fleet [--days N]` prints one screen: requests split by agent/human,

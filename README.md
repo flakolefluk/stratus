@@ -52,6 +52,12 @@ deploy/compose/         Local dependencies (Postgres, Valkey, Zot, BuildKit)
 docs/                   Teardown, plan, ADRs, Siren contract
 ```
 
+## Changelog
+
+See [`CHANGELOG.md`](CHANGELOG.md) for the generated commit history and
+[`docs/07-m1-cluster-validation.md`](docs/07-m1-cluster-validation.md) for the
+per-loop verification record.
+
 ## Status
 
 - Domain crate: **37 passing tests** (`make test`).
