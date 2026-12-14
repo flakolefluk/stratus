@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **679 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **680 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -82,6 +82,7 @@
 > - **677** usage bucket retention
 > - **678** usage series and spike CSV exports
 > - **679** notification delivery retention
+> - **680** usage filters by application
 >
 > Remaining v1.0: published images, Zot/BuildKit in the install path, a real
 > host, keyless cosign, and multi-node HA.
@@ -172,6 +173,9 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 680 shipped:** usage filters by application. Report, series, and
+  spikes accept `application` (slug), CLI/MCP expose it, and unknown slugs are
+  404. Verified live with a siren-scoped token.
 - **Loop 679 shipped:** notification delivery retention.
   `notifications:prune` removes `notification_deliveries` past
   `STRATUS_NOTIFICATION_RETENTION_DAYS` (30) daily with dry run and audit.

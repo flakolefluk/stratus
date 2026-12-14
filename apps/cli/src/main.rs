@@ -964,6 +964,9 @@ enum Command {
         days: u32,
         #[arg(long)]
         organization: Option<String>,
+        /// Application slug.
+        #[arg(long)]
+        application: Option<String>,
     },
     /// Show daily API request totals.
     UsageApiSeries {
@@ -975,6 +978,9 @@ enum Command {
         token: Option<i64>,
         #[arg(long)]
         client: Option<String>,
+        /// Application slug.
+        #[arg(long)]
+        application: Option<String>,
         /// Write CSV to this file instead of a table.
         #[arg(long)]
         output: Option<String>,
@@ -983,6 +989,9 @@ enum Command {
     UsageApiSpikes {
         #[arg(long)]
         organization: Option<String>,
+        /// Application slug.
+        #[arg(long)]
+        application: Option<String>,
         /// Write CSV to this file instead of a table.
         #[arg(long)]
         output: Option<String>,
@@ -5931,10 +5940,17 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 None => print!("{body}"),
             }
         }
-        Command::UsageApi { days, organization } => {
+        Command::UsageApi {
+            days,
+            organization,
+            application,
+        } => {
             let mut path = format!("/usage/api?days={days}");
             if let Some(organization) = organization {
                 path.push_str(&format!("&organization={organization}"));
+            }
+            if let Some(application) = application {
+                path.push_str(&format!("&application={application}"));
             }
             let report: serde_json::Value = client.get(&path).await?;
 
@@ -5982,9 +5998,13 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             organization,
             token,
             client: client_filter,
+            application,
             output,
         } => {
             let mut path = format!("/usage/api/series?days={days}");
+            if let Some(application) = &application {
+                path.push_str(&format!("&application={application}"));
+            }
             if let Some(organization) = organization {
                 path.push_str(&format!("&organization={organization}"));
             }
@@ -6013,10 +6033,22 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 }
             }
         }
-        Command::UsageApiSpikes { organization, output } => {
+        Command::UsageApiSpikes {
+            organization,
+            application,
+            output,
+        } => {
             let mut path = "/usage/api/spikes".to_string();
+            let mut query = Vec::new();
             if let Some(organization) = organization {
-                path.push_str(&format!("?organization={organization}"));
+                query.push(format!("organization={organization}"));
+            }
+            if let Some(application) = application {
+                query.push(format!("application={application}"));
+            }
+            if !query.is_empty() {
+                path.push('?');
+                path.push_str(&query.join("&"));
             }
             let spikes: serde_json::Value = client.get(&path).await?;
 

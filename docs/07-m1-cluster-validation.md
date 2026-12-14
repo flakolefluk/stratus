@@ -8213,6 +8213,19 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Usage filters by application (loop 680)
+
+Attribution can be narrowed to one application:
+
+- `/usage/api`, `/usage/api/series` (+ CSV), and `/usage/api/spikes` (+ CSV)
+  accept `application` (slug); tokens bound to that application are selected,
+  unbound/platform tokens are excluded, and an unknown slug is `404`.
+- CLI usage-api/series/spikes and MCP get_api_usage/series/spikes accept it.
+
+Verified live: a token scoped to siren produced rows under
+`application=siren` and excluded the platform token; the series and CSV
+matched; CLI and MCP returned the probe token.
+
 ### Notification delivery retention (loop 679)
 
 Webhook history also grew without bound. `notifications:prune` deletes

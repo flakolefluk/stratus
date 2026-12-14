@@ -4826,6 +4826,10 @@ paths:
           in: query
           schema:
             type: string
+        - name: application
+          in: query
+          schema:
+            type: string
       responses:
         "200":
           description: API usage report
@@ -4857,6 +4861,10 @@ paths:
           in: query
           schema:
             type: string
+        - name: application
+          in: query
+          schema:
+            type: string
       responses:
         "200":
           description: Daily buckets
@@ -4872,6 +4880,10 @@ paths:
       summary: Tokens whose last 24 hours dwarf their prior weekly API volume
       parameters:
         - name: organization
+          in: query
+          schema:
+            type: string
+        - name: application
           in: query
           schema:
             type: string
@@ -4906,6 +4918,10 @@ paths:
           in: query
           schema:
             type: string
+        - name: application
+          in: query
+          schema:
+            type: string
       responses:
         "200":
           description: CSV daily series
@@ -4919,6 +4935,10 @@ paths:
       summary: Download the current usage spikes as CSV
       parameters:
         - name: organization
+          in: query
+          schema:
+            type: string
+        - name: application
           in: query
           schema:
             type: string

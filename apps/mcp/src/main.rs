@@ -3074,7 +3074,8 @@ fn tools() -> Value {
                 "type": "object",
                 "properties": {
                     "days": { "type": "integer", "default": 7 },
-                    "organization": { "type": "string" }
+                    "organization": { "type": "string" },
+                    "application": { "type": "string" }
                 }
             }
         },
@@ -3085,7 +3086,8 @@ fn tools() -> Value {
                 "type": "object",
                 "properties": {
                     "days": { "type": "integer", "default": 30 },
-                    "organization": { "type": "string" }
+                    "organization": { "type": "string" },
+                    "application": { "type": "string" }
                 }
             }
         },
@@ -3098,7 +3100,8 @@ fn tools() -> Value {
                     "days": { "type": "integer", "default": 30, "minimum": 1, "maximum": 365 },
                     "organization": { "type": "string" },
                     "token": { "type": "integer" },
-                    "client": { "type": "string" }
+                    "client": { "type": "string" },
+                    "application": { "type": "string" }
                 }
             }
         },
@@ -3108,7 +3111,8 @@ fn tools() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "organization": { "type": "string" }
+                    "organization": { "type": "string" },
+                    "application": { "type": "string" }
                 }
             }
         },
@@ -5453,6 +5457,9 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             if let Some(organization) = arguments.get("organization").and_then(Value::as_str) {
                 path.push_str(&format!("&organization={organization}"));
             }
+            if let Some(application) = arguments.get("application").and_then(Value::as_str) {
+                path.push_str(&format!("&application={application}"));
+            }
             let report: Value = api.get(&path).await?;
             pretty(report)
         }
@@ -5461,6 +5468,9 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             let mut path = format!("/usage/api?days={days}");
             if let Some(organization) = arguments.get("organization").and_then(Value::as_str) {
                 path.push_str(&format!("&organization={organization}"));
+            }
+            if let Some(application) = arguments.get("application").and_then(Value::as_str) {
+                path.push_str(&format!("&application={application}"));
             }
             let report: Value = api.get(&path).await?;
             pretty(report)
@@ -5477,13 +5487,24 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             if let Some(client) = arguments.get("client").and_then(Value::as_str) {
                 path.push_str(&format!("&client={}", urlencode(client)));
             }
+            if let Some(application) = arguments.get("application").and_then(Value::as_str) {
+                path.push_str(&format!("&application={}", urlencode(application)));
+            }
             let points: Value = api.get(&path).await?;
             pretty(points)
         }
         "get_api_usage_spikes" => {
             let mut path = "/usage/api/spikes".to_string();
+            let mut query = Vec::new();
             if let Some(organization) = arguments.get("organization").and_then(Value::as_str) {
-                path.push_str(&format!("?organization={organization}"));
+                query.push(format!("organization={organization}"));
+            }
+            if let Some(application) = arguments.get("application").and_then(Value::as_str) {
+                query.push(format!("application={}", urlencode(application)));
+            }
+            if !query.is_empty() {
+                path.push('?');
+                path.push_str(&query.join("&"));
             }
             let spikes: Value = api.get(&path).await?;
             pretty(spikes)

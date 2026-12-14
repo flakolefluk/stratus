@@ -124,6 +124,22 @@ pub async fn record(token: &ApiToken, client: Option<&str>) {
     }
 }
 
+/// Token ids bound to an application, for application-scoped reports.
+pub async fn token_ids_for_application(application_id: i64) -> Result<Vec<i64>, String> {
+    Ok(ApiToken::query()
+        .filter(ApiToken::application_id.eq(application_id))
+        .get()
+        .await
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .map(|token| token.id)
+        .collect())
+}
+
+fn in_application(token_ids: Option<&Vec<i64>>, token_id: i64) -> bool {
+    token_ids.is_none_or(|ids| ids.contains(&token_id))
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct ApiUsageClient {
     pub client: String,
@@ -171,7 +187,12 @@ pub async fn report(
     days: u32,
     organization_id: Option<i64>,
     allowed_organizations: Option<Vec<i64>>,
+    application_id: Option<i64>,
 ) -> Result<ApiUsageReport, String> {
+    let token_ids = match application_id {
+        Some(application_id) => Some(token_ids_for_application(application_id).await?),
+        None => None,
+    };
     let since = laravel::now().minus(i64::from(days.max(1)).days());
     let records = ApiUsageRecord::query()
         .filter(ApiUsageRecord::period_start.ge(since))
@@ -196,6 +217,9 @@ pub async fn report(
             continue;
         }
         if record.organization_id.is_none() && allowed_organizations.is_some() {
+            continue;
+        }
+        if !in_application(token_ids.as_ref(), record.token_id) {
             continue;
         }
 
@@ -337,7 +361,12 @@ pub async fn series(
     allowed_organizations: Option<Vec<i64>>,
     token_id: Option<i64>,
     client: Option<&str>,
+    application_id: Option<i64>,
 ) -> Result<Vec<ApiUsagePoint>, String> {
+    let token_ids = match application_id {
+        Some(application_id) => Some(token_ids_for_application(application_id).await?),
+        None => None,
+    };
     let days = days.clamp(1, 365);
     let today = day_start(&laravel::now().into());
     let first = today - i64::from(days - 1) * 86_400;
@@ -362,7 +391,9 @@ pub async fn series(
         {
             continue;
         }
-        if token_id.is_some_and(|token| record.token_id != token) {
+        if token_id.is_some_and(|token| record.token_id != token)
+            || !in_application(token_ids.as_ref(), record.token_id)
+        {
             continue;
         }
         if client.is_some_and(|client| record.client != client) {

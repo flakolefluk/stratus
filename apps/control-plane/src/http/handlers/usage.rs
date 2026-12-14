@@ -56,6 +56,20 @@ async fn visible_organizations(allowed: Option<&Vec<i64>>) -> Result<Vec<serde_j
         .collect())
 }
 
+async fn resolve_application(slug: Option<&String>) -> Result<Option<i64>, Response> {
+    let Some(slug) = slug.map(|slug| slug.trim()).filter(|slug| !slug.is_empty()) else {
+        return Ok(None);
+    };
+    let application = crate::models::Application::query()
+        .filter(crate::models::Application::slug.eq(slug.to_string()))
+        .first()
+        .await
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response())?
+        .ok_or_else(|| (StatusCode::NOT_FOUND, "application not found").into_response())?;
+
+    Ok(Some(application.id))
+}
+
 async fn report(query: &UsageQuery) -> Result<usage::UsageReport, Response> {
     let (organization_id, allowed) = scope(query.organization.as_ref()).await?;
 
@@ -140,12 +154,15 @@ pub struct ApiUsageQuery {
     days: u32,
     #[validate(max_length(120))]
     organization: Option<String>,
+    #[validate(max_length(255))]
+    application: Option<String>,
 }
 
 async fn api_report(query: &ApiUsageQuery) -> Result<api_usage::ApiUsageReport, Response> {
     let (organization_id, allowed) = scope(query.organization.as_ref()).await?;
+    let application_id = resolve_application(query.application.as_ref()).await?;
 
-    api_usage::report(query.days, organization_id, allowed)
+    api_usage::report(query.days, organization_id, allowed, application_id)
         .await
         .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())
 }
@@ -168,6 +185,8 @@ pub struct ApiSeriesQuery {
     token: Option<i64>,
     #[validate(max_length(100))]
     client: Option<String>,
+    #[validate(max_length(255))]
+    application: Option<String>,
 }
 
 /// Daily request buckets for charts and sparklines.
@@ -177,12 +196,18 @@ pub async fn api_series(Query(query): Query<ApiSeriesQuery>) -> Response {
         Err(response) => return response,
     };
 
+    let application_id = match resolve_application(query.application.as_ref()).await {
+        Ok(application_id) => application_id,
+        Err(response) => return response,
+    };
+
     match api_usage::series(
         query.days,
         organization_id,
         allowed,
         query.token,
         query.client.as_deref(),
+        application_id,
     )
     .await
     {
@@ -198,6 +223,18 @@ pub async fn api_spikes(Query(query): Query<ApiUsageQuery>) -> Response {
         Err(response) => return response,
     };
 
+    let application_id = match resolve_application(query.application.as_ref()).await {
+        Ok(application_id) => application_id,
+        Err(response) => return response,
+    };
+    let token_ids = match application_id {
+        Some(application_id) => match api_usage::token_ids_for_application(application_id).await {
+            Ok(ids) => Some(ids),
+            Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+        },
+        None => None,
+    };
+
     match api_usage::spikes().await {
         Ok(mut spikes) => {
             spikes.retain(|spike| {
@@ -205,6 +242,7 @@ pub async fn api_spikes(Query(query): Query<ApiUsageQuery>) -> Response {
                     && allowed
                         .as_ref()
                         .is_none_or(|ids| spike.organization_id.is_some_and(|id| ids.contains(&id)))
+                    && token_ids.as_ref().is_none_or(|ids| ids.contains(&spike.token_id))
             });
             Json(spikes).into_response()
         }
@@ -218,12 +256,17 @@ pub async fn api_series_export(Query(query): Query<ApiSeriesQuery>) -> Response 
         Ok(scope) => scope,
         Err(response) => return response,
     };
+    let application_id = match resolve_application(query.application.as_ref()).await {
+        Ok(application_id) => application_id,
+        Err(response) => return response,
+    };
     let points = match api_usage::series(
         query.days,
         organization_id,
         allowed,
         query.token,
         query.client.as_deref(),
+        application_id,
     )
     .await
     {
@@ -252,12 +295,24 @@ pub async fn api_spikes_export(Query(query): Query<ApiUsageQuery>) -> Response {
         Ok(spikes) => spikes,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
+    let application_id = match resolve_application(query.application.as_ref()).await {
+        Ok(application_id) => application_id,
+        Err(response) => return response,
+    };
+    let token_ids = match application_id {
+        Some(application_id) => match api_usage::token_ids_for_application(application_id).await {
+            Ok(ids) => Some(ids),
+            Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+        },
+        None => None,
+    };
     let mut csv = String::from("token_id,token,actor,organization_id,requests_24h,baseline_daily,factor\n");
     for spike in spikes.into_iter().filter(|spike| {
         organization_id.is_none_or(|id| spike.organization_id == Some(id))
             && allowed
                 .as_ref()
                 .is_none_or(|ids| spike.organization_id.is_some_and(|id| ids.contains(&id)))
+            && token_ids.as_ref().is_none_or(|ids| ids.contains(&spike.token_id))
     }) {
         csv.push_str(&format!(
             "{},{},{},{},{},{:.2},{:.2}\n",
@@ -342,10 +397,10 @@ pub async fn page(Query(query): Query<UsageQuery>) -> laravel::Result<Page> {
         }
     };
     let organizations = visible_organizations(allowed.as_ref()).await.unwrap_or_default();
-    let series = api_usage::series(query.days, organization_id, allowed.clone(), None, None)
+    let series = api_usage::series(query.days, organization_id, allowed.clone(), None, None, None)
         .await
         .unwrap_or_default();
-    let api = api_usage::report(query.days, organization_id, allowed)
+    let api = api_usage::report(query.days, organization_id, allowed, None)
         .await
         .unwrap_or(api_usage::ApiUsageReport {
             days: query.days,
