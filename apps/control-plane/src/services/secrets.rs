@@ -529,22 +529,7 @@ impl EnvironmentSecrets {
     }
 
     pub async fn delete(&self, environment: &str) -> Result<(), String> {
-        let secrets: Api<Secret> = Api::namespaced(self.client.clone(), &self.namespace);
-        let name = format!("{environment}-secrets");
-
-        if secrets
-            .get_opt(&name)
-            .await
-            .map_err(|error| error.to_string())?
-            .is_some()
-        {
-            secrets
-                .delete(&name, &Default::default())
-                .await
-                .map_err(|error| error.to_string())?;
-        }
-
-        Ok(())
+        self.delete_named(&format!("{environment}-secrets")).await
     }
 }
 

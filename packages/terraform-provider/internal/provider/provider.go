@@ -99,6 +99,8 @@ func (p *stratusProvider) Resources(_ context.Context) []func() resource.Resourc
 		NewEnvironmentSecretResource,
 		NewClusterResource,
 		NewOrganizationResource,
+		NewOrganizationSecretResource,
+		NewReverbResource,
 	}
 }
 
@@ -114,6 +116,10 @@ func (p *stratusProvider) DataSources(_ context.Context) []func() datasource.Dat
 		NewCacheDataSource,
 		NewQueueDataSource,
 		NewBucketDataSource,
+		NewTokenDataSource,
+		NewEnvironmentVariablesDataSource,
+		NewEnvironmentSecretsDataSource,
+		NewOrganizationSecretsDataSource,
 	}
 }
 

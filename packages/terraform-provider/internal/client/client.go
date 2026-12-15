@@ -175,6 +175,79 @@ func (c *Client) DeleteEnvironment(ctx context.Context, slug string) error {
 	return c.do(ctx, http.MethodDelete, "/api/environments/"+slug, nil, nil)
 }
 
+// ReverbStatus is the managed WebSocket state for an environment.
+type ReverbStatus struct {
+	Enabled        bool     `json:"enabled"`
+	Name           string   `json:"name"`
+	Hosts          []string `json:"hosts"`
+	Replicas       *int64   `json:"replicas"`
+	AllowedOrigins []string `json:"allowed_origins"`
+	ReadyReplicas  *int64   `json:"ready_replicas"`
+	URL            *string  `json:"url"`
+	Image          *string  `json:"image"`
+}
+
+// AttachReverbInput is the POST body for managed Reverb.
+type AttachReverbInput struct {
+	Host           *string `json:"host,omitempty"`
+	Replicas       *int64  `json:"replicas,omitempty"`
+	AllowedOrigins *string `json:"allowed_origins,omitempty"`
+}
+
+// GetReverb returns managed Reverb state for an environment.
+func (c *Client) GetReverb(ctx context.Context, environment string) (*ReverbStatus, error) {
+	var status ReverbStatus
+	path := fmt.Sprintf("/api/environments/%s/reverb", environment)
+	if err := c.do(ctx, http.MethodGet, path, nil, &status); err != nil {
+		return nil, err
+	}
+	return &status, nil
+}
+
+// AttachReverb creates or updates the environment's Reverb resource.
+func (c *Client) AttachReverb(ctx context.Context, environment string, input AttachReverbInput) (*ReverbStatus, error) {
+	var status ReverbStatus
+	path := fmt.Sprintf("/api/environments/%s/reverb", environment)
+	if err := c.do(ctx, http.MethodPost, path, input, &status); err != nil {
+		return nil, err
+	}
+	return &status, nil
+}
+
+// DetachReverb removes the environment's Reverb resource.
+func (c *Client) DetachReverb(ctx context.Context, environment string) error {
+	path := fmt.Sprintf("/api/environments/%s/reverb", environment)
+	return c.do(ctx, http.MethodDelete, path, nil, nil)
+}
+
+// OrganizationSecrets lists shared organization secret keys.
+type OrganizationSecrets struct {
+	Organization string   `json:"organization"`
+	Keys         []string `json:"keys"`
+}
+
+// ListOrganizationSecretKeys returns organization-wide secret key names.
+func (c *Client) ListOrganizationSecretKeys(ctx context.Context, organization string) ([]string, error) {
+	var response OrganizationSecrets
+	path := fmt.Sprintf("/api/organizations/%s/secrets", organization)
+	if err := c.do(ctx, http.MethodGet, path, nil, &response); err != nil {
+		return nil, err
+	}
+	return response.Keys, nil
+}
+
+// SetOrganizationSecrets merges organization-wide secrets.
+func (c *Client) SetOrganizationSecrets(ctx context.Context, organization string, values map[string]string) error {
+	path := fmt.Sprintf("/api/organizations/%s/secrets", organization)
+	return c.do(ctx, http.MethodPut, path, map[string]any{"secrets": values}, nil)
+}
+
+// DeleteOrganizationSecret removes one organization-wide secret.
+func (c *Client) DeleteOrganizationSecret(ctx context.Context, organization, key string) error {
+	path := fmt.Sprintf("/api/organizations/%s/secrets/%s", organization, key)
+	return c.do(ctx, http.MethodDelete, path, nil, nil)
+}
+
 // CreateOrganizationInput is the POST /organizations body.
 type CreateOrganizationInput struct {
 	Name                  string  `json:"name"`
@@ -435,6 +508,9 @@ type Token struct {
 	AllowedClients    *string `json:"allowed_clients"`
 	AllowedIPs        *string `json:"allowed_ips"`
 	RateLimitOverride *int64  `json:"rate_limit_override"`
+	BudgetUsed        int64   `json:"budget_used"`
+	BudgetRemaining   *int64  `json:"budget_remaining"`
+	LastUsedClient    *string `json:"last_used_client"`
 	CreatedAt         string  `json:"created_at"`
 }
 
@@ -476,6 +552,20 @@ func (c *Client) FindToken(ctx context.Context, id int64) (*Token, error) {
 	}
 	for i := range tokens {
 		if tokens[i].ID == id {
+			return &tokens[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// FindTokenByName returns the token with the given name, or nil.
+func (c *Client) FindTokenByName(ctx context.Context, name string) (*Token, error) {
+	tokens, err := c.ListTokens(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range tokens {
+		if tokens[i].Name == name {
 			return &tokens[i], nil
 		}
 	}

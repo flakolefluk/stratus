@@ -197,6 +197,22 @@ organization. Import by slug. Destroy is refused while applications remain, so
 remove or migrate them first. Quota values left unset remain unlimited (or the
 platform default for the alert threshold).
 
+### `stratus_organization_secret`
+
+```hcl
+resource "stratus_organization_secret" "shared_token" {
+  organization = stratus_organization.team.slug
+  key          = "SHARED_API_TOKEN"
+  value        = var.shared_token # write-only, sensitive
+}
+```
+
+The value is write-only; reads verify the key exists without returning it.
+`organization`/`key` replace the value, changes merge through the retrying
+organization-secret path, and destroy removes the key. Import as
+`<organization>/<key>`; the value must be supplied again in configuration.
+Deleting an organization now also removes its shared-secret Secret.
+
 ### `stratus_cluster`
 
 ```hcl
@@ -214,6 +230,22 @@ All fields replace the registration; the kubeconfig is sensitive and sealed at
 rest by the control plane. The resource reports `id`/name, API URL, namespace,
 edge URL, and edge namespace. Import by cluster name (kubeconfig is not
 returned by the API).
+
+### `stratus_reverb`
+
+```hcl
+resource "stratus_reverb" "socket" {
+  environment     = stratus_environment.production.slug
+  host            = "ws.app.example.com" # optional; derived when omitted
+  replicas        = 2
+  allowed_origins = "app.example.com"
+}
+```
+
+The environment must have an image before Reverb can attach. Replica count and
+origin hosts update in place; destroy detaches the Reverb CR and removes its
+injected variables. `enabled`, `host`, `ready_replicas`, `url`, and `image` are
+reported by the control plane.
 
 ### `stratus_database`
 
@@ -346,6 +378,22 @@ data "stratus_bucket" "assets" {
   application = "my-app"
   name        = "assets"
 }
+
+data "stratus_token" "ci" {
+  name = "ci-deploy"
+}
+
+data "stratus_environment_variables" "production" {
+  environment = "production"
+}
+
+data "stratus_environment_secrets" "production" {
+  environment = "production"
+}
+
+data "stratus_organization_secrets" "team" {
+  organization = "team"
+}
 ```
 
 `stratus_organization` exposes the numeric `id` that `stratus_application`
@@ -355,7 +403,10 @@ build commands, notification/log/build settings, and approval webhook URL;
 `stratus_cluster`, `stratus_domain`, and `stratus_preview` expose their
 registered/attached metadata and status; `stratus_database`, `stratus_cache`,
 `stratus_queue`, and `stratus_bucket` expose their specs, endpoints, readiness,
-and policy fields without managing them.
+and policy fields without managing them; `stratus_token` exposes a token
+summary (never the plaintext), the expanded `stratus_organization` data source
+exposes quotas, alerts, retention, and API policy, and the variables/secrets
+data sources expose non-secret values or key names only.
 
 ## Import
 
@@ -374,6 +425,7 @@ terraform import stratus_environment.production siren/staging
 terraform import stratus_domain.app production/app.example.com
 terraform import stratus_cluster.alt alt
 terraform import stratus_organization.team team
+terraform import stratus_organization_secret.shared_token team/SHARED_API_TOKEN
 terraform import stratus_database.main siren/siren-db
 terraform import stratus_cache.main siren/siren-cache
 terraform import stratus_queue.worker siren/siren-worker
@@ -447,6 +499,7 @@ in `~/.local/bin`.
 
 ## Scope
 
-v0.1 covers organizations, applications, environments, domains, previews,
-tokens, clusters, environment variables/secrets, databases, caches, queues,
-and buckets. The client (`internal/client`) is the only place that talks HTTP.
+v0.1 covers organizations (including shared secrets), applications,
+environments, domains, previews, tokens, clusters, managed Reverb, environment
+variables/secrets, databases, caches, queues, and buckets. The client
+(`internal/client`) is the only place that talks HTTP.

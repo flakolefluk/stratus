@@ -8213,6 +8213,59 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Terraform environment-secret data sources (loop 751)
+
+Added `stratus_environment_variables` (a map of non-secret variables including
+staged edits), `stratus_environment_secrets` (secret key names only), and
+`stratus_organization_secrets` (shared key names only). The organization-secret
+data source is tested after the secret resource so it resolves the newly
+created key.
+
+Verified live: the probe environment exposed an empty variable map and no
+environment secret keys; the probe organization exposed
+`TF_SHARED_SECRET`; the stack cleaned up and the dev release stayed healthy.
+
+### Terraform `stratus_reverb` resource (loop 752)
+
+Added `stratus_reverb` for managed WebSockets. It attaches by environment,
+supports host/replicas/allowed origin hosts, reports enabled/host/ready
+replicas/URL/image, updates in place, and detaches on destroy. The environment
+must already have an image (the provider acceptance probe sets
+`stratus/control-plane:local`).
+
+Verified live in the acceptance stack: Terraform attached Reverb to the probe
+environment with replica 1 and origin host `app.example.com`, read back
+`enabled = true` with a derived host, and destroyed the stack. Pods and Jobs
+returned to the dev baseline after cleanup.
+
+### Terraform token and organization data sources (loop 750)
+
+Added a `stratus_token` data source (lookup by name; exposes actor, scopes,
+budget usage, client/IP/rate policy, expiry, and last client, never the
+plaintext) and expanded `stratus_organization` to expose the same quotas,
+alerts, retention, and API policy fields as the resource.
+
+Verified live after the control-plane restart: the data sources resolved the
+probe token and organization with the expected `read` scope, budget 10, quota
+2, and API budget 100 while the resources existed; destroy cleaned the stack
+and left 6 pods/0 Jobs.
+
+### Terraform organization secret + cleanup (loop 749)
+
+Added `stratus_organization_secret` for write-only shared organization secrets
+(merge on create/update, key-presence read, delete on destroy, import as
+`<organization>/<key>`). The live acceptance run exposed a real cleanup bug:
+deleting an organization left `org-<slug>-secrets` behind. `Organization`
+deletion now deletes that Secret after its applications are removed.
+
+Verified live after rebuilding/restarting the control plane:
+
+- Terraform created `TF_SHARED_SECRET`, rotated it on the second step, and
+  imported the key; the probe organization was then destroyed.
+- No `org-tfprobe-org-secrets` Secret, `tfprobe-org` row, or tfprobe
+  app/domain/cluster/token rows remained; 0 Jobs, 6 pods.
+- Provider/client tests and both acceptance tests passed.
+
 ### Terraform managed-resource data sources (loop 748)
 
 Added read-only data sources for managed databases, caches, queues, and

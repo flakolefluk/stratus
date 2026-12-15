@@ -53,6 +53,13 @@ resource "stratus_environment" "probe" {
   name        = "Production"
   slug        = "tfprobe-production"
   branch      = %q
+  image       = "stratus/control-plane:local"
+}
+
+resource "stratus_reverb" "probe" {
+  environment     = stratus_environment.probe.slug
+  replicas        = 1
+  allowed_origins = "app.example.com"
 }
 
 resource "stratus_database" "probe" {
@@ -157,6 +164,26 @@ data "stratus_bucket" "probe" {
   name        = stratus_bucket.probe.name
 }
 
+data "stratus_token" "probe" {
+  name = stratus_token.probe.name
+}
+
+data "stratus_organization" "probe" {
+  slug = stratus_organization.probe.slug
+}
+
+data "stratus_organization_secrets" "probe" {
+  organization = stratus_organization_secret.probe.organization
+}
+
+data "stratus_environment_variables" "probe" {
+  environment = stratus_environment.probe.slug
+}
+
+data "stratus_environment_secrets" "probe" {
+  environment = stratus_environment.probe.slug
+}
+
 resource "stratus_organization" "probe" {
   name                  = "Terraform Org"
   slug                  = "tfprobe-org"
@@ -165,7 +192,13 @@ resource "stratus_organization" "probe" {
   usage_alert_threshold = 70
   api_request_budget    = 100
 }
-`, endpoint, token, branch, branch, branch, branch, branch, branch, eviction, maxWorkers, bucketRegion, branch, maxWorkers)
+
+resource "stratus_organization_secret" "probe" {
+  organization = stratus_organization.probe.slug
+  key          = "TF_SHARED_SECRET"
+  value        = "shared-%s"
+}
+`, endpoint, token, branch, branch, branch, branch, branch, branch, eviction, maxWorkers, bucketRegion, branch, maxWorkers, branch)
 	}
 
 	resource.Test(t, resource.TestCase{
@@ -191,6 +224,9 @@ resource "stratus_organization" "probe" {
 					resource.TestCheckResourceAttr("stratus_application.probe", "wake_alert_ms", "4000"),
 					resource.TestCheckResourceAttr("stratus_environment.probe", "slug", "tfprobe-production"),
 					resource.TestCheckResourceAttrSet("stratus_environment.probe", "host"),
+					resource.TestCheckResourceAttr("stratus_reverb.probe", "enabled", "true"),
+					resource.TestCheckResourceAttr("stratus_reverb.probe", "replicas", "1"),
+					resource.TestCheckResourceAttrSet("stratus_reverb.probe", "host"),
 					resource.TestCheckResourceAttr("stratus_database.probe", "version", "external"),
 					resource.TestCheckResourceAttr("stratus_database.probe", "host", "127.0.0.1"),
 					resource.TestCheckResourceAttr("stratus_database.probe", "port", "5432"),
@@ -224,6 +260,7 @@ resource "stratus_organization" "probe" {
 					resource.TestCheckResourceAttr("stratus_organization.probe", "max_applications", "2"),
 					resource.TestCheckResourceAttr("stratus_organization.probe", "usage_alert_threshold", "70"),
 					resource.TestCheckResourceAttr("stratus_organization.probe", "api_request_budget", "100"),
+					resource.TestCheckResourceAttr("stratus_organization_secret.probe", "value", "shared-main"),
 					resource.TestCheckResourceAttr("data.stratus_cluster.probe", "namespace", "tfprobe-ns"),
 					resource.TestCheckResourceAttr("data.stratus_cluster.probe", "edge_namespace", "stratus-edge"),
 					resource.TestCheckResourceAttr("data.stratus_domain.probe", "status", "active"),
@@ -237,6 +274,16 @@ resource "stratus_organization" "probe" {
 					resource.TestCheckResourceAttr("data.stratus_queue.probe", "max_workers", "2"),
 					resource.TestCheckResourceAttr("data.stratus_bucket.probe", "region", "us-east-1"),
 					resource.TestCheckResourceAttr("data.stratus_bucket.probe", "bucket_name", "probe"),
+					resource.TestCheckResourceAttr("data.stratus_token.probe", "actor", "human"),
+					resource.TestCheckResourceAttr("data.stratus_token.probe", "budget_requests", "10"),
+					resource.TestCheckResourceAttr("data.stratus_token.probe", "scopes.0", "read"),
+					resource.TestCheckResourceAttr("data.stratus_organization.probe", "name", "Terraform Org"),
+					resource.TestCheckResourceAttr("data.stratus_organization.probe", "max_applications", "2"),
+					resource.TestCheckResourceAttr("data.stratus_organization.probe", "api_request_budget", "100"),
+					resource.TestCheckResourceAttr("data.stratus_organization_secrets.probe", "keys.#", "1"),
+					resource.TestCheckResourceAttr("data.stratus_organization_secrets.probe", "keys.0", "TF_SHARED_SECRET"),
+					resource.TestCheckResourceAttr("data.stratus_environment_variables.probe", "variables.%", "0"),
+					resource.TestCheckResourceAttr("data.stratus_environment_secrets.probe", "keys.#", "0"),
 				),
 			},
 			{
@@ -253,6 +300,7 @@ resource "stratus_organization" "probe" {
 					resource.TestCheckResourceAttr("stratus_token.probe", "name", "tfprobe-token-release"),
 					resource.TestCheckResourceAttr("stratus_preview.probe", "branch", "preview-main"),
 					resource.TestCheckResourceAttr("stratus_organization.probe", "max_applications", "3"),
+					resource.TestCheckResourceAttr("stratus_organization_secret.probe", "value", "shared-release"),
 				),
 			},
 			{
@@ -283,6 +331,13 @@ resource "stratus_organization" "probe" {
 				ImportState:       true,
 				ImportStateId:     "tfprobe-org",
 				ImportStateVerify: true,
+			},
+			{
+				ResourceName:            "stratus_organization_secret.probe",
+				ImportState:             true,
+				ImportStateId:           "tfprobe-org/TF_SHARED_SECRET",
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"value"},
 			},
 			{
 				ResourceName:            "stratus_database.probe",

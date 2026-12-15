@@ -715,6 +715,11 @@ pub async fn destroy(organization: Organization, Query(query): Query<DeleteOrgan
         }
     }
 
+    if let Ok(store) = EnvironmentSecrets::connect(namespace()).await {
+        let name = secrets::org_secret_name(&organization.slug);
+        let _ = store.delete_named(&name).await;
+    }
+
     match organization.delete().await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
