@@ -10,6 +10,25 @@ use crate::models::NotificationDelivery;
 
 const MAX_ATTEMPTS: i32 = 3;
 
+/// Which slug namespace a delivery's `application` column refers to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeliveryOwner {
+    Application,
+    Organization,
+    /// `token.expiry_alert` uses the application slug when the token belongs
+    /// to one, and the organization slug otherwise.
+    Either,
+}
+
+/// Classify the stored owner of a delivery from its event name.
+pub fn delivery_owner(event: &str) -> DeliveryOwner {
+    match event {
+        event if event.starts_with("organization.") || event == "api_usage.spike" => DeliveryOwner::Organization,
+        "token.expiry_alert" => DeliveryOwner::Either,
+        _ => DeliveryOwner::Application,
+    }
+}
+
 /// How long delivery history is kept (`STRATUS_NOTIFICATION_RETENTION_DAYS`,
 /// 30 days).
 pub fn retention_days() -> u32 {
@@ -156,9 +175,17 @@ pub async fn retry(delivery: &NotificationDelivery) -> Result<i64, String> {
     let payload: serde_json::Value =
         serde_json::from_str(payload).map_err(|error| format!("stored payload is invalid: {error}"))?;
 
-    deliver(Some(&delivery.url), delivery.secret.as_deref(), payload)
-        .await
-        .ok_or_else(|| "the notification URL is empty".to_string())
+    deliver_body(
+        Some(&delivery.url),
+        delivery.secret.as_deref(),
+        &delivery.application,
+        &delivery.event,
+        payload.clone(),
+        payload,
+    )
+    .await
+    .map(|delivery| delivery.id)
+    .ok_or_else(|| "the notification URL is empty".to_string())
 }
 
 fn signature(secret: &str, body: &[u8]) -> String {
@@ -263,7 +290,18 @@ async fn deliver_body(
 
 #[cfg(test)]
 mod tests {
-    use super::{signature, slack_text};
+    use super::{DeliveryOwner, delivery_owner, signature, slack_text};
+
+    #[test]
+    fn classifies_delivery_owner_from_event() {
+        assert_eq!(delivery_owner("organization.test"), DeliveryOwner::Organization);
+        assert_eq!(delivery_owner("organization.api_budget"), DeliveryOwner::Organization);
+        assert_eq!(delivery_owner("api_usage.spike"), DeliveryOwner::Organization);
+        assert_eq!(delivery_owner("token.expiry_alert"), DeliveryOwner::Either);
+        assert_eq!(delivery_owner("deployment.succeeded"), DeliveryOwner::Application);
+        assert_eq!(delivery_owner("approval.requested"), DeliveryOwner::Application);
+        assert_eq!(delivery_owner("notification.test"), DeliveryOwner::Application);
+    }
 
     #[test]
     fn signs_webhook_bodies_with_sha256() {

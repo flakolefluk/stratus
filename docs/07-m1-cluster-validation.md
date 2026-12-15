@@ -10789,3 +10789,32 @@ Verified live on kind (`kind-stratus`), restoring state after each scenario:
 Final state: 6 pods in `default`, production 0, 0 Jobs, no probe CRs or
 deliveries, health/staging/HTTPS 200, disk ~6.1 GiB; no Rust rebuild; tests
 unchanged (311 control-plane / 464 total).
+
+### Organization webhook delivery retry (loop 766)
+
+Fixed `POST /api/notification-deliveries/{id}/retry` for organization-scoped
+deliveries (`organization.*`, `api_usage.spike`, and organization-owned
+`token.expiry_alert`). The handler now classifies the delivery owner from the
+event, authorizes application deliveries with application write access and
+organization deliveries with `organization:manage` (after checking token
+scope), and preserves the original `application`/`event` metadata when
+recording the retry. Dashboard retries of organization deliveries redirect
+back to `/notifications`. Two unit tests cover owner classification and the
+dashboard redirect target.
+
+Verified live on kind (`kind-stratus`):
+
+- `POST /api/organizations/local/webhook-test` with the listener down failed
+  delivery 89 (`attempts=3`, `Connection refused`); after restarting the
+  listener, `POST /api/notification-deliveries/89/retry` returned
+  `{"delivery":94,"retried":89,"event":"organization.test"}` and the new row
+  was `application=local`, `event=organization.test`, `status=delivered`,
+  `attempts=1`, `response_code=200` (found and fixed a metadata-loss bug in
+  retry where the row was stored as `application=unknown`).
+- Application retry regression: Siren notification test delivered id 91 and
+  the listener received the retried/test payload.
+- Cleaned up probe deliveries 89-94 and audit rows 3429/3431, restored both
+  `notification_url` and `notifications_url` to null, stopped the listener.
+  Control plane rebuilt with `scripts/build-watchdog.py`, restarted detached;
+  tests **313** control-plane (466 total); health/staging/HTTPS 200, 6 pods,
+  0 Jobs, disk ~5.9 GB.

@@ -182,16 +182,15 @@ that triggered the event still gets its normal response.
   (`attempts=3`). Restarted the listener and called
   `POST /api/notification-deliveries/87/retry` → new delivery 88,
   `status=delivered, attempts=1, response_code=200`.
-- Cleaned up: both URLs restored to `null`, probe delivery rows 84-88 and probe
+- Also rehearsed organization-level retry: stopped the listener, ran
+  `POST /api/organizations/local/webhook-test` → failed delivery 89
+  (`attempts=3`), restarted the listener, and called
+  `POST /api/notification-deliveries/89/retry` → new delivery 94 with
+  `application=local`, `event=organization.test`, `status=delivered`,
+  `attempts=1`, `response_code=200`. Retried rows keep the original
+  application/event metadata so owner checks and delivery filters still work.
+- Cleaned up: both URLs restored to `null`, probe delivery rows 84-94 and probe
   audit rows deleted, listener stopped.
-
-**Known gap.** The retry endpoint resolves `delivery.application` as an
-application slug, so organization-scoped deliveries (for example
-`organization.test`, whose `application` field is the organization slug) return
-**404 `application not found`** from `/notification-deliveries/{id}/retry`.
-Until that is fixed, recover an organization webhook by restoring the endpoint
-and running `stratus org-webhook-test <org>` again; application and approval
-deliveries retry normally.
 
 **Recovery.**
 
@@ -200,12 +199,9 @@ deliveries retry normally.
 curl -s -H "authorization: Bearer $STRATUS_TOKEN" \
   'http://127.0.0.1:8000/api/notifications?status=failed&limit=20'
 # 1. fix or restart the receiving endpoint (DNS, TLS, listener)
-# 2. application/approval delivery: retry the stored payload
+# 2. retry the stored payload (application, approval, or organization delivery)
 curl -s -X POST -H "authorization: Bearer $STRATUS_TOKEN" \
   http://127.0.0.1:8000/api/notification-deliveries/<id>/retry
-# 3. organization webhook: send a fresh test after the endpoint is back
-curl -s -X POST -H "authorization: Bearer $STRATUS_TOKEN" \
-  http://127.0.0.1:8000/api/organizations/<org>/webhook-test
 ```
 
 Check the stored `error` and `response_code` first: a `failed` row with

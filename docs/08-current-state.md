@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **759 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **766 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -168,6 +168,7 @@
 > - **763** fleet load-test rehearsal and per-token concurrency fix
 > - **764** per-cluster capacity plan and `scripts/capacity-plan.py`
 > - **765** operations runbook rehearsals (`docs/36-operations-runbook.md`)
+> - **766** organization webhook delivery retry
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -225,8 +226,8 @@
   deployment 249; production is scaled to 0; no managed
   databases; cluster registry empty; only `siren` installed (all probes and
   approvals cleaned); Zot catalog `siren` + `stratus/rust`; cert-manager
-  v1.21.3 with the `stratus-ca` issuer; disk **~6.1 GB**; control plane
-  rebuilt/restarted at loop 763; operator restarted at loop 765 and
+  v1.21.3 with the `stratus-ca` issuer; disk **~5.9 GB**; control plane
+  rebuilt/restarted at loop 766; operator restarted at loop 765 and
   `/tmp/stratus-key` restored from `.dev/env` (mode 0600); kubectl context
   `kind-stratus`. Failure/recovery procedures live in
   `docs/36-operations-runbook.md`. Migrations through `2027_03_19` are applied (`actor`,
@@ -256,7 +257,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 311 control-plane + 31 operator (464 total), 9 Go provider unit tests + 2 acceptance,
+- **Tests:** 313 control-plane + 31 operator (466 total), 9 Go provider unit tests + 2 acceptance,
   290 MCP tools, CLI 5, fleet rehearsal 2; Rust client 240 models / 360 methods; 360 REST
   operations, 261 schemas, 306 CLI commands, 13 MCP resources, 11 prompts.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
@@ -283,6 +284,19 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 766 shipped:** organization webhook delivery retry. `DeliveryOwner`
+  classification in `services/notifications.rs`; `retry_notification`
+  authorizes organization events (organization.*, api_usage.spike,
+  organization-owned token.expiry_alert) with `organization:manage` and
+  application events with application write, and `notifications::retry`
+  preserves the original application/event metadata (it previously stored
+  `application=unknown` from payloads without an `application` field).
+  Organization dashboard retries redirect to `/notifications`. Verified live:
+  failed org test delivery 89 retried after listener restart → delivery 94
+  `application=local event=organization.test delivered attempts=1 code=200`;
+  probe rows/audit cleaned, URLs null restored. Docs 36/07/19 updated. Control
+  plane rebuilt/restarted detached; tests **313** control-plane (466 total);
+  6 pods, 0 Jobs, health/staging/HTTPS 200, disk ~5.9 GB.
 - **Loop 765 shipped:** operations runbook rehearsals. Added
   `docs/36-operations-runbook.md` (detection, live-rehearsed behavior, recovery
   steps and post-state for Postgres down, operator down, gateway down, webhook
@@ -2685,13 +2699,12 @@ live restore drill (loop 761), and `/metrics` exposes Postgres connection
 saturation with a PrometheusRule alert (loop 762), the fleet load
 rehearsal plus per-token concurrency fix (loop 763), the per-cluster
 capacity plan with `scripts/capacity-plan.py` (loop 764), and the operations
-runbook rehearsals in `docs/36-operations-runbook.md` (loop 765). The next
-candidates are the publishing/cold-install blockers, with the registry
-decision still open in `docs/33-decision-log.md` and a fresh-host acceptance
-run still needed; for an unblocked loop, fix organization-scoped webhook
-delivery retry (404 `application not found`, documented in `docs/36`), or
-document the break-glass admin procedure and key rotation (docs/23 section 3).
-Keep the 750k stop rule in mind.
+runbook rehearsals in `docs/36-operations-runbook.md` (loop 765), and the
+organization webhook delivery retry fix (loop 766). The next candidates are
+the publishing/cold-install blockers, with the registry decision still open in
+`docs/33-decision-log.md` and a fresh-host acceptance run still needed; for an
+unblocked loop, document the break-glass admin procedure and key rotation
+(docs/23 section 3). Keep the 750k stop rule in mind.
 
 ## Restart recipe
 
@@ -3504,17 +3517,15 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Loop 765 handoff — next unblocked candidate:** fix organization-scoped
-> webhook delivery retry (loop 765 rehearsal found
-> `POST /api/notification-deliveries/{id}/retry` returns 404
-> `application not found` for `organization.test` deliveries because the
-> handler resolves `delivery.application` as an application slug), then remove
-> the caveat from `docs/36`. After that, take the break-glass admin procedure
-> and key rotation from `docs/23` section 3. Publishing/cold-install blockers
-> stay decision/host bound. The runbook rehearsals (`docs/36`), capacity plan
-> (`docs/35`), fleet load rehearsal, per-token concurrency fix, DB saturation
-> visibility, local-image harness, admission image policy, pids preflight, and
-> control-plane backup/restore are now done.
+> **Loop 766 handoff — next unblocked candidate:** document the break-glass
+> admin procedure and key rotation from `docs/23` section 3 (rehearse the
+> steps against the dev stack if practical, update the runbook/checklist, and
+> keep the commands copy-pasteable). Publishing/cold-install blockers stay
+> decision/host bound. The webhook delivery retry fix (loop 766), runbook
+> rehearsals (`docs/36`), capacity plan (`docs/35`), fleet load rehearsal,
+> per-token concurrency fix, DB saturation visibility, local-image harness,
+> admission image policy, pids preflight, and control-plane backup/restore are
+> now done.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the

@@ -14,7 +14,7 @@ use crate::models::{
 };
 use crate::services::access::{self, Access, ApplicationRole};
 use crate::services::environments::EnvironmentTarget;
-use crate::services::notifications;
+use crate::services::notifications::{self, DeliveryOwner};
 use crate::services::quotas;
 use crate::services::resources::ResourceTarget;
 
@@ -295,19 +295,28 @@ fn retry_redirect(application: &str, return_to: Option<&str>) -> String {
     }
 }
 
+fn retry_target(application: &str, event: &str, return_to: Option<&str>) -> String {
+    if notifications::delivery_owner(event) == DeliveryOwner::Organization {
+        "/notifications".to_string()
+    } else {
+        retry_redirect(application, return_to)
+    }
+}
+
 /// Retry from the dashboard, then return to the application or deliveries view.
 pub async fn retry_notification_web(
     Params(delivery): Params<i64>,
     Query(query): Query<RetryNotificationQuery>,
 ) -> Response {
-    let application = NotificationDelivery::find_or_fail(delivery)
+    let target = NotificationDelivery::find_or_fail(delivery)
         .await
-        .map(|delivery| delivery.application)
-        .unwrap_or_default();
+        .ok()
+        .map(|delivery| retry_target(&delivery.application, &delivery.event, query.return_to.as_deref()))
+        .unwrap_or_else(|| "/notifications".to_string());
     let response = retry_notification(Params(delivery)).await;
 
     if response.status().is_success() {
-        Redirect::to(retry_redirect(&application, query.return_to.as_deref())).into_response()
+        Redirect::to(&target).into_response()
     } else {
         response
     }
@@ -519,23 +528,49 @@ pub async fn test_notification_web(application: Application) -> Response {
     }
 }
 
+async fn authorize_delivery_retry(delivery: &NotificationDelivery) -> Result<(), Response> {
+    let owner = notifications::delivery_owner(&delivery.event);
+
+    if owner != DeliveryOwner::Organization {
+        let application = match Application::query()
+            .filter(Application::slug.eq(&delivery.application))
+            .first()
+            .await
+        {
+            Ok(application) => application,
+            Err(error) => return Err((StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response()),
+        };
+        if let Some(application) = application {
+            return access::require_application(&application, Access::Write).await;
+        }
+        if owner == DeliveryOwner::Application {
+            return Err((StatusCode::NOT_FOUND, "application not found").into_response());
+        }
+    }
+
+    let organization = match Organization::query()
+        .filter(Organization::slug.eq(&delivery.application))
+        .first()
+        .await
+    {
+        Ok(Some(organization)) => organization,
+        Ok(None) if owner == DeliveryOwner::Either => {
+            return Err((StatusCode::NOT_FOUND, "application not found").into_response());
+        }
+        Ok(None) => return Err((StatusCode::NOT_FOUND, "organization not found").into_response()),
+        Err(error) => return Err((StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response()),
+    };
+    access::authorize_permission(organization.id, access::Permission::OrganizationManage).await
+}
+
 /// Re-send a stored notification delivery.
 pub async fn retry_notification(Params(delivery): Params<i64>) -> Response {
     let delivery = match NotificationDelivery::find_or_fail(delivery).await {
         Ok(delivery) => delivery,
         Err(_) => return (StatusCode::NOT_FOUND, "delivery not found").into_response(),
     };
-    let application = match Application::query()
-        .filter(Application::slug.eq(&delivery.application))
-        .first()
-        .await
-    {
-        Ok(Some(application)) => application,
-        Ok(None) => return (StatusCode::NOT_FOUND, "application not found").into_response(),
-        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
-    };
 
-    if let Err(response) = access::require_application(&application, Access::Write).await {
+    if let Err(response) = authorize_delivery_retry(&delivery).await {
         return response;
     }
 
@@ -2757,7 +2792,7 @@ pub async fn store_web(Valid(form): Valid<StoreApplication>) -> laravel::Result<
 
 #[cfg(test)]
 mod tests {
-    use super::retry_redirect;
+    use super::{retry_redirect, retry_target};
 
     #[test]
     fn retry_redirects_to_app_by_default() {
@@ -2768,5 +2803,15 @@ mod tests {
     #[test]
     fn retry_redirects_to_deliveries_view_when_requested() {
         assert_eq!(retry_redirect("siren", Some("notifications")), "/notifications");
+    }
+
+    #[test]
+    fn organization_deliveries_redirect_to_the_deliveries_view() {
+        assert_eq!(retry_target("local", "organization.test", None), "/notifications");
+        assert_eq!(retry_target("local", "api_usage.spike", None), "/notifications");
+        assert_eq!(
+            retry_target("siren", "deployment.succeeded", None),
+            "/applications/siren"
+        );
     }
 }
