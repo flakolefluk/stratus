@@ -31,6 +31,7 @@ build commands, ports, health checks, and env injection.
 | Domains, TLS (local CA/ACME), HTTP/3? | done (no HTTP/3) | ACME chart issuer |
 | Routes, auth, rate limits, cache, gzip, security headers | done | |
 | Metrics, logs, route traffic, wake history | done | Prometheus endpoint |
+| Capacity planning for apps/environments/previews | done | `scripts/capacity-plan.py`, `docs/35` |
 | Audit, audit webhooks, retention | done | integrity checkpoints |
 | Usage, quotas, alerts, digests, CSV | done | |
 | Clients: API/CLI/MCP | done | remote MCP + profiles |

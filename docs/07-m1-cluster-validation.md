@@ -10709,3 +10709,36 @@ Verified:
 - Throwaway approvals removed, probe usage buckets removed (back to 56
   existing records), no `load-*` tokens left, 0 approvals, 6 pods, 0 Jobs;
   staging/HTTPS 200.
+
+### Per-cluster capacity plan (loop 764)
+
+Added `docs/35-capacity-plan.md` and `scripts/capacity-plan.py` with offline
+tests (`scripts/test-capacity-plan.py`, wired into `make ci` and the CI shell
+job) plus `make capacity-plan`. Live mode reads node allocatable capacity,
+active pod requests (max of app containers and init containers), PVC storage,
+control-plane app/environment/preview/resource counts, and `/metrics`
+Postgres connection gauges; it reports headroom and max additional units
+after a configurable reserve. Target checks (`--apps/--environments/--previews`
+with optional `--preview-database`) exit 1 with the exceeded dimensions, and
+`--plan-only` works offline against a hypothetical node shape.
+
+Verified:
+
+- `python3 -m py_compile scripts/capacity-plan.py scripts/test-capacity-plan.py`
+  and `python3 scripts/test-capacity-plan.py` passed (7 tests: quantity
+  parsing, fit/max math, fake kubectl/API live report, preview database,
+  plan-only success/failure, storage ceiling and text output).
+- Live dev kind report with `STRATUS_TOKEN=$(cat /tmp/stratus-token)`:
+  `allocatable: cpu=10.00 mem=7.82Gi pods=110 usable_after_reserve(cpu=8.00 mem=6.25Gi pods=88)`;
+  `current: cpu=0.95 mem=290.00Mi pods=18 pvc=8.00Gi (3/3 bound)`;
+  `counts: apps=1 environments=2 previews=1 databases=0 caches=0 queues=0`;
+  `postgres: used=11.0 max=100 saturation=0.11 threshold=0.8 replica_budget=8`;
+  `headroom: cpu=7.05 mem=5.97Gi pods=70`;
+  `additional: environments=47 (limited_by=memory) previews=47 (limited_by=memory)`.
+- Live target check `--apps 4 --environments 10 --previews 5 --preview-database`
+  returned `target: ... requires cpu=3.25 mem=3.88Gi pods=31 storage=21.00Gi -> fits`
+  (exit 0). Offline 2 vCPU/4Gi plan: 11 environments or 3 previews with
+  branch DB; 4 apps/4 envs/1 preview+DB fits at 1.25 CPU/1.62Gi/17 pods/13Gi;
+  adding an environment fails CPU and exits 1.
+- No probe resources left on the cluster; 6 pods, 0 Jobs; no Rust rebuild;
+  tests unchanged (311 control-plane / 464 total), disk ~6.1 GB.

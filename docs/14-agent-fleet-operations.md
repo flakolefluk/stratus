@@ -174,3 +174,8 @@ Capacity notes:
   1k req/s burst above.
 - Publishing multi-arch images and a cold install on a real host remain the
   v0.1 blockers; HA, keyless cosign, and real DNS-01 need infrastructure.
+- For per-cluster sizing of applications, environments, previews, CPU/memory,
+  pod slots, PVC storage, and Postgres connection headroom, run
+  `python3 scripts/capacity-plan.py` (live) or `--plan-only` (offline). The
+  full model, worked examples, and planning rules are in
+  `docs/35-capacity-plan.md`; `make capacity-plan` wraps the live report.

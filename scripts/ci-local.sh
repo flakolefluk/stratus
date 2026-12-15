@@ -64,6 +64,8 @@ bash -n scripts/test-backup-control-plane.sh
 bash scripts/test-backup-control-plane.sh
 python3 -m py_compile scripts/fleet-rehearsal.py scripts/test-fleet-rehearsal.py
 python3 scripts/test-fleet-rehearsal.py
+python3 -m py_compile scripts/capacity-plan.py scripts/test-capacity-plan.py
+python3 scripts/test-capacity-plan.py
 
 step "CLI, MCP, gateway, generated client"
 cargo check --manifest-path apps/cli/Cargo.toml

@@ -166,6 +166,7 @@
 > - **761** control-plane Postgres backup and restore
 > - **762** control-plane Postgres connection saturation metrics and alert
 > - **763** fleet load-test rehearsal and per-token concurrency fix
+> - **764** per-cluster capacity plan and `scripts/capacity-plan.py`
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -279,6 +280,20 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 764 shipped:** per-cluster capacity plan. Added
+  `docs/35-capacity-plan.md` and `scripts/capacity-plan.py` (live `kubectl`
+  allocatable/active-request/PVC inventory, control-plane app/environment/
+  preview/resource counts, `/metrics` Postgres connection headroom, target
+  plan checks, `--plan-only` offline mode, JSON, `make capacity-plan`), with
+  offline tests in `scripts/test-capacity-plan.py` wired into `make ci` and
+  the CI shell job, and docs updates (14/23/30/31/README). Live on kind:
+  allocatable 10 CPU / 7.82Gi / 110 pods, current 0.95 CPU / 290Mi / 18 pods
+  / 8Gi PVC (3/3 bound), counts apps=1 environments=2 previews=1, Postgres
+  11.0/100 saturation 0.11 replica budget 8, headroom 7.05 CPU / 5.97Gi / 70
+  pods → 47 additional environments or previews (memory-limited; 15 with
+  branch DB); target 4 apps/10 envs/5 previews+DB fits at 3.25 CPU/3.88Gi/
+  31 pods/21Gi. Offline tests 7 passed; no Rust rebuild; tests unchanged
+  (311 control-plane / 464 total); 6 pods, 0 Jobs, disk ~6.1 GB.
 - **Loop 763 shipped:** fleet load-test rehearsal and per-token concurrency
   fix. Added `scripts/fleet-rehearsal.py` (simulated fleet concurrent reads
   with latency/throughput and per-token/client attribution checks, concurrent
@@ -2643,13 +2658,15 @@ harness covers external Postgres, bundled CNPG (633), the bundled Zot registry
 policy for tenant pods (loop 758), preflight checks the kubelet pod pids limit
 (loop 760), the control-plane Postgres has a backup/restore script with a
 live restore drill (loop 761), and `/metrics` exposes Postgres connection
-saturation with a PrometheusRule alert (loop 762), and the fleet load
-rehearsal plus per-token concurrency fix (loop 763). The next candidates are
-the publishing/cold-install blockers, with the registry decision still open in
-`docs/33-decision-log.md` and a fresh-host acceptance run still needed; for an
-unblocked loop, take the capacity plan for N apps/environments/previews per
-cluster (docs/23), using the loop-763 rehearsal baseline. Keep the 750k stop
-rule in mind.
+saturation with a PrometheusRule alert (loop 762), the fleet load
+rehearsal plus per-token concurrency fix (loop 763), and the per-cluster
+capacity plan with `scripts/capacity-plan.py` (loop 764). The next candidates
+are the publishing/cold-install blockers, with the registry decision still
+open in `docs/33-decision-log.md` and a fresh-host acceptance run still needed;
+for an unblocked loop, take the runbook rehearsals (docs/23 section 6:
+Postgres down, operator down, gateway down, webhook endpoint down, disk full),
+verifying each on kind and recording recovery steps. Keep the 750k stop rule
+in mind.
 
 ## Restart recipe
 
@@ -3462,13 +3479,13 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Loop 763 handoff — next unblocked candidate:** take the **capacity plan
-> for N apps/environments/previews per cluster** (`docs/23` section 6),
-> building on the loop-763 fleet rehearsal baseline and the Postgres
-> connection-saturation metrics. Publishing/cold-install blockers stay
-> decision/host-bound. The fleet load rehearsal, per-token concurrency fix,
-> DB saturation visibility, local-image harness, admission image policy, pids
-> preflight, and control-plane backup/restore are now done.
+> **Loop 764 handoff — next unblocked candidate:** take the **runbook
+> rehearsals** (`docs/23` section 6): Postgres down, operator down, gateway
+> down, webhook endpoint down, and disk full, recorded with recovery steps
+> and verified on kind. Publishing/cold-install blockers stay decision/host
+> bound. The capacity plan (`docs/35`), fleet load rehearsal, per-token
+> concurrency fix, DB saturation visibility, local-image harness, admission
+> image policy, pids preflight, and control-plane backup/restore are now done.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the

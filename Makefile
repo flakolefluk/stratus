@@ -4,7 +4,7 @@ CARGO ?= $(HOME)/.cargo/bin/cargo
 KUBECTL ?= kubectl
 HELM ?= helm
 
-.PHONY: help test fmt clippy check check-light check-heavy dev cluster helm-lint chart-check yaml install install-local hosts hosts-check backup-control-plane load-fleet clean
+.PHONY: help test fmt clippy check check-light check-heavy dev cluster helm-lint chart-check yaml install install-local hosts hosts-check backup-control-plane load-fleet capacity-plan clean
 
 help:
 	@echo "Stratus — common targets"
@@ -22,6 +22,7 @@ help:
 	@echo "  make hosts-check Report whether the hostnames resolve"
 	@echo "  make backup-control-plane  Dump the control-plane Postgres (see scripts/backup-control-plane.sh)"
 	@echo "  make load-fleet  Rehearse a simulated agent fleet against the live API"
+	@echo "  make capacity-plan  Report live cluster workload and Postgres capacity"
 
 test:
 	$(CARGO) test --manifest-path crates/domain/Cargo.toml --offline
@@ -101,6 +102,10 @@ backup-control-plane:
 load-fleet:
 	STRATUS_TOKEN="$${STRATUS_TOKEN:-$$(cat /tmp/stratus-token 2>/dev/null)}" \
 		python3 scripts/fleet-rehearsal.py --base-url "$${STRATUS_API_URL:-http://127.0.0.1:8000}"
+
+capacity-plan:
+	STRATUS_TOKEN="$${STRATUS_TOKEN:-$$(cat /tmp/stratus-token 2>/dev/null)}" \
+		python3 scripts/capacity-plan.py --base-url "$${STRATUS_API_URL:-http://127.0.0.1:8000}" $(ARGS)
 
 install:
 	@echo "curl -sfL https://get.k3s.io | sh -"

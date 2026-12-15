@@ -40,6 +40,8 @@ jobs:
       - run: bash -n scripts/chart-sign.sh
       - run: python3 -m py_compile scripts/fleet-rehearsal.py scripts/test-fleet-rehearsal.py
       - run: python3 scripts/test-fleet-rehearsal.py
+      - run: python3 -m py_compile scripts/capacity-plan.py scripts/test-capacity-plan.py
+      - run: python3 scripts/test-capacity-plan.py
 
   lightweight:
     name: CLI, MCP, gateway

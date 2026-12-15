@@ -57,7 +57,7 @@
 - [x] Audit client column/filter and audit subscription client filters.
 - [x] Fleet overview command, token inventory with usage, review prompts.
 - [x] Retention for usage, deliveries, audit.
-- [ ] Per-application webhook URLs for approvals (organization URL today).
+- [x] Per-application webhook URLs for approvals (loop 736).
 - [ ] Environment-level compute attribution (API requests only).
 - [x] Load test with a simulated fleet (many tokens, concurrent requests,
   budget exhaustion, approval storms): `scripts/fleet-rehearsal.py` +
@@ -68,10 +68,13 @@
 - [x] Health endpoints, `/healthz` on MCP, doctor, audit integrity checkpoints.
 - [x] Retention jobs, backup alerts, certificate/domain/queue/route/health alerts.
 - [x] Metrics endpoint, route traffic aggregation, gateway metrics.
-- [ ] Alerting on control-plane availability and DB saturation.
+- [x] Alerting on control-plane/gateway availability and DB connection
+  saturation (`StratusControlPlaneDown`, `StratusGatewayDown`,
+  `StratusPostgresConnectionSaturation`).
 - [ ] Runbook rehearsals: Postgres down, operator down, gateway down, webhook
   endpoint down, disk full.
-- [ ] Capacity plan for N apps/environments/previews per cluster.
+- [x] Capacity plan for N apps/environments/previews per cluster
+  (`docs/35-capacity-plan.md`, `scripts/capacity-plan.py`, loop 764).
 
 ## 7. Documentation
 
