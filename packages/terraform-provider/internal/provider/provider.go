@@ -98,6 +98,7 @@ func (p *stratusProvider) Resources(_ context.Context) []func() resource.Resourc
 		NewEnvironmentVariableResource,
 		NewEnvironmentSecretResource,
 		NewClusterResource,
+		NewOrganizationResource,
 	}
 }
 

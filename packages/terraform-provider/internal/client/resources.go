@@ -340,11 +340,28 @@ func (c *Client) DeleteQueue(ctx context.Context, name string) error {
 	return c.do(ctx, http.MethodDelete, "/api/queues/"+name, nil, nil)
 }
 
-// Organization is a tenant boundary in the control plane.
+// Organization is a tenant boundary with quotas and API policy settings.
 type Organization struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
-	Slug string `json:"slug"`
+	ID                    int64   `json:"id"`
+	Name                  string  `json:"name"`
+	Slug                  string  `json:"slug"`
+	MaxApplications       *int64  `json:"max_applications"`
+	MaxEnvironments       *int64  `json:"max_environments"`
+	MaxDatabases          *int64  `json:"max_databases"`
+	MaxCaches             *int64  `json:"max_caches"`
+	MaxQueues             *int64  `json:"max_queues"`
+	MaxPreviews           *int64  `json:"max_previews"`
+	MaxComputeSeconds     *int64  `json:"max_compute_seconds"`
+	MaxDatabaseGiBSeconds *int64  `json:"max_database_gib_seconds"`
+	MaxCacheMiBSeconds    *int64  `json:"max_cache_mib_seconds"`
+	MaxQueueWorkerSeconds *int64  `json:"max_queue_worker_seconds"`
+	NotificationURL       *string `json:"notification_url"`
+	NotificationEmail     *string `json:"notification_email"`
+	UsageAlertThreshold   int64   `json:"usage_alert_threshold"`
+	ExportBucket          *string `json:"export_bucket"`
+	AuditRetentionDays    *int64  `json:"audit_retention_days"`
+	APIIPAllowlist        *string `json:"api_ip_allowlist"`
+	APIRequestBudget      *int64  `json:"api_request_budget"`
 }
 
 // ListOrganizations returns every organization visible to the token.

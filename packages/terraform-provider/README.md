@@ -177,6 +177,26 @@ replicas, scale-to-zero, and sleep timeout update in place. `database_branch`
 replaces the preview (and requires the base environment to have a
 `DATABASE_URL`). `id` and `status` are reported by the control plane.
 
+### `stratus_organization`
+
+```hcl
+resource "stratus_organization" "team" {
+  name                  = "Team"
+  slug                  = "team"
+  max_applications      = 20
+  max_environments      = 40
+  max_previews          = 10
+  notification_email    = "ops@example.com"
+  usage_alert_threshold = 80
+  api_request_budget    = 100000
+}
+```
+
+`name` and quotas/alert/API policy fields update in place; `slug` replaces the
+organization. Import by slug. Destroy is refused while applications remain, so
+remove or migrate them first. Quota values left unset remain unlimited (or the
+platform default for the alert threshold).
+
 ### `stratus_cluster`
 
 ```hcl
@@ -315,6 +335,7 @@ terraform import stratus_application.web my-app
 terraform import stratus_environment.production siren/staging
 terraform import stratus_domain.app production/app.example.com
 terraform import stratus_cluster.alt alt
+terraform import stratus_organization.team team
 terraform import stratus_database.main siren/siren-db
 terraform import stratus_cache.main siren/siren-cache
 terraform import stratus_queue.worker siren/siren-worker
@@ -388,6 +409,6 @@ in `~/.local/bin`.
 
 ## Scope
 
-v0.1 covers applications, environments, domains, previews, tokens, clusters,
-environment variables/secrets, databases, caches, queues, and buckets. The
-client (`internal/client`) is the only place that talks HTTP.
+v0.1 covers organizations, applications, environments, domains, previews,
+tokens, clusters, environment variables/secrets, databases, caches, queues,
+and buckets. The client (`internal/client`) is the only place that talks HTTP.

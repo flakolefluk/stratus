@@ -8213,6 +8213,20 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Terraform `stratus_organization` resource (loop 746)
+
+The provider now manages tenants. `stratus_organization` creates name, slug,
+resource quotas, rolling usage caps, webhook/email alerts, usage threshold,
+export bucket, API IP allowlist, audit retention, and API request budget;
+non-slug fields update in place and the organization imports by slug. Destroy
+uses the API's no-force path, so an organization with applications is refused.
+
+Verified live: Terraform created `tfprobe-org` with `max_applications = 2`, an
+alert email, threshold 70, and budget 100; the second step raised
+`max_applications` to 3; import/read matched; destroy removed the empty
+organization. The organizations table had 0 `tfprobe-org` rows afterwards; no
+tfprobe app/cluster rows remained and the dev stack returned to 6 pods/0 Jobs.
+
 ### Terraform `stratus_cluster` resource (loop 745)
 
 The provider can register data-plane clusters. `stratus_cluster` takes name,

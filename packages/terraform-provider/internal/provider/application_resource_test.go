@@ -134,7 +134,16 @@ resource "stratus_token" "probe" {
   allowed_clients      = "stratus-cli/*"
   rate_limit_override  = 5
 }
-`, endpoint, token, branch, branch, branch, branch, branch, branch, eviction, maxWorkers, bucketRegion, branch, branch, branch)
+
+resource "stratus_organization" "probe" {
+  name                  = "Terraform Org"
+  slug                  = "tfprobe-org"
+  max_applications      = %d
+  notification_email    = "org@example.com"
+  usage_alert_threshold = 70
+  api_request_budget    = 100
+}
+`, endpoint, token, branch, branch, branch, branch, branch, branch, eviction, maxWorkers, bucketRegion, branch, branch, branch, maxWorkers)
 	}
 
 	resource.Test(t, resource.TestCase{
@@ -191,6 +200,10 @@ resource "stratus_token" "probe" {
 					resource.TestCheckResourceAttr("stratus_cluster.probe", "name", "tfprobe-cluster"),
 					resource.TestCheckResourceAttr("stratus_cluster.probe", "namespace", "tfprobe-ns"),
 					resource.TestCheckResourceAttr("stratus_cluster.probe", "edge_namespace", "stratus-edge"),
+					resource.TestCheckResourceAttr("stratus_organization.probe", "name", "Terraform Org"),
+					resource.TestCheckResourceAttr("stratus_organization.probe", "max_applications", "2"),
+					resource.TestCheckResourceAttr("stratus_organization.probe", "usage_alert_threshold", "70"),
+					resource.TestCheckResourceAttr("stratus_organization.probe", "api_request_budget", "100"),
 				),
 			},
 			{
@@ -208,6 +221,7 @@ resource "stratus_token" "probe" {
 					resource.TestCheckResourceAttr("stratus_preview.probe", "branch", "preview-main"),
 					resource.TestCheckResourceAttr("stratus_environment_variable.probe", "value", "value-release"),
 					resource.TestCheckResourceAttr("stratus_environment_secret.probe", "value", "secret-release"),
+					resource.TestCheckResourceAttr("stratus_organization.probe", "max_applications", "3"),
 				),
 			},
 			{
@@ -238,6 +252,12 @@ resource "stratus_token" "probe" {
 				ImportStateId:           "tfprobe-cluster",
 				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"kubeconfig"},
+			},
+			{
+				ResourceName:      "stratus_organization.probe",
+				ImportState:       true,
+				ImportStateId:     "tfprobe-org",
+				ImportStateVerify: true,
 			},
 			{
 				ResourceName:            "stratus_database.probe",

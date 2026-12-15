@@ -175,6 +175,47 @@ func (c *Client) DeleteEnvironment(ctx context.Context, slug string) error {
 	return c.do(ctx, http.MethodDelete, "/api/environments/"+slug, nil, nil)
 }
 
+// CreateOrganizationInput is the POST /organizations body.
+type CreateOrganizationInput struct {
+	Name                  string  `json:"name"`
+	Slug                  string  `json:"slug"`
+	MaxApplications       *int64  `json:"max_applications,omitempty"`
+	MaxEnvironments       *int64  `json:"max_environments,omitempty"`
+	MaxDatabases          *int64  `json:"max_databases,omitempty"`
+	MaxCaches             *int64  `json:"max_caches,omitempty"`
+	MaxQueues             *int64  `json:"max_queues,omitempty"`
+	MaxPreviews           *int64  `json:"max_previews,omitempty"`
+	MaxComputeSeconds     *int64  `json:"max_compute_seconds,omitempty"`
+	MaxDatabaseGiBSeconds *int64  `json:"max_database_gib_seconds,omitempty"`
+	MaxCacheMiBSeconds    *int64  `json:"max_cache_mib_seconds,omitempty"`
+	MaxQueueWorkerSeconds *int64  `json:"max_queue_worker_seconds,omitempty"`
+	NotificationURL       *string `json:"notification_url,omitempty"`
+	NotificationEmail     *string `json:"notification_email,omitempty"`
+	UsageAlertThreshold   *int64  `json:"usage_alert_threshold,omitempty"`
+	ExportBucket          *string `json:"export_bucket,omitempty"`
+	APIIPAllowlist        *string `json:"api_ip_allowlist,omitempty"`
+	APIRequestBudget      *int64  `json:"api_request_budget,omitempty"`
+}
+
+// CreateOrganization creates a tenant.
+func (c *Client) CreateOrganization(ctx context.Context, input CreateOrganizationInput) (*Organization, error) {
+	var organization Organization
+	if err := c.do(ctx, http.MethodPost, "/api/organizations", input, &organization); err != nil {
+		return nil, err
+	}
+	return &organization, nil
+}
+
+// UpdateOrganization patches organization settings.
+func (c *Client) UpdateOrganization(ctx context.Context, slug string, patch map[string]any) error {
+	return c.do(ctx, http.MethodPatch, "/api/organizations/"+slug, patch, nil)
+}
+
+// DeleteOrganization removes a tenant. The API refuses when applications remain.
+func (c *Client) DeleteOrganization(ctx context.Context, slug string) error {
+	return c.do(ctx, http.MethodDelete, "/api/organizations/"+slug, nil, nil)
+}
+
 // Cluster is a registered data-plane cluster.
 type Cluster struct {
 	ID            int64   `json:"id"`
