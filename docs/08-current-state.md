@@ -179,6 +179,9 @@
 
 ### State at this handoff
 
+- **Compaction checkpoint:** stop at **791,300 / 1,000,000** tokens (above
+  the 750k stop line) after loop 754. Latest commit is `4d3fbbe`, tree clean
+  and pushed; no in-flight work. **Compact before starting another loop.**
 - **Context:** fresh session after the loop-734 compaction; loops 735-754
   ended at the **75% context stop line**. **No in-flight work**, tree clean
   and pushed after the loop-754 commit. Stop here and compact before starting
