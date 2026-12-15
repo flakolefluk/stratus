@@ -206,6 +206,10 @@ async fn render() -> Result<String, String> {
         body.push_str(&format!("stratus_audit_events_total {total}\n"));
     }
 
+    if let Ok((used, max)) = postgres_connection_usage().await {
+        append_postgres_connection_metrics(&mut body, used, max);
+    }
+
     body.push_str("# HELP stratus_api_rate_limit_per_minute Configured API token limit\n");
     body.push_str("# TYPE stratus_api_rate_limit_per_minute gauge\n");
     body.push_str(&format!(
@@ -220,6 +224,42 @@ async fn render() -> Result<String, String> {
     ));
 
     Ok(body)
+}
+
+async fn postgres_connection_usage() -> laravel::Result<(i64, i64)> {
+    use laravel::db;
+
+    let used =
+        db::query!("SELECT COUNT(*)::bigint AS used FROM pg_stat_activity WHERE backend_type = 'client backend'")
+            .scalar::<i64>()
+            .await?
+            .unwrap_or(0);
+    let max = db::query!("SELECT current_setting('max_connections')::bigint AS max")
+        .scalar::<i64>()
+        .await?
+        .unwrap_or(0);
+    Ok((used, max))
+}
+
+fn connection_saturation(used: i64, max: i64) -> f64 {
+    if max <= 0 { 0.0 } else { used as f64 / max as f64 }
+}
+
+fn append_postgres_connection_metrics(body: &mut String, used: i64, max: i64) {
+    body.push_str("# HELP stratus_postgres_connections_used Client connections open on the control-plane Postgres\n");
+    body.push_str("# TYPE stratus_postgres_connections_used gauge\n");
+    body.push_str(&format!("stratus_postgres_connections_used {used}\n"));
+    body.push_str("# HELP stratus_postgres_connections_max Configured PostgreSQL max_connections\n");
+    body.push_str("# TYPE stratus_postgres_connections_max gauge\n");
+    body.push_str(&format!("stratus_postgres_connections_max {max}\n"));
+    body.push_str(
+        "# HELP stratus_postgres_connection_saturation Ratio of open client connections to max_connections\n",
+    );
+    body.push_str("# TYPE stratus_postgres_connection_saturation gauge\n");
+    body.push_str(&format!(
+        "stratus_postgres_connection_saturation {:.4}\n",
+        connection_saturation(used, max)
+    ));
 }
 
 #[laravel::input]
@@ -240,5 +280,25 @@ pub async fn prune(Valid(form): Valid<PruneSamples>) -> Response {
     {
         Ok(result) => Json(result).into_response(),
         Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error).into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{append_postgres_connection_metrics, connection_saturation};
+
+    #[test]
+    fn connection_saturation_handles_zero_max() {
+        assert_eq!(connection_saturation(5, 0), 0.0);
+        assert!((connection_saturation(50, 100) - 0.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn postgres_connection_metrics_render_used_max_and_ratio() {
+        let mut body = String::new();
+        append_postgres_connection_metrics(&mut body, 12, 100);
+        assert!(body.contains("stratus_postgres_connections_used 12\n"));
+        assert!(body.contains("stratus_postgres_connections_max 100\n"));
+        assert!(body.contains("stratus_postgres_connection_saturation 0.1200\n"));
     }
 }

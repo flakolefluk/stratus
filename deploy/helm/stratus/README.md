@@ -211,6 +211,7 @@ Object storage is always external (S3/R2) in v0.1.
 | `gateway.resources` / `operator.resources` | `{}` | Container resource requests/limits |
 | `metrics.dashboard.enabled` | `false` | Render a Grafana dashboard ConfigMap (`grafana_dashboard=1`) |
 | `metrics.prometheusRule.queueDepthThreshold` | `100` | Queue-depth alert threshold |
+| `metrics.prometheusRule.postgresConnectionSaturationThreshold` | `"0.8"` | Alert when Postgres connections / `max_connections` exceeds this ratio |
 | `metrics.dashboard.labels` | `grafana_dashboard: "1"` | Labels on the dashboard ConfigMap for the Grafana sidecar |
 
 Run `make chart-check` (lint plus four render variants) before changing the

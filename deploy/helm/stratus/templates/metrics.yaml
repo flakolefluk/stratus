@@ -119,6 +119,14 @@ spec:
           annotations:
             summary: Queue backlog is above the configured threshold
             description: A managed queue has been above the threshold for 15 minutes.
+        - alert: StratusPostgresConnectionSaturation
+          expr: stratus_postgres_connection_saturation > {{ .Values.metrics.prometheusRule.postgresConnectionSaturationThreshold }}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Control-plane Postgres connections are above {{ .Values.metrics.prometheusRule.postgresConnectionSaturationThreshold }} of max_connections
+            description: Client connections to the control-plane Postgres have stayed above the threshold for 10 minutes.
         - alert: StratusNoAuditCheckpoint
           expr: absent(stratus_audit_checkpoint_age_seconds)
           for: 24h

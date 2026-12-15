@@ -6,6 +6,7 @@
 
 | Endpoint | What |
 | --- | --- |
+| Control plane `/metrics` (Prometheus scrape, optional bearer token) | Control-plane counters/gauges (HTTP, deployments, audit checkpoint, cache/queue samples, build info) and Postgres connection usage vs `max_connections` (`stratus_postgres_connections_used`, `stratus_postgres_connections_max`, `stratus_postgres_connection_saturation`) |
 | Control plane `/api/metrics` (admin token) | Platform counters/gauges (requests, routes, wake, usage, jobs) |
 | Gateway `/metrics` | Per-host requests, 5xx, latency, cache hits/misses, rate limits, wake latency |
 | Postgres exporter / CNPG metrics | Database health, connections, replication |
@@ -37,6 +38,7 @@
 | Approval requested | new approval | org webhook + email |
 | Approval reminder | stale beyond reminder hours | org webhook + email |
 | Queue backlog | depth over threshold | org webhook + email |
+| Postgres connection saturation | `stratus_postgres_connection_saturation` over chart threshold (default `0.8`) | PrometheusRule alert |
 | Backup failure/stale | failed or old backup | email/webhook |
 | Certificate expiry | near expiry | email |
 | Domain verification stalled | pending too long | email |
