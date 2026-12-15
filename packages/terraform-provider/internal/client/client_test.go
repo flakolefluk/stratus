@@ -108,6 +108,58 @@ func TestFindEnvironmentListsByApplication(t *testing.T) {
 	}
 }
 
+func TestTokenPaths(t *testing.T) {
+	var paths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.Method+" "+r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/tokens":
+			_ = json.NewEncoder(w).Encode([]Token{{ID: 7, Name: "probe", Scopes: "read", Actor: "human"}})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/tokens":
+			_ = json.NewEncoder(w).Encode(CreatedToken{Token: Token{ID: 8, Name: "probe", Scopes: "read", Actor: "human"}, Plaintext: "stratus_probe"})
+		case r.Method == http.MethodPatch && r.URL.Path == "/api/tokens/8":
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodDelete && r.URL.Path == "/api/tokens/8":
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	defer server.Close()
+
+	api := New(server.URL, "token")
+	ctx := context.Background()
+
+	tokens, err := api.ListTokens(ctx)
+	if err != nil || len(tokens) != 1 || tokens[0].ID != 7 {
+		t.Fatalf("tokens = %+v, %v", tokens, err)
+	}
+	created, err := api.CreateToken(ctx, CreateTokenInput{Name: "probe", Scopes: []string{"read"}})
+	if err != nil || created.ID != 8 || created.Plaintext != "stratus_probe" {
+		t.Fatalf("created = %+v, %v", created, err)
+	}
+	if err := api.UpdateToken(ctx, 8, map[string]any{"name": "renamed"}); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if err := api.DeleteToken(ctx, 8); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+
+	want := []string{
+		"GET /api/tokens",
+		"POST /api/tokens",
+		"PATCH /api/tokens/8",
+		"DELETE /api/tokens/8",
+	}
+	if len(paths) != len(want) {
+		t.Fatalf("paths = %v", paths)
+	}
+	for i := range want {
+		if paths[i] != want[i] {
+			t.Errorf("path %d = %q, want %q", i, paths[i], want[i])
+		}
+	}
+}
+
 func TestManagedResourcePaths(t *testing.T) {
 	var paths []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

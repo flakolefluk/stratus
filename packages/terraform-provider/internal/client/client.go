@@ -175,6 +175,87 @@ func (c *Client) DeleteEnvironment(ctx context.Context, slug string) error {
 	return c.do(ctx, http.MethodDelete, "/api/environments/"+slug, nil, nil)
 }
 
+// Token is an API credential summary. Plaintext is only returned on create.
+type Token struct {
+	ID                int64   `json:"id"`
+	Name              string  `json:"name"`
+	Scopes            string  `json:"scopes"`
+	Actor             string  `json:"actor"`
+	BudgetRequests    *int64  `json:"budget_requests"`
+	RequireApproval   bool    `json:"require_approval"`
+	ExpiresAt         *string `json:"expires_at"`
+	Organization      *string `json:"organization"`
+	Application       *string `json:"application"`
+	Environment       *string `json:"environment"`
+	AllowedClients    *string `json:"allowed_clients"`
+	AllowedIPs        *string `json:"allowed_ips"`
+	RateLimitOverride *int64  `json:"rate_limit_override"`
+	CreatedAt         string  `json:"created_at"`
+}
+
+// CreatedToken is the create response; Token is plaintext and shown once.
+type CreatedToken struct {
+	Token
+	Plaintext string `json:"token"`
+}
+
+// CreateTokenInput is the POST /tokens body.
+type CreateTokenInput struct {
+	Name              string   `json:"name"`
+	Scopes            []string `json:"scopes,omitempty"`
+	Actor             *string  `json:"actor,omitempty"`
+	BudgetRequests    *int64   `json:"budget_requests,omitempty"`
+	RequireApproval   *bool    `json:"require_approval,omitempty"`
+	Organization      *string  `json:"organization,omitempty"`
+	Application       *string  `json:"application,omitempty"`
+	Environment       *string  `json:"environment,omitempty"`
+	AllowedClients    *string  `json:"allowed_clients,omitempty"`
+	AllowedIPs        *string  `json:"allowed_ips,omitempty"`
+	RateLimitOverride *int64   `json:"rate_limit_override,omitempty"`
+}
+
+// ListTokens returns every token visible to the caller.
+func (c *Client) ListTokens(ctx context.Context) ([]Token, error) {
+	var tokens []Token
+	if err := c.do(ctx, http.MethodGet, "/api/tokens", nil, &tokens); err != nil {
+		return nil, err
+	}
+	return tokens, nil
+}
+
+// FindToken returns the token with the given id, or nil.
+func (c *Client) FindToken(ctx context.Context, id int64) (*Token, error) {
+	tokens, err := c.ListTokens(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range tokens {
+		if tokens[i].ID == id {
+			return &tokens[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// CreateToken mints an API token.
+func (c *Client) CreateToken(ctx context.Context, input CreateTokenInput) (*CreatedToken, error) {
+	var token CreatedToken
+	if err := c.do(ctx, http.MethodPost, "/api/tokens", input, &token); err != nil {
+		return nil, err
+	}
+	return &token, nil
+}
+
+// UpdateToken patches a token policy.
+func (c *Client) UpdateToken(ctx context.Context, id int64, patch map[string]any) error {
+	return c.do(ctx, http.MethodPatch, fmt.Sprintf("/api/tokens/%d", id), patch, nil)
+}
+
+// DeleteToken revokes a token.
+func (c *Client) DeleteToken(ctx context.Context, id int64) error {
+	return c.do(ctx, http.MethodDelete, fmt.Sprintf("/api/tokens/%d", id), nil, nil)
+}
+
 // Domain is a custom hostname attached to an environment.
 type Domain struct {
 	ID            int64  `json:"id"`

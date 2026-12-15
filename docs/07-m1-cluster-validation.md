@@ -8213,6 +8213,25 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Terraform `stratus_token` resource (loop 742)
+
+The provider now manages API tokens. `stratus_token` creates name, scopes,
+actor, budget, approval policy, organization/application/environment
+restrictions, allowed clients/IPs, and rate-limit override; it exposes the
+plaintext token once as a sensitive computed value and updates policy fields
+in place. Tokens cannot be imported because the API never returns the
+plaintext again; destroy revokes them.
+
+Verified against the live control plane:
+
+- Client unit coverage for list/create/update/delete paths; `go vet` and all
+  provider/client tests passed (9 unit + 2 acceptance).
+- The live acceptance test created `tfprobe-token-main` (scopes `read`,
+  budget 10, client pin, rate limit 5), renamed it to
+  `tfprobe-token-release`, and destroyed it. The database had 0 leftover
+  `tfprobe-token*` rows and 0 tfprobe applications; the dev stack stayed
+  healthy (0 Jobs).
+
 ### Terraform application settings and import fix (loop 741)
 
 `stratus_application` now manages the remaining application settings exposed by

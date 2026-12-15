@@ -93,7 +93,17 @@ resource "stratus_domain" "probe" {
   environment = stratus_environment.probe.slug
   hostname    = "tfprobe.example.test"
 }
-`, endpoint, token, branch, branch, branch, branch, branch, branch, eviction, maxWorkers, bucketRegion)
+
+resource "stratus_token" "probe" {
+  name                 = "tfprobe-token-%s"
+  scopes               = ["read"]
+  actor                = "human"
+  budget_requests      = 10
+  require_approval     = false
+  allowed_clients      = "stratus-cli/*"
+  rate_limit_override  = 5
+}
+`, endpoint, token, branch, branch, branch, branch, branch, branch, eviction, maxWorkers, bucketRegion, branch)
 	}
 
 	resource.Test(t, resource.TestCase{
@@ -132,6 +142,14 @@ resource "stratus_domain" "probe" {
 					resource.TestCheckResourceAttr("stratus_domain.probe", "id", "tfprobe.example.test"),
 					resource.TestCheckResourceAttr("stratus_domain.probe", "kind", "custom"),
 					resource.TestCheckResourceAttr("stratus_domain.probe", "status", "active"),
+					resource.TestCheckResourceAttr("stratus_token.probe", "name", "tfprobe-token-main"),
+					resource.TestCheckResourceAttr("stratus_token.probe", "actor", "human"),
+					resource.TestCheckResourceAttr("stratus_token.probe", "budget_requests", "10"),
+					resource.TestCheckResourceAttr("stratus_token.probe", "allowed_clients", "stratus-cli/*"),
+					resource.TestCheckResourceAttr("stratus_token.probe", "rate_limit_override", "5"),
+					resource.TestCheckResourceAttr("stratus_token.probe", "scopes.#", "1"),
+					resource.TestCheckResourceAttr("stratus_token.probe", "scopes.0", "read"),
+					resource.TestCheckResourceAttrSet("stratus_token.probe", "token"),
 				),
 			},
 			{
@@ -145,6 +163,7 @@ resource "stratus_domain" "probe" {
 					resource.TestCheckResourceAttr("stratus_environment.probe", "branch", "release"),
 					resource.TestCheckResourceAttr("stratus_bucket.probe", "region", "eu-west-1"),
 					resource.TestCheckResourceAttr("stratus_queue.probe", "max_workers", "3"),
+					resource.TestCheckResourceAttr("stratus_token.probe", "name", "tfprobe-token-release"),
 				),
 			},
 			{

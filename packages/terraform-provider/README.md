@@ -113,6 +113,26 @@ resource "stratus_domain" "app" {
 `status` are reported by the control plane; removing the resource removes the
 hostname from the environment.
 
+### `stratus_token`
+
+```hcl
+resource "stratus_token" "ci" {
+  name                = "ci-deploy"
+  scopes              = ["deploy"]
+  actor               = "agent"
+  budget_requests     = 500
+  require_approval    = true
+  allowed_clients     = "stratus-cli/*"
+  rate_limit_override = 60
+}
+```
+
+`name`, `scopes`, budget, approval policy, allowed clients/IPs, and the rate
+limit update in place; `actor`, organization/application/environment scopes
+replace the token. The plaintext `token` is returned only at creation, is
+sensitive, and stays in Terraform state. Tokens cannot be imported because the
+API never returns the plaintext again; destroy revokes the token.
+
 ### `stratus_database`
 
 ```hcl
@@ -214,8 +234,8 @@ data "stratus_environment" "production" {
 
 `stratus_organization` exposes the numeric `id` that `stratus_application`
 needs; `stratus_application` exposes organization, runtime, branch, framework,
-and build commands; `stratus_environment` exposes name, branch, status, host,
-and image.
+build commands, notification/log/build settings, and approval webhook URL;
+`stratus_environment` exposes name, branch, status, host, and image.
 
 ## Import
 
@@ -305,5 +325,6 @@ in `~/.local/bin`.
 
 ## Scope
 
-v0.1 covers applications, environments, databases, caches, queues, and
-buckets. The client (`internal/client`) is the only place that talks HTTP.
+v0.1 covers applications, environments, domains, tokens, databases, caches,
+queues, and buckets. The client (`internal/client`) is the only place that
+talks HTTP.
