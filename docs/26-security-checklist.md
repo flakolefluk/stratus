@@ -78,6 +78,12 @@
 
 ## 8. Audit and incident response
 
+- [x] Credential lifecycle events are audited without secret values:
+  `token.*` (create/update/rotate/delete/expiry rejection/rotation prune),
+  `database.user_*`, user password/reset/2FA/session events, invitations,
+  provider connections, org/env/webhook secrets, cluster kubeconfigs, deploy
+  hooks, bucket credentials, audit-subscription secrets, and `secrets.resealed`
+  (loop 768).
 - [ ] Ship audit logs to an append-only sink (CSV bucket or audit
   subscription).
 - [ ] Enable audit integrity checkpoints and verify them after pruning.

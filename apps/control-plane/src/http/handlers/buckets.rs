@@ -243,7 +243,11 @@ pub async fn store(
         "bucket.created",
         "bucket",
         &bucket.name,
-        serde_json::json!({ "application": application.slug, "endpoint": bucket.endpoint }),
+        serde_json::json!({
+            "application": application.slug,
+            "endpoint": bucket.endpoint,
+            "credentials_set": true,
+        }),
     )
     .await;
 

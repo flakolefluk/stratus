@@ -167,7 +167,7 @@ pub async fn rotate(environment: &Environment) -> Result<Value, String> {
         "deployment.hook_rotated",
         "environment",
         &environment.slug,
-        json!({ "url": hook_url(&hook.token) }),
+        rotation_audit_metadata(),
     )
     .await;
 
@@ -184,6 +184,13 @@ pub async fn revoke(environment: &Environment) -> Result<Value, String> {
     crate::services::audit::record("deployment.hook_revoked", "environment", &environment.slug, json!({})).await;
 
     Ok(response(None))
+}
+
+
+/// Audit metadata for a hook rotation. The hook URL contains the bearer
+/// credential, so it is returned to the caller but never written to the log.
+fn rotation_audit_metadata() -> Value {
+    json!({ "rate_limit_per_minute": rate_limit_per_minute() })
 }
 
 /// Resolve a hook token to its environment.
@@ -217,7 +224,15 @@ pub async fn delete_for(environment_id: i64) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{hook_url, new_token, take_slot};
+    use super::{hook_url, new_token, rotation_audit_metadata, take_slot};
+
+    #[test]
+    fn rotation_audit_metadata_never_contains_the_hook_token() {
+        let metadata = rotation_audit_metadata().to_string();
+
+        assert!(!metadata.contains("deploy_"));
+        assert!(!metadata.contains("/api/webhooks/deploy/"));
+    }
 
     #[test]
     fn generates_a_prefixed_token() {

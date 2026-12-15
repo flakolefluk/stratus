@@ -124,6 +124,13 @@ pub async fn send_reset_link(Valid(form): Valid<ForgotPassword>) -> laravel::Res
                 expires_at: laravel::now().plus(TOKEN_MINUTES.minutes()),
             })
             .await?;
+            audit::record(
+                "user.password_reset_requested",
+                "user",
+                &user.id.to_string(),
+                json!({ "email": email }),
+            )
+            .await;
 
             if let Err(error) = laravel::mail::to(&user.email)
                 .send(crate::mail::PasswordResetMail {

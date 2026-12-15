@@ -14,7 +14,7 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::models::{Membership, Organization, User};
+use crate::models::{ApiToken, Membership, Organization, User};
 use crate::services::access::Role;
 use crate::services::audit;
 
@@ -552,7 +552,14 @@ pub async fn delete_user(headers: HeaderMap, Params(id): Params<i64>) -> Respons
         .await
         .unwrap_or(0);
     let (user_id, email) = (user.id, user.email.clone());
+    let mut revoked_tokens = 0;
     if remaining == 0 {
+        revoked_tokens = ApiToken::query()
+            .filter(ApiToken::user_id.eq(user.id))
+            .count()
+            .await
+            .unwrap_or(0);
+        let _ = ApiToken::query().filter(ApiToken::user_id.eq(user.id)).delete().await;
         let _ = user.delete().await;
     }
 
@@ -560,7 +567,7 @@ pub async fn delete_user(headers: HeaderMap, Params(id): Params<i64>) -> Respons
         "scim.user.deleted",
         "user",
         &user_id.to_string(),
-        json!({ "email": email }),
+        json!({ "email": email, "revoked_tokens": revoked_tokens }),
     )
     .await;
     StatusCode::NO_CONTENT.into_response()

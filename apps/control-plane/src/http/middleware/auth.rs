@@ -60,6 +60,41 @@ fn truthy_flag(request: &Request, name: &str) -> bool {
         .is_some_and(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
 }
 
+
+fn expired_rejection_metadata(
+    reason: &str,
+    expires_at: Option<&laravel::time::Timestamp>,
+    path: &str,
+    ip: Option<&str>,
+    client: Option<&str>,
+) -> serde_json::Value {
+    json!({
+        "reason": reason,
+        "expires_at": expires_at,
+        "path": path,
+        "ip": ip,
+        "client": client,
+    })
+}
+
+async fn record_expired_rejection(
+    token: &ApiToken,
+    reason: &str,
+    expires_at: Option<&laravel::time::Timestamp>,
+    path: &str,
+    ip: Option<&str>,
+    client: Option<&str>,
+) {
+    let metadata = expired_rejection_metadata(reason, expires_at, path, ip, client);
+    let token_name = token.name.clone();
+    let subject = token.id.to_string();
+
+    crate::services::audit::with_actor(token_name, async move {
+        crate::services::audit::record("token.expired_rejected", "api_token", &subject, metadata).await;
+    })
+    .await;
+}
+
 /// Load an approved action request and check it still matches this request.
 async fn approved_action(request: &Request, id: i64) -> laravel::Result<Result<crate::models::Approval, Response>> {
     let Some(approval) = crate::models::Approval::query()
@@ -151,13 +186,37 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
             .await?
         {
             Some(token) if tokens::previous_still_valid(token.previous_expires_at.as_ref()) => token,
-            _ => {
+            Some(token) => {
+                record_expired_rejection(
+                    &token,
+                    "rotation_overlap",
+                    token.previous_expires_at.as_ref(),
+                    request.path(),
+                    ip.as_deref(),
+                    client.as_deref(),
+                )
+                .await;
+                return Err(laravel::abort_with(
+                    StatusCode::UNAUTHORIZED,
+                    "token rotation grace period has expired",
+                ));
+            }
+            None => {
                 return Err(laravel::abort_with(StatusCode::UNAUTHORIZED, "invalid bearer token"));
             }
         },
     };
 
     if token.expires_at.as_ref().is_some_and(|expires_at| expires_at.is_past()) {
+        record_expired_rejection(
+            &token,
+            "expires_at",
+            token.expires_at.as_ref(),
+            request.path(),
+            ip.as_deref(),
+            client.as_deref(),
+        )
+        .await;
         return Err(laravel::abort_with(StatusCode::UNAUTHORIZED, "token has expired"));
     }
 
@@ -487,4 +546,29 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
     }
 
     Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::expired_rejection_metadata;
+    use laravel::time::Timestamp;
+
+    #[test]
+    fn expired_rejection_metadata_names_reason_and_request() {
+        let expires = Timestamp::from_second(1_700_000_000).expect("timestamp");
+        let metadata = expired_rejection_metadata(
+            "rotation_overlap",
+            Some(&expires),
+            "/api/tokens",
+            Some("198.51.100.7"),
+            Some("stratus-cli/0.1.0"),
+        );
+
+        assert_eq!(metadata["reason"], "rotation_overlap");
+        assert_eq!(metadata["path"], "/api/tokens");
+        assert_eq!(metadata["ip"], "198.51.100.7");
+        assert_eq!(metadata["client"], "stratus-cli/0.1.0");
+        assert_eq!(metadata["expires_at"], "2023-11-14T22:13:20Z");
+        assert!(metadata.get("token").is_none());
+    }
 }

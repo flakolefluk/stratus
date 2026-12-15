@@ -1274,6 +1274,9 @@ pub async fn add_org_secret(organization: crate::models::Organization, Valid(for
     {
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
+    if let Err(error) = crate::services::secrets::replicate_org_secret(&organization).await {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
 
     crate::services::audit::record(
         "organization.secret_set",
@@ -1311,6 +1314,9 @@ pub async fn remove_org_secret(
         .remove_named(&crate::services::secrets::org_secret_name(&organization.slug), &key)
         .await
     {
+        return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
+    }
+    if let Err(error) = crate::services::secrets::replicate_org_secret(&organization).await {
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
 

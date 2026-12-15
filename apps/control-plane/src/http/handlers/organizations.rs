@@ -709,6 +709,7 @@ pub async fn destroy(organization: Organization, Query(query): Query<DeleteOrgan
             .into_response();
     }
 
+    let cascaded_applications = applications.len();
     for application in applications {
         if let Err(error) = applications::delete_cascade(application).await {
             return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
@@ -720,8 +721,21 @@ pub async fn destroy(organization: Organization, Query(query): Query<DeleteOrgan
         let _ = store.delete_named(&name).await;
     }
 
+    let slug = organization.slug.clone();
     match organization.delete().await {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Ok(()) => {
+            crate::services::audit::record(
+                "organization.deleted",
+                "organization",
+                &slug,
+                serde_json::json!({
+                    "force": query.force,
+                    "cascaded_applications": cascaded_applications,
+                }),
+            )
+            .await;
+            StatusCode::NO_CONTENT.into_response()
+        }
         Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
     }
 }

@@ -610,19 +610,65 @@ pub async fn organization_csv(organization_id: i64, limit: u64) -> Result<String
     Ok(csv)
 }
 
+#[allow(clippy::too_many_arguments)]
+fn build_change_metadata(
+    organization_slug: &str,
+    url: &str,
+    actions: &str,
+    actors: &str,
+    clients: Option<&str>,
+    secret: Option<&str>,
+    active: bool,
+    extra: Value,
+) -> Value {
+    let mut metadata = json!({
+        "organization": organization_slug,
+        "url": url,
+        "actions": actions,
+        "actors": actors,
+        "clients": clients,
+        "active": active,
+        "has_secret": secret.is_some_and(|secret| !secret.is_empty()),
+    });
+
+    if let (Some(map), Value::Object(extra)) = (metadata.as_object_mut(), extra) {
+        map.extend(extra);
+    }
+
+    metadata
+}
+
+fn change_metadata(subscription: &AuditSubscription, organization_slug: &str, extra: Value) -> Value {
+    build_change_metadata(
+        organization_slug,
+        &subscription.url,
+        &subscription.actions,
+        &subscription.actors,
+        subscription.clients.as_deref(),
+        subscription.secret.as_deref(),
+        subscription.active,
+        extra,
+    )
+}
+
 /// Record a subscription change in the audit trail.
 pub async fn record_change(action: &str, subscription: &AuditSubscription, organization: &Organization) {
+    record_change_with(action, subscription, organization, json!({})).await;
+}
+
+/// Record a subscription change with additional credential metadata (for
+/// example `secret_changed`). Secret values are never included.
+pub async fn record_change_with(
+    action: &str,
+    subscription: &AuditSubscription,
+    organization: &Organization,
+    extra: Value,
+) {
     audit::record(
         action,
         "audit_subscription",
         &subscription.id.to_string(),
-        json!({
-            "organization": organization.slug,
-            "url": subscription.url,
-            "actions": subscription.actions,
-            "actors": subscription.actors,
-            "active": subscription.active,
-        }),
+        change_metadata(subscription, &organization.slug, extra),
     )
     .await;
 }
@@ -663,6 +709,25 @@ mod tests {
         assert!(normalize_actions(Some("Deployment.*")).is_err());
         assert!(normalize_actions(Some("*deployment")).is_err());
         assert!(normalize_actions(Some("deployment.succeeded,")).is_ok());
+    }
+
+    #[test]
+    fn change_metadata_reports_secret_presence_without_the_secret() {
+        let metadata = build_change_metadata(
+            "local",
+            "https://hooks.example.test/audit",
+            "*",
+            "*",
+            Some("stratus-*"),
+            Some("super-secret-value"),
+            true,
+            json!({ "secret_changed": true }),
+        );
+
+        assert_eq!(metadata["has_secret"], true);
+        assert_eq!(metadata["clients"], "stratus-*");
+        assert_eq!(metadata["secret_changed"], true);
+        assert!(!metadata.to_string().contains("super-secret-value"));
     }
 
     #[test]

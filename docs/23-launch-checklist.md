@@ -35,8 +35,10 @@
 - [x] Agents cannot decide approvals; signed no-login links for humans.
 - [x] Document the break-glass admin procedure and key rotation
   (`docs/36-operations-runbook.md` sections 6-7; rehearsed live in loop 767).
-- [ ] Audit every credential creation/rotation/deletion (done for create/update/
-  rotate; verify delete/expiry coverage at launch).
+- [x] Audit every credential creation/rotation/deletion (loop 768: expiry
+  rejection, rotation pruning, canonical database-user actions, user-delete
+  token revocation, deploy-hook token redaction, audit-subscription secret
+  flags, delete cascades, and `secrets.resealed`; verified live on kind).
 
 ## 4. Delivery and data
 

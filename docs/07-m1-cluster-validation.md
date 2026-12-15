@@ -10881,3 +10881,59 @@ Verified live on kind (`kind-stratus`) with throwaway `bg-probe@example.test`:
   `cargo clippy -D warnings` passes for the control plane and secrets crate.
   Tests **315** control-plane (468 total), secrets crate 10; 6 pods, 0 Jobs,
   disk ~6.0 GiB.
+
+## Credential lifecycle audit coverage (loop 768)
+
+Verified and closed the `docs/23` section 3 credential audit item. Existing
+creation/update/rotate/delete coverage for tokens, users (including password
+resets/changes and 2FA), invitations, org/env/application/cluster/provider
+secrets, registry/ECR credentials, buckets, deploy hooks, and database users
+was reviewed; SSH credentials do not exist in this repo. Gaps found and fixed:
+
+- **Expired token rejections** now audit `token.expired_rejected` (actor = token
+  name, metadata reason/path/ip/client/expires_at, no hash) for both `expires_at`
+  and `rotation_overlap`; rotating also rejects an expired old hash explicitly
+  with **401** instead of the generic invalid-token message.
+- **Rotation cleanup** (`tokens:prune-rotations`) audits `token.rotation_pruned`
+  with the token id/name and previous expiry before clearing the old hash.
+- **Database users** wrote duplicate, inconsistent rows (`database_user.*` from
+  the service plus `database.user_*` from the handler). The service is now the
+  single writer using the documented `database.user_created` / `_rotated` /
+  `_deleted` actions (metadata has user/privileges, never URLs/passwords).
+- **Deploy-hook rotation** no longer writes the hook URL (which contains the
+  bearer token) into `deployment.hook_rotated`; it records only the rate limit.
+- **Audit subscription secrets** now report `clients`, `has_secret`, and
+  `secret_changed`/`secret_set` on updates without the value; clearing a secret
+  with an explicit empty/null now actually clears it (`Sometimes<Option<String>>`).
+- **User deletion** revokes bound API tokens (and SCIM user deletion does too
+  when the user row is removed), recording `revoked_tokens` in `user.deleted` /
+  `scim.user.deleted`. Password-reset links audit
+  `user.password_reset_requested` on creation.
+- **Deletion cascades** now audit `application.deleted` and
+  `organization.deleted` (with force/cascaded counts); bucket creation records
+  `credentials_set`; provider connection/reconnection records `replaced`;
+  dashboard org-secret edits now replicate like the API; the reseal pass audits
+  `secrets.resealed` with counts only (dry runs are not audited).
+
+Verified live on kind (`kind-stratus`):
+
+- Expired token **401** wrote `token.expired_rejected` reason `expires_at`;
+  rotation overlap expiry wrote reason `rotation_overlap`; pruning command
+  cleared 1 previous hash, wrote `token.rotation_pruned`, and the new token
+  stayed **200**.
+- Production deploy hook rotate/revoke wrote `deployment.hook_rotated`
+  `{"rate_limit_per_minute":10}` (no `deploy_` token or URL) and restored
+  `enabled: false`.
+- Audit subscription create/rotate/clear/delete wrote created/updated/deleted
+  rows with `has_secret`/`secret_changed`/`secret_set` and no secret value.
+- Throwaway user password update audited `user.password_updated`; deleting the
+  user wrote `revoked_tokens: 1`, the bound token immediately returned **401**,
+  and its row was removed. Invitation create/revoke, app/bucket create/delete
+  (secret removed from Kubernetes), organization delete, org-secret set/remove,
+  reseal (`secrets.resealed`, 0 changes), and database user create/rotate/delete
+  each produced exactly one canonical row; legacy `database_user.*` rows were
+  absent.
+- Probe tokens, user, invitation, app, bucket, org, audit subscription,
+  database, and audit rows were removed afterwards; production remained scaled
+  to 0. Tests **318** control-plane (471 total); 6 pods, 0 Jobs, staging
+  HTTP/HTTPS **200**, disk ~5.8 GiB.

@@ -67,16 +67,7 @@ pub async fn store(Params(database): Params<String>, Valid(form): Valid<CreateDa
     let users = scope.users();
 
     match users.create(&database, &name, privileges).await {
-        Ok(user) => {
-            crate::services::audit::record(
-                "database.user_created",
-                "database",
-                &database,
-                json!({ "user": name, "privileges": privileges.as_str() }),
-            )
-            .await;
-            Json(user).into_response()
-        }
+        Ok(user) => Json(user).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
@@ -93,11 +84,7 @@ pub async fn rotate(Params((database, user)): Params<(String, String)>) -> Respo
     let users = scope.users();
 
     match users.rotate(&database, &user).await {
-        Ok(rotated) => {
-            crate::services::audit::record("database.user_rotated", "database", &database, json!({ "user": user }))
-                .await;
-            Json(rotated).into_response()
-        }
+        Ok(rotated) => Json(rotated).into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }
@@ -114,11 +101,7 @@ pub async fn destroy(Params((database, user)): Params<(String, String)>) -> Resp
     let users = scope.users();
 
     match users.delete(&database, &user).await {
-        Ok(()) => {
-            crate::services::audit::record("database.user_deleted", "database", &database, json!({ "user": user }))
-                .await;
-            StatusCode::NO_CONTENT.into_response()
-        }
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }

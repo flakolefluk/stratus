@@ -356,7 +356,7 @@ impl DatabaseUsers {
             .map_err(|error| error.to_string())?;
 
         audit::record(
-            "database_user.created",
+            "database.user_created",
             "database",
             database,
             json!({ "user": name, "privileges": privileges.as_str() }),
@@ -415,7 +415,7 @@ impl DatabaseUsers {
             .map_err(|error| error.to_string())?;
 
         audit::record(
-            "database_user.rotated",
+            "database.user_rotated",
             "database",
             database,
             json!({ "user": name, "privileges": privileges.as_str() }),
@@ -446,7 +446,7 @@ impl DatabaseUsers {
             .delete(&Self::secret_name(database, name), &DeleteParams::default())
             .await;
 
-        audit::record("database_user.deleted", "database", database, json!({ "user": name })).await;
+        audit::record("database.user_deleted", "database", database, json!({ "user": name })).await;
 
         Ok(())
     }

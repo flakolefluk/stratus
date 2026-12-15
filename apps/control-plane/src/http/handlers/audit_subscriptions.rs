@@ -2,6 +2,7 @@
 
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::validation::Sometimes;
 use serde_json::{Value, json};
 
 use crate::models::{AuditLog, AuditSubscription, Organization};
@@ -73,7 +74,7 @@ pub struct UpdateAuditSubscription {
     #[validate(max_length(1024))]
     clients: Option<String>,
     #[validate(max_length(255))]
-    secret: Option<String>,
+    secret: Sometimes<Option<String>>,
     active: Option<bool>,
 }
 
@@ -347,9 +348,13 @@ pub async fn update(
         }
     }
 
-    if let Some(secret) = form.secret {
-        let secret = secret.trim().to_string();
-        let secret = (!secret.is_empty()).then_some(secret);
+    let mut secret_change = serde_json::Map::new();
+    if let Sometimes::Present(secret) = form.secret {
+        let secret = secret
+            .map(|secret| secret.trim().to_string())
+            .filter(|secret| !secret.is_empty());
+        secret_change.insert("secret_changed".to_string(), json!(true));
+        secret_change.insert("secret_set".to_string(), json!(secret.is_some()));
         if let Err(error) = update!(subscription { secret: secret }).await {
             return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
         }
@@ -361,7 +366,13 @@ pub async fn update(
         return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
     }
 
-    audit_subscriptions::record_change("audit.subscription_updated", &subscription, &organization).await;
+    audit_subscriptions::record_change_with(
+        "audit.subscription_updated",
+        &subscription,
+        &organization,
+        Value::Object(secret_change),
+    )
+    .await;
 
     Json(present(&subscription)).into_response()
 }

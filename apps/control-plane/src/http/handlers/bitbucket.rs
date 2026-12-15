@@ -44,6 +44,7 @@ pub async fn connect(organization: Organization, Valid(form): Valid<ConnectBitbu
         Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
     };
 
+    let replaced = organization.bitbucket_token.is_some();
     let mut organization = organization;
     if let Err(error) = update!(organization {
         bitbucket_token: Some(stratus_secrets::seal(&token)),
@@ -58,7 +59,7 @@ pub async fn connect(organization: Organization, Valid(form): Valid<ConnectBitbu
         "organization.bitbucket_connected",
         "organization",
         &organization.slug,
-        json!({ "login": login }),
+        json!({ "login": login, "replaced": replaced }),
     )
     .await;
 
@@ -297,6 +298,7 @@ pub async fn oauth_callback(session: Session, Query(query): Query<OAuthCallback>
         Ok(Some(organization)) => organization,
         _ => return (StatusCode::NOT_FOUND, "organization not found").into_response(),
     };
+    let replaced = organization.bitbucket_token.is_some();
     if let Err(error) = update!(organization {
         bitbucket_token: Some(stratus_secrets::seal(&token)),
         bitbucket_login: Some(login.clone()),
@@ -310,7 +312,7 @@ pub async fn oauth_callback(session: Session, Query(query): Query<OAuthCallback>
         "organization.bitbucket_connected",
         "organization",
         &slug,
-        json!({ "login": login, "source": "oauth" }),
+        json!({ "login": login, "source": "oauth", "replaced": replaced }),
     )
     .await;
 

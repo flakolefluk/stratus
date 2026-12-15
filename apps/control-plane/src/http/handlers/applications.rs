@@ -1263,9 +1263,19 @@ pub async fn destroy(application: Application) -> Response {
     if let Err(response) = access::require_application(&application, Access::Manage).await {
         return response;
     }
+    let slug = application.slug.clone();
 
     match crate::services::applications::delete_cascade(application).await {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Ok(()) => {
+            crate::services::audit::record(
+                "application.deleted",
+                "application",
+                &slug,
+                json!({ "cascaded": true }),
+            )
+            .await;
+            StatusCode::NO_CONTENT.into_response()
+        }
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
 }

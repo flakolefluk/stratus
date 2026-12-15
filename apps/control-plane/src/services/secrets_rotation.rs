@@ -167,12 +167,18 @@ pub async fn reseal_all(dry_run: bool) -> Result<Value, String> {
         }
     }
 
-    Ok(json!({
+    let report = json!({
         "dry_run": dry_run,
         "environments": environments,
         "settings_values": settings_values,
         "cr_values": cr_values,
         "snapshot_values": snapshot_values,
         "unopenable": unopenable,
-    }))
+    });
+
+    if !dry_run {
+        crate::services::audit::record("secrets.resealed", "secrets", "all", report.clone()).await;
+    }
+
+    Ok(report)
 }

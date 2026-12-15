@@ -3,7 +3,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::models::{Membership, User};
+use crate::models::{ApiToken, Membership, User};
 use crate::services::access;
 use crate::services::audit;
 
@@ -224,10 +224,22 @@ pub async fn destroy(user: User) -> laravel::Result<Response> {
     let id = user.id;
     let email = user.email.clone();
 
+    let revoked_tokens = ApiToken::query()
+        .filter(ApiToken::user_id.eq(id))
+        .count()
+        .await
+        .unwrap_or(0);
+    ApiToken::query().filter(ApiToken::user_id.eq(id)).delete().await?;
     Membership::query().filter(Membership::user_id.eq(id)).delete().await?;
     user.delete().await?;
 
-    audit::record("user.deleted", "user", &id.to_string(), json!({ "email": email })).await;
+    audit::record(
+        "user.deleted",
+        "user",
+        &id.to_string(),
+        json!({ "email": email, "revoked_tokens": revoked_tokens }),
+    )
+    .await;
 
     Ok(StatusCode::NO_CONTENT.into_response())
 }
