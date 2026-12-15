@@ -133,6 +133,27 @@ replace the token. The plaintext `token` is returned only at creation, is
 sensitive, and stays in Terraform state. Tokens cannot be imported because the
 API never returns the plaintext again; destroy revokes the token.
 
+### `stratus_preview`
+
+```hcl
+resource "stratus_preview" "pr99" {
+  application          = stratus_application.web.slug
+  pull_request         = 99
+  branch               = "feature/checkout"
+  environment          = stratus_environment.production.slug
+  host                 = "pr-99.apps.example.com"
+  database_branch      = false
+  replicas             = 1
+  scale_to_zero        = true
+  sleep_timeout_seconds = 900
+}
+```
+
+`application` and `pull_request` replace the preview; `branch`, `host`, `image`,
+replicas, scale-to-zero, and sleep timeout update in place. `database_branch`
+replaces the preview (and requires the base environment to have a
+`DATABASE_URL`). `id` and `status` are reported by the control plane.
+
 ### `stratus_database`
 
 ```hcl
@@ -325,6 +346,6 @@ in `~/.local/bin`.
 
 ## Scope
 
-v0.1 covers applications, environments, domains, tokens, databases, caches,
-queues, and buckets. The client (`internal/client`) is the only place that
-talks HTTP.
+v0.1 covers applications, environments, domains, previews, tokens, databases,
+caches, queues, and buckets. The client (`internal/client`) is the only place
+that talks HTTP.

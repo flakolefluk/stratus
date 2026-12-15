@@ -94,6 +94,18 @@ resource "stratus_domain" "probe" {
   hostname    = "tfprobe.example.test"
 }
 
+resource "stratus_preview" "probe" {
+  application          = stratus_application.probe.slug
+  pull_request         = 99
+  branch               = "preview-main"
+  environment          = stratus_environment.probe.slug
+  host                 = "pr-99.two.local"
+  database_branch      = false
+  replicas             = 1
+  scale_to_zero        = true
+  sleep_timeout_seconds = 60
+}
+
 resource "stratus_token" "probe" {
   name                 = "tfprobe-token-%s"
   scopes               = ["read"]
@@ -150,6 +162,11 @@ resource "stratus_token" "probe" {
 					resource.TestCheckResourceAttr("stratus_token.probe", "scopes.#", "1"),
 					resource.TestCheckResourceAttr("stratus_token.probe", "scopes.0", "read"),
 					resource.TestCheckResourceAttrSet("stratus_token.probe", "token"),
+					resource.TestCheckResourceAttrSet("stratus_preview.probe", "id"),
+					resource.TestCheckResourceAttr("stratus_preview.probe", "pull_request", "99"),
+					resource.TestCheckResourceAttr("stratus_preview.probe", "branch", "preview-main"),
+					resource.TestCheckResourceAttr("stratus_preview.probe", "host", "pr-99.two.local"),
+					resource.TestCheckResourceAttrSet("stratus_preview.probe", "status"),
 				),
 			},
 			{
@@ -164,6 +181,7 @@ resource "stratus_token" "probe" {
 					resource.TestCheckResourceAttr("stratus_bucket.probe", "region", "eu-west-1"),
 					resource.TestCheckResourceAttr("stratus_queue.probe", "max_workers", "3"),
 					resource.TestCheckResourceAttr("stratus_token.probe", "name", "tfprobe-token-release"),
+					resource.TestCheckResourceAttr("stratus_preview.probe", "branch", "preview-main"),
 				),
 			},
 			{

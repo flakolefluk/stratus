@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **742 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **743 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -145,6 +145,7 @@
 > - **740** Terraform `stratus_domain` resource
 > - **741** Terraform application settings and import fix
 > - **742** Terraform `stratus_token` resource
+> - **743** Terraform `stratus_preview` resource
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -167,9 +168,9 @@
 
 ### State at this handoff
 
-- **Context:** fresh session after the loop-734 compaction; loops 735-742
+- **Context:** fresh session after the loop-734 compaction; loops 735-743
   ended well under the 75% stop line. **No in-flight work**, tree clean and
-  pushed after the loop-742 commit. Re-read this file
+  pushed after the loop-743 commit. Re-read this file
   and `docs/09`, run the restart recipe and live checks, then pick a next
   candidate below. The 75% stop line is **750,000 tokens**: do not start
   another loop at or above it; record any in-flight state here and compact.
@@ -195,7 +196,7 @@
   deployment 249; production is scaled to 0; no managed
   databases; cluster registry empty; only `siren` installed (all probes and
   approvals cleaned); Zot catalog `siren` + `stratus/rust`; cert-manager
-  v1.21.3 with the `stratus-ca` issuer; disk **~5.0 GB**; kubectl context
+  v1.21.3 with the `stratus-ca` issuer; disk **~5.2 GB**; kubectl context
   `kind-stratus`. Migrations through `2027_03_18` are applied (`actor`,
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
   `api_request_budget`, `last_used_client`, `previous_token_hash`,
@@ -248,6 +249,12 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 743 shipped:** Terraform `stratus_preview` resource. Manages PR
+  previews (application/pull_request/environment replace; branch, host, image,
+  replicas, scale-to-zero, sleep timeout, database branching), computes
+  id/status, and destroys the preview/environment. Verified live through the
+  acceptance stack; no tfprobe rows remained, only Siren's existing PR 7
+  preview.
 - **Loop 742 shipped:** Terraform `stratus_token` resource. Creates scoped
   tokens with actor/budget/approval/client/IP/rate policy, keeps plaintext
   sensitive in state (no import, since the API returns it once), updates policy

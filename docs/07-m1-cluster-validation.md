@@ -8213,6 +8213,20 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Terraform `stratus_preview` resource (loop 743)
+
+The provider now manages pull-request previews. `stratus_preview` takes
+`application`, `pull_request`, branch, base environment, optional image/host,
+database branching, replicas, scale-to-zero, and sleep timeout; `id` and
+`status` are computed, and branch/host/image/scaling fields update in place.
+
+Verified live through the full acceptance stack: Terraform created preview 99
+under the probe environment (`pr-99.two.local`, `database_branch = false`),
+then read it back with the preview id and status set; destroy removed the
+preview and its environment. The database retained only Siren's existing PR 7
+preview, with no tfprobe app/environment/domain/token rows. The dev stack
+returned to 6 pods/0 Jobs after the gateway rolls settled.
+
 ### Terraform `stratus_token` resource (loop 742)
 
 The provider now manages API tokens. `stratus_token` creates name, scopes,

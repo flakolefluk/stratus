@@ -175,6 +175,75 @@ func (c *Client) DeleteEnvironment(ctx context.Context, slug string) error {
 	return c.do(ctx, http.MethodDelete, "/api/environments/"+slug, nil, nil)
 }
 
+// Preview is a pull-request environment.
+type Preview struct {
+	ID            int64  `json:"id"`
+	ApplicationID int64  `json:"application_id"`
+	EnvironmentID int64  `json:"environment_id"`
+	PullRequest   int64  `json:"pull_request"`
+	Branch        string `json:"branch"`
+	Host          string `json:"host"`
+	Status        string `json:"status"`
+}
+
+// CreatePreviewInput is the POST body for an application preview.
+type CreatePreviewInput struct {
+	PullRequest    int64             `json:"pull_request"`
+	Branch         string            `json:"branch"`
+	Environment    *string           `json:"environment,omitempty"`
+	Image          *string           `json:"image,omitempty"`
+	Host           *string           `json:"host,omitempty"`
+	DatabaseBranch *bool             `json:"database_branch,omitempty"`
+	Env            map[string]string `json:"env,omitempty"`
+	Replicas       *int64            `json:"replicas,omitempty"`
+	ScaleToZero    *bool             `json:"scale_to_zero,omitempty"`
+	SleepTimeout   *int64            `json:"sleep_timeout_seconds,omitempty"`
+}
+
+// ListPreviews returns the previews of an application.
+func (c *Client) ListPreviews(ctx context.Context, application string) ([]Preview, error) {
+	var previews []Preview
+	path := fmt.Sprintf("/api/applications/%s/previews", application)
+	if err := c.do(ctx, http.MethodGet, path, nil, &previews); err != nil {
+		return nil, err
+	}
+	return previews, nil
+}
+
+// FindPreview returns a preview by id.
+func (c *Client) FindPreview(ctx context.Context, application string, id int64) (*Preview, error) {
+	previews, err := c.ListPreviews(ctx, application)
+	if err != nil {
+		return nil, err
+	}
+	for i := range previews {
+		if previews[i].ID == id {
+			return &previews[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// CreatePreview creates a pull-request environment.
+func (c *Client) CreatePreview(ctx context.Context, application string, input CreatePreviewInput) (*Preview, error) {
+	var preview Preview
+	path := fmt.Sprintf("/api/applications/%s/previews", application)
+	if err := c.do(ctx, http.MethodPost, path, input, &preview); err != nil {
+		return nil, err
+	}
+	return &preview, nil
+}
+
+// UpdatePreview patches preview environment settings.
+func (c *Client) UpdatePreview(ctx context.Context, id int64, patch map[string]any) error {
+	return c.do(ctx, http.MethodPatch, fmt.Sprintf("/api/previews/%d", id), patch, nil)
+}
+
+// DeletePreview removes a preview and its environment.
+func (c *Client) DeletePreview(ctx context.Context, id int64) error {
+	return c.do(ctx, http.MethodDelete, fmt.Sprintf("/api/previews/%d", id), nil, nil)
+}
+
 // Token is an API credential summary. Plaintext is only returned on create.
 type Token struct {
 	ID                int64   `json:"id"`

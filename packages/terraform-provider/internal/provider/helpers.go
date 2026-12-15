@@ -7,6 +7,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -90,6 +93,14 @@ func stringList(ctx context.Context, value types.List) ([]string, diag.Diagnosti
 	var items []string
 	diags := value.ElementsAs(ctx, &items, false)
 	return items, diags
+}
+
+func int64RequiresReplace() planmodifier.Int64 {
+	return int64planmodifier.RequiresReplace()
+}
+
+func boolRequiresReplace() planmodifier.Bool {
+	return boolplanmodifier.RequiresReplace()
 }
 
 // ImportID splits `<application>/<name>` into its parts.
