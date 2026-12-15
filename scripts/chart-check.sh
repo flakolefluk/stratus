@@ -52,6 +52,10 @@ render external-dependencies \
     --set registry.url=registry.example.com:5000 \
     --set buildkit.enabled=false \
     --set buildkit.addr=tcp://buildkit.example.com:1234
+render image-policy \
+    --set isolation.imagePolicy.enabled=true \
+    --set isolation.imagePolicy.requireDigest=true \
+    --set 'isolation.imagePolicy.allowedPrefixes={registry.example.com/stratus/,host.docker.internal:5050/}'
 render second-release \
     --set operator.enabled=false \
     --set ingress.enabled=false

@@ -138,6 +138,13 @@ isolation:
     memoryLimit: 1Gi
     ephemeralStorageRequest: 512Mi
     ephemeralStorageLimit: 5Gi
+  # Admission-time image verification for tenant pods (app, canary, preview,
+  # build, command, and deploy/post-deploy Jobs) via ValidatingAdmissionPolicy.
+  # Set at least one rule when enabled; an empty policy is rejected.
+  imagePolicy:
+    enabled: false
+    requireDigest: false
+    allowedPrefixes: []
 
 security:
   # Requests allowed per API token per minute; 0 disables the fixed-window

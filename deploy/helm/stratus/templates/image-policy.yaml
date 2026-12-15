@@ -1,0 +1,57 @@
+{{- $imagePolicy := .Values.isolation.imagePolicy -}}
+{{- if $imagePolicy.enabled }}
+{{- if and (not $imagePolicy.requireDigest) (empty $imagePolicy.allowedPrefixes) }}
+{{- fail "isolation.imagePolicy.enabled requires isolation.imagePolicy.requireDigest or isolation.imagePolicy.allowedPrefixes" }}
+{{- end }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ include "stratus.fullname" . }}-image-policy
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  matchConditions:
+    - name: stratus-tenant-workload
+      expression: >-
+        has(object.metadata.labels) && (
+          'stratus.dev/application' in object.metadata.labels ||
+          ('stratus.dev/component' in object.metadata.labels &&
+            object.metadata.labels['stratus.dev/component'] in ['build', 'command', 'deploy-command', 'post-deploy']) ||
+          'stratus.dev/post-deploy' in object.metadata.labels
+        )
+  variables:
+    - name: images
+      expression: >-
+        object.spec.containers.map(c, c.image)
+        + (has(object.spec.initContainers) ? object.spec.initContainers.map(c, c.image) : [])
+        + (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers.map(c, c.image) : [])
+  validations:
+{{- if $imagePolicy.allowedPrefixes }}
+    - expression: >-
+        variables.images.all(image, {{ range $i, $prefix := $imagePolicy.allowedPrefixes }}{{ if $i }} || {{ end }}image.startsWith({{ $prefix | toJson }}){{ end }})
+      message: "image is not from an allowed Stratus registry prefix"
+{{- end }}
+{{- if $imagePolicy.requireDigest }}
+    - expression: >-
+        variables.images.all(image, image.matches('^[^@]+@sha256:[0-9a-fA-F]{64}$'))
+      message: "image must be pinned by digest (@sha256:<64 hex characters>)"
+{{- end }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ include "stratus.fullname" . }}-image-policy
+  labels:
+    {{- include "stratus.labels" . | nindent 4 }}
+spec:
+  policyName: {{ include "stratus.fullname" . }}-image-policy
+  validationActions: [Deny]
+  matchResources: {}
+{{- end }}

@@ -401,6 +401,7 @@
 | 755 | Ralph loop harness | 8243 |
 | 756 | Ralph wall-clock mode | 8230 |
 | 757 | Ralph deadline lets running work finish | 8216 |
+| 758 | Admission-time image verification | 10577 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md`.

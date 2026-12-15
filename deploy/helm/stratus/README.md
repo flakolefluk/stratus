@@ -59,6 +59,31 @@ HTTP-01 requires the challenge host to resolve to your ingress from outside
 the cluster; NAT loopback or split-horizon setups can fail cert-manager's
 self-check even though the ACME server would succeed.
 
+## Image admission policy
+
+Tenant pods (application, canary, preview, build, command, deploy-command,
+and post-deploy) can be constrained at admission time with a Kubernetes
+`ValidatingAdmissionPolicy` (GA in Kubernetes 1.30). Enable it explicitly:
+
+```sh
+helm upgrade --install stratus deploy/helm/stratus \
+  --namespace stratus-system \
+  --set domain=apps.example.com \
+  --set ingress.host=console.apps.example.com \
+  --set secrets.dashboardPassword='choose-a-long-password' \
+  --set isolation.imagePolicy.enabled=true \
+  --set 'isolation.imagePolicy.allowedPrefixes={ghcr.io/stratus/,registry.example.com/team/}'
+```
+
+Add `--set isolation.imagePolicy.requireDigest=true` to reject tag-only
+images (`image@sha256:<64 hex>` is required). At least one of
+`requireDigest` or `allowedPrefixes` must be set; an empty enabled policy is
+rejected at render time. The policy checks every container, init container,
+and ephemeral container, fails closed (`failurePolicy: Fail`), and only
+matches pods carrying Stratus tenant labels, so unlabelled system pods are
+untouched. The policy is evaluated on pod creation/update; existing pods are
+not re-admitted.
+
 ## Publishing
 
 Package and push the chart to an OCI registry, then read it back:
@@ -159,6 +184,9 @@ Object storage is always external (S3/R2) in v0.1.
 | `isolation.build.*` | 500m/1Gi/2Gi requests, 2/4Gi/10Gi limits | CPU, memory, and ephemeral-storage caps for build Jobs; the memory and disk limits are enforced (OOM kill, eviction) |
 | `isolation.commands.*` | 100m/128Mi/512Mi requests, 1/1Gi/5Gi limits | Caps for one-off environment commands |
 | `isolation.egress.blockMetadata` | `false` | NetworkPolicies that allow DNS and all egress except `169.254.0.0/16` (cloud metadata) for tenant pods and build/command Jobs; needs a CNI that enforces policy (Calico, Cilium) |
+| `isolation.imagePolicy.enabled` | `false` | Render a `ValidatingAdmissionPolicy` for Stratus tenant pods; requires `requireDigest` or `allowedPrefixes` |
+| `isolation.imagePolicy.requireDigest` | `false` | Require every tenant image to be pinned by digest (`@sha256:<64 hex>`) |
+| `isolation.imagePolicy.allowedPrefixes` | `[]` | Allowed image-name prefixes, e.g. `ghcr.io/stratus/`; empty allows any registry (subject to digest pinning) |
 | `metrics.token` | `""` | Require this bearer token on `/metrics`; empty leaves the in-cluster endpoint open |
 | `metrics.serviceMonitor.enabled` | `false` | Render a Prometheus Operator ServiceMonitor (needs the CRDs) |
 | `metrics.prometheusRule.enabled` | `false` | Render alerts for control-plane down, 5xx ratio, stale audit checkpoints, and stale deploys |

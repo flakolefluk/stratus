@@ -14,6 +14,8 @@
 - [ ] SBOM generation and secret scan in CI are present (`make ci`); attach
   them to the release.
 - [ ] Pin image digests in the chart and document the upgrade path.
+- [x] Opt-in admission-time image policy for tenant pods (allowed registry
+  prefixes and/or digest pinning; loop 758).
 
 ## 2. Install and upgrade
 

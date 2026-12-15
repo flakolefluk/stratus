@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-14**. Local kind validation environment.
+> Snapshot: **2026-12-15**. Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
@@ -160,6 +160,7 @@
 > - **755** ralph loop harness (`scripts/ralph.sh`)
 > - **756** ralph wall-clock mode (`--for 1h`)
 > - **757** ralph deadline lets running work finish
+> - **758** admission-time image verification policy
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -217,7 +218,8 @@
   deployment 249; production is scaled to 0; no managed
   databases; cluster registry empty; only `siren` installed (all probes and
   approvals cleaned); Zot catalog `siren` + `stratus/rust`; cert-manager
-  v1.21.3 with the `stratus-ca` issuer; disk **~5.2 GB**; kubectl context
+  v1.21.3 with the `stratus-ca` issuer; disk **~5.3 GB**; control plane
+  rebuilt/restarted at loop 758; kubectl context
   `kind-stratus`. Migrations through `2027_03_18` are applied (`actor`,
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
   `api_request_budget`, `last_used_client`, `previous_token_hash`,
@@ -270,6 +272,19 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 758 shipped:** admission-time image verification. The chart gains
+  opt-in `isolation.imagePolicy` (`enabled`, `requireDigest`,
+  `allowedPrefixes`), rendering a `ValidatingAdmissionPolicy` + binding that
+  matches Stratus tenant pods (application/canary/preview and build, command,
+  deploy-command, post-deploy) and checks regular/init/ephemeral container
+  images, failing closed. Command and deploy-command Job pod templates now
+  carry `stratus.dev/component` and environment labels so admission can select
+  them. `make chart-check` renders the new variant; enabling with no rule
+  fails render. Verified live on kind: allowlisted `siren:linux` and unlabelled
+  pods admitted; labelled `nginx`, bad init container, tag-only image, and
+  short digest denied with policy messages; staging command Job pod carried
+  the new labels and was cleaned up. Control plane rebuilt/restarted; tests
+  **309** control-plane (462 total); staging 200, 0 Jobs, disk ~5.3 GB.
 - **Loop 754 shipped:** verification index refresh. Regenerated
   docs/19 from the docs/07 loop headings through loop 753 with corrected line
   numbers, and corrected the docs/17 environment-variable total to 213. No
@@ -2556,11 +2571,12 @@ Staging's env carries `SERVER_HOST=0.0.0.0` and `SERVER_PORT=8080` from loop 351
 
 Read `AGENTS.md`, this file, then `docs/09-session-performance.md`. Run the
 restart recipe and live checks below. Current state: 6 pods, deployment 249 on
-staging, production at 0, 0 Jobs/approvals, CI/doctor green, disk ~6.9 GB. The
+staging, production at 0, 0 Jobs/approvals, CI/doctor green, disk ~5.3 GB. The
 dashboard deliverables are complete (loops 705 and 735), and the local-image
 harness covers external Postgres, bundled CNPG (633), the bundled Zot registry
-(737), and BuildKit (738). The next candidates are the publishing/cold-install
-blockers, with the registry decision still open in
+(737), and BuildKit (738). The chart also has an opt-in admission-time image
+policy for tenant pods (loop 758). The next candidates are the
+publishing/cold-install blockers, with the registry decision still open in
 `docs/33-decision-log.md` and a fresh-host acceptance run still needed. Keep
 the 750k stop rule in mind.
 
@@ -3434,10 +3450,10 @@ vertical slice.
     Actions billing is restored, then list it on the registry).
 19. **Build isolation hardening** — RuntimeClass plumbing, gVisor tenant
     validation, BuildKit under gVisor, no service-account tokens,
-    CPU/memory/disk caps, and metadata-blocking egress policies are done
-    (591-600). Remaining: proving egress denial on a policy-capable CNI
-    (Calico/Cilium; kindnet ignores NetworkPolicy), per-process (pids) limits
-    (kubelet config), and admission-time image verification.
+    CPU/memory/disk caps, metadata-blocking egress policies (591-600), Calico
+    egress enforcement (618), and admission-time image verification
+    (`isolation.imagePolicy`, loop 758) are done. Remaining: per-process
+    (pids) limits (kubelet config) and a real cloud metadata endpoint.
 20. ~~**CLI/MCP/dashboard parity**~~ (done, loops 583-589: audit checkpoint
     panel, token rate window, platform metrics page).
 21. ~~**Observability + chart hardening**~~ (done, loops 561-582: /metrics,

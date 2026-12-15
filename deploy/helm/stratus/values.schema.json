@@ -71,6 +71,18 @@
           "properties": {
             "blockMetadata": { "type": "boolean" }
           }
+        },
+        "imagePolicy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "requireDigest": { "type": "boolean" },
+            "allowedPrefixes": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          }
         }
       }
     },

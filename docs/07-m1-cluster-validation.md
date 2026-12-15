@@ -10573,3 +10573,32 @@ Two API gaps surfaced and were fixed:
 - Deleting an application left `<resource>-env` Secrets behind. The cascade
   now deletes them along with the CRs; verified by deleting an app with an
   external cache (`tf3`) and seeing both secrets go.
+
+### Admission-time image verification (loop 758)
+
+Added an opt-in `ValidatingAdmissionPolicy` to the Stratus chart
+(`isolation.imagePolicy`): tenant pods must use images from configured
+registry prefixes and/or digest-pinned images (`@sha256:<64 hex>`). The policy
+matches application/canary/preview pods and build, command, deploy-command,
+and post-deploy Job pods, checks every regular/init/ephemeral container, and
+fails closed. Command and deploy-command Job pod templates now carry the
+`stratus.dev/component`/environment labels the policy selects on; the
+control-plane unit test asserts the command labels.
+
+Verified live on kind (`kind-stratus`, Kubernetes 1.32):
+
+- `make chart-check` passed, including the new `image-policy` render (31
+  documents); enabling the policy with no rule fails render.
+- With `allowedPrefixes={siren:}`, server-side admission dry runs allowed a
+  `stratus.dev/application` pod using `siren:linux` and an unlabelled `nginx`
+  pod, while denying a labelled `nginx:latest` pod and a command pod with a
+  disallowed init container with
+  `image is not from an allowed Stratus registry prefix`.
+- With `allowedPrefixes={siren@,registry.example.com/stratus/}` and
+  `requireDigest=true`, a digest-pinned `siren@sha256:<64 a's>` pod was
+  allowed, while a tag-only pod and a short-digest build pod were denied.
+- Rebuilt and restarted the control plane; `POST /api/environments/staging/commands`
+  created a Job whose pod carried `stratus.dev/component=command` and
+  `stratus.dev/environment=staging`, then the command was deleted. Policy,
+  binding, and probe objects were cleaned up; tests **309** control-plane
+  (462 total), staging still **200**, 0 Jobs.

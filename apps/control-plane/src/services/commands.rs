@@ -320,6 +320,13 @@ fn command_job(
             backoff_limit: Some(0),
             ttl_seconds_after_finished: Some(3600),
             template: PodTemplateSpec {
+                metadata: Some(ObjectMeta {
+                    labels: Some(BTreeMap::from([
+                        ("stratus.dev/component".to_string(), "command".to_string()),
+                        ("stratus.dev/environment".to_string(), environment.to_string()),
+                    ])),
+                    ..Default::default()
+                }),
                 spec: Some(PodSpec {
                     runtime_class_name: crate::services::isolation::tenant_runtime_class(),
                     // Commands run tenant code; they never receive a
@@ -372,6 +379,17 @@ mod tests {
             None,
         );
 
+        let labels = job
+            .spec
+            .as_ref()
+            .expect("job spec")
+            .template
+            .metadata
+            .as_ref()
+            .and_then(|metadata| metadata.labels.as_ref())
+            .expect("pod labels");
+        assert_eq!(labels.get("stratus.dev/component").map(String::as_str), Some("command"));
+        assert_eq!(labels.get("stratus.dev/environment").map(String::as_str), Some("env"));
         let pod = job.spec.expect("job spec").template.spec.expect("pod spec");
         assert_eq!(pod.automount_service_account_token, Some(false));
         assert_eq!(

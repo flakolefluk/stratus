@@ -400,7 +400,13 @@ impl DeployTarget for OperatorDeployTarget {
             spec: Some(JobSpec {
                 backoff_limit: Some(0),
                 template: PodTemplateSpec {
-                    metadata: Default::default(),
+                    metadata: Some(ObjectMeta {
+                        labels: Some(BTreeMap::from([
+                            ("stratus.dev/component".to_string(), "deploy-command".to_string()),
+                            ("stratus.dev/deploy-command".to_string(), self.environment.clone()),
+                        ])),
+                        ..Default::default()
+                    }),
                     spec: Some(PodSpec {
                         restart_policy: Some("Never".to_string()),
                         containers: vec![Container {
@@ -699,10 +705,10 @@ impl DeployTarget for OperatorDeployTarget {
                 ttl_seconds_after_finished: Some(3600),
                 template: PodTemplateSpec {
                     metadata: Some(ObjectMeta {
-                        labels: Some(BTreeMap::from([(
-                            "stratus.dev/post-deploy".to_string(),
-                            self.environment.clone(),
-                        )])),
+                        labels: Some(BTreeMap::from([
+                            ("stratus.dev/component".to_string(), "post-deploy".to_string()),
+                            ("stratus.dev/post-deploy".to_string(), self.environment.clone()),
+                        ])),
                         ..Default::default()
                     }),
                     spec: Some(PodSpec {
