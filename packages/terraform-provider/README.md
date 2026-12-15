@@ -394,6 +394,14 @@ data "stratus_environment_secrets" "production" {
 data "stratus_organization_secrets" "team" {
   organization = "team"
 }
+
+data "stratus_deployment" "release" {
+  id = 249
+}
+
+data "stratus_environment_doctor" "production" {
+  environment = "production"
+}
 ```
 
 `stratus_organization` exposes the numeric `id` that `stratus_application`
@@ -405,8 +413,9 @@ registered/attached metadata and status; `stratus_database`, `stratus_cache`,
 `stratus_queue`, and `stratus_bucket` expose their specs, endpoints, readiness,
 and policy fields without managing them; `stratus_token` exposes a token
 summary (never the plaintext), the expanded `stratus_organization` data source
-exposes quotas, alerts, retention, and API policy, and the variables/secrets
-data sources expose non-secret values or key names only.
+exposes quotas, alerts, retention, and API policy, the variables/secrets data
+sources expose non-secret values or key names only, and the deployment/doctor
+data sources expose release status and configuration check counts.
 
 ## Import
 

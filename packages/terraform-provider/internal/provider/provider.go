@@ -120,6 +120,8 @@ func (p *stratusProvider) DataSources(_ context.Context) []func() datasource.Dat
 		NewEnvironmentVariablesDataSource,
 		NewEnvironmentSecretsDataSource,
 		NewOrganizationSecretsDataSource,
+		NewDeploymentDataSource,
+		NewEnvironmentDoctorDataSource,
 	}
 }
 

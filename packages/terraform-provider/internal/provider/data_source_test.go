@@ -35,6 +35,14 @@ data "stratus_environment" "staging" {
   application = "siren"
   slug        = "staging"
 }
+
+data "stratus_deployment" "staging" {
+  id = 249
+}
+
+data "stratus_environment_doctor" "staging" {
+  environment = "staging"
+}
 `, endpoint, token)
 
 	resource.Test(t, resource.TestCase{
@@ -51,6 +59,10 @@ data "stratus_environment" "staging" {
 					resource.TestCheckResourceAttr("data.stratus_environment.staging", "slug", "staging"),
 					resource.TestCheckResourceAttr("data.stratus_environment.staging", "branch", "main"),
 					resource.TestCheckResourceAttrSet("data.stratus_environment.staging", "host"),
+					resource.TestCheckResourceAttr("data.stratus_deployment.staging", "status", "succeeded"),
+					resource.TestCheckResourceAttrSet("data.stratus_deployment.staging", "image"),
+					resource.TestCheckResourceAttr("data.stratus_environment_doctor.staging", "environment", "staging"),
+					resource.TestCheckResourceAttrSet("data.stratus_environment_doctor.staging", "status"),
 				),
 			},
 		},

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **752 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **753 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -155,6 +155,7 @@
 > - **750** Terraform token and organization data sources
 > - **751** Terraform environment-secret data sources
 > - **752** Terraform `stratus_reverb` resource
+> - **753** Terraform deployment and doctor data sources
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -177,9 +178,9 @@
 
 ### State at this handoff
 
-- **Context:** fresh session after the loop-734 compaction; loops 735-752
+- **Context:** fresh session after the loop-734 compaction; loops 735-753
   ended well under the 75% stop line. **No in-flight work**, tree clean and
-  pushed after the loop-752 commit. Re-read this file
+  pushed after the loop-753 commit. Re-read this file
   and `docs/09`, run the restart recipe and live checks, then pick a next
   candidate below. The 75% stop line is **750,000 tokens**: do not start
   another loop at or above it; record any in-flight state here and compact.
@@ -258,6 +259,10 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 753 shipped:** Terraform deployment/doctor data sources. Added
+  deployment lookup (image/digest/commit/status/timestamps/failure) and
+  environment doctor counts; live data-source test read deployment 249 and
+  staging doctor successfully.
 - **Loop 752 shipped:** Terraform `stratus_reverb` resource. Attaches managed
   WebSockets by environment with host/replicas/origin hosts, reports state,
   updates in place, and detaches on destroy; live acceptance attached Reverb

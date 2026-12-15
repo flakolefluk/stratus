@@ -175,6 +175,54 @@ func (c *Client) DeleteEnvironment(ctx context.Context, slug string) error {
 	return c.do(ctx, http.MethodDelete, "/api/environments/"+slug, nil, nil)
 }
 
+// Deployment is one environment release attempt.
+type Deployment struct {
+	ID            int64   `json:"id"`
+	EnvironmentID int64   `json:"environment_id"`
+	CommitSHA     string  `json:"commit_sha"`
+	Status        string  `json:"status"`
+	TriggeredBy   string  `json:"triggered_by"`
+	Image         *string `json:"image"`
+	Digest        *string `json:"digest"`
+	FailureReason *string `json:"failure_reason"`
+	StartedAt     *string `json:"started_at"`
+	FinishedAt    *string `json:"finished_at"`
+	ApprovedAt    *string `json:"approved_at"`
+	CreatedAt     string  `json:"created_at"`
+}
+
+// GetDeployment returns one deployment by id.
+func (c *Client) GetDeployment(ctx context.Context, id int64) (*Deployment, error) {
+	var deployment Deployment
+	if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/api/deployments/%d", id), nil, &deployment); err != nil {
+		return nil, err
+	}
+	return &deployment, nil
+}
+
+// EnvironmentDoctor is the environment doctor response.
+type EnvironmentDoctor struct {
+	Environment string `json:"environment"`
+	Doctor      struct {
+		Status string `json:"status"`
+		Counts struct {
+			Blockers int64 `json:"blockers"`
+			Warnings int64 `json:"warnings"`
+			Info     int64 `json:"info"`
+		} `json:"counts"`
+	} `json:"doctor"`
+}
+
+// GetEnvironmentDoctor checks an environment's configuration.
+func (c *Client) GetEnvironmentDoctor(ctx context.Context, environment string) (*EnvironmentDoctor, error) {
+	var report EnvironmentDoctor
+	path := fmt.Sprintf("/api/environments/%s/doctor", environment)
+	if err := c.do(ctx, http.MethodGet, path, nil, &report); err != nil {
+		return nil, err
+	}
+	return &report, nil
+}
+
 // ReverbStatus is the managed WebSocket state for an environment.
 type ReverbStatus struct {
 	Enabled        bool     `json:"enabled"`

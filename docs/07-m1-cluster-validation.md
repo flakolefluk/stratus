@@ -8213,6 +8213,16 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Terraform deployment and doctor data sources (loop 753)
+
+Added `stratus_deployment` (lookup by id; image/digest/commit/status/triggered
+by/timestamps/failure reason) and `stratus_environment_doctor` (status and
+blocker/warning/info counts). Both are read-only and safe to use during plans.
+
+Verified live in `TestAccDataSources`: deployment 249 resolved as
+`succeeded` with an image, and the staging doctor returned a status without
+errors; the existing organization/application/environment reads still passed.
+
 ### Terraform environment-secret data sources (loop 751)
 
 Added `stratus_environment_variables` (a map of non-secret variables including
