@@ -8213,6 +8213,17 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Ralph loop harness (loop 755)
+
+Added `scripts/ralph.sh`: one fresh OpenCode session per loop, **3600 s per
+iteration by default** (second positional argument or `RALPH_TIMEOUT`), stop
+on a no-commit iteration, a dirty tree, a timeout, or a `.ralph-stop` file.
+Documented in `docs/09` and the docs/08 bootstrap/candidate sections.
+
+Verified with `bash -n`, an extracted timeout test (SIGTERM after 2 s, exit
+124), and a no-commit dry run (`/usr/bin/true`, exit 1). No product code
+changed.
+
 ### Verification index refresh (loop 754)
 
 Regenerated `docs/19-verification-index.md` from the loop headings in this

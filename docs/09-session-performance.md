@@ -585,6 +585,36 @@ before the 750k rule, with the checkpoint written and committed.
   (26 MB); a fresh `opencode.log` was started and opencode reopened it
   immediately.
 
+## Ralph mode: one fresh session per loop
+
+`scripts/ralph.sh` turns the "one session per pass" rule into one session per
+**loop**. Each iteration starts with an empty context, reads the handoff in
+`docs/08-current-state.md`, ships one candidate, commits, and exits; the
+repository is the only state that crosses the boundary.
+
+```sh
+scripts/ralph.sh              # 5 iterations, 3600s each
+scripts/ralph.sh 10 2700      # 10 iterations, 45-minute cap each
+```
+
+- **Timeout: 3600 seconds (60 minutes) per iteration by default.** It is the
+  second positional argument or `RALPH_TIMEOUT`. The cap covers one whole
+  fresh session, orientation included. Worst-case wall time is
+  `iterations × timeout` plus the 15-second kill grace.
+- macOS has no GNU `timeout`, so the script uses a small Python wrapper: it
+  starts opencode in its own process group and sends SIGTERM, then SIGKILL.
+  Killing the client can leave the background server finishing a turn, so
+  check the session list if a timed-out iteration still looks busy.
+- Stops on: dirty tree at start, no commit from an iteration, non-zero exit,
+  timeout, or a `.ralph-stop` file (create it to stop between iterations).
+- `RALPH_PUSH=1` pushes after the last successful iteration; leave it unset
+  for overnight runs.
+- Logs land in `$TMPDIR/stratus-ralph-<timestamp>/loop-N.log`.
+
+Ralph mode keeps context flat, so the 750k stop line does not apply. It does
+not reduce per-turn reasoning tokens; it bounds the session and keeps late
+loops coherent.
+
 ## Standing rules
 
 1. **One session per pass.** Start each pass in a fresh session; the handoff in
