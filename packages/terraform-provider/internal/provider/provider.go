@@ -110,6 +110,10 @@ func (p *stratusProvider) DataSources(_ context.Context) []func() datasource.Dat
 		NewClusterDataSource,
 		NewDomainDataSource,
 		NewPreviewDataSource,
+		NewDatabaseDataSource,
+		NewCacheDataSource,
+		NewQueueDataSource,
+		NewBucketDataSource,
 	}
 }
 

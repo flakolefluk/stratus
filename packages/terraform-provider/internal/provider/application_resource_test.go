@@ -137,6 +137,26 @@ data "stratus_preview" "probe" {
   pull_request = stratus_preview.probe.pull_request
 }
 
+data "stratus_database" "probe" {
+  application = stratus_application.probe.slug
+  name        = stratus_database.probe.name
+}
+
+data "stratus_cache" "probe" {
+  application = stratus_application.probe.slug
+  name        = stratus_cache.probe.name
+}
+
+data "stratus_queue" "probe" {
+  application = stratus_application.probe.slug
+  name        = stratus_queue.probe.name
+}
+
+data "stratus_bucket" "probe" {
+  application = stratus_application.probe.slug
+  name        = stratus_bucket.probe.name
+}
+
 resource "stratus_organization" "probe" {
   name                  = "Terraform Org"
   slug                  = "tfprobe-org"
@@ -209,6 +229,14 @@ resource "stratus_organization" "probe" {
 					resource.TestCheckResourceAttr("data.stratus_domain.probe", "status", "active"),
 					resource.TestCheckResourceAttr("data.stratus_preview.probe", "pull_request", "99"),
 					resource.TestCheckResourceAttr("data.stratus_preview.probe", "host", "pr-99.two.local"),
+					resource.TestCheckResourceAttr("data.stratus_database.probe", "version", "external"),
+					resource.TestCheckResourceAttr("data.stratus_database.probe", "host", "127.0.0.1"),
+					resource.TestCheckResourceAttr("data.stratus_cache.probe", "eviction_policy", "allkeys-lru"),
+					resource.TestCheckResourceAttr("data.stratus_cache.probe", "port", "6379"),
+					resource.TestCheckResourceAttr("data.stratus_queue.probe", "queue_name", "default"),
+					resource.TestCheckResourceAttr("data.stratus_queue.probe", "max_workers", "2"),
+					resource.TestCheckResourceAttr("data.stratus_bucket.probe", "region", "us-east-1"),
+					resource.TestCheckResourceAttr("data.stratus_bucket.probe", "bucket_name", "probe"),
 				),
 			},
 			{

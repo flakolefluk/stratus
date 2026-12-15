@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **747 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **748 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -150,6 +150,7 @@
 > - **745** Terraform `stratus_cluster` resource
 > - **746** Terraform `stratus_organization` resource
 > - **747** Terraform cluster/domain/preview data sources
+> - **748** Terraform managed-resource data sources
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -172,9 +173,9 @@
 
 ### State at this handoff
 
-- **Context:** fresh session after the loop-734 compaction; loops 735-747
+- **Context:** fresh session after the loop-734 compaction; loops 735-748
   ended well under the 75% stop line. **No in-flight work**, tree clean and
-  pushed after the loop-747 commit. Re-read this file
+  pushed after the loop-748 commit. Re-read this file
   and `docs/09`, run the restart recipe and live checks, then pick a next
   candidate below. The 75% stop line is **750,000 tokens**: do not start
   another loop at or above it; record any in-flight state here and compact.
@@ -253,6 +254,9 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 748 shipped:** Terraform managed-resource data sources. Added
+  database/cache/queue/bucket lookups with specs, endpoints, readiness, and
+  policy fields; live acceptance resolved the probe resources and cleaned up.
 - **Loop 747 shipped:** Terraform cluster/domain/preview data sources. Added
   read-only lookups for registered clusters, domains, and previews; the live
   acceptance test resolved the probe cluster/domain/preview and cleaned them

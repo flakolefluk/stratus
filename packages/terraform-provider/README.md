@@ -326,6 +326,26 @@ data "stratus_preview" "pr99" {
   application  = "my-app"
   pull_request = 99
 }
+
+data "stratus_database" "main" {
+  application = "my-app"
+  name        = "my-app-db"
+}
+
+data "stratus_cache" "main" {
+  application = "my-app"
+  name        = "my-app-cache"
+}
+
+data "stratus_queue" "worker" {
+  application = "my-app"
+  name        = "web-worker"
+}
+
+data "stratus_bucket" "assets" {
+  application = "my-app"
+  name        = "assets"
+}
 ```
 
 `stratus_organization` exposes the numeric `id` that `stratus_application`
@@ -333,7 +353,9 @@ needs; `stratus_application` exposes organization, runtime, branch, framework,
 build commands, notification/log/build settings, and approval webhook URL;
 `stratus_environment` exposes name, branch, status, host, and image;
 `stratus_cluster`, `stratus_domain`, and `stratus_preview` expose their
-registered/attached metadata and status.
+registered/attached metadata and status; `stratus_database`, `stratus_cache`,
+`stratus_queue`, and `stratus_bucket` expose their specs, endpoints, readiness,
+and policy fields without managing them.
 
 ## Import
 

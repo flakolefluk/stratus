@@ -8213,6 +8213,19 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Terraform managed-resource data sources (loop 748)
+
+Added read-only data sources for managed databases, caches, queues, and
+buckets. They resolve by `application` + `name` and expose the specs,
+endpoints, readiness, and policy fields (database engine/version/host/port/
+retention/backup/pool/replicas, cache size/policy/host/port, queue workers/
+command/alert depth, bucket endpoint/region/path style).
+
+Verified live through the acceptance stack: each data source resolved the
+probe external database/cache, queue, and bucket with the expected values;
+destroy left 0 tfprobe applications/organizations and the dev stack returned
+to 6 pods/0 Jobs.
+
 ### Terraform cluster, domain, and preview data sources (loop 747)
 
 Added read-only data sources for registered clusters, custom domains, and
