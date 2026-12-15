@@ -9,7 +9,10 @@ namespace: ""
 
 image:
   repository: ghcr.io/stratus/control-plane
+  # Tag is ignored when digest is set. Pin the digest for immutable releases.
   tag: "0.1.0"
+  # OCI manifest digest, e.g. sha256:<64 hex characters>. Renders repo@digest.
+  digest: ""
   pullPolicy: IfNotPresent
 
 secrets:
@@ -199,6 +202,8 @@ gateway:
   image:
     repository: ghcr.io/stratus/gateway
     tag: "0.1.0"
+    # When set, renders repository@digest instead of repository:tag.
+    digest: ""
   service:
     type: LoadBalancer
     port: 80
@@ -263,10 +268,14 @@ operator:
   image:
     repository: ghcr.io/stratus/operator
     tag: "0.1.0"
+    # When set, renders repository@digest instead of repository:tag.
+    digest: ""
   # TCP proxy that sleeps idle databases/caches and wakes them on connect.
   wakeProxyImage:
     repository: ghcr.io/stratus/wake-proxy
     tag: "0.1.0"
+    # When set, renders repository@digest instead of repository:tag.
+    digest: ""
 
 postgres:
   # bundled | external

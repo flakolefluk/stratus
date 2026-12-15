@@ -97,7 +97,7 @@ spec:
       {{- if .Values.controlPlane.migrations.enabled }}
       initContainers:
         - name: migrate
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          image: {{ include "stratus.image" .Values.image | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["stratus-control-plane", "migrate", "--force"]
           envFrom:
@@ -127,7 +127,7 @@ spec:
       {{- end }}
       containers:
         - name: control-plane
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          image: {{ include "stratus.image" .Values.image | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["stratus-control-plane"]
           ports:

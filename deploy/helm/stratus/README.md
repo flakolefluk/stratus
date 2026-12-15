@@ -22,6 +22,32 @@ helm upgrade --install stratus deploy/helm/stratus \
   --set secrets.dashboardPassword='choose-a-long-password' 
 ```
 
+## Image digests
+
+Every first-party image — control plane (including the `migrate` init
+container), operator, gateway, and wake proxy — can be pinned by digest:
+
+```sh
+helm upgrade --install stratus deploy/helm/stratus \
+  --namespace stratus-system \
+  --set image.repository=registry.example.com/stratus/control-plane \
+  --set image.digest=sha256:<64 hex> \
+  --set operator.image.repository=registry.example.com/stratus/operator \
+  --set operator.image.digest=sha256:<64 hex> \
+  --set gateway.image.repository=registry.example.com/stratus/gateway \
+  --set gateway.image.digest=sha256:<64 hex> \
+  --set operator.wakeProxyImage.repository=registry.example.com/stratus/wake-proxy \
+  --set operator.wakeProxyImage.digest=sha256:<64 hex> \
+  --set secrets.dashboardPassword='choose-a-long-password'
+```
+
+`digest` takes precedence over `tag` and renders `repository@sha256:...`;
+leave it empty to keep tag-based pulls. The digest must be
+`sha256:<64 hex characters>` (validated by the schema and template), and
+`make chart-check` renders and verifies all four components with distinct
+digests. Record the digests in `my-values.yaml` before an upgrade so the same
+exact images can be reinstalled or rolled back to.
+
 ## Certificates
 
 Per-domain certificates come from the built-in local CA by default. To issue
@@ -135,11 +161,34 @@ idempotent; set `controlPlane.migrations.enabled=false` only if you run them
 yourself (for example from a pre-deploy Job).
 
 ```sh
-helm upgrade stratus deploy/helm/stratus -n stratus-system -f my-values.yaml
+# 1. Back up Postgres and the sealing key, and record the current digests.
+./scripts/backup-control-plane.sh backup
+helm get values stratus -n stratus-system -a > /tmp/stratus-values-current.yaml
+kubectl -n stratus-system get deploy \
+  -o custom-columns=NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image
+
+# 2. Pin the new image digests in my-values.yaml, keep one control-plane
+#    replica, and upgrade in place.
+helm upgrade stratus deploy/helm/stratus -n stratus-system -f my-values.yaml \
+  --atomic --timeout 10m
+
+# 3. Verify health, migrations, and a Siren deploy.
+kubectl -n stratus-system logs deploy/stratus-control-plane -c migrate --tail=20
+kubectl -n stratus-system rollout status deploy/stratus-control-plane
 ```
 
-Keep one control-plane replica during an upgrade: two pods starting at once
-would race the migration. Scale out after the new pod is ready.
+Upgrade order is control plane, then operator(s), then gateway; `--atomic`
+rolls the release back on a failed pod rollout but does **not** undo database
+migrations. Migrations are forward-only: roll back with
+`helm rollback stratus <revision> -n stratus-system` only when no new migration
+ran, otherwise roll forward with a fix. Keep `controlPlane.replicas=1` until
+the new pod is ready so two pods do not race the migration, then scale out.
+The complete compatibility and rollback checklist lives in `docs/28`.
+
+```sh
+helm history stratus -n stratus-system
+helm rollback stratus <revision> -n stratus-system
+```
 
 ## External dependencies
 
@@ -160,6 +209,10 @@ Object storage is always external (S3/R2) in v0.1.
 |---|---|---|
 | `domain` | `apps.example.com` | Base domain for platform hostnames |
 | `namespace` | release namespace | Override the namespace templates use |
+| `image.repository` / `image.tag` / `image.digest` | control-plane / `0.1.0` / `""` | Control-plane and migrate init-container image; a `sha256:<64 hex>` digest overrides `tag` |
+| `gateway.image.digest` | `""` | Pin the gateway image by digest instead of its tag |
+| `operator.image.digest` | `""` | Pin the operator image by digest instead of its tag |
+| `operator.wakeProxyImage.digest` | `""` | Pin the wake-proxy image by digest instead of its tag |
 | `createNamespace` | `false` | Render a Namespace resource (install also supports `--create-namespace`) |
 | `operator.enabled` | `true` | Disable when another operator already reconciles the cluster |
 | `controlPlane.migrations.enabled` | `true` | Run `migrate --force` in a `migrate` init container before the app starts |
@@ -214,5 +267,6 @@ Object storage is always external (S3/R2) in v0.1.
 | `metrics.prometheusRule.postgresConnectionSaturationThreshold` | `"0.8"` | Alert when Postgres connections / `max_connections` exceeds this ratio |
 | `metrics.dashboard.labels` | `grafana_dashboard: "1"` | Labels on the dashboard ConfigMap for the Grafana sidecar |
 
-Run `make chart-check` (lint plus four render variants) before changing the
-chart; it runs in CI as well.
+Run `make chart-check` (lint plus render variants, including digest-pinned
+first-party images and malformed-digest rejection) before changing the chart;
+it runs in CI as well.

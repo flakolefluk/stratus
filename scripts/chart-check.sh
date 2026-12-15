@@ -56,6 +56,51 @@ render image-policy \
     --set isolation.imagePolicy.enabled=true \
     --set isolation.imagePolicy.requireDigest=true \
     --set 'isolation.imagePolicy.allowedPrefixes={registry.example.com/stratus/,host.docker.internal:5050/}'
+
+DIGEST_CP="sha256:$(printf '1%.0s' {1..64})"
+DIGEST_GATEWAY="sha256:$(printf '2%.0s' {1..64})"
+DIGEST_OPERATOR="sha256:$(printf '3%.0s' {1..64})"
+DIGEST_WAKE="sha256:$(printf '4%.0s' {1..64})"
+render digest-pinned \
+    --set image.repository=registry.example.com/stratus/control-plane \
+    --set image.digest="$DIGEST_CP" \
+    --set gateway.image.repository=registry.example.com/stratus/gateway \
+    --set gateway.image.digest="$DIGEST_GATEWAY" \
+    --set operator.image.repository=registry.example.com/stratus/operator \
+    --set operator.image.digest="$DIGEST_OPERATOR" \
+    --set operator.wakeProxyImage.repository=registry.example.com/stratus/wake-proxy \
+    --set operator.wakeProxyImage.digest="$DIGEST_WAKE"
+DIGEST_CP="$DIGEST_CP" DIGEST_GATEWAY="$DIGEST_GATEWAY" \
+DIGEST_OPERATOR="$DIGEST_OPERATOR" DIGEST_WAKE="$DIGEST_WAKE" \
+ruby - "$OUT/digest-pinned.yaml" <<'RUBY'
+require "yaml"
+docs = YAML.load_stream(File.read(ARGV[0])).compact
+deployments = docs.select { |d| d.is_a?(Hash) && d["kind"] == "Deployment" }
+  .to_h { |d| [d.dig("metadata", "name"), d] }
+expected = {
+  "stratus-control-plane" => "registry.example.com/stratus/control-plane@#{ENV.fetch('DIGEST_CP')}",
+  "stratus-gateway" => "registry.example.com/stratus/gateway@#{ENV.fetch('DIGEST_GATEWAY')}",
+  "stratus-operator" => "registry.example.com/stratus/operator@#{ENV.fetch('DIGEST_OPERATOR')}"
+}
+expected.each do |name, image|
+  deployment = deployments.fetch(name)
+  spec = deployment.dig("spec", "template", "spec") || {}
+  images = ((spec["containers"] || []) + (spec["initContainers"] || [])).map { |c| c["image"] }
+  raise "#{name}: expected only #{image}, got #{images.inspect}" unless images == [image] || (name == "stratus-control-plane" && images == [image, image])
+  raise "#{name}: still references a tag" if images.any? { |i| i.include?(":0.1.0") }
+end
+operator_env = deployments.fetch("stratus-operator").dig("spec", "template", "spec", "containers", 0, "env") || []
+wake = operator_env.find { |e| e["name"] == "STRATUS_WAKE_PROXY_IMAGE" }
+wake_image = "registry.example.com/stratus/wake-proxy@#{ENV.fetch('DIGEST_WAKE')}"
+raise "wake proxy image: expected #{wake_image}, got #{wake.inspect}" unless wake && wake["value"] == wake_image
+puts "    digest-pinned images verified for control plane, gateway, operator, wake proxy"
+RUBY
+if helm template stratus "$CHART" --namespace stratus-system \
+    --set secrets.dashboardPassword=ci-test --set image.digest=not-a-digest >/dev/null 2>&1; then
+    echo "malformed image digest was accepted" >&2
+    exit 1
+fi
+echo "==> rejected malformed digest"
 render second-release \
     --set operator.enabled=false \
     --set ingress.enabled=false

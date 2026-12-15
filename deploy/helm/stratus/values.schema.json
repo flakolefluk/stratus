@@ -13,6 +13,7 @@
       "properties": {
         "repository": { "type": "string" },
         "tag": { "type": "string" },
+        "digest": { "type": "string", "pattern": "^(sha256:[a-fA-F0-9]{64})?$" },
         "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] }
       }
     },
@@ -120,7 +121,15 @@
       "properties": {
         "replicas": { "type": "integer", "minimum": 1 },
         "resources": { "type": "object", "additionalProperties": true },
-        "image": { "type": "object", "additionalProperties": true },
+        "image": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "repository": { "type": "string" },
+            "tag": { "type": "string" },
+            "digest": { "type": "string", "pattern": "^(sha256:[a-fA-F0-9]{64})?$" }
+          }
+        },
         "service": { "type": "object", "additionalProperties": true },
         "tls": { "type": "object", "additionalProperties": true },
         "cache": { "type": "object", "additionalProperties": true }
@@ -133,8 +142,24 @@
         "enabled": { "type": "boolean" },
         "replicas": { "type": "integer", "minimum": 1 },
         "resources": { "type": "object", "additionalProperties": true },
-        "image": { "type": "object", "additionalProperties": true },
-        "wakeProxyImage": { "type": "object", "additionalProperties": true }
+        "image": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "repository": { "type": "string" },
+            "tag": { "type": "string" },
+            "digest": { "type": "string", "pattern": "^(sha256:[a-fA-F0-9]{64})?$" }
+          }
+        },
+        "wakeProxyImage": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "repository": { "type": "string" },
+            "tag": { "type": "string" },
+            "digest": { "type": "string", "pattern": "^(sha256:[a-fA-F0-9]{64})?$" }
+          }
+        }
       }
     },
     "postgres": {

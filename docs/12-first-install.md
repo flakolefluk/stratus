@@ -88,6 +88,10 @@ STRATUS_IMAGE_TAG=0.1.0 \
   ./deploy/install/k3s.sh
 ```
 
+For an immutable install, set `STRATUS_IMAGE_DIGEST`,
+`STRATUS_OPERATOR_IMAGE_DIGEST`, `STRATUS_GATEWAY_IMAGE_DIGEST`, and
+`STRATUS_WAKE_PROXY_IMAGE_DIGEST` (`sha256:<64 hex>`) instead of
+`STRATUS_IMAGE_TAG`; each takes precedence over its component's tag.
 `./deploy/install/k3s.sh --check` runs only the preflight. The password is
 required; an empty value would disable the console login.
 
@@ -105,6 +109,16 @@ docker push registry.example.com/stratus/control-plane:0.1.0
 # ...push the other three
 ```
 
+Record the pushed manifest digests (one per image) and pin them in the chart.
+This is the recommended form: `*.digest` takes precedence over `*.tag`,
+renders `repository@sha256:...`, and makes upgrades reproducible:
+
+```sh
+docker inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' \
+  registry.example.com/stratus/control-plane:0.1.0
+# ...repeat for operator, gateway, wake-proxy
+```
+
 Then install (or use `make chart-publish` / `helm install oci://...` once the
 chart is in your registry):
 
@@ -114,19 +128,20 @@ helm upgrade --install stratus deploy/helm/stratus \
   --set domain=apps.example.com \
   --set ingress.host=console.apps.example.com \
   --set image.repository=registry.example.com/stratus/control-plane \
-  --set image.tag=0.1.0 \
+  --set image.digest=sha256:<control-plane-hex> \
   --set operator.image.repository=registry.example.com/stratus/operator \
-  --set operator.image.tag=0.1.0 \
+  --set operator.image.digest=sha256:<operator-hex> \
   --set gateway.image.repository=registry.example.com/stratus/gateway \
-  --set gateway.image.tag=0.1.0 \
+  --set gateway.image.digest=sha256:<gateway-hex> \
   --set operator.wakeProxyImage.repository=registry.example.com/stratus/wake-proxy \
-  --set operator.wakeProxyImage.tag=0.1.0 \
+  --set operator.wakeProxyImage.digest=sha256:<wake-proxy-hex> \
   --set secrets.dashboardPassword='choose-a-long-password' \
   --set gateway.tls.certManagerIssuer=letsencrypt-prod
 ```
 
-Keep `controlPlane.replicas=1` until the first install finishes: the migration
-runs in an init container, so two starting pods would race it.
+Leave a digest empty to fall back to its `tag`. Keep `controlPlane.replicas=1`
+until the first install finishes: the migration runs in an init container, so
+two starting pods would race it.
 
 For private images, create the pull secret and set
 `imagePullSecrets` through the environment registry API after the console is up,
@@ -184,15 +199,43 @@ backup and restore order.
 
 ## 10. Upgrade and roll back
 
+v0.1 upgrades are in place with `helm upgrade`; keep the release values in
+`my-values.yaml` (with all four image digests pinned from section 7) so the
+same config and images can be re-applied or rolled back to.
+
 ```sh
-helm upgrade stratus deploy/helm/stratus -n stratus-system -f my-values.yaml
+# 1. Back up the control plane and sealing key; record current values/digests.
+./scripts/backup-control-plane.sh backup
+helm get values stratus -n stratus-system -a > /tmp/stratus-values-prev.yaml
+kubectl -n stratus-system get deploy \
+  -o custom-columns=NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image
+
+# 2. Update the image digests in my-values.yaml, keep one control-plane replica,
+#    and upgrade. --atomic rolls the release back if the rollout fails.
+helm upgrade stratus deploy/helm/stratus -n stratus-system -f my-values.yaml \
+  --atomic --timeout 10m
+
+# 3. Verify the migration init container and the rollout.
+kubectl -n stratus-system logs deploy/stratus-control-plane -c migrate --tail=20
+kubectl -n stratus-system rollout status deploy/stratus-control-plane
 helm history stratus -n stratus-system
-helm rollback stratus <revision> -n stratus-system
 ```
 
-The new control-plane pod runs `migrate --force` before serving; config and
-secret checksums roll the pod when values change. Database rollback is manual:
-take a control-plane backup (section 9) before a major upgrade.
+- **Config:** config and secret checksums roll the control-plane and operator
+  pods when values change; re-run `stratus mcp-config` for clients if new
+  tools/resources appear. Keep `controlPlane.replicas=1` during the migration
+  and scale out only after the new pod is ready.
+- **Migrations:** the `migrate` init container runs `stratus-control-plane
+  migrate --force` before the app starts. Migrations are forward-only; set
+  `controlPlane.migrations.enabled=false` only when running them yourself.
+- **Rollback:** `helm rollback stratus <revision> -n stratus-system` or
+  `helm upgrade ... -f` with the previous values/digests is safe only when no
+  new migration ran. If a migration ran, roll forward with a fix instead. To
+  restore the database, stop the control plane, restore the section 9 backup,
+  and reinstall the old chart revision. Operator and gateway roll back to their
+  old images against current CRs unless the CRD schema changed.
+- **Compatibility and client upgrades:** see `docs/28-upgrade-guide.md` for the
+  full pre-upgrade checklist, compatibility notes, and post-upgrade checks.
 
 ## 11. Teardown
 

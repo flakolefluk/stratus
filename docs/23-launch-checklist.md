@@ -13,7 +13,10 @@
 - [ ] **blocked — OIDC** Keyless cosign signing and verification in the chart.
 - [ ] SBOM generation and secret scan in CI are present (`make ci`); attach
   them to the release.
-- [ ] Pin image digests in the chart and document the upgrade path.
+- [x] Pin first-party image digests in the chart (`image.digest`,
+  `gateway.image.digest`, `operator.image.digest`,
+  `operator.wakeProxyImage.digest`) and document the upgrade path in `docs/12`
+  and the chart README (loop 769; rendered/validated on kind).
 - [x] Opt-in admission-time image policy for tenant pods (allowed registry
   prefixes and/or digest pinning; loop 758).
 

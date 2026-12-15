@@ -100,13 +100,13 @@ spec:
       {{- end }}
       containers:
         - name: operator
-          image: "{{ .Values.operator.image.repository }}:{{ .Values.operator.image.tag }}"
+          image: {{ include "stratus.image" .Values.operator.image | quote }}
           command: ["stratus-operator"]
           env:
             - name: RUST_LOG
               value: info
             - name: STRATUS_WAKE_PROXY_IMAGE
-              value: "{{ .Values.operator.wakeProxyImage.repository }}:{{ .Values.operator.wakeProxyImage.tag }}"
+              value: {{ include "stratus.image" .Values.operator.wakeProxyImage | quote }}
             {{- if .Values.isolation.tenantRuntimeClass }}
             - name: STRATUS_TENANT_RUNTIME_CLASS
               value: {{ .Values.isolation.tenantRuntimeClass | quote }}

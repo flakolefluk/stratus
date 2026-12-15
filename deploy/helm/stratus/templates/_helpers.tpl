@@ -28,6 +28,19 @@ app.kubernetes.io/name: {{ include "stratus.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
+{{- define "stratus.image" -}}
+{{- $repository := required "image.repository is required" .repository -}}
+{{- $digest := default "" .digest -}}
+{{- if $digest -}}
+{{- if not (regexMatch "^sha256:[a-fA-F0-9]{64}$" $digest) -}}
+{{- fail (printf "image.digest must be sha256:<64 hex characters>, got %q" $digest) -}}
+{{- end -}}
+{{- printf "%s@%s" $repository $digest -}}
+{{- else -}}
+{{- printf "%s:%s" $repository (required "image.tag is required when digest is not set" .tag) -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "stratus.acmeIssuer" -}}
 {{- if .Values.gateway.tls.acme.name -}}
 {{- .Values.gateway.tls.acme.name -}}

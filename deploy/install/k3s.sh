@@ -60,16 +60,24 @@ if [ -x "$ROOT/scripts/preflight.sh" ]; then
 fi
 
 helm_args="--set domain=$DOMAIN --set ingress.host=console.$DOMAIN --set secrets.dashboardPassword=$STRATUS_DASHBOARD_PASSWORD"
-if [ -n "${STRATUS_IMAGE_REPOSITORY:-}" ]; then
+if [ -n "${STRATUS_IMAGE_DIGEST:-}" ]; then
+    helm_args="$helm_args --set image.repository=${STRATUS_IMAGE_REPOSITORY:-ghcr.io/stratus/control-plane} --set image.digest=$STRATUS_IMAGE_DIGEST"
+elif [ -n "${STRATUS_IMAGE_REPOSITORY:-}" ]; then
     helm_args="$helm_args --set image.repository=$STRATUS_IMAGE_REPOSITORY --set image.tag=${STRATUS_IMAGE_TAG:-0.1.0}"
 fi
-if [ -n "${STRATUS_OPERATOR_IMAGE_REPOSITORY:-}" ]; then
+if [ -n "${STRATUS_OPERATOR_IMAGE_DIGEST:-}" ]; then
+    helm_args="$helm_args --set operator.image.repository=${STRATUS_OPERATOR_IMAGE_REPOSITORY:-ghcr.io/stratus/operator} --set operator.image.digest=$STRATUS_OPERATOR_IMAGE_DIGEST"
+elif [ -n "${STRATUS_OPERATOR_IMAGE_REPOSITORY:-}" ]; then
     helm_args="$helm_args --set operator.image.repository=$STRATUS_OPERATOR_IMAGE_REPOSITORY --set operator.image.tag=${STRATUS_IMAGE_TAG:-0.1.0}"
 fi
-if [ -n "${STRATUS_GATEWAY_IMAGE_REPOSITORY:-}" ]; then
+if [ -n "${STRATUS_GATEWAY_IMAGE_DIGEST:-}" ]; then
+    helm_args="$helm_args --set gateway.image.repository=${STRATUS_GATEWAY_IMAGE_REPOSITORY:-ghcr.io/stratus/gateway} --set gateway.image.digest=$STRATUS_GATEWAY_IMAGE_DIGEST"
+elif [ -n "${STRATUS_GATEWAY_IMAGE_REPOSITORY:-}" ]; then
     helm_args="$helm_args --set gateway.image.repository=$STRATUS_GATEWAY_IMAGE_REPOSITORY --set gateway.image.tag=${STRATUS_IMAGE_TAG:-0.1.0}"
 fi
-if [ -n "${STRATUS_WAKE_PROXY_IMAGE_REPOSITORY:-}" ]; then
+if [ -n "${STRATUS_WAKE_PROXY_IMAGE_DIGEST:-}" ]; then
+    helm_args="$helm_args --set operator.wakeProxyImage.repository=${STRATUS_WAKE_PROXY_IMAGE_REPOSITORY:-ghcr.io/stratus/wake-proxy} --set operator.wakeProxyImage.digest=$STRATUS_WAKE_PROXY_IMAGE_DIGEST"
+elif [ -n "${STRATUS_WAKE_PROXY_IMAGE_REPOSITORY:-}" ]; then
     helm_args="$helm_args --set operator.wakeProxyImage.repository=$STRATUS_WAKE_PROXY_IMAGE_REPOSITORY --set operator.wakeProxyImage.tag=${STRATUS_IMAGE_TAG:-0.1.0}"
 fi
 

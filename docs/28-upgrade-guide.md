@@ -12,15 +12,22 @@
   `./scripts/backup-control-plane.sh backup` writes a mode-0600 SQL dump and
   `.sha256` sidecar (`--url` for an external database); rehearse a restore with
   `restore <dump> --database stratus_restore_check` (see `docs/27`).
-- Record the current image digests and chart values.
+- Record the current image digests and chart values. Pin all four first-party
+  images (`image.digest`, `operator.image.digest`, `gateway.image.digest`,
+  `operator.wakeProxyImage.digest`; `sha256:<64 hex>`) in `my-values.yaml`;
+  each digest takes precedence over its tag and renders `repository@digest`.
+  `docs/12` and the chart README have copy-paste commands.
 - Run `make doctor` and `make ci` on the current release; fix drift first.
 - Announce agent token/approval impacts to fleet owners.
 
 ## 2. Order of operations
 
 1. Drain/scale the control plane to one replica (avoid mixed migrations).
-2. Run migrations with the new binary (`stratus migrate --force`).
-3. Roll the control plane, then the operator(s), then the gateway.
+2. Run migrations with the new binary (`stratus migrate --force`; the chart's
+   `migrate` init container does this on rollout unless disabled).
+3. Roll the control plane, then the operator(s), then the gateway. With the
+   chart, `helm upgrade ... -f my-values.yaml --atomic` does the rollout and
+   rolls back the release if a pod does not become ready.
 4. Roll MCP/CLI/clients; regenerate the API client if you use the Rust crate.
 5. Verify health, `/llms.txt`, MCP `/healthz`, doctor, and a Siren deploy.
 6. Restore replicas; monitor approvals, usage, webhooks, and error rates.
@@ -65,7 +72,9 @@ Forward-only rules:
 - Rolling back an application deployment: `stratus rollback <env>` (uses the
   last succeeded release).
 - Rolling back the control plane: restore the pre-upgrade Postgres + old image
-  only if no migrations ran; otherwise roll forward with a fix.
+  (or previous digest-pinned chart values) only if no migrations ran;
+  otherwise roll forward with a fix. `helm rollback` does not undo migrations,
+  so stop the control plane before restoring a pre-upgrade dump.
 - Operator/gateway: old image + current CRs is usually safe; check CRD schema
   changes first.
 - Agents: rotation overlap keeps old tokens valid for the grace window; update
