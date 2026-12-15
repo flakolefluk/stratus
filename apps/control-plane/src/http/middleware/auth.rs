@@ -1,11 +1,10 @@
 use axum::http::StatusCode;
 use laravel::http::{Json, Next, Request, Response, middleware};
-use laravel::model::update;
 use laravel::time::Dates;
 use serde_json::json;
 
-use crate::models::{ApiToken, Organization, User};
-use crate::services::tokens;
+use crate::models::{ApiToken, User};
+use crate::services::{budgets, token_admission, tokens};
 
 fn client_address(request: &Request) -> Option<String> {
     request
@@ -235,53 +234,40 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
         .with_status(StatusCode::FORBIDDEN));
     }
 
-    let budget_used = token.budget_used.unwrap_or(0);
-    if tokens::budget_exhausted(token.budget_requests, token.budget_used) {
-        let limit = token.budget_requests.unwrap_or(0);
-        let mut response = Response::new(Json(json!({
-            "error": "token request budget exhausted",
-            "code": "budget_exhausted",
-            "budget_requests": limit,
-            "budget_used": budget_used,
-        })))
-        .with_status(StatusCode::TOO_MANY_REQUESTS);
-        if let Ok(value) = limit.to_string().parse() {
-            response.headers_mut().insert("x-stratus-budget-limit", value);
+    let fire_alert = |alert: Option<token_admission::OrgAlert>| {
+        if let Some(alert) = alert {
+            budgets::maybe_alert_api_budget(alert.organization, alert.used, alert.limit);
         }
-        response
-            .headers_mut()
-            .insert("x-stratus-budget-remaining", "0".parse().expect("valid header"));
+    };
 
-        return Ok(response);
-    }
+    let (rate_limit, rate_count) = match token_admission::admit(token.id, ip.clone(), client.clone()).await? {
+        token_admission::Admission::Unauthorized => {
+            return Err(laravel::abort_with(StatusCode::UNAUTHORIZED, "invalid bearer token"));
+        }
+        token_admission::Admission::BudgetExhausted { limit, used } => {
+            let mut response = Response::new(Json(json!({
+                "error": "token request budget exhausted",
+                "code": "budget_exhausted",
+                "budget_requests": limit,
+                "budget_used": used,
+            })))
+            .with_status(StatusCode::TOO_MANY_REQUESTS);
+            if let Ok(value) = limit.to_string().parse() {
+                response.headers_mut().insert("x-stratus-budget-limit", value);
+            }
+            response
+                .headers_mut()
+                .insert("x-stratus-budget-remaining", "0".parse().expect("valid header"));
 
-    // Organization-wide API budget, rolling 30 days. Only organization-scoped
-    // tokens count; platform credentials are not capped here.
-    if let Some(organization_id) = token.organization_id
-        && let Some(mut organization) = Organization::query()
-            .filter(Organization::id.eq(organization_id))
-            .first()
-            .await?
-        && let Some(limit) = organization.api_request_budget
-    {
-        let now: laravel::time::Timestamp = laravel::now().into();
-        let (used, started) =
-            if crate::services::budgets::window_expired(organization.api_requests_window_started_at.as_ref(), &now) {
-                (0, Some(now))
-            } else {
-                (
-                    organization.api_requests_used.unwrap_or(0),
-                    organization.api_requests_window_started_at,
-                )
-            };
-
-        if used >= limit {
+            return Ok(response);
+        }
+        token_admission::Admission::OrganizationBudgetExhausted { limit, used, started } => {
             let mut response = Response::new(Json(json!({
                 "error": "organization request budget exhausted",
                 "code": "organization_budget_exhausted",
                 "budget_requests": limit,
                 "budget_used": used,
-                "resets_at": crate::services::budgets::resets_at(started.as_ref()),
+                "resets_at": budgets::resets_at(started.as_ref()),
             })))
             .with_status(StatusCode::TOO_MANY_REQUESTS);
             if let Ok(value) = limit.to_string().parse() {
@@ -293,67 +279,37 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
 
             return Ok(response);
         }
-
-        let _ = update!(organization {
-            api_requests_used: Some(used + 1),
-            api_requests_window_started_at: started
-        })
-        .await;
-        crate::services::budgets::maybe_alert_api_budget(organization, used + 1, limit);
-    }
-
-    let used_at = laravel::now();
-    let limit = crate::services::api_rate_limit::effective_limit(token.rate_limit_per_minute);
-    let slot = (limit > 0).then(|| {
-        crate::services::api_rate_limit::take_slot(
-            crate::services::api_rate_limit::unix_now(),
-            token.window_started_at,
-            token.window_count,
+        token_admission::Admission::RateLimited {
             limit,
-        )
-    });
-
-    if let Some((start, count, Some(retry_after))) = slot {
-        let _ = update!(token {
-            window_started_at: Some(start),
-            window_count: Some(count)
-        })
-        .await;
-
-        let mut response = Response::new((StatusCode::TOO_MANY_REQUESTS, "api rate limit exceeded"));
-        let headers = response.headers_mut();
-        for (name, value) in [
-            ("x-ratelimit-limit", limit),
-            ("x-ratelimit-remaining", 0),
-            ("retry-after", retry_after),
-        ] {
-            if let Ok(value) = value.to_string().parse() {
-                headers.insert(name, value);
+            retry_after,
+            alert,
+        } => {
+            fire_alert(alert);
+            let mut response = Response::new((StatusCode::TOO_MANY_REQUESTS, "api rate limit exceeded"));
+            let headers = response.headers_mut();
+            for (name, value) in [
+                ("x-ratelimit-limit", limit),
+                ("x-ratelimit-remaining", 0),
+                ("retry-after", retry_after),
+            ] {
+                if let Ok(value) = value.to_string().parse() {
+                    headers.insert(name, value);
+                }
             }
+
+            return Ok(response);
         }
-
-        return Ok(response);
-    }
-
-    if let Some((start, count, None)) = slot {
-        let _ = update!(token {
-            last_used_at: Some(used_at),
-            last_used_ip: ip.clone(),
-            last_used_client: client.clone(),
-            window_started_at: Some(start),
-            window_count: Some(count),
-            budget_used: Some(budget_used + 1)
-        })
-        .await;
-    } else {
-        let _ = update!(token {
-            last_used_at: Some(used_at),
-            last_used_ip: ip.clone(),
-            last_used_client: client.clone(),
-            budget_used: Some(budget_used + 1)
-        })
-        .await;
-    }
+        token_admission::Admission::Admitted {
+            token: fresh,
+            limit,
+            count,
+            alert,
+        } => {
+            fire_alert(alert);
+            token = fresh;
+            (limit, count)
+        }
+    };
 
     // Approvals are a human decision. An agent token cannot approve the
     // request it created, even when it holds the admin scope.
@@ -508,10 +464,10 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
     .await;
 
     let headers = response.headers_mut();
-    if let Some((_, count, None)) = slot {
+    if let Some(count) = rate_count {
         for (name, value) in [
-            ("x-ratelimit-limit", limit),
-            ("x-ratelimit-remaining", (limit - i64::from(count)).max(0)),
+            ("x-ratelimit-limit", rate_limit),
+            ("x-ratelimit-remaining", (rate_limit - i64::from(count)).max(0)),
         ] {
             if let Ok(value) = value.to_string().parse() {
                 headers.insert(name, value);
@@ -520,7 +476,7 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
     }
     if let (Some(budget), Some(remaining)) = (
         token.budget_requests,
-        tokens::budget_remaining(token.budget_requests, Some(budget_used + 1)),
+        tokens::budget_remaining(token.budget_requests, token.budget_used),
     ) {
         if let Ok(value) = budget.to_string().parse() {
             headers.insert("x-stratus-budget-limit", value);

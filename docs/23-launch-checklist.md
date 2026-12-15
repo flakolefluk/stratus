@@ -59,8 +59,9 @@
 - [x] Retention for usage, deliveries, audit.
 - [ ] Per-application webhook URLs for approvals (organization URL today).
 - [ ] Environment-level compute attribution (API requests only).
-- [ ] Load test with a simulated fleet (many tokens, concurrent requests,
-  budget exhaustion, approval storms).
+- [x] Load test with a simulated fleet (many tokens, concurrent requests,
+  budget exhaustion, approval storms): `scripts/fleet-rehearsal.py` +
+  `make load-fleet` (loop 763; baseline and capacity notes in docs/14).
 
 ## 6. Operations
 

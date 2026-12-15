@@ -670,3 +670,14 @@ Harness and workflow:
 Product work (see `docs/08-current-state.md` → **Next loop candidates**):
 
 - Multi-node/HA validation (blocked on a multi-node cluster).
+
+### Fleet load rehearsal concurrency lesson (loop 763)
+
+The load rehearsal paid for itself on the first live run: concurrent requests
+on one token lost budget increments and raced usage buckets into duplicate
+rows. Each request did a read-modify-write of token counters and metered with
+"lookup, then create or update". The fixes are small but structural — lock
+the token row in a transaction for admission and upsert usage buckets on a
+unique `(token_id, client, period_start)` index. When adding new per-request
+counters, assume concurrent requests for the same row and use a transaction
+lock or atomic update from the start.

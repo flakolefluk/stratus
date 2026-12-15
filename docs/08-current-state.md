@@ -165,6 +165,7 @@
 > - **760** kubelet pids-limit preflight and k3s install guidance
 > - **761** control-plane Postgres backup and restore
 > - **762** control-plane Postgres connection saturation metrics and alert
+> - **763** fleet load-test rehearsal and per-token concurrency fix
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -223,11 +224,11 @@
   databases; cluster registry empty; only `siren` installed (all probes and
   approvals cleaned); Zot catalog `siren` + `stratus/rust`; cert-manager
   v1.21.3 with the `stratus-ca` issuer; disk **~6.1 GB**; control plane
-  rebuilt/restarted at loop 762; kubectl context
-  `kind-stratus`. Migrations through `2027_03_18` are applied (`actor`,
+  rebuilt/restarted at loop 763; kubectl context
+  `kind-stratus`. Migrations through `2027_03_19` are applied (`actor`,
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
   `api_request_budget`, `last_used_client`, `previous_token_hash`,
-  `api_usage_records`, `allowed_clients`, token
+  `api_usage_records` unique bucket, `allowed_clients`, token
   `rate_limit_per_minute`, org `api_requests_alerted_at`, audit `client`,
   audit-subscription `clients`, token `allowed_ips`, org `webhook_secret`,
   usage `environment_id`, application `approval_webhook_url` and sealed
@@ -252,7 +253,7 @@
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
 - **Tests:** 311 control-plane + 31 operator (464 total), 9 Go provider unit tests + 2 acceptance,
-  290 MCP tools, CLI 5; Rust client 240 models / 360 methods; 360 REST
+  290 MCP tools, CLI 5, fleet rehearsal 2; Rust client 240 models / 360 methods; 360 REST
   operations, 261 schemas, 306 CLI commands, 13 MCP resources, 11 prompts.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
@@ -278,6 +279,22 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 763 shipped:** fleet load-test rehearsal and per-token concurrency
+  fix. Added `scripts/fleet-rehearsal.py` (simulated fleet concurrent reads
+  with latency/throughput and per-token/client attribution checks, concurrent
+  budget exhaustion, approval storm with human approve/bulk reject and
+  single-use/skip checks, cleanup on success or failure) plus offline
+  `scripts/test-fleet-rehearsal.py` in `make ci`, `make load-fleet`, and
+  docs 07/09/14/23/31/tests-load. The first live run exposed lost token
+  budget counters (expected 6, got 5) and duplicate usage buckets under
+  concurrency; fixed with transaction row-locked admission in
+  `services/token_admission.rs`, atomic usage upsert on unique
+  `(token_id, client, period_start)`, and migration `2027_03_19`.
+  Verified live after rebuild/restart/migrate: 48/48 `200` at 1,476 req/s
+  p50 7.3ms p95 8.6ms p99 8.8ms, attribution 8/8, budget 3 admitted/2 denied,
+  storm 6 with 1 approved/5 rejected/agent blocked/single use ok, 21/21 probe
+  tokens cleaned; probe approvals and usage rows removed (0 approvals, 56
+  usage rows, no `load-*` tokens); 6 pods, 0 Jobs, disk ~6.1 GB.
 - **Loop 762 shipped:** control-plane Postgres connection saturation.
   `/metrics` now reports `stratus_postgres_connections_used` (client backends
   from `pg_stat_activity`), `stratus_postgres_connections_max`
@@ -2626,10 +2643,12 @@ harness covers external Postgres, bundled CNPG (633), the bundled Zot registry
 policy for tenant pods (loop 758), preflight checks the kubelet pod pids limit
 (loop 760), the control-plane Postgres has a backup/restore script with a
 live restore drill (loop 761), and `/metrics` exposes Postgres connection
-saturation with a PrometheusRule alert (loop 762). The next candidates are the
-publishing/cold-install blockers, with the registry decision still open in
+saturation with a PrometheusRule alert (loop 762), and the fleet load
+rehearsal plus per-token concurrency fix (loop 763). The next candidates are
+the publishing/cold-install blockers, with the registry decision still open in
 `docs/33-decision-log.md` and a fresh-host acceptance run still needed; for an
-unblocked code loop, take the fleet load-test rehearsal. Keep the 750k stop
+unblocked loop, take the capacity plan for N apps/environments/previews per
+cluster (docs/23), using the loop-763 rehearsal baseline. Keep the 750k stop
 rule in mind.
 
 ## Restart recipe
@@ -3443,12 +3462,13 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Loop 762 handoff — next unblocked candidate:** take **fleet load-test
-> rehearsal** (simulated tokens/concurrent requests/budget exhaustion/approval
-> storm from `docs/23`). Publishing/cold-install blockers stay
-> decision/host-bound. DB saturation visibility, the local-image harness,
-> admission image policy, pids preflight, and control-plane backup/restore are
-> now done.
+> **Loop 763 handoff — next unblocked candidate:** take the **capacity plan
+> for N apps/environments/previews per cluster** (`docs/23` section 6),
+> building on the loop-763 fleet rehearsal baseline and the Postgres
+> connection-saturation metrics. Publishing/cold-install blockers stay
+> decision/host-bound. The fleet load rehearsal, per-token concurrency fix,
+> DB saturation visibility, local-image harness, admission image policy, pids
+> preflight, and control-plane backup/restore are now done.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the

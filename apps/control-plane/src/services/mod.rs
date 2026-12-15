@@ -79,6 +79,7 @@ pub mod secrets_at_rest;
 pub mod secrets_rotation;
 pub mod snapshots;
 pub mod sqs;
+pub mod token_admission;
 pub mod token_expiry;
 pub mod tokens;
 pub mod two_factor;

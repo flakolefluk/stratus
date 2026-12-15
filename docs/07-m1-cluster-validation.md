@@ -10667,3 +10667,45 @@ Verified:
   (`already exists; pass --force ...` or choose a scratch database); the
   scratch database was dropped and the probe dump removed, leaving 6 pods and
   0 Jobs.
+
+### Fleet load-test rehearsal and concurrency fix (loop 763)
+
+Added `scripts/fleet-rehearsal.py` with offline contract tests
+(`scripts/test-fleet-rehearsal.py`, wired into `make ci` and the CI shell
+job), `make load-fleet`, and the runbook/capacity notes in docs/14. The
+rehearsal creates throwaway fleet, budget, and approval-storm tokens; runs
+concurrent reads with latency/throughput reporting and per-token/client
+attribution checks; fires a concurrent budget exhaustion batch; and storms
+approval-required destructive requests, then verifies human-only decisions,
+single-use execution, and rejected retries. Probe tokens are deleted and
+pending approvals rejected on success or failure.
+
+The first live run surfaced a real concurrency bug: concurrent requests for
+the same token lost `budget_used` increments (expected 6, got 5) and
+concurrent usage metering raced to insert duplicate `(token, client, hour)`
+rows. Fixed by:
+
+- `services/token_admission.rs`: token budget, organization budget, and
+  rate-window admission now lock the token/organization rows in one
+  transaction before updating counters.
+- `services/api_usage.rs` + migration `2027_03_19_000000_add_unique_api_usage_bucket`:
+  existing duplicate buckets are summed into the lowest id, a unique
+  `(token_id, client, period_start)` index is added, and metering uses an
+  atomic upsert with `requests + excluded.requests`.
+
+Verified:
+
+- `python3 scripts/test-fleet-rehearsal.py` passed offline (success path with
+  concurrent reads, concurrent budget exhaustion, approval storm/cleanup;
+  missing-endpoint failure still cleans up probe tokens).
+- Control plane rebuilt with `scripts/build-watchdog.py` and restarted;
+  migration `2027_03_19_000000_add_unique_api_usage_bucket` applied
+  (`api_usage_records_bucket_unique` present).
+- Live rehearsal after the fix:
+  `fleet: tokens=8 requests=48 concurrency=12 rps=1476.6 p50=7.3ms p95=8.6ms p99=8.8ms statuses=200=48 attributed=8/8`;
+  `budget: limit=3 admitted=3 denied=2 code=budget_exhausted headers=ok`;
+  `approvals: storm=6 approved=1 rejected=5 agent_decision=blocked single_use=ok`;
+  `PASS`, `cleanup: probe tokens removed (21/21)`.
+- Throwaway approvals removed, probe usage buckets removed (back to 56
+  existing records), no `load-*` tokens left, 0 approvals, 6 pods, 0 Jobs;
+  staging/HTTPS 200.

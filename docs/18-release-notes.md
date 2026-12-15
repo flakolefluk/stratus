@@ -78,6 +78,10 @@ generated client 5; 360 REST operations and 290 MCP tools.
 - `X-Stratus-Confirm` no longer bypasses `require_approval`.
 - `allowed_clients`/`allowed_ips` reject requests missing the corresponding
   header/address when set.
+- Token budgets/rate windows and API usage buckets are now concurrency-safe
+  (transaction-locked admission and upsert on a unique bucket index; migration
+  `2027_03_19` dedupes existing buckets). Concurrent requests no longer lose
+  budget increments or duplicate usage rows; response shapes are unchanged.
 - The audit `client` column and usage `environment_id` were added; old rows
   have nulls.
 

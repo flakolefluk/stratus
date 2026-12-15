@@ -36,8 +36,9 @@ with real credentials, keyless cosign, and a fresh-host acceptance run. See
 
 - PHP/Laravel runtime spec + image (Octane, Horizon, scheduler).
 - Runtime catalog and per-runtime doctor rules.
-- Fleet load test (many tokens, concurrent requests, approval storms,
-  budget exhaustion) and capacity guidance.
+- ~~Fleet load test (many tokens, concurrent requests, approval storms,
+  budget exhaustion) and capacity guidance.~~ Done (loop 763:
+  `scripts/fleet-rehearsal.py`, capacity notes in docs/14).
 - Cost model refinements (compute/storage/request pricing, invoices optional).
 - Audit/usage export to customer buckets at scale; retention tiers.
 

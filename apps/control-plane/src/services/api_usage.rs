@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use laravel::model::{create, update};
+use laravel::db::{self, col, values};
 use laravel::prelude::*;
 use serde::Serialize;
 
@@ -92,36 +92,30 @@ pub async fn record(token: &ApiToken, client: Option<&str>) {
     let client = client_label(client);
     let organization_id = organization_for(token).await;
     let bucket = period_start(laravel::now().into());
+    let now: laravel::time::Timestamp = laravel::now().into();
 
-    let existing = ApiUsageRecord::query()
-        .filter(ApiUsageRecord::token_id.eq(token.id))
-        .filter(ApiUsageRecord::client.eq(client.clone()))
-        .filter(ApiUsageRecord::period_start.eq(bucket))
-        .first()
-        .await;
-
-    match existing {
-        Ok(Some(mut record)) => {
-            let _ = update!(record {
-                requests: record.requests + 1
-            })
-            .await;
-        }
-        Ok(None) => {
-            let _ = create!(ApiUsageRecord {
-                organization_id,
+    let result = db::table("api_usage_records")
+        .upsert(
+            [values! {
+                organization_id: organization_id,
                 environment_id: token.environment_id,
                 token_id: token.id,
-                client,
+                client: client,
                 actor: token.actor.clone(),
-                requests: 1,
+                requests: 1_i64,
                 period_start: bucket,
-            })
-            .await;
-        }
-        Err(error) => {
-            tracing::warn!(%error, token = token.id, "api usage bucket lookup failed");
-        }
+                created_at: now,
+                updated_at: now,
+            }],
+            ["token_id", "client", "period_start"],
+            values! {
+                requests: col("api_usage_records.requests") + db::excluded("requests"),
+                updated_at: db::excluded("updated_at"),
+            },
+        )
+        .await;
+    if let Err(error) = result {
+        tracing::warn!(%error, token = token.id, "api usage bucket update failed");
     }
 }
 

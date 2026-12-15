@@ -118,5 +118,59 @@ use their own secret.
   platform env secret remains the last fallback.
 - Usage filters are by token/application/organization; environment-level
   attribution is not stored separately.
+
+## 9. Fleet load rehearsal and capacity guidance
+
+Run the rehearsal before changing auth, token, budget, usage, or approval
+code, and whenever a fleet rollout is planned:
+
+```sh
+export STRATUS_TOKEN=$(cat /tmp/stratus-token)
+python3 scripts/fleet-rehearsal.py --base-url http://127.0.0.1:8000
+# or: make load-fleet
+```
+
+It creates throwaway fleet, budget, and approval-storm tokens, then asserts:
+
+- 8 agent tokens × 6 concurrent-friendly reads (48 requests at concurrency 12)
+  all return `200`, every token's usage bucket and `last_used_client` match,
+  and latency percentiles are reported (p50/p95/p99 + req/s).
+- A token with `budget_requests=3` firing 5 concurrent requests admits
+  exactly 3 with `x-stratus-budget-limit` / `x-stratus-budget-remaining`
+  headers (remaining values 2, 1, 0) and rejects 2 with `429
+  budget_exhausted`; `budget_used` ends at 3, not above.
+- 6 `require_approval` agent tokens requesting destructive deletes get 6
+  unique `202 approval_required` ids. An agent deciding its own approval gets
+  `403 agent_cannot_decide`; a human approves one and bulk-rejects five; the
+  approved retry executes once (`204`), reuse gets `409 approval_consumed`, and
+  a rejected retry gets `409 approval_not_approved`.
+
+Cleanup runs on success and failure: probe tokens are deleted and pending
+approvals rejected. Decided probe approvals and usage buckets stay as history;
+delete them with SQL if a clean dev DB is required.
+
+Baseline on the single-node dev kind cluster (loop 763): **1,476 req/s**, p50
+**7.3 ms**, p95 **8.6 ms**, p99 **8.8 ms** for 48 requests at concurrency 12
+against `GET /api/applications`; the control plane ran as one host process
+against the kind Postgres. This is an API-side ceiling check, not a gateway
+or build-load benchmark.
+
+Capacity notes:
+
+- Budget and rate-window admission are serialized per token in one DB
+  transaction; usage attribution upserts one bucket per
+  `(token, client, hour)`. Many tokens scale across connections; one hot
+  token serializes on its row.
+- A single token's request ceiling is its effective per-minute rate limit
+  (`STRATUS_API_RATE_LIMIT_PER_MINUTE` or `rate_limit_override`) and its
+  lifetime budget. Size fleet tokens per-worker or per-job, not one shared
+  token, when concurrency grows.
+- `GET /api/applications` is catalog-sized in this cluster; a larger catalog
+  or environment-scoped list costs more than this baseline. Compare before and
+  after on the same host, and watch `/metrics` Postgres connection saturation
+  (`stratus_postgres_connection_saturation`) while increasing `--concurrency`.
+- Poll the denominator before scaling hosts: one control plane with 600
+  req/min default token limits is bounded by tokens × windows, not by the
+  1k req/s burst above.
 - Publishing multi-arch images and a cold install on a real host remain the
   v0.1 blockers; HA, keyless cosign, and real DNS-01 need infrastructure.
