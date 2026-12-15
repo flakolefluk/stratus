@@ -7,7 +7,7 @@
 # Hard failures are things the install cannot work without (no cluster, no
 # kubectl/helm). Warnings are prerequisites that may be supplied separately
 # (CNPG for bundled Postgres, cert-manager, a default StorageClass, an ingress
-# class, free ports on the target).
+# class, a kubelet pod pids cap, free ports on the target).
 
 set -u
 
@@ -53,6 +53,22 @@ else
         else
             warn "node OS is ${os:-unknown}; Stratus targets Linux nodes"
         fi
+
+        node_names="$(kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null)"
+        while IFS= read -r node_name; do
+            [ -n "$node_name" ] || continue
+            configz="$(kubectl get --raw "/api/v1/nodes/$node_name/proxy/configz" 2>/dev/null || true)"
+            pids_limit="$(printf '%s' "$configz" | sed -n 's/.*"podPidsLimit":\(-\{0,1\}[0-9][0-9]*\).*/\1/p' | head -1)"
+            if [ -n "$pids_limit" ] && [ "$pids_limit" -gt 0 ] 2>/dev/null; then
+                ok "kubelet pod pids limit on $node_name is $pids_limit"
+            elif [ -n "$pids_limit" ]; then
+                warn "kubelet pod pids limit on $node_name is unlimited (podPidsLimit=$pids_limit); install with --kubelet-arg pod-max-pids=512 or set kubelet-arg in /etc/rancher/k3s/config.yaml (docs/12)"
+            else
+                warn "cannot read kubelet podPidsLimit on $node_name; cap tenant forks with --kubelet-arg pod-max-pids=512 (docs/12)"
+            fi
+        done <<EOF
+$node_names
+EOF
     else
         bad "no nodes registered"
     fi

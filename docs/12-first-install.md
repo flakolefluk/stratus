@@ -19,12 +19,23 @@ Replace `example.com` and the host names with your own.
 ## 2. Install k3s
 
 ```sh
-curl -sfL https://get.k3s.io | sh -s - --write-kubeconfig-mode 644
+curl -sfL https://get.k3s.io | sh -s - \
+  --write-kubeconfig-mode 644 \
+  --kubelet-arg pod-max-pids=512
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 kubectl get nodes
 ```
 
 k3s bundles Traefik (the ingress class) and a default `local-path` StorageClass.
+`pod-max-pids=512` caps how many processes/threads a tenant pod can create so a
+fork bomb cannot exhaust the node. To add it to an existing k3s install, put:
+
+```yaml
+kubelet-arg:
+  - pod-max-pids=512
+```
+
+in `/etc/rancher/k3s/config.yaml` and restart k3s (`systemctl restart k3s`).
 
 ## 3. Install CloudNativePG (bundled Postgres)
 
@@ -57,9 +68,9 @@ lab install; use a real issuer for public traffic.
 make preflight
 ```
 
-It checks the cluster, nodes, storage, ingress, CNPG, cert-manager, and RBAC.
-Warnings name the optional prerequisites; `STRATUS_PREFLIGHT_STRICT=1` makes
-them fatal.
+It checks the cluster, nodes, storage, ingress, CNPG, cert-manager, RBAC, and
+each node's kubelet `podPidsLimit` (warning if it is unlimited). Warnings name
+the optional prerequisites; `STRATUS_PREFLIGHT_STRICT=1` makes them fatal.
 
 ## 6. One-command install (optional)
 

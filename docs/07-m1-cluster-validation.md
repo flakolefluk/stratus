@@ -10617,3 +10617,20 @@ Verified live on kind (`kind-stratus`, Kubernetes 1.32):
   `stratus.dev/environment=staging`, then the command was deleted. Policy,
   binding, and probe objects were cleaned up; tests **309** control-plane
   (462 total), staging still **200**, 0 Jobs.
+
+### Kubelet pids-limit preflight (loop 760)
+
+Added a kubelet `podPidsLimit` check to `scripts/preflight.sh` (read from each
+node's `/proxy/configz`) and documented `--kubelet-arg pod-max-pids=512` in the
+k3s install runbook. Per-process limits are a kubelet setting, not a pod field,
+so this makes an unlimited node visible before install instead of silently
+leaving tenant pods able to fork-bomb the host.
+
+Verified:
+
+- `bash -n scripts/preflight.sh` passed.
+- `make preflight` on `kind-stratus` reported
+  `warn  kubelet pod pids limit on stratus-control-plane is unlimited (podPidsLimit=-1); ...` and stayed ready (3 warnings).
+- With a stubbed kubectl returning `podPidsLimit: 512`, preflight reported
+  `ok    kubelet pod pids limit on stratus-control-plane is 512`.
+- With configz unreadable, preflight warned that the limit could not be read.

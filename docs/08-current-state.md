@@ -162,6 +162,7 @@
 > - **757** ralph deadline lets running work finish
 > - **758** admission-time image verification policy
 > - **759** ralph prompt avoids tracked background jobs
+> - **760** kubelet pids-limit preflight and k3s install guidance
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -235,6 +236,8 @@
   them on demand. A remote MCP server is running on `127.0.0.1:8081`
   (`/tmp/stratus-mcp --http`); restart it with
   `STRATUS_API_URL=http://127.0.0.1:8000 /tmp/stratus-mcp --http 127.0.0.1:8081`.
+  `make preflight` on the dev kind node warns that `podPidsLimit=-1`
+  (unlimited); the k3s install path caps it at 512 (loop 760).
 - **Local install:** Linux release binaries for the four images are in
   `/Volumes/PortableSSD/stratus-linux-bin`; `make install-local` uses them to
   build `stratus/*:local` and install a second release. Rebuild them in a
@@ -273,6 +276,15 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 760 shipped:** kubelet pids-limit preflight. `scripts/preflight.sh`
+  reads each node's `podPidsLimit` from `/proxy/configz` and reports ok (a
+  positive limit), warns when unlimited, or warns when configz is unreadable;
+  the k3s runbook now installs with `--kubelet-arg pod-max-pids=512` and shows
+  the `/etc/rancher/k3s/config.yaml` form for existing installs. ADR-0003 and
+  docs/10 updated. Verified live on kind: `make preflight` warned
+  `podPidsLimit=-1` (3 warnings total), a stubbed `podPidsLimit=512` showed
+  ok, and an unreadable configz warned; `bash -n` clean. No Rust rebuild
+  needed; tests unchanged (309 control-plane / 462 total).
 - **Loop 759 shipped:** stopped ralph iterations from hanging on tracked
   background jobs. The prompt now requires `nohup ... >log 2>&1 &` for
   long-lived services (control plane, port-forwards, MCP, operator); docs/09
@@ -2582,10 +2594,10 @@ staging, production at 0, 0 Jobs/approvals, CI/doctor green, disk ~5.3 GB. The
 dashboard deliverables are complete (loops 705 and 735), and the local-image
 harness covers external Postgres, bundled CNPG (633), the bundled Zot registry
 (737), and BuildKit (738). The chart also has an opt-in admission-time image
-policy for tenant pods (loop 758). The next candidates are the
-publishing/cold-install blockers, with the registry decision still open in
-`docs/33-decision-log.md` and a fresh-host acceptance run still needed. Keep
-the 750k stop rule in mind.
+policy for tenant pods (loop 758), and preflight checks the kubelet pod pids
+limit (loop 760). The next candidates are the publishing/cold-install blockers,
+with the registry decision still open in `docs/33-decision-log.md` and a
+fresh-host acceptance run still needed. Keep the 750k stop rule in mind.
 
 ## Restart recipe
 

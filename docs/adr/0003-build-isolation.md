@@ -49,7 +49,7 @@ Runtime workloads get the same treatment at a lower intensity:
 - CPU/memory/pids/disk quotas; OOM isolation.
 - No privileged containers; no host PID/net namespaces.
 
-## Implementation status (loops 590-597)
+## Implementation status (loops 590-760)
 
 - Rootless BuildKit in a per-deployment Job with an ephemeral workspace, a
   wall-clock timeout, a shared cache, and no Docker socket.
@@ -70,9 +70,15 @@ Runtime workloads get the same treatment at a lower intensity:
   "everything except link-local" per environment and per Job component, and
   are removed when disabled (loop 600). They need a CNI that enforces
   NetworkPolicy; denial has not been proven on kindnet.
-- Still pending from this ADR: enforcement proof on Calico/Cilium, per-process
-  (pids) limits (a kubelet setting, not a pod field), build-secret isolation
-  beyond the git token, and admission-time image verification.
+- Egress policy denial was proven on Calico (loop 618; kindnet does not
+  enforce NetworkPolicy), and admission-time image verification ships as an
+  opt-in `ValidatingAdmissionPolicy` (`isolation.imagePolicy`, loop 758).
+- Per-process (pids) limits are a kubelet setting, not a pod field:
+  `make preflight` reads each node's `podPidsLimit` and the k3s runbook
+  installs with `--kubelet-arg pod-max-pids=512` (loop 760). A real cloud
+  metadata endpoint remains unavailable locally.
+- Still pending from this ADR: build-secret isolation beyond the git token,
+  and installing a sandbox RuntimeClass on a real production cluster.
 
 ## Consequences
 
