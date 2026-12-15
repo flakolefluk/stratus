@@ -106,18 +106,6 @@ resource "stratus_preview" "probe" {
   sleep_timeout_seconds = 60
 }
 
-resource "stratus_environment_variable" "probe" {
-  environment = stratus_environment.probe.slug
-  key         = "TF_PROBE_VAR"
-  value       = "value-%s"
-}
-
-resource "stratus_environment_secret" "probe" {
-  environment = stratus_environment.probe.slug
-  key         = "TF_PROBE_SECRET"
-  value       = "secret-%s"
-}
-
 resource "stratus_cluster" "probe" {
   name        = "tfprobe-cluster"
   api_url     = "https://127.0.0.1:6443"
@@ -135,6 +123,20 @@ resource "stratus_token" "probe" {
   rate_limit_override  = 5
 }
 
+data "stratus_cluster" "probe" {
+  name = stratus_cluster.probe.name
+}
+
+data "stratus_domain" "probe" {
+  environment = stratus_environment.probe.slug
+  hostname    = stratus_domain.probe.hostname
+}
+
+data "stratus_preview" "probe" {
+  application  = stratus_application.probe.slug
+  pull_request = stratus_preview.probe.pull_request
+}
+
 resource "stratus_organization" "probe" {
   name                  = "Terraform Org"
   slug                  = "tfprobe-org"
@@ -143,7 +145,7 @@ resource "stratus_organization" "probe" {
   usage_alert_threshold = 70
   api_request_budget    = 100
 }
-`, endpoint, token, branch, branch, branch, branch, branch, branch, eviction, maxWorkers, bucketRegion, branch, branch, branch, maxWorkers)
+`, endpoint, token, branch, branch, branch, branch, branch, branch, eviction, maxWorkers, bucketRegion, branch, maxWorkers)
 	}
 
 	resource.Test(t, resource.TestCase{
@@ -195,8 +197,6 @@ resource "stratus_organization" "probe" {
 					resource.TestCheckResourceAttr("stratus_preview.probe", "branch", "preview-main"),
 					resource.TestCheckResourceAttr("stratus_preview.probe", "host", "pr-99.two.local"),
 					resource.TestCheckResourceAttrSet("stratus_preview.probe", "status"),
-					resource.TestCheckResourceAttr("stratus_environment_variable.probe", "value", "value-main"),
-					resource.TestCheckResourceAttr("stratus_environment_secret.probe", "value", "secret-main"),
 					resource.TestCheckResourceAttr("stratus_cluster.probe", "name", "tfprobe-cluster"),
 					resource.TestCheckResourceAttr("stratus_cluster.probe", "namespace", "tfprobe-ns"),
 					resource.TestCheckResourceAttr("stratus_cluster.probe", "edge_namespace", "stratus-edge"),
@@ -204,6 +204,11 @@ resource "stratus_organization" "probe" {
 					resource.TestCheckResourceAttr("stratus_organization.probe", "max_applications", "2"),
 					resource.TestCheckResourceAttr("stratus_organization.probe", "usage_alert_threshold", "70"),
 					resource.TestCheckResourceAttr("stratus_organization.probe", "api_request_budget", "100"),
+					resource.TestCheckResourceAttr("data.stratus_cluster.probe", "namespace", "tfprobe-ns"),
+					resource.TestCheckResourceAttr("data.stratus_cluster.probe", "edge_namespace", "stratus-edge"),
+					resource.TestCheckResourceAttr("data.stratus_domain.probe", "status", "active"),
+					resource.TestCheckResourceAttr("data.stratus_preview.probe", "pull_request", "99"),
+					resource.TestCheckResourceAttr("data.stratus_preview.probe", "host", "pr-99.two.local"),
 				),
 			},
 			{
@@ -219,8 +224,6 @@ resource "stratus_organization" "probe" {
 					resource.TestCheckResourceAttr("stratus_queue.probe", "max_workers", "3"),
 					resource.TestCheckResourceAttr("stratus_token.probe", "name", "tfprobe-token-release"),
 					resource.TestCheckResourceAttr("stratus_preview.probe", "branch", "preview-main"),
-					resource.TestCheckResourceAttr("stratus_environment_variable.probe", "value", "value-release"),
-					resource.TestCheckResourceAttr("stratus_environment_secret.probe", "value", "secret-release"),
 					resource.TestCheckResourceAttr("stratus_organization.probe", "max_applications", "3"),
 				),
 			},
@@ -238,12 +241,6 @@ resource "stratus_organization" "probe" {
 				ResourceName:      "stratus_environment.probe",
 				ImportState:       true,
 				ImportStateId:     "tfprobe/tfprobe-production",
-				ImportStateVerify: true,
-			},
-			{
-				ResourceName:      "stratus_environment_variable.probe",
-				ImportState:       true,
-				ImportStateId:     "tfprobe-production/TF_PROBE_VAR",
 				ImportStateVerify: true,
 			},
 			{

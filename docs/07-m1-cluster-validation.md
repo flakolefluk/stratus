@@ -8213,6 +8213,20 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Terraform cluster, domain, and preview data sources (loop 747)
+
+Added read-only data sources for registered clusters, custom domains, and
+pull-request previews. `stratus_cluster` takes `name`; `stratus_domain` takes
+`environment` and `hostname`; `stratus_preview` takes `application` and
+`pull_request`. They expose the same metadata/status fields as their resource
+counterparts.
+
+Verified live in the acceptance stack: the data sources resolved the
+`tfprobe-cluster` registration, `tfprobe.example.test` domain, and PR 99
+preview while the resources existed; destroy cleaned all of them up and left 6
+pods/0 Jobs. Provider/client unit tests and the live acceptance test passed
+(11 tests total, including 2 acceptance tests).
+
 ### Terraform `stratus_organization` resource (loop 746)
 
 The provider now manages tenants. `stratus_organization` creates name, slug,

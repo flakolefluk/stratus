@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **746 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **747 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -149,6 +149,7 @@
 > - **744** Terraform environment variables and secrets
 > - **745** Terraform `stratus_cluster` resource
 > - **746** Terraform `stratus_organization` resource
+> - **747** Terraform cluster/domain/preview data sources
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -171,9 +172,9 @@
 
 ### State at this handoff
 
-- **Context:** fresh session after the loop-734 compaction; loops 735-746
+- **Context:** fresh session after the loop-734 compaction; loops 735-747
   ended well under the 75% stop line. **No in-flight work**, tree clean and
-  pushed after the loop-746 commit. Re-read this file
+  pushed after the loop-747 commit. Re-read this file
   and `docs/09`, run the restart recipe and live checks, then pick a next
   candidate below. The 75% stop line is **750,000 tokens**: do not start
   another loop at or above it; record any in-flight state here and compact.
@@ -252,6 +253,10 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 747 shipped:** Terraform cluster/domain/preview data sources. Added
+  read-only lookups for registered clusters, domains, and previews; the live
+  acceptance test resolved the probe cluster/domain/preview and cleaned them
+  up. Provider/client tests and both acceptance tests passed (11 total).
 - **Loop 746 shipped:** Terraform `stratus_organization` resource. Manages
   tenant name/slug, quotas, rolling caps, alerts, export bucket, API allowlist/
   budget, and audit retention; updates in place, imports by slug, and refuses

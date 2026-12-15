@@ -107,6 +107,9 @@ func (p *stratusProvider) DataSources(_ context.Context) []func() datasource.Dat
 		NewOrganizationDataSource,
 		NewApplicationDataSource,
 		NewEnvironmentDataSource,
+		NewClusterDataSource,
+		NewDomainDataSource,
+		NewPreviewDataSource,
 	}
 }
 

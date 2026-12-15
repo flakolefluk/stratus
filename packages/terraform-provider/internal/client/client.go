@@ -386,6 +386,20 @@ func (c *Client) FindPreview(ctx context.Context, application string, id int64) 
 	return nil, nil
 }
 
+// FindPreviewByPullRequest returns a preview by application and PR number.
+func (c *Client) FindPreviewByPullRequest(ctx context.Context, application string, pullRequest int64) (*Preview, error) {
+	previews, err := c.ListPreviews(ctx, application)
+	if err != nil {
+		return nil, err
+	}
+	for i := range previews {
+		if previews[i].PullRequest == pullRequest {
+			return &previews[i], nil
+		}
+	}
+	return nil, nil
+}
+
 // CreatePreview creates a pull-request environment.
 func (c *Client) CreatePreview(ctx context.Context, application string, input CreatePreviewInput) (*Preview, error) {
 	var preview Preview

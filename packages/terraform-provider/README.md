@@ -312,12 +312,28 @@ data "stratus_environment" "production" {
   application = "my-app"
   slug        = "my-app-production"
 }
+
+data "stratus_cluster" "alt" {
+  name = "alt"
+}
+
+data "stratus_domain" "app" {
+  environment = "production"
+  hostname    = "app.example.com"
+}
+
+data "stratus_preview" "pr99" {
+  application  = "my-app"
+  pull_request = 99
+}
 ```
 
 `stratus_organization` exposes the numeric `id` that `stratus_application`
 needs; `stratus_application` exposes organization, runtime, branch, framework,
 build commands, notification/log/build settings, and approval webhook URL;
-`stratus_environment` exposes name, branch, status, host, and image.
+`stratus_environment` exposes name, branch, status, host, and image;
+`stratus_cluster`, `stratus_domain`, and `stratus_preview` expose their
+registered/attached metadata and status.
 
 ## Import
 
