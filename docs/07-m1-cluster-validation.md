@@ -8213,6 +8213,19 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Ralph wall-clock mode (loop 756)
+
+Added `--for <duration>` to `scripts/ralph.sh`: run iterations back-to-back
+until the wall-clock deadline (`1h`, `90m`, `1h30m`, or seconds), each with
+the remaining time as its cap (max `RALPH_TIMEOUT`, default 3600 s). Stops
+starting new work under a 300 s reserve (`RALPH_MIN_REMAINING`) and reports a
+deadline kill as a normal stop. The prompt now carries the minute budget.
+
+Verified in a throwaway repo with fake opencode binaries: 4 iterations in a
+6 s deadline, deadline kill mid-iteration (exit 0), no-commit stop (exit 1),
+and fixed-iteration mode (2 of 2, exit 0). Duration parser covered `1h`,
+`90m`, `1h30m`, raw seconds, and bad input.
+
 ### Ralph loop harness (loop 755)
 
 Added `scripts/ralph.sh`: one fresh OpenCode session per loop, **3600 s per

@@ -595,12 +595,19 @@ repository is the only state that crosses the boundary.
 ```sh
 scripts/ralph.sh              # 5 iterations, 3600s each
 scripts/ralph.sh 10 2700      # 10 iterations, 45-minute cap each
+scripts/ralph.sh --for 1h     # as many iterations as fit in one hour
 ```
 
+- **`--for` runs until a wall-clock deadline**, not a fixed count. Duration
+  accepts `1h`, `90m`, `1h30m`, or raw seconds. Each iteration gets the
+  remaining time (capped by `RALPH_TIMEOUT`, default 3600); the loop stops
+  starting new work when less than 300 s remain (`RALPH_MIN_REMAINING`), and
+  an iteration still running at the deadline is killed and reported.
 - **Timeout: 3600 seconds (60 minutes) per iteration by default.** It is the
-  second positional argument or `RALPH_TIMEOUT`. The cap covers one whole
-  fresh session, orientation included. Worst-case wall time is
-  `iterations × timeout` plus the 15-second kill grace.
+  second positional argument, `--timeout`, or `RALPH_TIMEOUT`. The cap covers
+  one whole fresh session, orientation included.
+- The prompt tells the agent how many minutes it has, so it commits at a clean
+  boundary instead of being cut off mid-edit.
 - macOS has no GNU `timeout`, so the script uses a small Python wrapper: it
   starts opencode in its own process group and sends SIGTERM, then SIGKILL.
   Killing the client can leave the background server finishing a turn, so

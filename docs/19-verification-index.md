@@ -254,151 +254,152 @@
 | 603 | Queues and environment import | 8085 |
 | 604 | Managed-resource import and the Go SBOM | 8100 |
 | 605 | Data sources | 8115 |
-| 606 | Provider release artifacts | 10521 |
-| 607 | SQS queue backend | 10494 |
-| 609 | Cluster registry | 10450 |
-| 610 | Multi-cluster deploy routing | 10403 |
-| 612 | Multi-cluster managed resources | 10367 |
-| 613 | Multi-cluster Reverb, previews, and org secrets | 10332 |
-| 614 | Routed environments at the edge | 10304 |
-| 615 | A real second cluster | 10273 |
-| 616 | Per-cluster edge gateway | 10246 |
-| 617 | Remote-edge TLS sync | 10220 |
-| 618 | Egress policy enforcement on Calico | 10193 |
-| 619 | Cluster health includes the edge | 10176 |
-| 620 | Cross-cluster route telemetry | 10146 |
-| 621 | ACME certificates through cert-manager | 10116 |
-| 622 | Bundled MySQL provisioning | 10079 |
-| 623 | MySQL stats, activity, and users | 10046 |
-| 624 | MySQL tuning: slow queries, parameters, maintenance | 10017 |
-| 625 | MySQL backups | 9986 |
-| 626 | MySQL metrics | 9966 |
-| 627 | PostgreSQL metrics | 9948 |
-| 628 | MySQL version selection | 9932 |
+| 606 | Provider release artifacts | 10534 |
+| 607 | SQS queue backend | 10507 |
+| 609 | Cluster registry | 10463 |
+| 610 | Multi-cluster deploy routing | 10416 |
+| 612 | Multi-cluster managed resources | 10380 |
+| 613 | Multi-cluster Reverb, previews, and org secrets | 10345 |
+| 614 | Routed environments at the edge | 10317 |
+| 615 | A real second cluster | 10286 |
+| 616 | Per-cluster edge gateway | 10259 |
+| 617 | Remote-edge TLS sync | 10233 |
+| 618 | Egress policy enforcement on Calico | 10206 |
+| 619 | Cluster health includes the edge | 10189 |
+| 620 | Cross-cluster route telemetry | 10159 |
+| 621 | ACME certificates through cert-manager | 10129 |
+| 622 | Bundled MySQL provisioning | 10092 |
+| 623 | MySQL stats, activity, and users | 10059 |
+| 624 | MySQL tuning: slow queries, parameters, maintenance | 10030 |
+| 625 | MySQL backups | 9999 |
+| 626 | MySQL metrics | 9979 |
+| 627 | PostgreSQL metrics | 9961 |
+| 628 | MySQL version selection | 9945 |
 | 629 | Local install smoke test | 8190 |
 | 631 | Backup pod cleanup | 8178 |
 | 632 | Dedicated MySQL exporter user | 8156 |
 | 633 | Bundled Postgres install through CNPG | 8128 |
-| 635 | Remote MCP over Streamable HTTP | 9905 |
-| 636 | MCP effect annotations and destructive gates | 9877 |
-| 637 | Agent discovery and quickstart | 9862 |
-| 638 | Control-plane effect policy and agent tokens | 9828 |
-| 639 | Capability scopes and token budgets | 9795 |
-| 640 | Digest-bound approvals | 9760 |
-| 641 | Action approvals for agent tokens | 9727 |
-| 642 | MCP tool profiles | 9700 |
-| 643 | Approval notifications and dashboard count | 9683 |
-| 644 | MCP client setup command | 9668 |
-| 645 | Organization API budgets | 9641 |
-| 646 | Client attribution | 9625 |
-| 647 | Approval resources and review prompt | 9610 |
-| 648 | Signed approval pages without login | 9591 |
-| 649 | Token rotation overlap | 9573 |
-| 650 | API usage attribution per token and client | 9546 |
-| 651 | Bulk approval decisions | 9523 |
-| 652 | Approval webhooks | 9500 |
-| 653 | API usage spike alerts | 9479 |
-| 654 | Token client binding | 9460 |
-| 655 | Usage page organization scoping | 9441 |
-| 656 | Approval inbox filters and pagination | 9425 |
-| 657 | Organization API budget warnings | 9407 |
-| 658 | MCP fleet usage resources | 9391 |
-| 659 | Token inventory with request counts | 9378 |
-| 660 | Approval webhooks use the retrying delivery log | 9360 |
-| 661 | Siren end-to-end with an agent deploy token | 9342 |
-| 662 | Agents cannot decide approvals | 9326 |
-| 663 | Per-token rate limits | 9311 |
-| 664 | Approval reminders for every approval | 9295 |
-| 665 | Daily API usage series | 9278 |
-| 666 | Retrying approved actions from the CLI and MCP | 9259 |
-| 667 | Audit approved-action execution | 9245 |
-| 668 | Body-bound action approvals | 9227 |
-| 669 | Deployment approval end to end | 9213 |
-| 670 | Token expiry alerts for fleets | 9197 |
-| 671 | Webhook validation and test delivery | 9182 |
-| 672 | Dashboard fleet card | 9169 |
-| 673 | CLI stops on a deployment awaiting approval | 9158 |
-| 674 | Audit client column and filter | 9144 |
-| 675 | Approval kind and application filters | 9131 |
-| 676 | Token updates | 9116 |
-| 677 | Usage bucket retention | 9105 |
-| 678 | Usage series and spike CSV exports | 9092 |
-| 679 | Notification delivery retention | 9082 |
-| 680 | Usage filters by application | 9069 |
-| 681 | Usage page application selector | 9056 |
-| 682 | Audit subscription client filters | 9042 |
-| 683 | Approval inbox kind links | 9032 |
-| 684 | Budget and spike alerts use the delivery log | 9021 |
-| 685 | Token and series MCP resources | 9007 |
-| 686 | Documentation refresh for the fleet features | 8999 |
-| 687 | Handoff deploy and state checks | 8985 |
-| 688 | Per-token IP allowlists | 8971 |
-| 689 | Fleet runbook and ADR status | 8961 |
-| 690 | Per-organization webhook secrets | 8946 |
-| 691 | Audit MCP resource and review prompt | 8937 |
-| 692 | Approval inbox application filter | 8928 |
-| 693 | Full MCP approval loop | 8916 |
-| 694 | Architecture and threat model | 8907 |
-| 695 | Cross-application delivery inspection | 8894 |
-| 696 | Per-row decisions in the approval inbox | 8885 |
-| 697 | Generated interface reference | 8876 |
-| 698 | Environment and actor usage filters | 8865 |
-| 699 | Generated environment-variable index | 8857 |
-| 700 | Final agent deploy and state validation | 8845 |
-| 701 | Environments resource and review prompt | 8836 |
-| 702 | Fleet overview command | 8825 |
-| 703 | Generated changelog | 8818 |
-| 704 | Compaction handoff refresh | 8808 |
-| 705 | Usage page environment and actor selectors | 8798 |
-| 706 | Final live state audit | 8788 |
-| 707 | Release notes | 8779 |
-| 708 | Verification index | 8772 |
-| 709 | Client models and CLI command index | 8765 |
-| 710 | Final compaction handoff | 8759 |
-| 711 | Testing and verification guide | 8750 |
-| 712 | Cross-application deployment list | 8740 |
-| 713 | Final validation after the deployment list | 8734 |
-| 714 | Agent workflow cookbook | 8725 |
-| 715 | Glossary | 8717 |
-| 716 | Launch checklist | 8708 |
-| 717 | Final handoff refresh | 8701 |
-| 718 | FAQ | 8692 |
-| 719 | Autonomy ladder guide | 8684 |
-| 720 | Security checklist | 8676 |
-| 721 | Retention and backup policy | 8668 |
-| 722 | Release-candidate CI and live checks | 8661 |
-| 723 | Upgrade guide | 8652 |
-| 724 | Troubleshooting guide | 8644 |
-| 725 | Final handoff state | 8639 |
-| 726 | Support matrix | 8630 |
-| 727 | Roadmap | 8621 |
-| 728 | Metrics and telemetry catalog | 8613 |
-| 729 | Final state | 8607 |
-| 730 | Decision log | 8600 |
-| 731 | Resume prompt | 8595 |
-| 732 | Pass summary | 8587 |
-| 734 | Compaction preparation | 8579 |
-| 735 | Per-delivery retry dashboard view | 8554 |
-| 736 | Per-application approval webhooks | 8524 |
-| 737 | Zot registry in the local-image install | 8494 |
-| 738 | BuildKit in the local-image install | 8460 |
-| 739 | Terraform application approval webhook fields | 8440 |
-| 740 | Terraform `stratus_domain` resource | 8422 |
-| 741 | Terraform application settings and import fix | 8402 |
-| 742 | Terraform `stratus_token` resource | 8383 |
-| 743 | Terraform `stratus_preview` resource | 8369 |
-| 744 | Terraform environment variables and secrets | 8354 |
-| 745 | Terraform `stratus_cluster` resource | 8340 |
-| 746 | Terraform `stratus_organization` resource | 8326 |
-| 747 | Terraform cluster, domain, and preview data sources | 8312 |
-| 748 | Terraform managed-resource data sources | 8299 |
-| 749 | Terraform organization secret + cleanup | 8283 |
-| 750 | Terraform token and organization data sources | 8271 |
-| 751 | Terraform environment-secret data sources | 8246 |
-| 752 | Terraform `stratus_reverb` resource | 8258 |
-| 753 | Terraform deployment and doctor data sources | 8236 |
-| 754 | Verification index refresh | 8227 |
-| 755 | Ralph loop harness | 8216 |
+| 635 | Remote MCP over Streamable HTTP | 9918 |
+| 636 | MCP effect annotations and destructive gates | 9890 |
+| 637 | Agent discovery and quickstart | 9875 |
+| 638 | Control-plane effect policy and agent tokens | 9841 |
+| 639 | Capability scopes and token budgets | 9808 |
+| 640 | Digest-bound approvals | 9773 |
+| 641 | Action approvals for agent tokens | 9740 |
+| 642 | MCP tool profiles | 9713 |
+| 643 | Approval notifications and dashboard count | 9696 |
+| 644 | MCP client setup command | 9681 |
+| 645 | Organization API budgets | 9654 |
+| 646 | Client attribution | 9638 |
+| 647 | Approval resources and review prompt | 9623 |
+| 648 | Signed approval pages without login | 9604 |
+| 649 | Token rotation overlap | 9586 |
+| 650 | API usage attribution per token and client | 9559 |
+| 651 | Bulk approval decisions | 9536 |
+| 652 | Approval webhooks | 9513 |
+| 653 | API usage spike alerts | 9492 |
+| 654 | Token client binding | 9473 |
+| 655 | Usage page organization scoping | 9454 |
+| 656 | Approval inbox filters and pagination | 9438 |
+| 657 | Organization API budget warnings | 9420 |
+| 658 | MCP fleet usage resources | 9404 |
+| 659 | Token inventory with request counts | 9391 |
+| 660 | Approval webhooks use the retrying delivery log | 9373 |
+| 661 | Siren end-to-end with an agent deploy token | 9355 |
+| 662 | Agents cannot decide approvals | 9339 |
+| 663 | Per-token rate limits | 9324 |
+| 664 | Approval reminders for every approval | 9308 |
+| 665 | Daily API usage series | 9291 |
+| 666 | Retrying approved actions from the CLI and MCP | 9272 |
+| 667 | Audit approved-action execution | 9258 |
+| 668 | Body-bound action approvals | 9240 |
+| 669 | Deployment approval end to end | 9226 |
+| 670 | Token expiry alerts for fleets | 9210 |
+| 671 | Webhook validation and test delivery | 9195 |
+| 672 | Dashboard fleet card | 9182 |
+| 673 | CLI stops on a deployment awaiting approval | 9171 |
+| 674 | Audit client column and filter | 9157 |
+| 675 | Approval kind and application filters | 9144 |
+| 676 | Token updates | 9129 |
+| 677 | Usage bucket retention | 9118 |
+| 678 | Usage series and spike CSV exports | 9105 |
+| 679 | Notification delivery retention | 9095 |
+| 680 | Usage filters by application | 9082 |
+| 681 | Usage page application selector | 9069 |
+| 682 | Audit subscription client filters | 9055 |
+| 683 | Approval inbox kind links | 9045 |
+| 684 | Budget and spike alerts use the delivery log | 9034 |
+| 685 | Token and series MCP resources | 9020 |
+| 686 | Documentation refresh for the fleet features | 9012 |
+| 687 | Handoff deploy and state checks | 8998 |
+| 688 | Per-token IP allowlists | 8984 |
+| 689 | Fleet runbook and ADR status | 8974 |
+| 690 | Per-organization webhook secrets | 8959 |
+| 691 | Audit MCP resource and review prompt | 8950 |
+| 692 | Approval inbox application filter | 8941 |
+| 693 | Full MCP approval loop | 8929 |
+| 694 | Architecture and threat model | 8920 |
+| 695 | Cross-application delivery inspection | 8907 |
+| 696 | Per-row decisions in the approval inbox | 8898 |
+| 697 | Generated interface reference | 8889 |
+| 698 | Environment and actor usage filters | 8878 |
+| 699 | Generated environment-variable index | 8870 |
+| 700 | Final agent deploy and state validation | 8858 |
+| 701 | Environments resource and review prompt | 8849 |
+| 702 | Fleet overview command | 8838 |
+| 703 | Generated changelog | 8831 |
+| 704 | Compaction handoff refresh | 8821 |
+| 705 | Usage page environment and actor selectors | 8811 |
+| 706 | Final live state audit | 8801 |
+| 707 | Release notes | 8792 |
+| 708 | Verification index | 8785 |
+| 709 | Client models and CLI command index | 8778 |
+| 710 | Final compaction handoff | 8772 |
+| 711 | Testing and verification guide | 8763 |
+| 712 | Cross-application deployment list | 8753 |
+| 713 | Final validation after the deployment list | 8747 |
+| 714 | Agent workflow cookbook | 8738 |
+| 715 | Glossary | 8730 |
+| 716 | Launch checklist | 8721 |
+| 717 | Final handoff refresh | 8714 |
+| 718 | FAQ | 8705 |
+| 719 | Autonomy ladder guide | 8697 |
+| 720 | Security checklist | 8689 |
+| 721 | Retention and backup policy | 8681 |
+| 722 | Release-candidate CI and live checks | 8674 |
+| 723 | Upgrade guide | 8665 |
+| 724 | Troubleshooting guide | 8657 |
+| 725 | Final handoff state | 8652 |
+| 726 | Support matrix | 8643 |
+| 727 | Roadmap | 8634 |
+| 728 | Metrics and telemetry catalog | 8626 |
+| 729 | Final state | 8620 |
+| 730 | Decision log | 8613 |
+| 731 | Resume prompt | 8608 |
+| 732 | Pass summary | 8600 |
+| 734 | Compaction preparation | 8592 |
+| 735 | Per-delivery retry dashboard view | 8567 |
+| 736 | Per-application approval webhooks | 8537 |
+| 737 | Zot registry in the local-image install | 8507 |
+| 738 | BuildKit in the local-image install | 8473 |
+| 739 | Terraform application approval webhook fields | 8453 |
+| 740 | Terraform `stratus_domain` resource | 8435 |
+| 741 | Terraform application settings and import fix | 8415 |
+| 742 | Terraform `stratus_token` resource | 8396 |
+| 743 | Terraform `stratus_preview` resource | 8382 |
+| 744 | Terraform environment variables and secrets | 8367 |
+| 745 | Terraform `stratus_cluster` resource | 8353 |
+| 746 | Terraform `stratus_organization` resource | 8339 |
+| 747 | Terraform cluster, domain, and preview data sources | 8325 |
+| 748 | Terraform managed-resource data sources | 8312 |
+| 749 | Terraform organization secret + cleanup | 8296 |
+| 750 | Terraform token and organization data sources | 8284 |
+| 751 | Terraform environment-secret data sources | 8259 |
+| 752 | Terraform `stratus_reverb` resource | 8271 |
+| 753 | Terraform deployment and doctor data sources | 8249 |
+| 754 | Verification index refresh | 8240 |
+| 755 | Ralph loop harness | 8229 |
+| 756 | Ralph wall-clock mode | 8216 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md`.

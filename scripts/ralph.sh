@@ -5,25 +5,127 @@
 # docs/08-current-state.md, ships exactly one loop, commits, and exits.
 # The repository is the only memory between iterations.
 #
-# Usage: scripts/ralph.sh [iterations] [timeout-seconds]
+# Usage: scripts/ralph.sh [options] [iterations] [timeout-seconds]
+#
+#   --for <duration>      run until the wall-clock deadline (1h, 90m, 3600)
+#   -n, --iterations <n>  stop after n iterations
+#   --timeout <seconds>   cap each iteration (default: remaining time, max 3600)
+#
+# With --for, iterations run back-to-back until the deadline or the stop
+# conditions below. Without --for, the default is 5 iterations.
 #
 # Env:
-#   RALPH_ITERATIONS  default 5
-#   RALPH_TIMEOUT     per-iteration timeout in seconds, default 3600 (60 min)
-#   RALPH_MODEL       default opencode-go/deepseek-v4.1-flash
-#   RALPH_AGENT       default build
-#   RALPH_OPENCODE    opencode binary/command, default opencode
-#   RALPH_PUSH        set to 1 to push after the last successful iteration
+#   RALPH_ITERATIONS     default 5 when no --for/--iterations is given
+#   RALPH_TIMEOUT        per-iteration cap in seconds, default 3600 (60 min)
+#   RALPH_MIN_REMAINING  stop starting work when less than this is left, 300
+#   RALPH_MODEL          default opencode-go/deepseek-v4.1-flash
+#   RALPH_AGENT          default build
+#   RALPH_OPENCODE       opencode binary/command, default opencode
+#   RALPH_PUSH           set to 1 to push after the last successful iteration
 set -euo pipefail
 
-repo_root=$(git rev-parse --show-toplevel)
-cd "$repo_root"
+usage() {
+  cat <<'USAGE'
+Usage: scripts/ralph.sh [options] [iterations] [timeout-seconds]
 
-iterations=${1:-${RALPH_ITERATIONS:-5}}
-timeout_seconds=${2:-${RALPH_TIMEOUT:-3600}}
+  --for <duration>      run until the wall-clock deadline (1h, 90m, 3600)
+  -n, --iterations <n>  stop after n iterations (default 5 without --for)
+  --timeout <seconds>   cap each iteration (default: remaining time, max 3600)
+  -h, --help            show this help
+USAGE
+}
+
+parse_seconds() {
+  local value=$1 total=0 number unit
+  if [[ "$value" =~ ^[0-9]+$ ]]; then
+    echo "$value"
+    return 0
+  fi
+  if [[ "$value" =~ [^0-9hms] ]] || [[ -z "$value" ]]; then
+    echo "ralph: bad duration '$value' (use e.g. 1h, 90m, 1h30m)" >&2
+    return 1
+  fi
+  while [[ "$value" =~ ^([0-9]+)([hms])(.*)$ ]]; do
+    number=${BASH_REMATCH[1]}
+    unit=${BASH_REMATCH[2]}
+    value=${BASH_REMATCH[3]}
+    case "$unit" in
+      h) total=$((total + number * 3600)) ;;
+      m) total=$((total + number * 60)) ;;
+      s) total=$((total + number)) ;;
+    esac
+  done
+  if [ -n "$value" ]; then
+    echo "ralph: bad duration '$1' (use e.g. 1h, 90m, 1h30m)" >&2
+    return 1
+  fi
+  echo "$total"
+}
+
+deadline_duration=""
+iterations=""
+iteration_timeout=""
+positional=()
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --for | --duration)
+      deadline_duration=${2:?ralph: --for needs a duration}
+      shift 2
+      ;;
+    -n | --iterations)
+      iterations=${2:?ralph: --iterations needs a count}
+      shift 2
+      ;;
+    --timeout | --iteration-timeout)
+      iteration_timeout=${2:?ralph: --timeout needs seconds}
+      shift 2
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --)
+      shift
+      positional+=("$@")
+      break
+      ;;
+    -*)
+      echo "ralph: unknown option $1" >&2
+      usage >&2
+      exit 2
+      ;;
+    *)
+      positional+=("$1")
+      shift
+      ;;
+  esac
+done
+
+if [ ${#positional[@]} -ge 1 ] && [ -z "$iterations" ]; then
+  iterations=${positional[0]}
+fi
+if [ ${#positional[@]} -ge 2 ] && [ -z "$iteration_timeout" ]; then
+  iteration_timeout=${positional[1]}
+fi
+
+if [ -n "$iterations" ] && ! [[ "$iterations" =~ ^[0-9]+$ ]]; then
+  echo "ralph: iterations must be a number, got '$iterations'" >&2
+  exit 2
+fi
+if [ -n "$iteration_timeout" ] && ! [[ "$iteration_timeout" =~ ^[0-9]+$ ]]; then
+  echo "ralph: timeout must be seconds, got '$iteration_timeout'" >&2
+  exit 2
+fi
+
+default_timeout=${iteration_timeout:-${RALPH_TIMEOUT:-3600}}
+min_remaining=${RALPH_MIN_REMAINING:-300}
 model=${RALPH_MODEL:-opencode-go/deepseek-v4.1-flash}
 agent=${RALPH_AGENT:-build}
 opencode_bin=${RALPH_OPENCODE:-opencode}
+
+repo_root=$(git rev-parse --show-toplevel)
+cd "$repo_root"
 
 if ! command -v "$opencode_bin" >/dev/null 2>&1; then
   echo "ralph: '$opencode_bin' not found" >&2
@@ -39,11 +141,28 @@ if [ -n "$(git status --porcelain)" ]; then
   exit 1
 fi
 
+started=$(date +%s)
+deadline=0
+if [ -n "$deadline_duration" ]; then
+  deadline_seconds=$(parse_seconds "$deadline_duration")
+  deadline=$((started + deadline_seconds))
+fi
+
+max_iterations=${iterations:-${RALPH_ITERATIONS:-0}}
+if [ "$max_iterations" -eq 0 ] && [ "$deadline" -eq 0 ]; then
+  max_iterations=5
+fi
+
 log_dir="${TMPDIR:-/tmp}/stratus-ralph-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$log_dir"
-echo "ralph: $iterations iteration(s), ${timeout_seconds}s each, logs in $log_dir"
 
-read -r -d '' prompt <<'PROMPT' || true
+if [ "$deadline" -gt 0 ]; then
+  echo "ralph: up to ${deadline_seconds}s wall clock, ${default_timeout}s per iteration, logs in $log_dir"
+else
+  echo "ralph: $max_iterations iteration(s), ${default_timeout}s each, logs in $log_dir"
+fi
+
+read -r -d '' base_prompt <<'PROMPT' || true
 You are one iteration of a fresh-session loop. The repository is the only
 memory: read AGENTS.md, docs/08-current-state.md, and
 docs/09-session-performance.md first. Run the resume checklist and the live
@@ -62,6 +181,10 @@ checks, report them briefly, then:
    disk headroom, and the next candidate; keep it a handoff, not a diary.
 6. Stop after this one loop. Do not start a second one.
 
+You have about __MINUTES__ minutes. Finish and commit before the budget runs
+out; if you cannot finish, stop at a clean boundary and leave the rest as the
+next candidate instead of half-editing files.
+
 If every candidate is blocked, append a "no unblocked candidates" note to
 docs/08-current-state.md and stop without committing. Reuse one
 CARGO_TARGET_DIR, check disk before large builds, and build binaries with
@@ -70,7 +193,7 @@ PROMPT
 
 # macOS has no GNU timeout; run the child in its own process group and kill it.
 run_with_timeout() {
-  RALPH_TIMEOUT="$timeout_seconds" python3 - "$@" <<'PY'
+  RALPH_TIMEOUT="$1" python3 - "${@:2}" <<'PY'
 import os, signal, subprocess, sys
 
 timeout = int(os.environ["RALPH_TIMEOUT"])
@@ -92,24 +215,48 @@ except subprocess.TimeoutExpired:
 PY
 }
 
-for ((i = 1; i <= iterations; i++)); do
+completed=0
+i=0
+while :; do
+  if [ "$max_iterations" -gt 0 ] && [ "$i" -ge "$max_iterations" ]; then
+    break
+  fi
   if [ -e .ralph-stop ]; then
-    echo "ralph: .ralph-stop found; stopping before iteration $i"
+    echo "ralph: .ralph-stop found; stopping before iteration $((i + 1))"
     break
   fi
 
+  timeout_seconds=$default_timeout
+  if [ "$deadline" -gt 0 ]; then
+    remaining=$((deadline - $(date +%s)))
+    if [ "$remaining" -le "$min_remaining" ]; then
+      echo "ralph: ${remaining}s left, below the ${min_remaining}s reserve; stopping"
+      break
+    fi
+    if [ "$remaining" -lt "$timeout_seconds" ]; then
+      timeout_seconds=$remaining
+    fi
+  fi
+
+  i=$((i + 1))
+  minutes=$(((timeout_seconds + 59) / 60))
+  prompt=${base_prompt//__MINUTES__/$minutes}
   before=$(git rev-parse HEAD)
   log="$log_dir/loop-$i.log"
-  echo "ralph: iteration $i/$iterations (timeout ${timeout_seconds}s)"
+  echo "ralph: iteration $i (timeout ${timeout_seconds}s)"
 
   set +e
-  run_with_timeout "$opencode_bin" run --auto --agent "$agent" --model "$model" \
-    --title "ralph loop $i" "$prompt" 2>&1 | tee "$log"
+  run_with_timeout "$timeout_seconds" "$opencode_bin" run --auto --agent "$agent" \
+    --model "$model" --title "ralph loop $i" "$prompt" 2>&1 | tee "$log"
   status=${PIPESTATUS[0]}
   set -e
 
   after=$(git rev-parse HEAD)
   if [ "$status" -eq 124 ]; then
+    if [ "$deadline" -gt 0 ] && [ "$timeout_seconds" -eq "$remaining" ]; then
+      echo "ralph: wall-clock deadline reached mid-iteration; inspect $log"
+      break
+    fi
     echo "ralph: iteration $i timed out; inspect $log" >&2
     exit 124
   fi
@@ -121,6 +268,7 @@ for ((i = 1; i <= iterations; i++)); do
     echo "ralph: iteration $i made no commit; stopping (inspect $log)" >&2
     exit 1
   fi
+  completed=$((completed + 1))
   echo "ralph: $after $(git log -1 --format=%s)"
   if [ -n "$(git status --porcelain)" ]; then
     echo "ralph: iteration $i left a dirty tree; stopping" >&2
@@ -129,8 +277,8 @@ for ((i = 1; i <= iterations; i++)); do
   fi
 done
 
-if [ "${RALPH_PUSH:-0}" = "1" ]; then
+if [ "${RALPH_PUSH:-0}" = "1" ] && [ "$completed" -gt 0 ]; then
   git push
 fi
 
-echo "ralph: done; logs in $log_dir"
+echo "ralph: done after $completed of $i started iteration(s); logs in $log_dir"

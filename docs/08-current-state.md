@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **755 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **756 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -158,6 +158,7 @@
 > - **753** Terraform deployment and doctor data sources
 > - **754** verification index refresh
 > - **755** ralph loop harness (`scripts/ralph.sh`)
+> - **756** ralph wall-clock mode (`--for 1h`)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -181,8 +182,9 @@
 ### State at this handoff
 
 - **Compaction checkpoint:** the loop-754 pass stopped at **791,300 / 1,000,000**
-  tokens. Loop 755 added `scripts/ralph.sh`, which runs one fresh session per
-  loop and keeps each iteration small, so the 750k stop line only applies to
+  tokens. Loops 755-756 added `scripts/ralph.sh`, which runs one fresh session
+  per loop (and supports `--for 1h` wall-clock runs) and keeps each iteration
+  small, so the 750k stop line only applies to
   long single-session passes. Compact before resuming; for unattended work use
   the harness instead of one growing session.
 - **Context:** fresh session after the loop-734 compaction; loops 735-754
@@ -2272,8 +2274,9 @@ Do not carry this session forward. Everything needed is in the three files
 above; a fresh session starts at ~10k tokens instead of thousands of messages.
 
 For unattended runs, `scripts/ralph.sh` sends that bootstrap automatically in
-one fresh session per loop (default 3600 s per iteration, stops on no commit);
-see `docs/09-session-performance.md` → **Ralph mode**.
+one fresh session per loop. `--for 1h` runs back-to-back until the one-hour
+deadline; the default per-iteration cap is 3600 s and a no-commit iteration
+stops the loop. See `docs/09-session-performance.md` → **Ralph mode**.
 
 - Binaries in `/tmp` are built from the current source: control plane,
   operator, CLI, MCP. The gateway image was rebuilt and imported; it runs
@@ -3366,9 +3369,10 @@ vertical slice.
 > Full status-verified inventory and dependency order:
 > **`docs/10-feature-gap-inventory.md`**.
 
-> Unattended: `scripts/ralph.sh [iterations] [timeout-seconds]` starts one
-> fresh session per loop (default 3600 s each) and stops on a no-commit
-> iteration. See `docs/09-session-performance.md` → **Ralph mode**.
+> Unattended: `scripts/ralph.sh --for 1h` starts one fresh session per loop
+> until the deadline (default 3600 s per iteration, 300 s reserve) and stops
+> on a no-commit iteration. See `docs/09-session-performance.md` → **Ralph
+> mode**.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the
