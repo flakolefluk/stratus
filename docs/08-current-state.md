@@ -167,6 +167,7 @@
 > - **762** control-plane Postgres connection saturation metrics and alert
 > - **763** fleet load-test rehearsal and per-token concurrency fix
 > - **764** per-cluster capacity plan and `scripts/capacity-plan.py`
+> - **765** operations runbook rehearsals (`docs/36-operations-runbook.md`)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -225,8 +226,10 @@
   databases; cluster registry empty; only `siren` installed (all probes and
   approvals cleaned); Zot catalog `siren` + `stratus/rust`; cert-manager
   v1.21.3 with the `stratus-ca` issuer; disk **~6.1 GB**; control plane
-  rebuilt/restarted at loop 763; kubectl context
-  `kind-stratus`. Migrations through `2027_03_19` are applied (`actor`,
+  rebuilt/restarted at loop 763; operator restarted at loop 765 and
+  `/tmp/stratus-key` restored from `.dev/env` (mode 0600); kubectl context
+  `kind-stratus`. Failure/recovery procedures live in
+  `docs/36-operations-runbook.md`. Migrations through `2027_03_19` are applied (`actor`,
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
   `api_request_budget`, `last_used_client`, `previous_token_hash`,
   `api_usage_records` unique bucket, `allowed_clients`, token
@@ -280,6 +283,27 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 765 shipped:** operations runbook rehearsals. Added
+  `docs/36-operations-runbook.md` (detection, live-rehearsed behavior, recovery
+  steps and post-state for Postgres down, operator down, gateway down, webhook
+  endpoint down, and disk full) and linked it from `docs/23` (checked),
+  `docs/29`, `docs/19`, and `README.md`. Verified live on kind, restoring after
+  each: Postgres scaled to 0 gave API 500/staging 500 (Siren's `siren` database
+  shares the instance) and recovered to health 200/staging 200; operator down
+  left a throwaway `Environment` CR with no Deployment and `make doctor`
+  `FAIL no operator process`, then detached restart reconciled it in ~2 s;
+  gateway 0 gave edge `000` with API health 200 and recovered HTTP/HTTPS 200
+  after scale-up and port-forward restart; webhook endpoint down failed after
+  3 attempts (`Connection refused`) and recovered via new org test and
+  application retry (new delivered delivery id); isolated 16 MiB tmpfs on the
+  kind node hit `No space left on device` and recovered to 0% with node root
+  unchanged at 5.5 GiB free, DiskPressure false, API/staging 200. Found gap:
+  organization-scoped deliveries 404 `application not found` on retry
+  (handler expects app slug) — documented in the runbook and set as next
+  candidate. Restored missing dev `/tmp/stratus-key` from `.dev/env` before
+  restarting the operator. No Rust rebuild; tests unchanged (311 control-plane
+  / 464 total); 6 default pods, 0 Jobs, production 0, staging 1, staging/HTTPS
+  200, disk ~6.1 GB.
 - **Loop 764 shipped:** per-cluster capacity plan. Added
   `docs/35-capacity-plan.md` and `scripts/capacity-plan.py` (live `kubectl`
   allocatable/active-request/PVC inventory, control-plane app/environment/
@@ -2659,14 +2683,15 @@ policy for tenant pods (loop 758), preflight checks the kubelet pod pids limit
 (loop 760), the control-plane Postgres has a backup/restore script with a
 live restore drill (loop 761), and `/metrics` exposes Postgres connection
 saturation with a PrometheusRule alert (loop 762), the fleet load
-rehearsal plus per-token concurrency fix (loop 763), and the per-cluster
-capacity plan with `scripts/capacity-plan.py` (loop 764). The next candidates
-are the publishing/cold-install blockers, with the registry decision still
-open in `docs/33-decision-log.md` and a fresh-host acceptance run still needed;
-for an unblocked loop, take the runbook rehearsals (docs/23 section 6:
-Postgres down, operator down, gateway down, webhook endpoint down, disk full),
-verifying each on kind and recording recovery steps. Keep the 750k stop rule
-in mind.
+rehearsal plus per-token concurrency fix (loop 763), the per-cluster
+capacity plan with `scripts/capacity-plan.py` (loop 764), and the operations
+runbook rehearsals in `docs/36-operations-runbook.md` (loop 765). The next
+candidates are the publishing/cold-install blockers, with the registry
+decision still open in `docs/33-decision-log.md` and a fresh-host acceptance
+run still needed; for an unblocked loop, fix organization-scoped webhook
+delivery retry (404 `application not found`, documented in `docs/36`), or
+document the break-glass admin procedure and key rotation (docs/23 section 3).
+Keep the 750k stop rule in mind.
 
 ## Restart recipe
 
@@ -3479,13 +3504,17 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Loop 764 handoff — next unblocked candidate:** take the **runbook
-> rehearsals** (`docs/23` section 6): Postgres down, operator down, gateway
-> down, webhook endpoint down, and disk full, recorded with recovery steps
-> and verified on kind. Publishing/cold-install blockers stay decision/host
-> bound. The capacity plan (`docs/35`), fleet load rehearsal, per-token
-> concurrency fix, DB saturation visibility, local-image harness, admission
-> image policy, pids preflight, and control-plane backup/restore are now done.
+> **Loop 765 handoff — next unblocked candidate:** fix organization-scoped
+> webhook delivery retry (loop 765 rehearsal found
+> `POST /api/notification-deliveries/{id}/retry` returns 404
+> `application not found` for `organization.test` deliveries because the
+> handler resolves `delivery.application` as an application slug), then remove
+> the caveat from `docs/36`. After that, take the break-glass admin procedure
+> and key rotation from `docs/23` section 3. Publishing/cold-install blockers
+> stay decision/host bound. The runbook rehearsals (`docs/36`), capacity plan
+> (`docs/35`), fleet load rehearsal, per-token concurrency fix, DB saturation
+> visibility, local-image harness, admission image policy, pids preflight, and
+> control-plane backup/restore are now done.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the

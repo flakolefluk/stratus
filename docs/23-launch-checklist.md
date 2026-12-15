@@ -71,8 +71,8 @@
 - [x] Alerting on control-plane/gateway availability and DB connection
   saturation (`StratusControlPlaneDown`, `StratusGatewayDown`,
   `StratusPostgresConnectionSaturation`).
-- [ ] Runbook rehearsals: Postgres down, operator down, gateway down, webhook
-  endpoint down, disk full.
+- [x] Runbook rehearsals: Postgres down, operator down, gateway down, webhook
+  endpoint down, disk full (`docs/36-operations-runbook.md`, loop 765).
 - [x] Capacity plan for N apps/environments/previews per cluster
   (`docs/35-capacity-plan.md`, `scripts/capacity-plan.py`, loop 764).
 

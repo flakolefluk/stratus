@@ -405,6 +405,10 @@
 | 759 | Ralph prompt avoids tracked background jobs | 10577 |
 | 760 | Kubelet pids-limit preflight | 10621 |
 | 761 | Control-plane Postgres backup and restore | 10638 |
+| 763 | Fleet load-test rehearsal and concurrency fix | 10671 |
+| 764 | Per-cluster capacity plan | 10713 |
+| 765 | Operations runbook rehearsals | 10746 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
-runbook is `docs/14-agent-fleet-operations.md`.
+runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook
+is `docs/36-operations-runbook.md`.

@@ -1,6 +1,8 @@
 # Troubleshooting
 
-> Symptom -> first checks -> fix. See `docs/24-faq.md` for the "why" answers.
+> Symptom -> first checks -> fix. See `docs/24-faq.md` for the "why" answers,
+> and `docs/36-operations-runbook.md` for rehearsed recovery procedures
+> (Postgres/operator/gateway down, webhook endpoint down, disk full).
 
 ## Control plane
 

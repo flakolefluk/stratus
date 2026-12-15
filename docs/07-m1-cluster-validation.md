@@ -10742,3 +10742,50 @@ Verified:
   adding an environment fails CPU and exits 1.
 - No probe resources left on the cluster; 6 pods, 0 Jobs; no Rust rebuild;
   tests unchanged (311 control-plane / 464 total), disk ~6.1 GB.
+
+### Operations runbook rehearsals (loop 765)
+
+Added `docs/36-operations-runbook.md` with rehearsed recovery procedures for
+Postgres down, operator down, gateway down, webhook endpoint down, and disk
+full, plus detection commands, alert mapping, and post-rehearsal state. Linked
+from `docs/23` (checked), `docs/29`, and `README.md`.
+
+Verified live on kind (`kind-stratus`), restoring state after each scenario:
+
+- **Postgres down:** scaled `stratus-postgres` to 0 → `/api/health` 500
+  `Server Error`, `/api/organizations` 500, staging 500 (its `siren` database
+  shares the instance), gateway still up; scaled to 1, restarted the 55432
+  port-forward → `/api/health` 200 `database=true, organizations=1`, staging
+  200, no data loss.
+- **Operator down:** stopped the host operator, applied a throwaway
+  `Environment` `runbook-op-probe`; after 6 s the Deployment was `NotFound`
+  and CR status empty, `make doctor` reported `FAIL no operator process
+  (environment CRs will not reconcile)`; restarted the operator detached with
+  `RUST_LOG=info STRATUS_SECRET_KEY_FILE=/tmp/stratus-key nohup
+  /tmp/stratus-operator ... &` → reconciled in ~2 s (`1/1` Deployment and pod),
+  `make doctor` green; deleting the CR removed everything.
+- **Gateway down:** scaled `stratus-gateway` to 0 → `0/0`, no endpoints, edge
+  curl `000`, API health 200 and staging pod `1/1`; scaled to 1, rollout
+  complete, restarted 18084/18443 port-forwards detached → staging HTTP and
+  HTTPS both 200.
+- **Webhook endpoint down:** local listener baseline delivered (id 84);
+  stopped listener → `organization.test` delivery failed after 3 attempts
+  (`Connection refused`, id 85); restarted listener → new test delivered
+  (id 86). Application-level retry: Siren `notifications_url` failed delivery
+  87 after 3 attempts, then `/notification-deliveries/87/retry` created
+  delivered delivery 88 (`attempts=1, response_code=200`). Cleaned rows, audit
+  rows, listener, and restored both URLs. Found a gap: organization-scoped
+  deliveries return 404 `application not found` on retry because the handler
+  looks up an application slug; documented as next loop candidate.
+- **Disk full:** isolated 16 MiB tmpfs mounted inside the kind node, filled to
+  100%, overflow write failed with
+  `dd: error writing ...: No space left on device`; removing files and
+  unmounting restored 0% while node root stayed at 5.5 GiB free, DiskPressure
+  stayed `False`, and API/staging stayed 200.
+- Also restored the missing dev sealing keyfile `/tmp/stratus-key` from
+  `.dev/env` before restarting the operator (the running processes had cached
+  the key; a fresh operator needs the file to open sealed CR values).
+
+Final state: 6 pods in `default`, production 0, 0 Jobs, no probe CRs or
+deliveries, health/staging/HTTPS 200, disk ~6.1 GiB; no Rust rebuild; tests
+unchanged (311 control-plane / 464 total).
