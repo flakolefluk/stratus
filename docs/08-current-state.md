@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **753 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **754 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -156,6 +156,7 @@
 > - **751** Terraform environment-secret data sources
 > - **752** Terraform `stratus_reverb` resource
 > - **753** Terraform deployment and doctor data sources
+> - **754** verification index refresh
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -178,9 +179,10 @@
 
 ### State at this handoff
 
-- **Context:** fresh session after the loop-734 compaction; loops 735-753
-  ended well under the 75% stop line. **No in-flight work**, tree clean and
-  pushed after the loop-753 commit. Re-read this file
+- **Context:** fresh session after the loop-734 compaction; loops 735-754
+  ended at the **75% context stop line**. **No in-flight work**, tree clean
+  and pushed after the loop-754 commit. Stop here and compact before starting
+  another loop; re-read this file
   and `docs/09`, run the restart recipe and live checks, then pick a next
   candidate below. The 75% stop line is **750,000 tokens**: do not start
   another loop at or above it; record any in-flight state here and compact.
@@ -259,6 +261,10 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 754 shipped:** verification index refresh. Regenerated
+  docs/19 from the docs/07 loop headings through loop 753 with corrected line
+  numbers, and corrected the docs/17 environment-variable total to 213. No
+  code changed; this is the 75%-context stop point.
 - **Loop 753 shipped:** Terraform deployment/doctor data sources. Added
   deployment lookup (image/digest/commit/status/timestamps/failure) and
   environment doctor counts; live data-source test read deployment 249 and

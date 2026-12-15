@@ -252,5 +252,5 @@
 | `STRATUS_WAKE_PROXY_IMAGE` | `deploy/helm/stratus/templates/operator.yaml`, `services/operator/src/resources.rs` |
 | `STRATUS_WAKE_PROXY_IMAGE_REPOSITORY` | `deploy/install/k3s.sh` |
 
-_Total: 207 STRATUS_/integration variables referenced._
+_Total: 213 STRATUS_/integration variables referenced._
 

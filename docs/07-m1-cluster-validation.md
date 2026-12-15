@@ -8213,6 +8213,15 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Verification index refresh (loop 754)
+
+Regenerated `docs/19-verification-index.md` from the loop headings in this
+file, covering the provider/install work through loop 753 with corrected line
+numbers. The environment-variable total in `docs/17` was corrected to 213
+(207 plus the three Zot and three BuildKit harness variables).
+
+No code changed; docs were committed with the pass handoff.
+
 ### Terraform deployment and doctor data sources (loop 753)
 
 Added `stratus_deployment` (lookup by id; image/digest/commit/status/triggered
