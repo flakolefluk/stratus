@@ -607,6 +607,10 @@ scripts/ralph.sh --for 1h     # as many iterations as fit in one hour
 - **Timeout: 3600 seconds (60 minutes) per iteration by default.** The cap is
   still enforced per iteration; it is the second positional argument,
   `--timeout`, or `RALPH_TIMEOUT`.
+- Long-lived services must be started detached (`nohup ... >log 2>&1 &`).
+  If an iteration launches the control plane, port-forwards, MCP, or the
+  operator via the shell tool's background mode, `opencode run` waits for
+  those jobs at the end of the turn and the iteration hangs until its timeout.
 - The prompt tells the agent how many minutes it has, so it commits at a clean
   boundary instead of being cut off mid-edit.
 - macOS has no GNU `timeout`, so the script uses a small Python wrapper: it

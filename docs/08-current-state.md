@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **757 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **759 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -161,6 +161,7 @@
 > - **756** ralph wall-clock mode (`--for 1h`)
 > - **757** ralph deadline lets running work finish
 > - **758** admission-time image verification policy
+> - **759** ralph prompt avoids tracked background jobs
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -272,6 +273,12 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 759 shipped:** stopped ralph iterations from hanging on tracked
+  background jobs. The prompt now requires `nohup ... >log 2>&1 &` for
+  long-lived services (control plane, port-forwards, MCP, operator); docs/09
+  records the rule. The first live ralph run committed loop 758 and then
+  blocked on three background jobs; the client was killed and the services
+  restarted detached (health 200, staging 200, 6 pods).
 - **Loop 758 shipped:** admission-time image verification. The chart gains
   opt-in `isolation.imagePolicy` (`enabled`, `requireDigest`,
   `allowedPrefixes`), rendering a `ValidatingAdmissionPolicy` + binding that

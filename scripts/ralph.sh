@@ -178,10 +178,14 @@ checks, report them briefly, then:
 3. Verify against the live kind cluster with curl/kubectl when the change is
    user-visible; unit tests alone are not acceptance. Clean up throwaway
    resources afterwards.
-4. Commit the loop (do not push unless it is a milestone).
-5. Update docs/08-current-state.md with what shipped, the verification output,
+4. Long-lived services (control plane, port-forwards, MCP, operator) must be
+   started detached with `nohup ... >/tmp/<name>.log 2>&1 &`, never with the
+   shell tool's background mode: `opencode run` waits for tracked background
+   jobs and hangs at the end of the iteration. Reuse a running service first.
+5. Commit the loop (do not push unless it is a milestone).
+6. Update docs/08-current-state.md with what shipped, the verification output,
    disk headroom, and the next candidate; keep it a handoff, not a diary.
-6. Stop after this one loop. Do not start a second one.
+7. Stop after this one loop. Do not start a second one.
 
 You have about __MINUTES__ minutes. Finish and commit before the budget runs
 out; if you cannot finish, stop at a clean boundary and leave the rest as the

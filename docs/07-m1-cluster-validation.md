@@ -10574,6 +10574,21 @@ Two API gaps surfaced and were fixed:
   now deletes them along with the CRs; verified by deleting an app with an
   external cache (`tf3`) and seeing both secrets go.
 
+### Ralph prompt avoids tracked background jobs (loop 759)
+
+The first live ralph run committed loop 758 (`94e3065`) and then hung at
+`waiting for 3 background jobs`: the iteration had launched the gateway
+port-forwards and the control plane with the shell tool's background mode,
+and `opencode run` waits for tracked background jobs before exiting. The
+deadline did not kill it (loop 757), so it would have waited for the 3600 s
+cap. Killing the client released the loop and took the three services with
+it; they were restarted detached.
+
+Updated the ralph prompt (and docs/09) to launch long-lived services with
+`nohup ... >log 2>&1 &` and reuse running ones. Restarted the control plane
+with `/tmp/start-cp-keyfile.sh`, the 18084/18443 gateway forwards; `/api/health`
+200, staging HTTP/HTTPS 200, 6 pods, tree clean.
+
 ### Admission-time image verification (loop 758)
 
 Added an opt-in `ValidatingAdmissionPolicy` to the Stratus chart
