@@ -41,6 +41,15 @@ type Application struct {
 	BuildCommands      *string `json:"build_commands"`
 	Cluster            *string `json:"cluster"`
 	ApprovalWebhookURL *string `json:"approval_webhook_url"`
+	NotificationsURL   *string `json:"notifications_url"`
+	NotificationsEmail *string `json:"notifications_email"`
+	NotificationsSlack *string `json:"notifications_slack_url"`
+	LogDrainURL        *string `json:"log_drain_url"`
+	RootDirectory      *string `json:"root_directory"`
+	BuildkitAddr       *string `json:"buildkit_addr"`
+	PreviewDBBranch    bool    `json:"preview_database_branch"`
+	TrafficAlert5xx    *int64  `json:"traffic_alert_5xx"`
+	WakeAlertMs        *int64  `json:"wake_alert_ms"`
 }
 
 // CreateApplicationInput is the POST /applications body.

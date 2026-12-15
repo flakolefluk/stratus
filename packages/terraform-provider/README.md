@@ -57,19 +57,32 @@ resource "stratus_application" "web" {
   cluster         = "alt" # optional registered cluster; unset means local
   approval_webhook_url    = "https://hooks.example.com/approvals" # optional
   approval_webhook_secret = var.approval_webhook_secret          # optional, write-only
+  notifications_url       = "https://hooks.example.com/deploy"   # optional
+  notifications_email     = "ops@example.com"                     # optional
+  notifications_secret    = var.notifications_secret              # optional, write-only
+  log_drain_url           = "https://logs.example.com/drain"      # optional
+  root_directory          = "apps/api"                            # optional
+  preview_database_branch = true                                  # optional
+  buildkit_addr           = "tcp://buildkit.example.com:1234"     # optional
+  traffic_alert_5xx       = 25                                    # optional
+  wake_alert_ms           = 4000                                  # optional
 }
 ```
 
 `slug`, `name`, `region`, and `organization_id` replace the application when
-changed (the API has no rename or move). `repository`, `branch`, `framework`,
-`build_commands`, `cluster`, `approval_webhook_url`, and
-`approval_webhook_secret` update in place. `runtime` is assigned by the
-control plane. The cluster must already be registered (`stratus cluster-add`);
-removing `cluster` returns the application to the local cluster, and features
-that are not cluster-scoped yet still reject a routed application with 422.
-`approval_webhook_url` unset falls back to the organization notification URL;
-`approval_webhook_secret` is write-only (never returned by the API) and
-removing it clears the stored secret.
+changed (the API has no rename or move). The settings fields, including
+`repository`, `branch`, `framework`, `build_commands`, `cluster`,
+`approval_webhook_url`, `approval_webhook_secret`, `notifications_url`,
+`notifications_email`, `notifications_slack_url`, `notifications_secret`,
+`log_drain_url`, `root_directory`, `preview_database_branch`, `buildkit_addr`,
+`traffic_alert_5xx`, and `wake_alert_ms`, update in place. `runtime` is
+assigned by the control plane. The cluster must already be registered
+(`stratus cluster-add`); removing `cluster` returns the application to the
+local cluster, and features that are not cluster-scoped yet still reject a
+routed application with 422. `approval_webhook_url` unset falls back to the
+organization notification URL; `approval_webhook_secret` and
+`notifications_secret` are write-only (never returned by the API) and removing
+them clears the stored secret.
 
 ### `stratus_environment`
 
@@ -225,8 +238,10 @@ terraform import stratus_queue.worker siren/siren-worker
 terraform import stratus_bucket.assets siren/assets
 ```
 
-Write-only attributes (`url`, bucket credentials) are not returned by the API,
-so use `ImportStateVerifyIgnore` in tests for them.
+Applications import with their slug; the importer seeds both the id and slug
+so the first read can resolve the application. Write-only attributes (`url`,
+bucket credentials, notification/approval secrets) are not returned by the
+API, so use `ImportStateVerifyIgnore` in tests for them.
 
 ## Release
 

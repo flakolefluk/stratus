@@ -37,6 +37,55 @@ func TestApprovalWebhookPatchSetsValuesAndClearsUnset(t *testing.T) {
 	}
 }
 
+func TestApplicationSettingsPatchSetsValuesAndClearsUnset(t *testing.T) {
+	model := applicationModel{
+		NotificationsURL:    types.StringValue("https://hooks.example.com/deploy"),
+		NotificationsEmail:  types.StringValue("ops@example.com"),
+		NotificationsSecret: types.StringValue("notify-secret"),
+		PreviewDBBranch:     types.BoolValue(true),
+		TrafficAlert5xx:     types.Int64Value(25),
+		WakeAlertMs:         types.Int64Value(4000),
+	}
+	patch := map[string]any{}
+	applicationSettingsPatch(model, patch)
+	if patch["notifications_url"] != "https://hooks.example.com/deploy" {
+		t.Fatalf("url = %v", patch["notifications_url"])
+	}
+	if patch["notifications_email"] != "ops@example.com" {
+		t.Fatalf("email = %v", patch["notifications_email"])
+	}
+	if patch["notifications_secret"] != "notify-secret" {
+		t.Fatalf("secret = %v", patch["notifications_secret"])
+	}
+	if patch["preview_database_branch"] != true {
+		t.Fatalf("branch = %v", patch["preview_database_branch"])
+	}
+	if patch["traffic_alert_5xx"] != int64(25) || patch["wake_alert_ms"] != int64(4000) {
+		t.Fatalf("alerts = %v / %v", patch["traffic_alert_5xx"], patch["wake_alert_ms"])
+	}
+
+	empty := map[string]any{}
+	applicationSettingsPatch(applicationModel{
+		NotificationsURL:    types.StringNull(),
+		NotificationsSecret: types.StringNull(),
+		PreviewDBBranch:     types.BoolValue(false),
+		TrafficAlert5xx:     types.Int64Null(),
+		WakeAlertMs:         types.Int64Null(),
+	}, empty)
+	if value, ok := empty["notifications_url"]; !ok || value != nil {
+		t.Fatalf("url = %v (present %v)", value, ok)
+	}
+	if empty["notifications_secret"] != "" {
+		t.Fatalf("secret = %v", empty["notifications_secret"])
+	}
+	if empty["preview_database_branch"] != false {
+		t.Fatalf("branch = %v", empty["preview_database_branch"])
+	}
+	if value, ok := empty["traffic_alert_5xx"]; !ok || value != nil {
+		t.Fatalf("traffic = %v (present %v)", value, ok)
+	}
+}
+
 func TestApprovalWebhookPatchClearsNullAndEmpty(t *testing.T) {
 	model := applicationModel{
 		ApprovalWebhookURL:    types.StringNull(),

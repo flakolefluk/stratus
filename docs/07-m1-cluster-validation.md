@@ -8213,6 +8213,26 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Terraform application settings and import fix (loop 741)
+
+`stratus_application` now manages the remaining application settings exposed by
+the API: `notifications_url`, `notifications_email`,
+`notifications_slack_url`, write-only sensitive `notifications_secret`,
+`log_drain_url`, `root_directory`, `preview_database_branch`, `buildkit_addr`,
+`traffic_alert_5xx`, and `wake_alert_ms`. The application data source exposes
+the non-secret fields. Unset values clear the corresponding API field on
+update; writes preserve write-only secrets that the API never returns.
+
+The acceptance run also caught and fixed application import: the importer only
+seeded `id`, while `Read` looks up by `slug`, so an imported application could
+not be found. It now seeds both, and the acceptance test imports
+`stratus_application.probe` with `ImportStateVerify` (ignoring the two
+write-only secrets).
+
+Verified live: `go vet`, provider/client tests (8 unit + 2 acceptance), the
+full acceptance apply/update/import/destroy run with all settings set and
+rotated, and the dev stack returned to 6 pods/0 Jobs.
+
 ### Terraform `stratus_domain` resource (loop 740)
 
 The Terraform provider now manages custom environment domains. `stratus_domain`

@@ -33,6 +33,15 @@ type applicationDataSourceModel struct {
 	Framework          types.String `tfsdk:"framework"`
 	BuildCommands      types.String `tfsdk:"build_commands"`
 	ApprovalWebhookURL types.String `tfsdk:"approval_webhook_url"`
+	NotificationsURL   types.String `tfsdk:"notifications_url"`
+	NotificationsEmail types.String `tfsdk:"notifications_email"`
+	NotificationsSlack types.String `tfsdk:"notifications_slack_url"`
+	LogDrainURL        types.String `tfsdk:"log_drain_url"`
+	RootDirectory      types.String `tfsdk:"root_directory"`
+	PreviewDBBranch    types.Bool   `tfsdk:"preview_database_branch"`
+	BuildkitAddr       types.String `tfsdk:"buildkit_addr"`
+	TrafficAlert5xx    types.Int64  `tfsdk:"traffic_alert_5xx"`
+	WakeAlertMs        types.Int64  `tfsdk:"wake_alert_ms"`
 	Runtime            types.String `tfsdk:"runtime"`
 }
 
@@ -60,7 +69,16 @@ func (d *applicationDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 			"approval_webhook_url": schema.StringAttribute{
 				Computed: true,
 			},
-			"runtime": schema.StringAttribute{Computed: true},
+			"notifications_url":       schema.StringAttribute{Computed: true},
+			"notifications_email":     schema.StringAttribute{Computed: true},
+			"notifications_slack_url": schema.StringAttribute{Computed: true},
+			"log_drain_url":           schema.StringAttribute{Computed: true},
+			"root_directory":          schema.StringAttribute{Computed: true},
+			"preview_database_branch": schema.BoolAttribute{Computed: true},
+			"buildkit_addr":           schema.StringAttribute{Computed: true},
+			"traffic_alert_5xx":       schema.Int64Attribute{Computed: true},
+			"wake_alert_ms":           schema.Int64Attribute{Computed: true},
+			"runtime":                 schema.StringAttribute{Computed: true},
 			"slug": schema.StringAttribute{
 				Description: "Application slug.",
 				Required:    true,
@@ -108,6 +126,15 @@ func (d *applicationDataSource) Read(ctx context.Context, req datasource.ReadReq
 	config.Framework = stringValue(application.Framework)
 	config.BuildCommands = stringValue(application.BuildCommands)
 	config.ApprovalWebhookURL = stringValue(application.ApprovalWebhookURL)
+	config.NotificationsURL = stringValue(application.NotificationsURL)
+	config.NotificationsEmail = stringValue(application.NotificationsEmail)
+	config.NotificationsSlack = stringValue(application.NotificationsSlack)
+	config.LogDrainURL = stringValue(application.LogDrainURL)
+	config.RootDirectory = stringValue(application.RootDirectory)
+	config.PreviewDBBranch = types.BoolValue(application.PreviewDBBranch)
+	config.BuildkitAddr = stringValue(application.BuildkitAddr)
+	config.TrafficAlert5xx = int64Value(application.TrafficAlert5xx)
+	config.WakeAlertMs = int64Value(application.WakeAlertMs)
 	config.Runtime = types.StringValue(application.Runtime)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)

@@ -36,6 +36,16 @@ resource "stratus_application" "probe" {
   build_commands          = "true"
   approval_webhook_url    = "https://hooks.example.com/%s"
   approval_webhook_secret = "probe-secret-%s"
+  notifications_url       = "https://hooks.example.com/deploy-%s"
+  notifications_email     = "ops@example.com"
+  notifications_slack_url = "https://hooks.slack.com/services/probe"
+  notifications_secret    = "notify-secret-%s"
+  log_drain_url           = "https://logs.example.com/drain"
+  root_directory          = "apps/api"
+  preview_database_branch = true
+  buildkit_addr           = "tcp://buildkit.example.com:1234"
+  traffic_alert_5xx       = 25
+  wake_alert_ms           = 4000
 }
 
 resource "stratus_environment" "probe" {
@@ -83,7 +93,7 @@ resource "stratus_domain" "probe" {
   environment = stratus_environment.probe.slug
   hostname    = "tfprobe.example.test"
 }
-`, endpoint, token, branch, branch, branch, branch, eviction, maxWorkers, bucketRegion)
+`, endpoint, token, branch, branch, branch, branch, branch, branch, eviction, maxWorkers, bucketRegion)
 	}
 
 	resource.Test(t, resource.TestCase{
@@ -97,6 +107,16 @@ resource "stratus_domain" "probe" {
 					resource.TestCheckResourceAttr("stratus_application.probe", "id", "tfprobe"),
 					resource.TestCheckResourceAttr("stratus_application.probe", "approval_webhook_url", "https://hooks.example.com/main"),
 					resource.TestCheckResourceAttr("stratus_application.probe", "approval_webhook_secret", "probe-secret-main"),
+					resource.TestCheckResourceAttr("stratus_application.probe", "notifications_url", "https://hooks.example.com/deploy-main"),
+					resource.TestCheckResourceAttr("stratus_application.probe", "notifications_email", "ops@example.com"),
+					resource.TestCheckResourceAttr("stratus_application.probe", "notifications_slack_url", "https://hooks.slack.com/services/probe"),
+					resource.TestCheckResourceAttr("stratus_application.probe", "notifications_secret", "notify-secret-main"),
+					resource.TestCheckResourceAttr("stratus_application.probe", "log_drain_url", "https://logs.example.com/drain"),
+					resource.TestCheckResourceAttr("stratus_application.probe", "root_directory", "apps/api"),
+					resource.TestCheckResourceAttr("stratus_application.probe", "preview_database_branch", "true"),
+					resource.TestCheckResourceAttr("stratus_application.probe", "buildkit_addr", "tcp://buildkit.example.com:1234"),
+					resource.TestCheckResourceAttr("stratus_application.probe", "traffic_alert_5xx", "25"),
+					resource.TestCheckResourceAttr("stratus_application.probe", "wake_alert_ms", "4000"),
 					resource.TestCheckResourceAttr("stratus_environment.probe", "slug", "tfprobe-production"),
 					resource.TestCheckResourceAttrSet("stratus_environment.probe", "host"),
 					resource.TestCheckResourceAttr("stratus_database.probe", "version", "external"),
@@ -120,10 +140,22 @@ resource "stratus_domain" "probe" {
 					resource.TestCheckResourceAttr("stratus_application.probe", "branch", "release"),
 					resource.TestCheckResourceAttr("stratus_application.probe", "approval_webhook_url", "https://hooks.example.com/release"),
 					resource.TestCheckResourceAttr("stratus_application.probe", "approval_webhook_secret", "probe-secret-release"),
+					resource.TestCheckResourceAttr("stratus_application.probe", "notifications_url", "https://hooks.example.com/deploy-release"),
+					resource.TestCheckResourceAttr("stratus_application.probe", "notifications_secret", "notify-secret-release"),
 					resource.TestCheckResourceAttr("stratus_environment.probe", "branch", "release"),
 					resource.TestCheckResourceAttr("stratus_bucket.probe", "region", "eu-west-1"),
 					resource.TestCheckResourceAttr("stratus_queue.probe", "max_workers", "3"),
 				),
+			},
+			{
+				ResourceName:      "stratus_application.probe",
+				ImportState:       true,
+				ImportStateId:     "tfprobe",
+				ImportStateVerify: true,
+				ImportStateVerifyIgnore: []string{
+					"approval_webhook_secret",
+					"notifications_secret",
+				},
 			},
 			{
 				ResourceName:      "stratus_environment.probe",

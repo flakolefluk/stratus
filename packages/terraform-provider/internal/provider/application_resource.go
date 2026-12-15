@@ -8,6 +8,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
@@ -44,6 +45,16 @@ type applicationModel struct {
 	Cluster               types.String `tfsdk:"cluster"`
 	ApprovalWebhookURL    types.String `tfsdk:"approval_webhook_url"`
 	ApprovalWebhookSecret types.String `tfsdk:"approval_webhook_secret"`
+	NotificationsURL      types.String `tfsdk:"notifications_url"`
+	NotificationsEmail    types.String `tfsdk:"notifications_email"`
+	NotificationsSlack    types.String `tfsdk:"notifications_slack_url"`
+	NotificationsSecret   types.String `tfsdk:"notifications_secret"`
+	LogDrainURL           types.String `tfsdk:"log_drain_url"`
+	RootDirectory         types.String `tfsdk:"root_directory"`
+	PreviewDBBranch       types.Bool   `tfsdk:"preview_database_branch"`
+	BuildkitAddr          types.String `tfsdk:"buildkit_addr"`
+	TrafficAlert5xx       types.Int64  `tfsdk:"traffic_alert_5xx"`
+	WakeAlertMs           types.Int64  `tfsdk:"wake_alert_ms"`
 	Runtime               types.String `tfsdk:"runtime"`
 }
 
@@ -127,6 +138,49 @@ func (r *applicationResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Optional:    true,
 				Sensitive:   true,
 			},
+			"notifications_url": schema.StringAttribute{
+				Description: "Deployment notification webhook URL; unset clears it.",
+				Optional:    true,
+			},
+			"notifications_email": schema.StringAttribute{
+				Description: "Deployment notification email; unset clears it.",
+				Optional:    true,
+			},
+			"notifications_slack_url": schema.StringAttribute{
+				Description: "Slack incoming-webhook URL for deployment notifications; unset clears it.",
+				Optional:    true,
+			},
+			"notifications_secret": schema.StringAttribute{
+				Description: "HMAC-SHA256 secret for notification webhooks (write-only; unset clears it).",
+				Optional:    true,
+				Sensitive:   true,
+			},
+			"log_drain_url": schema.StringAttribute{
+				Description: "HTTP endpoint that receives container log lines; unset clears it.",
+				Optional:    true,
+			},
+			"root_directory": schema.StringAttribute{
+				Description: "Repository subdirectory used for builds; unset uses the repository root.",
+				Optional:    true,
+			},
+			"preview_database_branch": schema.BoolAttribute{
+				Description: "Branch the base database for every new preview.",
+				Optional:    true,
+				Computed:    true,
+				Default:     booldefault.StaticBool(false),
+			},
+			"buildkit_addr": schema.StringAttribute{
+				Description: "Remote BuildKit address for this application's builds; unset uses the platform builder.",
+				Optional:    true,
+			},
+			"traffic_alert_5xx": schema.Int64Attribute{
+				Description: "Alert when a host records at least this many 5xx responses.",
+				Optional:    true,
+			},
+			"wake_alert_ms": schema.Int64Attribute{
+				Description: "Alert when a host wake takes at least this many milliseconds.",
+				Optional:    true,
+			},
 			"runtime": schema.StringAttribute{
 				Description: "Runtime the control plane assigned (v0.1: `laravel-rust`).",
 				Computed:    true,
@@ -185,6 +239,23 @@ func (r *applicationResource) Create(ctx context.Context, req resource.CreateReq
 	}
 	if !plan.ApprovalWebhookSecret.IsNull() && !plan.ApprovalWebhookSecret.IsUnknown() {
 		patch["approval_webhook_secret"] = plan.ApprovalWebhookSecret.ValueString()
+	}
+	for key, value := range applicationStringSettings(plan) {
+		if !value.IsNull() && !value.IsUnknown() {
+			patch[key] = value.ValueString()
+		}
+	}
+	if !plan.NotificationsSecret.IsNull() && !plan.NotificationsSecret.IsUnknown() {
+		patch["notifications_secret"] = plan.NotificationsSecret.ValueString()
+	}
+	if !plan.PreviewDBBranch.IsNull() && !plan.PreviewDBBranch.IsUnknown() {
+		patch["preview_database_branch"] = plan.PreviewDBBranch.ValueBool()
+	}
+	if !plan.TrafficAlert5xx.IsNull() && !plan.TrafficAlert5xx.IsUnknown() {
+		patch["traffic_alert_5xx"] = plan.TrafficAlert5xx.ValueInt64()
+	}
+	if !plan.WakeAlertMs.IsNull() && !plan.WakeAlertMs.IsUnknown() {
+		patch["wake_alert_ms"] = plan.WakeAlertMs.ValueInt64()
 	}
 	if len(patch) > 0 {
 		if err := r.client.UpdateApplication(ctx, application.Slug, patch); err != nil {
@@ -252,6 +323,7 @@ func (r *applicationResource) Update(ctx context.Context, req resource.UpdateReq
 		patch["cluster"] = plan.Cluster.ValueString()
 	}
 	approvalWebhookPatch(plan, patch)
+	applicationSettingsPatch(plan, patch)
 
 	if err := r.client.UpdateApplication(ctx, plan.Slug.ValueString(), patch); err != nil {
 		resp.Diagnostics.AddError("Could not update application", err.Error())
@@ -285,7 +357,44 @@ func (r *applicationResource) Delete(ctx context.Context, req resource.DeleteReq
 }
 
 func (r *applicationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	// The API routes applications by slug; seed both so Read can find it.
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("slug"), req.ID)...)
+}
+
+func applicationStringSettings(model applicationModel) map[string]types.String {
+	return map[string]types.String{
+		"notifications_url":       model.NotificationsURL,
+		"notifications_email":     model.NotificationsEmail,
+		"notifications_slack_url": model.NotificationsSlack,
+		"log_drain_url":           model.LogDrainURL,
+		"root_directory":          model.RootDirectory,
+		"buildkit_addr":           model.BuildkitAddr,
+	}
+}
+
+func applicationSettingsPatch(model applicationModel, patch map[string]any) {
+	for key, value := range applicationStringSettings(model) {
+		if !value.IsUnknown() {
+			patch[key] = nullableString(value)
+		}
+	}
+	if !model.NotificationsSecret.IsUnknown() {
+		if model.NotificationsSecret.IsNull() || model.NotificationsSecret.ValueString() == "" {
+			patch["notifications_secret"] = ""
+		} else {
+			patch["notifications_secret"] = model.NotificationsSecret.ValueString()
+		}
+	}
+	if !model.PreviewDBBranch.IsUnknown() {
+		patch["preview_database_branch"] = model.PreviewDBBranch.ValueBool()
+	}
+	if !model.TrafficAlert5xx.IsUnknown() {
+		patch["traffic_alert_5xx"] = nullableInt64(model.TrafficAlert5xx)
+	}
+	if !model.WakeAlertMs.IsUnknown() {
+		patch["wake_alert_ms"] = nullableInt64(model.WakeAlertMs)
+	}
 }
 
 func approvalWebhookPatch(model applicationModel, patch map[string]any) {
@@ -317,5 +426,14 @@ func applyApplication(application *client.Application, model *applicationModel) 
 	model.BuildCommands = stringValue(application.BuildCommands)
 	model.Cluster = stringValue(application.Cluster)
 	model.ApprovalWebhookURL = stringValue(application.ApprovalWebhookURL)
+	model.NotificationsURL = stringValue(application.NotificationsURL)
+	model.NotificationsEmail = stringValue(application.NotificationsEmail)
+	model.NotificationsSlack = stringValue(application.NotificationsSlack)
+	model.LogDrainURL = stringValue(application.LogDrainURL)
+	model.RootDirectory = stringValue(application.RootDirectory)
+	model.BuildkitAddr = stringValue(application.BuildkitAddr)
+	model.PreviewDBBranch = types.BoolValue(application.PreviewDBBranch)
+	model.TrafficAlert5xx = int64Value(application.TrafficAlert5xx)
+	model.WakeAlertMs = int64Value(application.WakeAlertMs)
 	model.Runtime = types.StringValue(application.Runtime)
 }
