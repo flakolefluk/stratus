@@ -175,6 +175,66 @@ func (c *Client) DeleteEnvironment(ctx context.Context, slug string) error {
 	return c.do(ctx, http.MethodDelete, "/api/environments/"+slug, nil, nil)
 }
 
+// EnvironmentVariables is the non-secret variable response.
+type EnvironmentVariables struct {
+	Environment string            `json:"environment"`
+	Variables   map[string]string `json:"variables"`
+	Effective   map[string]string `json:"effective"`
+}
+
+// EnvironmentSecrets lists secret keys; values are never returned.
+type EnvironmentSecrets struct {
+	Environment string   `json:"environment"`
+	Keys        []string `json:"keys"`
+}
+
+// ListEnvironmentVariables returns non-secret variables with real values.
+func (c *Client) ListEnvironmentVariables(ctx context.Context, environment string) (map[string]string, error) {
+	var response EnvironmentVariables
+	path := fmt.Sprintf("/api/environments/%s/variables?reveal=true", environment)
+	if err := c.do(ctx, http.MethodGet, path, nil, &response); err != nil {
+		return nil, err
+	}
+	if response.Effective != nil {
+		return response.Effective, nil
+	}
+	return response.Variables, nil
+}
+
+// SetEnvironmentVariables merges variables into an environment.
+func (c *Client) SetEnvironmentVariables(ctx context.Context, environment string, values map[string]string) error {
+	path := fmt.Sprintf("/api/environments/%s/variables", environment)
+	return c.do(ctx, http.MethodPut, path, map[string]any{"variables": values}, nil)
+}
+
+// DeleteEnvironmentVariable removes one variable.
+func (c *Client) DeleteEnvironmentVariable(ctx context.Context, environment, key string) error {
+	path := fmt.Sprintf("/api/environments/%s/variables/%s", environment, key)
+	return c.do(ctx, http.MethodDelete, path, nil, nil)
+}
+
+// ListEnvironmentSecretKeys returns the secret key names for an environment.
+func (c *Client) ListEnvironmentSecretKeys(ctx context.Context, environment string) ([]string, error) {
+	var response EnvironmentSecrets
+	path := fmt.Sprintf("/api/environments/%s/secrets", environment)
+	if err := c.do(ctx, http.MethodGet, path, nil, &response); err != nil {
+		return nil, err
+	}
+	return response.Keys, nil
+}
+
+// SetEnvironmentSecrets merges secrets and restarts the environment.
+func (c *Client) SetEnvironmentSecrets(ctx context.Context, environment string, values map[string]string) error {
+	path := fmt.Sprintf("/api/environments/%s/secrets", environment)
+	return c.do(ctx, http.MethodPut, path, map[string]any{"secrets": values}, nil)
+}
+
+// DeleteEnvironmentSecret removes one secret and restarts the environment.
+func (c *Client) DeleteEnvironmentSecret(ctx context.Context, environment, key string) error {
+	path := fmt.Sprintf("/api/environments/%s/secrets/%s", environment, key)
+	return c.do(ctx, http.MethodDelete, path, nil, nil)
+}
+
 // Preview is a pull-request environment.
 type Preview struct {
 	ID            int64  `json:"id"`

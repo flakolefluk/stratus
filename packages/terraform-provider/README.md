@@ -133,6 +133,29 @@ replace the token. The plaintext `token` is returned only at creation, is
 sensitive, and stays in Terraform state. Tokens cannot be imported because the
 API never returns the plaintext again; destroy revokes the token.
 
+### `stratus_environment_variable` and `stratus_environment_secret`
+
+```hcl
+resource "stratus_environment_variable" "app_url" {
+  environment = stratus_environment.production.slug
+  key         = "APP_URL"
+  value       = "https://app.example.com"
+}
+
+resource "stratus_environment_secret" "stripe_key" {
+  environment = stratus_environment.production.slug
+  key         = "STRIPE_SECRET"
+  value       = var.stripe_secret # write-only, sensitive
+}
+```
+
+`environment` and `key` replace the value; changing `value` stages/merges the
+new value. Variable values are read back through the reveal endpoint (which
+requires manage access and is audited); secret values are never returned, so
+they stay in Terraform state and removing the resource deletes the key.
+Variables import as `<environment>/<key>`; secrets cannot be imported because
+the API never returns their value.
+
 ### `stratus_preview`
 
 ```hcl
@@ -346,6 +369,6 @@ in `~/.local/bin`.
 
 ## Scope
 
-v0.1 covers applications, environments, domains, previews, tokens, databases,
-caches, queues, and buckets. The client (`internal/client`) is the only place
-that talks HTTP.
+v0.1 covers applications, environments, domains, previews, tokens,
+environment variables/secrets, databases, caches, queues, and buckets. The
+client (`internal/client`) is the only place that talks HTTP.

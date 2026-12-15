@@ -106,6 +106,18 @@ resource "stratus_preview" "probe" {
   sleep_timeout_seconds = 60
 }
 
+resource "stratus_environment_variable" "probe" {
+  environment = stratus_environment.probe.slug
+  key         = "TF_PROBE_VAR"
+  value       = "value-%s"
+}
+
+resource "stratus_environment_secret" "probe" {
+  environment = stratus_environment.probe.slug
+  key         = "TF_PROBE_SECRET"
+  value       = "secret-%s"
+}
+
 resource "stratus_token" "probe" {
   name                 = "tfprobe-token-%s"
   scopes               = ["read"]
@@ -115,7 +127,7 @@ resource "stratus_token" "probe" {
   allowed_clients      = "stratus-cli/*"
   rate_limit_override  = 5
 }
-`, endpoint, token, branch, branch, branch, branch, branch, branch, eviction, maxWorkers, bucketRegion, branch)
+`, endpoint, token, branch, branch, branch, branch, branch, branch, eviction, maxWorkers, bucketRegion, branch, branch, branch)
 	}
 
 	resource.Test(t, resource.TestCase{
@@ -167,6 +179,8 @@ resource "stratus_token" "probe" {
 					resource.TestCheckResourceAttr("stratus_preview.probe", "branch", "preview-main"),
 					resource.TestCheckResourceAttr("stratus_preview.probe", "host", "pr-99.two.local"),
 					resource.TestCheckResourceAttrSet("stratus_preview.probe", "status"),
+					resource.TestCheckResourceAttr("stratus_environment_variable.probe", "value", "value-main"),
+					resource.TestCheckResourceAttr("stratus_environment_secret.probe", "value", "secret-main"),
 				),
 			},
 			{
@@ -182,6 +196,8 @@ resource "stratus_token" "probe" {
 					resource.TestCheckResourceAttr("stratus_queue.probe", "max_workers", "3"),
 					resource.TestCheckResourceAttr("stratus_token.probe", "name", "tfprobe-token-release"),
 					resource.TestCheckResourceAttr("stratus_preview.probe", "branch", "preview-main"),
+					resource.TestCheckResourceAttr("stratus_environment_variable.probe", "value", "value-release"),
+					resource.TestCheckResourceAttr("stratus_environment_secret.probe", "value", "secret-release"),
 				),
 			},
 			{
@@ -198,6 +214,12 @@ resource "stratus_token" "probe" {
 				ResourceName:      "stratus_environment.probe",
 				ImportState:       true,
 				ImportStateId:     "tfprobe/tfprobe-production",
+				ImportStateVerify: true,
+			},
+			{
+				ResourceName:      "stratus_environment_variable.probe",
+				ImportState:       true,
+				ImportStateId:     "tfprobe-production/TF_PROBE_VAR",
 				ImportStateVerify: true,
 			},
 			{

@@ -8213,6 +8213,21 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Terraform environment variables and secrets (loop 744)
+
+The provider now manages individual environment configuration entries.
+`stratus_environment_variable` merges a non-secret value, reads it back through
+the audited reveal endpoint, imports as `<environment>/<key>`, and removes it
+on destroy. `stratus_environment_secret` stores a write-only sensitive value,
+checks key presence on read without exposing the value, and deletes the key on
+destroy.
+
+Verified live in the acceptance stack: `TF_PROBE_VAR=value-main` and
+`TF_PROBE_SECRET=secret-main` were created, changed to their `release` values,
+and the variable was imported with `ImportStateVerify`. Destroy left 0
+tfprobe applications/environments/secrets; the dev stack returned to 6 pods
+and 0 Jobs after the gateway rolls settled.
+
 ### Terraform `stratus_preview` resource (loop 743)
 
 The provider now manages pull-request previews. `stratus_preview` takes

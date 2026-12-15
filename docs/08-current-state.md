@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **743 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **744 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -146,6 +146,7 @@
 > - **741** Terraform application settings and import fix
 > - **742** Terraform `stratus_token` resource
 > - **743** Terraform `stratus_preview` resource
+> - **744** Terraform environment variables and secrets
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -168,9 +169,9 @@
 
 ### State at this handoff
 
-- **Context:** fresh session after the loop-734 compaction; loops 735-743
+- **Context:** fresh session after the loop-734 compaction; loops 735-744
   ended well under the 75% stop line. **No in-flight work**, tree clean and
-  pushed after the loop-743 commit. Re-read this file
+  pushed after the loop-744 commit. Re-read this file
   and `docs/09`, run the restart recipe and live checks, then pick a next
   candidate below. The 75% stop line is **750,000 tokens**: do not start
   another loop at or above it; record any in-flight state here and compact.
@@ -249,6 +250,11 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 744 shipped:** Terraform env variables/secrets. Added
+  `stratus_environment_variable` (merge, reveal-read, import, delete) and
+  `stratus_environment_secret` (write-only sensitive value, key-presence read,
+  delete). Live acceptance created/changed/imported/deleted
+  `TF_PROBE_VAR`/`TF_PROBE_SECRET`; no tfprobe resources or secrets remained.
 - **Loop 743 shipped:** Terraform `stratus_preview` resource. Manages PR
   previews (application/pull_request/environment replace; branch, host, image,
   replicas, scale-to-zero, sleep timeout, database branching), computes
