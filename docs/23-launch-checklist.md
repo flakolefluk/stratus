@@ -33,7 +33,8 @@
 - [x] Scoped API tokens: actor, capability, bindings, budgets, client/IP pins,
   expiry, rotation overlap, updates.
 - [x] Agents cannot decide approvals; signed no-login links for humans.
-- [ ] Document the break-glass admin procedure and key rotation.
+- [x] Document the break-glass admin procedure and key rotation
+  (`docs/36-operations-runbook.md` sections 6-7; rehearsed live in loop 767).
 - [ ] Audit every credential creation/rotation/deletion (done for create/update/
   rotate; verify delete/expiry coverage at launch).
 

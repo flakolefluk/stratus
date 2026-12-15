@@ -409,6 +409,7 @@
 | 764 | Per-cluster capacity plan | 10713 |
 | 765 | Operations runbook rehearsals | 10746 |
 | 766 | Organization webhook delivery retry | 10793 |
+| 767 | Break-glass admin and sealing key rotation | 10822 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

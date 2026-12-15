@@ -8,8 +8,10 @@
 - [ ] Change the dashboard password and `APP_KEY` from dev defaults.
 - [ ] Keep `/tmp/stratus-key` (or `STRATUS_SECRET_KEY_FILE`) out of images and
   git; back it up with the control-plane Postgres.
+- [ ] Keep one unbound human `admin` token offline (not an agent token, no
+  organization scope) and use `docs/36` section 6 to recover admin access.
 - [ ] Rotate the sealing key with `maintenance:reseal-secrets` after a leak;
-  old snapshots re-encrypt in place.
+  old snapshots re-encrypt in place (`docs/36` section 7).
 - [ ] Store agent tokens in the agent's secret manager, never in prompts or
   shell history (`STRATUS_TOKEN` via environment).
 - [ ] Use short expiries for agents; rotate before

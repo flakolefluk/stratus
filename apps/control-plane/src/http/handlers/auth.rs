@@ -17,6 +17,12 @@ pub const SESSION_KEY: &str = "stratus.dashboard";
 pub const SESSION_USER_KEY: &str = "stratus.dashboard.user";
 pub const SESSION_VERSION_KEY: &str = "stratus.dashboard.session_version";
 
+/// Whether a dashboard session's stored version matches the user's current
+/// one. Legacy sessions created before session versioning carry version 0.
+pub fn session_version_matches(stored: Option<i64>, current: i64) -> bool {
+    stored.unwrap_or(0) == current
+}
+
 /// The configured dashboard password, if the gate is enabled.
 pub fn password() -> Option<String> {
     std::env::var("STRATUS_DASHBOARD_PASSWORD")
@@ -164,6 +170,7 @@ pub async fn login(
         }
 
         session.put(SESSION_USER_KEY, user.id);
+        session.put(SESSION_VERSION_KEY, user.session_version);
 
         return Ok(Redirect::to("/").into_response());
     }
@@ -224,5 +231,13 @@ mod tests {
         assert!(!constant_time_eq("correct horse", "correct hors"));
         assert!(!constant_time_eq("correct horse", "correct horsf"));
         assert!(constant_time_eq("", ""));
+    }
+
+    #[test]
+    fn session_versions_must_match_the_current_user_version() {
+        assert!(session_version_matches(None, 0));
+        assert!(!session_version_matches(None, 1));
+        assert!(session_version_matches(Some(2), 2));
+        assert!(!session_version_matches(Some(2), 3));
     }
 }

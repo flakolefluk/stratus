@@ -128,10 +128,19 @@ pub async fn update(user: User, Valid(form): Valid<UpdateUser>) -> laravel::Resu
     }
     if let Some(password) = form.password {
         let password_hash: String = laravel::hash::make(&password).await?.into();
+        let version = User::next_session_version(user.session_version);
         update!(user {
-            password_hash: Some(password_hash)
+            password_hash: Some(password_hash),
+            session_version: version
         })
         .await?;
+        audit::record(
+            "user.password_updated",
+            "user",
+            &user.id.to_string(),
+            json!({ "email": user.email, "session_version": version }),
+        )
+        .await;
     }
 
     Ok(Json(user).into_response())
@@ -304,7 +313,7 @@ pub async fn sign_out_everywhere(session: Session) -> Response {
         Ok(user) => user,
         Err(_) => return Redirect::to("/login").into_response(),
     };
-    let version = user.session_version + 1;
+    let version = User::next_session_version(user.session_version);
     if let Err(error) = update!(user {
         session_version: version
     })
@@ -354,11 +363,21 @@ pub async fn change_password_web(session: Session, Valid(form): Valid<ChangePass
     }
 
     let password_hash: String = laravel::hash::make(&form.password).await?.into();
+    let version = User::next_session_version(user.session_version);
     update!(user {
-        password_hash: Some(password_hash)
+        password_hash: Some(password_hash),
+        session_version: version
     })
     .await?;
-    audit::record("user.password_changed", "user", &id.to_string(), json!({})).await;
+    // Keep this session signed in while revoking every other one.
+    session.put(crate::http::handlers::auth::SESSION_VERSION_KEY, version);
+    audit::record(
+        "user.password_changed",
+        "user",
+        &id.to_string(),
+        json!({ "session_version": version }),
+    )
+    .await;
 
     Ok(Redirect::to("/profile").into_response())
 }

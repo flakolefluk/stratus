@@ -234,7 +234,7 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
         .with_status(StatusCode::FORBIDDEN));
     }
 
-    let fire_alert = |alert: Option<token_admission::OrgAlert>| {
+    let fire_alert = |alert: Option<Box<token_admission::OrgAlert>>| {
         if let Some(alert) = alert {
             budgets::maybe_alert_api_budget(alert.organization, alert.used, alert.limit);
         }
@@ -306,7 +306,7 @@ pub async fn require_api_token(mut request: Request, next: Next) -> laravel::Res
             alert,
         } => {
             fire_alert(alert);
-            token = fresh;
+            token = *fresh;
             (limit, count)
         }
     };

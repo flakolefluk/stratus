@@ -169,6 +169,7 @@
 > - **764** per-cluster capacity plan and `scripts/capacity-plan.py`
 > - **765** operations runbook rehearsals (`docs/36-operations-runbook.md`)
 > - **766** organization webhook delivery retry
+> - **767** break-glass admin recovery and sealing key rotation
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -226,9 +227,10 @@
   deployment 249; production is scaled to 0; no managed
   databases; cluster registry empty; only `siren` installed (all probes and
   approvals cleaned); Zot catalog `siren` + `stratus/rust`; cert-manager
-  v1.21.3 with the `stratus-ca` issuer; disk **~5.9 GB**; control plane
-  rebuilt/restarted at loop 766; operator restarted at loop 765 and
-  `/tmp/stratus-key` restored from `.dev/env` (mode 0600); kubectl context
+  v1.21.3 with the `stratus-ca` issuer; disk **~6.0 GB**; control plane
+  rebuilt/restarted at loop 767; operator restarted at loop 767 with the same
+  `/tmp/stratus-key` (mode 0600; the loop-767 rotation rehearsal ended restored
+  to the original K0 key and no previous key); kubectl context
   `kind-stratus`. Failure/recovery procedures live in
   `docs/36-operations-runbook.md`. Migrations through `2027_03_19` are applied (`actor`,
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
@@ -257,7 +259,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 313 control-plane + 31 operator (466 total), 9 Go provider unit tests + 2 acceptance,
+- **Tests:** 315 control-plane + 31 operator (468 total), secrets 10, 9 Go provider unit tests + 2 acceptance,
   290 MCP tools, CLI 5, fleet rehearsal 2; Rust client 240 models / 360 methods; 360 REST
   operations, 261 schemas, 306 CLI commands, 13 MCP resources, 11 prompts.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
@@ -284,6 +286,27 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 767 shipped:** break-glass admin procedure and sealing key rotation
+  (`docs/36-operations-runbook.md` sections 6-7, `docs/23` checked, linked from
+  docs 15/24/26/28). The rehearsal surfaced and fixed three gaps: password
+  login now stores `SESSION_VERSION_KEY` (previously "sign out everywhere" or
+  any credential bump made password login loop back to `/login`); admin,
+  self-service, and email password resets bump `session_version` (admin resets
+  audit `user.password_updated`) so old sessions are revoked; and deployment
+  snapshots use the shared crate's `key_materials()` so the mounted
+  `STRATUS_SECRET_KEY_FILE` and previous-key file/env rotate snapshots too.
+  Verified live: throwaway user member 403 → owner 200, sign-out-everywhere
+  then login 200, admin reset revoked old session/audit row, forgot-password
+  email link reset (audit `user.password_reset` version 5), shared dashboard
+  password 200, SQL promotion live without re-login, SQL-minted unbound
+  `read,admin` token 200; key rotation K0 → K1 → K0 with previous key moved 12
+  CR values + 6 snapshots each way, every post-apply dry run 0, staging
+  HTTP/HTTPS 200, operator decrypt errors 0, original key restored. Control
+  plane rebuilt/restarted detached; operator restarted detached; probe user 45,
+  memberships, password resets, tokens, audit rows, and temp keys removed.
+  Also fixed two pre-existing control-plane clippy findings (`commands.rs`
+  needless update, `token_admission.rs` boxed `Admission` fields). Tests
+  **315** control-plane (468 total), secrets 10; 6 pods, 0 Jobs, disk ~6.0 GB.
 - **Loop 766 shipped:** organization webhook delivery retry. `DeliveryOwner`
   classification in `services/notifications.rs`; `retry_notification`
   authorizes organization events (organization.*, api_usage.spike,
@@ -3517,15 +3540,20 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Loop 766 handoff — next unblocked candidate:** document the break-glass
-> admin procedure and key rotation from `docs/23` section 3 (rehearse the
-> steps against the dev stack if practical, update the runbook/checklist, and
-> keep the commands copy-pasteable). Publishing/cold-install blockers stay
-> decision/host bound. The webhook delivery retry fix (loop 766), runbook
-> rehearsals (`docs/36`), capacity plan (`docs/35`), fleet load rehearsal,
-> per-token concurrency fix, DB saturation visibility, local-image harness,
-> admission image policy, pids preflight, and control-plane backup/restore are
-> now done.
+> **Loop 767 handoff — next unblocked candidate:** verify and close the
+> credential lifecycle audit checklist item in `docs/23` section 3 ("audit
+> every credential creation/rotation/deletion; verify delete/expiry coverage").
+> Check token expiry (does an expired token write an audit row?), token delete
+> (currently audited), user delete/password changes, invitation revoke, SSH/
+> GitHub/GitLab/Bitbucket tokens, org secrets, cluster kubeconfigs, database
+> users, and the credential rotation paths; add missing audit rows in the
+> existing `audit.record` pattern, update docs/26/07/08, and verify live on
+> kind. Publishing/cold-install blockers stay decision/host bound. Break-glass
+> admin and key rotation (`docs/36` sections 6-7, loop 767), webhook delivery
+> retry (loop 766), runbook rehearsals (`docs/36`), capacity plan (`docs/35`),
+> fleet load rehearsal, per-token concurrency fix, DB saturation visibility,
+> local-image harness, admission image policy, pids preflight, and
+> control-plane backup/restore are now done.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the

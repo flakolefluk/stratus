@@ -2,14 +2,15 @@
 //!
 //! A release snapshot carries the environment's variables, so it can contain
 //! sensitive values even though the API and dashboard mask them. New snapshots
-//! are sealed with `STRATUS_SECRET_KEY` (falling back to `APP_KEY`). Rows
-//! written before this module existed are plaintext JSON and still load, so old
-//! releases stay comparable and rollback-able.
+//! are sealed with the same key materials as the shared secrets crate: the
+//! mounted `STRATUS_SECRET_KEY_FILE` wins over `STRATUS_SECRET_KEY`, then
+//! `APP_KEY`. Rows written before this module existed are plaintext JSON and
+//! still load, so old releases stay comparable and rollback-able.
 //!
-//! `STRATUS_SECRET_KEY_PREVIOUS` (or `APP_PREVIOUS_KEYS`) takes a
-//! comma-separated list of retired keys; decryption tries the current key
-//! first, then each previous one, then `APP_KEY` so enabling a dedicated key
-//! keeps snapshots written with the old application key readable.
+//! Retired keys from `STRATUS_SECRET_KEY_PREVIOUS_FILE`,
+//! `STRATUS_SECRET_KEY_PREVIOUS`, and `APP_PREVIOUS_KEYS` decrypt older
+//! snapshots, and `APP_KEY` stays last so snapshots written before a dedicated
+//! sealing key remain readable.
 
 use laravel::crypt::{Cipher, Encrypter};
 use serde_json::Value;
@@ -17,35 +18,15 @@ use serde_json::Value;
 /// Marks a sealed snapshot so plaintext snapshots remain distinguishable.
 pub const PREFIX: &str = "enc:v1:";
 
-fn key_material() -> Option<String> {
-    std::env::var("STRATUS_SECRET_KEY")
-        .ok()
-        .filter(|key| !key.trim().is_empty())
-        .or_else(|| std::env::var("APP_KEY").ok().filter(|key| !key.trim().is_empty()))
-}
-
 fn encrypter_for(key: &str) -> Option<Encrypter> {
     Encrypter::new(key.trim(), Cipher::Aes256Gcm).ok()
 }
 
 fn encrypters() -> Vec<Encrypter> {
-    let mut keys: Vec<String> = key_material().into_iter().collect();
-    for variable in ["STRATUS_SECRET_KEY_PREVIOUS", "APP_PREVIOUS_KEYS"] {
-        if let Ok(previous) = std::env::var(variable) {
-            keys.extend(
-                previous
-                    .split(',')
-                    .map(str::trim)
-                    .filter(|key| !key.is_empty())
-                    .map(ToString::to_string),
-            );
-        }
-    }
-    // A dedicated key may have replaced APP_KEY after snapshots were written.
-    if let Ok(app_key) = std::env::var("APP_KEY") {
-        keys.push(app_key);
-    }
-    keys.into_iter().filter_map(|key| encrypter_for(&key)).collect()
+    stratus_secrets::key_materials()
+        .iter()
+        .filter_map(|key| encrypter_for(key))
+        .collect()
 }
 
 fn seal_with(encrypter: &Encrypter, plaintext: &str) -> String {

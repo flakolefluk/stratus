@@ -87,7 +87,8 @@ digest is the capability; decisions are attributed to `approval-link`.
 | Notification deliveries | Postgres, 30-day default retention | Stored payload for retries; secret sealed |
 
 Encryption keys live in the sealing key file (`STRATUS_SECRET_KEY_FILE`,
-`/tmp/stratus-key` in dev); rotate with `maintenance:reseal-secrets`.
+`/tmp/stratus-key` in dev); rotate with `maintenance:reseal-secrets` following
+`docs/36-operations-runbook.md` section 7.
 
 ## 5. Agent threat model
 

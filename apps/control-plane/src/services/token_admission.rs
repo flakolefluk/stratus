@@ -31,13 +31,13 @@ pub enum Admission {
     RateLimited {
         limit: i64,
         retry_after: i64,
-        alert: Option<OrgAlert>,
+        alert: Option<Box<OrgAlert>>,
     },
     Admitted {
-        token: ApiToken,
+        token: Box<ApiToken>,
         limit: i64,
         count: Option<i32>,
-        alert: Option<OrgAlert>,
+        alert: Option<Box<OrgAlert>>,
     },
 }
 
@@ -116,7 +116,7 @@ pub async fn admit(token_id: i64, ip: Option<String>, client: Option<String>) ->
             return Ok(Admission::RateLimited {
                 limit,
                 retry_after,
-                alert,
+                alert: alert.map(Box::new),
             });
         }
 
@@ -132,10 +132,10 @@ pub async fn admit(token_id: i64, ip: Option<String>, client: Option<String>) ->
         .await?;
 
         Ok(Admission::Admitted {
-            token,
+            token: Box::new(token),
             limit,
             count: window.map(|(_, count)| count),
-            alert,
+            alert: alert.map(Box::new),
         })
     })
     .await

@@ -209,10 +209,19 @@ fn decode_plaintext(body: &serde_json::Value) -> Result<String, String> {
 }
 
 fn keys() -> Vec<[u8; 32]> {
-    materials().iter().filter_map(|material| parse_key(material)).collect()
+    key_materials()
+        .iter()
+        .filter_map(|material| parse_key(material))
+        .collect()
 }
 
-fn materials() -> Vec<String> {
+/// Configured key materials in priority order: the current key (mounted file,
+/// then `STRATUS_SECRET_KEY`, then `APP_KEY`), retired keys from
+/// `STRATUS_SECRET_KEY_PREVIOUS_FILE`/`STRATUS_SECRET_KEY_PREVIOUS`/
+/// `APP_PREVIOUS_KEYS`, and finally `APP_KEY` so snapshots sealed before a
+/// dedicated key still open. Vault Transit ciphertexts are unwrapped when
+/// [`initialize`] has run.
+pub fn key_materials() -> Vec<String> {
     if let Some(resolved) = RESOLVED.get() {
         return resolved.clone();
     }

@@ -74,6 +74,11 @@ Env/org secrets and kubeconfigs in Kubernetes Secrets; staged config, snapshots,
 and webhook secrets sealed with AES-256-GCM in Postgres. Rotate with
 `maintenance:reseal-secrets`.
 
+**I am locked out of every admin account. What now?**
+Use the break-glass procedure in `docs/36` section 6: an offline unbound admin
+token via the CLI, the shared dashboard password from the chart Secret, or
+direct database recovery. Reset passwords revoke existing sessions.
+
 **How do I back up the control plane?**
 Back up its Postgres and sealing key together. Tenant database backups are a
 separate resource feature.

@@ -10818,3 +10818,66 @@ Verified live on kind (`kind-stratus`):
   Control plane rebuilt with `scripts/build-watchdog.py`, restarted detached;
   tests **313** control-plane (466 total); health/staging/HTTPS 200, 6 pods,
   0 Jobs, disk ~5.9 GB.
+
+### Break-glass admin and sealing key rotation (loop 767)
+
+Documented the break-glass admin procedure (offline unbound platform admin
+token, shared dashboard password, direct database recovery) and the two-key
+sealing rotation procedure in `docs/36-operations-runbook.md` sections 6-7,
+checked off `docs/23` section 3, and linked the procedures from `docs/15`,
+`docs/24`, `docs/26`, and `docs/28`.
+
+The live rehearsal exposed two gaps that were fixed:
+
+- **Password login after session revocation.** `POST /login` with an email
+  stored `SESSION_USER_KEY` but not `SESSION_VERSION_KEY`, so after
+  "sign out everywhere" (or any credential bump) a fresh password login was
+  immediately rejected until version 0 matched again. Login now stores
+  `user.session_version`; `session_version_matches` centralizes the check.
+- **Credential changes did not revoke sessions or audit admin resets.** Admin
+  `PATCH /api/users/{id}` password changes, self-service password changes, and
+  `/reset-password` completions now bump `session_version` (`User::next_session_version`)
+  so old dashboard sessions stop working; admin changes write
+  `user.password_updated` and the other audit metadata carries the new
+  version. Self-service keeps the current session signed in.
+- **Snapshots ignored the mounted sealing key file.** `services/snapshots.rs`
+  only read `STRATUS_SECRET_KEY`/`APP_KEY`; it now uses the shared crate's
+  exported `key_materials()` (mounted key file wins, previous-file/env keys,
+  `APP_KEY` fallback), so rotating the key file also re-seals deployment
+  snapshots. A dry run then apply moved 5 snapshots sealed with `APP_KEY` onto
+  the file key; the next dry run reported 0.
+
+Verified live on kind (`kind-stratus`) with throwaway `bg-probe@example.test`:
+
+- Member login `/users` **403**; break-glass CLI `member-role ... owner` →
+  **200** without re-login. Sign-out-everywhere invalidated the cookie; fresh
+  password login returned root **200** (previously redirected back to `/login`
+  because version 1 was never stored).
+- `stratus user-password` bumped version 2 → 3, wrote
+  `user.password_updated {"email":"bg-probe@example.test","session_version":3}`,
+  and the old session redirected to `/login`; login with the new password
+  worked. Self-service change password kept the current session **200** and
+  revoked a sibling session to `/login`. `/forgot-password` logged a valid
+  reset link (`MAIL_MAILER=log`); completing it bumped version to 5, wrote
+  `user.password_reset` with `session_version: 5`, invalidated the old session,
+  and login with the new password returned **200**.
+- Legacy shared dashboard password (`email=` blank, `stratus-dev`) still
+  returned `/users` **200**. Direct SQL `update memberships set role='owner'`
+  took effect on the live session without re-login; a SQL-minted unbound
+  `read,admin` token (SHA-256 hash insert with timestamps) returned `/api/users`
+  **200** and was deleted.
+- Key rotation rehearsal with the new binary: K0 → K1 with K0 in
+  `STRATUS_SECRET_KEY_PREVIOUS` moved **12 CR values + 6 snapshots**; apply
+  then dry run 0, staging HTTP/HTTPS 200, operator error lines 0; dropping
+  previous restarted both processes with K1 only and dry run stayed 0; rotating
+  K1 → K0 moved 12 + 6 back, restored `/tmp/stratus-key` byte-identical to the
+  saved K0, dropped previous key, health/staging/HTTPS 200.
+- Cleaned up probe user id 45, memberships, password resets, SQL probe tokens,
+  and probe audit rows; temporary key files removed. Control plane rebuilt with
+  `scripts/build-watchdog.py` (final binary current) and restarted detached;
+  operator restarted detached with the key file. Also cleared two pre-existing
+  clippy findings (`services/commands.rs` needless struct update;
+  `services/token_admission.rs` boxed large `Admission` fields), so
+  `cargo clippy -D warnings` passes for the control plane and secrets crate.
+  Tests **315** control-plane (468 total), secrets crate 10; 6 pods, 0 Jobs,
+  disk ~6.0 GiB.

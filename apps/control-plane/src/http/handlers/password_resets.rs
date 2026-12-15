@@ -175,8 +175,10 @@ pub async fn reset_password(Valid(form): Valid<ResetPassword>) -> laravel::Resul
     };
 
     let password_hash: String = laravel::hash::make(&form.password).await?.into();
+    let version = User::next_session_version(user.session_version);
     update!(user {
-        password_hash: Some(password_hash)
+        password_hash: Some(password_hash),
+        session_version: version
     })
     .await?;
 
@@ -189,7 +191,7 @@ pub async fn reset_password(Valid(form): Valid<ResetPassword>) -> laravel::Resul
         "user.password_reset",
         "user",
         &user.id.to_string(),
-        json!({ "email": reset.email }),
+        json!({ "email": reset.email, "session_version": version }),
     )
     .await;
 

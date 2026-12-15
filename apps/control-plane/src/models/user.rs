@@ -20,3 +20,22 @@ pub struct User {
     #[has_many]
     pub memberships: HasMany<Membership>,
 }
+
+impl User {
+    /// The next session version after a credential change, revoking every
+    /// earlier dashboard session.
+    pub fn next_session_version(current: i64) -> i64 {
+        current + 1
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn next_session_versions_increase_by_one() {
+        assert_eq!(User::next_session_version(0), 1);
+        assert_eq!(User::next_session_version(2), 3);
+    }
+}

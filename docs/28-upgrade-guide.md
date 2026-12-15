@@ -8,6 +8,7 @@
 - Read `CHANGELOG.md` and `docs/18-release-notes.md` for compatibility breaks.
 - Back up the control-plane Postgres **and** the sealing key
   (`STRATUS_SECRET_KEY_FILE`); sealed values are unreadable without the key.
+  Rotate the sealing key with the two-key procedure in `docs/36` section 7.
   `./scripts/backup-control-plane.sh backup` writes a mode-0600 SQL dump and
   `.sha256` sidecar (`--url` for an external database); rehearse a restore with
   `restore <dump> --database stratus_restore_check` (see `docs/27`).

@@ -354,7 +354,6 @@ fn command_job(
                     image_pull_secrets: pull_secrets,
                     ..Default::default()
                 }),
-                ..Default::default()
             },
             ..Default::default()
         }),
