@@ -7,17 +7,18 @@
 #
 # Usage: scripts/ralph.sh [options] [iterations] [timeout-seconds]
 #
-#   --for <duration>      run until the wall-clock deadline (1h, 90m, 3600)
+#   --for <duration>      run until the wall-clock deadline (1h, 90m, 3600);
+#                         a running iteration is allowed to finish
 #   -n, --iterations <n>  stop after n iterations
-#   --timeout <seconds>   cap each iteration (default: remaining time, max 3600)
+#   --timeout <seconds>   cap each iteration (default 3600)
 #
 # With --for, iterations run back-to-back until the deadline or the stop
-# conditions below. Without --for, the default is 5 iterations.
+# conditions below. The deadline only gates starting new iterations.
 #
 # Env:
 #   RALPH_ITERATIONS     default 5 when no --for/--iterations is given
 #   RALPH_TIMEOUT        per-iteration cap in seconds, default 3600 (60 min)
-#   RALPH_MIN_REMAINING  stop starting work when less than this is left, 300
+#   RALPH_MIN_REMAINING  don't start new iterations with less time left, 0
 #   RALPH_MODEL          default opencode-go/deepseek-v4.1-flash
 #   RALPH_AGENT          default build
 #   RALPH_OPENCODE       opencode binary/command, default opencode
@@ -28,9 +29,10 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/ralph.sh [options] [iterations] [timeout-seconds]
 
-  --for <duration>      run until the wall-clock deadline (1h, 90m, 3600)
+  --for <duration>      run until the wall-clock deadline (1h, 90m, 3600);
+                        a running iteration is allowed to finish
   -n, --iterations <n>  stop after n iterations (default 5 without --for)
-  --timeout <seconds>   cap each iteration (default: remaining time, max 3600)
+  --timeout <seconds>   cap each iteration (default 3600)
   -h, --help            show this help
 USAGE
 }
@@ -119,7 +121,7 @@ if [ -n "$iteration_timeout" ] && ! [[ "$iteration_timeout" =~ ^[0-9]+$ ]]; then
 fi
 
 default_timeout=${iteration_timeout:-${RALPH_TIMEOUT:-3600}}
-min_remaining=${RALPH_MIN_REMAINING:-300}
+min_remaining=${RALPH_MIN_REMAINING:-0}
 model=${RALPH_MODEL:-opencode-go/deepseek-v4.1-flash}
 agent=${RALPH_AGENT:-build}
 opencode_bin=${RALPH_OPENCODE:-opencode}
@@ -226,19 +228,16 @@ while :; do
     break
   fi
 
-  timeout_seconds=$default_timeout
   if [ "$deadline" -gt 0 ]; then
     remaining=$((deadline - $(date +%s)))
     if [ "$remaining" -le "$min_remaining" ]; then
-      echo "ralph: ${remaining}s left, below the ${min_remaining}s reserve; stopping"
+      echo "ralph: deadline reached; not starting another iteration"
       break
-    fi
-    if [ "$remaining" -lt "$timeout_seconds" ]; then
-      timeout_seconds=$remaining
     fi
   fi
 
   i=$((i + 1))
+  timeout_seconds=$default_timeout
   minutes=$(((timeout_seconds + 59) / 60))
   prompt=${base_prompt//__MINUTES__/$minutes}
   before=$(git rev-parse HEAD)
@@ -253,10 +252,6 @@ while :; do
 
   after=$(git rev-parse HEAD)
   if [ "$status" -eq 124 ]; then
-    if [ "$deadline" -gt 0 ] && [ "$timeout_seconds" -eq "$remaining" ]; then
-      echo "ralph: wall-clock deadline reached mid-iteration; inspect $log"
-      break
-    fi
     echo "ralph: iteration $i timed out; inspect $log" >&2
     exit 124
   fi

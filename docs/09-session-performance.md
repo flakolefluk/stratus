@@ -599,13 +599,14 @@ scripts/ralph.sh --for 1h     # as many iterations as fit in one hour
 ```
 
 - **`--for` runs until a wall-clock deadline**, not a fixed count. Duration
-  accepts `1h`, `90m`, `1h30m`, or raw seconds. Each iteration gets the
-  remaining time (capped by `RALPH_TIMEOUT`, default 3600); the loop stops
-  starting new work when less than 300 s remain (`RALPH_MIN_REMAINING`), and
-  an iteration still running at the deadline is killed and reported.
-- **Timeout: 3600 seconds (60 minutes) per iteration by default.** It is the
-  second positional argument, `--timeout`, or `RALPH_TIMEOUT`. The cap covers
-  one whole fresh session, orientation included.
+  accepts `1h`, `90m`, `1h30m`, or raw seconds. The deadline only gates
+  **starting** new iterations: a loop already running is never killed for the
+  deadline, it finishes and the harness then stops, so a run can overshoot by
+  up to one iteration cap. `RALPH_MIN_REMAINING` (default 0) optionally leaves
+  a buffer before the deadline.
+- **Timeout: 3600 seconds (60 minutes) per iteration by default.** The cap is
+  still enforced per iteration; it is the second positional argument,
+  `--timeout`, or `RALPH_TIMEOUT`.
 - The prompt tells the agent how many minutes it has, so it commits at a clean
   boundary instead of being cut off mid-edit.
 - macOS has no GNU `timeout`, so the script uses a small Python wrapper: it

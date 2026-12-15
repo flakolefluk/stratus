@@ -8213,6 +8213,20 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Ralph deadline lets running work finish (loop 757)
+
+Changed `--for` semantics: the wall-clock deadline now only gates starting a
+new iteration. A loop already running is left alone and finishes; the harness
+then stops instead of killing it. The per-iteration cap (`--timeout` /
+`RALPH_TIMEOUT`, default 3600 s) still applies. `RALPH_MIN_REMAINING` now
+defaults to 0 (was 300) so runs use the whole window; set it to keep a buffer.
+
+Trade-off: a run can overshoot the deadline by up to one iteration cap.
+
+Verified in a throwaway repo: a 3-second iteration finished after a 1-second
+deadline (exit 0, no kill), fast iterations stopped at the deadline, and the
+per-iteration timeout still exits 124.
+
 ### Ralph wall-clock mode (loop 756)
 
 Added `--for <duration>` to `scripts/ralph.sh`: run iterations back-to-back

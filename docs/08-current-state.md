@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **756 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **757 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -159,6 +159,7 @@
 > - **754** verification index refresh
 > - **755** ralph loop harness (`scripts/ralph.sh`)
 > - **756** ralph wall-clock mode (`--for 1h`)
+> - **757** ralph deadline lets running work finish
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -3370,9 +3371,9 @@ vertical slice.
 > **`docs/10-feature-gap-inventory.md`**.
 
 > Unattended: `scripts/ralph.sh --for 1h` starts one fresh session per loop
-> until the deadline (default 3600 s per iteration, 300 s reserve) and stops
-> on a no-commit iteration. See `docs/09-session-performance.md` → **Ralph
-> mode**.
+> until the deadline (default 3600 s per iteration; the deadline only gates
+> new starts, so a running loop finishes) and stops on a no-commit iteration.
+> See `docs/09-session-performance.md` → **Ralph mode**.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the
