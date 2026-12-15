@@ -8213,6 +8213,20 @@ Cleanup uninstalled the release, deleted the namespace, and dropped
 Postgres, Zot, BuildKit, or a fresh node; those remain the acceptance gaps.
 Tests unchanged at 281 control-plane + 31 operator (423 total).
 
+### Terraform `stratus_cluster` resource (loop 745)
+
+The provider can register data-plane clusters. `stratus_cluster` takes name,
+API URL, namespace, optional edge gateway URL/namespace, and a sensitive
+kubeconfig; all fields replace the registration. It imports by name and
+deletes the registration on destroy.
+
+Verified live: Terraform registered `tfprobe-cluster` with the dev kubeconfig
+and namespace `tfprobe-ns`, read it back with the default
+`stratus-edge` namespace, imported it with `ImportStateVerify` (ignoring the
+write-only kubeconfig), and destroyed it. The clusters table had 0
+`tfprobe-cluster` rows afterwards; the dev stack returned to 6 pods/0 Jobs once
+the probe environment and gateway rolls finished terminating.
+
 ### Terraform environment variables and secrets (loop 744)
 
 The provider now manages individual environment configuration entries.

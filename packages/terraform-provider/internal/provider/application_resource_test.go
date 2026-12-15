@@ -118,6 +118,13 @@ resource "stratus_environment_secret" "probe" {
   value       = "secret-%s"
 }
 
+resource "stratus_cluster" "probe" {
+  name        = "tfprobe-cluster"
+  api_url     = "https://127.0.0.1:6443"
+  namespace   = "tfprobe-ns"
+  kubeconfig  = file(pathexpand("~/.kube/config"))
+}
+
 resource "stratus_token" "probe" {
   name                 = "tfprobe-token-%s"
   scopes               = ["read"]
@@ -181,6 +188,9 @@ resource "stratus_token" "probe" {
 					resource.TestCheckResourceAttrSet("stratus_preview.probe", "status"),
 					resource.TestCheckResourceAttr("stratus_environment_variable.probe", "value", "value-main"),
 					resource.TestCheckResourceAttr("stratus_environment_secret.probe", "value", "secret-main"),
+					resource.TestCheckResourceAttr("stratus_cluster.probe", "name", "tfprobe-cluster"),
+					resource.TestCheckResourceAttr("stratus_cluster.probe", "namespace", "tfprobe-ns"),
+					resource.TestCheckResourceAttr("stratus_cluster.probe", "edge_namespace", "stratus-edge"),
 				),
 			},
 			{
@@ -221,6 +231,13 @@ resource "stratus_token" "probe" {
 				ImportState:       true,
 				ImportStateId:     "tfprobe-production/TF_PROBE_VAR",
 				ImportStateVerify: true,
+			},
+			{
+				ResourceName:            "stratus_cluster.probe",
+				ImportState:             true,
+				ImportStateId:           "tfprobe-cluster",
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"kubeconfig"},
 			},
 			{
 				ResourceName:            "stratus_database.probe",

@@ -175,6 +175,67 @@ func (c *Client) DeleteEnvironment(ctx context.Context, slug string) error {
 	return c.do(ctx, http.MethodDelete, "/api/environments/"+slug, nil, nil)
 }
 
+// Cluster is a registered data-plane cluster.
+type Cluster struct {
+	ID            int64   `json:"id"`
+	Name          string  `json:"name"`
+	APIURL        string  `json:"apiUrl"`
+	Namespace     string  `json:"namespace"`
+	GatewayURL    *string `json:"gatewayUrl"`
+	EdgeNamespace string  `json:"edgeNamespace"`
+}
+
+type clusterList struct {
+	Data []Cluster `json:"data"`
+}
+
+// CreateClusterInput is the POST /clusters body.
+type CreateClusterInput struct {
+	Name          string  `json:"name"`
+	APIURL        string  `json:"api_url"`
+	Namespace     *string `json:"namespace,omitempty"`
+	GatewayURL    *string `json:"gateway_url,omitempty"`
+	EdgeNamespace *string `json:"edge_namespace,omitempty"`
+	Kubeconfig    string  `json:"kubeconfig"`
+}
+
+// ListClusters returns the registered clusters.
+func (c *Client) ListClusters(ctx context.Context) ([]Cluster, error) {
+	var response clusterList
+	if err := c.do(ctx, http.MethodGet, "/api/clusters", nil, &response); err != nil {
+		return nil, err
+	}
+	return response.Data, nil
+}
+
+// FindCluster returns a cluster by name, or nil.
+func (c *Client) FindCluster(ctx context.Context, name string) (*Cluster, error) {
+	clusters, err := c.ListClusters(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range clusters {
+		if clusters[i].Name == name {
+			return &clusters[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// CreateCluster registers a cluster and seals its kubeconfig.
+func (c *Client) CreateCluster(ctx context.Context, input CreateClusterInput) (*Cluster, error) {
+	var cluster Cluster
+	if err := c.do(ctx, http.MethodPost, "/api/clusters", input, &cluster); err != nil {
+		return nil, err
+	}
+	return &cluster, nil
+}
+
+// DeleteCluster removes a cluster registration.
+func (c *Client) DeleteCluster(ctx context.Context, name string) error {
+	return c.do(ctx, http.MethodDelete, "/api/clusters/"+name, nil, nil)
+}
+
 // EnvironmentVariables is the non-secret variable response.
 type EnvironmentVariables struct {
 	Environment string            `json:"environment"`

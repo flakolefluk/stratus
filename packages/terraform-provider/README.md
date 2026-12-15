@@ -177,6 +177,24 @@ replicas, scale-to-zero, and sleep timeout update in place. `database_branch`
 replaces the preview (and requires the base environment to have a
 `DATABASE_URL`). `id` and `status` are reported by the control plane.
 
+### `stratus_cluster`
+
+```hcl
+resource "stratus_cluster" "alt" {
+  name          = "alt"
+  api_url       = "https://alt.example.com:6443"
+  namespace     = "stratus-workloads"
+  gateway_url   = "https://edge.alt.example.com"
+  edge_namespace = "stratus-edge"
+  kubeconfig    = file(pathexpand("~/.kube/alt.yaml"))
+}
+```
+
+All fields replace the registration; the kubeconfig is sensitive and sealed at
+rest by the control plane. The resource reports `id`/name, API URL, namespace,
+edge URL, and edge namespace. Import by cluster name (kubeconfig is not
+returned by the API).
+
 ### `stratus_database`
 
 ```hcl
@@ -296,6 +314,7 @@ resources:
 terraform import stratus_application.web my-app
 terraform import stratus_environment.production siren/staging
 terraform import stratus_domain.app production/app.example.com
+terraform import stratus_cluster.alt alt
 terraform import stratus_database.main siren/siren-db
 terraform import stratus_cache.main siren/siren-cache
 terraform import stratus_queue.worker siren/siren-worker
@@ -369,6 +388,6 @@ in `~/.local/bin`.
 
 ## Scope
 
-v0.1 covers applications, environments, domains, previews, tokens,
+v0.1 covers applications, environments, domains, previews, tokens, clusters,
 environment variables/secrets, databases, caches, queues, and buckets. The
 client (`internal/client`) is the only place that talks HTTP.
