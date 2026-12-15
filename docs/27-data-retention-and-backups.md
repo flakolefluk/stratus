@@ -21,6 +21,27 @@ Durability: the control-plane Postgres is the source of truth. **Back it up
 with the sealing key**; sealed secrets, snapshots, kubeconfigs, and webhook
 secrets are unreadable without that key.
 
+Use `scripts/backup-control-plane.sh` (or `make backup-control-plane`) for the
+database:
+
+```sh
+./scripts/backup-control-plane.sh backup
+# backups/control-plane-stratus-<timestamp>.sql and .sha256, mode 0600
+
+# Rehearse the restore into a throwaway database and verify the table count:
+./scripts/backup-control-plane.sh restore backups/control-plane-stratus-*.sql \
+  --database stratus_restore_check
+```
+
+The default path runs `pg_dump`/`psql` through `kubectl exec` in the local
+Postgres (`deploy/stratus-postgres` in `default`, or a CNPG pod). For a
+bundled CNPG release or another namespace pass `--namespace` and `--pod`; for
+an external database pass `--url`/`STRATUS_CONTROL_PLANE_DATABASE_URL` and use
+a host with `pg_dump`/`psql` installed. Restores create a missing database,
+refuse to overwrite an existing one without `--force`, and stop on the first
+SQL error (`ON_ERROR_STOP=1`). Drop the scratch database when the drill is
+done. Back up the sealing key separately; the dump alone cannot unseal data.
+
 ## 2. Tenant data
 
 - **Databases**: CNPG/MySQL backups (scheduled + manual), verify, restore,

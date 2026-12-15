@@ -21,6 +21,7 @@ public/build
 .vscode
 
 # Platform state
+/backups
 *.sqlite
 *.sqlite3
 storage/logs/*

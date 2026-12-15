@@ -4,7 +4,7 @@ CARGO ?= $(HOME)/.cargo/bin/cargo
 KUBECTL ?= kubectl
 HELM ?= helm
 
-.PHONY: help test fmt clippy check check-light check-heavy dev cluster helm-lint chart-check yaml install install-local hosts hosts-check clean
+.PHONY: help test fmt clippy check check-light check-heavy dev cluster helm-lint chart-check yaml install install-local hosts hosts-check backup-control-plane clean
 
 help:
 	@echo "Stratus — common targets"
@@ -20,6 +20,7 @@ help:
 	@echo "  make install-local  Install a second release from locally built images"
 	@echo "  make hosts       Add siren.local hostnames to /etc/hosts (sudo)"
 	@echo "  make hosts-check Report whether the hostnames resolve"
+	@echo "  make backup-control-plane  Dump the control-plane Postgres (see scripts/backup-control-plane.sh)"
 
 test:
 	$(CARGO) test --manifest-path crates/domain/Cargo.toml --offline
@@ -92,6 +93,9 @@ hosts-check:
 
 install-local:
 	STRATUS_BIN_DIR=$${STRATUS_BIN_DIR:-/tmp} ./scripts/install-local-release.sh
+
+backup-control-plane:
+	./scripts/backup-control-plane.sh backup
 
 install:
 	@echo "curl -sfL https://get.k3s.io | sh -"

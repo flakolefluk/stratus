@@ -10634,3 +10634,36 @@ Verified:
 - With a stubbed kubectl returning `podPidsLimit: 512`, preflight reported
   `ok    kubelet pod pids limit on stratus-control-plane is 512`.
 - With configz unreadable, preflight warned that the limit could not be read.
+
+### Control-plane Postgres backup and restore (loop 761)
+
+Added `scripts/backup-control-plane.sh` with `backup` and `restore`. The
+default path runs `pg_dump`/`psql` through `kubectl exec` in the local
+Postgres (`deploy/stratus-postgres` in `default`, auto-detecting a CNPG pod if
+no deployment exists) and supports `--namespace`, `--pod`, `--database`,
+`--user`, and `--url`/`STRATUS_CONTROL_PLANE_DATABASE_URL` for an external
+database with local Postgres clients. Backups are plain SQL with
+`--clean --if-exists`, written mode 0600 alongside a `.sha256` sidecar;
+restores create a missing target database, refuse an existing one without
+`--force`, and use `ON_ERROR_STOP=1`. `make backup-control-plane` wraps the
+default backup, `/backups` is ignored by git, and docs/12, 23, 27, and 28
+document the backup and restore drill.
+
+Verified:
+
+- `bash -n scripts/backup-control-plane.sh scripts/test-backup-control-plane.sh`
+  passed; `scripts/test-backup-control-plane.sh` passed offline with fake
+  `kubectl`/`pg_dump`/`psql` (0600 file + checksum, scratch create, refuse
+  existing, `--force`, bad database/file/option rejection, direct URL mode);
+  `make ci`'s shell step now runs both.
+- Live against kind: `./scripts/backup-control-plane.sh backup --output
+  /tmp/stratus-cp-backup-probe.sql` wrote **962,166 bytes**
+  (`sha256 fa3ab4d83412c0ffe98428a450288716b60e1f7f1a4fc9d3296f009a16056738`)
+  with mode `0600`.
+- Live restore into `stratus_restore_check` created the database and restored
+  **49 public tables**; source and restored counts matched at
+  `organizations=1 applications=1 environments=3 migrations=98`.
+- A second restore into the existing scratch database was refused
+  (`already exists; pass --force ...` or choose a scratch database); the
+  scratch database was dropped and the probe dump removed, leaving 6 pods and
+  0 Jobs.

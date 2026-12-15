@@ -163,6 +163,7 @@
 > - **758** admission-time image verification policy
 > - **759** ralph prompt avoids tracked background jobs
 > - **760** kubelet pids-limit preflight and k3s install guidance
+> - **761** control-plane Postgres backup and restore
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -220,7 +221,7 @@
   deployment 249; production is scaled to 0; no managed
   databases; cluster registry empty; only `siren` installed (all probes and
   approvals cleaned); Zot catalog `siren` + `stratus/rust`; cert-manager
-  v1.21.3 with the `stratus-ca` issuer; disk **~5.3 GB**; control plane
+  v1.21.3 with the `stratus-ca` issuer; disk **~5.4 GB**; control plane
   rebuilt/restarted at loop 758; kubectl context
   `kind-stratus`. Migrations through `2027_03_18` are applied (`actor`,
   token `budget`, `approvals` + `consumed_at`, token `require_approval`, org
@@ -276,6 +277,20 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 761 shipped:** control-plane Postgres backup and restore.
+  `scripts/backup-control-plane.sh backup|restore` dumps/restores through
+  `kubectl exec` (deployment or CNPG pod, overridable `--namespace`/`--pod`)
+  or local `pg_dump`/`psql` via `--url`/`STRATUS_CONTROL_PLANE_DATABASE_URL`,
+  writes mode-0600 plain SQL with `--clean --if-exists` plus a `.sha256`
+  sidecar, creates a missing restore database, refuses an existing one without
+  `--force`, and stops on SQL error. `make backup-control-plane`, `/backups`
+  ignored, offline tests in `scripts/test-backup-control-plane.sh` run in
+  `make ci`. Verified live on kind: 962,166-byte dump, restore into
+  `stratus_restore_check` (49 public tables; orgs/apps/envs/migrations
+  `1/1/3/98` matched source), second restore refused without `--force`, scratch
+  dropped and probe dump removed. Docs 12/23/27/28 updated; no Rust rebuild;
+  tests unchanged (309 control-plane / 462 total); 6 pods, 0 Jobs, disk
+  ~5.4 GB.
 - **Loop 760 shipped:** kubelet pids-limit preflight. `scripts/preflight.sh`
   reads each node's `podPidsLimit` from `/proxy/configz` and reports ok (a
   positive limit), warns when unlimited, or warns when configz is unreadable;
@@ -2590,14 +2605,17 @@ Staging's env carries `SERVER_HOST=0.0.0.0` and `SERVER_PORT=8080` from loop 351
 
 Read `AGENTS.md`, this file, then `docs/09-session-performance.md`. Run the
 restart recipe and live checks below. Current state: 6 pods, deployment 249 on
-staging, production at 0, 0 Jobs/approvals, CI/doctor green, disk ~5.3 GB. The
+staging, production at 0, 0 Jobs/approvals, CI/doctor green, disk ~5.4 GB. The
 dashboard deliverables are complete (loops 705 and 735), and the local-image
 harness covers external Postgres, bundled CNPG (633), the bundled Zot registry
 (737), and BuildKit (738). The chart also has an opt-in admission-time image
-policy for tenant pods (loop 758), and preflight checks the kubelet pod pids
-limit (loop 760). The next candidates are the publishing/cold-install blockers,
-with the registry decision still open in `docs/33-decision-log.md` and a
-fresh-host acceptance run still needed. Keep the 750k stop rule in mind.
+policy for tenant pods (loop 758), preflight checks the kubelet pod pids limit
+(loop 760), and the control-plane Postgres has a backup/restore script with a
+live restore drill (loop 761). The next candidates are the publishing/cold-
+install blockers, with the registry decision still open in
+`docs/33-decision-log.md` and a fresh-host acceptance run still needed; for an
+unblocked code loop, take DB-saturation alerting or the fleet load-test
+rehearsal. Keep the 750k stop rule in mind.
 
 ## Restart recipe
 
@@ -3409,6 +3427,15 @@ vertical slice.
 > until the deadline (default 3600 s per iteration; the deadline only gates
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
+>
+> **Loop 761 handoff — next unblocked candidate:** take **control-plane DB
+> saturation visibility** (expose control-plane Postgres connection usage vs
+> `max_connections` on `/metrics` and add a `StratusPostgresConnectionSaturation`
+> PrometheusRule alert, verified live via `/metrics` and `helm template`) or
+> **fleet load-test rehearsal** (simulated tokens/concurrent requests/budget
+> exhaustion/approval storm from `docs/23`). Publishing/cold-install blockers
+> stay decision/host-bound. The local-image harness, admission image policy,
+> pids preflight, and control-plane backup/restore are now done.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the
@@ -3437,19 +3464,19 @@ vertical slice.
 10. **Deployment/registry decisions** — local OCI publish and cosign signing
    are verified (loops 510/514); a public registry, keyless signing, and the
    first real install still need the hosting decision.
-11. **Multi-cluster targets** — registry done (loop 609: sealed kubeconfigs,
-    admin API, health, CLI/MCP). Remaining: application `cluster` field, route
-    `EnvironmentTarget`/`OperatorDeployTarget` (environment creation writes the
-    CR too), resource targets, and OpenAPI/cluster docs. Verify by registering
-    the dev cluster with a second namespace (the operator watches all
-    namespaces) and deploying into it without touching `default`.
-    needs a second cluster to verify.
+11. ~~**Multi-cluster targets**~~ (done, loops 609-620: cluster registry,
+    application `cluster` and deploy/env/secret/command routing, managed
+    resources/Reverb/previews, per-cluster edge gateway and TLS sync, real
+    second kind cluster, route telemetry, edge health, and ACME via
+    cert-manager).
 12. **Keyless cosign / attestations** — local key signing and verification work
     (loop 514); CI keyless signing and registry attestations need an OIDC
     identity and a published registry.
 13. ~~**SQS adapter**~~ (done, loop 607: external queue backend with SigV4
     depth sampling, operator env injection, CLI/MCP flags, stub-verified).
-    **Bundled MySQL operator** remains: no runtime support or images yet.
+    ~~**Bundled MySQL operator**~~ (done, loops 622-628/632: provisioning,
+    stats/activity/users, tuning, backups/restore/verify/clone/schedules,
+    metrics exporter, version selection, dedicated exporter user).
 14. ~~**Arbitrary custom permission sets**~~ (done, loops 502/503/505: 12-name
     catalog, explicit sets, API PATCH, CLI/MCP/dashboard, audit gating).
 15. **First real install** — the local stack is one command (`make dev`) and the
@@ -3470,9 +3497,10 @@ vertical slice.
 19. **Build isolation hardening** — RuntimeClass plumbing, gVisor tenant
     validation, BuildKit under gVisor, no service-account tokens,
     CPU/memory/disk caps, metadata-blocking egress policies (591-600), Calico
-    egress enforcement (618), and admission-time image verification
-    (`isolation.imagePolicy`, loop 758) are done. Remaining: per-process
-    (pids) limits (kubelet config) and a real cloud metadata endpoint.
+    egress enforcement (618), admission-time image verification
+    (`isolation.imagePolicy`, loop 758), and per-process (pids) limits
+    (preflight check + k3s `pod-max-pids=512` guidance, loop 760) are done.
+    Remaining: a real cloud metadata endpoint.
 20. ~~**CLI/MCP/dashboard parity**~~ (done, loops 583-589: audit checkpoint
     panel, token rate window, platform metrics page).
 21. ~~**Observability + chart hardening**~~ (done, loops 561-582: /metrics,

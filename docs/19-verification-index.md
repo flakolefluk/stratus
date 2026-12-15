@@ -404,6 +404,7 @@
 | 758 | Admission-time image verification | 10592 |
 | 759 | Ralph prompt avoids tracked background jobs | 10577 |
 | 760 | Kubelet pids-limit preflight | 10621 |
+| 761 | Control-plane Postgres backup and restore | 10638 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md`.

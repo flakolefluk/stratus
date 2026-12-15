@@ -53,12 +53,15 @@ helm template edge deploy/helm/gateway --set tls.enabled=true --set tls.secretNa
 
 step "Shell syntax"
 sh -n deploy/install/k3s.sh
+bash -n scripts/backup-control-plane.sh
 bash -n scripts/ci-local.sh
 bash -n scripts/chart-publish.sh
 bash -n scripts/chart-sign.sh
 bash -n scripts/dev-check.sh
 bash -n scripts/dev.sh
 bash -n scripts/preflight.sh
+bash -n scripts/test-backup-control-plane.sh
+bash scripts/test-backup-control-plane.sh
 
 step "CLI, MCP, gateway, generated client"
 cargo check --manifest-path apps/cli/Cargo.toml

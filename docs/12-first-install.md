@@ -145,7 +145,44 @@ Open `https://console.apps.example.com`, sign in with the dashboard password
 from the `stratus-secrets` Secret (`STRATUS_DASHBOARD_PASSWORD`), create the
 organization, connect the repository, and deploy Siren.
 
-## 9. Upgrade and roll back
+## 9. Back up and restore the control plane
+
+The control-plane Postgres holds every application, deployment, sealed secret,
+token, and audit row. Back it up together with the sealing key:
+
+```sh
+./scripts/backup-control-plane.sh backup
+# backups/control-plane-stratus-<timestamp>.sql (+ .sha256), mode 0600
+```
+
+By default the script runs `pg_dump` inside the cluster's Postgres
+(`deploy/stratus-postgres` in namespace `default`, or a CNPG pod). Pass
+`--pod <pod>` for a CNPG/bundled install in another namespace/release, or
+`--url postgres://user:pass@host:5432/stratus` (or
+`STRATUS_CONTROL_PLANE_DATABASE_URL`) to use a local `pg_dump`/`psql` against
+an external database. It writes a plain SQL dump with `--clean --if-exists`,
+so it can be restored into a fresh database or over an existing one.
+
+Rehearse a restore into a scratch database, compare a few row counts, and drop
+it:
+
+```sh
+./scripts/backup-control-plane.sh restore backups/control-plane-stratus-*.sql \
+  --database stratus_restore_check
+kubectl -n default exec deploy/stratus-postgres -- \
+  psql -U postgres -d stratus_restore_check -tAc \
+  "select count(*) from information_schema.tables where table_schema = 'public'"
+kubectl -n default exec deploy/stratus-postgres -- \
+  psql -U postgres -d postgres -c 'drop database stratus_restore_check'
+```
+
+The script refuses to overwrite an existing database unless `--force` is
+passed (stop the control plane before restoring over `stratus`). Keep the
+sealing key (`STRATUS_SECRET_KEY_FILE` or `STRATUS_SECRET_KEY`) with the
+backup; sealed secrets are unreadable without it. See `docs/27` for the full
+backup and restore order.
+
+## 10. Upgrade and roll back
 
 ```sh
 helm upgrade stratus deploy/helm/stratus -n stratus-system -f my-values.yaml
@@ -155,9 +192,9 @@ helm rollback stratus <revision> -n stratus-system
 
 The new control-plane pod runs `migrate --force` before serving; config and
 secret checksums roll the pod when values change. Database rollback is manual:
-keep a backup before a major upgrade.
+take a control-plane backup (section 9) before a major upgrade.
 
-## 10. Teardown
+## 11. Teardown
 
 ```sh
 helm uninstall stratus -n stratus-system

@@ -24,7 +24,7 @@
 - [x] `make hosts`, local CA, ACME chart issuer, TLS sync to remote edges.
 - [ ] **blocked — host** Cold install on a real host/cloud account with DNS.
 - [ ] Upgrade from v0.1 to v0.2 with migrations and rollback notes.
-- [ ] Backup/restore of the control-plane Postgres itself (not just tenant DBs).
+- [x] Backup/restore of the control-plane Postgres itself (script + restore drill, loop 761).
 
 ## 3. Identity and access
 
