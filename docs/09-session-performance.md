@@ -621,8 +621,11 @@ scripts/ralph.sh --for 1h     # as many iterations as fit in one hour
   timeout, or a `.ralph-stop` file (create it to stop between iterations).
 - If every candidate is blocked, the prompt tells the agent to edit nothing
   and reply with the single line `NO_UNBLOCKED_CANDIDATES`; the harness then
-  exits 0 cleanly and leaves the tree untouched. A no-commit iteration without
-  that sentinel is still a failure (exit 1).
+  exits 0 cleanly and leaves the tree untouched. Detection checks only a
+  standalone sentinel in the last five non-empty lines of the log — docs/08
+  and the prompt themselves mention the string, so a whole-log scan would
+  stop every normal iteration. A no-commit iteration without that sentinel is
+  still a failure (exit 1).
 - `RALPH_PUSH=1` pushes after the last successful iteration; leave it unset
   for overnight runs.
 - Logs land in `$TMPDIR/stratus-ralph-<timestamp>/loop-N.log`.

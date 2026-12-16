@@ -11388,3 +11388,24 @@ Tests: domain **42** (was 37), control-plane **329** (was 321), operator 31
 unchanged; `cargo fmt --check`, clippy, generated client (5 tests), CLI/MCP
 checks, frontend types/build. No operator/gateway changes; disk ~2.4 GB free
 on `/` (release target on the SSD). Probe application removed; 6 pods, 0 Jobs.
+
+## Ralph sentinel false-positive fix (loop 781)
+
+The 1h ralph run after PHP Phase 0 stopped after one iteration because the
+sentinel check scanned the whole loop log with `grep -q
+NO_UNBLOCKED_CANDIDATES`; the agent had read `docs/08`, whose loop-776 note and
+PHP handoff contain that string, so a clean committed iteration looked like a
+no-candidate stop. Changed `scripts/ralph.sh` to `has_no_unblocked_sentinel`:
+strip ANSI codes, trim, and match a standalone `NO_UNBLOCKED_CANDIDATES` only
+in the last five non-empty lines.
+
+Verified in a throwaway repo with fake opencode binaries: a work iteration
+whose output quotes the docs sentinel text now completes 2/2 iterations
+(exit 0, commits made); a true sentinel with clean tree exits 0 after one
+(0 completed); sentinel + commit exits 1; silent no-commit exits 1. `bash -n`
+passed; `docs/09` documents the final-line rule.
+
+Cleaned internal disk: removed go-build (754M), pnpm (431M), Homebrew (133M),
+com.apple.python (184M) caches and `/private/tmp/lr-check` + `.nx`; ran Docker
+builder/image prune. Disk 2.3 GB -> 3.9 GB free host (1.51 GiB freed).
+No product code/tests changed; 474 total tests unchanged.

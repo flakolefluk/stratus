@@ -221,6 +221,22 @@ except subprocess.TimeoutExpired:
 PY
 }
 
+# Match only a standalone sentinel in the agent's final message. docs/08 and
+# this prompt mention NO_UNBLOCKED_CANDIDATES, so scanning the whole log for
+# the substring would false-trigger on every iteration that reads docs/08.
+has_no_unblocked_sentinel() {
+  tail -n 20 "$1" | python3 -c '
+import re, sys
+
+lines = []
+for raw in sys.stdin:
+    line = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", raw).strip().strip("`*_ ")
+    if line:
+        lines.append(line)
+sys.exit(0 if "NO_UNBLOCKED_CANDIDATES" in lines[-5:] else 1)
+'
+}
+
 completed=0
 i=0
 while :; do
@@ -263,7 +279,7 @@ while :; do
     echo "ralph: iteration $i exited $status; inspect $log" >&2
     exit "$status"
   fi
-  if grep -q "NO_UNBLOCKED_CANDIDATES" "$log"; then
+  if has_no_unblocked_sentinel "$log"; then
     if [ "$before" = "$after" ] && [ -z "$(git status --porcelain)" ]; then
       echo "ralph: no unblocked candidates; stopping cleanly"
       break

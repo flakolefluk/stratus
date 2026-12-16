@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **780 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **781 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -183,6 +183,7 @@
 > - **778** Siren Laravel Rust 0.4 upgrade (compiling stage)
 > - **779** Siren Laravel Rust 0.4 live rollout (Zot restored, staging deployment 250)
 > - **780** Laravel PHP runtime Phase 0 (`php-laravel.yaml`, runtime validation/detection/build-plan/doctor dispatch, CLI/MCP/OpenAPI)
+> - **781** ralph sentinel false-positive fix + cache cleanup
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -248,8 +249,8 @@
   on `127.0.0.1:5050` with a fresh SSD registry tree
   (`/Volumes/PortableSSD/stratus-zot/registry`) and serves `siren`
   (`manual-180`, `manual-250`) and `stratus/rust` (`1.100-bookworm`);
-  cert-manager v1.21.3 with the `stratus-ca` issuer; disk **~4.0 GB free**
-  on `/` (~3.5 GB free in the Docker VM); control plane
+  cert-manager v1.21.3 with the `stratus-ca` issuer; disk **~3.9 GB free**
+  on `/` after loop-781 cache cleanup (Docker builder/image prune ran); control plane
   rebuilt/restarted at loop 780 (PHP Phase 0), CLI/MCP rebuilt at loop 780
   (291 MCP tools, `ship`/`app-update --runtime`); operator
   restarted at loop 767 with the same
@@ -313,6 +314,17 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 781 shipped:** ralph sentinel false-positive fix + disk cleanup.
+  The loop-780 `--for 1h` run stopped after one clean iteration because the
+  sentinel check grepped the whole log for `NO_UNBLOCKED_CANDIDATES`, which
+  the agent's docs/08 read output contained; `scripts/ralph.sh` now checks
+  only a standalone sentinel in the last five non-empty lines after stripping
+  ANSI (`has_no_unblocked_sentinel`). Verified with fake binaries: work run
+  quoting docs text completes 2/2 iterations, true sentinel exits 0 cleanly,
+  sentinel+commit and silent no-commit exit 1. Cleaned go-build/pnpm/Homebrew/
+  python caches and `/private/tmp/lr-check` + `.nx`; ran Docker builder/image
+  prune: disk 2.3 -> 3.9 GB free host (1.51 GiB freed). No product code/tests
+  changed (474 total).
 - **Loop 780 shipped:** Laravel PHP runtime Phase 0 (`docs/37`). Added
   `packages/runtime-specs/php-laravel.yaml`, `stratus_domain::RuntimeKind`
   (`laravel-rust`, `php-laravel`), `BuildRuntime::LaravelPhp` /
