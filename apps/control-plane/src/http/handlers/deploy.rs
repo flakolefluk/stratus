@@ -9,7 +9,7 @@ use crate::models::{Application, Deployment, Environment};
 use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::build::{
-    BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, base_image_override, plan_for_runtime,
+    BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, base_image_override, plan_for_runtime_with_env,
 };
 use crate::services::build_job::InClusterBuildBackend;
 use crate::services::deployment::{DatabaseDeploymentStore, OperatorDeployTarget};
@@ -637,7 +637,15 @@ async fn start_deployment(
         })
     });
     let tag = build_tag(deployment_id);
-    let plan = plan_for_runtime(
+    let build_env = if stratus_domain::RuntimeKind::parse(&application.runtime) == Some(stratus_domain::RuntimeKind::LaravelPhp) {
+        crate::services::environments::EnvironmentTarget::with_client(cluster.client.clone(), cluster.namespace.clone())
+            .variables(&environment.slug)
+            .await
+            .unwrap_or_default()
+    } else {
+        std::collections::BTreeMap::new()
+    };
+    let plan = plan_for_runtime_with_env(
         &application.runtime,
         &application.slug,
         &tag,
@@ -645,6 +653,7 @@ async fn start_deployment(
         &registry,
         base_image.as_deref(),
         commands,
+        (!build_env.is_empty()).then_some(&build_env),
     );
     let context = PathBuf::from(std::env::var("STRATUS_SOURCE_ROOT").unwrap_or_else(|_| "/workspace".to_string()));
 

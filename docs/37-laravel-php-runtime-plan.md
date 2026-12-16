@@ -10,8 +10,12 @@
 > 8.5/8.6 FPM + Nginx + Composer + Node 22/24 matrix with labels/extension
 > checks, `scripts/build-php-image.sh` local build/Zot/kind path,
 > `STRATUS_BUILD_BASE_IMAGE_PHP`, workflow SBOM/scan steps, and fixture
-> snapshot checks. Next slice: Phase 2 (PHP Dockerfile/build plan: Composer/npm
-> commands, cache mounts, build-time `.env`, BuildKit secrets).** v0.1 remains Laravel Rust only
+> snapshot checks. Phase 2 (PHP Dockerfile/build plan) shipped in loop 783:
+> Composer/npm commands, cache mounts, temporary non-secret build `.env`,
+> optional BuildKit secrets (`composer_auth`, `npm_token`), runtime config-cache
+> decision (`STRATUS_CONFIG_CACHE=runtime`, `STRATUS_PHP_CONFIG_CACHE=build`
+> opt-in), `build-plan?environment=` hydration, and Dockerfile snapshots.
+> Next slice: Phase 3 (runtime entrypoint/container).** v0.1 remains Laravel Rust only
 > (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`) and its launch
 > checklist is unchanged. Nothing here changes the v0.1 scope or acceptance
 > checklist.
@@ -206,11 +210,11 @@ Add one Debian-based PHP image matrix, built multi-arch
     `.env` in the build workspace from non-secret build env only, never
     commit or bake runtime secrets. `COMPOSER_AUTH`/private repo tokens come
     from BuildKit secrets.
-  - **Config cache:** do not permanently cache config with build-time env if
-    runtime injected env differs (`DB_*`, `REDIS_*`, `REVERB_*`); either skip
-    `config:cache` by default or run `php artisan optimize` after runtime env
-    injection (decision to settle in the first build loop, with a documented
-    env toggle).
+  - **Config cache (settled loop 783):** build-time config caching is skipped
+    by default (`ENV STRATUS_CONFIG_CACHE=runtime`); the Phase 3 entrypoint
+    runs `php artisan optimize` after rendering `.env` from runtime env.
+    `STRATUS_PHP_CONFIG_CACHE=build` opts into `php artisan optimize` in the
+    image build for apps whose build/runtime env matches.
 - BuildKit in-cluster Job already runs the generated Dockerfile; keep
   rootless BuildKit, gVisor plumbing, egress policy, timeout, and cleanup
   unchanged. Verify build-time secrets are absent from logs/image.
@@ -396,7 +400,7 @@ not every legacy version or Octane at once.
 |---|---|---:|
 | 0 | ~~Runtime abstraction~~ (shipped loop 780): `php-laravel.yaml`, PHP runtime value/detection/validation, doctor dispatch, build-plan selection tests | 3–5 |
 | 1 | ~~PHP base image~~ (shipped loop 782): `deploy/images/php` 8.5 + 8.6 matrix, Nginx/PHP-FPM/Composer/Node/extensions, `scripts/build-php-image.sh` Zot/kind path, `STRATUS_BUILD_BASE_IMAGE_PHP`, workflow SBOM/scan, fixture snapshot tests | 2–3 |
-| 2 | PHP Dockerfile/build plan: Composer/npm commands, cache mounts, build-time `.env` rule, BuildKit secrets, snapshot tests | 2–3 |
+| 2 | ~~PHP Dockerfile/build plan~~ (shipped loop 783): Composer/npm commands, cache mounts, temporary non-secret build `.env`, BuildKit secrets `composer_auth`/`npm_token`, runtime config-cache decision, env-filtered build plan, snapshot tests | 2–3 |
 | 3 | Runtime entrypoint/container: Nginx + PHP-FPM, `.env` renderer, `HTTPS`/proxy headers, logs, health, graceful stop, resource env aliases | 3–4 |
 | 4 | Application API/UI/CLI/MCP/OpenAPI/Terraform runtime value + PHP version setting + import/export/detection/onboarding | 2–3 |
 | 5 | Deploy lifecycle: migrate default, config/optimize behavior, zero-downtime fixture, rollback/wake | 1–2 |

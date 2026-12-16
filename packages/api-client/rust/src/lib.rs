@@ -106,6 +106,10 @@ pub struct BuildPlan {
     pub binary: String,
     pub binary_path: String,
     pub dockerfile: String,
+    pub deploy_command: String,
+    pub build_env: serde_json::Value,
+    pub build_secrets: Vec<String>,
+    pub config_cache: bool,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ManagedResource {
@@ -1976,8 +1980,8 @@ impl Client {
             .await
     }
     /// Show the deterministic build plan for an application
-    pub async fn get_build_plan(&self, application: &str) -> Result<BuildPlan, Error> {
-        self.request("GET", &format!("/applications/{application}/build-plan"), &[], None)
+    pub async fn get_build_plan(&self, application: &str, query: &[(&str, &str)]) -> Result<BuildPlan, Error> {
+        self.request("GET", &format!("/applications/{application}/build-plan"), query, None)
             .await
     }
     /// List managed caches for an application

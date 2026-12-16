@@ -9,7 +9,7 @@
 | Runtime | Build | Deploy | Scale-to-zero | Managed resources | Previews | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | Laravel Rust | yes | yes | yes | yes | yes | v0.1 supported |
-| PHP/Laravel | Phase 1 base image matrix + local build/load | planned | planned | yes (resource layer) | planned | v0.3 in development (`docs/37-laravel-php-runtime-plan.md`, ADR-0011; Phase 0 runtime abstraction loop 780, Phase 1 `deploy/images/php` 8.5/8.6 images + `scripts/build-php-image.sh` + `STRATUS_BUILD_BASE_IMAGE_PHP` loop 782) |
+| PHP/Laravel | Phase 2 build plan/Dockerfile | planned | planned | yes (resource layer) | planned | v0.3 in development (`docs/37-laravel-php-runtime-plan.md`, ADR-0011; Phase 0 runtime abstraction loop 780, Phase 1 `deploy/images/php` 8.5/8.6 images + `scripts/build-php-image.sh` + `STRATUS_BUILD_BASE_IMAGE_PHP` loop 782, Phase 2 build plan/Dockerfile with temp `.env`, BuildKit secrets, runtime config-cache decision loop 783) |
 | Node/Next | planned | planned | planned | yes | planned | v0.2+ |
 | Python | planned | planned | planned | yes | planned | later |
 | Go | planned | planned | planned | yes | planned | later |

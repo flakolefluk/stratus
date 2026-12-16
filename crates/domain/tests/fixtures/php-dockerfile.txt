@@ -1,0 +1,23 @@
+FROM ghcr.io/stratus/php:8.5-fpm-bookworm
+WORKDIR /workspace
+COPY --chown=1000:1000 . /workspace
+RUN \
+    --mount=type=cache,target=/root/.cache/composer \
+    --mount=type=cache,target=/root/.npm \
+    --mount=type=secret,id=composer_auth,required=false,mode=0444 \
+    --mount=type=secret,id=npm_token,required=false,mode=0444 \
+    set -eu; \
+    if [ -s /run/secrets/composer_auth ]; then export COMPOSER_AUTH="$(cat /run/secrets/composer_auth)"; fi; \
+    if [ -s /run/secrets/npm_token ]; then printf '//registry.npmjs.org/:_authToken=%s\n' "$(cat /run/secrets/npm_token)" > /tmp/stratus-npmrc; export NPM_CONFIG_USERCONFIG=/tmp/stratus-npmrc; fi; \
+    composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader && npm ci && npm run build; \
+    rm -f /workspace/.env /tmp/stratus-npmrc; \
+    mkdir -p storage bootstrap/cache
+ENV APP_ENV=production
+ENV APP_DEBUG=false
+ENV SERVER_PORT=8080
+ENV HTTPS=on
+# Config cache runs after runtime .env rendering: runtime
+ENV STRATUS_CONFIG_CACHE=runtime
+USER 1000:1000
+EXPOSE 8080
+CMD ["/usr/local/bin/php-entrypoint"]

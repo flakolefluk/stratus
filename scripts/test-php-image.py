@@ -68,6 +68,8 @@ def main() -> int:
     check('user: "1000:1000"' in spec, "runtime spec user")
     check('base_image: "ghcr.io/stratus/php:{php_version}-fpm-bookworm"' in spec, "runtime spec base image template")
     check('default: "/usr/local/bin/php-entrypoint"' in spec, "runtime spec entrypoint")
+    check("composer_auth" in spec and "npm_token" in spec, "runtime spec build secrets")
+    check("config_cache: runtime" in spec, "runtime spec config cache decision")
 
     # Dockerfile matrix and build arguments.
     check("ARG PHP_VERSION=8.5" in dockerfile, "Dockerfile default PHP_VERSION")

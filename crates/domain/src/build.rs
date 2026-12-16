@@ -4,6 +4,8 @@
 //! BuildKit: base image, cache mounts, user build commands, and the runtime
 //! entrypoint. It is intentionally a pure function so it can be snapshot-tested.
 
+use std::collections::BTreeMap;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BuildRuntime {
     LaravelRust { rust_version: String, node_version: String },
@@ -54,6 +56,72 @@ pub struct BuildSpec {
     pub cargo_cache: bool,
     pub composer_cache: bool,
     pub npm_cache: bool,
+    /// BuildKit secret mount ids available to the build (`composer_auth`,
+    /// `npm_token`). Mounted under `/run/secrets/<id>`, never baked into layers.
+    pub build_secrets: Vec<String>,
+    /// Non-secret build environment rendered into a temporary `.env` for the
+    /// build step and removed before the layer is committed.
+    pub build_env: BTreeMap<String, String>,
+    /// Whether config caching runs at build time (`php artisan optimize`).
+    /// Default is `false`: Laravel PHP renders `.env` from runtime env at
+    /// container start (Phase 3 entrypoint) and caches config there.
+    pub config_cache: bool,
+}
+
+/// Build environment keys that must never be rendered into a build `.env`.
+/// Mirrors the control plane's `sensitive_key` contract with a few extra
+/// credential shapes (access keys, auth blobs).
+pub fn sensitive_build_env_key(key: &str) -> bool {
+    let key = key.to_ascii_uppercase();
+
+    key.ends_with("_KEY")
+        || key.contains("SECRET")
+        || key.contains("TOKEN")
+        || key.contains("PASSWORD")
+        || key.contains("PRIVATE")
+        || key.contains("CREDENTIAL")
+        || key.contains("ACCESS_KEY")
+        || key.contains("AUTH")
+}
+
+fn valid_build_env_key(key: &str) -> bool {
+    !key.is_empty()
+        && key.len() <= 255
+        && !key.chars().next().is_some_and(|character| character.is_ascii_digit())
+        && key
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '_')
+}
+
+fn has_embedded_credentials(value: &str) -> bool {
+    let Some((_, rest)) = value.split_once("://") else {
+        return false;
+    };
+    let Some((authority, _)) = rest.split_once('@') else {
+        return false;
+    };
+    authority.contains(':')
+}
+
+fn valid_build_env_value(value: &str) -> bool {
+    value.len() <= 4096 && !value.chars().any(char::is_control) && !has_embedded_credentials(value)
+}
+
+/// Keep only non-secret build variables that are safe to render into a
+/// temporary build `.env`. Runtime secrets and credential-bearing URLs are
+/// dropped even if a caller passes them by mistake.
+pub fn non_secret_build_env(variables: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    variables
+        .iter()
+        .filter(|(key, value)| {
+            valid_build_env_key(key) && !sensitive_build_env_key(key) && valid_build_env_value(value)
+        })
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect()
+}
+
+fn shell_single_quote(value: &str) -> String {
+    value.replace('\'', "'\\''")
 }
 
 impl BuildSpec {
@@ -72,6 +140,9 @@ impl BuildSpec {
             cargo_cache: true,
             composer_cache: false,
             npm_cache: true,
+            build_secrets: Vec::new(),
+            build_env: BTreeMap::new(),
+            config_cache: false,
         }
     }
 
@@ -90,6 +161,9 @@ impl BuildSpec {
             cargo_cache: false,
             composer_cache: true,
             npm_cache: true,
+            build_secrets: vec!["composer_auth".to_string(), "npm_token".to_string()],
+            build_env: BTreeMap::new(),
+            config_cache: false,
         }
     }
 
@@ -192,7 +266,9 @@ fn render_php_dockerfile(spec: &BuildSpec, base_image: &str) -> String {
 
     dockerfile.push_str(&format!("FROM {base_image}\n"));
     dockerfile.push_str(&format!("WORKDIR {}\n", spec.workdir));
-    dockerfile.push_str(&format!("COPY . {}\n", spec.workdir));
+    // The PHP base image runs as uid 1000, so COPY must chown the workspace;
+    // a later `chown -R` as non-root would fail.
+    dockerfile.push_str(&format!("COPY --chown=1000:1000 . {}\n", spec.workdir));
 
     let mut mounts = Vec::new();
     if spec.composer_cache {
@@ -201,21 +277,71 @@ fn render_php_dockerfile(spec: &BuildSpec, base_image: &str) -> String {
     if spec.npm_cache {
         mounts.push("--mount=type=cache,target=/root/.npm".to_string());
     }
+    let secrets: Vec<&str> = spec
+        .build_secrets
+        .iter()
+        .map(String::as_str)
+        .filter(|id| {
+            !id.is_empty()
+                && id
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.'))
+        })
+        .collect();
+    for id in &secrets {
+        // `mode=0444` lets the non-root (uid 1000) base image read the mounted
+        // secret; missing secrets are optional so public builds still work.
+        mounts.push(format!("--mount=type=secret,id={id},required=false,mode=0444"));
+    }
 
-    let commands = spec.build_commands.join(" && ");
+    let mut script = vec!["set -eu".to_string()];
+    if secrets.contains(&"composer_auth") {
+        script.push(
+            "if [ -s /run/secrets/composer_auth ]; then export COMPOSER_AUTH=\"$(cat /run/secrets/composer_auth)\"; fi"
+                .to_string(),
+        );
+    }
+    if secrets.contains(&"npm_token") {
+        script.push(
+            "if [ -s /run/secrets/npm_token ]; then printf '//registry.npmjs.org/:_authToken=%s\\n' \"$(cat /run/secrets/npm_token)\" > /tmp/stratus-npmrc; export NPM_CONFIG_USERCONFIG=/tmp/stratus-npmrc; fi"
+                .to_string(),
+        );
+    }
+    let build_env = non_secret_build_env(&spec.build_env);
+    if !build_env.is_empty() {
+        let entries = build_env
+            .iter()
+            .map(|(key, value)| format!("'{}'", shell_single_quote(&format!("{key}={value}"))))
+            .collect::<Vec<_>>()
+            .join(" ");
+        script.push(format!("printf '%s\\n' {entries} > {}/.env", spec.workdir));
+    }
+    let mut commands = spec.build_commands.join(" && ");
+    if spec.config_cache {
+        commands.push_str(" && php artisan optimize");
+    }
+    script.push(commands);
+    script.push(format!("rm -f {}/.env /tmp/stratus-npmrc", spec.workdir));
+    script.push("mkdir -p storage bootstrap/cache".to_string());
+
     dockerfile.push_str("RUN");
     for mount in mounts {
         dockerfile.push_str(&format!(" \\\n    {mount}"));
     }
-    dockerfile.push_str(&format!(
-        " \\\n    {commands} \\\n    && mkdir -p storage bootstrap/cache \\\n    && chown -R 1000:1000 {}\n",
-        spec.workdir
-    ));
+    dockerfile.push_str(&format!(" \\\n    {}\n", script.join("; \\\n    ")));
 
     dockerfile.push_str("ENV APP_ENV=production\n");
     dockerfile.push_str("ENV APP_DEBUG=false\n");
     dockerfile.push_str(&format!("ENV SERVER_PORT={}\n", spec.port));
     dockerfile.push_str("ENV HTTPS=on\n");
+    dockerfile.push_str(&format!(
+        "# Config cache runs after runtime .env rendering: {}\n",
+        if spec.config_cache { "build" } else { "runtime" }
+    ));
+    dockerfile.push_str(&format!(
+        "ENV STRATUS_CONFIG_CACHE={}\n",
+        if spec.config_cache { "build" } else { "runtime" }
+    ));
     dockerfile.push_str("USER 1000:1000\n");
     dockerfile.push_str(&format!("EXPOSE {}\n", spec.port));
     dockerfile.push_str(&format!("CMD [\"{}\"]\n", spec.start_command()));
@@ -327,7 +453,8 @@ mod tests {
         assert!(dockerfile.contains("ENV APP_ENV=production"));
         assert!(dockerfile.contains("ENV SERVER_PORT=8080"));
         assert!(dockerfile.contains("ENV HTTPS=on"));
-        assert!(dockerfile.contains("chown -R 1000:1000 /workspace"));
+        assert!(dockerfile.contains("COPY --chown=1000:1000 . /workspace"));
+        assert!(!dockerfile.contains("chown -R 1000:1000 /workspace"));
         assert!(dockerfile.contains("USER 1000:1000"));
         assert!(dockerfile.contains("CMD [\"/usr/local/bin/php-entrypoint\"]"));
     }
@@ -351,5 +478,131 @@ mod tests {
             assert_eq!(spec.runtime.base_image(), expected);
             assert!(render_dockerfile(&spec).starts_with(&format!("FROM {expected}\n")));
         }
+    }
+
+    #[test]
+    fn php_dockerfile_matches_snapshot() {
+        assert_eq!(
+            render_dockerfile(&BuildSpec::laravel_php("8.5")),
+            include_str!("../tests/fixtures/php-dockerfile.txt")
+        );
+    }
+
+    #[test]
+    fn php_plan_declares_buildkit_secrets_and_runtime_config_cache() {
+        let spec = BuildSpec::laravel_php("8.5");
+        assert_eq!(spec.build_secrets, ["composer_auth", "npm_token"]);
+        assert!(!spec.config_cache);
+
+        let dockerfile = render_dockerfile(&spec);
+        assert!(dockerfile.contains("--mount=type=secret,id=composer_auth,required=false,mode=0444"));
+        assert!(dockerfile.contains("--mount=type=secret,id=npm_token,required=false,mode=0444"));
+        assert!(!dockerfile.contains("ARG "));
+        assert!(dockerfile.contains("ENV STRATUS_CONFIG_CACHE=runtime"));
+        assert!(!dockerfile.contains("php artisan optimize"));
+        assert!(!dockerfile.contains("config:cache"));
+    }
+
+    #[test]
+    fn php_build_env_is_temporary_secret_filtered_and_snapshotted() {
+        let mut spec = BuildSpec::laravel_php("8.5");
+        spec.build_env = BTreeMap::from([
+            ("APP_NAME".to_string(), "Probe O'Reilly".to_string()),
+            ("ASSET_URL".to_string(), "https://cdn.example.test".to_string()),
+            ("APP_KEY".to_string(), "base64:secret-key".to_string()),
+            (
+                "DATABASE_URL".to_string(),
+                "postgres://user:pass@db:5432/app".to_string(),
+            ),
+            ("STRIPE_SECRET".to_string(), "sk_live_secret".to_string()),
+            ("NPM_TOKEN".to_string(), "npm-secret-token".to_string()),
+            ("DB_PASSWORD".to_string(), "hunter2".to_string()),
+            ("BAD-KEY".to_string(), "invalid-key".to_string()),
+            ("NEWLINE".to_string(), "a\nb".to_string()),
+        ]);
+
+        let dockerfile = render_dockerfile(&spec);
+
+        assert_eq!(
+            dockerfile,
+            include_str!("../tests/fixtures/php-dockerfile-build-env.txt")
+        );
+        assert!(!dockerfile.contains("base64:secret-key"));
+        assert!(!dockerfile.contains("postgres://user:pass@db:5432/app"));
+        assert!(!dockerfile.contains("sk_live_secret"));
+        assert!(!dockerfile.contains("npm-secret-token"));
+        assert!(!dockerfile.contains("hunter2"));
+        assert!(!dockerfile.contains("BAD-KEY"));
+        assert!(!dockerfile.contains("COPY .env"));
+
+        let build = dockerfile.find("printf '%s\\n' 'APP_NAME=").expect("build .env step");
+        let commands = dockerfile.find("composer install").expect("build commands");
+        let cleanup = dockerfile.find("rm -f /workspace/.env").expect("build cleanup");
+        let env = dockerfile.find("\nENV APP_ENV=production").expect("runtime env");
+        assert!(build < commands);
+        assert!(commands < cleanup);
+        assert!(cleanup < env);
+    }
+
+    #[test]
+    fn non_secret_build_env_filters_runtime_secrets_and_credentials() {
+        let variables = BTreeMap::from([
+            ("APP_NAME".to_string(), "Siren".to_string()),
+            ("APP_URL".to_string(), "https://siren.example.test".to_string()),
+            ("DATABASE_URL".to_string(), "postgres://app:secret@db/siren".to_string()),
+            ("REDIS_URL".to_string(), "redis://cache:6379".to_string()),
+            ("APP_KEY".to_string(), "base64:abc".to_string()),
+            ("GITHUB_TOKEN".to_string(), "ghp_abc".to_string()),
+            ("AWS_ACCESS_KEY_ID".to_string(), "AKIA".to_string()),
+            ("COMPOSER_AUTH".to_string(), "{}".to_string()),
+            ("1BAD".to_string(), "x".to_string()),
+            ("MULTILINE".to_string(), "a\nb".to_string()),
+        ]);
+
+        let filtered = non_secret_build_env(&variables);
+
+        assert_eq!(
+            filtered.keys().cloned().collect::<Vec<_>>(),
+            ["APP_NAME", "APP_URL", "REDIS_URL"]
+        );
+        assert_eq!(filtered["APP_URL"], "https://siren.example.test");
+        assert_eq!(filtered["REDIS_URL"], "redis://cache:6379");
+    }
+
+    #[test]
+    fn php_config_cache_can_be_built_into_the_image() {
+        let mut spec = BuildSpec::laravel_php("8.5");
+        spec.config_cache = true;
+
+        let dockerfile = render_dockerfile(&spec);
+
+        assert!(dockerfile.contains("npm run build && php artisan optimize"));
+        assert!(dockerfile.contains("ENV STRATUS_CONFIG_CACHE=build"));
+        assert!(dockerfile.contains("# Config cache runs after runtime .env rendering: build"));
+    }
+
+    #[test]
+    fn php_custom_build_commands_override_the_defaults() {
+        let mut spec = BuildSpec::laravel_php("8.5");
+        spec.build_commands = vec!["composer install --no-scripts".to_string()];
+
+        let dockerfile = render_dockerfile(&spec);
+
+        assert!(dockerfile.contains("composer install --no-scripts;"));
+        assert!(!dockerfile.contains("npm ci"));
+        assert!(dockerfile.contains("rm -f /workspace/.env /tmp/stratus-npmrc"));
+    }
+
+    #[test]
+    fn rust_dockerfile_has_no_php_secret_mounts_or_build_env() {
+        let mut spec = BuildSpec::laravel_rust("siren");
+        spec.build_env = BTreeMap::from([("APP_NAME".to_string(), "ignored".to_string())]);
+
+        let dockerfile = render_dockerfile(&spec);
+
+        assert!(!dockerfile.contains("type=secret"));
+        assert!(!dockerfile.contains("STRATUS_CONFIG_CACHE"));
+        assert!(!dockerfile.contains(".env"));
+        assert!(!dockerfile.contains("APP_NAME"));
     }
 }

@@ -4,11 +4,14 @@
 //! the deterministic Dockerfile. This module joins the two and executes the
 //! build through `buildctl`.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
-use stratus_domain::{BuildSpec, RuntimeKind, render_dockerfile, render_dockerfile_with_base};
+use stratus_domain::{
+    BuildSpec, RuntimeKind, non_secret_build_env, render_dockerfile, render_dockerfile_with_base,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BuildPlan {
@@ -18,6 +21,12 @@ pub struct BuildPlan {
     pub dockerfile: String,
     /// Default pre-rollout command for the generated image.
     pub deploy_command: String,
+    /// Non-secret build environment rendered into the PHP build `.env`.
+    pub build_env: BTreeMap<String, String>,
+    /// BuildKit secret mount ids declared by the Dockerfile.
+    pub build_secrets: Vec<String>,
+    /// Whether config caching runs at build time instead of runtime.
+    pub config_cache: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,10 +112,26 @@ pub fn base_image_override(runtime: &str, lookup: impl Fn(&str) -> Option<String
     }
 }
 
+/// Resolve whether a runtime bakes Laravel's config cache at build time.
+///
+/// The default is runtime caching: the PHP entrypoint renders `.env` from
+/// runtime env and runs `php artisan optimize` after it. `STRATUS_PHP_CONFIG_CACHE=build`
+/// opts back into build-time caching for apps whose build env matches runtime.
+pub fn config_cache_override(runtime: &str, lookup: impl Fn(&str) -> Option<String>) -> bool {
+    match RuntimeKind::parse(runtime) {
+        Some(RuntimeKind::LaravelPhp) => lookup("STRATUS_PHP_CONFIG_CACHE")
+            .map(|value| value.trim().eq_ignore_ascii_case("build"))
+            .unwrap_or(false),
+        _ => false,
+    }
+}
+
 /// Build a plan for an application's runtime identifier.
 ///
 /// Unknown values fall back to Laravel Rust; API validation rejects them
-/// before an application reaches the build pipeline.
+/// before an application reaches the build pipeline. `build_env` is the
+/// environment's variables; only non-secret entries become the PHP build
+/// `.env`.
 pub fn plan_for_runtime(
     runtime: &str,
     application_slug: &str,
@@ -116,10 +141,39 @@ pub fn plan_for_runtime(
     base_image: Option<&str>,
     commands: Option<Vec<String>>,
 ) -> BuildPlan {
+    plan_for_runtime_with_env(
+        runtime,
+        application_slug,
+        commit,
+        binary,
+        registry,
+        base_image,
+        commands,
+        None,
+    )
+}
+
+/// Build a plan with an explicit environment-variable map for PHP build `.env`.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_for_runtime_with_env(
+    runtime: &str,
+    application_slug: &str,
+    commit: &str,
+    binary: &str,
+    registry: &str,
+    base_image: Option<&str>,
+    commands: Option<Vec<String>>,
+    build_env: Option<&BTreeMap<String, String>>,
+) -> BuildPlan {
     let runtime = RuntimeKind::parse(runtime).unwrap_or(RuntimeKind::DEFAULT);
     let mut spec = BuildSpec::for_runtime(runtime, binary);
     if let Some(commands) = commands {
         spec.build_commands = commands;
+    }
+    if runtime == RuntimeKind::LaravelPhp {
+        let env = build_env.cloned().unwrap_or_default();
+        spec.build_env = non_secret_build_env(&env);
+        spec.config_cache = config_cache_override(runtime.as_str(), |key| std::env::var(key).ok());
     }
 
     let dockerfile = match base_image {
@@ -133,6 +187,9 @@ pub fn plan_for_runtime(
         binary_path: spec.binary_path(),
         dockerfile,
         deploy_command: spec.deploy_command(),
+        build_env: spec.build_env.clone(),
+        build_secrets: spec.build_secrets.clone(),
+        config_cache: spec.config_cache,
     }
 }
 
@@ -428,6 +485,90 @@ mod tests {
                 .starts_with("FROM host.docker.internal:5050/stratus/php:8.5-fpm-bookworm")
         );
         assert!(plan.dockerfile.contains("CMD [\"/usr/local/bin/php-entrypoint\"]"));
+    }
+
+    #[test]
+    fn php_plan_exposes_secret_mounts_and_filters_build_env() {
+        let env = BTreeMap::from([
+            ("APP_NAME".to_string(), "Acme".to_string()),
+            ("APP_URL".to_string(), "https://acme.example.test".to_string()),
+            ("APP_KEY".to_string(), "base64:secret".to_string()),
+            ("DATABASE_URL".to_string(), "postgres://u:p@db/acme".to_string()),
+            ("STRIPE_SECRET".to_string(), "sk_live".to_string()),
+        ]);
+        let plan = plan_for_runtime_with_env(
+            "php-laravel",
+            "acme-php",
+            "abc123",
+            "acme-php",
+            "stratus-registry:5000",
+            None,
+            None,
+            Some(&env),
+        );
+
+        assert_eq!(
+            plan.build_env.keys().cloned().collect::<Vec<_>>(),
+            ["APP_NAME", "APP_URL"]
+        );
+        assert_eq!(plan.build_secrets, ["composer_auth", "npm_token"]);
+        assert!(!plan.config_cache);
+        assert!(plan.dockerfile.contains("'APP_NAME=Acme' 'APP_URL=https://acme.example.test' > /workspace/.env"));
+        assert!(!plan.dockerfile.contains("base64:secret"));
+        assert!(!plan.dockerfile.contains("postgres://u:p@db/acme"));
+        assert!(!plan.dockerfile.contains("sk_live"));
+        assert!(plan.dockerfile.contains("--mount=type=secret,id=composer_auth"));
+        assert!(plan.dockerfile.contains("ENV STRATUS_CONFIG_CACHE=runtime"));
+    }
+
+    #[test]
+    fn rust_plan_keeps_no_php_build_env_or_secret_mounts() {
+        let env = BTreeMap::from([("APP_NAME".to_string(), "Siren".to_string())]);
+        let plan = plan_for_runtime_with_env(
+            "laravel-rust",
+            "siren",
+            "abc123",
+            "siren",
+            "stratus-registry:5000",
+            None,
+            None,
+            Some(&env),
+        );
+
+        assert!(plan.build_env.is_empty());
+        assert!(plan.build_secrets.is_empty());
+        assert!(!plan.config_cache);
+        assert!(!plan.dockerfile.contains("type=secret"));
+        assert!(!plan.dockerfile.contains("STRATUS_CONFIG_CACHE"));
+        assert!(!plan.dockerfile.contains(".env"));
+    }
+
+    #[test]
+    fn config_cache_override_defaults_to_runtime() {
+        assert!(!config_cache_override("php-laravel", |_| None));
+        assert!(!config_cache_override("php-laravel", |_| Some("runtime".to_string())));
+        assert!(!config_cache_override("php-laravel", |_| Some("off".to_string())));
+        assert!(config_cache_override("php-laravel", |_| Some("build".to_string())));
+        assert!(config_cache_override("php-laravel", |_| Some(" BUILD ".to_string())));
+        assert!(!config_cache_override("laravel-rust", |_| Some("build".to_string())));
+    }
+
+    #[test]
+    fn php_plan_can_override_build_commands_and_toggle_config_cache() {
+        let plan = plan_for_runtime_with_env(
+            "php-laravel",
+            "acme-php",
+            "abc123",
+            "acme-php",
+            "stratus-registry:5000",
+            None,
+            Some(vec!["composer install --no-scripts".to_string()]),
+            None,
+        );
+
+        assert!(plan.dockerfile.contains("composer install --no-scripts;"));
+        assert!(!plan.dockerfile.contains("npm ci"));
+        assert_eq!(plan.deploy_command, "php artisan migrate --force");
     }
 
     #[test]

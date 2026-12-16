@@ -40,6 +40,7 @@
 | `STRATUS_SOURCE_ROOT` | `apps/control-plane/src/http/handlers/deploy.rs`, `scripts/dev.sh` |
 | `STRATUS_BUILD_BASE_IMAGE` | `apps/control-plane/src/http/handlers/deploy.rs`, `scripts/dev.sh` |
 | `STRATUS_BUILD_BASE_IMAGE_PHP` | `apps/control-plane/src/http/handlers/deploy.rs`, `apps/control-plane/src/http/handlers/build_plans.rs` |
+| `STRATUS_PHP_CONFIG_CACHE` | `apps/control-plane/src/services/build.rs` |
 | `STRATUS_SECRET_KEY_FILE` | `crates/secrets/src/lib.rs`, `deploy/helm/stratus/templates/control-plane.yaml`, `deploy/helm/stratus/templates/operator.yaml` |
 | `STRATUS_DEFAULT_REGION` | `deploy/helm/stratus/templates/configmap.yaml`, `scripts/dev.sh` |
 | `STRATUS_BASE_DOMAIN` | `apps/control-plane/src/http/handlers/applications.rs`, `apps/control-plane/src/http/handlers/environments.rs`, `apps/control-plane/src/services/agent_docs.rs`, `apps/control-plane/src/services/reverb.rs` (+3) |

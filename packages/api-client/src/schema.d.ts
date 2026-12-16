@@ -4398,6 +4398,12 @@ export interface components {
             binary: string;
             binary_path: string;
             dockerfile: string;
+            deploy_command: string;
+            build_env: {
+                [key: string]: string;
+            };
+            build_secrets: string[];
+            config_cache: boolean;
         };
         Environment: {
             id: number;
@@ -5642,7 +5648,10 @@ export interface operations {
     };
     getBuildPlan: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Include this environment's non-secret variables in the PHP build `.env` */
+                environment?: string;
+            };
             header?: never;
             path: {
                 application: components["parameters"]["ApplicationSlug"];

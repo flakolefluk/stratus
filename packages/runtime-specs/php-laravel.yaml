@@ -36,8 +36,11 @@ build:
   secrets:
     - composer_auth
     - npm_token
+  config_cache: runtime # build-time config cache is skipped; the runtime entrypoint runs `php artisan optimize` after rendering `.env`
   env:
-    # Non-secret build env only; never bake runtime secrets.
+    # Non-secret build env only, rendered into a temporary `.env` during the RUN
+    # and removed before the layer commits. Never runtime secrets.
+    # Filtered out: APP_KEY, *_SECRET, *_TOKEN, *_PASSWORD, *_KEY, credential URLs.
   timeout_seconds: 1800
 
 deploy:

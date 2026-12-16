@@ -11475,3 +11475,64 @@ image matrix (2 tags, 19 extensions) matches fixture, runtime spec, workflow,
 and local path`. Probe app/pod/temp files cleaned; Zot retains the built
 `stratus/php:8.5-fpm-bookworm` tag for Phase 2. Disk ~4.1 GB free on `/`
 (~3.6 GB in the Docker VM); tree clean.
+
+## Laravel PHP runtime Phase 2 — build plan and Dockerfile (loop 783)
+
+Shipped `docs/37` Phase 2 in `stratus-domain` and the control plane:
+
+- PHP Dockerfile declares optional BuildKit secret mounts for `composer_auth`
+  and `npm_token` (`mode=0444` for the uid-1000 base image), exports
+  `COMPOSER_AUTH` from the mounted secret and writes a temporary
+  `/tmp/stratus-npmrc` for npm. Non-secret build env renders a temporary
+  `/workspace/.env` (`BuildSpec.build_env`, single-quoted safely) and is
+  removed before the RUN layer commits. Secret keys (`*_KEY`, `*_SECRET`,
+  `*_TOKEN`, `*_PASSWORD`, `*_PRIVATE`, `*_AUTH`, `*_CREDENTIAL`), credential
+  URLs, invalid keys, and control characters are filtered out.
+- Config cache decision: build-time config caching is skipped by default
+  (`ENV STRATUS_CONFIG_CACHE=runtime`); the Phase 3 entrypoint runs
+  `php artisan optimize` after rendering runtime `.env`.
+  `STRATUS_PHP_CONFIG_CACHE=build` opts into build-time `php artisan optimize`.
+  Laravel Rust plans/Dockerfiles are unchanged.
+- `BuildPlan` exposes `build_env`, `build_secrets`, and `config_cache`;
+  `GET /api/applications/{app}/build-plan?environment=<slug>` and deploy-time
+  PHP plans hydrate only that environment's non-secret variables. Per-app
+  `build_commands` still override. OpenAPI, generated Rust client, and TS
+  schema updated.
+- Fixed a real build bug found live: the PHP base image runs as uid 1000, so
+  `COPY --chown=1000:1000 . /workspace` replaces the non-root-failing
+  `chown -R 1000:1000 /workspace`.
+- Added deterministic Dockerfile snapshots in
+  `crates/domain/tests/fixtures/php-dockerfile*.txt`; updated
+  `packages/runtime-specs/php-laravel.yaml`, `scripts/test-php-image.py`, and
+  `docs/17`.
+
+Verified live on kind (control plane rebuilt via watchdog 1m13s, restarted
+detached):
+
+```
+POST /api/applications (php-phase2-probe, runtime php-laravel) -> 200
+PATCH build_commands -> 200
+POST /api/applications/php-phase2-probe/environments (probe) -> 200 with
+  APP_NAME/ASSET_URL plus APP_KEY/DATABASE_URL/STRIPE_SECRET/NPM_TOKEN
+GET .../build-plan?environment=probe -> 200: build_env only APP_NAME+ASSET_URL,
+  build_secrets [composer_auth, npm_token], config_cache false,
+  Dockerfile secret mounts + printf .env + rm -f .env + ENV STRATUS_CONFIG_CACHE=runtime;
+  no secret values in plan JSON or Dockerfile
+GET .../build-plan -> 200 empty build_env; ?environment=missing -> 404
+GET /api/applications/siren/build-plan -> 200 unchanged Rust Dockerfile
+  (no secret mounts, no .env, no STRATUS_CONFIG_CACHE)
+BuildKit 0.35.1 built the generated Dockerfile against Zot
+  host.docker.internal:5050/stratus/php:8.5-fpm-bookworm with both secrets:
+  build verified .env had only APP_NAME/ASSET_URL (no APP_KEY/DATABASE_URL/
+  STRIPE_SECRET/NPM_TOKEN), secret hashes matched COMPOSER_AUTH + npmrc;
+  final tar had no workspace/.env, /tmp/stratus-npmrc, or secret strings;
+  build log had no secret values. A second build without --secret succeeded
+  with optional mounts and the same .env cleanup.
+DELETE /api/applications/php-phase2-probe -> 204; apps [siren], no probe CRs/secrets
+buildkit container removed; 6 pods, 0 Jobs, /up + staging HTTP/HTTPS 200;
+disk ~4.0 GB free host / ~2.7 GB Docker VM
+```
+
+Tests: domain **50** (+7), control-plane **335** (+4), operator 31,
+php-image 1; `cargo fmt --check`, clippy, domain/control-plane tests, and
+`test-php-image.py` pass.

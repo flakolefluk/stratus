@@ -13,7 +13,10 @@ pub mod preview;
 pub mod runtime;
 
 pub use autoscale::Runtime;
-pub use build::{BuildRuntime, BuildSpec, render_dockerfile, render_dockerfile_with_base};
+pub use build::{
+    BuildRuntime, BuildSpec, non_secret_build_env, render_dockerfile, render_dockerfile_with_base,
+    sensitive_build_env_key,
+};
 pub use deploy::{DeploymentState, TransitionError};
 pub use env::{EnvSource, EnvVar, ResolvedEnv, resolve};
 pub use orchestrator::{DeployEvent, DeploymentRun};

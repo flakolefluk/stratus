@@ -982,6 +982,12 @@ paths:
     get:
       operationId: getBuildPlan
       summary: Show the deterministic build plan for an application
+      parameters:
+        - name: environment
+          in: query
+          schema:
+            type: string
+          description: Include this environment's non-secret variables in the PHP build `.env`
       responses:
         "200":
           description: Build plan
@@ -8782,7 +8788,7 @@ components:
           description: Runtime identifier; unknown values are rejected with 422
     BuildPlan:
       type: object
-      required: [image, binary, binary_path, dockerfile]
+      required: [image, binary, binary_path, dockerfile, deploy_command, build_env, build_secrets, config_cache]
       properties:
         image:
           type: string
@@ -8792,6 +8798,18 @@ components:
           type: string
         dockerfile:
           type: string
+        deploy_command:
+          type: string
+        build_env:
+          type: object
+          additionalProperties:
+            type: string
+        build_secrets:
+          type: array
+          items:
+            type: string
+        config_cache:
+          type: boolean
     Environment:
       type: object
       required: [id, application_id, name, slug, branch, status]

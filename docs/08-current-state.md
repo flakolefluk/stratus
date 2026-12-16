@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **782 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **783 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -185,6 +185,7 @@
 > - **780** Laravel PHP runtime Phase 0 (`php-laravel.yaml`, runtime validation/detection/build-plan/doctor dispatch, CLI/MCP/OpenAPI)
 > - **781** ralph sentinel false-positive fix + cache cleanup
 > - **782** Laravel PHP runtime Phase 1 (PHP 8.5/8.6 base image matrix, Nginx/PHP-FPM/Composer/Node/extensions, local Zot/kind build path, `STRATUS_BUILD_BASE_IMAGE_PHP`)
+> - **783** Laravel PHP runtime Phase 2 (PHP Dockerfile/build plan: Composer/npm commands, cache mounts, temporary non-secret `.env`, optional BuildKit secrets `composer_auth`/`npm_token`, runtime config-cache decision, env-filtered build plan, `COPY --chown` non-root fix, Dockerfile snapshots)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -251,9 +252,9 @@
   (`/Volumes/PortableSSD/stratus-zot/registry`) and serves `siren`
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, pushed loop 782); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~4.1 GB free** on `/` (~3.6 GB in the
-  Docker VM) after loop-782 image/build-cache cleanup; control plane
-  rebuilt/restarted at loop 782 (PHP Phase 1, `STRATUS_BUILD_BASE_IMAGE_PHP`
+  with the `stratus-ca` issuer; disk **~4.0 GB free** on `/` (~2.7 GB in the
+  Docker VM) after loop-783 build/temp cleanup; control plane
+  rebuilt/restarted at loop 783 (PHP Phase 2, `STRATUS_BUILD_BASE_IMAGE_PHP`
   in `/tmp/start-cp-keyfile.sh`), CLI/MCP rebuilt at loop 780
   (291 MCP tools, `ship`/`app-update --runtime`); operator
   restarted at loop 767 with the same
@@ -290,8 +291,10 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **43**, **331** control-plane + 31 operator (490 total), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
-  291 MCP tools, CLI 5, fleet rehearsal 2, secret-scan/release-artifacts 6, docs-site 5; Rust client 242 models / 362 methods; 362 REST
+- **Tests:** domain **50**, **335** control-plane + 31 operator,
+  Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
+  291 MCP tools, CLI 5, fleet rehearsal 2, secret-scan/release-artifacts 6,
+  docs-site 5; Rust client 242 models / 362 methods; 362 REST
   operations, 263 schemas, 307 CLI commands, 14 MCP resources, 11 prompts.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
@@ -317,6 +320,27 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 783 shipped:** Laravel PHP runtime Phase 2 (PHP build plan/Dockerfile).
+  `BuildSpec` carries `build_env`, `build_secrets` (`composer_auth`,
+  `npm_token`), and `config_cache`; PHP Dockerfile has optional BuildKit secret
+  mounts (`mode=0444`), exports `COMPOSER_AUTH`/temporary `npmrc`, renders
+  non-secret `.env` (filters keys/tokens/credentials/invalid entries) and
+  removes it before layer commit, and skips config cache by default
+  (`ENV STRATUS_CONFIG_CACHE=runtime`; `STRATUS_PHP_CONFIG_CACHE=build` opt-in).
+  Fixed non-root `COPY --chown=1000:1000 . /workspace` (removed failing
+  `chown -R`, caught live). `BuildPlan` exposes the new fields;
+  `build-plan?environment=<slug>` and deploy-time PHP plans hydrate only
+  non-secret environment variables; OpenAPI/Rust client/TS schema, fixture
+  snapshots, runtime spec, docs 07/08/17/19/30/31/37 updated. Verified live:
+  probe app/env plan filtered APP_KEY/DATABASE_URL/STRIPE_SECRET/NPM_TOKEN and
+  showed only APP_NAME/ASSET_URL; unknown env 404; Rust plan unchanged;
+  BuildKit 0.35.1 built the generated Dockerfile against Zot PHP 8.5 with both
+  secrets and verified `.env` contents/hashes, final tar/log free of `.env`,
+  npmrc, and secrets; second build without secrets succeeded; probe app/CR/
+  secrets and BuildKit container cleaned. Tests domain **50** (+7),
+  control-plane **335** (+4), operator 31, php-image 1; fmt/clippy/tests clean.
+  6 pods, 0 Jobs, health/staging HTTP+HTTPS 200, disk ~4.0 GB free on `/`
+  (~2.7 GB Docker VM). Next: Phase 3 runtime entrypoint/container.
 - **Loop 782 shipped:** Laravel PHP runtime Phase 1 (`docs/37` §4.1/§8).
   Added `deploy/images/php/` (Debian bookworm PHP-FPM 8.5/8.6 matrix with
   `NODE_VERSION` 22/24 build arg, Nginx, Composer 2, MySQL/Postgres clients,
@@ -3856,21 +3880,30 @@ vertical slice.
 > fixture snapshot test; built 8.5, pushed to local Zot, and verified in a kind
 > Pod. Details in `docs/07` and the loop 782 entry above.
 >
-> **Next candidate — Laravel PHP runtime, Phase 2 (PHP Dockerfile/build plan).**
-> Follow `docs/37` §4.2/§8:
-> 1. Extend `stratus-domain` PHP build plan/Dockerfile with build-time `.env`
->    from non-secret build env only (never bake runtime secrets), the
->    documented config-cache decision (`php artisan optimize` after runtime
->    env vs skip `config:cache`), and BuildKit secret mounts for
->    `composer_auth`/`npm_token` (never build args/layers/logs).
-> 2. Keep per-application `build_commands` override and Laravel Rust plan
->    unchanged; add deterministic fixture/snapshot tests for the PHP
->    Dockerfile (commands, cache mounts, secret mounts, `.env` hygiene).
-> 3. If disk headroom allows, build a small PHP fixture from the generated
->    Dockerfile against the Zot PHP base image; otherwise verify build-plan
->    API output live and note the build proof for the next slice.
-> 4. Update docs/07/08/19 and docs/37 Phase 2 status; clean up temp images/
->    targets.
+> **Shipped at loop 783 — Laravel PHP runtime, Phase 2 (build plan/Dockerfile).**
+> `stratus-domain` PHP Dockerfile with Composer/npm commands, cache mounts,
+> temporary non-secret build `.env`, optional BuildKit secrets
+> `composer_auth`/`npm_token`, runtime config-cache decision
+> (`STRATUS_CONFIG_CACHE=runtime`, `STRATUS_PHP_CONFIG_CACHE=build` opt-in);
+> `BuildPlan` exposes `build_env`/`build_secrets`/`config_cache`;
+> `build-plan?environment=` and deploy hydrate non-secret variables; `COPY
+> --chown=1000:1000` non-root fix; snapshot fixtures. Verified live with
+> BuildKit against Zot PHP 8.5; details in `docs/07` and the loop 783 entry above.
+>
+> **Next candidate — Laravel PHP runtime, Phase 3 (runtime entrypoint/container).**
+> Follow `docs/37` §5 / §8:
+> 1. Implement the real `php-entrypoint` (currently Phase 1 stub): render
+>    `/workspace/.env` from runtime env only (0600, owner 1000), ensure
+>    `storage/`/`bootstrap/cache/`, run `php artisan optimize` only when
+>    `STRATUS_CONFIG_CACHE=runtime` (after `.env` render), start Nginx on 8080 +
+>    PHP-FPM with supervisor/graceful SIGTERM drain, forward logs, compute
+>    PHP-FPM children from memory (`PHP_FPM_MAX_CHILDREN` override).
+> 2. Keep `deploy/images/php` fixture (`php-entrypoint --check`), update
+>    `docs/37` Phase 3 status, `deploy/images/php/README.md`, `docs/07/08/19`
+>    (and `docs/30`/`31` if the phase advances).
+> 3. Verify live with a small PHP/Laravel fixture container from the Zot PHP
+>    base image (`.env` rendering, `/up` 200, Nginx+PHP-FPM, clean shutdown;
+>    resource `DB_*`/`REDIS_*`/`REVERB_*` aliases can land in Phase 4 if larger).
 >
 > Keep disk headroom in mind (~4.1 GB free on `/`; use the SSD target
 > `/Volumes/PortableSSD/stratus-release-target` and `/Volumes/PortableSSD/stratus-ci-target`).
