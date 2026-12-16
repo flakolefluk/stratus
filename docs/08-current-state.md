@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **783 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **784 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -186,6 +186,7 @@
 > - **781** ralph sentinel false-positive fix + cache cleanup
 > - **782** Laravel PHP runtime Phase 1 (PHP 8.5/8.6 base image matrix, Nginx/PHP-FPM/Composer/Node/extensions, local Zot/kind build path, `STRATUS_BUILD_BASE_IMAGE_PHP`)
 > - **783** Laravel PHP runtime Phase 2 (PHP Dockerfile/build plan: Composer/npm commands, cache mounts, temporary non-secret `.env`, optional BuildKit secrets `composer_auth`/`npm_token`, runtime config-cache decision, env-filtered build plan, `COPY --chown` non-root fix, Dockerfile snapshots)
+> - **784** Laravel PHP runtime Phase 3 (real `php-entrypoint`: runtime-only `.env` 0600, storage/bootstrap dirs, runtime `artisan optimize`, memory-based PHP-FPM workers, Nginx+PHP-FPM supervision/log forwarding, graceful SIGTERM drain, `STOPSIGNAL SIGTERM`)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -251,9 +252,11 @@
   on `127.0.0.1:5050` with a fresh SSD registry tree
   (`/Volumes/PortableSSD/stratus-zot/registry`) and serves `siren`
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
-  `stratus/php` (`8.5-fpm-bookworm`, pushed loop 782); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~4.0 GB free** on `/` (~2.7 GB in the
-  Docker VM) after loop-783 build/temp cleanup; control plane
+  `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784);
+  cert-manager v1.21.3
+  with the `stratus-ca` issuer; disk **~3.2 GB free** on `/` after loop-784
+  image/fixture cleanup (local PHP/fixture images pruned; build targets
+  absent); control plane
   rebuilt/restarted at loop 783 (PHP Phase 2, `STRATUS_BUILD_BASE_IMAGE_PHP`
   in `/tmp/start-cp-keyfile.sh`), CLI/MCP rebuilt at loop 780
   (291 MCP tools, `ship`/`app-update --runtime`); operator
@@ -320,6 +323,26 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 784 shipped:** Laravel PHP runtime Phase 3 (`docs/37` §5.1).
+  Replaced the `php-entrypoint` stub with the runtime supervisor: renders
+  `/workspace/.env` atomically from container runtime env (0600, uid 1000,
+  escaped values, base-image/Kubernetes service-link/internal vars filtered),
+  creates `storage/` + `bootstrap/cache/` dirs, runs `php artisan optimize`
+  after the render only for `STRATUS_CONFIG_CACHE=runtime`, computes PHP-FPM
+  `pm.max_children` from cgroup v2/v1 memory (`floor(mb/30)`, clamp 2-512,
+  default 4, `PHP_FPM_MAX_CHILDREN` override), starts Nginx 8080 + PHP-FPM
+  with runtime `/tmp/stratus/php-fpm.conf`, tails
+  `storage/logs/laravel.log` to stdout, and drains gracefully on
+  SIGTERM/INT/QUIT (SIGQUIT to children, timeout, escalation). Dockerfile adds
+  `STOPSIGNAL SIGTERM` (upstream php-fpm inherits SIGQUIT). Updated README,
+  test-php-image Phase 3 assertions, docs 07/08/16/17/19/30/31/37. Verified
+  locally and live in kind from the Zot PHP base with a throwaway fixture:
+  `.env` 0600/1000 with only 5 injected keys, `/up` 200, optimize marker
+  after `.env`, pm.max_children=17 on 512Mi, log tail forwarded, TERM ->
+  pod Succeeded exit 0; fixture/repo/tags/images cleaned. Tests unchanged
+  (php-image 1 extended; domain 50, control-plane 335, operator 31); 6 pods,
+  0 Jobs, health/staging HTTP+HTTPS 200, disk ~3.2 GB free. Next: Phase 4
+  deploy lifecycle wiring, PHP version setting, resource aliases.
 - **Loop 783 shipped:** Laravel PHP runtime Phase 2 (PHP build plan/Dockerfile).
   `BuildSpec` carries `build_env`, `build_secrets` (`composer_auth`,
   `npm_token`), and `config_cache`; PHP Dockerfile has optional BuildKit secret
@@ -3006,10 +3029,11 @@ Staging's env carries `SERVER_HOST=0.0.0.0` and `SERVER_PORT=8080` from loop 351
 ## Resume prompt (after compaction)
 
 Read `AGENTS.md`, this file, then `docs/09-session-performance.md`. Run the
-restart recipe and live checks below. Current state: 6 pods, deployment 250 on
+restart recipe and live checks below. Current state: 6 default pods, deployment 250 on
 staging (`host.docker.internal:5050/siren:manual-250`, laravel-rust 0.4.0),
-production at 0, 0 Jobs/approvals, CI/doctor green, disk ~4.0 GB free on the
-host / ~3.5 GB in the Docker VM, Zot restored on `127.0.0.1:5050`. The
+production at 0, 0 Jobs/approvals, CI/doctor green (last run loop 775), disk ~3.2 GB free on the
+host, Zot restored on `127.0.0.1:5050` with `stratus/php:8.5-fpm-bookworm`
+(Phase 3 entrypoint refreshed loop 784). The
 dashboard deliverables are complete (loops 705 and 735), and the local-image
 harness covers external Postgres, bundled CNPG (633), the bundled Zot registry
 (737), and BuildKit (738). The chart also has an opt-in admission-time image
@@ -3024,11 +3048,12 @@ organization webhook delivery retry fix (loop 766), image digest pinning and
 upgrade-path documentation (loop 769), and SBOM/secret-scan/release bundle
 attachment to chart and provider packaging (loop 770), the Siren 0.4 live
 rollout (loop 779), the v0.1 → v0.2 upgrade rehearsal (loop 771), and the
-Laravel PHP runtime Phase 0 abstraction (loop 780) and Phase 1 base image
-matrix (loop 782; `stratus/php:8.5-fpm-bookworm` is in local Zot). The next
-unblocked candidate is Laravel PHP runtime Phase 2 (PHP Dockerfile/build plan:
-Composer/npm commands, cache mounts, build-time `.env` rule, BuildKit secrets,
-snapshot tests); the publishing/cold-install blockers (registry decision still
+Laravel PHP runtime Phase 0 abstraction (loop 780), Phase 1 base image
+matrix (loop 782; `stratus/php:8.5-fpm-bookworm` is in local Zot), Phase 2
+build plan/Dockerfile (loop 783), and Phase 3 runtime entrypoint (loop 784).
+The next unblocked candidate is Laravel PHP runtime Phase 4 (deploy lifecycle
+wiring, PHP version setting, resource `DB_*`/`REDIS_*`/`REVERB_*` env
+aliases); the publishing/cold-install blockers (registry decision still
 open in `docs/33-decision-log.md`, fresh-host acceptance, keyless cosign,
 multi-node HA, Actions billing, DNS-01) remain blocked/decision-bound. If
 nothing new is unblocked, reply `NO_UNBLOCKED_CANDIDATES` and edit no files.
@@ -3890,25 +3915,33 @@ vertical slice.
 > --chown=1000:1000` non-root fix; snapshot fixtures. Verified live with
 > BuildKit against Zot PHP 8.5; details in `docs/07` and the loop 783 entry above.
 >
-> **Next candidate — Laravel PHP runtime, Phase 3 (runtime entrypoint/container).**
-> Follow `docs/37` §5 / §8:
-> 1. Implement the real `php-entrypoint` (currently Phase 1 stub): render
->    `/workspace/.env` from runtime env only (0600, owner 1000), ensure
->    `storage/`/`bootstrap/cache/`, run `php artisan optimize` only when
->    `STRATUS_CONFIG_CACHE=runtime` (after `.env` render), start Nginx on 8080 +
->    PHP-FPM with supervisor/graceful SIGTERM drain, forward logs, compute
->    PHP-FPM children from memory (`PHP_FPM_MAX_CHILDREN` override).
-> 2. Keep `deploy/images/php` fixture (`php-entrypoint --check`), update
->    `docs/37` Phase 3 status, `deploy/images/php/README.md`, `docs/07/08/19`
->    (and `docs/30`/`31` if the phase advances).
-> 3. Verify live with a small PHP/Laravel fixture container from the Zot PHP
->    base image (`.env` rendering, `/up` 200, Nginx+PHP-FPM, clean shutdown;
->    resource `DB_*`/`REDIS_*`/`REVERB_*` aliases can land in Phase 4 if larger).
+> **Shipped at loop 784 — Laravel PHP runtime, Phase 3 (runtime entrypoint/container).**
+> `php-entrypoint` renders runtime-only `/workspace/.env` (0600, uid 1000),
+> prepares Laravel dirs, runs `php artisan optimize` after `.env` for
+> `STRATUS_CONFIG_CACHE=runtime`, sizes PHP-FPM from cgroup memory
+> (`PHP_FPM_MAX_CHILDREN` override), supervises Nginx 8080 + PHP-FPM with
+> log forwarding and graceful TERM/INT/QUIT drain; Dockerfile sets
+> `STOPSIGNAL SIGTERM`. Verified locally and in a kind Pod from Zot PHP base;
+> details in `docs/07` and the loop 784 entry above.
 >
-> Keep disk headroom in mind (~4.1 GB free on `/`; use the SSD target
-> `/Volumes/PortableSSD/stratus-release-target` and `/Volumes/PortableSSD/stratus-ci-target`).
-> `stratus/php:8.5-fpm-bookworm` is already in local Zot. If a slice exceeds
-> the iteration, commit a clean compiling stage and record the next step here.
+> **Next candidate — Laravel PHP runtime, Phase 4 (deploy lifecycle/env aliases).**
+> Follow `docs/37` §5.2 / §8:
+> 1. Wire PHP deploy lifecycle defaults/verification (migrate command, health
+>    `/up` startup/readiness timings, PHP version setting resolution from app
+>    setting/composer.json into `BuildPlan`/base-image selection) and
+>    resource env aliases (`DB_CONNECTION/HOST/PORT/DATABASE/USERNAME/PASSWORD`,
+>    `REDIS_HOST/PORT/PASSWORD/DB/CACHE_DB`, `REVERB_*`/`PUSHER_*`) in the
+>    runtime env generation layer, keeping `DATABASE_URL`/`REDIS_URL`.
+> 2. Add fixture/snapshot tests and verify live on kind with a throwaway PHP
+>    app/env (build plan, env injection, deploy, `/up` 200, cleanup).
+> 3. Update `docs/37` Phase 4 status, `docs/30`/`31`, `docs/17` env notes,
+>    and `docs/07/08/19`.
+>
+> Keep disk headroom in mind (~3.2 GB free on `/`; use the SSD target
+> `/Volumes/PortableSSD/stratus-release-target` and
+> `/Volumes/PortableSSD/stratus-ci-target`). `stratus/php:8.5-fpm-bookworm`
+> (Phase 3 entrypoint) is in local Zot. If a slice exceeds the iteration,
+> commit a clean compiling stage and record the next step here.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the

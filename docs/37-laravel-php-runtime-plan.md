@@ -15,7 +15,15 @@
 > optional BuildKit secrets (`composer_auth`, `npm_token`), runtime config-cache
 > decision (`STRATUS_CONFIG_CACHE=runtime`, `STRATUS_PHP_CONFIG_CACHE=build`
 > opt-in), `build-plan?environment=` hydration, and Dockerfile snapshots.
-> Next slice: Phase 3 (runtime entrypoint/container).** v0.1 remains Laravel Rust only
+> Phase 3 (runtime entrypoint/container) shipped in loop 784: real
+> `php-entrypoint` renders `/workspace/.env` from runtime env (0600, uid 1000,
+> atomic), prepares storage/bootstrap dirs, runs `php artisan optimize` only
+> for `STRATUS_CONFIG_CACHE=runtime`, computes PHP-FPM workers from the
+> container memory limit (`PHP_FPM_MAX_CHILDREN` override), supervises Nginx
+> 8080 + PHP-FPM with log forwarding and graceful SIGTERM/SIGQUIT drain, and
+> sets `STOPSIGNAL SIGTERM`.
+> Next slice: Phase 4 (deploy lifecycle wiring + PHP version setting +
+> resource `DB_*`/`REDIS_*`/`REVERB_*` env aliases).** v0.1 remains Laravel Rust only
 > (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`) and its launch
 > checklist is unchanged. Nothing here changes the v0.1 scope or acceptance
 > checklist.
@@ -243,7 +251,19 @@ One container, `php-entrypoint` (PID 1 helper):
 (`workers = floor(memory_mb / 30)` as in `docs/00`), with an env/setting
 override (`PHP_FPM_MAX_CHILDREN` or app resource setting). `requests_per_replica
 = floor(workers * 0.7)` is the planning model for capacity docs; verify against
-real RSS in the fixture.
+real RSS in the fixture. Implemented in loop 784: cgroup v2/v1 memory limit,
+clamped 2-512, default 4 when unlimited, override wins; the generated pool
+config runs under `/tmp/stratus/php-fpm.conf`.
+
+**Entrypoint shipped in loop 784:** renders `/workspace/.env` from the runtime
+environment (double-quoted with escapes; internal/base-image/Kubernetes
+service-link variables filtered; atomic 0600 file owned by uid 1000, never
+logged), creates Laravel dirs, runs `php artisan optimize` only when
+`STRATUS_CONFIG_CACHE=runtime`, tails `storage/logs/laravel.log` to stdout as a
+fallback (`STRATUS_PHP_FORWARD_LOGS=0` disables), and drains Nginx + PHP-FPM
+gracefully on `SIGTERM`/`SIGINT`/`SIGQUIT` (up to
+`STRATUS_PHP_SHUTDOWN_TIMEOUT` seconds). The Dockerfile sets `STOPSIGNAL
+SIGTERM` because the upstream PHP-FPM image inherits `SIGQUIT`.
 
 **Octane (phase 2):** toggle via app setting/env; use the FrankenPHP/Caddy
 base variant and `php artisan octane:start --host=0.0.0.0 --port=8080
@@ -401,8 +421,8 @@ not every legacy version or Octane at once.
 | 0 | ~~Runtime abstraction~~ (shipped loop 780): `php-laravel.yaml`, PHP runtime value/detection/validation, doctor dispatch, build-plan selection tests | 3–5 |
 | 1 | ~~PHP base image~~ (shipped loop 782): `deploy/images/php` 8.5 + 8.6 matrix, Nginx/PHP-FPM/Composer/Node/extensions, `scripts/build-php-image.sh` Zot/kind path, `STRATUS_BUILD_BASE_IMAGE_PHP`, workflow SBOM/scan, fixture snapshot tests | 2–3 |
 | 2 | ~~PHP Dockerfile/build plan~~ (shipped loop 783): Composer/npm commands, cache mounts, temporary non-secret build `.env`, BuildKit secrets `composer_auth`/`npm_token`, runtime config-cache decision, env-filtered build plan, snapshot tests | 2–3 |
-| 3 | Runtime entrypoint/container: Nginx + PHP-FPM, `.env` renderer, `HTTPS`/proxy headers, logs, health, graceful stop, resource env aliases | 3–4 |
-| 4 | Application API/UI/CLI/MCP/OpenAPI/Terraform runtime value + PHP version setting + import/export/detection/onboarding | 2–3 |
+| 3 | ~~Runtime entrypoint/container~~ (shipped loop 784): Nginx + PHP-FPM, `.env` renderer, logs, worker sizing, health, graceful stop, `STOPSIGNAL SIGTERM`; resource env aliases moved to Phase 4 | 3–4 |
+| 4 | Deploy lifecycle wiring + PHP version setting + resource `DB_*`/`REDIS_*`/`REVERB_*` env aliases + import/export/detection/onboarding | 2–3 |
 | 5 | Deploy lifecycle: migrate default, config/optimize behavior, zero-downtime fixture, rollback/wake | 1–2 |
 | 6 | Queues/Horizon + scheduler (`schedule:list` wake times, `schedule:run`/`work`), worker sizing | 2–3 |
 | 7 | Octane/FrankenPHP mode + worker sizing/override | 2–3 |

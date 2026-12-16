@@ -1,10 +1,22 @@
 #!/bin/sh
-# Stratus PHP runtime entrypoint.
+# Stratus PHP runtime entrypoint (Phase 3).
 #
-# Phase 1 stub: validates the base image and supervises Nginx + PHP-FPM.
-# Phase 3 adds runtime .env rendering, resource env aliases, PHP-FPM worker
-# sizing, log forwarding, and graceful drain behavior.
+# Renders /workspace/.env from the container's runtime environment, prepares
+# Laravel writable directories, optionally caches Laravel config after the
+# .env render, sizes PHP-FPM from the container memory limit, and supervises
+# Nginx (8080) + PHP-FPM with log forwarding and graceful SIGTERM drain.
+#
+# Runtime env knobs:
+#   STRATUS_CONFIG_CACHE=runtime    run `php artisan optimize` after .env render
+#   PHP_FPM_MAX_CHILDREN=<n>        override floor(memory_mb / 30)
+#   STRATUS_PHP_FORWARD_LOGS=0      disable tailing storage/logs/laravel.log
+#   STRATUS_PHP_SHUTDOWN_TIMEOUT    seconds to drain before SIGTERM (default 30)
 set -eu
+
+WORKDIR=/workspace
+ENV_FILE="$WORKDIR/.env"
+RUNTIME_DIR=/tmp/stratus
+FPM_POOL_TEMPLATE=/usr/local/etc/php-fpm.d/zz-stratus.conf
 
 prepare_tmp() {
   mkdir -p \
@@ -12,7 +24,207 @@ prepare_tmp() {
     /tmp/nginx/proxy \
     /tmp/nginx/fastcgi \
     /tmp/nginx/uwsgi \
-    /tmp/nginx/scgi
+    /tmp/nginx/scgi \
+    "$RUNTIME_DIR"
+}
+
+is_positive_int() {
+  case "${1:-}" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  [ "$1" -gt 0 ]
+}
+
+memory_mb() {
+  limit=""
+  if [ -r /sys/fs/cgroup/memory.max ]; then
+    limit=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || true)
+  elif [ -r /sys/fs/cgroup/memory/memory.limit_in_bytes ]; then
+    limit=$(cat /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null || true)
+  fi
+  case "$limit" in
+    ''|max) return 1 ;;
+    *[!0-9]*) return 1 ;;
+  esac
+  # cgroup v1 reports a near-2^63 value for "unlimited".
+  if [ "$limit" -le 0 ] || [ "$limit" -gt 1099511627776 ]; then
+    return 1
+  fi
+  printf '%s\n' "$((limit / 1048576))"
+}
+
+render_fpm_config() {
+  children="${PHP_FPM_MAX_CHILDREN:-}"
+  memory=""
+  if ! is_positive_int "$children"; then
+    if memory="$(memory_mb)"; then
+      children=$((memory / 30))
+      if [ "$children" -lt 2 ]; then children=2; fi
+      if [ "$children" -gt 512 ]; then children=512; fi
+    else
+      children=4
+    fi
+  fi
+  if [ "$children" -le 1 ]; then
+    start=1; min_spare=1; max_spare=1
+  elif [ "$children" -eq 2 ]; then
+    start=1; min_spare=1; max_spare=2
+  else
+    start=$((children / 4)); [ "$start" -lt 1 ] && start=1
+    min_spare="$start"
+    max_spare=$((children / 2)); [ "$max_spare" -lt "$min_spare" ] && max_spare="$min_spare"
+  fi
+  sed \
+    -e 's/^pm = .*/pm = dynamic/' \
+    -e "s/^pm.max_children = .*/pm.max_children = $children/" \
+    -e "s/^pm.start_servers = .*/pm.start_servers = $start/" \
+    -e "s/^pm.min_spare_servers = .*/pm.min_spare_servers = $min_spare/" \
+    -e "s/^pm.max_spare_servers = .*/pm.max_spare_servers = $max_spare/" \
+    "$FPM_POOL_TEMPLATE" > "$RUNTIME_DIR/php-fpm-pool.conf"
+  cat > "$RUNTIME_DIR/php-fpm.conf" <<EOF
+[global]
+daemonize = no
+error_log = /proc/self/fd/2
+include = $RUNTIME_DIR/php-fpm-pool.conf
+EOF
+  if [ -n "$memory" ]; then
+    echo "php-entrypoint: php-fpm pm.max_children=$children (memory ${memory}MB)" >&2
+  else
+    echo "php-entrypoint: php-fpm pm.max_children=$children" >&2
+  fi
+}
+
+render_env() {
+  tmp="$ENV_FILE.tmp.$$"
+  count=$(php -d display_errors=stderr -r '
+$skip = ["PATH", "PWD", "OLDPWD", "HOME", "HOSTNAME", "SHLVL", "_", "TERM", "LANG", "LC_ALL", "TMPDIR", "STRATUS_CONFIG_CACHE", "DEBIAN_FRONTEND", "GPG_KEYS", "PHP_INI_DIR", "PHP_LDFLAGS", "PHP_CFLAGS", "PHP_VERSION", "PHP_CPPFLAGS", "PHP_ASC_URL", "PHP_URL", "PHP_SHA256", "PHPIZE_DEPS"];
+$skipPrefixes = ["STRATUS_PHP_", "KUBERNETES_"];
+$lines = [];
+foreach (getenv() as $key => $value) {
+    if (!is_string($key) || !is_string($value)) {
+        continue;
+    }
+    if (!preg_match("/^[A-Za-z_][A-Za-z0-9_]*\\z/", $key)) {
+        continue;
+    }
+    if (in_array($key, $skip, true)) {
+        continue;
+    }
+    foreach ($skipPrefixes as $prefix) {
+        if (strncmp($key, $prefix, strlen($prefix)) === 0) {
+            continue 2;
+        }
+    }
+    if (preg_match("/_SERVICE_(HOST|PORT)(_[A-Z0-9_]+)?\\z/", $key)) {
+        continue;
+    }
+    if (preg_match("/_PORT_\\d+_(TCP|UDP|SCTP)(_(ADDR|PORT|PROTO))?\\z/", $key)) {
+        continue;
+    }
+    if (preg_match("/_PORT\\z/", $key) && preg_match("/^(tcp|udp|sctp):\\/\\//", $value)) {
+        continue;
+    }
+    if (strpos($value, "\0") !== false) {
+        continue;
+    }
+    $escaped = str_replace(
+        ["\\", "\"", "\$", "\n", "\r", "\t", "\f", "\v"],
+        ["\\\\", "\\\"", "\\\$", "\\n", "\\r", "\\t", "\\f", "\\v"],
+        $value
+    );
+    $lines[] = $key . "=\"" . $escaped . "\"";
+}
+$content = implode("\n", $lines) . (count($lines) > 0 ? "\n" : "");
+if (file_put_contents($argv[1], $content) === false) {
+    fwrite(STDERR, "php-entrypoint: failed to write " . $argv[1] . "\n");
+    exit(1);
+}
+echo count($lines) . "\n";
+' "$tmp")
+  chmod 0600 "$tmp"
+  mv -f "$tmp" "$ENV_FILE"
+  echo "php-entrypoint: rendered $count environment value(s) into $ENV_FILE (mode 0600)" >&2
+}
+
+prepare_workspace() {
+  mkdir -p \
+    "$WORKDIR/storage/app/public" \
+    "$WORKDIR/storage/framework/cache/data" \
+    "$WORKDIR/storage/framework/sessions" \
+    "$WORKDIR/storage/framework/views" \
+    "$WORKDIR/storage/logs" \
+    "$WORKDIR/bootstrap/cache"
+  chmod -R u+rwX "$WORKDIR/storage" "$WORKDIR/bootstrap/cache" 2>/dev/null || true
+}
+
+optimize_if_configured() {
+  if [ "${STRATUS_CONFIG_CACHE:-}" = "runtime" ] && [ -f "$WORKDIR/artisan" ]; then
+    echo "php-entrypoint: running php artisan optimize after .env render" >&2
+    (cd "$WORKDIR" && php artisan optimize) || {
+      echo "php-entrypoint: php artisan optimize failed" >&2
+      exit 1
+    }
+  fi
+}
+
+start_log_forwarder() {
+  forwarder_pid=""
+  [ "${STRATUS_PHP_FORWARD_LOGS:-1}" = "0" ] && return 0
+  log_file="$WORKDIR/storage/logs/laravel.log"
+  [ -w "$WORKDIR/storage/logs" ] || return 0
+  : >> "$log_file" 2>/dev/null || return 0
+  if command -v tail >/dev/null 2>&1; then
+    tail -n 0 -F "$log_file" 2>/dev/null &
+    forwarder_pid=$!
+  fi
+}
+
+fpm_pid=""
+nginx_pid=""
+forwarder_pid=""
+
+graceful_stop() {
+  if [ -n "$forwarder_pid" ] && kill -0 "$forwarder_pid" 2>/dev/null; then
+    kill -TERM "$forwarder_pid" 2>/dev/null || true
+  fi
+  if [ -n "$fpm_pid" ] && kill -0 "$fpm_pid" 2>/dev/null; then
+    kill -QUIT "$fpm_pid" 2>/dev/null || true
+  fi
+  if [ -n "$nginx_pid" ] && kill -0 "$nginx_pid" 2>/dev/null; then
+    kill -QUIT "$nginx_pid" 2>/dev/null || true
+  fi
+  timeout="${STRATUS_PHP_SHUTDOWN_TIMEOUT:-30}"
+  case "$timeout" in
+    ''|*[!0-9]*) timeout=30 ;;
+  esac
+  waited=0
+  while [ "$waited" -lt "$timeout" ]; do
+    if ! { [ -n "$fpm_pid" ] && kill -0 "$fpm_pid" 2>/dev/null; } &&
+       ! { [ -n "$nginx_pid" ] && kill -0 "$nginx_pid" 2>/dev/null; }; then
+      break
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+  if [ -n "$fpm_pid" ] && kill -0 "$fpm_pid" 2>/dev/null; then
+    kill -TERM "$fpm_pid" 2>/dev/null || true
+  fi
+  if [ -n "$nginx_pid" ] && kill -0 "$nginx_pid" 2>/dev/null; then
+    kill -TERM "$nginx_pid" 2>/dev/null || true
+  fi
+  sleep 1
+  if [ -n "$fpm_pid" ] && kill -0 "$fpm_pid" 2>/dev/null; then
+    kill -KILL "$fpm_pid" 2>/dev/null || true
+  fi
+  if [ -n "$nginx_pid" ] && kill -0 "$nginx_pid" 2>/dev/null; then
+    kill -KILL "$nginx_pid" 2>/dev/null || true
+  fi
+  if [ -n "$fpm_pid" ]; then wait "$fpm_pid" 2>/dev/null || true; fi
+  if [ -n "$nginx_pid" ]; then wait "$nginx_pid" 2>/dev/null || true; fi
+  if [ -n "$forwarder_pid" ]; then
+    kill -KILL "$forwarder_pid" 2>/dev/null || true
+    wait "$forwarder_pid" 2>/dev/null || true
+  fi
 }
 
 if [ "${1:-}" = "--check" ]; then
@@ -21,7 +233,8 @@ if [ "${1:-}" = "--check" ]; then
   composer --version >/dev/null 2>&1
   node --version >/dev/null
   nginx -t >/dev/null 2>&1
-  php-fpm -t >/dev/null 2>&1
+  render_fpm_config
+  php-fpm -t -y "$RUNTIME_DIR/php-fpm.conf" >/dev/null 2>&1
   php -r '
     $required = ["bcmath","ctype","curl","dom","exif","fileinfo","gd","intl","mbstring","openssl","pcntl","pdo_mysql","pdo_pgsql","pgsql","redis","sodium","xml","zip","opcache"];
     $missing = array_values(array_filter($required, fn ($extension) => $extension === "opcache" ? !extension_loaded("Zend OPcache") : !extension_loaded($extension)));
@@ -38,20 +251,43 @@ if [ "${1:-}" = "--check" ]; then
 fi
 
 prepare_tmp
+prepare_workspace
+render_env
+optimize_if_configured
+render_fpm_config
+start_log_forwarder
 
-php-fpm -F &
+php-fpm -F -y "$RUNTIME_DIR/php-fpm.conf" &
 fpm_pid=$!
 nginx -g 'daemon off;' &
 nginx_pid=$!
 
-shutdown() {
-  kill -TERM "$nginx_pid" "$fpm_pid" 2>/dev/null || true
+stopping=0
+on_signal() {
+  stopping=1
 }
-trap shutdown TERM INT
+trap on_signal TERM INT QUIT
 
-while kill -0 "$fpm_pid" 2>/dev/null && kill -0 "$nginx_pid" 2>/dev/null; do
+status=0
+reason=""
+while [ "$stopping" -eq 0 ]; do
+  if ! kill -0 "$fpm_pid" 2>/dev/null; then
+    reason="php-fpm exited"
+    wait "$fpm_pid" || status=$?
+    break
+  fi
+  if ! kill -0 "$nginx_pid" 2>/dev/null; then
+    reason="nginx exited"
+    wait "$nginx_pid" || status=$?
+    break
+  fi
   sleep 1
 done
 
-shutdown
-wait 2>/dev/null || true
+if [ "$stopping" -eq 0 ]; then
+  echo "php-entrypoint: $reason (status $status), shutting down" >&2
+else
+  echo "php-entrypoint: received shutdown signal, draining" >&2
+fi
+graceful_stop
+exit "$status"

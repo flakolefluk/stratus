@@ -39,16 +39,48 @@ overrides are separate so a dev stack serving both runtimes never substitutes
 the Rust base image into a PHP build. The build-plan endpoint also reflects
 the override.
 
+## Runtime behavior (Phase 3)
+
+`php-entrypoint` is PID 1 for Laravel PHP deployments and the base image's
+`--check` mode:
+
+1. Creates writable `storage/` and `bootstrap/cache/` directories.
+2. Renders `/workspace/.env` atomically (mode `0600`, owned by uid 1000) from
+   the container's runtime environment. Values are double-quoted with escapes
+   for `\\`, `"`, `$`, and control whitespace; internal container variables
+   (PATH/HOME/HOSTNAME/`PHP_*` base-image defaults, Kubernetes service-link
+   variables, and `STRATUS_PHP_*`) are skipped. Nothing is copied from a baked
+   image, and values are never logged.
+3. Runs `php artisan optimize` after the `.env` render only when
+   `STRATUS_CONFIG_CACHE=runtime` (the default set by the PHP Dockerfile
+   renderer). `build`/unset skips it.
+4. Sizes PHP-FPM dynamically from the container memory limit
+   (`floor(memory_mb / 30)`, clamped 2-512, default 4 when unlimited), with
+   `PHP_FPM_MAX_CHILDREN=<n>` as an explicit override. The computed pool is
+   written under `/tmp/stratus/php-fpm.conf` and `php-fpm -F -y` runs it.
+5. Starts Nginx in the foreground on port 8080 (`/workspace/public`,
+   `/up` friendly) and PHP-FPM on `127.0.0.1:9000`, forwarding Nginx/PHP-FPM
+   logs to stdout/stderr. If `storage/logs/laravel.log` is writable it is
+   tailed to stdout as a fallback (`STRATUS_PHP_FORWARD_LOGS=0` disables).
+6. On `SIGTERM`/`SIGINT`/`SIGQUIT` sends `SIGQUIT` to Nginx and PHP-FPM for a
+   graceful drain, waits up to `STRATUS_PHP_SHUTDOWN_TIMEOUT` seconds
+   (default 30), then escalates to `SIGTERM`/`SIGKILL`. The image sets
+   `STOPSIGNAL SIGTERM` so Docker/Kubernetes do not stop it on the inherited
+   PHP-FPM `SIGQUIT` before the shell trap.
+
+For TLS terminated at the gateway, `HTTPS=on` / `X-Forwarded-*` handling and
+resource `DB_*`/`REDIS_*`/`REVERB_*` aliases land with the runtime env
+generation phase. Set `LOG_CHANNEL=stderr` (recommended) so Laravel writes
+directly to the container log stream.
+
 ## Smoke check
 
 ```sh
 docker run --rm stratus/php:8.5-fpm-bookworm php-entrypoint --check
 ```
 
-The entrypoint is a Phase 1 stub that validates PHP, Composer, Node, Nginx,
-PHP-FPM, and the required extensions, then supervises Nginx (port 8080) +
-PHP-FPM. Phase 3 replaces the runtime behavior (`.env` rendering, resource
-env aliases, worker sizing, graceful drain).
+The check validates PHP, Composer, Node, Nginx, the generated PHP-FPM pool
+config, and the required extensions, then prints the runtime summary.
 
 ## Labels
 

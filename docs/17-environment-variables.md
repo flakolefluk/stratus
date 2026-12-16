@@ -209,6 +209,8 @@
 | `STRATUS_OPERATOR_IMAGE_REPOSITORY` | `deploy/install/k3s.sh` |
 | `STRATUS_ORGANIZATION` | `packages/api-client/rust/examples/smoke.rs` |
 | `STRATUS_PG_EXPORTER_IMAGE` | `services/operator/src/resources.rs` |
+| `STRATUS_PHP_FORWARD_LOGS` | `deploy/images/php/php-entrypoint` |
+| `STRATUS_PHP_SHUTDOWN_TIMEOUT` | `deploy/images/php/php-entrypoint` |
 | `STRATUS_PREFLIGHT_STRICT` | `scripts/preflight.sh` |
 | `STRATUS_PREVIEW_DATABASE_BRANCH` | `apps/control-plane/src/http/handlers/previews.rs` |
 | `STRATUS_QUEUE_HISTORY_DAYS` | `apps/control-plane/src/services/queue_history.rs` |
@@ -254,5 +256,5 @@
 | `STRATUS_WAKE_PROXY_IMAGE` | `deploy/helm/stratus/templates/operator.yaml`, `services/operator/src/resources.rs` |
 | `STRATUS_WAKE_PROXY_IMAGE_REPOSITORY` | `deploy/install/k3s.sh` |
 
-_Total: 213 STRATUS_/integration variables referenced._
+_Total: 215 STRATUS_/integration variables referenced._
 

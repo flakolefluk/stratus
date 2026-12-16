@@ -11536,3 +11536,73 @@ disk ~4.0 GB free host / ~2.7 GB Docker VM
 Tests: domain **50** (+7), control-plane **335** (+4), operator 31,
 php-image 1; `cargo fmt --check`, clippy, domain/control-plane tests, and
 `test-php-image.py` pass.
+
+## Laravel PHP runtime Phase 3 — runtime entrypoint (loop 784)
+
+Shipped `docs/37` Phase 3 in `deploy/images/php`:
+
+- Replaced the Phase 1 `php-entrypoint` stub with the runtime supervisor:
+  creates `storage/` + `bootstrap/cache/` dirs, renders `/workspace/.env`
+  atomically from the container's runtime env (double-quoted escapes for
+  `\`, `"`, `$`, CR/LF/TAB/FF/VT; mode 0600 owned by uid 1000; filters
+  PATH/HOME/base-image `PHP_*`/Kubernetes service-link/`STRATUS_PHP_*`
+  variables; never logs values), and skips anything not injected at runtime.
+- Runs `php artisan optimize` after the `.env` render only when
+  `STRATUS_CONFIG_CACHE=runtime` (set by the PHP Dockerfile renderer);
+  `build`/unset skips it. Computes PHP-FPM `pm.max_children` from the cgroup
+  v2/v1 memory limit (`floor(memory_mb / 30)`, clamped 2-512, default 4 when
+  unlimited) with `PHP_FPM_MAX_CHILDREN` override, renders a runtime pool
+  config under `/tmp/stratus/php-fpm.conf`, and runs `php-fpm -F -y` + Nginx
+  `-g 'daemon off;'`.
+- Forwards Nginx/PHP-FPM logs to stdout/stderr and tails
+  `storage/logs/laravel.log` to stdout as a Laravel fallback
+  (`STRATUS_PHP_FORWARD_LOGS=0` disables). Traps `TERM`/`INT`/`QUIT`, sends
+  `SIGQUIT` to drain Nginx + PHP-FPM, waits up to
+  `STRATUS_PHP_SHUTDOWN_TIMEOUT` (default 30s), then escalates.
+- Dockerfile adds `STOPSIGNAL SIGTERM` (the upstream php-fpm image inherits
+  `SIGQUIT`, which made `docker stop` skip the shell trap in the first live
+  run). `--check` now also validates the rendered PHP-FPM config.
+- Updated `deploy/images/php/README.md`, `scripts/test-php-image.py` Phase 3
+  assertions, `docs/37`, `docs/30`, `docs/31`, `docs/16`, `docs/17`, and the
+  handoff.
+
+Verified live on kind with a throwaway PHP fixture image built `FROM` the Zot
+`stratus/php:8.5-fpm-bookworm` base (`artisan optimize` + `/up` + `/env` +
+`/log`) and deployed as a 512Mi kind Pod with `STRATUS_CONFIG_CACHE=runtime`
+(control plane image refreshed in local Docker from the Zot php base because
+Docker Hub pulls are blocked; canonical Dockerfile builds the same files):
+
+```
+docker run --rm --memory=512m stratus/php:8.5-fpm-bookworm php-entrypoint --check
+  -> php-fpm pm.max_children=17 (memory 512MB)
+  -> stratus php runtime ok: PHP 8.5.13, Node v22.24.0, Composer 2.11.4
+local fixture: /up 200; .env 0600 uid 1000 with only runtime keys
+  (APP_ENV/APP_KEY/APP_URL/DB_HOST/DB_PASSWORD/SPECIAL); quote/backslash/$
+  /newline/tab escaped as \" \\ \$ \n \t; optimize marker written after .env;
+  PHP_FPM_MAX_CHILDREN=3 -> pm.max_children=3 valid; STRATUS_CONFIG_CACHE=build
+  skipped optimize; storage/logs/laravel.log tail appeared in docker logs;
+  docker stop exit 0 in ~3.1s with "received shutdown signal, draining"
+kind Pod php-phase3-probe 1/1 Running (image 512Mi limit):
+  logs: rendered 5 environment value(s) into /workspace/.env (mode 0600)
+        running php artisan optimize after .env render; fixture artisan optimize ok
+        php-fpm pm.max_children=17 (memory 512MB)
+  /up 200 {"status":"up","php":"8.5.13","fpm":"fpm-fcgi"}
+  .env mode 600 owner 1000:1000; only APP_URL/SPECIAL/APP_ENV/APP_KEY/DB_HOST
+  (base-image, Kubernetes service-link, and STRATUS_* vars filtered)
+  /env optimized=true dirs=[true,true,true,true,true]; stat 600 1000:1000
+  /tmp/stratus/php-fpm-pool.conf pm.max_children=17 start=4 min_spare=4
+  max_spare=8; php-fpm -t -y ok
+  /log -> storage/logs/laravel.log tailed into kubectl logs
+  sh -c 'kill -TERM 1' -> pod Succeeded, container exit 0 Completed,
+  logs "received shutdown signal, draining" + FPM "Finishing ... exiting"
+cleanup: probe pod, Zot php-phase3-fixture repo/tags (DELETE 202), kind node
+  fixture images via crictl rmi, local Docker images/tags and /tmp fixture
+  removed; Zot catalog back to siren, stratus/php, stratus/rust (php tag
+  digest sha256:a3a6c638bba8267db08325d4a7f4a0cdaf11238298a4e16632e3dea7794b80ab);
+  6 default pods, 0 Jobs, health/staging HTTP+HTTPS 200, disk ~3.2 GB free on /
+```
+
+Tests: php-image 1 (extended static Phase 3 assertions, `sh -n` clean);
+domain **50**, control-plane **335**, operator 31 unchanged (no Rust source
+changes). Next: Phase 4 deploy lifecycle wiring, PHP version setting, and
+resource `DB_*`/`REDIS_*`/`REVERB_*` env aliases.

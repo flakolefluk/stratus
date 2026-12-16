@@ -80,4 +80,5 @@ RUN chmod 0755 /usr/local/bin/php-entrypoint
 WORKDIR /workspace
 USER 1000:1000
 EXPOSE 8080
+STOPSIGNAL SIGTERM
 CMD ["/usr/local/bin/php-entrypoint"]

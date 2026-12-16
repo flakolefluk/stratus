@@ -120,6 +120,32 @@ def main() -> int:
     check("EXPOSE 8080" in dockerfile, "Dockerfile EXPOSE")
     check('CMD ["/usr/local/bin/php-entrypoint"]' in dockerfile, "Dockerfile CMD")
 
+    # Phase 3 runtime entrypoint behavior contracts.
+    entrypoint_src = ENTRYPOINT.read_text()
+    check('WORKDIR=/workspace' in entrypoint_src, "entrypoint workdir")
+    check('ENV_FILE="$WORKDIR/.env"' in entrypoint_src, "entrypoint .env path")
+    check("render_env" in entrypoint_src, "entrypoint renders .env")
+    check("chmod 0600" in entrypoint_src, "entrypoint .env mode 0600")
+    check('mv -f "$tmp" "$ENV_FILE"' in entrypoint_src, "entrypoint .env atomic replace")
+    check('"STRATUS_CONFIG_CACHE"' in entrypoint_src, "entrypoint filters internal config-cache flag")
+    check("_SERVICE_(HOST|PORT)" in entrypoint_src, "entrypoint filters Kubernetes service-link env")
+    check("[ \"${STRATUS_CONFIG_CACHE:-}\" = \"runtime\" ]" in entrypoint_src, "entrypoint optimizes only for runtime config cache")
+    check("php artisan optimize" in entrypoint_src, "entrypoint runs artisan optimize")
+    check("PHP_FPM_MAX_CHILDREN" in entrypoint_src, "entrypoint worker override")
+    check("/sys/fs/cgroup/memory.max" in entrypoint_src, "entrypoint reads cgroup v2 memory limit")
+    check("/sys/fs/cgroup/memory/memory.limit_in_bytes" in entrypoint_src, "entrypoint reads cgroup v1 memory limit")
+    check("memory / 30" in entrypoint_src, "entrypoint sizes workers from memory/30")
+    check("storage/framework/sessions" in entrypoint_src, "entrypoint creates Laravel dirs")
+    check("bootstrap/cache" in entrypoint_src, "entrypoint creates bootstrap cache dir")
+    check('php-fpm -F -y "$RUNTIME_DIR/php-fpm.conf"' in entrypoint_src, "entrypoint runs php-fpm foreground with runtime config")
+    check("nginx -g 'daemon off;'" in entrypoint_src, "entrypoint runs nginx foreground")
+    check("STOPSIGNAL SIGTERM" in dockerfile, "Dockerfile overrides php-fpm STOPSIGNAL to SIGTERM")
+    check("trap on_signal TERM INT QUIT" in entrypoint_src, "entrypoint traps TERM/INT/QUIT")
+    check("kill -QUIT" in entrypoint_src, "entrypoint drains gracefully with SIGQUIT")
+    check("STRATUS_PHP_SHUTDOWN_TIMEOUT" in entrypoint_src, "entrypoint drain timeout")
+    check('tail -n 0 -F "$log_file"' in entrypoint_src, "entrypoint forwards laravel log fallback")
+    check("storage/logs/laravel.log" in entrypoint_src, "entrypoint tails laravel.log")
+
     # Published tags match the fixture and the runtime spec template.
     for tag in fixture["tags"]:
         php_version = tag["php_version"]
@@ -158,11 +184,15 @@ def main() -> int:
     images_readme = (ROOT / "deploy" / "images" / "README.md").read_text()
     check("STRATUS_BUILD_BASE_IMAGE_PHP" in readme, "image README documents PHP base image override")
     check("scripts/build-php-image.sh" in readme, "image README documents local build script")
+    check("php-entrypoint" in readme and "Phase 3" in readme, "image README documents Phase 3 entrypoint")
+    check("PHP_FPM_MAX_CHILDREN" in readme, "image README documents worker override")
+    check("STRATUS_CONFIG_CACHE" in readme, "image README documents config cache")
+    check("STRATUS_PHP_FORWARD_LOGS" in readme, "image README documents log forwarding")
     check("8.5-fpm-bookworm" in images_readme and "8.6-fpm-bookworm" in images_readme, "deploy/images README matrix")
     check("deploy/images/php" in images_readme, "deploy/images README points at php image")
 
     print(
-        "ok: php base image matrix ({} tags, {} extensions) matches fixture, runtime spec, workflow, and local path".format(
+        "ok: php base image matrix ({} tags, {} extensions) matches fixture, runtime spec, workflow, local path, and Phase 3 entrypoint".format(
             len(fixture["tags"]), len(fixture["extensions"])
         )
     )

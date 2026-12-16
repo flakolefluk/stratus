@@ -39,8 +39,10 @@ with real credentials, keyless cosign, and a fresh-host acceptance run. See
 - PHP/Laravel runtime spec + image (Octane, Horizon, scheduler) — plan in
   `docs/37-laravel-php-runtime-plan.md` (Phase 0 runtime abstraction loop 780,
   Phase 1 base image matrix + local build/load loop 782, Phase 2 build
-  plan/Dockerfile with build `.env` + BuildKit secrets loop 783; next: Phase 3
-  runtime entrypoint/container).
+  plan/Dockerfile with build `.env` + BuildKit secrets loop 783, Phase 3
+  runtime `php-entrypoint` `.env`/worker sizing/log forwarding/graceful drain
+  loop 784; next: Phase 4 deploy lifecycle wiring, PHP version setting, and
+  resource `DB_*`/`REDIS_*`/`REVERB_*` env aliases).
 - Runtime catalog and per-runtime doctor rules.
 - ~~Fleet load test (many tokens, concurrent requests, approval storms,
   budget exhaustion) and capacity guidance.~~ Done (loop 763:

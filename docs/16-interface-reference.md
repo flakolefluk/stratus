@@ -736,7 +736,7 @@ always enforced.
 
 ## Full variable index
 
-See `docs/17-environment-variables.md` for all 213 variables and their source
+See `docs/17-environment-variables.md` for all 215 variables and their source
 files.
 
 ## Client models
