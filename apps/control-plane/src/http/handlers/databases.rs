@@ -725,7 +725,8 @@ async fn create(application: &Application, form: CreateDatabase) -> Result<Value
         }
 
         let secret = format!("{}-env", form.name);
-        let values = BTreeMap::from([("DATABASE_URL".to_string(), external.url.clone())]);
+        let mut values = BTreeMap::from([("DATABASE_URL".to_string(), external.url.clone())]);
+        values.extend(stratus_domain::database_env_aliases(&external.url));
         scope
             .secrets()
             .apply_named(&secret, &values)

@@ -41,8 +41,9 @@ with real credentials, keyless cosign, and a fresh-host acceptance run. See
   Phase 1 base image matrix + local build/load loop 782, Phase 2 build
   plan/Dockerfile with build `.env` + BuildKit secrets loop 783, Phase 3
   runtime `php-entrypoint` `.env`/worker sizing/log forwarding/graceful drain
-  loop 784; next: Phase 4 deploy lifecycle wiring, PHP version setting, and
-  resource `DB_*`/`REDIS_*`/`REVERB_*` env aliases).
+  loop 784, Phase 4 `PHP_VERSION` base-image selection, PHP probe defaults
+  and `DB_*`/`REDIS_*` resource aliases loop 785; next: Phase 5 deploy
+  lifecycle fixture, zero-downtime/rollback/wake).
 - Runtime catalog and per-runtime doctor rules.
 - ~~Fleet load test (many tokens, concurrent requests, approval storms,
   budget exhaustion) and capacity guidance.~~ Done (loop 763:

@@ -11606,3 +11606,62 @@ Tests: php-image 1 (extended static Phase 3 assertions, `sh -n` clean);
 domain **50**, control-plane **335**, operator 31 unchanged (no Rust source
 changes). Next: Phase 4 deploy lifecycle wiring, PHP version setting, and
 resource `DB_*`/`REDIS_*`/`REVERB_*` env aliases.
+
+## Laravel PHP runtime Phase 4 — deploy lifecycle, PHP version, env aliases (loop 785)
+
+Shipped `docs/37` Phase 4:
+
+- `crates/domain/src/resources.rs`: pure URL-derived Laravel aliases —
+  `database_env_aliases` (`DB_CONNECTION` pgsql/mysql, `DB_HOST`, `DB_PORT`,
+  `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, percent-decoded) and
+  `redis_env_aliases` (`REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`,
+  `REDIS_DB`, `REDIS_CACHE_DB` with `1` for the default DB), plus
+  `sync_database_aliases` / `sync_redis_aliases` that update derived keys
+  while preserving explicit user overrides.
+- Operator managed Database/Cache env secrets now emit `DATABASE_URL`/
+  `REDIS_URL` **and** the aliases; external database/cache attachments in the
+  control plane do the same; preview database creation/refresh syncs `DB_*`
+  aliases whenever the branch `DATABASE_URL` changes. Reverb already emits
+  both `REVERB_*` and `PUSHER_*`.
+- PHP version setting: `PHP_VERSION` from environment variables selects the
+  base image (`8.5` default, `8.6`, patch forms like `8.5.13` normalize to
+  `8.5`); unsupported versions return **422** on `build-plan?environment=` and
+  on deploy before a deployment row is queued. `STRATUS_BUILD_BASE_IMAGE_PHP`
+  still overrides the full base image for local builds.
+- PHP environments created without explicit probe overrides default to
+  `healthInitialDelaySeconds=10`, `healthPeriodSeconds=5` (path `/up`);
+  default deploy command remains `php artisan migrate --force`.
+
+Verified live on kind with the rebuilt/restarted control plane and operator:
+
+```
+POST /api/applications php-phase4-probe runtime=php-laravel -> 200
+GET  build-plan -> binary php-entrypoint, deploy `php artisan migrate --force`,
+  FROM host.docker.internal:5050/stratus/php:8.5-fpm-bookworm (dev override)
+POST /api/applications/php-phase4-probe/environments probe-env
+  env {PHP_VERSION:8.6, APP_KEY, APP_DEBUG:false} -> 200
+kubectl environment probe-env:
+  healthInitialDelaySeconds=10 healthPeriodSeconds=5 env.PHP_VERSION=8.6
+GET  build-plan?environment=probe-env -> build_env includes PHP_VERSION=8.6
+  (dev STRATUS_BUILD_BASE_IMAGE_PHP override keeps the local 8.5 image tag)
+PATCH env PHP_VERSION=8.2 -> 200
+GET  build-plan?environment=probe-env -> 422
+  "PHP version `8.2` is not available in the base image matrix; use 8.5 or 8.6"
+POST /api/environments/probe-env/deploy -> 422 (no deployment queued)
+POST external database p4-ext-db -> secret p4-ext-db-env:
+  DATABASE_URL + DB_CONNECTION=pgsql DB_HOST=db.example.test DB_PORT=5432
+  DB_DATABASE=acme DB_USERNAME=app DB_PASSWORD=<redacted>
+POST external cache p4-ext-cache -> secret p4-ext-cache-env:
+  REDIS_URL + REDIS_HOST=valkey.example.test REDIS_PORT=6379
+  REDIS_PASSWORD=<redacted> REDIS_DB=2 REDIS_CACHE_DB=2
+cleanup: probe app/env/db/cache deleted (204); app list back to [siren];
+  secrets removed; 6 pods, 0 Jobs, health/staging HTTP+HTTPS 200
+```
+
+Note: during the first live pass a deploy was queued against the 8.2 env in
+the same second as the PATCH; it was cancelled (deployment 251) and the
+validated path returned 422 on retry. Probe deployment/env removed.
+
+Tests: domain **56** (+6), control-plane **337** (+2), operator **31**
+(extended alias assertions); fmt/clippy/tests clean. Next: Phase 5 deploy
+lifecycle fixture, zero-downtime/rollback/wake.

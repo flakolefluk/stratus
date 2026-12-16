@@ -10,6 +10,7 @@ use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::build::{
     BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, base_image_override, plan_for_runtime_with_env,
+    resolve_php_version,
 };
 use crate::services::build_job::InClusterBuildBackend;
 use crate::services::deployment::{DatabaseDeploymentStore, OperatorDeployTarget};
@@ -473,6 +474,10 @@ async fn deploy(
         .get("requireApproval")
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
+    let variables = crate::services::environments::variables_from_spec(&spec);
+    if let Err(error) = resolve_php_version(&application.runtime, Some(&variables)) {
+        return Err((StatusCode::UNPROCESSABLE_ENTITY, error).into_response());
+    }
 
     let commit = match form
         .commit
@@ -645,7 +650,7 @@ async fn start_deployment(
     } else {
         std::collections::BTreeMap::new()
     };
-    let plan = plan_for_runtime_with_env(
+    let plan = match plan_for_runtime_with_env(
         &application.runtime,
         &application.slug,
         &tag,
@@ -654,7 +659,10 @@ async fn start_deployment(
         base_image.as_deref(),
         commands,
         (!build_env.is_empty()).then_some(&build_env),
-    );
+    ) {
+        Ok(plan) => plan,
+        Err(error) => return Err((StatusCode::UNPROCESSABLE_ENTITY, error).into_response()),
+    };
     let context = PathBuf::from(std::env::var("STRATUS_SOURCE_ROOT").unwrap_or_else(|_| "/workspace".to_string()));
 
     let build_mode = std::env::var("STRATUS_BUILD_IN_CLUSTER").unwrap_or_else(|_| "auto".to_string());

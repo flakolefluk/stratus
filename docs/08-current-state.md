@@ -187,6 +187,7 @@
 > - **782** Laravel PHP runtime Phase 1 (PHP 8.5/8.6 base image matrix, Nginx/PHP-FPM/Composer/Node/extensions, local Zot/kind build path, `STRATUS_BUILD_BASE_IMAGE_PHP`)
 > - **783** Laravel PHP runtime Phase 2 (PHP Dockerfile/build plan: Composer/npm commands, cache mounts, temporary non-secret `.env`, optional BuildKit secrets `composer_auth`/`npm_token`, runtime config-cache decision, env-filtered build plan, `COPY --chown` non-root fix, Dockerfile snapshots)
 > - **784** Laravel PHP runtime Phase 3 (real `php-entrypoint`: runtime-only `.env` 0600, storage/bootstrap dirs, runtime `artisan optimize`, memory-based PHP-FPM workers, Nginx+PHP-FPM supervision/log forwarding, graceful SIGTERM drain, `STOPSIGNAL SIGTERM`)
+> - **785** Laravel PHP runtime Phase 4 (`PHP_VERSION` 8.5/8.6 base-image selection + 422 guard, PHP `/up` probe defaults, managed/external/preview `DB_*`/`REDIS_*` resource aliases, migrate default verified)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -241,9 +242,10 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane; 6 pods (`smoke`, `staging`, `staging-reverb`, gateway,
-  postgres, valkey), 0 Jobs; health/staging HTTP+HTTPS all **200**; staging runs
-  deployment 250 (`host.docker.internal:5050/siren:manual-250`, digest
+  control plane (both rebuilt/restarted detached at loop 785 with the same
+  `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`); 6 pods (`smoke`,
+  `staging`, `staging-reverb`, gateway, postgres, valkey), 0 Jobs;
+  health/staging HTTP+HTTPS all **200**; staging runs deployment 250 (`host.docker.internal:5050/siren:manual-250`, digest
   `sha256:ae1055d3ce7b2d03f279813a6ae3b15c4f6b04d56f3145db230515bafebb29af`,
   laravel-rust 0.4.0, `/api/version` `{"laravel":"0.4.0"}`); staging-reverb
   stays on `host.docker.internal:5050/siren:manual-180`; production is scaled
@@ -254,10 +256,10 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784);
   cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~3.2 GB free** on `/` after loop-784
-  image/fixture cleanup (local PHP/fixture images pruned; build targets
-  absent); control plane
-  rebuilt/restarted at loop 783 (PHP Phase 2, `STRATUS_BUILD_BASE_IMAGE_PHP`
+  with the `stratus-ca` issuer; disk **~2.3 GB free** on `/` at loop 785
+  (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
+  control plane/operator rebuilt there and copied to `/tmp`); control plane
+  restarted at loop 785 (PHP Phase 4, `STRATUS_BUILD_BASE_IMAGE_PHP` still set
   in `/tmp/start-cp-keyfile.sh`), CLI/MCP rebuilt at loop 780
   (291 MCP tools, `ship`/`app-update --runtime`); operator
   restarted at loop 767 with the same
@@ -294,7 +296,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **50**, **335** control-plane + 31 operator,
+- **Tests:** domain **56**, **337** control-plane + 31 operator,
   Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 5, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 242 models / 362 methods; 362 REST
@@ -323,6 +325,25 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 785 shipped:** Laravel PHP runtime Phase 4. Added
+  `crates/domain/src/resources.rs` URL parsers/aliases (`DB_CONNECTION` pgsql/
+  mysql, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`;
+  `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB`,
+  `REDIS_CACHE_DB`) with sync helpers that preserve explicit overrides.
+  Operator managed Database/Cache env secrets, control-plane external
+  attachments, and preview database branch create/refresh now emit/update the
+  Laravel aliases alongside `DATABASE_URL`/`REDIS_URL`. `PHP_VERSION` from
+  environment variables selects the PHP base image (`8.5` default, `8.6`,
+  patch forms normalize; unsupported -> 422 on build-plan and deploy);
+  `STRATUS_BUILD_BASE_IMAGE_PHP` still wins locally. PHP environments default
+  to `healthInitialDelaySeconds=10`/`healthPeriodSeconds=5` (`/up`), migrate
+  default stays `php artisan migrate --force`. Docs 07/17/19/30/31/37 updated.
+  Verified live: throwaway PHP app/env build-plan (`deploy_command`,
+  PHP_VERSION 8.6 hydrated in build_env), env CR probe defaults, 8.2 build-plan
+  422 (dev base-image override masks the 8.6 tag locally), external DB/cache
+  secrets with all aliases; probe app/env/db/cache deleted, 6 pods, 0 Jobs,
+  health/staging HTTP+HTTPS 200, disk ~2.3 GB free. Tests domain **56** (+6),
+  control-plane **337** (+2), operator 31; clippy/fmt clean.
 - **Loop 784 shipped:** Laravel PHP runtime Phase 3 (`docs/37` §5.1).
   Replaced the `php-entrypoint` stub with the runtime supervisor: renders
   `/workspace/.env` atomically from container runtime env (0600, uid 1000,
@@ -3924,18 +3945,24 @@ vertical slice.
 > `STOPSIGNAL SIGTERM`. Verified locally and in a kind Pod from Zot PHP base;
 > details in `docs/07` and the loop 784 entry above.
 >
-> **Next candidate — Laravel PHP runtime, Phase 4 (deploy lifecycle/env aliases).**
-> Follow `docs/37` §5.2 / §8:
-> 1. Wire PHP deploy lifecycle defaults/verification (migrate command, health
->    `/up` startup/readiness timings, PHP version setting resolution from app
->    setting/composer.json into `BuildPlan`/base-image selection) and
->    resource env aliases (`DB_CONNECTION/HOST/PORT/DATABASE/USERNAME/PASSWORD`,
->    `REDIS_HOST/PORT/PASSWORD/DB/CACHE_DB`, `REVERB_*`/`PUSHER_*`) in the
->    runtime env generation layer, keeping `DATABASE_URL`/`REDIS_URL`.
-> 2. Add fixture/snapshot tests and verify live on kind with a throwaway PHP
->    app/env (build plan, env injection, deploy, `/up` 200, cleanup).
-> 3. Update `docs/37` Phase 4 status, `docs/30`/`31`, `docs/17` env notes,
->    and `docs/07/08/19`.
+> **Shipped at loop 785 — Laravel PHP runtime, Phase 4 (deploy lifecycle/PHP version/aliases).**
+> `PHP_VERSION` 8.5/8.6 base-image selection (patch forms normalized,
+> unsupported -> 422 on build-plan/deploy), PHP `/up` probe defaults (10s
+> initial delay / 5s period), migrate default verified, and
+> `DB_*`/`REDIS_*` aliases on managed/external/preview resource env secrets
+> alongside `DATABASE_URL`/`REDIS_URL`; verified live on kind with a
+> throwaway PHP app/env and external resources; details in `docs/07` and the
+> loop 785 entry above.
+>
+> **Next candidate — Laravel PHP runtime, Phase 5 (deploy lifecycle fixture and zero-downtime/rollback/wake).**
+> Follow `docs/37` §5.3 / §7 / §8:
+> 1. Build a small Laravel PHP fixture image from the Zot PHP base and
+>    deploy it through the control plane (default `php artisan migrate
+>    --force` pre-rollout command, `/up` probes, rendered runtime `.env` with
+>    `DB_*`/`REDIS_*` aliases injected from a resource, logs forwarded).
+> 2. Verify zero-downtime redeploy/rollback, scale-to-zero wake, and cleanup.
+> 3. Add fixture/snapshot tests and update `docs/37` Phase 5 status,
+>    `docs/30`/`31`, `docs/07/08/19`.
 >
 > Keep disk headroom in mind (~3.2 GB free on `/`; use the SSD target
 > `/Volumes/PortableSSD/stratus-release-target` and

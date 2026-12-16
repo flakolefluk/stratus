@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use stratus_domain::{
-    BuildSpec, RuntimeKind, non_secret_build_env, render_dockerfile, render_dockerfile_with_base,
+    BuildRuntime, BuildSpec, RuntimeKind, non_secret_build_env, render_dockerfile, render_dockerfile_with_base,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -126,6 +126,63 @@ pub fn config_cache_override(runtime: &str, lookup: impl Fn(&str) -> Option<Stri
     }
 }
 
+/// Default PHP version when the environment does not pin `PHP_VERSION`.
+pub const DEFAULT_PHP_VERSION: &str = "8.5";
+
+/// Normalize a PHP version to the base-image `major.minor` tag.
+///
+/// Accepts exact supported minors (`8.5`, `8.6`) and Composer-style patch
+/// versions (`8.5.13` -> `8.5`). Versions outside the shipped base-image
+/// matrix are rejected so a deploy fails before BuildKit pulls a missing tag.
+pub fn normalize_php_version(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    let mut parts = raw.split('.');
+    let major = parts.next()?;
+    let minor = parts.next()?;
+    if parts.any(|part| part.is_empty() || !part.chars().all(|character| character.is_ascii_digit())) {
+        return None;
+    }
+    if !major.chars().all(|character| character.is_ascii_digit())
+        || !minor.chars().all(|character| character.is_ascii_digit())
+    {
+        return None;
+    }
+    let version = format!("{major}.{minor}");
+    matches!(version.as_str(), "8.5" | "8.6").then_some(version)
+}
+
+/// Resolve the PHP base-image version for a runtime from environment settings.
+///
+/// Laravel Rust ignores `PHP_VERSION`. Laravel PHP reads `PHP_VERSION` from
+/// the environment variables and defaults to `8.5`; unsupported values return
+/// a clear error instead of building against a missing base tag.
+pub fn resolve_php_version(runtime: &str, variables: Option<&BTreeMap<String, String>>) -> Result<String, String> {
+    if RuntimeKind::parse(runtime) != Some(RuntimeKind::LaravelPhp) {
+        return Ok(DEFAULT_PHP_VERSION.to_string());
+    }
+    let Some(raw) = variables
+        .and_then(|variables| variables.get("PHP_VERSION"))
+        .map(|value| value.trim())
+        .filter(|value| !value.is_empty())
+    else {
+        return Ok(DEFAULT_PHP_VERSION.to_string());
+    };
+    normalize_php_version(raw).ok_or_else(|| {
+        format!("PHP version `{raw}` is not available in the base image matrix; use 8.5 or 8.6")
+    })
+}
+
+/// Probe timing defaults for a runtime when the environment leaves them unset.
+///
+/// PHP-FPM + Nginx warm up slower than the Rust binary, so Laravel PHP starts
+/// with a longer initial delay and a tighter readiness period around `/up`.
+pub fn runtime_health_defaults(runtime: &str) -> (Option<u32>, Option<u32>) {
+    match RuntimeKind::parse(runtime) {
+        Some(RuntimeKind::LaravelPhp) => (Some(10), Some(5)),
+        _ => (None, None),
+    }
+}
+
 /// Build a plan for an application's runtime identifier.
 ///
 /// Unknown values fall back to Laravel Rust; API validation rejects them
@@ -151,6 +208,7 @@ pub fn plan_for_runtime(
         commands,
         None,
     )
+    .expect("default runtime plan is valid")
 }
 
 /// Build a plan with an explicit environment-variable map for PHP build `.env`.
@@ -164,13 +222,15 @@ pub fn plan_for_runtime_with_env(
     base_image: Option<&str>,
     commands: Option<Vec<String>>,
     build_env: Option<&BTreeMap<String, String>>,
-) -> BuildPlan {
+) -> Result<BuildPlan, String> {
     let runtime = RuntimeKind::parse(runtime).unwrap_or(RuntimeKind::DEFAULT);
     let mut spec = BuildSpec::for_runtime(runtime, binary);
     if let Some(commands) = commands {
         spec.build_commands = commands;
     }
     if runtime == RuntimeKind::LaravelPhp {
+        let php_version = resolve_php_version(runtime.as_str(), build_env)?;
+        spec.runtime = BuildRuntime::laravel_php(php_version);
         let env = build_env.cloned().unwrap_or_default();
         spec.build_env = non_secret_build_env(&env);
         spec.config_cache = config_cache_override(runtime.as_str(), |key| std::env::var(key).ok());
@@ -181,7 +241,7 @@ pub fn plan_for_runtime_with_env(
         None => render_dockerfile(&spec),
     };
 
-    BuildPlan {
+    Ok(BuildPlan {
         image: format!("{registry}/{application_slug}:{commit}"),
         binary: spec.binary.clone(),
         binary_path: spec.binary_path(),
@@ -190,7 +250,7 @@ pub fn plan_for_runtime_with_env(
         build_env: spec.build_env.clone(),
         build_secrets: spec.build_secrets.clone(),
         config_cache: spec.config_cache,
-    }
+    })
 }
 
 #[derive(Debug, Clone)]
@@ -505,7 +565,8 @@ mod tests {
             None,
             None,
             Some(&env),
-        );
+        )
+        .expect("plan");
 
         assert_eq!(
             plan.build_env.keys().cloned().collect::<Vec<_>>(),
@@ -533,7 +594,8 @@ mod tests {
             None,
             None,
             Some(&env),
-        );
+        )
+        .expect("plan");
 
         assert!(plan.build_env.is_empty());
         assert!(plan.build_secrets.is_empty());
@@ -564,11 +626,54 @@ mod tests {
             None,
             Some(vec!["composer install --no-scripts".to_string()]),
             None,
-        );
+        )
+        .expect("plan");
 
         assert!(plan.dockerfile.contains("composer install --no-scripts;"));
         assert!(!plan.dockerfile.contains("npm ci"));
         assert_eq!(plan.deploy_command, "php artisan migrate --force");
+    }
+
+    #[test]
+    fn php_version_setting_selects_the_base_image() {
+        let env = BTreeMap::from([("PHP_VERSION".to_string(), "8.6".to_string())]);
+        let plan = plan_for_runtime_with_env(
+            "php-laravel",
+            "acme-php",
+            "abc123",
+            "acme-php",
+            "stratus-registry:5000",
+            None,
+            None,
+            Some(&env),
+        )
+        .expect("plan");
+
+        assert!(plan.dockerfile.contains("FROM ghcr.io/stratus/php:8.6-fpm-bookworm"));
+        assert_eq!(plan.deploy_command, "php artisan migrate --force");
+        assert_eq!(normalize_php_version(" 8.5.13 "), Some("8.5".to_string()));
+    }
+
+    #[test]
+    fn unsupported_php_version_is_rejected() {
+        let env = BTreeMap::from([("PHP_VERSION".to_string(), "8.2".to_string())]);
+        let error = plan_for_runtime_with_env(
+            "php-laravel",
+            "acme-php",
+            "abc123",
+            "acme-php",
+            "stratus-registry:5000",
+            None,
+            None,
+            Some(&env),
+        )
+        .expect_err("unsupported version");
+
+        assert!(error.contains("8.2"));
+        assert!(error.contains("use 8.5 or 8.6"));
+        assert_eq!(resolve_php_version("laravel-rust", Some(&env)).unwrap(), "8.5");
+        assert_eq!(runtime_health_defaults("php-laravel"), (Some(10), Some(5)));
+        assert_eq!(runtime_health_defaults("laravel-rust"), (None, None));
     }
 
     #[test]

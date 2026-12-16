@@ -267,7 +267,9 @@ async fn create_preview(application: Application, form: StorePreview) -> Result<
             .await
             .map_err(ResponseError::Cluster)?;
 
-        env.insert("DATABASE_URL".to_string(), parsed.with_database(&database));
+        let url = parsed.with_database(&database);
+        env.insert("DATABASE_URL".to_string(), url.clone());
+        stratus_domain::sync_database_aliases(&mut env, None, &url);
     }
 
     let env = (!env.is_empty()).then_some(env);
@@ -482,7 +484,19 @@ pub async fn refresh_database(preview: Preview) -> Response {
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }
 
-    spec["env"]["DATABASE_URL"] = serde_json::json!(base.with_database(&database));
+    let next_url = base.with_database(&database);
+    let mut env = spec
+        .get("env")
+        .and_then(serde_json::Value::as_object)
+        .map(|env| {
+            env.iter()
+                .filter_map(|(key, value)| value.as_str().map(|value| (key.clone(), value.to_string())))
+                .collect::<std::collections::BTreeMap<String, String>>()
+        })
+        .unwrap_or_default();
+    env.insert("DATABASE_URL".to_string(), next_url.clone());
+    stratus_domain::sync_database_aliases(&mut env, Some(&current_url), &next_url);
+    spec["env"] = serde_json::json!(env);
     if let Err(error) = target.apply_spec(&name, spec).await {
         return (StatusCode::SERVICE_UNAVAILABLE, error).into_response();
     }

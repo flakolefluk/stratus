@@ -256,5 +256,16 @@
 | `STRATUS_WAKE_PROXY_IMAGE` | `deploy/helm/stratus/templates/operator.yaml`, `services/operator/src/resources.rs` |
 | `STRATUS_WAKE_PROXY_IMAGE_REPOSITORY` | `deploy/install/k3s.sh` |
 
+## Runtime-injected application variables
+
+| Variable | Source |
+| --- | --- |
+| `PHP_VERSION` | Laravel PHP environment setting (`8.5`/`8.6`, patch forms normalize; unsupported -> 422 on build-plan/deploy) |
+| `DATABASE_URL` | Managed/external Database env secret (`services/operator/src/resources.rs`, `apps/control-plane/src/http/handlers/databases.rs`) |
+| `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | Derived Laravel aliases next to `DATABASE_URL` (`crates/domain/src/resources.rs`); preview branches sync them |
+| `REDIS_URL` | Managed/external Cache env secret (`services/operator/src/resources.rs`, `apps/control-plane/src/http/handlers/caches.rs`) |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB`, `REDIS_CACHE_DB` | Derived Laravel aliases next to `REDIS_URL`; `REDIS_CACHE_DB=1` for the default DB |
+| `REVERB_*`, `VITE_REVERB_*`, `PUSHER_*` | Managed Reverb attach (`apps/control-plane/src/services/reverb.rs`) |
+
 _Total: 215 STRATUS_/integration variables referenced._
 

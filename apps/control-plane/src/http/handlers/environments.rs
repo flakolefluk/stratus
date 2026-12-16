@@ -11,6 +11,7 @@ use crate::http::handlers::pagination::PageQuery;
 use crate::models::{Application, Deployment, Domain, Environment, EnvironmentMember, User};
 use crate::services::access::{self, Access};
 use crate::services::audit;
+use crate::services::build::runtime_health_defaults;
 use crate::services::commands::CommandTarget;
 use crate::services::environments::{EnvironmentInput, EnvironmentTarget, valid_cache_path, valid_cache_tag};
 use crate::services::events::EnvironmentEvents;
@@ -2766,6 +2767,7 @@ async fn create_environment(application: Application, form: StoreEnvironment) ->
 
     let host = form.host.clone().unwrap_or_else(|| default_host(&form.slug));
     let image = form.image.clone();
+    let (default_health_delay, default_health_period) = runtime_health_defaults(&application.runtime);
 
     let environment = create!(Environment {
         application_id: application.id,
@@ -2824,8 +2826,8 @@ async fn create_environment(application: Application, form: StoreEnvironment) ->
             awake_start_utc: form.awake_start_utc.as_deref(),
             awake_end_utc: form.awake_end_utc.as_deref(),
             health_path: form.health_path.as_deref(),
-            health_initial_delay_seconds: form.health_initial_delay_seconds,
-            health_period_seconds: form.health_period_seconds,
+            health_initial_delay_seconds: form.health_initial_delay_seconds.or(default_health_delay),
+            health_period_seconds: form.health_period_seconds.or(default_health_period),
             cpu_request: form.cpu_request.as_deref(),
             cpu_limit: form.cpu_limit.as_deref(),
             memory_request: form.memory_request.as_deref(),

@@ -422,7 +422,8 @@ async fn create(application: &Application, form: CreateCache) -> Result<Value, C
 
     if let Some(external) = external {
         let secret = format!("{}-env", form.name);
-        let values = BTreeMap::from([("REDIS_URL".to_string(), external.url.clone())]);
+        let mut values = BTreeMap::from([("REDIS_URL".to_string(), external.url.clone())]);
+        values.extend(stratus_domain::redis_env_aliases(&external.url));
         scope
             .secrets()
             .apply_named(&secret, &values)

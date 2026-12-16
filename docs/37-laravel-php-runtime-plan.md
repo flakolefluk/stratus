@@ -22,8 +22,15 @@
 > container memory limit (`PHP_FPM_MAX_CHILDREN` override), supervises Nginx
 > 8080 + PHP-FPM with log forwarding and graceful SIGTERM/SIGQUIT drain, and
 > sets `STOPSIGNAL SIGTERM`.
-> Next slice: Phase 4 (deploy lifecycle wiring + PHP version setting +
-> resource `DB_*`/`REDIS_*`/`REVERB_*` env aliases).** v0.1 remains Laravel Rust only
+> Phase 4 (deploy lifecycle wiring + PHP version setting + resource
+> `DB_*`/`REDIS_*`/`REVERB_*` env aliases) shipped in loop 785:
+> `PHP_VERSION` resolves `8.5`/`8.6` into the base image (unsupported values
+> are 422 on build-plan/deploy), PHP environments default to `/up` with 10s
+> initial delay / 5s period, the migrate default stays `php artisan migrate
+> --force`, and managed/external Database/Cache secrets emit Laravel `DB_*`
+> and `REDIS_*` aliases alongside `DATABASE_URL`/`REDIS_URL` (preview database
+> branches sync aliases while preserving explicit overrides). Next slice:
+> Phase 5 (deploy lifecycle fixture, zero-downtime/rollback/wake).** v0.1 remains Laravel Rust only
 > (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`) and its launch
 > checklist is unchanged. Nothing here changes the v0.1 scope or acceptance
 > checklist.
@@ -296,6 +303,21 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
   - `APP_KEY`: reuse the platform's sealed app-key handling; a stock Laravel
     app without one must fail the deploy with a blocker or receive a generated
     key per the existing secret contract (decide in onboarding loop).
+- **Resource aliases (shipped loop 785):** managed Database/Cache env secrets
+  and external attachments emit both `DATABASE_URL`/`REDIS_URL` and Laravel's
+  `DB_CONNECTION`/`DB_HOST`/`DB_PORT`/`DB_DATABASE`/`DB_USERNAME`/
+  `DB_PASSWORD` and `REDIS_HOST`/`REDIS_PORT`/`REDIS_PASSWORD`/`REDIS_DB`/
+  `REDIS_CACHE_DB` (`REDIS_CACHE_DB=1` for the default DB). Preview database
+  branches rewrite `DATABASE_URL` and derived aliases, preserving explicit
+  user overrides. Reverb already injects both `REVERB_*` and `PUSHER_*`.
+- **PHP version setting (shipped loop 785):** the environment variable
+  `PHP_VERSION` (`8.5` or `8.6`, patch forms like `8.5.13` normalize to
+  `8.5`) selects the base image; default remains `8.5`. Unsupported values
+  return 422 on build-plan and deploy. `STRATUS_BUILD_BASE_IMAGE_PHP` still
+  overrides the full base image for local/dev builds.
+- **Health defaults (shipped loop 785):** PHP environments created without an
+  explicit probe override get `healthInitialDelaySeconds=10` and
+  `healthPeriodSeconds=5` against `/up`.
 - `.env` is generated at container start from env, not stored in Git or the
   image; `APP_KEY` and other secrets remain in Kubernetes Secrets/sealed
   storage.
@@ -422,7 +444,7 @@ not every legacy version or Octane at once.
 | 1 | ~~PHP base image~~ (shipped loop 782): `deploy/images/php` 8.5 + 8.6 matrix, Nginx/PHP-FPM/Composer/Node/extensions, `scripts/build-php-image.sh` Zot/kind path, `STRATUS_BUILD_BASE_IMAGE_PHP`, workflow SBOM/scan, fixture snapshot tests | 2–3 |
 | 2 | ~~PHP Dockerfile/build plan~~ (shipped loop 783): Composer/npm commands, cache mounts, temporary non-secret build `.env`, BuildKit secrets `composer_auth`/`npm_token`, runtime config-cache decision, env-filtered build plan, snapshot tests | 2–3 |
 | 3 | ~~Runtime entrypoint/container~~ (shipped loop 784): Nginx + PHP-FPM, `.env` renderer, logs, worker sizing, health, graceful stop, `STOPSIGNAL SIGTERM`; resource env aliases moved to Phase 4 | 3–4 |
-| 4 | Deploy lifecycle wiring + PHP version setting + resource `DB_*`/`REDIS_*`/`REVERB_*` env aliases + import/export/detection/onboarding | 2–3 |
+| 4 | ~~Deploy lifecycle wiring + PHP version setting + resource `DB_*`/`REDIS_*`/`REVERB_*` env aliases + import/export/detection/onboarding~~ (shipped loop 785): `PHP_VERSION` 8.5/8.6 base-image selection with 422 on unsupported versions, PHP `/up` probe defaults (10s/5s), migrate default verified, Database/Cache `DB_*`/`REDIS_*` aliases in operator + external attachments + preview branch sync | 2–3 |
 | 5 | Deploy lifecycle: migrate default, config/optimize behavior, zero-downtime fixture, rollback/wake | 1–2 |
 | 6 | Queues/Horizon + scheduler (`schedule:list` wake times, `schedule:run`/`work`), worker sizing | 2–3 |
 | 7 | Octane/FrankenPHP mode + worker sizing/override | 2–3 |

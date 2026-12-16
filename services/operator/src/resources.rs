@@ -1270,7 +1270,8 @@ pub fn database_env_secret_for(database: &Database, password: &str) -> Secret {
     } else {
         format!("postgres://stratus:{password}@{name}.{namespace}.svc.cluster.local:5432/stratus")
     };
-    let mut data = BTreeMap::from([("DATABASE_URL".to_string(), url)]);
+    let mut data = stratus_domain::database_env_aliases(&url);
+    data.insert("DATABASE_URL".to_string(), url);
     if !database_is_mysql(database) {
         if database.spec.pool_size.is_some() {
             data.insert(
@@ -1305,6 +1306,9 @@ pub fn cache_env_secret_for(cache: &Cache) -> Secret {
     let name = cache.name_any();
     let url = format!("redis://{name}.{namespace}.svc.cluster.local:6379");
 
+    let mut data = stratus_domain::redis_env_aliases(&url);
+    data.insert("REDIS_URL".to_string(), url);
+
     Secret {
         metadata: ObjectMeta {
             name: Some(format!("{name}-env")),
@@ -1313,7 +1317,7 @@ pub fn cache_env_secret_for(cache: &Cache) -> Secret {
             owner_references: cache.controller_owner_ref(&()).map(|owner| vec![owner]),
             ..Default::default()
         },
-        string_data: Some(BTreeMap::from([("REDIS_URL".to_string(), url)])),
+        string_data: Some(data),
         type_: Some("Opaque".to_string()),
         ..Default::default()
     }
@@ -3106,9 +3110,16 @@ mod tests {
         assert!(pod.volumes.unwrap()[0].persistent_volume_claim.is_some());
 
         let env_secret = database_env_secret_for(&database, "hunter2");
-        let url = &env_secret.string_data.as_ref().unwrap()["DATABASE_URL"];
+        let data = env_secret.string_data.as_ref().unwrap();
+        let url = &data["DATABASE_URL"];
         assert!(url.contains("postgres://stratus:hunter2@"));
         assert!(url.contains("siren-db.default.svc.cluster.local:5432/stratus"));
+        assert_eq!(data["DB_CONNECTION"], "pgsql");
+        assert_eq!(data["DB_HOST"], "siren-db.default.svc.cluster.local");
+        assert_eq!(data["DB_PORT"], "5432");
+        assert_eq!(data["DB_DATABASE"], "stratus");
+        assert_eq!(data["DB_USERNAME"], "stratus");
+        assert_eq!(data["DB_PASSWORD"], "hunter2");
 
         let service = database_service_for(&database);
         let service_spec = service.spec.unwrap();
@@ -3206,9 +3217,15 @@ mod tests {
         assert!(!names.contains(&"POSTGRES_DB"));
 
         let env_secret = database_env_secret_for(&database, "hunter2");
-        let url = &env_secret.string_data.as_ref().unwrap()["DATABASE_URL"];
+        let data = env_secret.string_data.as_ref().unwrap();
+        let url = &data["DATABASE_URL"];
         assert!(url.contains("mysql://stratus:hunter2@"));
         assert!(url.contains("siren-mysql.default.svc.cluster.local:3306/stratus"));
+        assert_eq!(data["DB_CONNECTION"], "mysql");
+        assert_eq!(data["DB_HOST"], "siren-mysql.default.svc.cluster.local");
+        assert_eq!(data["DB_PORT"], "3306");
+        assert_eq!(data["DB_DATABASE"], "stratus");
+        assert_eq!(data["DB_PASSWORD"], "hunter2");
 
         let service = database_service_for(&database);
         let spec = service.spec.unwrap();
@@ -3668,8 +3685,13 @@ mod tests {
         assert_eq!(service.spec.unwrap().ports.unwrap()[0].port, 6379);
 
         let env_secret = cache_env_secret_for(&cache);
-        let url = &env_secret.string_data.as_ref().unwrap()["REDIS_URL"];
+        let data = env_secret.string_data.as_ref().unwrap();
+        let url = &data["REDIS_URL"];
         assert_eq!(url, "redis://siren-cache.default.svc.cluster.local:6379");
+        assert_eq!(data["REDIS_HOST"], "siren-cache.default.svc.cluster.local");
+        assert_eq!(data["REDIS_PORT"], "6379");
+        assert_eq!(data["REDIS_DB"], "0");
+        assert_eq!(data["REDIS_CACHE_DB"], "1");
     }
 
     #[test]

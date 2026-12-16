@@ -10,6 +10,7 @@ pub mod deploy;
 pub mod env;
 pub mod orchestrator;
 pub mod preview;
+pub mod resources;
 pub mod runtime;
 
 pub use autoscale::Runtime;
@@ -20,4 +21,5 @@ pub use build::{
 pub use deploy::{DeploymentState, TransitionError};
 pub use env::{EnvSource, EnvVar, ResolvedEnv, resolve};
 pub use orchestrator::{DeployEvent, DeploymentRun};
+pub use resources::{database_env_aliases, redis_env_aliases, sync_database_aliases, sync_redis_aliases};
 pub use runtime::RuntimeKind;
