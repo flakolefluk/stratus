@@ -36,7 +36,8 @@ with real credentials, keyless cosign, and a fresh-host acceptance run. See
 
 ## v0.3 — second runtime and scale
 
-- PHP/Laravel runtime spec + image (Octane, Horizon, scheduler).
+- PHP/Laravel runtime spec + image (Octane, Horizon, scheduler) — plan in
+  `docs/37-laravel-php-runtime-plan.md`.
 - Runtime catalog and per-runtime doctor rules.
 - ~~Fleet load test (many tokens, concurrent requests, approval storms,
   budget exhaustion) and capacity guidance.~~ Done (loop 763:

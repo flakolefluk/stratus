@@ -1,0 +1,423 @@
+# Laravel PHP runtime support — plan
+
+> **Status: planned for v0.3 (second runtime). Not started.** v0.1 is Laravel
+> Rust only (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`), and the
+> roadmap's pick rule (`docs/31-roadmap.md`) gates a new runtime on the Rust
+> path surviving a stranger's real-host install. Nothing here changes the
+> v0.1 scope or acceptance checklist.
+>
+> This document is the implementation contract for adding **Laravel PHP** on
+> the same control plane, API, operator, gateway, CLI, and MCP surfaces. It
+> builds on the PHP/Laravel compatibility contract already written in
+> `docs/00-laravel-cloud-teardown.md`, `docs/02-deploying-to-your-own-cloud.md`,
+> and `docs/04-service-by-service-clone.md`.
+
+## 1. Goal and scope
+
+**Goal:** deploy a standard Laravel PHP application (Laravel 11/12/13 on PHP
+8.2–8.5) from Git with the same Stratus experience as Laravel Rust:
+
+- zero-downtime deploy, rollback, previews, scale-to-zero, autoscaling;
+- managed Postgres/MySQL/Valkey/queues/buckets/Reverb and their injected env;
+- `php artisan migrate --force` pre-rollout, queue workers, scheduler, Octane,
+  Horizon and Reverb support;
+- dashboard/API/CLI/MCP/doctor surfaces that name the runtime instead of
+  assuming Laravel Rust.
+
+**Compatibility contract:** L0 (no changes) and L1 (env/config only) must work
+for stock Laravel apps; L2 changes (S3 disk for uploads, Octane/Reverb
+packages, custom `/up`, trusted proxies) are documented; L3 (SQLite in
+production, persistent local disk, host daemons, unsupported extensions) fails
+loudly with a clear fix. This is the same contract as `docs/02`.
+
+**First scope:** Laravel PHP on the stock **Nginx + PHP-FPM** model. Octane
+(FrankenPHP/Caddy), Horizon, and other PHP frameworks (Symfony, plain PHP) are
+phases in the same runtime, not a second runtime. Laravel Rust stays untouched
+and supported.
+
+**Non-goals for this plan:** PHP shared-hosting emulation, running PHP code on
+the control plane, a generic Docker/Compose builder, or changing the
+agent-first/security model. Builds and tenant commands still run only inside
+isolated Kubernetes Jobs (ADR-0003).
+
+## 2. Current state — what is hardcoded today
+
+Runtime support is not yet a data-driven engine; Laravel Rust assumptions live
+in several places:
+
+| Area | Current code | PHP gap |
+|---|---|---|
+| Domain build contract | `crates/domain/src/build.rs`: `BuildRuntime::LaravelRust`, `BuildSpec::laravel_rust(binary)`, `render_dockerfile` copies `target/release/{binary}` to `/usr/local/bin` | Needs a PHP build runtime/spec and a PHP Dockerfile renderer without forking the control plane |
+| Build planning | `apps/control-plane/src/services/build.rs` always calls `BuildSpec::laravel_rust(binary)` | Select runtime from the application; base image by PHP version; composer/npm caches and build secrets |
+| Detection | `services/github.rs` maps `composer.json` → `("php", false)`; `Cargo.toml` → `("laravel-rust", true)` | Detect `composer.json` + Laravel framework; return a supported PHP runtime |
+| Runtime spec | `packages/runtime-specs/laravel-rust.yaml` documents the contract but is not loaded as an executable spec | Add `packages/runtime-specs/php-laravel.yaml` and make runtime selection/doctor/build consult the same fields (or keep YAML as generated reference and enforce tests) |
+| Doctor | `services/doctor.rs` contains Laravel Rust/APP_KEY/queue rules; `docs/30` says "Rust doctor rules today" | Per-runtime rule sets for PHP (extensions, composer.lock, SQLite, disk, cache/session drivers, queues, Octane/Reverb, etc.) |
+| Resource env injection | Operator injects `DATABASE_URL` / `REDIS_URL` secrets (`services/operator/src/resources.rs`); `services/env_file.rs` only imports/exports `.env` for the dashboard | PHP expects `DB_*` and `REDIS_HOST/PORT/PASSWORD`, plus a runtime `.env` rendered from injected env (never baked secrets) |
+| Base images | `deploy/images/` has `rust/` and `local/` only; `BuildSpec` points at `ghcr.io/stratus/rust:1.100-bookworm` | Add multi-arch `deploy/images/php` matrix (PHP 8.2–8.5) with Nginx, PHP-FPM, Composer, Node, and extensions |
+| Scheduler/commands | `http/handlers/commands.rs` reads an optional `schedulerCommand` but the build/runtime spec is Rust-shaped; queue command is runtime-spec text | PHP `schedule:run` / `schedule:work` + `schedule:list` introspection; `queue:work` / Horizon; runtime-aware default commands |
+| Application/UI/API | `runtime` is a free string defaulting to `laravel-rust`; export/import, OpenAPI, CLI/MCP docs assume Rust runtime | Add `php-laravel` (or `php`) to runtime values, validation, docs, and generated clients; keep unknown values rejected or clearly unsupported |
+| Dev harness | Local install loads Rust/control/gateway binaries and local base image paths | Load/build the PHP base image into the dev Zot registry/kind, or document the dev-only override (`STRATUS_BUILD_BASE_IMAGE` equivalent) |
+
+## 3. Runtime spec: `packages/runtime-specs/php-laravel.yaml`
+
+The spec should be the single place for runtime defaults, with the control
+plane and domain crate validated against it.
+
+```yaml
+name: php-laravel
+language: php
+status: v0.3
+
+detect:
+  files:
+    - composer.json
+  composer_requires:
+    - laravel/framework
+  framework: laravel-php
+
+versions:
+  php:
+    supported: ["8.2", "8.3", "8.4", "8.5"]
+    default: "8.4"
+    source: composer.json config.platform.php / require.php / app setting
+  node: ["22", "24"]
+
+base_image: "ghcr.io/stratus/php:{php_version}-fpm-bookworm"
+workdir: /workspace
+port: 8080
+user: "1000:1000"
+
+build:
+  default: |
+    composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+    npm ci
+    npm run build
+  caches:
+    - /root/.cache/composer
+    - /root/.npm
+  secrets:
+    - composer_auth
+    - npm_token
+  env:
+    # Non-secret build env (see .env note below); never bake runtime secrets.
+  timeout_seconds: 1800
+
+deploy:
+  default: "php artisan migrate --force"
+  timeout_seconds: 900
+
+start:
+  default: "/usr/local/bin/php-entrypoint"   # Nginx + PHP-FPM; port 8080
+  env:
+    APP_ENV: production
+    APP_DEBUG: "false"
+    SERVER_PORT: "8080"
+    HTTPS: "on"
+
+health:
+  startup: { path: /up, interval_seconds: 2, tries: 90, timeout_seconds: 2 }
+  readiness: { path: /up, interval_seconds: 5, tries: 6, timeout_seconds: 2 }
+  liveness: { path: /up, interval_seconds: 10, tries: 3, timeout_seconds: 2 }
+
+queue:
+  default_command: "php artisan queue:work --queue={queues}"
+  horizon_command: "php artisan horizon"
+  supports: [database, redis, sqs]
+  notes:
+    - "Durable workflows and Horizon supervisors must stay awake; never scale them to zero."
+    - "Finish the current job on SIGTERM; 90s minimum grace."
+
+scheduler:
+  commands:
+    run: "php artisan schedule:run"
+    work: "php artisan schedule:work"
+    list: "php artisan schedule:list"
+  notes:
+    - "Capture schedule list at deploy time for sleeping-environment wake times, like Laravel Cloud."
+    - "Use schedule:work on an always-on worker or schedule:run on a one-minute CronJob."
+```
+
+Defaults for the first PHP slice: PHP **8.4** + Laravel 12 fixture; expand the
+version matrix to 8.2–8.5 once the 8.4 path is green. A PHP version setting
+(`PHP_VERSION` or an application setting resolved into the build plan) chooses
+the base image; detection falls back to `composer.json`.
+
+## 4. Base image and build pipeline
+
+### 4.1 Base images (`deploy/images/php/`)
+
+Add one Debian-based PHP image matrix, built multi-arch
+(`linux/amd64`, `linux/arm64`) and published through the same image workflow:
+
+- PHP 8.2, 8.3, 8.4, 8.5 FPM images, Debian bookworm.
+- Nginx (or Caddy/FrankenPHP variant later), Composer, Node 22/24 + npm/yarn,
+  git/curl/certs, `libpq`/MySQL clients.
+- Extensions: `bcmath`, `ctype`, `curl`, `dom`, `exif`, `fileinfo`, `gd`,
+  `intl`, `mbstring`, `openssl`, `pcntl`, `pdo_pgsql`, `pdo_mysql`, `pgsql`,
+  `redis`, `sodium`, `xml`, `zip`, `opcache`, plus the Laravel common set.
+- Optional add-ons later: ImageMagick, Ghostscript/Poppler, FFmpeg, Chromium
+  (same add-on mechanism as other runtimes).
+- Non-root runtime user `1000:1000`; `/workspace` owned appropriately,
+  `storage/` and `bootstrap/cache/` writable.
+- Image labels/SBOM/secret-scan cover the new images.
+
+### 4.2 Build plan (`stratus-domain` + control-plane build service)
+
+- Extend `BuildRuntime` with a PHP variant (e.g. `LaravelPhp { php_version,
+  node_version, octane }`), rather than adding runtime-specific branches in
+  handlers.
+- PHP Dockerfile renderer: `FROM <php base>`, COPY workspace, Composer cache
+  mount (`/root/.cache/composer`), npm cache mount, optional BuildKit secret
+  mounts for `composer_auth`/`npm_token` (never build args/layers), install
+  dependencies and build assets, set permissions, copy the entrypoint, expose
+  8080, `CMD ["/usr/local/bin/php-entrypoint"]`.
+- Default build commands from the runtime spec; per-application
+  `build_commands` override already exists and must keep working.
+- PHP-specific build behavior:
+  - **Build-time `.env`:** Laravel builds may need non-secret env (e.g.
+    `APP_ENV`, `ASSET_URL`) for Composer scripts/config; render a temporary
+    `.env` in the build workspace from non-secret build env only, never
+    commit or bake runtime secrets. `COMPOSER_AUTH`/private repo tokens come
+    from BuildKit secrets.
+  - **Config cache:** do not permanently cache config with build-time env if
+    runtime injected env differs (`DB_*`, `REDIS_*`, `REVERB_*`); either skip
+    `config:cache` by default or run `php artisan optimize` after runtime env
+    injection (decision to settle in the first build loop, with a documented
+    env toggle).
+- BuildKit in-cluster Job already runs the generated Dockerfile; keep
+  rootless BuildKit, gVisor plumbing, egress policy, timeout, and cleanup
+  unchanged. Verify build-time secrets are absent from logs/image.
+
+## 5. Runtime container and Laravel semantics
+
+### 5.1 Entrypoint / process model
+
+One container, `php-entrypoint` (PID 1 helper):
+
+1. Render `/workspace/.env` from the container's injected env (runtime env
+   only; file mode 0600, owner 1000) — equivalent of Laravel Cloud writing
+   `.env` for PHP. Never bake secrets in image layers.
+2. Ensure `storage/` and `bootstrap/cache/` permissions; optionally clear
+   stale config cache if env references changed.
+3. Start **Nginx** (listening on 8080, document root `public/`, front
+   controller `index.php`, deny dotfiles/env/logs) and **PHP-FPM**; `HTTPS=on`
+   and `X-Forwarded-*` are set for TLS terminated at the gateway.
+4. Forward Nginx/PHP-FPM/Laravel logs to stdout/stderr; recommend
+   `LOG_CHANNEL=stderr` in `docs`, and capture `storage/logs/laravel.log` as a
+   fallback (matching Laravel Cloud's log capture).
+5. Handle `SIGTERM` gracefully (stop accepting, drain Nginx/PHP-FPM, exit);
+   respect the runtime's deployment grace period.
+
+**Worker sizing:** compute PHP-FPM children from the container memory request
+(`workers = floor(memory_mb / 30)` as in `docs/00`), with an env/setting
+override (`PHP_FPM_MAX_CHILDREN` or app resource setting). `requests_per_replica
+= floor(workers * 0.7)` is the planning model for capacity docs; verify against
+real RSS in the fixture.
+
+**Octane (phase 2):** toggle via app setting/env; use the FrankenPHP/Caddy
+base variant and `php artisan octane:start --host=0.0.0.0 --port=8080
+--workers=<n>`. Default Octane workers = one third of the FPM worker count,
+with override (`OCTANE_WORKERS`; decide whether to alias Laravel Cloud's
+`LARAVEL_CLOUD_OCTANE_WORKERS`). Keep standard FPM as the default.
+
+### 5.2 Env injection and resources
+
+PHP/Laravel expects `.env` and Laravel variable names; non-PHP runtimes in
+Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
+
+- Inject runtime-given env and secrets as today (staged config, sealed
+  snapshots, org secrets, `APP_KEY` secret handling).
+- In the runtime entrypoint (or operator env generation), derive PHP-friendly
+  aliases from managed resources:
+  - Database: `DB_CONNECTION=mysql|pgsql|sqlite?` (reject SQLite for
+    production), `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`,
+    `DB_PASSWORD` from the resource; keep `DATABASE_URL` for compatibility.
+  - Cache/queue/session: `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`,
+    `REDIS_DB`, `REDIS_CACHE_DB` (and `REDIS_URL` if needed); document
+    `CACHE_STORE=redis`, `SESSION_DRIVER=redis` for multi-replica apps.
+  - Queue: `QUEUE_CONNECTION` + worker command default; managed SQS adapter
+    support maps to Laravel's `sqs` connection.
+  - Reverb/Pusher: `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET`,
+    `REVERB_HOST`, `REVERB_PORT`, `REVERB_SCHEME`, and `PUSHER_*` aliases
+    where documented; browser `VITE_REVERB_*` only if the app needs it.
+  - HTTP: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL` from the primary
+    domain, `HTTPS=on`, `SERVER_PORT=8080`, `LOG_CHANNEL=stderr` default.
+  - `APP_KEY`: reuse the platform's sealed app-key handling; a stock Laravel
+    app without one must fail the deploy with a blocker or receive a generated
+    key per the existing secret contract (decide in onboarding loop).
+- `.env` is generated at container start from env, not stored in Git or the
+  image; `APP_KEY` and other secrets remain in Kubernetes Secrets/sealed
+  storage.
+
+### 5.3 Deploy, zero-downtime and health
+
+- Default pre-rollout command: `php artisan migrate --force`; post-deploy
+  hooks remain available. Document the standard Laravel zero-downtime rule:
+  migrations must be backward-compatible with the old release during rollout.
+- Health: Laravel 11+ `/up` (HTTP 200/OK) is the default startup/readiness/
+  liveness endpoint; startup tries are higher than Rust because PHP-FPM and
+  Nginx warm-up differ, but a stock app should pass in a few seconds.
+- Rollback/retry/cancel/canary, scaled-to-zero wake, and wake-on-scheduler
+  reuse the existing deployment pipeline; only runtime command defaults and
+  health/worker behavior differ.
+- File uploads/local disk: images are ephemeral; doctor warns on `local`/
+  `public` disk usage and points to S3-compatible buckets. `storage:link` is a
+  build/deploy step only when needed for public assets.
+
+### 5.4 Queues, Horizon and scheduler
+
+- Default worker: one Deployment per queue with `php artisan queue:work
+  --queue=<name> --max-time=...` (existing worker/autoscaling surfaces apply).
+- Horizon opt-in (phase 2): if `laravel/horizon` is installed and enabled, the
+  worker command is `php artisan horizon` with a supervisor config; route
+  queue autoscaling through the existing queue-depth metrics or documented
+  process config; never scale durable workflows/Horizon to zero.
+- Scheduler: default CronJob `php artisan schedule:run` every minute, or
+  `schedule:work` on an always-on worker. At deploy time capture
+  `php artisan schedule:list` output to compute wake times for sleeping
+  environments (matching Laravel Cloud's introspection model), preserving
+  existing scheduler APIs/UI/CLI/MCP; leave `onOneServer()` caveats in the
+  doctor.
+
+## 6. Control plane, doctor and interface work
+
+1. **Runtime selection** — add a `php-laravel` runtime value/identifier;
+   validate supported values in application create/update/import/export;
+   keep `runtime` in API/OpenAPI/CLI/MCP/Terraform client docs. Resolve PHP
+   version from the app setting or `composer.json`.
+2. **Repository detection/onboarding** — `composer.json` requiring
+   `laravel/framework` (or a Laravel skeleton) selects `php-laravel` with
+   `supported: true`; non-Laravel PHP returns an explicit unsupported
+   message until generic PHP ships. Monorepo `root_directory` support reuses
+   the existing root-directory flow (detect `composer.json` in the configured
+   root).
+3. **Per-runtime doctor** — move rules into runtime-aware modules driven by
+   the spec; PHP blockers/warnings:
+   - committed `composer.lock` / `package-lock.json` (or lockfile policy);
+   - PHP version supported by the base image matrix; unsupported `require.php`;
+   - missing `APP_KEY`; `APP_DEBUG=true` in production; missing `/up`;
+   - SQLite usage or `DB_CONNECTION=sqlite` in production;
+   - `local`/`public` filesystem disk use in a stateless app;
+   - `file` cache/session with >1 replica (`CACHE_STORE`, `SESSION_DRIVER`);
+   - queue driver without a worker (and `onOneServer()` with >1 replica);
+   - Octane/Reverb enabled but package/config missing; missing required PHP
+     extensions/binaries from the base image;
+   - build/deploy command presence, worker memory sizing guidance, and
+     trusted-proxy note.
+4. **Scheduler/commands/queues** — runtime-aware default commands and
+   `schedulerCommand` handling in `services/commands.rs`,
+   `http/handlers/commands.rs`, and the operator; PHP `schedule:list` capture
+   and worker process defaults; no Rust binary/path assumptions.
+5. **Build plan/runtime spec** — connect `packages/runtime-specs/php-laravel.yaml`
+   with the domain `BuildSpec`/renderer and detection; add snapshot tests for
+   the PHP Dockerfile, build commands, cache/secret mounts, and entrypoint.
+6. **Previews, resources, multi-cluster** — mostly runtime-agnostic; verify
+   preview branch DB env aliases (`DB_*`), per-preview build reuse, Reverb
+   credentials, subdomain routing, and cleanup. Managed resource env injection
+   must emit both URL and PHP-native names consistently for previews/import.
+7. **Dev harness/base images** — add a PHP base-image build/load path for the
+   local-image harness (`deploy/images/php`), and document local overrides
+   (`STRATUS_BUILD_BASE_IMAGE`-style) so kind can build a PHP fixture without
+   requiring published images. Keep published-image work gated on the
+   registry/Actions decisions in `docs/23`.
+8. **Agent/docs surfaces** — update `docs/30-support-matrix.md`,
+   `docs/31-roadmap.md`, `docs/02` examples/doctor list, `docs/05`? (Siren is
+   Rust; add a PHP fixture doc), `docs/16`/OpenAPI/CLI/MCP runtime docs,
+   `docs/17` env notes for PHP aliases, and `.agents/skills` docs pointers if
+   runtime semantics change. Do not weaken the "no untrusted code on the
+   control plane" rule.
+
+## 7. Test and acceptance plan
+
+**Fixtures (real Git repos, built in-cluster by BuildKit):**
+
+1. Stock Laravel app (Laravel 12, PHP 8.4): `.env`/env injection, `/up`,
+   `php artisan migrate --force`, storage/logs, queue job processed, scheduler
+   run, zero-downtime redeploy/rollback.
+2. Laravel + Octane (FrankenPHP/Caddy): toggle on, workers sizing, health,
+   zero-downtime, wake latency.
+3. Laravel + Horizon + managed Redis queue: worker deployment, job processed,
+   failed-job surfacing, queue autoscaling.
+4. Laravel + Reverb / Inertia live props or private-channel auth: managed
+   Reverb CR injection (`REVERB_*`/`PUSHER_*`), gateway WebSocket routing.
+5. Preview fixture: PR branch DB + preview env `.env`, isolated build, cleanup.
+6. Monorepo root directory fixture with `composer.json` in a subdirectory.
+7. Private Composer authentication via BuildKit secret (no token in image,
+   layers, or logs).
+8. Negative/doctor fixtures: SQLite production, missing `composer.lock`,
+   missing `APP_KEY`, local disk uploads, file session with replicas >1,
+   unsupported PHP version, missing extension; every blocker must fail loudly
+   with a clear fix.
+
+**E2E acceptance:** on kind (and later a real-host run if available), create
+the app from the fixture repo, connect domains/TLS, deploy with the default
+runtime spec, assert HTTP 200 + `/up`, logs, env/db/redis/reverb injection,
+migration, worker job, scheduler run, preview deploy, rollback, scale-to-zero
+wake, and capacity-plan accounting. Wire the fixture into CI when Actions
+billing is restored or a local CI target is available. Keep Siren/Laravel Rust
+acceptance untouched.
+
+## 8. Work breakdown (loop-sized slices)
+
+Ordered after the v0.1 Rust real-host install passes. A rough estimate is
+**~20–30 loops**; the first slice is PHP 8.4 + FPM, not all versions/Octane at
+once.
+
+| Phase | Slice | Est. loops |
+|---|---|---:|
+| 0 | Runtime abstraction: `php-laravel.yaml`, PHP runtime value/detection/validation, doctor dispatch, build-plan selection tests with `php-laravel` unsupported stubs removed | 3–5 |
+| 1 | PHP base image `deploy/images/php` (8.4 + matrix scaffolding), local dev build/load, SBOM/scan | 2–3 |
+| 2 | PHP Dockerfile/build plan: Composer/npm commands, cache mounts, build-time `.env` rule, BuildKit secrets, snapshot tests | 2–3 |
+| 3 | Runtime entrypoint/container: Nginx + PHP-FPM, `.env` renderer, `HTTPS`/proxy headers, logs, health, graceful stop, resource env aliases | 3–4 |
+| 4 | Application API/UI/CLI/MCP/OpenAPI/Terraform runtime value + PHP version setting + import/export/detection/onboarding | 2–3 |
+| 5 | Deploy lifecycle: migrate default, config/optimize behavior, zero-downtime fixture, rollback/wake | 1–2 |
+| 6 | Queues/Horizon + scheduler (`schedule:list` wake times, `schedule:run`/`work`), worker sizing | 2–3 |
+| 7 | Octane/FrankenPHP mode + worker sizing/override | 2–3 |
+| 8 | Per-runtime doctor rules + dashboard/CLI/MCP surfacing | 1–2 |
+| 9 | E2E fixtures, previews/scale-to-zero, live verification, docs/roadmap/support-matrix updates | 2–3 |
+
+## 9. Decisions and risks to settle before/while building
+
+- **PHP version matrix:** start with PHP 8.4 + Laravel 12 only, then add
+  8.2/8.3/8.5; base images are multi-arch. Decide whether PHP version is an
+  env setting, application field, or both.
+- **Config cache vs runtime env:** Laravel's `config:cache` bakes env; decide
+  "no config cache by default, run `optimize` at start after env render" vs
+  "build-time env matches runtime" — prefer correctness first and document
+  performance trade-off.
+- **Build-time `.env`:** some Composer/Laravel build scripts want a `.env`;
+  render non-secret build env only, never runtime secrets, and ensure the
+  generated file never enters image layers or logs.
+- **Scheduler model:** `schedule:run` CronJob every minute vs `schedule:work`
+  long-running worker; wake-time introspection from `schedule:list` must be
+  deterministic and stored at deploy time (Laravel Cloud model). Horizon and
+  queue worker sizing must be documented in capacity docs.
+- **Laravel Cloud env compatibility:** standard Laravel/PHP names (`DB_*`,
+  `REDIS_*`, `APP_*`, `REVERB_*`) are required; decide whether to also honor
+  Laravel Cloud-specific variables (e.g. Octane worker override) as aliases or
+  only document equivalent Stratus settings.
+- **Private Composer/npm auth:** BuildKit secrets only; verify no token leaks
+  into logs, image history, SBOM, or secret-scan artifacts.
+- **Base-image distribution:** published multi-arch PHP images need the same
+  registry/Actions decisions as the Rust base images; the dev harness can use
+  local Zot images first, but a real host install will need published images.
+- **Existing blockers:** v0.1 real-host acceptance, registry publishing,
+  Actions billing, and DNS-01 remain the priority; do not start PHP runtime
+  work ahead of a stranger's Rust install (`docs/31-roadmap.md` pick rule).
+  Reverb stays single-process upstream (`laravel-rust-reverb` has no Redis
+  presence), so PHP Reverb uses the same per-environment `Reverb` CR and
+  sticky-routing caveat as Rust (ADR-0006).
+
+## 10. Guardrails
+
+- Keep the control plane runtime-agnostic: runtime-specific behavior belongs
+  in `packages/runtime-specs/`, base images, and the generated runtime
+  container — not forks in API handlers or operator resources.
+- Builds and commands run only in isolated Jobs with build isolation, egress
+  policy, admission image policy, and secret hygiene intact.
+- Keep vendor lock-in out of the Go/PHP ecosystem: no proprietary Laravel Cloud
+  PHP package is required; standard Laravel `artisan`/Composer contracts are
+  the compatibility target.
+- Update the compatibility matrix, doctor rules, support matrix, roadmap, and
+  release notes whenever a PHP slice ships; keep v0.1 Laravel Rust wording
+  intact until v0.3 work starts.

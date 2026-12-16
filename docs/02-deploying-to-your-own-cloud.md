@@ -2,7 +2,7 @@
 
 > Short answer: **yes, that tracks.** Laravel Cloud is two things — a control plane and a data plane. Laravel operates both. Stratus lets you operate both on infrastructure you own. Your application doesn't know the difference.
 >
-> **v0.1 scope note:** Stratus v0.1 supports **Laravel Rust applications only**. The PHP/Laravel compatibility matrix below describes the post-v0.1 contract; the same principles apply to Rust.
+> **v0.1 scope note:** Stratus v0.1 supports **Laravel Rust applications only**. The PHP/Laravel compatibility matrix below describes the post-v0.1 contract; the same principles apply to Rust. The PHP runtime implementation plan is `docs/37-laravel-php-runtime-plan.md` (v0.3).
 
 ---
 
