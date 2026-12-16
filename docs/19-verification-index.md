@@ -423,6 +423,7 @@
 | 779 | Siren Laravel Rust 0.4 live rollout | 11304 |
 | 780 | Laravel PHP runtime Phase 0 | 11344 |
 | 781 | Ralph sentinel false-positive fix | 11392 |
+| 782 | Laravel PHP runtime Phase 1 — base image matrix | 11413 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

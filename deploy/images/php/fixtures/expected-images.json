@@ -1,0 +1,44 @@
+{
+  "runtime": "php-laravel",
+  "workdir": "/workspace",
+  "port": 8080,
+  "user": "1000:1000",
+  "entrypoint": "/usr/local/bin/php-entrypoint",
+  "default_php_version": "8.5",
+  "default_node_version": "22",
+  "extensions": [
+    "bcmath",
+    "ctype",
+    "curl",
+    "dom",
+    "exif",
+    "fileinfo",
+    "gd",
+    "intl",
+    "mbstring",
+    "openssl",
+    "pcntl",
+    "pdo_mysql",
+    "pdo_pgsql",
+    "pgsql",
+    "redis",
+    "sodium",
+    "xml",
+    "zip",
+    "opcache"
+  ],
+  "tags": [
+    {
+      "php_version": "8.5",
+      "node_version": "22",
+      "base_image": "docker.io/library/php:8.5-fpm-bookworm",
+      "published": "ghcr.io/stratus/php:8.5-fpm-bookworm"
+    },
+    {
+      "php_version": "8.6",
+      "node_version": "22",
+      "base_image": "docker.io/library/php:8.6-fpm-bookworm",
+      "published": "ghcr.io/stratus/php:8.6-fpm-bookworm"
+    }
+  ]
+}

@@ -8,7 +8,9 @@ use crate::jobs::deploy::{DeployJob, enqueue};
 use crate::models::{Application, Deployment, Environment};
 use crate::services::access::{self, Access};
 use crate::services::audit;
-use crate::services::build::{BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, plan_for_runtime};
+use crate::services::build::{
+    BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, base_image_override, plan_for_runtime,
+};
 use crate::services::build_job::InClusterBuildBackend;
 use crate::services::deployment::{DatabaseDeploymentStore, OperatorDeployTarget};
 use crate::services::quotas;
@@ -623,7 +625,7 @@ async fn start_deployment(
     .await;
 
     let registry = std::env::var("STRATUS_REGISTRY").unwrap_or_else(|_| "stratus-registry:5000".to_string());
-    let base_image = std::env::var("STRATUS_BUILD_BASE_IMAGE").ok();
+    let base_image = base_image_override(&application.runtime, |key| std::env::var(key).ok());
     let commands = application.build_command_list().or_else(|| {
         std::env::var("STRATUS_BUILD_COMMANDS").ok().map(|commands| {
             commands

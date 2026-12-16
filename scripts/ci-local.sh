@@ -56,7 +56,9 @@ helm template edge deploy/helm/gateway --set tls.enabled=true --set tls.secretNa
 
 step "Shell syntax"
 sh -n deploy/install/k3s.sh
+sh -n deploy/images/php/php-entrypoint
 bash -n scripts/backup-control-plane.sh
+bash -n scripts/build-php-image.sh
 bash -n scripts/ci-local.sh
 bash -n scripts/chart-publish.sh
 bash -n scripts/chart-sign.sh
@@ -75,6 +77,8 @@ python3 scripts/test-secret-scan.py
 python3 -m py_compile scripts/docs-site.py scripts/test-docs-site.py
 python3 scripts/test-docs-site.py
 python3 scripts/docs-site.py --check
+python3 -m py_compile scripts/test-php-image.py
+python3 scripts/test-php-image.py
 
 step "CLI, MCP, gateway, generated client"
 cargo check --manifest-path apps/cli/Cargo.toml

@@ -6,7 +6,12 @@
 > `RuntimeKind`/`BuildRuntime::LaravelPhp` with a PHP Dockerfile seam,
 > application create/update/import validation, Laravel detection, build-plan
 > selection, doctor dispatch, and CLI/MCP/OpenAPI/dashboard runtime surfaces.
-> Next slice: Phase 1 (`deploy/images/php` base image matrix).** v0.1 remains Laravel Rust only
+> Phase 1 (base image matrix) shipped in loop 782: `deploy/images/php` PHP
+> 8.5/8.6 FPM + Nginx + Composer + Node 22/24 matrix with labels/extension
+> checks, `scripts/build-php-image.sh` local build/Zot/kind path,
+> `STRATUS_BUILD_BASE_IMAGE_PHP`, workflow SBOM/scan steps, and fixture
+> snapshot checks. Next slice: Phase 2 (PHP Dockerfile/build plan: Composer/npm
+> commands, cache mounts, build-time `.env`, BuildKit secrets).** v0.1 remains Laravel Rust only
 > (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`) and its launch
 > checklist is unchanged. Nothing here changes the v0.1 scope or acceptance
 > checklist.
@@ -390,7 +395,7 @@ not every legacy version or Octane at once.
 | Phase | Slice | Est. loops |
 |---|---|---:|
 | 0 | ~~Runtime abstraction~~ (shipped loop 780): `php-laravel.yaml`, PHP runtime value/detection/validation, doctor dispatch, build-plan selection tests | 3–5 |
-| 1 | PHP base image `deploy/images/php` (8.5 + 8.6 matrix scaffolding), local dev build/load, SBOM/scan | 2–3 |
+| 1 | ~~PHP base image~~ (shipped loop 782): `deploy/images/php` 8.5 + 8.6 matrix, Nginx/PHP-FPM/Composer/Node/extensions, `scripts/build-php-image.sh` Zot/kind path, `STRATUS_BUILD_BASE_IMAGE_PHP`, workflow SBOM/scan, fixture snapshot tests | 2–3 |
 | 2 | PHP Dockerfile/build plan: Composer/npm commands, cache mounts, build-time `.env` rule, BuildKit secrets, snapshot tests | 2–3 |
 | 3 | Runtime entrypoint/container: Nginx + PHP-FPM, `.env` renderer, `HTTPS`/proxy headers, logs, health, graceful stop, resource env aliases | 3–4 |
 | 4 | Application API/UI/CLI/MCP/OpenAPI/Terraform runtime value + PHP version setting + import/export/detection/onboarding | 2–3 |

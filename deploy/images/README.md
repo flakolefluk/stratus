@@ -7,7 +7,8 @@ Planned images:
 | Image | Contents |
 |---|---|
 | `ghcr.io/stratus/rust:1.100-bookworm` | Rust 1.100, cargo, Node 22, npm, git, ca-certificates |
-| `ghcr.io/stratus/php:8.5-fpm-bookworm` | Post-v0.1 (PHP runtime) |
+| `ghcr.io/stratus/php:8.5-fpm-bookworm` | PHP 8.5 FPM, Nginx, Composer, Node 22, Laravel extensions (`php/`, v0.3) |
+| `ghcr.io/stratus/php:8.6-fpm-bookworm` | PHP 8.6 FPM, Nginx, Composer, Node 22, Laravel extensions (`php/`, v0.3) |
 | `ghcr.io/stratus/node:26-bookworm` | Post-v0.1 |
 | `ghcr.io/stratus/python:3.14-bookworm` | Post-v0.1 |
 | `ghcr.io/stratus/ruby:4.0-bookworm` | Post-v0.1 |
@@ -30,3 +31,14 @@ docker push localhost:5000/stratus/rust:1.100-bookworm
 
 A local builder can then use
 `STRATUS_BUILD_BASE_IMAGE=host.docker.internal:5000/stratus/rust:1.100-bookworm`.
+
+Build the PHP base image from `deploy/images/php` locally (or push to the
+dev Zot and load into kind):
+
+```sh
+scripts/build-php-image.sh --push 8.5 8.6
+```
+
+Then set `STRATUS_BUILD_BASE_IMAGE_PHP=host.docker.internal:5050/stratus/php:8.5-fpm-bookworm`
+(or `8.6`). See `php/README.md` for labels, smoke checks, and the Node 24 build
+arg.

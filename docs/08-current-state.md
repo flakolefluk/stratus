@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **781 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **782 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -184,6 +184,7 @@
 > - **779** Siren Laravel Rust 0.4 live rollout (Zot restored, staging deployment 250)
 > - **780** Laravel PHP runtime Phase 0 (`php-laravel.yaml`, runtime validation/detection/build-plan/doctor dispatch, CLI/MCP/OpenAPI)
 > - **781** ralph sentinel false-positive fix + cache cleanup
+> - **782** Laravel PHP runtime Phase 1 (PHP 8.5/8.6 base image matrix, Nginx/PHP-FPM/Composer/Node/extensions, local Zot/kind build path, `STRATUS_BUILD_BASE_IMAGE_PHP`)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -248,10 +249,12 @@
   (all probes and approvals cleaned); Zot container `stratus-zot` is running
   on `127.0.0.1:5050` with a fresh SSD registry tree
   (`/Volumes/PortableSSD/stratus-zot/registry`) and serves `siren`
-  (`manual-180`, `manual-250`) and `stratus/rust` (`1.100-bookworm`);
-  cert-manager v1.21.3 with the `stratus-ca` issuer; disk **~3.9 GB free**
-  on `/` after loop-781 cache cleanup (Docker builder/image prune ran); control plane
-  rebuilt/restarted at loop 780 (PHP Phase 0), CLI/MCP rebuilt at loop 780
+  (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
+  `stratus/php` (`8.5-fpm-bookworm`, pushed loop 782); cert-manager v1.21.3
+  with the `stratus-ca` issuer; disk **~4.1 GB free** on `/` (~3.6 GB in the
+  Docker VM) after loop-782 image/build-cache cleanup; control plane
+  rebuilt/restarted at loop 782 (PHP Phase 1, `STRATUS_BUILD_BASE_IMAGE_PHP`
+  in `/tmp/start-cp-keyfile.sh`), CLI/MCP rebuilt at loop 780
   (291 MCP tools, `ship`/`app-update --runtime`); operator
   restarted at loop 767 with the same
   `/tmp/stratus-key` (mode 0600; the loop-767 rotation rehearsal ended restored
@@ -287,7 +290,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **42**, **329** control-plane + 31 operator (487 total), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance,
+- **Tests:** domain **43**, **331** control-plane + 31 operator (490 total), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 5, fleet rehearsal 2, secret-scan/release-artifacts 6, docs-site 5; Rust client 242 models / 362 methods; 362 REST
   operations, 263 schemas, 307 CLI commands, 14 MCP resources, 11 prompts.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
@@ -314,6 +317,35 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 782 shipped:** Laravel PHP runtime Phase 1 (`docs/37` §4.1/§8).
+  Added `deploy/images/php/` (Debian bookworm PHP-FPM 8.5/8.6 matrix with
+  `NODE_VERSION` 22/24 build arg, Nginx, Composer 2, MySQL/Postgres clients,
+  Laravel extensions `bcmath ctype curl dom exif fileinfo gd intl mbstring
+  openssl pcntl pdo_mysql pdo_pgsql pgsql redis sodium xml zip opcache` checked
+  at build time, user `1000:1000`, `/workspace` writable `storage`/
+  `bootstrap/cache`, OCI + `dev.stratus.*` labels, Nginx/PHP-FPM/php.ini
+  configs and a `php-entrypoint --check` stub). Added
+  `scripts/build-php-image.sh` (build 8.5/8.6, `--push` to local Zot,
+  `--load-kind`, `--node 24`), `scripts/test-php-image.py` fixture snapshot
+  (`deploy/images/php/fixtures/expected-images.json`), `php-base` multi-arch
+  workflow job with SBOM/secret-scan uploads, `make ci`/CI checks, and
+  `STRATUS_BUILD_BASE_IMAGE_PHP` runtime-specific override in deploy +
+  build-plan (Rust still uses `STRATUS_BUILD_BASE_IMAGE`). Docs
+  07/17/19/30/31/33/37 and image READMEs updated. Verified live on kind: built
+  PHP 8.5 image (1m24s), `php-entrypoint --check` → PHP 8.5.13 / Node v22.24.0
+  / Composer 2.11.4, uid 1000, Nginx+PHP-FPM served a mounted `index.php`
+  (`200 php-ok 8.5.13`), pushed to Zot (`sha256:3ba405e6…`), kind Pod
+  `php-base-probe` pulled and succeeded with the same check output, then pod,
+  node image, and local Docker tag removed (Zot tag kept for Phase 2).
+  Control plane rebuilt via watchdog (1m22s) and restarted detached with
+  `STRATUS_BUILD_BASE_IMAGE_PHP=host.docker.internal:5050/stratus/php:8.5-fpm-bookworm`;
+  siren build-plan stayed on `stratus/rust:1.100-bookworm`, throwaway
+  `php-phase1-probe` build-plan showed `FROM host.docker.internal:5050/stratus/php:8.5-fpm-bookworm`
+  (composer cache true/cargo false) and was deleted; staging HTTP/HTTPS 200,
+  6 pods, 0 Jobs. PHP 8.6 statically validated (manifest inspect + fixture/
+  workflow snapshot), not built due to ~2.5 GB Docker VM headroom. Tests:
+  domain **43** (+1), control-plane **331** (+2), php-image 1; 490 total. Disk
+  ~4.1 GB free on `/` (~3.6 GB VM). Next: Phase 2 PHP Dockerfile/build plan.
 - **Loop 781 shipped:** ralph sentinel false-positive fix + disk cleanup.
   The loop-780 `--for 1h` run stopped after one clean iteration because the
   sentinel check grepped the whole log for `NO_UNBLOCKED_CANDIDATES`, which
@@ -2968,13 +3000,15 @@ organization webhook delivery retry fix (loop 766), image digest pinning and
 upgrade-path documentation (loop 769), and SBOM/secret-scan/release bundle
 attachment to chart and provider packaging (loop 770), the Siren 0.4 live
 rollout (loop 779), the v0.1 → v0.2 upgrade rehearsal (loop 771), and the
-Laravel PHP runtime Phase 0 abstraction (loop 780). The next unblocked
-candidate is Laravel PHP runtime Phase 1 (`deploy/images/php` base image
-matrix); the publishing/cold-install blockers (registry decision still open in
-`docs/33-decision-log.md`, fresh-host acceptance, keyless cosign, multi-node
-HA, Actions billing, DNS-01) remain blocked/decision-bound. If nothing new is
-unblocked, reply `NO_UNBLOCKED_CANDIDATES` and edit no files. Keep the 750k
-stop rule in mind.
+Laravel PHP runtime Phase 0 abstraction (loop 780) and Phase 1 base image
+matrix (loop 782; `stratus/php:8.5-fpm-bookworm` is in local Zot). The next
+unblocked candidate is Laravel PHP runtime Phase 2 (PHP Dockerfile/build plan:
+Composer/npm commands, cache mounts, build-time `.env` rule, BuildKit secrets,
+snapshot tests); the publishing/cold-install blockers (registry decision still
+open in `docs/33-decision-log.md`, fresh-host acceptance, keyless cosign,
+multi-node HA, Actions billing, DNS-01) remain blocked/decision-bound. If
+nothing new is unblocked, reply `NO_UNBLOCKED_CANDIDATES` and edit no files.
+Keep the 750k stop rule in mind.
 
 ## Restart recipe
 
@@ -3815,25 +3849,33 @@ vertical slice.
 > `php-laravel`, PHP build plan served, unknown runtimes 422, probe deleted);
 > details in `docs/07` and the loop 780 entry above.
 >
-> **Next candidate — Laravel PHP runtime, Phase 1 (PHP base image).**
-> Follow `docs/37` §4.1/§8:
-> 1. Add `deploy/images/php/` (Debian bookworm, PHP 8.5 + 8.6 FPM matrix,
->    Nginx, Composer, Node 22/24 + npm, required extensions from §4.1,
->    non-root 1000:1000, `/workspace`, writable `storage`/`bootstrap/cache`,
->    `php-entrypoint` stub/config as appropriate for this phase).
-> 2. Wire the image workflow/SBOM/secret-scan coverage and a local dev
->    build/load path (Zot/kind) without requiring published images; document
->    the local override.
-> 3. Add fixture/build-plan snapshot checks for the image tags/labels and
->    verify `deploy/images/php` YAML/Dockerfile lint or build smoke if disk
->    headroom allows; keep Laravel Rust base image unchanged.
-> 4. Update docs/07/08/19 (and docs/37 Phase 1 status), clean up temp images/
->    targets, and keep PHP out of the v0.1 acceptance checklist.
+> **Shipped at loop 782 — Laravel PHP runtime, Phase 1 (base image matrix).**
+> `deploy/images/php/` (PHP 8.5/8.6 FPM, Nginx, Composer 2, Node 22/24 arg,
+> Laravel extensions, labels, entrypoint stub), `scripts/build-php-image.sh`,
+> `STRATUS_BUILD_BASE_IMAGE_PHP`, workflow `php-base` matrix with SBOM/scan,
+> fixture snapshot test; built 8.5, pushed to local Zot, and verified in a kind
+> Pod. Details in `docs/07` and the loop 782 entry above.
 >
-> Keep disk headroom in mind (~2.4 GB free on `/`; use the SSD target
+> **Next candidate — Laravel PHP runtime, Phase 2 (PHP Dockerfile/build plan).**
+> Follow `docs/37` §4.2/§8:
+> 1. Extend `stratus-domain` PHP build plan/Dockerfile with build-time `.env`
+>    from non-secret build env only (never bake runtime secrets), the
+>    documented config-cache decision (`php artisan optimize` after runtime
+>    env vs skip `config:cache`), and BuildKit secret mounts for
+>    `composer_auth`/`npm_token` (never build args/layers/logs).
+> 2. Keep per-application `build_commands` override and Laravel Rust plan
+>    unchanged; add deterministic fixture/snapshot tests for the PHP
+>    Dockerfile (commands, cache mounts, secret mounts, `.env` hygiene).
+> 3. If disk headroom allows, build a small PHP fixture from the generated
+>    Dockerfile against the Zot PHP base image; otherwise verify build-plan
+>    API output live and note the build proof for the next slice.
+> 4. Update docs/07/08/19 and docs/37 Phase 2 status; clean up temp images/
+>    targets.
+>
+> Keep disk headroom in mind (~4.1 GB free on `/`; use the SSD target
 > `/Volumes/PortableSSD/stratus-release-target` and `/Volumes/PortableSSD/stratus-ci-target`).
-> If a slice exceeds the iteration, commit a clean compiling stage and record
-> the next step here.
+> `stratus/php:8.5-fpm-bookworm` is already in local Zot. If a slice exceeds
+> the iteration, commit a clean compiling stage and record the next step here.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the

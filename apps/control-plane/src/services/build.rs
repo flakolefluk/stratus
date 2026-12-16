@@ -85,6 +85,24 @@ pub fn plan_for_with(
     )
 }
 
+/// Resolve the local/private base-image override for a runtime.
+///
+/// Laravel PHP uses `STRATUS_BUILD_BASE_IMAGE_PHP`; Laravel Rust keeps the
+/// generic `STRATUS_BUILD_BASE_IMAGE` contract. The overrides are deliberately
+/// separate so a dev stack serving both runtimes never substitutes the Rust
+/// base image into a PHP build.
+pub fn base_image_override(runtime: &str, lookup: impl Fn(&str) -> Option<String>) -> Option<String> {
+    let value = |key: &str| {
+        lookup(key)
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    };
+    match RuntimeKind::parse(runtime) {
+        Some(RuntimeKind::LaravelPhp) => value("STRATUS_BUILD_BASE_IMAGE_PHP"),
+        _ => value("STRATUS_BUILD_BASE_IMAGE"),
+    }
+}
+
 /// Build a plan for an application's runtime identifier.
 ///
 /// Unknown values fall back to Laravel Rust; API validation rejects them
@@ -362,6 +380,54 @@ mod tests {
                 .starts_with("FROM host.docker.internal:5000/stratus/rust:1.100-bookworm")
         );
         assert_eq!(plan.image, "host.docker.internal:5000/siren:abc123");
+    }
+
+    #[test]
+    fn base_image_override_is_runtime_specific() {
+        let lookup = |key: &str| match key {
+            "STRATUS_BUILD_BASE_IMAGE" => Some("host.docker.internal:5050/stratus/rust:1.100-bookworm".to_string()),
+            "STRATUS_BUILD_BASE_IMAGE_PHP" => {
+                Some("host.docker.internal:5050/stratus/php:8.5-fpm-bookworm".to_string())
+            }
+            _ => None,
+        };
+
+        assert_eq!(
+            base_image_override("php-laravel", lookup).as_deref(),
+            Some("host.docker.internal:5050/stratus/php:8.5-fpm-bookworm")
+        );
+        assert_eq!(
+            base_image_override("laravel-rust", lookup).as_deref(),
+            Some("host.docker.internal:5050/stratus/rust:1.100-bookworm")
+        );
+        assert_eq!(
+            base_image_override("unknown", lookup).as_deref(),
+            Some("host.docker.internal:5050/stratus/rust:1.100-bookworm")
+        );
+
+        let only_generic = |key: &str| (key == "STRATUS_BUILD_BASE_IMAGE").then(|| "generic".to_string());
+        assert_eq!(base_image_override("php-laravel", only_generic), None);
+        let blank = |_: &str| Some("   ".to_string());
+        assert_eq!(base_image_override("php-laravel", blank), None);
+    }
+
+    #[test]
+    fn php_plan_can_use_a_custom_base_image() {
+        let plan = plan_for_runtime(
+            "php-laravel",
+            "acme-php",
+            "abc123",
+            "acme-php",
+            "host.docker.internal:5050",
+            Some("host.docker.internal:5050/stratus/php:8.5-fpm-bookworm"),
+            None,
+        );
+
+        assert!(
+            plan.dockerfile
+                .starts_with("FROM host.docker.internal:5050/stratus/php:8.5-fpm-bookworm")
+        );
+        assert!(plan.dockerfile.contains("CMD [\"/usr/local/bin/php-entrypoint\"]"));
     }
 
     #[test]

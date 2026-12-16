@@ -341,4 +341,15 @@ mod tests {
         assert_eq!(rust.binary, "siren");
         assert!(render_dockerfile(&rust).contains("cargo build --release"));
     }
+
+    #[test]
+    fn php_image_matrix_uses_the_supported_php_versions() {
+        for version in ["8.5", "8.6"] {
+            let spec = BuildSpec::laravel_php(version);
+            let expected = format!("ghcr.io/stratus/php:{version}-fpm-bookworm");
+
+            assert_eq!(spec.runtime.base_image(), expected);
+            assert!(render_dockerfile(&spec).starts_with(&format!("FROM {expected}\n")));
+        }
+    }
 }

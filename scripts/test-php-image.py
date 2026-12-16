@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Offline checks for the Laravel PHP base image matrix (deploy/images/php).
+
+Verifies the tag/label snapshot fixture against the runtime spec, Dockerfile,
+CI workflow, local build script, and entrypoint syntax. No Docker daemon or
+network access is required.
+"""
+
+import json
+import pathlib
+import re
+import stat
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+IMAGE_DIR = ROOT / "deploy" / "images" / "php"
+DOCKERFILE = IMAGE_DIR / "Dockerfile"
+ENTRYPOINT = IMAGE_DIR / "php-entrypoint"
+BUILD_SCRIPT = ROOT / "scripts" / "build-php-image.sh"
+RUNTIME_SPEC = ROOT / "packages" / "runtime-specs" / "php-laravel.yaml"
+WORKFLOW = ROOT / ".github" / "workflows" / "images.yml"
+CI_LOCAL = ROOT / "scripts" / "ci-local.sh"
+CI_WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
+
+EXPECTED_COMPILED_EXTENSIONS = {
+    "bcmath",
+    "exif",
+    "gd",
+    "intl",
+    "pcntl",
+    "pdo_mysql",
+    "pdo_pgsql",
+    "pgsql",
+    "zip",
+}
+
+
+def check(condition: bool, message: str) -> None:
+    if not condition:
+        raise AssertionError(message)
+
+
+def executable(path: pathlib.Path) -> bool:
+    return bool(path.stat().st_mode & stat.S_IXUSR)
+
+
+def main() -> int:
+    fixture = json.loads((IMAGE_DIR / "fixtures" / "expected-images.json").read_text())
+    dockerfile = DOCKERFILE.read_text()
+    spec = RUNTIME_SPEC.read_text()
+    workflow = WORKFLOW.read_text()
+    ci_local = CI_LOCAL.read_text()
+    ci_workflow = CI_WORKFLOW.read_text()
+
+    check(fixture["runtime"] == "php-laravel", "fixture runtime should be php-laravel")
+    check(fixture["workdir"] == "/workspace", "fixture workdir")
+    check(fixture["port"] == 8080, "fixture port")
+    check(fixture["user"] == "1000:1000", "fixture user")
+    check(fixture["entrypoint"] == "/usr/local/bin/php-entrypoint", "fixture entrypoint")
+
+    # Runtime spec matches the snapshot.
+    check('supported: ["8.5", "8.6"]' in spec, "runtime spec should list PHP 8.5/8.6")
+    check('default: "8.5"' in spec, "runtime spec default PHP version")
+    check('node: ["22", "24"]' in spec, "runtime spec should list Node 22/24")
+    check("workdir: /workspace" in spec, "runtime spec workdir")
+    check("port: 8080" in spec, "runtime spec port")
+    check('user: "1000:1000"' in spec, "runtime spec user")
+    check('base_image: "ghcr.io/stratus/php:{php_version}-fpm-bookworm"' in spec, "runtime spec base image template")
+    check('default: "/usr/local/bin/php-entrypoint"' in spec, "runtime spec entrypoint")
+
+    # Dockerfile matrix and build arguments.
+    check("ARG PHP_VERSION=8.5" in dockerfile, "Dockerfile default PHP_VERSION")
+    check("ARG NODE_VERSION=22" in dockerfile, "Dockerfile default NODE_VERSION")
+    check(f"ARG PHP_VERSION={fixture['default_php_version']}" in dockerfile, "fixture default PHP matches Dockerfile")
+    check(f"ARG NODE_VERSION={fixture['default_node_version']}" in dockerfile, "fixture default Node matches Dockerfile")
+    check("FROM php:${PHP_VERSION}-fpm-bookworm" in dockerfile, "Dockerfile base FROM")
+    check("docker.io/library/php:${PHP_VERSION}-fpm-bookworm" in dockerfile, "base image label")
+    check('dev.stratus.runtime="php-laravel"' in dockerfile, "runtime label")
+    check('dev.stratus.php.version="${PHP_VERSION}"' in dockerfile, "PHP version label")
+    check('dev.stratus.node.version="${NODE_VERSION}"' in dockerfile, "Node version label")
+    check('dev.stratus.user="1000:1000"' in dockerfile, "user label")
+    check("org.opencontainers.image.licenses=" in dockerfile, "license label")
+    check("org.opencontainers.image.source=" in dockerfile, "source label")
+
+    # Packages and toolchain.
+    check("nginx" in dockerfile, "Dockerfile installs nginx")
+    check("setup_${NODE_VERSION}.x" in dockerfile, "Dockerfile installs Node from version arg")
+    check("COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer" in dockerfile, "Dockerfile installs Composer 2")
+    check("default-mysql-client" in dockerfile, "MySQL client tools")
+    check("postgresql-client" in dockerfile, "Postgres client tools")
+
+    # Extensions: only non-default ones are compiled, plus pecl redis; the
+    # build-time php -r check must cover every fixture extension.
+    compiled_block = re.search(r'docker-php-ext-install -j"\$\(nproc\)"(.*?);', dockerfile, re.S)
+    check(compiled_block is not None, "docker-php-ext-install block not found")
+    compiled = {word for word in compiled_block.group(1).split() if word != "\\"}
+    check(compiled == EXPECTED_COMPILED_EXTENSIONS, f"compiled extensions changed: {sorted(compiled)}")
+    check("pecl install redis" in dockerfile, "redis pecl install")
+    check("docker-php-ext-enable redis" in dockerfile, "redis extension enable")
+    required_block = re.search(r'php -r \'foreach \(\[(.*?)\] as \$e\)', dockerfile, re.S)
+    check(required_block is not None, "build-time extension check not found")
+    required = set(re.findall(r'"([^"]+)"', required_block.group(1)))
+    check(required == set(fixture["extensions"]), f"extension check mismatch: {sorted(required ^ set(fixture['extensions']))}")
+
+    # User, workspace, config files, and entrypoint.
+    check("groupadd --gid 1000 app" in dockerfile, "app group uid 1000")
+    check("useradd --uid 1000 --gid 1000" in dockerfile, "app user uid 1000")
+    check("chown -R 1000:1000 /workspace" in dockerfile, "workspace ownership")
+    check("mkdir -p /workspace/storage /workspace/bootstrap/cache" in dockerfile, "writable Laravel dirs")
+    check("COPY nginx.conf /etc/nginx/nginx.conf" in dockerfile, "nginx config copy")
+    check("COPY php-fpm.conf /usr/local/etc/php-fpm.d/zz-stratus.conf" in dockerfile, "php-fpm config copy")
+    check("COPY php.ini /usr/local/etc/php/conf.d/zz-stratus.ini" in dockerfile, "php.ini copy")
+    check("COPY php-entrypoint /usr/local/bin/php-entrypoint" in dockerfile, "entrypoint copy")
+    check("chmod 0755 /usr/local/bin/php-entrypoint" in dockerfile, "entrypoint mode")
+    check("WORKDIR /workspace" in dockerfile, "Dockerfile WORKDIR")
+    check("USER 1000:1000" in dockerfile, "Dockerfile USER")
+    check("EXPOSE 8080" in dockerfile, "Dockerfile EXPOSE")
+    check('CMD ["/usr/local/bin/php-entrypoint"]' in dockerfile, "Dockerfile CMD")
+
+    # Published tags match the fixture and the runtime spec template.
+    for tag in fixture["tags"]:
+        php_version = tag["php_version"]
+        published = tag["published"]
+        check(published.endswith(f":{php_version}-fpm-bookworm"), f"published tag format: {published}")
+        expected = spec.split('base_image: "', 1)[1].split('"', 1)[0].replace("{php_version}", php_version)
+        check(published == expected, f"runtime spec base image mismatch for {php_version}: {published} != {expected}")
+        check(tag["base_image"].endswith(f"php:{php_version}-fpm-bookworm"), f"base image tag: {tag['base_image']}")
+        check(
+            f'php_version: "{php_version}"' in workflow,
+            f"workflow matrix missing PHP {php_version}",
+        )
+        check(f'tag: "{php_version}-fpm-bookworm"' in workflow, f"workflow matrix missing tag {php_version}-fpm-bookworm")
+    check(f'node_version: "{fixture["default_node_version"]}"' in workflow, "workflow matrix missing default Node")
+
+    # Workflow wiring: paths, buildx, SBOM, secret scan.
+    check('"deploy/images/**"' in workflow, "images workflow should trigger on deploy/images changes")
+    check('"packages/runtime-specs/**"' in workflow, "images workflow should trigger on runtime spec changes")
+    check("php-base:" in workflow, "php-base workflow job")
+    check("deploy/images/php" in workflow, "workflow builds deploy/images/php")
+    check("--build-arg PHP_VERSION=" in workflow, "workflow passes PHP_VERSION")
+    check("--build-arg NODE_VERSION=" in workflow, "workflow passes NODE_VERSION")
+    check("scripts/sbom.py --check" in workflow, "workflow SBOM step")
+    check("scripts/secret-scan.py" in workflow, "workflow secret scan step")
+
+    # Local dev script, CI hooks, docs, and permissions.
+    check(executable(BUILD_SCRIPT), "scripts/build-php-image.sh should be executable")
+    check(executable(ENTRYPOINT), "deploy/images/php/php-entrypoint should be executable")
+    subprocess.run(["bash", "-n", str(BUILD_SCRIPT)], check=True)
+    subprocess.run(["sh", "-n", str(ENTRYPOINT)], check=True)
+    check("test-php-image.py" in ci_local, "ci-local.sh should run test-php-image.py")
+    check("test-php-image.py" in ci_workflow, "ci.yml should run test-php-image.py")
+    check("build-php-image.sh" in ci_local, "ci-local.sh should syntax-check build-php-image.sh")
+
+    readme = (IMAGE_DIR / "README.md").read_text()
+    images_readme = (ROOT / "deploy" / "images" / "README.md").read_text()
+    check("STRATUS_BUILD_BASE_IMAGE_PHP" in readme, "image README documents PHP base image override")
+    check("scripts/build-php-image.sh" in readme, "image README documents local build script")
+    check("8.5-fpm-bookworm" in images_readme and "8.6-fpm-bookworm" in images_readme, "deploy/images README matrix")
+    check("deploy/images/php" in images_readme, "deploy/images README points at php image")
+
+    print(
+        "ok: php base image matrix ({} tags, {} extensions) matches fixture, runtime spec, workflow, and local path".format(
+            len(fixture["tags"]), len(fixture["extensions"])
+        )
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except AssertionError as error:
+        print(f"FAIL: {error}", file=sys.stderr)
+        sys.exit(1)

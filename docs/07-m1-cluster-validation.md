@@ -11409,3 +11409,69 @@ Cleaned internal disk: removed go-build (754M), pnpm (431M), Homebrew (133M),
 com.apple.python (184M) caches and `/private/tmp/lr-check` + `.nx`; ran Docker
 builder/image prune. Disk 2.3 GB -> 3.9 GB free host (1.51 GiB freed).
 No product code/tests changed; 474 total tests unchanged.
+
+## Laravel PHP runtime Phase 1 — base image matrix (loop 782)
+
+Shipped the PHP base image slice from `docs/37-laravel-php-runtime-plan.md`:
+
+- Added `deploy/images/php/` with the Debian bookworm PHP-FPM base image
+  (`ARG PHP_VERSION=8.5` / `8.6`, `ARG NODE_VERSION=22` / `24`), Nginx,
+  Composer 2, Node 22 default, MySQL/Postgres clients, and the Laravel
+  extension set (`bcmath ctype curl dom exif fileinfo gd intl mbstring openssl
+  pcntl pdo_mysql pdo_pgsql pgsql redis sodium xml zip opcache`) checked at
+  build time. Runs as `1000:1000` in `/workspace` with writable `storage/` and
+  `bootstrap/cache/`. OCI and `dev.stratus.*` labels carry the PHP/Node
+  versions, runtime, and user.
+- Added a Phase 1 `php-entrypoint` stub with `--check` and Nginx (8080) +
+  PHP-FPM supervision, plus Nginx, PHP-FPM, and `php.ini` production configs.
+- Added `scripts/build-php-image.sh` (build 8.5/8.6, `--push` to local Zot,
+  `--load-kind`, `--node 24`) and `STRATUS_BUILD_BASE_IMAGE_PHP` (runtime-
+  specific local override used by deploy and the build-plan endpoint; Rust
+  keeps `STRATUS_BUILD_BASE_IMAGE`). Updated `scripts/dev.sh` docs, image
+  workflow (`php-base` 8.5/8.6 multi-arch matrix with SBOM/secret-scan steps),
+  `scripts/test-php-image.py` fixture snapshot, and `make ci`/CI shell checks.
+- Updated `deploy/images/README.md`, `docs/17`, `docs/30`, `docs/31`,
+  `docs/33`/`docs/37` status, and the handoff.
+
+Verified live on kind with the rebuilt/restarted control plane:
+
+```
+docker build PHP 8.5 -> stratus/php:8.5-fpm-bookworm (1m24s)
+docker run --rm stratus/php:8.5-fpm-bookworm php-entrypoint --check
+  -> stratus php runtime ok: PHP 8.5.13, Node v22.24.0, Composer 2.11.4
+docker run --rm ... id
+  -> uid=1000(app) gid=1000(app) groups=1000(app)
+labels: 8.5 22 php-laravel 1000:1000
+nginx+php-fpm smoke (index.php mounted at /workspace/public):
+  GET / -> 200, body "php-ok 8.5.13"
+Zot push host.docker.internal:5050/stratus/php:8.5-fpm-bookworm ->
+  digest sha256:3ba405e6dfc875fdb25fc03dd02ebeddbf9633a4b35dd52f4003aea41d486365
+GET /v2/_catalog -> {"repositories":["siren","stratus/php","stratus/rust"]}
+GET /v2/stratus/php/tags/list -> {"tags":["8.5-fpm-bookworm"]}
+kind Pod php-base-probe (image host.docker.internal:5050/stratus/php:8.5-fpm-bookworm)
+  phase=Succeeded, imageID ...@sha256:3ba405e6...,
+  logs "stratus php runtime ok: PHP 8.5.13, Node v22.24.0, Composer 2.11.4"
+  pod deleted; node image removed with crictl rmi; local Docker tag removed
+control plane rebuilt via watchdog (1m22s), restarted detached with
+  STRATUS_BUILD_BASE_IMAGE_PHP=host.docker.internal:5050/stratus/php:8.5-fpm-bookworm
+GET /up -> 200; staging /siren HTTP/HTTPS -> 200; 6 pods, 0 Jobs
+GET /api/applications/siren/build-plan -> FROM host.docker.internal:5050/stratus/rust:1.100-bookworm
+POST /api/applications (php-phase1-probe, runtime php-laravel) -> 200
+GET /api/applications/php-phase1-probe/build-plan ->
+  binary php-entrypoint, deploy php artisan migrate --force,
+  FROM host.docker.internal:5050/stratus/php:8.5-fpm-bookworm,
+  composer cache true, cargo false
+DELETE /api/applications/php-phase1-probe -> 204; apps back to [siren]
+```
+
+PHP 8.6 was validated statically (`docker manifest inspect
+php:8.6-fpm-bookworm`, fixture/workflow/runtime-spec snapshot) but not built
+inside the Docker VM because only ~2.5 GB was free; build it with
+`scripts/build-php-image.sh 8.6 --push` when disk allows.
+
+Tests: domain **43** (+1), control-plane **331** (+2), operator 31; 490 total;
+new `scripts/test-php-image.py` (1). `test-php-image.py` output: `ok: php base
+image matrix (2 tags, 19 extensions) matches fixture, runtime spec, workflow,
+and local path`. Probe app/pod/temp files cleaned; Zot retains the built
+`stratus/php:8.5-fpm-bookworm` tag for Phase 2. Disk ~4.1 GB free on `/`
+(~3.6 GB in the Docker VM); tree clean.
