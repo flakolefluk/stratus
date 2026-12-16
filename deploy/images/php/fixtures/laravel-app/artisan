@@ -1,0 +1,115 @@
+#!/usr/bin/env php
+<?php
+// Minimal Laravel-contract artisan for the Stratus PHP deploy fixture.
+// Supports `optimize`, `migrate --force`, and `schedule:list` without
+// pulling the full framework; it reads runtime env or the rendered .env.
+
+function fixture_load_env_file(string $path): array
+{
+    if (!is_file($path) || !is_readable($path)) {
+        return [];
+    }
+    $values = [];
+    foreach (file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
+        $line = trim($line);
+        if ($line === '' || str_starts_with($line, '#') || !str_contains($line, '=')) {
+            continue;
+        }
+        [$key, $value] = explode('=', $line, 2);
+        $key = trim($key);
+        if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $key)) {
+            continue;
+        }
+        $value = trim($value);
+        if (strlen($value) >= 2 && $value[0] === '"' && $value[strlen($value) - 1] === '"') {
+            $value = stripcslashes(substr($value, 1, -1));
+        } elseif (strlen($value) >= 2 && $value[0] === "'" && $value[strlen($value) - 1] === "'") {
+            $value = substr($value, 1, -1);
+        }
+        $values[$key] = $value;
+    }
+    return $values;
+}
+
+function fixture_env(string $key, ?string $default = null): ?string
+{
+    $value = getenv($key);
+    if ($value === false || $value === '') {
+        return $default;
+    }
+    return $value;
+}
+
+$root = __DIR__;
+$fileEnv = fixture_load_env_file($root . '/.env');
+foreach ($fileEnv as $key => $value) {
+    if (getenv($key) === false) {
+        putenv($key . '=' . $value);
+    }
+}
+
+$args = $argv;
+array_shift($args);
+$command = $args[0] ?? '';
+
+if ($command === 'optimize') {
+    $cacheDir = $root . '/bootstrap/cache';
+    if (!is_dir($cacheDir)) {
+        mkdir($cacheDir, 0775, true);
+    }
+    $config = [
+        'app_env' => fixture_env('APP_ENV', 'production'),
+        'app_url' => fixture_env('APP_URL', ''),
+        'db_host' => fixture_env('DB_HOST', ''),
+        'db_database' => fixture_env('DB_DATABASE', ''),
+        'release' => fixture_env('FIXTURE_RELEASE', 'unset'),
+        'rendered_at' => gmdate('c'),
+    ];
+    file_put_contents($cacheDir . '/config.php', "<?php return " . var_export($config, true) . ";\n");
+    echo "fixture optimize ok release=" . $config['release'] . "\n";
+    exit(0);
+}
+
+if ($command === 'migrate') {
+    $host = fixture_env('DB_HOST');
+    $database = fixture_env('DB_DATABASE');
+    if (!$host || !$database) {
+        fwrite(STDERR, "fixture migrate: DB_HOST/DB_DATABASE missing (DB_* aliases not injected)\n");
+        exit(1);
+    }
+    $dsn = sprintf(
+        'pgsql:host=%s;port=%s;dbname=%s',
+        $host,
+        fixture_env('DB_PORT', '5432'),
+        $database
+    );
+    try {
+        $pdo = new PDO($dsn, fixture_env('DB_USERNAME', 'postgres'), fixture_env('DB_PASSWORD', ''), [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        ]);
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS stratus_fixture_migrations ('
+            . 'id serial PRIMARY KEY, release text NOT NULL, '
+            . 'migrated_at timestamptz NOT NULL DEFAULT now())'
+        );
+        $count = (int) $pdo->query('SELECT count(*) FROM stratus_fixture_migrations')->fetchColumn();
+        if ($count === 0) {
+            $statement = $pdo->prepare('INSERT INTO stratus_fixture_migrations (release) VALUES (?)');
+            $statement->execute([fixture_env('FIXTURE_RELEASE', 'unknown')]);
+            $count = 1;
+        }
+        echo "fixture migrate ok table=stratus_fixture_migrations rows={$count}\n";
+        exit(0);
+    } catch (Throwable $error) {
+        fwrite(STDERR, 'fixture migrate failed: ' . $error->getMessage() . "\n");
+        exit(1);
+    }
+}
+
+if ($command === 'schedule:list') {
+    echo "fixture schedule: no scheduled commands\n";
+    exit(0);
+}
+
+fwrite(STDERR, "fixture artisan: unknown command\n");
+exit(1);

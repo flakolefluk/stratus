@@ -191,8 +191,30 @@ def main() -> int:
     check("8.5-fpm-bookworm" in images_readme and "8.6-fpm-bookworm" in images_readme, "deploy/images README matrix")
     check("deploy/images/php" in images_readme, "deploy/images README points at php image")
 
+    # Phase 5 deploy-lifecycle fixture app snapshot.
+    app_dir = IMAGE_DIR / "fixtures" / "laravel-app"
+    composer = json.loads((app_dir / "composer.json").read_text())
+    artisan = (app_dir / "artisan").read_text()
+    front = (app_dir / "public" / "index.php").read_text()
+    check(executable(app_dir / "artisan"), "fixture artisan should be executable")
+    check(composer["require"]["php"] == "^8.5", "fixture composer requires PHP 8.5")
+    check(composer["name"] == "stratus/php-laravel-fixture", "fixture composer name")
+    check("fixture optimize ok" in artisan, "fixture artisan supports optimize")
+    check("fixture migrate ok" in artisan, "fixture artisan supports migrate")
+    check("DB_HOST" in artisan and "DB_DATABASE" in artisan, "fixture migrate reads DB_* aliases")
+    check("CREATE TABLE IF NOT EXISTS stratus_fixture_migrations" in artisan, "fixture migrate is idempotent")
+    check("schedule:list" in artisan, "fixture artisan supports schedule:list")
+    check("$path === '/up'" in front, "fixture exposes /up")
+    check("$path === '/env'" in front, "fixture exposes /env")
+    check("$path === '/log'" in front, "fixture exposes /log")
+    check("storage/logs/laravel.log" in front, "fixture writes the Laravel log path")
+    check("bootstrap/cache/config.php" in front, "fixture reports runtime config cache")
+    check("db_aliases" in front and "redis_aliases" in front, "fixture reports resource env aliases")
+    check("REDIS_CACHE_DB" in front and "REDIS_DB" in front, "fixture checks redis aliases")
+    check("env_file_mode" in front and "env_file_owner" in front, "fixture reports rendered .env metadata")
+
     print(
-        "ok: php base image matrix ({} tags, {} extensions) matches fixture, runtime spec, workflow, local path, and Phase 3 entrypoint".format(
+        "ok: php base image matrix ({} tags, {} extensions) matches fixture, runtime spec, workflow, local path, Phase 3 entrypoint, and Phase 5 fixture app".format(
             len(fixture["tags"]), len(fixture["extensions"])
         )
     )

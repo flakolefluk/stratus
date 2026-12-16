@@ -29,8 +29,17 @@
 > initial delay / 5s period, the migrate default stays `php artisan migrate
 > --force`, and managed/external Database/Cache secrets emit Laravel `DB_*`
 > and `REDIS_*` aliases alongside `DATABASE_URL`/`REDIS_URL` (preview database
-> branches sync aliases while preserving explicit overrides). Next slice:
-> Phase 5 (deploy lifecycle fixture, zero-downtime/rollback/wake).** v0.1 remains Laravel Rust only
+> branches sync aliases while preserving explicit overrides).
+> Phase 5 (deploy lifecycle fixture, zero-downtime/rollback/wake) shipped in
+> loop 786: committed Laravel-contract fixture app
+> (`deploy/images/php/fixtures/laravel-app`, `artisan` migrate/optimize,
+> `/up`/`/env`/`/log` front controller, snapshot checks), git-built and
+> deployed through the control plane with the default `php artisan migrate
+> --force`, `/up` probes, runtime `.env` with `DB_*`/`REDIS_*` aliases from
+> external resources, config cache after `.env`, log forwarding, zero-downtime
+> v1->v2 redeploy and rollback, and scale-to-zero wake; gateway now skips
+> idle scale-down while a wake rollout is in flight. Next slice: Phase 6
+> (queues/Horizon, scheduler, worker sizing).** v0.1 remains Laravel Rust only
 > (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`) and its launch
 > checklist is unchanged. Nothing here changes the v0.1 scope or acceptance
 > checklist.
@@ -445,7 +454,7 @@ not every legacy version or Octane at once.
 | 2 | ~~PHP Dockerfile/build plan~~ (shipped loop 783): Composer/npm commands, cache mounts, temporary non-secret build `.env`, BuildKit secrets `composer_auth`/`npm_token`, runtime config-cache decision, env-filtered build plan, snapshot tests | 2–3 |
 | 3 | ~~Runtime entrypoint/container~~ (shipped loop 784): Nginx + PHP-FPM, `.env` renderer, logs, worker sizing, health, graceful stop, `STOPSIGNAL SIGTERM`; resource env aliases moved to Phase 4 | 3–4 |
 | 4 | ~~Deploy lifecycle wiring + PHP version setting + resource `DB_*`/`REDIS_*`/`REVERB_*` env aliases + import/export/detection/onboarding~~ (shipped loop 785): `PHP_VERSION` 8.5/8.6 base-image selection with 422 on unsupported versions, PHP `/up` probe defaults (10s/5s), migrate default verified, Database/Cache `DB_*`/`REDIS_*` aliases in operator + external attachments + preview branch sync | 2–3 |
-| 5 | Deploy lifecycle: migrate default, config/optimize behavior, zero-downtime fixture, rollback/wake | 1–2 |
+| 5 | ~~Deploy lifecycle: migrate default, config/optimize behavior, zero-downtime fixture, rollback/wake~~ (shipped loop 786): fixture app committed under `deploy/images/php/fixtures/laravel-app`, live git build + default migrate, `/up` probes, resource aliases in rendered `.env`, config cache, forwarded logs, zero-downtime redeploy/rollback, scale-to-zero wake; gateway skips idle scale-down during an in-flight wake | 1–2 |
 | 6 | Queues/Horizon + scheduler (`schedule:list` wake times, `schedule:run`/`work`), worker sizing | 2–3 |
 | 7 | Octane/FrankenPHP mode + worker sizing/override | 2–3 |
 | 8 | Per-runtime doctor rules + dashboard/CLI/MCP surfacing | 1–2 |

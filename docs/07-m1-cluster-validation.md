@@ -11665,3 +11665,57 @@ validated path returned 422 on retry. Probe deployment/env removed.
 Tests: domain **56** (+6), control-plane **337** (+2), operator **31**
 (extended alias assertions); fmt/clippy/tests clean. Next: Phase 5 deploy
 lifecycle fixture, zero-downtime/rollback/wake.
+
+## Laravel PHP runtime Phase 5 — deploy lifecycle fixture (loop 786)
+
+Shipped `docs/37` Phase 5:
+
+- Added a committed Laravel-contract fixture app at
+  `deploy/images/php/fixtures/laravel-app/` (`composer.json`, executable
+  `artisan` with `migrate --force` / `optimize` / `schedule:list`, and
+  `public/index.php` serving `/up`, `/`, `/env`, `/log`). `migrate` connects
+  with the injected `DB_*` aliases, creates an idempotent migration table, and
+  prints `fixture migrate ok`; `/env` reports DB/Redis connectivity, alias
+  presence, config-cache marker, and rendered `.env` mode/owner/keys without
+  leaking secrets. Extended `scripts/test-php-image.py` snapshot checks.
+- Fixed a gateway wake race found live: with a short `sleepTimeoutSeconds`,
+  `idle_watcher` could scale a host back to zero while `wake_environment` was
+  still waiting for its rollout (PHP-FPM warm-up exceeds a 5s timeout). The
+  gateway now tracks `waking` hosts, skips idle scale-down during a wake, and
+  resets the idle clock when the wake completes (`should_scale_down` unit test;
+  gateway source has the fix, running dev gateway image predates the rebuild).
+
+Verified live on kind: git repo served over local `git daemon` and built in a
+cluster build Job (`phpfx:manual-252`/`manual-253`, base
+`host.docker.internal:5050/stratus/php:8.5-fpm-bookworm`, build command
+`composer validate && test -f artisan`). Created `phpfx` (`php-laravel`,
+`git://host.docker.internal:9418/php-fixture.git`) with external Postgres
+`phpfx-db` (`phpfx` database on `stratus-postgres`) and external Valkey
+`phpfx-cache` (db 3), environment `phpfx-env` on `phpfx.siren.local` with
+`FIXTURE_RELEASE=v1`, `APP_KEY`, resources `[phpfx-db, phpfx-cache]`:
+
+```
+deploy 252 succeeded; audit deployment.commands:
+  command="php artisan migrate --force" output="fixture migrate ok table=stratus_fixture_migrations rows=1"
+psql phpfx: stratus_fixture_migrations -> (1, v1)
+/up -> 200; /env -> release=v1 app_env=production db_ok=true db_rows=1 redis_ok=true
+  config_cached=true config_release=v1 env_file_mode=600 env_file_owner=1000
+  db_aliases all true (pgsql, DATABASE_URL + DB_*); redis_aliases all true
+  env_file_keys 19 keys (APP_KEY/DB_*/REDIS_*/APP_URL/FIXTURE_RELEASE...)
+pod logs: rendered .env (mode 0600), php artisan optimize release=v1,
+  php-fpm pm.max_children=4, forwarded "[...] fixture log line release=v1"
+zero-downtime redeploy v2 (deployment 253): 1392/1392 HTTP 200, releases v1->v2
+rollback to release 252 (deployment 254): 648/648 HTTP 200, releases v2->v1,
+  image manual-252 restored, /env release=v1 config_release=v1 db_rows=1
+  (rollback skipped migrate; config snapshot restored)
+scale-to-zero (sleep_timeout 30s): idle -> spec.replicas=0 / 0 pods;
+  first /up -> 200 in 12.06s, spec.replicas=1, ready=1, /env still healthy
+cleanup: app/env/resources/secrets deleted (cascade), phpfx DB dropped,
+  Zot manual-252/253 manifests deleted, buildkit + phpfx node images removed,
+  git daemon stopped; catalog [siren, stratus/php, stratus/rust]; 6 pods,
+  0 Jobs, health/staging HTTP+HTTPS 200, host disk ~1.8 GB free
+```
+
+Tests: php-image 1 (extended fixture checks); gateway wake test passes (33 lib
++ 15 bin). No control-plane/operator/CLI/MCP rebuild needed. Next: Phase 6
+queues/Horizon, scheduler, worker sizing.

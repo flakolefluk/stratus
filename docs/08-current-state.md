@@ -188,6 +188,7 @@
 > - **783** Laravel PHP runtime Phase 2 (PHP Dockerfile/build plan: Composer/npm commands, cache mounts, temporary non-secret `.env`, optional BuildKit secrets `composer_auth`/`npm_token`, runtime config-cache decision, env-filtered build plan, `COPY --chown` non-root fix, Dockerfile snapshots)
 > - **784** Laravel PHP runtime Phase 3 (real `php-entrypoint`: runtime-only `.env` 0600, storage/bootstrap dirs, runtime `artisan optimize`, memory-based PHP-FPM workers, Nginx+PHP-FPM supervision/log forwarding, graceful SIGTERM drain, `STOPSIGNAL SIGTERM`)
 > - **785** Laravel PHP runtime Phase 4 (`PHP_VERSION` 8.5/8.6 base-image selection + 422 guard, PHP `/up` probe defaults, managed/external/preview `DB_*`/`REDIS_*` resource aliases, migrate default verified)
+> - **786** Laravel PHP runtime Phase 5 (committed fixture app, live git build + default migrate, `/up` probes, resource aliases in `.env`, config cache, forwarded logs, zero-downtime redeploy/rollback, scale-to-zero wake, gateway wake-race fix)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -256,7 +257,7 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784);
   cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~2.3 GB free** on `/` at loop 785
+  with the `stratus-ca` issuer; disk **~1.8 GB free** on `/` at loop 786
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
   restarted at loop 785 (PHP Phase 4, `STRATUS_BUILD_BASE_IMAGE_PHP` still set
@@ -297,7 +298,7 @@
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
 - **Tests:** domain **56**, **337** control-plane + 31 operator,
-  Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
+  gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 5, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 242 models / 362 methods; 362 REST
   operations, 263 schemas, 307 CLI commands, 14 MCP resources, 11 prompts.
@@ -325,6 +326,27 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 786 shipped:** Laravel PHP runtime Phase 5. Added
+  `deploy/images/php/fixtures/laravel-app/` (composer.json, executable
+  `artisan` with migrate/optimize/schedule:list, `public/index.php` with
+  `/up`/`/env`/`/log`) and extended `scripts/test-php-image.py` snapshot
+  checks. Live on kind: git-built fixture app (`phpfx` `git://...:9418`,
+  in-cluster build Job from Zot PHP 8.5 base), default `php artisan migrate
+  --force` deploy command (audit output `fixture migrate ok ... rows=1`,
+  Postgres row v1), `/up` 200, `/env` showing `db_ok`/`redis_ok`, all
+  `DB_*`/`REDIS_*` aliases, `config_cached` after `.env`, `.env` mode 0600
+  owner 1000, log forwarding, zero-downtime v1->v2 redeploy (1392/1392 200)
+  and rollback to release 252 (648/648 200, config restored), scale-to-zero
+  idle then wake **200 in 12.06s**. Found and fixed a gateway race:
+  `idle_watcher` could scale a host back to zero mid-wake when
+  `sleepTimeoutSeconds` was shorter than PHP warm-up; added `waking` set +
+  idle-clock reset on wake and `should_scale_down` unit test (gateway source
+  only; running dev gateway image is the old binary, rebuild before relying
+  on short sleep timeouts). Cleanup: app/env/resources/secrets/DB/Zot/node
+  images/git daemon gone; catalog back to `siren`, `stratus/php`,
+  `stratus/rust`; 6 pods, 0 Jobs, health/staging HTTP+HTTPS 200, disk ~1.8 GB
+  free. Tests: php-image 1 extended; gateway 48 (33 lib + 15 bin). Next:
+  Phase 6 queues/Horizon, scheduler, worker sizing.
 - **Loop 785 shipped:** Laravel PHP runtime Phase 4. Added
   `crates/domain/src/resources.rs` URL parsers/aliases (`DB_CONNECTION` pgsql/
   mysql, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`;
@@ -3954,15 +3976,25 @@ vertical slice.
 > throwaway PHP app/env and external resources; details in `docs/07` and the
 > loop 785 entry above.
 >
-> **Next candidate — Laravel PHP runtime, Phase 5 (deploy lifecycle fixture and zero-downtime/rollback/wake).**
-> Follow `docs/37` §5.3 / §7 / §8:
-> 1. Build a small Laravel PHP fixture image from the Zot PHP base and
->    deploy it through the control plane (default `php artisan migrate
->    --force` pre-rollout command, `/up` probes, rendered runtime `.env` with
->    `DB_*`/`REDIS_*` aliases injected from a resource, logs forwarded).
-> 2. Verify zero-downtime redeploy/rollback, scale-to-zero wake, and cleanup.
-> 3. Add fixture/snapshot tests and update `docs/37` Phase 5 status,
->    `docs/30`/`31`, `docs/07/08/19`.
+> **Shipped at loop 786 — Laravel PHP runtime, Phase 5 (deploy lifecycle fixture/zero-downtime/rollback/wake).**
+> Committed fixture `deploy/images/php/fixtures/laravel-app`, git-built and
+> deployed live with default migrate, `/up`, `DB_*`/`REDIS_*` aliases,
+> runtime `.env`/config cache/logs, zero-downtime redeploy/rollback, and
+> scale-to-zero wake; gateway `waking`-set fix for short-timeout wake races
+> (source + test; dev gateway binary not yet rebuilt). Details in `docs/07`
+> and the loop 786 entry above.
+>
+> **Next candidate — Laravel PHP runtime, Phase 6 (queues/Horizon, scheduler, worker sizing).**
+> Follow `docs/37` §5.4 / §6 item 4 / §8:
+> 1. Default scheduler command should be `php artisan schedule:run` for
+>    `php-laravel` environments (operator currently defaults to
+>    `./app schedule:run`); capture `schedule:list` output at deploy for wake
+>    times if time allows.
+> 2. Queue worker default `php artisan queue:work --queue=<name>` (existing
+>    worker/autoscaling surfaces), worker sizing/override and Horizon opt-in
+>    notes per `docs/37`.
+> 3. Add unit tests + live verification with the fixture app, update
+>    docs/37 Phase 6 status and docs/07/08/19/30/31.
 >
 > Keep disk headroom in mind (~3.2 GB free on `/`; use the SSD target
 > `/Volumes/PortableSSD/stratus-release-target` and

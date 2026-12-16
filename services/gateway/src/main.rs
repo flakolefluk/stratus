@@ -49,6 +49,7 @@ struct AppState {
     http: reqwest::Client,
     kube: Option<kube::Client>,
     scaled_down: Arc<Mutex<HashSet<String>>>,
+    waking: Arc<Mutex<HashSet<String>>>,
     limiter: Option<Arc<RateLimiter>>,
     target_limiters: Arc<Mutex<HashMap<String, Arc<RateLimiter>>>>,
     cache: Arc<ResponseCache>,
@@ -180,6 +181,7 @@ async fn main() -> anyhow::Result<()> {
     let routes = Arc::new(RwLock::new(static_routes.clone()));
     let wake = Arc::new(WakeRegistry::with_default_idle());
     let scaled_down = Arc::new(Mutex::new(HashSet::new()));
+    let waking = Arc::new(Mutex::new(HashSet::new()));
 
     let cache = Arc::new(ResponseCache::new(
         std::env::var("GATEWAY_CACHE_BYTES")
@@ -209,6 +211,7 @@ async fn main() -> anyhow::Result<()> {
                 wake.clone(),
                 client.clone(),
                 scaled_down.clone(),
+                waking.clone(),
             ));
             Some(client)
         }
@@ -268,6 +271,7 @@ async fn main() -> anyhow::Result<()> {
         http,
         kube,
         scaled_down,
+        waking,
         limiter,
         target_limiters: Arc::new(Mutex::new(HashMap::new())),
         cache,
@@ -621,11 +625,25 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
     if target.scale_to_zero && target.is_managed() && was_asleep {
         state.metrics.inc(&state.metrics.wakes);
         let started = Instant::now();
+        // Skip idle scale-down while the wake rollout is in flight: PHP-FPM
+        // warm-up can be longer than a short sleep timeout.
+        state
+            .waking
+            .lock()
+            .expect("waking set poisoned")
+            .insert(host_key.to_string());
+        let wake_result = wake_environment(&state, &target).await;
+        state.waking.lock().expect("waking set poisoned").remove(host_key);
 
-        match wake_environment(&state, &target).await {
-            Ok(()) => state
-                .metrics
-                .record_wake(host_key, started.elapsed().as_millis() as u64),
+        match wake_result {
+            Ok(()) => {
+                state
+                    .wake
+                    .touch_with(host_key, Duration::from_secs(target.sleep_seconds.max(1)));
+                state
+                    .metrics
+                    .record_wake(host_key, started.elapsed().as_millis() as u64);
+            }
             Err(error) => {
                 warn!(%host, %error, "wake failed");
                 return (
@@ -1066,11 +1084,29 @@ async fn wake_environment(state: &AppState, target: &RouteTarget) -> Result<(), 
     Err("timed out waiting for the deployment".to_string())
 }
 
+fn should_scale_down(
+    target: &RouteTarget,
+    wake: &WakeRegistry,
+    scaled_down: &HashSet<String>,
+    waking: &HashSet<String>,
+    host: &str,
+) -> bool {
+    if !target.scale_to_zero || wake.has_active_connections(host) {
+        return false;
+    }
+    if scaled_down.contains(host) || waking.contains(host) {
+        return false;
+    }
+    wake.idle_for(host)
+        .is_some_and(|idle| idle >= Duration::from_secs(target.sleep_seconds.max(1)))
+}
+
 async fn idle_watcher(
     routes: Arc<RwLock<Routes>>,
     wake: Arc<WakeRegistry>,
     client: kube::Client,
     scaled_down: Arc<Mutex<HashSet<String>>>,
+    waking: Arc<Mutex<HashSet<String>>>,
 ) {
     loop {
         sleep(Duration::from_secs(5)).await;
@@ -1081,21 +1117,12 @@ async fn idle_watcher(
         };
 
         for (host, target) in targets {
-            if !target.scale_to_zero {
-                continue;
-            }
-            if wake.has_active_connections(&host) {
-                continue;
-            }
-            if scaled_down.lock().expect("scaled set poisoned").contains(&host) {
-                continue;
-            }
-
-            let Some(idle) = wake.idle_for(&host) else {
-                continue;
+            let should_scale = {
+                let scaled = scaled_down.lock().expect("scaled set poisoned");
+                let waking = waking.lock().expect("waking set poisoned");
+                should_scale_down(&target, &wake, &scaled, &waking, &host)
             };
-
-            if idle < Duration::from_secs(target.sleep_seconds.max(1)) {
+            if !should_scale {
                 continue;
             }
 
@@ -1301,6 +1328,72 @@ mod tests {
         headers.insert(header::UPGRADE, HeaderValue::from_static("h2c"));
         assert!(!is_websocket_upgrade(&headers));
         assert!(!is_websocket_upgrade(&HeaderMap::new()));
+    }
+
+    #[test]
+    fn idle_scale_down_skips_a_waking_host_and_starts_after_wake() {
+        use std::thread::sleep as thread_sleep;
+        use std::time::Duration;
+
+        let mut target = RouteTarget {
+            scale_to_zero: true,
+            sleep_seconds: 1,
+            ..Default::default()
+        };
+        let wake = WakeRegistry::new(Duration::from_secs(1));
+        let scaled = HashSet::new();
+        let waking: HashSet<String> = ["php.example.test".to_string()].into_iter().collect();
+
+        // Never touched: idle watcher has no observation to act on.
+        assert!(!should_scale_down(
+            &target,
+            &wake,
+            &scaled,
+            &HashSet::new(),
+            "php.example.test"
+        ));
+
+        // Idle past the timeout, but a wake rollout is in flight.
+        assert!(wake.touch_with("php.example.test", Duration::from_secs(1)));
+        thread_sleep(Duration::from_millis(1100));
+        assert!(!should_scale_down(&target, &wake, &scaled, &waking, "php.example.test"));
+
+        // Once the wake completes and touches the host, the idle clock resets.
+        wake.touch_with("php.example.test", Duration::from_secs(1));
+        assert!(!should_scale_down(
+            &target,
+            &wake,
+            &scaled,
+            &HashSet::new(),
+            "php.example.test"
+        ));
+
+        thread_sleep(Duration::from_millis(1100));
+        assert!(should_scale_down(
+            &target,
+            &wake,
+            &scaled,
+            &HashSet::new(),
+            "php.example.test"
+        ));
+
+        let mut already_scaled: HashSet<String> = ["php.example.test".to_string()].into_iter().collect();
+        assert!(!should_scale_down(
+            &target,
+            &wake,
+            &already_scaled,
+            &HashSet::new(),
+            "php.example.test"
+        ));
+        already_scaled.clear();
+        target.scale_to_zero = false;
+        assert!(!should_scale_down(
+            &target,
+            &wake,
+            &already_scaled,
+            &HashSet::new(),
+            "php.example.test"
+        ));
     }
 
     #[test]

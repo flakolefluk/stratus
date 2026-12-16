@@ -1,0 +1,13 @@
+{
+  "name": "stratus/php-laravel-fixture",
+  "description": "Minimal Laravel-contract fixture for Stratus PHP deploy lifecycle tests",
+  "type": "project",
+  "require": {
+    "php": "^8.5"
+  },
+  "autoload": {
+    "psr-4": {
+      "App\\": "app/"
+    }
+  }
+}

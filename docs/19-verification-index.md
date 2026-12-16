@@ -427,6 +427,7 @@
 | 783 | Laravel PHP runtime Phase 2 — build plan and Dockerfile | 11479 |
 | 784 | Laravel PHP runtime Phase 3 — runtime entrypoint | 11540 |
 | 785 | Laravel PHP runtime Phase 4 — deploy lifecycle, PHP version, env aliases | 11610 |
+| 786 | Laravel PHP runtime Phase 5 — deploy lifecycle fixture | 11669 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook
