@@ -14,8 +14,9 @@
 
 ## 1. Goal and scope
 
-**Goal:** deploy a standard Laravel PHP application (Laravel 11/12/13 on PHP
-8.2–8.5) from Git with the same Stratus experience as Laravel Rust:
+**Goal:** deploy a standard Laravel PHP application (Laravel 12/13 on PHP
+8.5 and 8.6; optional legacy 8.3/8.4 only for apps pinned there) from Git with
+the same Stratus experience as Laravel Rust:
 
 - zero-downtime deploy, rollback, previews, scale-to-zero, autoscaling;
 - managed Postgres/MySQL/Valkey/queues/buckets/Reverb and their injected env;
@@ -53,7 +54,7 @@ in several places:
 | Runtime spec | `packages/runtime-specs/laravel-rust.yaml` documents the contract but is not loaded as an executable spec | Add `packages/runtime-specs/php-laravel.yaml` and make runtime selection/doctor/build consult the same fields (or keep YAML as generated reference and enforce tests) |
 | Doctor | `services/doctor.rs` contains Laravel Rust/APP_KEY/queue rules; `docs/30` says "Rust doctor rules today" | Per-runtime rule sets for PHP (extensions, composer.lock, SQLite, disk, cache/session drivers, queues, Octane/Reverb, etc.) |
 | Resource env injection | Operator injects `DATABASE_URL` / `REDIS_URL` secrets (`services/operator/src/resources.rs`); `services/env_file.rs` only imports/exports `.env` for the dashboard | PHP expects `DB_*` and `REDIS_HOST/PORT/PASSWORD`, plus a runtime `.env` rendered from injected env (never baked secrets) |
-| Base images | `deploy/images/` has `rust/` and `local/` only; `BuildSpec` points at `ghcr.io/stratus/rust:1.100-bookworm` | Add multi-arch `deploy/images/php` matrix (PHP 8.2–8.5) with Nginx, PHP-FPM, Composer, Node, and extensions |
+| Base images | `deploy/images/` has `rust/` and `local/` only; `BuildSpec` points at `ghcr.io/stratus/rust:1.100-bookworm` | Add multi-arch `deploy/images/php` matrix (PHP 8.5 + 8.6 primary) with Nginx, PHP-FPM, Composer, Node, and extensions |
 | Scheduler/commands | `http/handlers/commands.rs` reads an optional `schedulerCommand` but the build/runtime spec is Rust-shaped; queue command is runtime-spec text | PHP `schedule:run` / `schedule:work` + `schedule:list` introspection; `queue:work` / Horizon; runtime-aware default commands |
 | Application/UI/API | `runtime` is a free string defaulting to `laravel-rust`; export/import, OpenAPI, CLI/MCP docs assume Rust runtime | Add `php-laravel` (or `php`) to runtime values, validation, docs, and generated clients; keep unknown values rejected or clearly unsupported |
 | Dev harness | Local install loads Rust/control/gateway binaries and local base image paths | Load/build the PHP base image into the dev Zot registry/kind, or document the dev-only override (`STRATUS_BUILD_BASE_IMAGE` equivalent) |
@@ -77,8 +78,9 @@ detect:
 
 versions:
   php:
-    supported: ["8.2", "8.3", "8.4", "8.5"]
-    default: "8.4"
+    supported: ["8.5", "8.6"]
+    legacy: ["8.3", "8.4"]     # security-supported only; add for pinned apps
+    default: "8.5"             # move to 8.6 once the Laravel fixture passes
     source: composer.json config.platform.php / require.php / app setting
   node: ["22", "24"]
 
@@ -137,10 +139,24 @@ scheduler:
     - "Use schedule:work on an always-on worker or schedule:run on a one-minute CronJob."
 ```
 
-Defaults for the first PHP slice: PHP **8.4** + Laravel 12 fixture; expand the
-version matrix to 8.2–8.5 once the 8.4 path is green. A PHP version setting
-(`PHP_VERSION` or an application setting resolved into the build plan) chooses
-the base image; detection falls back to `composer.json`.
+Defaults for the first PHP slice: **PHP 8.5** + the current Laravel fixture,
+with **PHP 8.6** in the same image matrix and promoted to default once the
+fixture passes. PHP 8.4 is not the starting point: its active support ends
+**2026-12-31** (still security-supported to 2028-12-31, so keep it as an
+optional legacy tag for pinned apps). PHP versions and support windows as of
+2026-12-16:
+
+| Branch | Released | Active support until | Security support until | Plan |
+|---|---|---|---|---|
+| 8.6 | 2026-11-19 | 2028-12-31 | 2030-12-31 | Supported; default after fixture passes |
+| 8.5 | 2025-11-20 | 2027-12-31 | 2029-12-31 | Supported; first-slice default |
+| 8.4 | 2024-11-21 | **2026-12-31** | 2028-12-31 | Optional legacy tag only |
+| 8.3 | 2023-11-23 | 2025-12-31 | 2027-12-31 | Optional legacy tag only |
+| 8.2 | 2022-12-08 | 2024-12-31 | 2026-12-31 | Not planned (EOL) |
+
+A PHP version setting (`PHP_VERSION` or an application setting resolved into
+the build plan) chooses the base image; detection falls back to
+`composer.json`.
 
 ## 4. Base image and build pipeline
 
@@ -149,7 +165,8 @@ the base image; detection falls back to `composer.json`.
 Add one Debian-based PHP image matrix, built multi-arch
 (`linux/amd64`, `linux/arm64`) and published through the same image workflow:
 
-- PHP 8.2, 8.3, 8.4, 8.5 FPM images, Debian bookworm.
+- PHP 8.5 and 8.6 FPM images, Debian bookworm (first slice 8.5, then 8.6;
+  optional legacy 8.3/8.4 tags only for pinned apps).
 - Nginx (or Caddy/FrankenPHP variant later), Composer, Node 22/24 + npm/yarn,
   git/curl/certs, `libpq`/MySQL clients.
 - Extensions: `bcmath`, `ctype`, `curl`, `dom`, `exif`, `fileinfo`, `gd`,
@@ -331,7 +348,8 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
 
 **Fixtures (real Git repos, built in-cluster by BuildKit):**
 
-1. Stock Laravel app (Laravel 12, PHP 8.4): `.env`/env injection, `/up`,
+1. Stock Laravel app (Laravel 12/13, PHP 8.5 first, then 8.6):
+   `.env`/env injection, `/up`,
    `php artisan migrate --force`, storage/logs, queue job processed, scheduler
    run, zero-downtime redeploy/rollback.
 2. Laravel + Octane (FrankenPHP/Caddy): toggle on, workers sizing, health,
@@ -360,13 +378,13 @@ acceptance untouched.
 ## 8. Work breakdown (loop-sized slices)
 
 Ordered after the v0.1 Rust real-host install passes. A rough estimate is
-**~20–30 loops**; the first slice is PHP 8.4 + FPM, not all versions/Octane at
-once.
+**~20–30 loops**; the first slice is PHP 8.5 (+8.6) + FPM, not every legacy
+version or Octane at once.
 
 | Phase | Slice | Est. loops |
 |---|---|---:|
 | 0 | Runtime abstraction: `php-laravel.yaml`, PHP runtime value/detection/validation, doctor dispatch, build-plan selection tests with `php-laravel` unsupported stubs removed | 3–5 |
-| 1 | PHP base image `deploy/images/php` (8.4 + matrix scaffolding), local dev build/load, SBOM/scan | 2–3 |
+| 1 | PHP base image `deploy/images/php` (8.5 + 8.6 matrix scaffolding), local dev build/load, SBOM/scan | 2–3 |
 | 2 | PHP Dockerfile/build plan: Composer/npm commands, cache mounts, build-time `.env` rule, BuildKit secrets, snapshot tests | 2–3 |
 | 3 | Runtime entrypoint/container: Nginx + PHP-FPM, `.env` renderer, `HTTPS`/proxy headers, logs, health, graceful stop, resource env aliases | 3–4 |
 | 4 | Application API/UI/CLI/MCP/OpenAPI/Terraform runtime value + PHP version setting + import/export/detection/onboarding | 2–3 |
@@ -378,8 +396,11 @@ once.
 
 ## 9. Decisions and risks to settle before/while building
 
-- **PHP version matrix:** start with PHP 8.4 + Laravel 12 only, then add
-  8.2/8.3/8.5; base images are multi-arch. Decide whether PHP version is an
+- **PHP version matrix:** start with PHP 8.5 + the current Laravel fixture,
+  add PHP 8.6 in the same matrix and promote it to default once the fixture
+  passes. Do not default to 8.4 (active support ends 2026-12-31); optional
+  legacy 8.3/8.4 tags only for apps pinned there, and no 8.2 (EOL
+  2026-12-31). Base images are multi-arch. Decide whether PHP version is an
   env setting, application field, or both.
 - **Config cache vs runtime env:** Laravel's `config:cache` bakes env; decide
   "no config cache by default, run `optimize` at start after env render" vs
