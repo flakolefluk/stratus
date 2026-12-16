@@ -56,7 +56,11 @@
 - [x] Read replicas, PITR, restores, verify, clone, schedules, metrics sidecars.
 - [ ] **blocked — hardware** Multi-node HA: extra nodes + Postgres HA operator.
 - [ ] **blocked — DNS creds** DNS-01 against a real provider.
-- [ ] Disaster recovery drill on a second cluster with a real registry.
+- [x] Disaster recovery drill on a second cluster with a real registry
+  (`scripts/rehearse-disaster-recovery.sh` / `make dr-rehearsal`, loop 774:
+  backup primary DB, pull first-party/probe images from Zot, restore into a
+  second kind cluster, verify sealed snapshots and restore of keys, deploy a
+  probe app from Zot, and serve it through the DR gateway; cleaned up).
 
 ## 5. Agent fleet
 

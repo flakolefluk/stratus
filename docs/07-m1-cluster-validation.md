@@ -11152,3 +11152,30 @@ Cleanup removed `dist/`, probe HTTP server/process, and `/tmp` test output.
 Live state unchanged: 6 pods, 0 Jobs, health/staging HTTP+HTTPS **200**, disk
 **~4.5 GiB** free. No Rust rebuild; tests unchanged (321 control-plane / 474
 total) plus 5 docs-site tests and 6 secret-scan tests.
+
+## Second-cluster disaster recovery drill (loop 774)
+
+Added `scripts/rehearse-disaster-recovery.sh` / `make dr-rehearsal` and wired
+its syntax check into `make ci`/CI. The script backs up the live dev
+control-plane database, pushes the four first-party images plus a tiny probe
+app and Postgres/Valkey images to the dev Zot registry, creates a throwaway
+kind cluster (`stratus-dr`) with containerd configured to pull from Zot, and
+restores the dump into a fresh database before installing the chart.
+
+Verified live:
+
+```
+make dr-rehearsal ->
+  source: orgs=1 apps=1 envs=3 tokens=7 deployments=72 migrations=99 sealed_snapshots=6 audit=2850
+  backup 1019878 bytes, sha256 verified
+  Zot: pushed and verified seven manifests
+  restore: 49 public tables; org/app/env/token/deployment/migration counts match source
+  chart: migrate init container "No pending migrations found."; control-plane image from host.docker.internal:5050
+  restored API + token auth ok; 6 sealed snapshots open with restored key (dry-run unopenable=0)
+  DR deploy 250 succeeded from Zot; sealed env decrypted into pod; gateway dr-probe.dr.local HTTP 200
+```
+
+Cleanup removed `stratus-dr` and pushed tags, restored catalog `siren` +
+`stratus/rust`, global context stayed `kind-stratus`, 6 dev pods, 0 Jobs,
+health/staging HTTP+HTTPS **200**; no Rust rebuild; tests unchanged (321
+control-plane / 474 total).

@@ -42,6 +42,32 @@ refuse to overwrite an existing one without `--force`, and stop on the first
 SQL error (`ON_ERROR_STOP=1`). Drop the scratch database when the drill is
 done. Back up the sealing key separately; the dump alone cannot unseal data.
 
+### Disaster recovery drill (second cluster with a real registry)
+
+Rehearse the full restore path before relying on a backup:
+
+```sh
+make dr-rehearsal   # scripts/rehearse-disaster-recovery.sh
+```
+
+The script backs up the dev control-plane Postgres (checksum verified), pushes
+the first-party images and a tiny probe app to the dev Zot registry, creates a
+throwaway kind cluster with its own standalone Postgres/Valkey, restores the
+backup, and installs the chart pulling every image from Zot. It restores the
+same `APP_KEY` and sealing key into the release Secret, restarts the control
+plane/operator, verifies row counts, token auth, and a dry-run reseal with zero
+unopenable snapshots, then creates an environment on the restored `siren` app,
+deploys the probe image from Zot, checks a sealed env value was decrypted into
+the pod, and confirms the DR gateway serves it. The second cluster, pushed
+registry tags, temporary backup, and local probe images are removed on exit;
+the global kube context stays on the dev cluster.
+
+The database dump does not contain Kubernetes Secrets or Environment CRs; the
+drill recreates workload resources through the API/deploy path (and operators
+with the restored key), which is the supported recovery order. Images for the
+Postgres/Valkey services are pulled on demand if missing (Docker Hub can be
+slow; the first run may take a few minutes).
+
 ## 2. Tenant data
 
 - **Databases**: CNPG/MySQL backups (scheduled + manual), verify, restore,

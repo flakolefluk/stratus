@@ -521,3 +521,13 @@ After all five rehearsals: 6 pods in `default` (`smoke`, `staging`,
 staging and HTTPS **200**, `/api/health` **200**, operator restarted (pid
 42073), port-forwards on `55432`/`56379`/`18084`/`18443` up, disk ~6.1 GiB
 free.
+
+## 8. Second-cluster disaster recovery drill
+
+`make dr-rehearsal` (`scripts/rehearse-disaster-recovery.sh`) backs up the dev
+control-plane Postgres, pushes the first-party images and a probe app to Zot,
+creates a throwaway second kind cluster with standalone Postgres/Valkey,
+restores the backup, restores the sealing/APP keys, verifies token auth and
+sealed snapshot decryption, deploys the probe app from Zot, checks the DR
+gateway, and cleans up on exit. It never changes the global kube context. See
+`docs/27` for the drill details and `docs/07` loop 774 for the verified output.

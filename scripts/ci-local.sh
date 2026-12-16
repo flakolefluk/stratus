@@ -61,6 +61,7 @@ bash -n scripts/dev-check.sh
 bash -n scripts/dev.sh
 bash -n scripts/preflight.sh
 bash -n scripts/test-backup-control-plane.sh
+bash -n scripts/rehearse-disaster-recovery.sh
 bash scripts/test-backup-control-plane.sh
 python3 -m py_compile scripts/fleet-rehearsal.py scripts/test-fleet-rehearsal.py
 python3 scripts/test-fleet-rehearsal.py

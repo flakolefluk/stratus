@@ -38,6 +38,7 @@ jobs:
       - run: bash -n scripts/chart-check.sh
       - run: bash -n scripts/chart-publish.sh
       - run: bash -n scripts/chart-sign.sh
+      - run: bash -n scripts/rehearse-disaster-recovery.sh
       - run: python3 -m py_compile scripts/fleet-rehearsal.py scripts/test-fleet-rehearsal.py
       - run: python3 scripts/test-fleet-rehearsal.py
       - run: python3 -m py_compile scripts/capacity-plan.py scripts/test-capacity-plan.py

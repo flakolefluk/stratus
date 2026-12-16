@@ -410,6 +410,12 @@
 | 765 | Operations runbook rehearsals | 10746 |
 | 766 | Organization webhook delivery retry | 10793 |
 | 767 | Break-glass admin and sealing key rotation | 10822 |
+| 768 | Credential lifecycle audit coverage | 10885 |
+| 770 | Release supply-chain artifacts | 10941 |
+| 771 | Upgrade rehearsal | 10985 |
+| 772 | Environment-level compute attribution | 11066 |
+| 773 | Versioned docs site and per-release changelog | 11114 |
+| 774 | Second-cluster disaster recovery drill | 11156 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

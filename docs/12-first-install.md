@@ -202,7 +202,9 @@ The script refuses to overwrite an existing database unless `--force` is
 passed (stop the control plane before restoring over `stratus`). Keep the
 sealing key (`STRATUS_SECRET_KEY_FILE` or `STRATUS_SECRET_KEY`) with the
 backup; sealed secrets are unreadable without it. See `docs/27` for the full
-backup and restore order.
+backup and restore order, and run `make dr-rehearsal`
+(`scripts/rehearse-disaster-recovery.sh`) to rehearse a second-cluster restore
+with a real registry end to end.
 
 ## 10. Upgrade and roll back
 

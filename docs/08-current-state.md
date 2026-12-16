@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **772 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **774 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -176,6 +176,7 @@
 > - **771** v0.1 -> v0.2 upgrade rehearsal and rollback notes
 > - **772** environment-level compute attribution (API/CSV/CLI/MCP/dashboard)
 > - **773** versioned docs site and per-release changelog
+> - **774** second-cluster disaster recovery drill with a real registry
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -235,7 +236,7 @@
   approvals cleaned); Zot container `stratus-zot` exists with catalog `siren`
   + `stratus/rust` (stopped after the loop-770 probe; start with
   `docker start stratus-zot`); cert-manager
-  v1.21.3 with the `stratus-ca` issuer; disk **~3.8 GB**; control plane,
+  v1.21.3 with the `stratus-ca` issuer; disk **~4.3 GB**; control plane,
   CLI, and MCP rebuilt/restarted at loop 772 (291 MCP tools); operator
   restarted at loop 767 with the same
   `/tmp/stratus-key` (mode 0600; the loop-767 rotation rehearsal ended restored
@@ -295,6 +296,7 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 774 shipped:** second-cluster disaster recovery drill with a real registry (`docs/23` section 4 closed; `docs/27`/`docs/36`/`docs/12`/`docs/10` updated). Added `scripts/rehearse-disaster-recovery.sh` / `make dr-rehearsal` and a `bash -n` check in `make ci`/CI. The script backs up the dev control-plane Postgres (checksum verified), pushes the four first-party images, Postgres/Valkey, and a probe app to the dev Zot registry, creates a throwaway kind cluster (`stratus-dr`) with containerd configured for Zot and no global context change, restores the dump into a fresh database (49 public tables), installs the chart from Zot (migrate init container reports `No pending migrations found.`), restores APP_KEY/sealing key into the release Secret and restarts control-plane/operator, verifies token auth and `POST /api/maintenance/secrets/reseal` dry-run `unopenable=[]` over 6 sealed snapshots, then creates `dr-probe` on the restored `siren` app, deploys the probe image from Zot, checks a sealed env value decrypted into the pod, and serves `dr-probe.dr.local` through the DR gateway (**200**). Cleaned up cluster, Zot tags, backup, local images, host infra image cache, and manual test repo; global context `kind-stratus`, 6 pods, 0 Jobs, health/staging HTTP+HTTPS **200**, disk **~4.3 GiB** free after cleanup; no Rust rebuild; tests unchanged 321 control-plane / 474 total).
 - **Loop 773 shipped:** versioned docs site and per-release changelog
   (`docs/23` section 7 item closed; `docs/10` cross-cutting row). Added
   `scripts/docs-site.py` (stdlib-only renderer for every `docs/**/*.md` page,
@@ -3665,15 +3667,15 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Loop 773 handoff — next unblocked candidate:** second-cluster disaster
-> recovery drill (`docs/23` section 4: "Disaster recovery drill on a second
-> cluster with a real registry"): recreate a small second kind cluster with a
-> reachable registry, install Stratus there, restore/backup and verify
-> cross-cluster recovery, then clean it up. The versioned docs site and
-> per-release changelog shipped in loop 773 (`scripts/docs-site.py`,
-> `make docs-site`/`make docs-check`, attached to chart/release packaging;
-> served locally and verified; public hosting is part of fresh-host
-> acceptance). Publishing images/registry decision, keyless cosign, fresh-host
+> **Loop 774 handoff — next unblocked candidate:** local release-candidate
+> gate and verification index refresh: run `make ci` and `make doctor` on the
+> release commit, confirm `make docs-check`, and regenerate/update `docs/19`
+> through loop 774 (line numbers) so the local checklist item "make ci and
+> make doctor green on the release commit" is recorded. The second-cluster
+> disaster recovery drill shipped in loop 774 (`scripts/rehearse-disaster-recovery.sh`
+> / `make dr-rehearsal`; restored Postgres, restored keys, zero unopenable
+> sealed snapshots, probe deployed from Zot, DR gateway 200; docs/23 section 4
+> closed). Publishing images/registry decision, keyless cosign, fresh-host
 > install, multi-node HA, DNS-01 creds, and Actions billing remain
 > decision/host bound. Preview SBOM/secret-scan artifacts are attached to
 > chart and provider packaging (loop 770); image digest pinning + upgrade-path
@@ -3682,7 +3684,8 @@ vertical slice.
 > rehearsals, capacity plan, fleet load rehearsal, per-token concurrency fix,
 > DB saturation visibility, local-image harness, admission image policy, pids
 > preflight, control-plane backup/restore, environment compute attribution
-> (loop 772), and the v0.1 → v0.2 upgrade rehearsal (loop 771) are done.
+> (loop 772), v0.1 → v0.2 upgrade rehearsal (loop 771), and the versioned docs
+> site (loop 773) are done.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the
