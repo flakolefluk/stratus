@@ -3102,6 +3102,19 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "get_environment_usage",
+            "description": "Show compute (replica-seconds) and API requests attributed per environment, including unattributed API requests.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "days": { "type": "integer", "default": 30, "minimum": 1, "maximum": 365 },
+                    "organization": { "type": "string" },
+                    "application": { "type": "string" },
+                    "environment": { "type": "string" }
+                }
+            }
+        },
+        {
             "name": "get_api_usage_series",
             "description": "Daily API request totals for charts, optionally filtered by token or client.",
             "inputSchema": {
@@ -3818,6 +3831,12 @@ async fn list_resources(api: &Api) -> Result<Value, String> {
             "mimeType": "application/json",
         }),
         json!({
+            "uri": "stratus://usage/environments",
+            "name": "usage-environments",
+            "description": "Compute and API requests attributed per environment over 7 days",
+            "mimeType": "application/json",
+        }),
+        json!({
             "uri": "stratus://usage/api/spikes",
             "name": "usage-api-spikes",
             "description": "Tokens whose last 24 hours dwarf their prior week",
@@ -4018,6 +4037,10 @@ async fn read_resource(api: &Api, uri: &str) -> Result<String, String> {
         let usage: Value = api.get("/usage/api?days=7").await?;
         return Ok(pretty(usage));
     }
+    if uri == "stratus://usage/environments" {
+        let usage: Value = api.get("/usage/environments?days=7").await?;
+        return Ok(pretty(usage));
+    }
     if uri == "stratus://usage/api/spikes" {
         let spikes: Value = api.get("/usage/api/spikes").await?;
         return Ok(pretty(spikes));
@@ -4212,7 +4235,7 @@ fn prompt(name: &str, arguments: &Value) -> Result<Value, String> {
         ),
         "review_token_hygiene" => "Read the stratus://tokens resource. For each token report name, actor, scopes, budget use, 24h/30d requests, last client, and expiry. Flag tokens with zero requests in 30 days, idle >= 30 days, or expiry within 7 days, and note client pins or approval requirements. Do not revoke, rotate, or change scopes; ask the human first.".to_string(),
         "review_fleet_usage" => format!(
-            "Read the stratus://usage/api resource (days={}) and stratus://usage/api/spikes. Report total requests, the top tokens and clients with shares, agent versus human split, and any spike above 3x baseline. Do not change budgets, scopes, or approvals; this is a read-only review.",
+            "Read the stratus://usage/api resource (days={}), stratus://usage/api/spikes, and stratus://usage/environments. Report total requests, the top tokens and clients with shares, agent versus human split, any spike above 3x baseline, and compute (replica-seconds) per environment plus unattributed API requests. Do not change budgets, scopes, or approvals; this is a read-only review.",
             arg_i64(arguments, "days", 7)
         ),
         other => return Err(format!("unknown prompt: {other}")),
@@ -5600,6 +5623,27 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
             }
             if let Some(application) = arguments.get("application").and_then(Value::as_str) {
                 path.push_str(&format!("&application={application}"));
+            }
+            if let Some(environment) = arguments.get("environment").and_then(Value::as_str) {
+                path.push_str(&format!("&environment={environment}"));
+            }
+            if let Some(actor) = arguments.get("actor").and_then(Value::as_str) {
+                path.push_str(&format!("&actor={actor}"));
+            }
+            let report: Value = api.get(&path).await?;
+            pretty(report)
+        }
+        "get_environment_usage" => {
+            let days = arguments.get("days").and_then(Value::as_u64).unwrap_or(30);
+            let mut path = format!("/usage/environments?days={days}");
+            if let Some(organization) = arguments.get("organization").and_then(Value::as_str) {
+                path.push_str(&format!("&organization={}", urlencode(organization)));
+            }
+            if let Some(application) = arguments.get("application").and_then(Value::as_str) {
+                path.push_str(&format!("&application={}", urlencode(application)));
+            }
+            if let Some(environment) = arguments.get("environment").and_then(Value::as_str) {
+                path.push_str(&format!("&environment={}", urlencode(environment)));
             }
             let report: Value = api.get(&path).await?;
             pretty(report)
@@ -7388,6 +7432,7 @@ mod tests {
             "get_environment_metrics",
             "get_usage",
             "get_api_usage",
+            "get_environment_usage",
             "get_api_usage_spikes",
             "get_api_usage_series",
             "export_usage",

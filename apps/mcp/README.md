@@ -2,7 +2,7 @@
 
 Rust MCP server over stdio or Streamable HTTP, backed by the control-plane API.
 
-**281 tools.** Beyond the list below: deployment approvals, canaries (header
+**291 tools.** Beyond the list below: deployment approvals, canaries (header
 and weighted), maintenance/pause/deploy-lock, one-off commands, database users/stats/slow-queries/tables/activity/terminate/extensions/maintenance/restart/backup-clone, cache stats/history/flush/restart/key browsing/value preview/pattern delete, bucket object list/put/get/delete/preview/copy/prefix-delete, invitations (resend), custom organization roles with explicit permission sets (create/update), resource preview toggles, usage digest/alerts, backup alerts, notification delivery filters, failed-job list/retry/forget, read replicas with promotion,
 post-deploy commands, queue pause/resume/purge, worker bounds, backlog history, and depth alerts, scheduler run-now, deployment-history and notification retry/test, instance sizing, and JSON resources for usage,
 organizations, buckets, events, logs, and organization audit webhook subscriptions
@@ -64,6 +64,7 @@ Tools:
 - `get_domain_certificate` / `issue_domain_certificate` (local CA, auto-issue on domain add)
 - `list_application_members` / `set_application_member` / `remove_application_member`
 - `get_usage` (hourly compute/storage/cache/queue totals)
+- `get_environment_usage` (compute replica-seconds + environment-scoped API requests per environment, plus unattributed requests)
 - `list_environment_members` / `set_environment_member` / `remove_environment_member`
 - `list_resource_grants` / `set_resource_grant` / `remove_resource_grant`
 - `verify_backup` (restore into a scratch database and count tables)

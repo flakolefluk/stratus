@@ -11,7 +11,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::models::{ApiUsageRecord, Application, Organization, UsageRecord};
+use crate::models::{ApiUsageRecord, Application, Environment, Organization, UsageRecord};
 
 type UsageTotals = BTreeMap<(String, String), f64>;
 type ApplicationUsageTotals = BTreeMap<i64, (String, UsageTotals)>;
@@ -305,6 +305,211 @@ pub async fn report(
             })
             .collect(),
     })
+}
+
+pub const COMPUTE_BOUNDARY: &str = "compute is metered hourly per Environment (`replicas * period_seconds`)";
+pub const API_REQUEST_BOUNDARY: &str =
+    "api_requests counts only environment-scoped tokens; requests from other tokens are unattributed_api_requests";
+
+/// Compute and API request attribution for one environment.
+#[derive(Debug, Clone, Serialize)]
+pub struct EnvironmentUsage {
+    pub environment_id: i64,
+    pub environment: String,
+    pub application: String,
+    pub organization_id: i64,
+    /// Sum of hourly `compute` buckets (`replica_seconds`) in the window.
+    pub compute_replica_seconds: f64,
+    /// API requests made with tokens scoped to this environment.
+    pub api_requests: i64,
+    /// Share of all counted API requests, including unattributed ones.
+    pub requests_share: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct EnvironmentUsageReport {
+    pub days: u32,
+    pub environments: Vec<EnvironmentUsage>,
+    pub compute_replica_seconds: f64,
+    pub api_requests: i64,
+    pub unattributed_api_requests: i64,
+    pub compute_boundary: &'static str,
+    pub api_request_boundary: &'static str,
+}
+
+/// Environment slug encoded in a compute bucket subject (`environment/{slug}`).
+pub fn environment_slug(subject: &str) -> Option<&str> {
+    subject.strip_prefix("environment/").filter(|slug| !slug.is_empty())
+}
+
+pub fn empty_environment_report(days: u32) -> EnvironmentUsageReport {
+    finalize_environment_report(days, Vec::new(), 0)
+}
+
+fn finalize_environment_report(
+    days: u32,
+    mut environments: Vec<EnvironmentUsage>,
+    unattributed_api_requests: i64,
+) -> EnvironmentUsageReport {
+    environments.sort_by(|left, right| {
+        right
+            .compute_replica_seconds
+            .partial_cmp(&left.compute_replica_seconds)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| right.api_requests.cmp(&left.api_requests))
+            .then_with(|| left.environment.cmp(&right.environment))
+    });
+    let unattributed = unattributed_api_requests.max(0);
+    let attributed: i64 = environments.iter().map(|row| row.api_requests).sum();
+    let total_requests = attributed + unattributed;
+    let total_compute: f64 = environments.iter().map(|row| row.compute_replica_seconds).sum();
+    for row in &mut environments {
+        row.requests_share = crate::services::api_usage::share(row.api_requests, total_requests);
+    }
+
+    EnvironmentUsageReport {
+        days: days.max(1),
+        environments,
+        compute_replica_seconds: total_compute,
+        api_requests: total_requests,
+        unattributed_api_requests: unattributed,
+        compute_boundary: COMPUTE_BOUNDARY,
+        api_request_boundary: API_REQUEST_BOUNDARY,
+    }
+}
+
+/// Per-environment compute (replica-seconds) next to API requests attributed
+/// to environment-scoped tokens. Other requests stay in
+/// `unattributed_api_requests` so the missing compute/request linkage is
+/// explicit instead of silently folded into an environment.
+pub async fn environment_report(
+    days: u32,
+    organization_id: Option<i64>,
+    allowed_organizations: Option<Vec<i64>>,
+    application_id: Option<i64>,
+    environment_id: Option<i64>,
+) -> Result<EnvironmentUsageReport, String> {
+    let applications = Application::query().get().await.map_err(|error| error.to_string())?;
+    let applications: BTreeMap<i64, Application> = applications
+        .into_iter()
+        .map(|application| (application.id, application))
+        .collect();
+    let environments = Environment::query().get().await.map_err(|error| error.to_string())?;
+    let mut rows: BTreeMap<String, EnvironmentUsage> = BTreeMap::new();
+    for environment in environments {
+        let Some(application) = applications.get(&environment.application_id) else {
+            continue;
+        };
+        if organization_id.is_some_and(|id| application.organization_id != id) {
+            continue;
+        }
+        if let Some(allowed) = &allowed_organizations
+            && !allowed.contains(&application.organization_id)
+        {
+            continue;
+        }
+        if application_id.is_some_and(|id| environment.application_id != id)
+            || environment_id.is_some_and(|id| environment.id != id)
+        {
+            continue;
+        }
+        rows.insert(
+            environment.slug.clone(),
+            EnvironmentUsage {
+                environment_id: environment.id,
+                environment: environment.slug,
+                application: application.slug.clone(),
+                organization_id: application.organization_id,
+                compute_replica_seconds: 0.0,
+                api_requests: 0,
+                requests_share: 0.0,
+            },
+        );
+    }
+
+    let since = laravel::now().minus(i64::from(days.max(1)).days());
+    let usage_records = UsageRecord::query()
+        .filter(UsageRecord::recorded_at.ge(since.clone()))
+        .filter(UsageRecord::kind.eq("compute".to_string()))
+        .get()
+        .await
+        .map_err(|error| error.to_string())?;
+    for record in usage_records {
+        let Some(slug) = environment_slug(&record.subject) else {
+            continue;
+        };
+        if let Some(row) = rows.get_mut(slug) {
+            row.compute_replica_seconds += record.quantity;
+        }
+    }
+
+    let application_tokens = match application_id {
+        Some(application_id) => Some(crate::services::api_usage::token_ids_for_application(application_id).await?),
+        None => None,
+    };
+    let api_records = ApiUsageRecord::query()
+        .filter(ApiUsageRecord::period_start.ge(since))
+        .get()
+        .await
+        .map_err(|error| error.to_string())?;
+    let mut unattributed = 0_i64;
+    for record in api_records {
+        if let Some(organization) = organization_id
+            && record.organization_id != Some(organization)
+        {
+            continue;
+        }
+        if let Some(allowed) = &allowed_organizations
+            && record.organization_id.is_none_or(|id| !allowed.contains(&id))
+        {
+            continue;
+        }
+        match record.environment_id {
+            Some(id) => {
+                if let Some(row) = rows.values_mut().find(|row| row.environment_id == id) {
+                    row.api_requests += record.requests;
+                }
+            }
+            None if environment_id.is_none()
+                && application_tokens
+                    .as_ref()
+                    .is_none_or(|ids| ids.contains(&record.token_id)) =>
+            {
+                unattributed += record.requests;
+            }
+            None => {}
+        }
+    }
+
+    Ok(finalize_environment_report(
+        days,
+        rows.into_values().collect(),
+        unattributed,
+    ))
+}
+
+pub fn environment_usage_csv(report: &EnvironmentUsageReport) -> String {
+    use crate::services::exports::csv_field;
+
+    let mut csv =
+        String::from("environment,application,organization_id,compute_replica_seconds,api_requests,requests_share\n");
+    for row in &report.environments {
+        csv.push_str(&format!(
+            "{},{},{},{:.2},{},{:.4}\n",
+            csv_field(&row.environment),
+            csv_field(&row.application),
+            row.organization_id,
+            row.compute_replica_seconds,
+            row.api_requests,
+            row.requests_share
+        ));
+    }
+    let unattributed_share = crate::services::api_usage::share(report.unattributed_api_requests, report.api_requests);
+    csv.push_str(&format!(
+        "__unattributed__,,,0.00,{},{:.4}\n",
+        report.unattributed_api_requests, unattributed_share
+    ));
+    csv
 }
 
 /// Live usage derived directly from the CRs.
@@ -612,4 +817,53 @@ pub async fn send_digests() -> Result<usize, String> {
     }
 
     Ok(sent)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(slug: &str, compute: f64, requests: i64) -> EnvironmentUsage {
+        EnvironmentUsage {
+            environment_id: 1,
+            environment: slug.to_string(),
+            application: "siren".to_string(),
+            organization_id: 1,
+            compute_replica_seconds: compute,
+            api_requests: requests,
+            requests_share: 0.0,
+        }
+    }
+
+    #[test]
+    fn compute_subjects_name_the_environment() {
+        assert_eq!(environment_slug("environment/staging"), Some("staging"));
+        assert_eq!(environment_slug("environment/"), None);
+        assert_eq!(environment_slug("database/prod"), None);
+    }
+
+    #[test]
+    fn environment_report_exposes_unattributed_requests() {
+        let report = finalize_environment_report(7, vec![row("production", 0.0, 1), row("staging", 7200.0, 3)], 6);
+
+        assert_eq!(report.environments[0].environment, "staging");
+        assert_eq!(report.environments[1].environment, "production");
+        assert_eq!(report.compute_replica_seconds, 7200.0);
+        assert_eq!(report.api_requests, 10);
+        assert_eq!(report.unattributed_api_requests, 6);
+        assert!((report.environments[0].requests_share - 0.3).abs() < 1e-9);
+        assert!((report.environments[1].requests_share - 0.1).abs() < 1e-9);
+    }
+
+    #[test]
+    fn environment_csv_includes_the_unattributed_row() {
+        let report = finalize_environment_report(1, vec![row("staging", 3600.0, 2)], 1);
+        let csv = environment_usage_csv(&report);
+
+        assert!(csv.starts_with(
+            "environment,application,organization_id,compute_replica_seconds,api_requests,requests_share\n"
+        ));
+        assert!(csv.contains("staging,siren,1,3600.00,2,0.6667\n"));
+        assert!(csv.ends_with("__unattributed__,,,0.00,1,0.3333\n"));
+    }
 }

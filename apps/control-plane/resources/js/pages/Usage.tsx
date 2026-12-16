@@ -40,6 +40,24 @@ type ApiUsage = {
     tokens: ApiToken[];
     clients: ApiClient[];
 };
+type EnvironmentUsageRow = {
+    environment_id: number;
+    environment: string;
+    application: string;
+    organization_id: number;
+    compute_replica_seconds: number;
+    api_requests: number;
+    requests_share: number;
+};
+type EnvironmentUsage = {
+    days: number;
+    environments: EnvironmentUsageRow[];
+    compute_replica_seconds: number;
+    api_requests: number;
+    unattributed_api_requests: number;
+    compute_boundary: string;
+    api_request_boundary: string;
+};
 
 function percent(share: number) {
     return `${(share * 100).toFixed(1)}%`;
@@ -57,6 +75,7 @@ export default function Usage({
     report,
     current,
     api,
+    environment_usage,
     series,
     organizations,
     organization,
@@ -70,6 +89,7 @@ export default function Usage({
     report: Report;
     current: Current[];
     api: ApiUsage;
+    environment_usage: EnvironmentUsage;
     series: ApiPoint[];
     organizations: { slug: string; name: string }[];
     organization: string | null;
@@ -220,6 +240,61 @@ export default function Usage({
                 {report.applications.length === 0 && (
                     <p className="mt-2 text-sm text-neutral-500">No application usage.</p>
                 )}
+            </section>
+
+            <section className="mt-10">
+                <h2 className="text-xl font-semibold">Compute and API requests by environment</h2>
+                <p className="mt-1 text-sm text-neutral-500">
+                    {environment_usage.compute_replica_seconds.toLocaleString()} replica-seconds and{' '}
+                    {environment_usage.api_requests.toLocaleString()} API request(s) over the last{' '}
+                    {environment_usage.days} day(s).
+                </p>
+                <table className="mt-3 w-full text-left text-sm">
+                    <thead className="text-neutral-500">
+                        <tr>
+                            <th className="py-2">Environment</th>
+                            <th>Application</th>
+                            <th className="text-right">Compute (replica-s)</th>
+                            <th className="text-right">API requests</th>
+                            <th className="text-right">Share</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                        {environment_usage.environments.map((row) => (
+                            <tr key={row.environment_id}>
+                                <td className="py-2">{row.environment}</td>
+                                <td>{row.application}</td>
+                                <td className="text-right">{format(row.compute_replica_seconds)}</td>
+                                <td className="text-right">{row.api_requests.toLocaleString()}</td>
+                                <td className="text-right">{percent(row.requests_share)}</td>
+                            </tr>
+                        ))}
+                        {environment_usage.unattributed_api_requests > 0 && (
+                            <tr>
+                                <td className="py-2 font-mono text-xs">unattributed</td>
+                                <td />
+                                <td className="text-right">0.00</td>
+                                <td className="text-right">
+                                    {environment_usage.unattributed_api_requests.toLocaleString()}
+                                </td>
+                                <td className="text-right">
+                                    {percent(
+                                        environment_usage.unattributed_api_requests /
+                                            Math.max(1, environment_usage.api_requests),
+                                    )}
+                                </td>
+                            </tr>
+                        )}
+                    </tbody>
+                </table>
+                <p className="mt-2 text-xs text-neutral-500">{environment_usage.compute_boundary}</p>
+                <p className="mt-1 text-xs text-neutral-500">{environment_usage.api_request_boundary}</p>
+                <a
+                    className="mt-3 inline-block rounded-lg border px-3 py-2 text-sm font-medium"
+                    href={`/api/usage/environments/export?days=${environment_usage.days}${filter}${appFilter}${envFilter}`}
+                >
+                    Download environment usage CSV
+                </a>
             </section>
 
             <section className="mt-10">

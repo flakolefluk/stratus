@@ -1799,6 +1799,26 @@ pub struct CurrentUsage {
     pub unit: Option<String>,
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct EnvironmentUsageReport {
+    pub days: Option<i64>,
+    pub environments: Option<Vec<EnvironmentUsage>>,
+    pub compute_replica_seconds: Option<f64>,
+    pub api_requests: Option<i64>,
+    pub unattributed_api_requests: Option<i64>,
+    pub compute_boundary: Option<String>,
+    pub api_request_boundary: Option<String>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct EnvironmentUsage {
+    pub environment_id: Option<i64>,
+    pub environment: Option<String>,
+    pub application: Option<String>,
+    pub organization_id: Option<i64>,
+    pub compute_replica_seconds: Option<f64>,
+    pub api_requests: Option<i64>,
+    pub requests_share: Option<f64>,
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct PreviewWebhook {
     pub status: String,
     pub preview_id: Option<i64>,
@@ -4312,6 +4332,15 @@ impl Client {
     /// Email the 30-day usage digest to organizations with a notification email
     pub async fn send_usage_digest(&self) -> Result<SentCount, Error> {
         self.request("POST", &"/usage/digest", &[], None).await
+    }
+    /// Compute and API requests attributed per environment
+    pub async fn get_environment_usage(&self, query: &[(&str, &str)]) -> Result<EnvironmentUsageReport, Error> {
+        self.request("GET", &"/usage/environments", query, None).await
+    }
+    /// Download the per-environment compute/API usage report as CSV
+    pub async fn export_environment_usage(&self, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {
+        self.request_value("GET", &"/usage/environments/export", query, None)
+            .await
     }
     /// Download the usage report as CSV
     pub async fn export_usage(&self, query: &[(&str, &str)]) -> Result<serde_json::Value, Error> {

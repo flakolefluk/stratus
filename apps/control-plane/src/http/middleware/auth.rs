@@ -60,7 +60,6 @@ fn truthy_flag(request: &Request, name: &str) -> bool {
         .is_some_and(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
 }
 
-
 fn expired_rejection_metadata(
     reason: &str,
     expires_at: Option<&laravel::time::Timestamp>,

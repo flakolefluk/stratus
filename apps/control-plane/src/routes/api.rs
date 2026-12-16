@@ -54,6 +54,8 @@ pub fn routes(route: &mut Router) {
     route.get("/usage/current", usage::live);
     route.get("/usage/api", usage::api_index);
     route.get("/usage/api/export", usage::api_export);
+    route.get("/usage/environments", usage::environment_index);
+    route.get("/usage/environments/export", usage::environment_export);
     route.get("/usage/api/spikes", usage::api_spikes);
     route.get("/usage/api/spikes/export", usage::api_spikes_export);
     route.get("/usage/api/series/export", usage::api_series_export);

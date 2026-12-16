@@ -1,8 +1,8 @@
 # Interface reference
 
 > Generated from `packages/api/openapi.yaml` and the running MCP server.
-> Counts: **360 REST operations**, **290 MCP tools**, **13 resources**, **11 prompts**,
-> **261 schemas**, **306 CLI commands**.
+> Counts: **362 REST operations**, **291 MCP tools**, **14 resources**, **11 prompts**,
+> **263 schemas**, **307 CLI commands**.
 
 ## HTTP API
 
@@ -229,6 +229,8 @@ All routes are under `/api`; `/docs` serves the browsable reference and
 | GET | `/usage` |
 | POST | `/backups/alert` |
 | GET | `/usage/api` |
+| GET | `/usage/environments` |
+| GET | `/usage/environments/export` |
 | GET | `/usage/api/series` |
 | GET | `/usage/api/spikes` |
 | GET | `/usage/api/series/export` |
@@ -383,6 +385,7 @@ All routes are under `/api`; `/docs` serves the browsable reference and
 | `stratus://usage` | 7-day resource usage totals |
 | `stratus://usage/current` | Live resource usage |
 | `stratus://usage/api` | 7-day API attribution per token/client |
+| `stratus://usage/environments` | 7-day compute and API requests per environment |
 | `stratus://usage/api/series` | 7-day daily API request series |
 | `stratus://usage/api/spikes` | Current token usage spikes |
 | `stratus://tokens` | Token inventory with request counts |
@@ -414,7 +417,7 @@ deploy/rollback/restart/env operations, and `admin` (default) exposes all.
 Server-side scopes, effect gates, budgets, approvals, client and IP pins are
 always enforced.
 
-<details><summary>290 tool names</summary>
+<details><summary>291 tool names</summary>
 
 - `abort_canary`
 - `add_member`
@@ -525,6 +528,7 @@ always enforced.
 - `get_environment_health`
 - `get_environment_metrics`
 - `get_environment_status`
+- `get_environment_usage`
 - `get_github_connection`
 - `get_gitlab_connection`
 - `get_log_archive`
@@ -737,7 +741,7 @@ files.
 
 ## Client models
 
-261 OpenAPI schemas are generated into Rust/TS clients.
+263 OpenAPI schemas are generated into Rust/TS clients.
 
 <details><summary>Schema names</summary>
 
@@ -801,6 +805,8 @@ files.
 - `ApiUsagePoint`
 - `ApiUsageSpike`
 - `ApiUsageReport`
+- `EnvironmentUsage`
+- `EnvironmentUsageReport`
 - `Bucket`
 - `ResourceGrant`
 - `EnvironmentMember`
@@ -1152,6 +1158,7 @@ files.
 | `usage-api` | Show API requests attributed to each token and client |
 | `usage-api-series` | Show daily API request totals |
 | `usage-api-spikes` | Show tokens whose API usage spiked versus the prior week |
+| `usage-environments` | Show compute and API requests attributed per environment |
 | `usage-api-export` | Download the per-token/client API usage report as CSV |
 | `fleet` | One-screen agent-fleet overview: usage, approvals, spikes, expiring tokens |
 | `notification-deliveries` | List recent notification deliveries across applications |

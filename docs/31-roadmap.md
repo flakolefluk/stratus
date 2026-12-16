@@ -30,7 +30,9 @@ with real credentials, keyless cosign, and a fresh-host acceptance run. See
 - Backups for the control-plane Postgres + sealing key as a documented drill.
 - Per-application webhook URLs for approvals (per-delivery retry UI shipped
   in loop 735).
-- Environment-level compute attribution (today API requests only).
+- ~~Environment-level compute attribution (today API requests only).~~ Done
+  (loop 772: per-environment compute replica-seconds + environment-scoped API
+  requests, unattributed boundary, API/CSV/CLI/MCP/dashboard).
 
 ## v0.3 — second runtime and scale
 

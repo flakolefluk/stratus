@@ -1267,13 +1267,8 @@ pub async fn destroy(application: Application) -> Response {
 
     match crate::services::applications::delete_cascade(application).await {
         Ok(()) => {
-            crate::services::audit::record(
-                "application.deleted",
-                "application",
-                &slug,
-                json!({ "cascaded": true }),
-            )
-            .await;
+            crate::services::audit::record("application.deleted", "application", &slug, json!({ "cascaded": true }))
+                .await;
             StatusCode::NO_CONTENT.into_response()
         }
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),

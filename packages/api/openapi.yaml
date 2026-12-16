@@ -4881,6 +4881,68 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiUsageReport"
+  /usage/environments:
+    get:
+      operationId: getEnvironmentUsage
+      summary: Compute and API requests attributed per environment
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            default: 30
+            minimum: 1
+            maximum: 365
+        - name: organization
+          in: query
+          schema:
+            type: string
+        - name: application
+          in: query
+          schema:
+            type: string
+        - name: environment
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Environment compute/API usage report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentUsageReport"
+  /usage/environments/export:
+    get:
+      operationId: exportEnvironmentUsage
+      summary: Download the per-environment compute/API usage report as CSV
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            default: 30
+            minimum: 1
+            maximum: 365
+        - name: organization
+          in: query
+          schema:
+            type: string
+        - name: application
+          in: query
+          schema:
+            type: string
+        - name: environment
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: CSV environment usage report
+          content:
+            text/csv:
+              schema:
+                type: string
   /usage/api/series:
     get:
       operationId: getApiUsageSeries
@@ -9109,6 +9171,42 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiUsageClient"
+    EnvironmentUsage:
+      type: object
+      properties:
+        environment_id:
+          type: integer
+        environment:
+          type: string
+        application:
+          type: string
+        organization_id:
+          type: integer
+        compute_replica_seconds:
+          type: number
+        api_requests:
+          type: integer
+        requests_share:
+          type: number
+    EnvironmentUsageReport:
+      type: object
+      properties:
+        days:
+          type: integer
+        environments:
+          type: array
+          items:
+            $ref: "#/components/schemas/EnvironmentUsage"
+        compute_replica_seconds:
+          type: number
+        api_requests:
+          type: integer
+        unattributed_api_requests:
+          type: integer
+        compute_boundary:
+          type: string
+        api_request_boundary:
+          type: string
     Bucket:
       type: object
       required: [id, application_id, name, endpoint, region, bucket_name, path_style]

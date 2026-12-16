@@ -986,6 +986,22 @@ enum Command {
         #[arg(long)]
         actor: Option<String>,
     },
+    /// Show compute and API requests attributed to each environment.
+    UsageEnvironments {
+        #[arg(long, default_value_t = 30)]
+        days: u32,
+        #[arg(long)]
+        organization: Option<String>,
+        /// Application slug.
+        #[arg(long)]
+        application: Option<String>,
+        /// Environment slug.
+        #[arg(long)]
+        environment: Option<String>,
+        /// Write CSV to this file instead of a table.
+        #[arg(long)]
+        output: Option<String>,
+    },
     /// Show daily API request totals.
     UsageApiSeries {
         #[arg(long, default_value_t = 30)]
@@ -2583,26 +2599,25 @@ async fn decode<T: DeserializeOwned>(response: reqwest::Response) -> anyhow::Res
         bail!("request failed: {status} {body}");
     }
 
-    if status == reqwest::StatusCode::ACCEPTED {
-        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&body)
-            && value.get("code").and_then(serde_json::Value::as_str) == Some("approval_required")
-        {
-            bail!(
-                "approval required: {}. After a human approves it, retry the same command with --approval {} (or STRATUS_APPROVAL={}).",
-                value
-                    .get("summary")
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or("destructive action"),
-                value
-                    .get("approval_id")
-                    .and_then(serde_json::Value::as_i64)
-                    .unwrap_or(0),
-                value
-                    .get("approval_id")
-                    .and_then(serde_json::Value::as_i64)
-                    .unwrap_or(0),
-            );
-        }
+    if status == reqwest::StatusCode::ACCEPTED
+        && let Ok(value) = serde_json::from_str::<serde_json::Value>(&body)
+        && value.get("code").and_then(serde_json::Value::as_str) == Some("approval_required")
+    {
+        bail!(
+            "approval required: {}. After a human approves it, retry the same command with --approval {} (or STRATUS_APPROVAL={}).",
+            value
+                .get("summary")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("destructive action"),
+            value
+                .get("approval_id")
+                .and_then(serde_json::Value::as_i64)
+                .unwrap_or(0),
+            value
+                .get("approval_id")
+                .and_then(serde_json::Value::as_i64)
+                .unwrap_or(0),
+        );
     }
 
     serde_json::from_str(&body).with_context(|| format!("failed to decode response: {body}"))
@@ -3962,8 +3977,8 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 println!("no clusters registered");
             } else {
                 println!(
-                    "{:<20} {:<32} {:<20} {:<28} {}",
-                    "NAME", "API", "NAMESPACE", "GATEWAY", "CREATED"
+                    "{:<20} {:<32} {:<20} {:<28} CREATED",
+                    "NAME", "API", "NAMESPACE", "GATEWAY"
                 );
                 for cluster in clusters {
                     println!(
@@ -6089,6 +6104,55 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                 }
                 if report["price_micros_per_1k_requests"].as_i64().unwrap_or(0) == 0 {
                     println!("(no per-request price configured; costs are zero)");
+                }
+            }
+        }
+        Command::UsageEnvironments {
+            days,
+            organization,
+            application,
+            environment,
+            output,
+        } => {
+            let mut query = format!("days={days}");
+            if let Some(organization) = organization {
+                query.push_str(&format!("&organization={organization}"));
+            }
+            if let Some(application) = application {
+                query.push_str(&format!("&application={application}"));
+            }
+            if let Some(environment) = environment {
+                query.push_str(&format!("&environment={environment}"));
+            }
+            if let Some(file) = output {
+                let body = client.get_text(&format!("/usage/environments/export?{query}")).await?;
+                std::fs::write(&file, body).map_err(|error| anyhow::anyhow!("writing {file}: {error}"))?;
+                println!("wrote {file}");
+            } else {
+                let report: serde_json::Value = client.get(&format!("/usage/environments?{query}")).await?;
+                if cli.json {
+                    println!("{}", serde_json::to_string_pretty(&report)?);
+                } else {
+                    println!(
+                        "{} replica-seconds, {} request(s) ({} unattributed) over {} day(s)",
+                        report["compute_replica_seconds"].as_f64().unwrap_or(0.0),
+                        report["api_requests"].as_i64().unwrap_or(0),
+                        report["unattributed_api_requests"].as_i64().unwrap_or(0),
+                        report["days"].as_i64().unwrap_or(0),
+                    );
+                    for row in report["environments"].as_array().cloned().unwrap_or_default() {
+                        println!(
+                            "  {:<24} {:<16} {:>12.0} replica-s {:>8} requests {:>6.1}%",
+                            row["environment"].as_str().unwrap_or("?"),
+                            row["application"].as_str().unwrap_or("?"),
+                            row["compute_replica_seconds"].as_f64().unwrap_or(0.0),
+                            row["api_requests"].as_i64().unwrap_or(0),
+                            row["requests_share"].as_f64().unwrap_or(0.0) * 100.0,
+                        );
+                    }
+                    if let Some(boundary) = report["api_request_boundary"].as_str() {
+                        println!("boundary: {boundary}");
+                    }
                 }
             }
         }

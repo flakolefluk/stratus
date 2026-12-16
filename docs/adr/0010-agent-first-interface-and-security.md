@@ -223,10 +223,9 @@ Shipped and verified live between loops 634 and 688:
 | Approvals | Deployment digest, action digest (method/path/body), signed no-login links, expiry, approve/reject/amend/ask, approve-once, bulk decisions, reminders | 640, 641, 648, 651, 656, 664, 668 |
 | Human-only decisions | Agent tokens rejected on decision routes with audit | 662 |
 | Client/IP binding | `allowed_clients`, `allowed_ips`, rotation overlap | 649, 654, 688 |
-| Attribution | Per-token/client hourly buckets, report, series, spikes, cost, CSV, audit client column | 646, 650, 653, 665, 674, 678 |
-| Tool exposure | MCP profiles, resources (`usage`, `api`, `series`, `spikes`, `tokens`, `approvals`), prompts (`review_approvals`, `review_fleet_usage`, `review_token_hygiene`) | 642, 647, 658, 685 |
+| Attribution | Per-token/client hourly buckets, report, series, spikes, cost, CSV, audit client column, per-environment compute + environment-scoped requests with unattributed boundary | 646, 650, 653, 665, 674, 678, 772 |
+| Tool exposure | MCP profiles, resources (`usage`, `environments`, `api`, `series`, `spikes`, `tokens`, `approvals`), prompts (`review_approvals`, `review_fleet_usage`, `review_token_hygiene`) | 642, 647, 658, 685, 772 |
 | Notifications | Approval, reminder, budget, spike, token-expiry webhooks through a retrying delivery log with HMAC | 652, 660, 671, 684 |
 
 Operational guidance lives in `docs/14-agent-fleet-operations.md`. Remaining
-gaps: per-organization webhook signing secrets, environment-level usage
-attribution, and the publishing/HA items that are not agent-specific.
+gaps are the publishing/HA/install items that are not agent-specific.

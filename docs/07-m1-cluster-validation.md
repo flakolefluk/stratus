@@ -11062,3 +11062,51 @@ Cleanup removed the release, namespace, both databases, and `v0.2` retags;
 live checks after cleanup: 6 pods, 0 Jobs, health/staging HTTP+HTTPS 200, disk
 ~3.8 GiB free. No Rust rebuild; tests unchanged (318 control-plane / 471
 total).
+
+## Environment-level compute attribution (loop 772)
+
+Closed the `docs/23` section 5 item "Environment-level compute attribution
+(API requests only)" / `docs/31` v0.2 item.
+
+- `services::usage::environment_report` joins hourly `compute` buckets
+  (`environment/{slug}`, `replica_seconds`) with API request buckets attributed
+  to environment-scoped tokens. Requests from other tokens stay in
+  `unattributed_api_requests`, and the report carries `compute_boundary` /
+  `api_request_boundary` strings so the missing compute/request linkage is
+  explicit. Supports `days`, `organization`, `application`, `environment`.
+- `GET /api/usage/environments` (JSON) and `/usage/environments/export` (CSV),
+  CLI `usage-environments` (+ `--output` CSV), MCP `get_environment_usage` and
+  `stratus://usage/environments`, plus a dashboard `/usage` table and CSV link.
+  OpenAPI + generated Rust client, `/llms.txt`, and `review_fleet_usage` prompt
+  updated. Three unit tests cover subject parsing, shares/unattributed totals,
+  and CSV output.
+
+Verified live on kind (`kind-stratus`) with throwaway tokens
+(`probe-env-usage*`, `probe-unscoped-usage`; deleted afterwards):
+
+```
+env token (staging-bound) GET /api/environments/staging/status -> 200
+unscoped token GET /api/usage/current -> 200
+GET /api/usage/environments?days=30 ->
+  staging 7200.0 replica-seconds, 3 requests (token environment_id=8)
+  production / siren-pr-7 0.0 compute, 0 requests
+  totals 7200.0 compute, 1944 requests, 1941 unattributed
+GET /api/usage/environments?days=30&environment=staging ->
+  [('staging', 7200.0, 3)], unattributed 0, requests 3
+CSV -> staging,siren,1,7200.00,3,0.0015 + __unattributed__ row
+CLI usage-environments --days 30 / --output /tmp/...csv -> matching rows
+MCP tools/list -> 291 tools (has get_environment_usage)
+MCP tools/call get_environment_usage -> staging 7200.0 / 3 requests
+MCP resources/read stratus://usage/environments -> 3 environment rows
+dashboard /usage?days=30 (logged in) -> 200, props environment_usage staging
+  7200.0 / 3, built bundle contains the section and CSV link
+```
+
+Cleanup removed the four probe tokens, probe `api_usage_records` rows, and
+probe token audit rows (`api_usage_records` probe clients gone; staging
+compute 7200.0, API requests 0). Final checks: 6 pods, 0 Jobs, health/staging/
+HTTPS **200**, production 0, disk **~3.8 GiB** free. Control plane + CLI + MCP
+rebuilt with the watchdog on the SSD target and restarted detached. Tests
+**321** control-plane (474 total); MCP 7, CLI 5, client 5; 362 REST operations,
+291 tools, 14 static resources, 263 schemas, 307 CLI commands, client 242
+models / 362 methods.

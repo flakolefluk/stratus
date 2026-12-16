@@ -60,6 +60,14 @@
   `application`, `token`, `client`; CLI `usage-api*`; MCP resources
   `stratus://usage/api`, `/series`, `/spikes`, `/tokens` and the
   `review_fleet_usage` / `review_token_hygiene` prompts.
+- Environment attribution: `GET /api/usage/environments` (+ CSV export, CLI
+  `usage-environments`, MCP `get_environment_usage` and
+  `stratus://usage/environments`, dashboard table) combines hourly compute
+  (`compute_replica_seconds` from `environment/{slug}` buckets) with API
+  requests from environment-scoped tokens. Requests from org/app/platform
+  tokens stay in `unattributed_api_requests`, and the response carries the
+  compute/request boundary strings; `environment`/`application`/`organization`
+  filters apply to both sides.
 - Audit: filter by `client`, `actor`, `action`, `subject`, `ip`; CSV export.
 - Webhook history: `GET /api/notifications` (status/application/event),
   CLI `notification-deliveries`, MCP `stratus://notifications` and
@@ -116,8 +124,10 @@ use their own secret.
   secret by default; an application can override either with
   `approval_webhook_url` / `approval_webhook_secret` (sealed), and the
   platform env secret remains the last fallback.
-- Usage filters are by token/application/organization; environment-level
-  attribution is not stored separately.
+- Usage filters are by token/application/organization; compute is attributed
+  per environment from hourly `environment/{slug}` buckets, while API requests
+  are environment-attributed only for environment-scoped tokens (others are
+  reported as `unattributed_api_requests`).
 
 ## 9. Fleet load rehearsal and capacity guidance
 

@@ -186,7 +186,6 @@ pub async fn revoke(environment: &Environment) -> Result<Value, String> {
     Ok(response(None))
 }
 
-
 /// Audit metadata for a hook rotation. The hook URL contains the bearer
 /// credential, so it is returned to the caller but never written to the log.
 fn rotation_audit_metadata() -> Value {

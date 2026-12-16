@@ -33,7 +33,7 @@ pub fn llms_txt() -> String {
 - Remote MCP (preferred): {mcp}
   - Streamable HTTP; send `Authorization: Bearer <token>` on every request.
   - Curated profiles via `STRATUS_MCP_PROFILE`/`--profile`: `read`, `deploy`,
-    or `admin` (default). 284 tools in admin; destructive tools require
+    or `admin` (default). 291 tools in admin; destructive tools require
     `confirm: true`; `dry_run: true` returns a plan without executing.
 - JSON API: {base}/api (same bearer token; idempotency keys supported)
 - OpenAPI: {base}/docs/openapi.yaml
@@ -104,8 +104,12 @@ a changed release needs a new request, and expired approvals cancel the deploy.
   (admin capability), and per-id failures come back in `skipped`. Approval
   webhooks (`approval.requested`/`decided`/`expired`) go to the organization's
   notification URL when configured; `GET /api/usage/api/spikes` flags fleet
-  volume spikes; `GET /api/usage/api/series` returns daily buckets. MCP serves them as `stratus://usage/api` and
-  `stratus://usage/api/spikes` with a `review_fleet_usage` prompt. A token with
+  volume spikes; `GET /api/usage/api/series` returns daily buckets.
+  `GET /api/usage/environments` attributes compute (replica-seconds) per
+  environment next to environment-scoped API requests and keeps other requests
+  in `unattributed_api_requests`. MCP serves these as `stratus://usage/api`,
+  `stratus://usage/environments`, and `stratus://usage/api/spikes` with a
+  `review_fleet_usage` prompt. A token with
   `allowed_clients` only works from those client
   labels; other or missing clients get `403 client_not_allowed`.
 - Organization budgets cap org-scoped tokens together over 30 days; a `429

@@ -173,6 +173,48 @@ pub async fn export(Query(query): Query<UsageQuery>) -> Response {
 }
 
 #[laravel::query]
+pub struct EnvironmentUsageQuery {
+    #[default = 30]
+    #[validate(min_value(1), max_value(365))]
+    days: u32,
+    #[validate(max_length(120))]
+    organization: Option<String>,
+    #[validate(max_length(255))]
+    application: Option<String>,
+    #[validate(max_length(255))]
+    environment: Option<String>,
+}
+
+async fn environment_report(query: &EnvironmentUsageQuery) -> Result<usage::EnvironmentUsageReport, Response> {
+    let (organization_id, allowed) = scope(query.organization.as_ref()).await?;
+    let application_id = resolve_application(query.application.as_ref()).await?;
+    let environment_id = resolve_environment(query.environment.as_ref()).await?;
+
+    usage::environment_report(query.days, organization_id, allowed, application_id, environment_id)
+        .await
+        .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())
+}
+
+/// Compute (replica-seconds) and API requests attributed per environment.
+pub async fn environment_index(Query(query): Query<EnvironmentUsageQuery>) -> Response {
+    match environment_report(&query).await {
+        Ok(report) => Json(report).into_response(),
+        Err(response) => response,
+    }
+}
+
+/// Download the per-environment compute/API usage report as CSV.
+pub async fn environment_export(Query(query): Query<EnvironmentUsageQuery>) -> Response {
+    match environment_report(&query).await {
+        Ok(report) => csv_download(
+            usage::environment_usage_csv(&report),
+            format!("environment-usage-{}-days.csv", report.days),
+        ),
+        Err(response) => response,
+    }
+}
+
+#[laravel::query]
 pub struct ApiUsageQuery {
     #[default = 30]
     #[validate(min_value(1), max_value(365))]
@@ -558,7 +600,7 @@ pub async fn page(Query(query): Query<UsageQuery>) -> laravel::Result<Page> {
     let api = api_usage::report(
         query.days,
         organization_id,
-        allowed,
+        allowed.clone(),
         application_id,
         environment_id,
         actor.as_deref(),
@@ -573,6 +615,10 @@ pub async fn page(Query(query): Query<UsageQuery>) -> laravel::Result<Page> {
         tokens: Vec::new(),
         clients: Vec::new(),
     });
+    let environment_usage =
+        usage::environment_report(query.days, organization_id, allowed, application_id, environment_id)
+            .await
+            .unwrap_or_else(|_| usage::empty_environment_report(query.days));
 
     Ok(inertia::render(
         "Usage",
@@ -580,6 +626,7 @@ pub async fn page(Query(query): Query<UsageQuery>) -> laravel::Result<Page> {
             report => report,
             current => current,
             api => api,
+            environment_usage => environment_usage,
             series => series,
             organizations => organizations,
             organization => query.organization,

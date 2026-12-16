@@ -224,7 +224,7 @@ async fn prune_token_rotations_inner() -> laravel::Result<usize> {
     let mut cleared = 0;
 
     for mut token in tokens {
-        let previous_expires_at = token.previous_expires_at.clone();
+        let previous_expires_at = token.previous_expires_at;
         update!(token {
             previous_token_hash: None,
             previous_expires_at: None

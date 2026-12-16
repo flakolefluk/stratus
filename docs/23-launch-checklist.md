@@ -69,7 +69,11 @@
 - [x] Fleet overview command, token inventory with usage, review prompts.
 - [x] Retention for usage, deliveries, audit.
 - [x] Per-application webhook URLs for approvals (loop 736).
-- [ ] Environment-level compute attribution (API requests only).
+- [x] Environment-level compute attribution: `GET /api/usage/environments`
+  (+ CSV, CLI `usage-environments`, MCP `get_environment_usage` /
+  `stratus://usage/environments`, dashboard table) shows hourly compute
+  replica-seconds per environment next to environment-scoped API requests and
+  exposes the rest as `unattributed_api_requests` (loop 772).
 - [x] Load test with a simulated fleet (many tokens, concurrent requests,
   budget exhaustion, approval storms): `scripts/fleet-rehearsal.py` +
   `make load-fleet` (loop 763; baseline and capacity notes in docs/14).

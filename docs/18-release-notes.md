@@ -90,4 +90,3 @@ generated client 5; 360 REST operations and 290 MCP tools.
 - Published multi-arch images and a cold install on a real host.
 - Zot/BuildKit in the install path, keyless cosign, multi-node HA, real DNS-01.
 - Per-application webhook URLs for approvals (organization URL today).
-- Environment-level compute attribution (API requests only).

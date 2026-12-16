@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **771 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **772 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -174,6 +174,7 @@
 > - **769** image digest pinning and upgrade-path docs
 > - **770** secret scan, SBOM, manifest, checksums, and release bundle in chart/provider packaging
 > - **771** v0.1 -> v0.2 upgrade rehearsal and rollback notes
+> - **772** environment-level compute attribution (API/CSV/CLI/MCP/dashboard)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -233,8 +234,9 @@
   approvals cleaned); Zot container `stratus-zot` exists with catalog `siren`
   + `stratus/rust` (stopped after the loop-770 probe; start with
   `docker start stratus-zot`); cert-manager
-  v1.21.3 with the `stratus-ca` issuer; disk **~3.8 GB**; control plane
-  rebuilt/restarted at loop 768; operator restarted at loop 767 with the same
+  v1.21.3 with the `stratus-ca` issuer; disk **~3.8 GB**; control plane,
+  CLI, and MCP rebuilt/restarted at loop 772 (291 MCP tools); operator
+  restarted at loop 767 with the same
   `/tmp/stratus-key` (mode 0600; the loop-767 rotation rehearsal ended restored
   to the original K0 key and no previous key); kubectl context
   `kind-stratus`. Failure/recovery procedures live in
@@ -265,9 +267,9 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 318 control-plane + 31 operator (471 total), secrets 10, 9 Go provider unit tests + 2 acceptance,
-  290 MCP tools, CLI 5, fleet rehearsal 2, secret-scan/release-artifacts 6; Rust client 240 models / 360 methods; 360 REST
-  operations, 261 schemas, 306 CLI commands, 13 MCP resources, 11 prompts.
+- **Tests:** 321 control-plane + 31 operator (474 total), secrets 10, 9 Go provider unit tests + 2 acceptance,
+  291 MCP tools, CLI 5, fleet rehearsal 2, secret-scan/release-artifacts 6; Rust client 242 models / 362 methods; 362 REST
+  operations, 263 schemas, 307 CLI commands, 14 MCP resources, 11 prompts.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
   `KUBECONFIG`) before starting it, and after deleting a test cluster.
@@ -292,6 +294,20 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 772 shipped:** environment-level compute attribution (`docs/23`
+  section 5 item closed; `docs/31` v0.2 item). `GET /api/usage/environments`
+  (+ `/usage/environments/export` CSV, CLI `usage-environments`, MCP
+  `get_environment_usage` + `stratus://usage/environments`, dashboard `/usage`
+  table, OpenAPI/client/llms.txt) joins hourly `compute` buckets
+  (`environment/{slug}` replica-seconds) with API requests from
+  environment-scoped tokens and reports the rest as
+  `unattributed_api_requests`, with explicit boundary strings and
+  organization/application/environment filters. Verified live: staging
+  `7200.0` replica-seconds + 3 env-token requests, 1941 unattributed, filtered
+  staging 3 requests / 0 unattributed, CSV + CLI + MCP + dashboard props all
+  matched; probe tokens/usage/audit rows cleaned; 6 pods, 0 Jobs,
+  health/staging/HTTPS 200, disk ~3.8 GiB. Tests **321** control-plane (474
+  total); client 242 models / 362 methods.
 - **Loop 771 shipped:** v0.1 → v0.2 upgrade rehearsal (`docs/23` section 2
   item closed). Added `scripts/rehearse-upgrade.sh` / `make upgrade-rehearsal`:
   applies chart CRDs server-side, installs a throwaway `upgrade-probe` release
@@ -3624,15 +3640,17 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Loop 771 handoff — next unblocked candidate:** environment-level compute
-> attribution for API usage (`docs/23` section 5 open item, "API requests
-> only"): meter/attribute compute (or clearly expose the compute-missing
-> boundary) with API/CLI/MCP/dashboard coverage and a live check. The v0.1 →
-> v0.2 upgrade rehearsal shipped (loop 771: `make upgrade-rehearsal`,
-> `docs/28`, `docs/07`); publishing, keyless cosign, fresh-host install,
-> multi-node HA, DNS-01 creds, and Actions billing remain decision/host bound.
-> Docs site/changelog publishing (`docs/23` section 7) and the second-cluster
-> DR drill (`docs/23` section 4) remain open after that. Preview SBOM/
+> **Loop 772 handoff — next unblocked candidate:** published docs site and
+> per-release changelog (`docs/23` section 7 open item): build/publish a
+> versioned docs site and changelog from the existing docs + `CHANGELOG.md`
+> with a reproducible local check. Environment-level compute attribution
+> shipped (loop 772: `GET /api/usage/environments`, CSV, CLI
+> `usage-environments`, MCP `get_environment_usage`/resource, dashboard
+> table) and the v0.1 → v0.2 upgrade rehearsal shipped (loop 771: `make
+> upgrade-rehearsal`, `docs/28`, `docs/07`); publishing, keyless cosign,
+> fresh-host install, multi-node HA, DNS-01 creds, and Actions billing remain
+> decision/host bound. The second-cluster DR drill (`docs/23` section 4) is
+> the next runnable cluster rehearsal after docs publishing. Preview SBOM/
 > secret-scan artifacts are attached to chart and provider packaging (loop
 > 770); image digest pinning + upgrade-path docs (loop 769), credential
 > lifecycle audit coverage (loop 768), break-glass admin and key rotation
