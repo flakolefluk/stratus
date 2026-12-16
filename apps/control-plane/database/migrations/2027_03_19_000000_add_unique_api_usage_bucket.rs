@@ -1,9 +1,9 @@
-use laravel::db::{AnyTransaction, Driver};
+use laravel::db::{Transaction, Driver};
 
 /// One API usage bucket per (token, client, hour) so concurrent requests can
 /// upsert atomically instead of racing to insert duplicate rows. Existing
 /// duplicates are summed into the lowest id before the unique index is added.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     let statements: Vec<&str> = match tx.driver() {
         Driver::Postgres | Driver::Sqlite => vec![
             "UPDATE api_usage_records SET requests = (SELECT SUM(b.requests) FROM api_usage_records b \

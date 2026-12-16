@@ -11222,3 +11222,43 @@ Verified in a throwaway repo with fake opencode binaries: sentinel/no edits ->
 exit 0 and clean tree; sentinel + edit -> exit 1; silent no-commit -> exit 1;
 `bash -n scripts/ralph.sh` passed. `docs/08` still records that no unblocked
 candidates remain.
+
+## Laravel Rust 0.4 control-plane upgrade (loop 777)
+
+Upgraded the control plane from `laravel-rust` **0.1.4** to **0.4.0** across
+0.2, 0.3, and 0.4. Applied the breaking changes from the framework's
+`CHANGELOG.md` and `docs/upgrade.md`:
+
+- `apps/control-plane/Cargo.toml` pins `=0.4.0`; `Cargo.lock` refreshed
+  (the unified database layer drops the old driver graph).
+- `laravel::db::migrations!` moved to module scope in `src/app.rs` and
+  `.with_migrations(migrations())`; the migration file-touch note moved with it.
+- Renamed `AnyTransaction` to `Transaction` in all 99 migrations (190
+  occurrences, `use` + signature).
+- Confirmed the app had no `419` / `Page Expired` handlers, no `one_of` /
+  `not_one_of` / `contains` validation attributes, no `Ulid`, no
+  `TypesenseEngine`, no `sqlx` re-exports, and no `load_where` fields.
+- `laravel-rust-reverb` 0.4.0 is still single-process in-memory, so ADR-0006
+  and sticky routing are unchanged.
+
+Verified live on kind:
+
+```
+cargo fmt --check, cargo clippy -D warnings, cargo check -> clean
+cargo test --lib -> 321 passed; 0 failed
+make ci (STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target) ->
+  all checks passed (474 total tests, docs 52 pages/53 links, secret scan clean 626 files)
+scripts/build-watchdog.py -- cargo build --release -> Finished in 2m41s
+  target on /Volumes/PortableSSD/stratus-release-target
+  binary sha256 b5b295add256c56c7b71908a049f1235be3332503be6a5e878245810894c2908
+  copied to /tmp/stratus-control-plane, restarted detached
+/up -> 200; /api/health without token -> 401 (expected); with token -> 200
+login page -> 200; POST /login without CSRF -> 403 + x-csrf-error: token-mismatch
+POST /login with CSRF + stratus-dev -> 302 /; /tokens /usage /schedules -> 200
+throwaway token created (id 224), GET /api/applications & /api/organizations -> 200,
+  deleted via web (302 /tokens), reuse -> 401; no probe rows left
+staging HTTP 200, staging HTTPS 200; 6 pods, 0 Jobs
+```
+
+Tests unchanged: 321 control-plane (474 total). No Siren changes (`../laravel-rust`
+stays on 0.2.0); docs/08 updated with the handoff.

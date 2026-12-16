@@ -4,14 +4,17 @@ use laravel::{Application, inertia};
 use crate::http::middleware::{HandleInertiaRequests, require_api_token, track_http_metrics};
 use crate::routes;
 
+// Touching this file re-expands the `migrations!` macro after adding a
+// migration file (Cargo does not track the directory itself). Loop 419 added
+// the preview database branch column; loop 421 adds GitHub columns; loop 434
+// adds GitLab columns; loop 435 adds Bitbucket; loop 448 adds a per-application
+// BuildKit address; loop 491 adds organization custom roles; loop 494 adds
+// organization token scope; loop 502 adds custom role permissions; loop 527
+// adds login attempt throttling.
+laravel::db::migrations!(fn migrations = "database/migrations");
+
 pub fn configure() -> ApplicationBuilder {
     init_error_tracking();
-
-    // Touching this file re-expands the `migrations!` macro after adding a
-    // migration file (Cargo does not track the directory itself). Loop 419
-    // added the preview database branch column; loop 421 adds GitHub columns;
-    // loop 434 adds GitLab columns; loop 435 adds Bitbucket; loop 448 adds a
-    // per-application BuildKit address; loop 491 adds organization custom roles; loop 494 adds organization token scope; loop 502 adds custom role permissions; loop 527 adds login attempt throttling.
 
     Application::configure()
         .with_logging(|logging, _| {
@@ -23,7 +26,7 @@ pub fn configure() -> ApplicationBuilder {
                 logging.layer(sentry_tracing::layer());
             }
         })
-        .with_migrations(laravel::db::migrations!("database/migrations"))
+        .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
         .with_routing(|routing, _| {
             routing.web(routes::web::routes).api(routes::api::routes).health("/up");

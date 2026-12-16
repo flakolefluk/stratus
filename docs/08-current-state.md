@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **776 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **777 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -179,6 +179,7 @@
 > - **774** second-cluster disaster recovery drill with a real registry
 > - **775** local release-candidate gate and verification index refresh
 > - **776** ralph clean no-candidate exit (`NO_UNBLOCKED_CANDIDATES`)
+> - **777** Laravel Rust 0.4 control-plane upgrade
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -240,8 +241,9 @@
   approvals cleaned); Zot container `stratus-zot` exists with catalog `siren`
   + `stratus/rust` (stopped after the loop-770 probe; start with
   `docker start stratus-zot`); cert-manager
-  v1.21.3 with the `stratus-ca` issuer; disk **~4.3 GB**; control plane,
-  CLI, and MCP rebuilt/restarted at loop 772 (291 MCP tools); operator
+  v1.21.3 with the `stratus-ca` issuer; disk **~3.2 GB**; control plane
+  rebuilt/restarted at loop 777 on laravel-rust 0.4.0, CLI/MCP last rebuilt
+  at loop 772 (291 MCP tools); operator
   restarted at loop 767 with the same
   `/tmp/stratus-key` (mode 0600; the loop-767 rotation rehearsal ended restored
   to the original K0 key and no previous key); kubectl context
@@ -300,6 +302,20 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 777 shipped:** Laravel Rust 0.4 control-plane upgrade. Bumped
+  `apps/control-plane/Cargo.toml` from `=0.1.4` to `=0.4.0`, refreshed
+  `Cargo.lock`, moved `migrations!` to module scope in `src/app.rs`, and
+  renamed `AnyTransaction` to `Transaction` across all 99 migrations (190
+  occurrences). No other breaking patterns (`419`, validation `one_of`,
+  `Ulid`, `TypesenseEngine`, `sqlx`, `load_where`) existed in the app.
+  Verified: fmt/clippy/check clean, 321 lib tests pass, `make ci` passes on
+  the SSD target (474 total, docs 52 pages, secret scan 626 files), release
+  build via watchdog 2m41s, `/tmp/stratus-control-plane` restarted detached;
+  `/up` 200, API with probe token 200, CSRF mismatch 403 with
+  `x-csrf-error: token-mismatch`, dashboard login + `/tokens`/`/usage`/
+  `/schedules` 200, token create/delete probe cleaned (reuse 401), staging
+  HTTP/HTTPS 200, 6 pods, 0 Jobs, disk ~3.2 GiB. Tests unchanged (321
+  control-plane / 474 total); docs/07/19 updated.
 - **Loop 776 shipped:** ralph clean no-candidate exit. The prompt now tells a
   blocked iteration to edit no files and reply `NO_UNBLOCKED_CANDIDATES`;
   `scripts/ralph.sh` exits 0 cleanly when the sentinel is present and `HEAD`
@@ -3688,46 +3704,28 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Unblocked candidate (added 2026-12-16) — upgrade the Stratus control
-> plane to laravel-rust 0.4.0.** Upstream published 0.3.0 (2026-12-08) and
-> 0.4.0 (2026-12-16); `apps/control-plane/Cargo.toml` is pinned to `=0.1.4`
-> and must cross three breaking minors. Read the framework's `CHANGELOG.md`
-> and `docs/upgrade.md` for v0.2.0, v0.3.0, and v0.4.0 (after bumping,
-> `.agents/skills/writing-laravel-rust-apps/scripts/docs-path.sh` points at
-> the installed 0.4.0 docs). Key changes to apply:
-> - **v0.2.0:** `laravel::db::migrations!` becomes a module-level declaration
->   (`laravel::db::migrations!(fn migrations = "database/migrations");`) used
->   from `src/app.rs` and service providers instead of expression position.
-> - **v0.3.0:** CSRF mismatches return `403` + `TokenMismatch` instead of
->   `419 Page Expired`; unified database API removes `laravel::db::sqlx` and
->   renames `AnyTransaction`/`AnyRow`/etc. to `Transaction`/`Row`/etc.
->   About **190 `AnyTransaction` occurrences in ~95 files** (mostly the 99
->   migrations) need the mechanical rename plus migration signatures.
-> - **v0.4.0:** validation `one_of`/`not_one_of`/`contains`/`doesnt_contain`
->   take arrays, models gain `load_where`, `Ulid` is a lowercase type,
->   `TypesenseEngine` gains `embedding_api_key`, remember-me cookies change.
-> - `laravel-rust-reverb` 0.4.0 is **still single-process in-memory** (no
->   Redis-backed presence), so ADR-0006 and sticky routing stay unchanged.
-> - Do not scope-creep into Siren (`../laravel-rust`, still 0.2.0) in this
->   loop; Siren is a separate optional 0.2 → 0.4 bump.
+> **Shipped at loop 777:** the control-plane `laravel-rust` 0.1.4 → 0.4.0
+> upgrade (migrations module macro, `AnyTransaction` → `Transaction`, unified
+> DB API, CSRF `403` + `TokenMismatch`). Docs/07/19 record the live
+> verification.
 >
-> Acceptance: bump `apps/control-plane/Cargo.toml` to
-> `laravel-rust = "=0.4.0"` and refresh `Cargo.lock`; `cargo check`, clippy,
-> tests, and `make ci` pass (reuse
-> `/Volumes/PortableSSD/stratus-ci-target`); rebuild
-> `/tmp/stratus-control-plane` with `scripts/build-watchdog.py`, restart it
-> detached (`nohup /tmp/start-cp-keyfile.sh >/dev/null 2>&1 &`), verify `/up`
-> and staging/HTTPS 200 with 6 pods and 0 Jobs; update docs/07/08 (and docs/10
-> if status changes) and regenerate docs/19. If the upgrade cannot finish in
-> one iteration, commit the first compiling stage, record the remaining
-> failures and next step in docs/08 as the unblocked candidate, and stop — do
-> not leave uncommitted changes.
+> **Next unblocked candidate — bump Siren (`../laravel-rust`) from 0.2.0 to
+> 0.4.0 in its own loop.** The control plane now runs 0.4.0 and
+> `laravel-rust-reverb` 0.4.0 remains single-process in-memory, so ADR-0006
+> sticky routing is unchanged. Read the framework's `docs/upgrade.md` for
+> 0.3/0.4, apply the same breaking changes to Siren (migrations! module macro,
+> `AnyTransaction` → `Transaction`, validation arrays, CSRF 403 expectations,
+> Ulid lowercase if used), run Siren's tests and rebuild/redeploy its Linux
+> image to verify staging/HTTPS 200 plus deployment health. If Siren's upgrade
+> needs more than one loop, commit a compiling stage and record the next step
+> here.
 >
 > **Blocked/decision-bound items (unchanged):** publishing images/registry
 > decision, keyless cosign OIDC, fresh-host install, multi-node HA, DNS-01
-> creds, and Actions billing. All other checklist work is done (`docs/23`
-> section 8 item 2 green at loop 775; loop 776 added the ralph clean-exit
-> sentinel).
+> creds, Actions billing, and the Laravel PHP runtime plan (`docs/37`, gated
+> on the v0.1 Rust real-host install). All other checklist work is done
+> (`docs/23` section 8 item 2 green at loop 775; loop 776 added the ralph
+> clean-exit sentinel).
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the
