@@ -9,7 +9,7 @@
 | Runtime | Build | Deploy | Scale-to-zero | Managed resources | Previews | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | Laravel Rust | yes | yes | yes | yes | yes | v0.1 supported |
-| PHP/Laravel | planned | planned | planned | yes (resource layer) | planned | v0.3 planned (`docs/37-laravel-php-runtime-plan.md`) |
+| PHP/Laravel | planned | planned | planned | yes (resource layer) | planned | v0.3 in development (`docs/37-laravel-php-runtime-plan.md`, ADR-0011) |
 | Node/Next | planned | planned | planned | yes | planned | v0.2+ |
 | Python | planned | planned | planned | yes | planned | later |
 | Go | planned | planned | planned | yes | planned | later |

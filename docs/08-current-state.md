@@ -3759,14 +3759,39 @@ vertical slice.
 > its 93 tests; `laravel-rust-reverb` 0.4.0 remains single-process in-memory,
 > so ADR-0006 sticky routing is unchanged.
 >
-> **Next candidate — none unblocked.** All remaining work is blocked or
-> decision-bound: publishing images/registry decision, keyless cosign OIDC,
-> fresh-host install, multi-node HA, DNS-01 creds, Actions billing, and the
-> Laravel PHP runtime plan (`docs/37`, gated on the v0.1 Rust real-host
-> install). All other checklist work is done (`docs/23` section 8 item 2 green
-> at loop 775; loop 776 added the ralph clean-exit sentinel). If next loop
-> still has no new unblocked candidate, reply `NO_UNBLOCKED_CANDIDATES` and
-> edit no files.
+> **PHP development enabled (owner decision, 2026-12-16).** The owner removed
+> the roadmap gate that deferred the Laravel PHP runtime until a real-host
+> Rust install; v0.1 stays Laravel Rust only with its blocked checklist, while
+> Laravel PHP is developed now as the v0.3 second runtime from
+> `docs/37-laravel-php-runtime-plan.md` (ADR-0011). The other blockers
+> (images/registry decision, keyless cosign OIDC, fresh-host install,
+> multi-node HA, DNS-01 creds, Actions billing) remain blocked/decision-bound.
+>
+> **Next candidate — Laravel PHP runtime, Phase 0 (runtime abstraction).**
+> Follow `docs/37` §8 and start with Phase 0:
+> 1. Add `packages/runtime-specs/php-laravel.yaml` from the plan (PHP 8.5 +
+>    8.6; default 8.5; `composer.json`/`laravel/framework` detect; workdir,
+>    port, build/deploy/start/health/queue/scheduler fields).
+> 2. Extend runtime handling so `php-laravel` is a known runtime value:
+>    application validation/create/update/import/export and API/CLI/MCP/OpenAPI
+>    docs/schemas (keep unknown runtimes rejected), repository detection for
+>    `composer.json` + Laravel (`github.rs`), and a PHP runtime/spec dispatch
+>    seam in `crates/domain` + `apps/control-plane/src/services/build.rs`
+>    without breaking Laravel Rust.
+> 3. Add per-runtime doctor dispatch (keep the existing Rust rules untouched;
+>    add PHP rule skeleton or initial rules from `docs/37` §6.3) and the
+>    runtime-selection/build-plan/doctor unit tests.
+> 4. Run `cargo fmt/clippy/check` and `cargo test` for domain/control plane,
+>    then `make ci` with `/Volumes/PortableSSD/stratus-ci-target` if disk
+>    headroom allows; rebuild/restart the control plane via watchdog +
+>    `nohup /tmp/start-cp-keyfile.sh >/dev/null 2>&1 &`, verify `/up` 200 and
+>    live application/list checks; clean up builds; update docs/07/08/19.
+>
+> Then update this handoff with the next slice from `docs/37` §8 (Phase 1
+> base image/build), or commit the first compiling stage and record the next
+> step if the slice exceeds the iteration. Do not add PHP to the v0.1
+> acceptance checklist or deploy Siren-related PHP work; keep disk headroom
+> (currently ~2.4 GB free) and clean build targets after builds.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the

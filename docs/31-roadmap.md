@@ -68,4 +68,7 @@ with real credentials, keyless cosign, and a fresh-host acceptance run. See
 1. A blocked v0.1 item that unblocks a real install (images/host/DNS).
 2. A correctness/security gap in the agent surface.
 3. Operator ergonomics (inbox, deliveries, usage UI).
-4. A new runtime only after the Rust path survives a stranger's install.
+4. New runtimes normally wait for a stranger's install of the prior path;
+   owner enabled Laravel PHP development ahead of that install on 2026-12-16
+   (ADR-0011), starting with `docs/37-laravel-php-runtime-plan.md`. Other new
+   runtimes still wait.

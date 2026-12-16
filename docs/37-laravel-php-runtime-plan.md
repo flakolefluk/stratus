@@ -1,10 +1,11 @@
 # Laravel PHP runtime support — plan
 
-> **Status: planned for v0.3 (second runtime). Not started.** v0.1 is Laravel
-> Rust only (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`), and the
-> roadmap's pick rule (`docs/31-roadmap.md`) gates a new runtime on the Rust
-> path surviving a stranger's real-host install. Nothing here changes the
-> v0.1 scope or acceptance checklist.
+> **Status: in development for v0.3 (second runtime). Owner enabled PHP
+> development on 2026-12-16 ahead of the real-host Rust install (ADR-0011);
+> the first slice is Phase 0 below.** v0.1 remains Laravel Rust only
+> (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`) and its launch
+> checklist is unchanged. Nothing here changes the v0.1 scope or acceptance
+> checklist.
 >
 > This document is the implementation contract for adding **Laravel PHP** on
 > the same control plane, API, operator, gateway, CLI, and MCP surfaces. It
@@ -377,9 +378,10 @@ acceptance untouched.
 
 ## 8. Work breakdown (loop-sized slices)
 
-Ordered after the v0.1 Rust real-host install passes. A rough estimate is
-**~20–30 loops**; the first slice is PHP 8.5 (+8.6) + FPM, not every legacy
-version or Octane at once.
+Phases proceed in order from Phase 0 (owner enabled PHP development on
+2026-12-16; the earlier real-host-install gate was removed by ADR-0011). A
+rough estimate is **~20–30 loops**; the first slice is PHP 8.5 (+8.6) + FPM,
+not every legacy version or Octane at once.
 
 | Phase | Slice | Est. loops |
 |---|---|---:|
@@ -422,10 +424,11 @@ version or Octane at once.
 - **Base-image distribution:** published multi-arch PHP images need the same
   registry/Actions decisions as the Rust base images; the dev harness can use
   local Zot images first, but a real host install will need published images.
-- **Existing blockers:** v0.1 real-host acceptance, registry publishing,
-  Actions billing, and DNS-01 remain the priority; do not start PHP runtime
-  work ahead of a stranger's Rust install (`docs/31-roadmap.md` pick rule).
-  Reverb stays single-process upstream (`laravel-rust-reverb` has no Redis
+- **Existing blockers vs PHP:** v0.1 real-host acceptance, registry
+  publishing, Actions billing, DNS-01, keyless cosign and multi-node HA
+  remain tracked in `docs/23` and `docs/08`, but PHP development is enabled
+  now from Phase 0 by owner decision (ADR-0011). Reverb stays single-process
+  upstream (`laravel-rust-reverb` has no Redis
   presence), so PHP Reverb uses the same per-environment `Reverb` CR and
   sticky-routing caveat as Rust (ADR-0006).
 

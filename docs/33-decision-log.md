@@ -14,6 +14,7 @@
 | 0008 | Image and chart distribution (local harness first, registry later) | Accepted, partially blocked |
 | 0009 | Terraform provider in Go (plugin protocol) | Accepted |
 | 0010 | Agent-first interface and security model | Accepted, shipped through loop 729 |
+| 0011 | Laravel PHP is the v0.3 second runtime; development enabled ahead of real-host install | Accepted |
 
 ## How decisions map to code
 
@@ -32,7 +33,8 @@
 - HA topology and Postgres HA operator choice.
 - DNS-01 provider and credential model.
 - Billing/invoice scope for v1.0 (usage attribution exists today).
-- Second runtime order (PHP/Laravel vs Node).
+- ~~Second runtime order (PHP/Laravel vs Node).~~ Decided: Laravel PHP first
+  (ADR-0011; development enabled 2026-12-16, `docs/37`).
 
 ## Rules
 
