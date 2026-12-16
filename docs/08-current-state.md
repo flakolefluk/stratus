@@ -3688,24 +3688,46 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Loop 775 handoff — no unblocked candidates remain.** The local
-> release-candidate gate and verification index refresh shipped in loop 775:
-> `make ci` (now including the Terraform provider Go step), `make doctor`, and
-> `make docs-check` passed on `b58ecc6`; `docs/19` regenerated through loop 775
-> and `docs/23` section 8 item 2 is checked. The second-cluster disaster
-> recovery drill shipped in loop 774 (`scripts/rehearse-disaster-recovery.sh` /
-> `make dr-rehearsal`; docs/23 section 4 closed). Preview SBOM/secret-scan
-> artifacts are attached to chart and provider packaging (loop 770); image
-> digest pinning + upgrade-path docs (loop 769), credential lifecycle audit
-> coverage (loop 768), break-glass admin and key rotation (loop 767), webhook
-> delivery retry (loop 766), runbook rehearsals, capacity plan, fleet load
-> rehearsal, per-token concurrency fix, DB saturation visibility, local-image
-> harness, admission image policy, pids preflight, control-plane
-> backup/restore, environment compute attribution (loop 772), v0.1 → v0.2
-> upgrade rehearsal (loop 771), and the versioned docs site (loop 773) are
-> done. **Stop before starting another loop:** publishing images/registry
+> **Unblocked candidate (added 2026-12-16) — upgrade the Stratus control
+> plane to laravel-rust 0.4.0.** Upstream published 0.3.0 (2026-12-08) and
+> 0.4.0 (2026-12-16); `apps/control-plane/Cargo.toml` is pinned to `=0.1.4`
+> and must cross three breaking minors. Read the framework's `CHANGELOG.md`
+> and `docs/upgrade.md` for v0.2.0, v0.3.0, and v0.4.0 (after bumping,
+> `.agents/skills/writing-laravel-rust-apps/scripts/docs-path.sh` points at
+> the installed 0.4.0 docs). Key changes to apply:
+> - **v0.2.0:** `laravel::db::migrations!` becomes a module-level declaration
+>   (`laravel::db::migrations!(fn migrations = "database/migrations");`) used
+>   from `src/app.rs` and service providers instead of expression position.
+> - **v0.3.0:** CSRF mismatches return `403` + `TokenMismatch` instead of
+>   `419 Page Expired`; unified database API removes `laravel::db::sqlx` and
+>   renames `AnyTransaction`/`AnyRow`/etc. to `Transaction`/`Row`/etc.
+>   About **190 `AnyTransaction` occurrences in ~95 files** (mostly the 99
+>   migrations) need the mechanical rename plus migration signatures.
+> - **v0.4.0:** validation `one_of`/`not_one_of`/`contains`/`doesnt_contain`
+>   take arrays, models gain `load_where`, `Ulid` is a lowercase type,
+>   `TypesenseEngine` gains `embedding_api_key`, remember-me cookies change.
+> - `laravel-rust-reverb` 0.4.0 is **still single-process in-memory** (no
+>   Redis-backed presence), so ADR-0006 and sticky routing stay unchanged.
+> - Do not scope-creep into Siren (`../laravel-rust`, still 0.2.0) in this
+>   loop; Siren is a separate optional 0.2 → 0.4 bump.
+>
+> Acceptance: bump `apps/control-plane/Cargo.toml` to
+> `laravel-rust = "=0.4.0"` and refresh `Cargo.lock`; `cargo check`, clippy,
+> tests, and `make ci` pass (reuse
+> `/Volumes/PortableSSD/stratus-ci-target`); rebuild
+> `/tmp/stratus-control-plane` with `scripts/build-watchdog.py`, restart it
+> detached (`nohup /tmp/start-cp-keyfile.sh >/dev/null 2>&1 &`), verify `/up`
+> and staging/HTTPS 200 with 6 pods and 0 Jobs; update docs/07/08 (and docs/10
+> if status changes) and regenerate docs/19. If the upgrade cannot finish in
+> one iteration, commit the first compiling stage, record the remaining
+> failures and next step in docs/08 as the unblocked candidate, and stop — do
+> not leave uncommitted changes.
+>
+> **Blocked/decision-bound items (unchanged):** publishing images/registry
 > decision, keyless cosign OIDC, fresh-host install, multi-node HA, DNS-01
-> creds, and Actions billing remain decision/host bound.
+> creds, and Actions billing. All other checklist work is done (`docs/23`
+> section 8 item 2 green at loop 775; loop 776 added the ralph clean-exit
+> sentinel).
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the
