@@ -1,12 +1,12 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-15**. Local kind validation environment.
+> Snapshot: **2026-12-16**. Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
 ## Compaction checkpoint
 
-> Snapshot after **774 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **775 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -177,6 +177,7 @@
 > - **772** environment-level compute attribution (API/CSV/CLI/MCP/dashboard)
 > - **773** versioned docs site and per-release changelog
 > - **774** second-cluster disaster recovery drill with a real registry
+> - **775** local release-candidate gate and verification index refresh
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -226,8 +227,10 @@
   `stratus fleet`, retention jobs, and the docs 13/14/15/16/17/20/21/22/25/26/
   27/28/29/30/31/32/33/34 set.
 - **CI:** GitHub Actions stays on the free tier (no billing); hosted CI cannot
-  gate anything. `make ci` and `make doctor` locally are the proof. The
-  Terraform provider release workflow has never run.
+  gate anything. `make ci` and `make doctor` locally are the proof; both
+  passed on the loop-775 release gate, and `make ci` now also runs the
+  Terraform provider Go step from the workflow. The Terraform provider release
+  workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
   control plane; 6 pods (`smoke`, `staging`, `staging-reverb`, gateway,
   postgres, valkey), 0 Jobs; health/staging/HTTPS all **200**; staging runs
@@ -296,6 +299,16 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 775 shipped:** local release-candidate gate and verification index
+  refresh (`docs/23` section 8 item 2 closed). `make doctor` passed (6 pods,
+  0 Jobs, port-forwards, control plane, staging/production/ws 200, tree clean);
+  `make docs-check` passed (5 tests, 51 pages, deterministic); `make ci` passed
+  with the external CI target (37 domain, 321 control-plane, 31 operator = 474
+  total, 33 gateway, 14 api-client, 5 Rust client, 10 secrets, 9 Go provider
+  unit tests). `scripts/ci-local.sh` now also runs the Terraform provider step
+  from the workflow (gofmt, go vet, go test, provider-release linux_amd64).
+  Regenerated `docs/19` through loop 775 (412 entries). Live cleanup: production
+  0/0, 6 pods, 0 Jobs, disk ~4.3 GB; 16 commits pushed to `origin/main`.
 - **Loop 774 shipped:** second-cluster disaster recovery drill with a real registry (`docs/23` section 4 closed; `docs/27`/`docs/36`/`docs/12`/`docs/10` updated). Added `scripts/rehearse-disaster-recovery.sh` / `make dr-rehearsal` and a `bash -n` check in `make ci`/CI. The script backs up the dev control-plane Postgres (checksum verified), pushes the four first-party images, Postgres/Valkey, and a probe app to the dev Zot registry, creates a throwaway kind cluster (`stratus-dr`) with containerd configured for Zot and no global context change, restores the dump into a fresh database (49 public tables), installs the chart from Zot (migrate init container reports `No pending migrations found.`), restores APP_KEY/sealing key into the release Secret and restarts control-plane/operator, verifies token auth and `POST /api/maintenance/secrets/reseal` dry-run `unopenable=[]` over 6 sealed snapshots, then creates `dr-probe` on the restored `siren` app, deploys the probe image from Zot, checks a sealed env value decrypted into the pod, and serves `dr-probe.dr.local` through the DR gateway (**200**). Cleaned up cluster, Zot tags, backup, local images, host infra image cache, and manual test repo; global context `kind-stratus`, 6 pods, 0 Jobs, health/staging HTTP+HTTPS **200**, disk **~4.3 GiB** free after cleanup; no Rust rebuild; tests unchanged 321 control-plane / 474 total).
 - **Loop 773 shipped:** versioned docs site and per-release changelog
   (`docs/23` section 7 item closed; `docs/10` cross-cutting row). Added
@@ -3667,25 +3680,24 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Loop 774 handoff — next unblocked candidate:** local release-candidate
-> gate and verification index refresh: run `make ci` and `make doctor` on the
-> release commit, confirm `make docs-check`, and regenerate/update `docs/19`
-> through loop 774 (line numbers) so the local checklist item "make ci and
-> make doctor green on the release commit" is recorded. The second-cluster
-> disaster recovery drill shipped in loop 774 (`scripts/rehearse-disaster-recovery.sh`
-> / `make dr-rehearsal`; restored Postgres, restored keys, zero unopenable
-> sealed snapshots, probe deployed from Zot, DR gateway 200; docs/23 section 4
-> closed). Publishing images/registry decision, keyless cosign, fresh-host
-> install, multi-node HA, DNS-01 creds, and Actions billing remain
-> decision/host bound. Preview SBOM/secret-scan artifacts are attached to
-> chart and provider packaging (loop 770); image digest pinning + upgrade-path
-> docs (loop 769), credential lifecycle audit coverage (loop 768), break-glass
-> admin and key rotation (loop 767), webhook delivery retry (loop 766), runbook
-> rehearsals, capacity plan, fleet load rehearsal, per-token concurrency fix,
-> DB saturation visibility, local-image harness, admission image policy, pids
-> preflight, control-plane backup/restore, environment compute attribution
-> (loop 772), v0.1 → v0.2 upgrade rehearsal (loop 771), and the versioned docs
-> site (loop 773) are done.
+> **Loop 775 handoff — no unblocked candidates remain.** The local
+> release-candidate gate and verification index refresh shipped in loop 775:
+> `make ci` (now including the Terraform provider Go step), `make doctor`, and
+> `make docs-check` passed on `b58ecc6`; `docs/19` regenerated through loop 775
+> and `docs/23` section 8 item 2 is checked. The second-cluster disaster
+> recovery drill shipped in loop 774 (`scripts/rehearse-disaster-recovery.sh` /
+> `make dr-rehearsal`; docs/23 section 4 closed). Preview SBOM/secret-scan
+> artifacts are attached to chart and provider packaging (loop 770); image
+> digest pinning + upgrade-path docs (loop 769), credential lifecycle audit
+> coverage (loop 768), break-glass admin and key rotation (loop 767), webhook
+> delivery retry (loop 766), runbook rehearsals, capacity plan, fleet load
+> rehearsal, per-token concurrency fix, DB saturation visibility, local-image
+> harness, admission image policy, pids preflight, control-plane
+> backup/restore, environment compute attribution (loop 772), v0.1 → v0.2
+> upgrade rehearsal (loop 771), and the versioned docs site (loop 773) are
+> done. **Stop before starting another loop:** publishing images/registry
+> decision, keyless cosign OIDC, fresh-host install, multi-node HA, DNS-01
+> creds, and Actions billing remain decision/host bound.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the

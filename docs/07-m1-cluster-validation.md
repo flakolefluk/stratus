@@ -11179,3 +11179,27 @@ Cleanup removed `stratus-dr` and pushed tags, restored catalog `siren` +
 `stratus/rust`, global context stayed `kind-stratus`, 6 dev pods, 0 Jobs,
 health/staging HTTP+HTTPS **200**; no Rust rebuild; tests unchanged (321
 control-plane / 474 total).
+
+## Local release-candidate gate and verification index refresh (loop 775)
+
+Ran the local release-candidate gate on `b58ecc6` (loop 774) and closed the
+local `docs/23` section 8 checklist item:
+
+```
+make doctor -> all checks passed (kind-stratus, 6 pods, 0 Jobs, port-forwards
+  55432/56379/18084/18443, control plane /up, staging 200, production woke 200,
+  ws health, 4 GB free, /tmp binaries present, tree clean)
+make docs-check -> 5 tests OK, 51 pages, 52 links verified, deterministic
+make ci (STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target) ->
+  All CI checks passed (2m32s cold, 32s warm)
+  37 domain, 321 control-plane, 31 operator (474 total), 33 gateway,
+  14 api-client, 5 Rust client, 10 secrets, 9 Go provider unit tests
+```
+
+`scripts/ci-local.sh` now also runs the Terraform provider step from
+`.github/workflows/ci.yml` (gofmt, go vet, go test, provider-release 0.0.0-ci
+for linux_amd64), so `make ci` actually mirrors the hosted workflow there.
+
+Regenerated `docs/19` through loop 775 with current line numbers. Live cleanup:
+production back to 0/0, 6 pods, 0 Jobs, disk ~4.3 GB; working tree clean, all
+16 pending commits pushed to `origin/main`.

@@ -17,6 +17,9 @@ cd "$ROOT"
 if ! command -v cargo >/dev/null 2>&1; then
     export PATH="$HOME/.cargo/bin:$PATH"
 fi
+if ! command -v go >/dev/null 2>&1; then
+    export PATH="$HOME/go/bin:/usr/local/go/bin:$PATH"
+fi
 
 # Shared target directory so the checks do not scatter multi-GB targets
 # through every crate. Point STRATUS_CI_TARGET at a larger disk if needed.
@@ -86,6 +89,15 @@ cargo test --manifest-path packages/api-client/rust/Cargo.toml
 python3 packages/api-client/generate-rust.py
 cargo fmt --manifest-path packages/api-client/rust/Cargo.toml
 git diff --exit-code -- packages/api-client/rust/src/lib.rs
+
+step "Terraform provider"
+(
+    cd packages/terraform-provider
+    test -z "$(gofmt -l .)"
+    go vet ./...
+    go test ./...
+    python3 ../../scripts/provider-release.py --version 0.0.0-ci --platforms linux_amd64 --output ../../dist/provider-ci
+)
 
 step "SBOM (CycloneDX) and secret scan"
 python3 scripts/sbom.py --check

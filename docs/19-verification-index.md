@@ -416,6 +416,7 @@
 | 772 | Environment-level compute attribution | 11066 |
 | 773 | Versioned docs site and per-release changelog | 11114 |
 | 774 | Second-cluster disaster recovery drill | 11156 |
+| 775 | Local release-candidate gate and verification index refresh | 11183 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

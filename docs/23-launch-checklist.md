@@ -114,7 +114,9 @@
 - [ ] Fresh host, fresh cluster, published images, domain + TLS, Siren deploy,
   database, cache, queue, Reverb, preview, backup/restore, agent deploy with an
   approval, usage + webhook verification.
-- [ ] `make ci` and `make doctor` green on the release commit.
+- [x] `make ci` and `make doctor` green on the release commit (loop 775:
+  `make ci` now includes the Terraform provider Go checks, `make docs-check`
+  passed, and the run is recorded in `docs/07`).
 - [ ] Record the acceptance run in `docs/07` and freeze a tag.
 
 ## Known non-blockers
