@@ -11262,3 +11262,41 @@ staging HTTP 200, staging HTTPS 200; 6 pods, 0 Jobs
 
 Tests unchanged: 321 control-plane (474 total). No Siren changes (`../laravel-rust`
 stays on 0.2.0); docs/08 updated with the handoff.
+
+## Siren Laravel Rust 0.4 upgrade (loop 778)
+
+Upgraded Siren (`../laravel-rust`) from `laravel-rust` **0.2.0** to **0.4.0**
+(crate requirement `0.4`, lockfile refreshed offline). Applied the breaking
+changes from the framework's `docs/upgrade.md` (v0.3 and v0.4):
+
+- Renamed `AnyTransaction` to `Transaction` across all 14 migrations (`use` +
+  signatures). No `sqlx` imports, `Ulid`/`ulid` usage, `one_of` validation
+  attributes, `TypesenseEngine`, `load_where`, `419`/`Page Expired` handlers,
+  or CSRF error handlers existed.
+- Updated `RequestGuard::user` in `src/http/guards.rs` to take
+  `&mut Request` (v0.4 trait signature).
+- Route table now includes the framework's `/api/{fallback}` JSON 404 handler
+  and the web fallback remains unchanged.
+- Siren docs updated (`README.md`, `docs/README.md`,
+  `docs/phase-0-checklist.md`: 0.4.0 and the E8 upgrade row).
+
+Verified locally:
+
+```
+cargo update --offline -p laravel-rust --precise 0.4.0 -> laravel-rust 0.4.0
+cargo fmt --check -> clean
+cargo clippy --all-targets -- -D warnings -> clean (38s)
+cargo test -> 93 passed; 0 failed (isolated siren_test DB on
+  stratus-postgres; database dropped afterwards)
+cargo run -- route:list -> OK, includes /api/{fallback}
+```
+
+Siren commit: `fd8ff84` (`Upgrade to Laravel Rust 0.4`).
+
+Live rollout is still pending: staging continues to run deployment 249
+(`siren:linux`, laravel-rust 0.2.0) with HTTP/HTTPS **200**. Building the
+Linux Siren image needs the `stratus/rust:1.100-bookworm` builder image, but
+Docker Hub pulls are blocked and the local Zot registry returns **503**
+because its bind-mounted storage path `/Volumes/PortableSSD/stratus-zot/registry`
+is missing. Restoring that builder image, building and deploying `siren:linux`
+is the next step.

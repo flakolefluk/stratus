@@ -180,6 +180,7 @@
 > - **775** local release-candidate gate and verification index refresh
 > - **776** ralph clean no-candidate exit (`NO_UNBLOCKED_CANDIDATES`)
 > - **777** Laravel Rust 0.4 control-plane upgrade
+> - **778** Siren Laravel Rust 0.4 upgrade (compiling stage; live image pending)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -238,10 +239,10 @@
   postgres, valkey), 0 Jobs; health/staging/HTTPS all **200**; staging runs
   deployment 249; production is scaled to 0; no managed
   databases; cluster registry empty; only `siren` installed (all probes and
-  approvals cleaned); Zot container `stratus-zot` exists with catalog `siren`
-  + `stratus/rust` (stopped after the loop-770 probe; start with
-  `docker start stratus-zot`); cert-manager
-  v1.21.3 with the `stratus-ca` issuer; disk **~3.2 GB**; control plane
+  approvals cleaned); Zot container `stratus-zot` is running but returns 503
+  because its bind-mounted storage `/Volumes/PortableSSD/stratus-zot/registry`
+  is missing, so `siren` + `stratus/rust` are not readable; cert-manager
+  v1.21.3 with the `stratus-ca` issuer; disk **~1.4 GB**; control plane
   rebuilt/restarted at loop 777 on laravel-rust 0.4.0, CLI/MCP last rebuilt
   at loop 772 (291 MCP tools); operator
   restarted at loop 767 with the same
@@ -255,8 +256,10 @@
   `rate_limit_per_minute`, org `api_requests_alerted_at`, audit `client`,
   audit-subscription `clients`, token `allowed_ips`, org `webhook_secret`,
   usage `environment_id`, application `approval_webhook_url` and sealed
-  `approval_webhook_secret`). Staging runs deployment 249 (`siren:linux`);
-  production is scale-to-zero at 0. Docker images were pruned to recover disk;
+  `approval_webhook_secret`). Staging runs deployment 249 (`siren:linux`,
+  laravel-rust 0.2.0; Siren source is upgraded to 0.4.0 at commit `fd8ff84`
+  in `../laravel-rust` but its Linux image is not rebuilt yet); production is
+  scale-to-zero at 0. Docker images were pruned to recover disk;
   rebuild local images with `make install-local` if needed. The CNPG operator and its
   images are removed after loop 633; the local install harness re-installs
   them on demand. A remote MCP server is running on `127.0.0.1:8081`
@@ -275,7 +278,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 321 control-plane + 31 operator (474 total), secrets 10, 9 Go provider unit tests + 2 acceptance,
+- **Tests:** 321 control-plane + 31 operator (474 total), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance,
   291 MCP tools, CLI 5, fleet rehearsal 2, secret-scan/release-artifacts 6, docs-site 5; Rust client 242 models / 362 methods; 362 REST
   operations, 263 schemas, 307 CLI commands, 14 MCP resources, 11 prompts.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
@@ -302,6 +305,18 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 778 shipped:** Siren Laravel Rust 0.4 upgrade (compiling/tested
+  stage). In `../laravel-rust`, bumped `laravel-rust` from 0.2 to 0.4 (lockfile
+  refreshed offline), renamed `AnyTransaction` to `Transaction` in all 14
+  migrations, updated `RequestGuard::user` to `&mut Request`, and refreshed
+  Siren docs to 0.4.0. Verified with `cargo fmt --check`, `cargo clippy
+  --all-targets -- -D warnings`, `cargo test` (93 passed, 0 failed against an
+  isolated `siren_test` database, dropped afterwards), and `cargo run --
+  route:list` (includes `/api/{fallback}`). Siren commit `fd8ff84`. Live
+  staging rollout is pending because Docker Hub pulls are blocked and Zot
+  returns 503 (missing `/Volumes/PortableSSD/stratus-zot/registry`); staging
+  still serves deployment 249 HTTP/HTTPS 200, 6 pods, 0 Jobs. No stratus
+  code/tests changed (474 total); docs/07/19 updated. Disk ~1.4 GiB.
 - **Loop 777 shipped:** Laravel Rust 0.4 control-plane upgrade. Bumped
   `apps/control-plane/Cargo.toml` from `=0.1.4` to `=0.4.0`, refreshed
   `Cargo.lock`, moved `migrations!` to module scope in `src/app.rs`, and
@@ -3704,28 +3719,27 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Shipped at loop 777:** the control-plane `laravel-rust` 0.1.4 → 0.4.0
-> upgrade (migrations module macro, `AnyTransaction` → `Transaction`, unified
-> DB API, CSRF `403` + `TokenMismatch`). Docs/07/19 record the live
-> verification.
->
-> **Next unblocked candidate — bump Siren (`../laravel-rust`) from 0.2.0 to
-> 0.4.0 in its own loop.** The control plane now runs 0.4.0 and
+> **Shipped at loop 778:** Siren (`../laravel-rust`) upgraded from
+> `laravel-rust` 0.2.0 to 0.4.0 through tests (commit `fd8ff84`; 93 tests).
 > `laravel-rust-reverb` 0.4.0 remains single-process in-memory, so ADR-0006
-> sticky routing is unchanged. Read the framework's `docs/upgrade.md` for
-> 0.3/0.4, apply the same breaking changes to Siren (migrations! module macro,
-> `AnyTransaction` → `Transaction`, validation arrays, CSRF 403 expectations,
-> Ulid lowercase if used), run Siren's tests and rebuild/redeploy its Linux
-> image to verify staging/HTTPS 200 plus deployment health. If Siren's upgrade
-> needs more than one loop, commit a compiling stage and record the next step
-> here.
+> sticky routing is unchanged. Docs/07/19 record the verification.
+>
+> **Next candidate — finish the Siren 0.4 live rollout.** Restore the local
+> Zot registry storage (`/Volumes/PortableSSD/stratus-zot/registry` is missing,
+> so Zot returns 503) or otherwise supply the `stratus/rust:1.100-bookworm`
+> Linux builder image, build `siren:linux` from Siren commit `fd8ff84`, deploy
+> staging, and verify deployment health plus HTTP/HTTPS 200. This step is
+> currently environment-blocked on the builder image (Docker Hub pulls are
+> blocked and Zot storage is missing): if it is still blocked next loop and no
+> new unblocked candidate exists, reply `NO_UNBLOCKED_CANDIDATES`.
 >
 > **Blocked/decision-bound items (unchanged):** publishing images/registry
 > decision, keyless cosign OIDC, fresh-host install, multi-node HA, DNS-01
-> creds, Actions billing, and the Laravel PHP runtime plan (`docs/37`, gated
-> on the v0.1 Rust real-host install). All other checklist work is done
-> (`docs/23` section 8 item 2 green at loop 775; loop 776 added the ralph
-> clean-exit sentinel).
+> creds, Actions billing, the Laravel PHP runtime plan (`docs/37`, gated on
+> the v0.1 Rust real-host install), and the Siren 0.4 Linux image rebuild
+> (needs the missing Zot data or Rust builder image). All other checklist work
+> is done (`docs/23` section 8 item 2 green at loop 775; loop 776 added the
+> ralph clean-exit sentinel).
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the
