@@ -97,7 +97,13 @@
 - [x] Current-state handoff, per-loop verification record, session notes.
 - [x] Agent quickstart, fleet runbook, interface/environment references,
   architecture/threat model, testing guide, release notes, cookbook, glossary.
-- [ ] Publish a versioned docs site and changelog per release.
+- [x] Versioned docs site and per-release changelog (`scripts/docs-site.py`,
+  `make docs-site`): builds `<version>/` pages from every `docs/**/*.md` plus
+  `CHANGELOG.md`, a root `versions.json`/index, and a deterministic
+  `stratus-docs-<version>.tar.gz`; attached to chart/release packaging
+  (`scripts/chart-publish.sh`, `scripts/release-artifacts.py`) and checked by
+  `make docs-check` (links, anchors, determinism; loop 773). Serving it from a
+  public host remains part of section 8 final acceptance.
 
 ## 8. Final acceptance
 

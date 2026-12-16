@@ -59,6 +59,9 @@ who did what, from which client and address, at what cost.
   subscriptions can filter by action, actor, and client.
 - Retention jobs for usage, deliveries, and audit; generated interface,
   environment-variable, and changelog references.
+- Versioned static docs site (`make docs-site`) with a per-release changelog
+  and reproducible `stratus-docs-<version>.tar.gz` attached to chart and
+  release packaging (loop 773).
 
 ## Verification
 

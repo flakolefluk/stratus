@@ -44,6 +44,9 @@ jobs:
       - run: python3 scripts/test-capacity-plan.py
       - run: python3 -m py_compile scripts/secret-scan.py scripts/release-artifacts.py scripts/test-secret-scan.py
       - run: python3 scripts/test-secret-scan.py
+      - run: python3 -m py_compile scripts/docs-site.py scripts/test-docs-site.py
+      - run: python3 scripts/test-docs-site.py
+      - run: python3 scripts/docs-site.py --check
 
   lightweight:
     name: CLI, MCP, gateway

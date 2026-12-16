@@ -68,6 +68,9 @@ python3 -m py_compile scripts/capacity-plan.py scripts/test-capacity-plan.py
 python3 scripts/test-capacity-plan.py
 python3 -m py_compile scripts/secret-scan.py scripts/release-artifacts.py scripts/test-secret-scan.py
 python3 scripts/test-secret-scan.py
+python3 -m py_compile scripts/docs-site.py scripts/test-docs-site.py
+python3 scripts/test-docs-site.py
+python3 scripts/docs-site.py --check
 
 step "CLI, MCP, gateway, generated client"
 cargo check --manifest-path apps/cli/Cargo.toml

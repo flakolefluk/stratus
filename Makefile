@@ -4,7 +4,7 @@ CARGO ?= $(HOME)/.cargo/bin/cargo
 KUBECTL ?= kubectl
 HELM ?= helm
 
-.PHONY: help test fmt clippy check check-light check-heavy dev cluster helm-lint chart-check yaml install install-local hosts hosts-check backup-control-plane load-fleet capacity-plan upgrade-rehearsal clean
+.PHONY: help test fmt clippy check check-light check-heavy dev cluster helm-lint chart-check yaml install install-local hosts hosts-check backup-control-plane load-fleet capacity-plan upgrade-rehearsal docs-site docs-check clean
 
 help:
 	@echo "Stratus — common targets"
@@ -14,6 +14,8 @@ help:
 	@echo "  make dev         Create a kind cluster and install the dev dependencies"
 	@echo "  make cluster     Create a k3d cluster (requires k3d)"
 	@echo "  make helm-lint   Lint the Helm chart (requires helm)"
+	@echo "  make docs-site   Build the versioned docs site and changelog under dist/docs"
+	@echo "  make docs-check  Run the docs site tests and reproducible link check"
 	@echo "  make secret-scan Scan tracked files for committed secrets (writes dist/secret-scan.json)"
 	@echo "  make chart-check Render and validate chart variants (requires helm)"
 	@echo "  make yaml        Parse all YAML files with Ruby"
@@ -69,6 +71,14 @@ sbom:
 
 secret-scan:
 	python3 scripts/secret-scan.py --output dist/secret-scan.json
+
+docs-site:
+	python3 scripts/docs-site.py --output dist/docs \
+		--archive dist/stratus-docs-$$(ruby -ryaml -e 'puts YAML.load_file("deploy/helm/stratus/Chart.yaml")["version"]').tar.gz
+
+docs-check:
+	python3 scripts/test-docs-site.py
+	python3 scripts/docs-site.py --check
 
 chart-publish:
 	bash scripts/chart-publish.sh

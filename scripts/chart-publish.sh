@@ -34,11 +34,18 @@ echo "packaging $CHART $VERSION"
 helm package "$CHART" -d "$artifacts" >/dev/null
 package="$artifacts/stratus-$VERSION.tgz"
 
-echo "attaching SBOM, secret scan, manifest, and checksums"
+echo "building the versioned docs site and changelog"
+python3 scripts/docs-site.py \
+    --version "$VERSION" \
+    --output "$artifacts/docs" \
+    --archive "$artifacts/stratus-docs-$VERSION.tar.gz"
+
+echo "attaching docs site, SBOM, secret scan, manifest, and checksums"
 python3 scripts/release-artifacts.py \
     --version "$VERSION" \
     --output "$artifacts" \
-    --artifact "$package"
+    --artifact "$package" \
+    --artifact "$artifacts/stratus-docs-$VERSION.tar.gz"
 
 echo "pushing $package to oci://$REGISTRY"
 helm push "$package" "oci://$REGISTRY" "${plain_http[@]}" >/dev/null

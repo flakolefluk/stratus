@@ -258,6 +258,22 @@ kubectl delete namespace stratus-system
 CRDs and their data are cluster-scoped; delete them only when the cluster is
 being retired.
 
+## Versioned docs site
+
+Build and inspect the documentation for the chart version locally:
+
+```sh
+make docs-site     # writes dist/docs/0.1.0/ and dist/stratus-docs-0.1.0.tar.gz
+make docs-check    # offline tests + link/anchor/determinism check
+python3 -m http.server 8090 --bind 127.0.0.1 -d dist/docs
+# open http://127.0.0.1:8090/0.1.0/ and /0.1.0/changelog.html
+```
+
+`chart-publish.sh` builds the same archive and attaches it to the release
+manifest, `SHA256SUMS`, and release bundle. The archive extracts to the site
+root (`index.html` version picker, `versions.json`, and `<version>/...`), so it
+can be dropped onto any static host.
+
 ## Known gaps
 
 - Images and the chart are not published to a public registry yet.

@@ -94,8 +94,11 @@ gateway 47, domain 37, MCP 7, CLI 5, client 5.
   lint/template, shell checks, SBOM, secret scan, secrets.
 - `make secret-scan` — offline scan for committed credentials (writes a
   redacted `dist/secret-scan.json` and fails on findings).
-- `make chart-publish` — packages the chart with SBOM, secret scan, release
-  manifest, `SHA256SUMS`, and a release bundle, then pushes and reads it back.
+- `make docs-check` — offline docs-site tests plus a reproducible build that
+  checks every page, internal link, anchor, and deterministic archive.
+- `make chart-publish` — packages the chart with the versioned docs site,
+  SBOM, secret scan, release manifest, `SHA256SUMS`, and a release bundle, then
+  pushes and reads it back.
 - `make doctor` — cluster/control-plane contract checks.
 - `make install-local` — local-image second-release smoke test (needs the Linux
   binaries on the SSD).

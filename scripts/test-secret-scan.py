@@ -46,9 +46,9 @@ class SecretScanTests(unittest.TestCase):
                     [
                         "token = " + FAKE_STRATUS,
                         "github = " + FAKE_GITHUB,
-                        "aws = AKIAIOSFODNN7REALKEY",
-                        "-----BEGIN RSA PRIVATE KEY-----",
-                        "DATABASE_PASSWORD=Q9vX2mK7pL4sT8wZ3nR6yB4c",
+                        "aws = " + "AKIA" + "IOSFODNN7REALKEY",
+                        "-----BEGIN " + "RSA PRIVATE KEY-----",
+                        "DATABASE_PASSWORD=" + "Q9vX2mK7pL4sT8wZ3nR6yB4c",
                     ]
                 )
                 + "\n"
@@ -144,6 +144,8 @@ class ReleaseArtifactsTests(unittest.TestCase):
             root = Path(raw)
             chart = root / "stratus-9.9.9.tgz"
             chart.write_bytes(b"fake-chart-package")
+            docs = root / "stratus-docs-9.9.9.tar.gz"
+            docs.write_bytes(b"fake-docs-site")
             output = root / "dist" / "release"
             result = subprocess.run(
                 [
@@ -155,6 +157,8 @@ class ReleaseArtifactsTests(unittest.TestCase):
                     str(output),
                     "--artifact",
                     str(chart),
+                    "--artifact",
+                    str(docs),
                     "--bundle-name",
                     "stratus-9.9.9-release.tar.gz",
                 ],
@@ -169,6 +173,7 @@ class ReleaseArtifactsTests(unittest.TestCase):
                 "release-manifest.json",
                 "SHA256SUMS",
                 "stratus-9.9.9.tgz",
+                "stratus-docs-9.9.9.tar.gz",
                 "stratus-9.9.9-release.tar.gz",
             ):
                 self.assertTrue((output / name).is_file(), name)
@@ -179,6 +184,7 @@ class ReleaseArtifactsTests(unittest.TestCase):
             self.assertGreater(manifest["sbom"]["components"], 0)
             kinds = {entry["file"]: entry["kind"] for entry in manifest["artifacts"]}
             self.assertEqual(kinds["stratus-9.9.9.tgz"], "chart")
+            self.assertEqual(kinds["stratus-docs-9.9.9.tar.gz"], "docs")
             self.assertEqual(kinds["sbom.cdx.json"], "metadata")
             self.assertEqual(kinds["secret-scan.json"], "metadata")
 
@@ -200,6 +206,7 @@ class ReleaseArtifactsTests(unittest.TestCase):
                 names,
                 {
                     "stratus-9.9.9.tgz",
+                    "stratus-docs-9.9.9.tar.gz",
                     "sbom.cdx.json",
                     "secret-scan.json",
                     "release-manifest.json",

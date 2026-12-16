@@ -175,6 +175,7 @@
 > - **770** secret scan, SBOM, manifest, checksums, and release bundle in chart/provider packaging
 > - **771** v0.1 -> v0.2 upgrade rehearsal and rollback notes
 > - **772** environment-level compute attribution (API/CSV/CLI/MCP/dashboard)
+> - **773** versioned docs site and per-release changelog
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -268,7 +269,7 @@
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
 - **Tests:** 321 control-plane + 31 operator (474 total), secrets 10, 9 Go provider unit tests + 2 acceptance,
-  291 MCP tools, CLI 5, fleet rehearsal 2, secret-scan/release-artifacts 6; Rust client 242 models / 362 methods; 362 REST
+  291 MCP tools, CLI 5, fleet rehearsal 2, secret-scan/release-artifacts 6, docs-site 5; Rust client 242 models / 362 methods; 362 REST
   operations, 263 schemas, 307 CLI commands, 14 MCP resources, 11 prompts.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
@@ -294,6 +295,30 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 773 shipped:** versioned docs site and per-release changelog
+  (`docs/23` section 7 item closed; `docs/10` cross-cutting row). Added
+  `scripts/docs-site.py` (stdlib-only renderer for every `docs/**/*.md` page,
+  `README`/community files, `CHANGELOG.md` as a per-release changelog page,
+  `docs/18` release notes, auto-linked headings/tables/lists/code/quotes,
+  relative link rewriting, repo links to GitHub, sidebar nav, landing page,
+  merged `versions.json` + root version index, versioned `site-manifest.json`
+  with page checksums, deterministic zero-mtime `stratus-docs-<version>.tar.gz`)
+  and `scripts/test-docs-site.py` (5 offline tests: rendering/links/changelog,
+  deterministic archive, broken link and broken anchor detection, versions
+  merge). Added `make docs-site`/`make docs-check`, wired `docs-site.py --check`
+  + tests into `make ci`, `scripts/ci-local.sh`, and `.github/workflows/ci.yml`.
+  `scripts/chart-publish.sh` builds and attaches the docs archive; the release
+  manifest classifies it as `docs`. Also fixed `scripts/test-secret-scan.py`
+  fixture literals that were tripping its own scan (release packaging now
+  passes the scan over 622 files).
+  Verified locally: `make docs-check` → 51 pages, 52 links verified, archive
+  deterministic (575,096 bytes); served `dist/docs` over HTTP on 127.0.0.1:8090
+  (root/versions/0.1.0 home/12-first-install/changelog/ADR all 200, changelog
+  `Release v0.1.0`, versions.json latest `0.1.0`); `release-artifacts.py`
+  bundled the docs artifact with manifest kind `docs`, `SHA256SUMS` verified,
+  5-file release tarball; `shasum` OK. Probe dirs removed. No Rust rebuild;
+  tests unchanged (321 control-plane / 474 total) + 5 docs-site tests + 6
+  secret-scan tests; 6 pods, 0 Jobs, health/staging/HTTPS 200, disk ~4.5 GiB.
 - **Loop 772 shipped:** environment-level compute attribution (`docs/23`
   section 5 item closed; `docs/31` v0.2 item). `GET /api/usage/environments`
   (+ `/usage/environments/export` CSV, CLI `usage-environments`, MCP
@@ -3640,24 +3665,24 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Loop 772 handoff — next unblocked candidate:** published docs site and
-> per-release changelog (`docs/23` section 7 open item): build/publish a
-> versioned docs site and changelog from the existing docs + `CHANGELOG.md`
-> with a reproducible local check. Environment-level compute attribution
-> shipped (loop 772: `GET /api/usage/environments`, CSV, CLI
-> `usage-environments`, MCP `get_environment_usage`/resource, dashboard
-> table) and the v0.1 → v0.2 upgrade rehearsal shipped (loop 771: `make
-> upgrade-rehearsal`, `docs/28`, `docs/07`); publishing, keyless cosign,
-> fresh-host install, multi-node HA, DNS-01 creds, and Actions billing remain
-> decision/host bound. The second-cluster DR drill (`docs/23` section 4) is
-> the next runnable cluster rehearsal after docs publishing. Preview SBOM/
-> secret-scan artifacts are attached to chart and provider packaging (loop
-> 770); image digest pinning + upgrade-path docs (loop 769), credential
-> lifecycle audit coverage (loop 768), break-glass admin and key rotation
-> (loop 767), webhook delivery retry (loop 766), runbook rehearsals, capacity
-> plan, fleet load rehearsal, per-token concurrency fix, DB saturation
-> visibility, local-image harness, admission image policy, pids preflight,
-> and control-plane backup/restore are done.
+> **Loop 773 handoff — next unblocked candidate:** second-cluster disaster
+> recovery drill (`docs/23` section 4: "Disaster recovery drill on a second
+> cluster with a real registry"): recreate a small second kind cluster with a
+> reachable registry, install Stratus there, restore/backup and verify
+> cross-cluster recovery, then clean it up. The versioned docs site and
+> per-release changelog shipped in loop 773 (`scripts/docs-site.py`,
+> `make docs-site`/`make docs-check`, attached to chart/release packaging;
+> served locally and verified; public hosting is part of fresh-host
+> acceptance). Publishing images/registry decision, keyless cosign, fresh-host
+> install, multi-node HA, DNS-01 creds, and Actions billing remain
+> decision/host bound. Preview SBOM/secret-scan artifacts are attached to
+> chart and provider packaging (loop 770); image digest pinning + upgrade-path
+> docs (loop 769), credential lifecycle audit coverage (loop 768), break-glass
+> admin and key rotation (loop 767), webhook delivery retry (loop 766), runbook
+> rehearsals, capacity plan, fleet load rehearsal, per-token concurrency fix,
+> DB saturation visibility, local-image harness, admission image policy, pids
+> preflight, control-plane backup/restore, environment compute attribution
+> (loop 772), and the v0.1 → v0.2 upgrade rehearsal (loop 771) are done.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the

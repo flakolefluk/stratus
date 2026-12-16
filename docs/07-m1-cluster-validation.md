@@ -11110,3 +11110,45 @@ rebuilt with the watchdog on the SSD target and restarted detached. Tests
 **321** control-plane (474 total); MCP 7, CLI 5, client 5; 362 REST operations,
 291 tools, 14 static resources, 263 schemas, 307 CLI commands, client 242
 models / 362 methods.
+
+## Versioned docs site and per-release changelog (loop 773)
+
+Closed the `docs/23` section 7 item. Added `scripts/docs-site.py`: a
+dependency-free static renderer for all `docs/**/*.md` pages, root community
+files, `CHANGELOG.md` (as a release-labelled changelog page), and `docs/18`
+release notes. It renders headings, tables, nested lists, fenced code,
+blockquotes, rewrites relative markdown links to `.html`, links repo files to
+GitHub, builds relative sidebar navigation, writes `<version>/site-manifest.json`
+with page checksums, merges `<output>/versions.json` plus a version index, and
+writes a zero-mtime deterministic `stratus-docs-<version>.tar.gz`.
+`scripts/test-docs-site.py` covers rendering/links/changelog, deterministic
+build/archive, broken markdown link and broken anchor failures, and version
+merge across releases. Wired into `make docs-site`/`make docs-check`,
+`make ci`, `scripts/ci-local.sh`, and `.github/workflows/ci.yml`;
+`scripts/chart-publish.sh` builds the archive and passes it to
+`release-artifacts.py` (manifest kind `docs`). Fixed the `scripts/test-secret-scan.py`
+fixture literals that tripped its own secret scan, so release packaging is
+clean again.
+
+Verification (no cluster resources created; live checks before and after):
+
+```
+make docs-check ->
+  docs site check: 51 pages, 52 links verified, 575096 archive bytes, deterministic
+  Ran 5 tests ... OK
+make docs-site ->
+  docs site: v0.1.0 at .../dist/docs/0.1.0 (51 pages, 52 files)
+  docs archive: .../dist/stratus-docs-0.1.0.tar.gz (575096 bytes)
+python3 -m http.server 8090 -d dist/docs (then removed) ->
+  200 / 200 /versions.json /0.1.0/index.html /0.1.0/12-first-install.html
+  /0.1.0/changelog.html /0.1.0/adr/0001-control-plane-in-laravel.html
+  changelog contains "Release v0.1.0"; versions.json latest 0.1.0
+release-artifacts.py --artifact dist/stratus-docs-0.1.0.tar.gz ->
+  manifest artifact kind docs; release tar contains 5 files; shasum -c OK
+secret scan -> clean (622 files scanned)
+```
+
+Cleanup removed `dist/`, probe HTTP server/process, and `/tmp` test output.
+Live state unchanged: 6 pods, 0 Jobs, health/staging HTTP+HTTPS **200**, disk
+**~4.5 GiB** free. No Rust rebuild; tests unchanged (321 control-plane / 474
+total) plus 5 docs-site tests and 6 secret-scan tests.

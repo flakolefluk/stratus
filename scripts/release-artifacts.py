@@ -60,6 +60,8 @@ def collect_artifacts(output: pathlib.Path, raw: list[str]) -> list[pathlib.Path
 
 def artifact_kind(name: str) -> str:
     if name.endswith(".tgz") or name.endswith(".tar.gz"):
+        if "-docs-" in name:
+            return "docs"
         return "chart" if name.startswith("stratus-") and "release" not in name else "bundle"
     if name.endswith(".zip"):
         return "provider"
