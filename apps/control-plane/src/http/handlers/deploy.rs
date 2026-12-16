@@ -8,7 +8,7 @@ use crate::jobs::deploy::{DeployJob, enqueue};
 use crate::models::{Application, Deployment, Environment};
 use crate::services::access::{self, Access};
 use crate::services::audit;
-use crate::services::build::{BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, plan_for_with};
+use crate::services::build::{BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, plan_for_runtime};
 use crate::services::build_job::InClusterBuildBackend;
 use crate::services::deployment::{DatabaseDeploymentStore, OperatorDeployTarget};
 use crate::services::quotas;
@@ -635,7 +635,8 @@ async fn start_deployment(
         })
     });
     let tag = build_tag(deployment_id);
-    let plan = plan_for_with(
+    let plan = plan_for_runtime(
+        &application.runtime,
         &application.slug,
         &tag,
         &application.slug,

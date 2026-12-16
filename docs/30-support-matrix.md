@@ -9,7 +9,7 @@
 | Runtime | Build | Deploy | Scale-to-zero | Managed resources | Previews | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | Laravel Rust | yes | yes | yes | yes | yes | v0.1 supported |
-| PHP/Laravel | planned | planned | planned | yes (resource layer) | planned | v0.3 in development (`docs/37-laravel-php-runtime-plan.md`, ADR-0011) |
+| PHP/Laravel | Phase 0 runtime abstraction | planned | planned | yes (resource layer) | planned | v0.3 in development (`docs/37-laravel-php-runtime-plan.md`, ADR-0011; Phase 0 shipped loop 780: runtime value/validation, detection, build-plan seam, doctor dispatch, CLI/MCP/OpenAPI) |
 | Node/Next | planned | planned | planned | yes | planned | v0.2+ |
 | Python | planned | planned | planned | yes | planned | later |
 | Go | planned | planned | planned | yes | planned | later |
@@ -23,7 +23,7 @@ build commands, ports, health checks, and env injection.
 | Area | Status | Notes |
 | --- | --- | --- |
 | Zero-downtime deploy/rollback/retry/cancel/restart | done | one active deployment per env |
-| Staged config, sealed snapshots, doctor | done | Rust doctor rules today |
+| Staged config, sealed snapshots, doctor | done | per-runtime doctor dispatch (Rust rules unchanged; PHP initial rules, loop 780) |
 | Environments, replicas, autoscale, awake windows, pause/maintenance | done | |
 | Previews + DB branching | done | GitHub/GitLab/Bitbucket webhooks |
 | Postgres (CNPG), MySQL, Valkey, queues, buckets, Reverb | done | CNPG/MySQL install paths verified |

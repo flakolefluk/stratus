@@ -1950,7 +1950,7 @@ impl Client {
         self.request("POST", &"/applications/import/preview", &[], Some(body))
             .await
     }
-    /// Update repository, branch, or deployment notifications
+    /// Update repository, branch, runtime, or deployment notifications
     pub async fn update_application(&self, application: &str, body: &serde_json::Value) -> Result<Application, Error> {
         self.request("PATCH", &format!("/applications/{application}"), &[], Some(body))
             .await
@@ -2934,7 +2934,7 @@ impl Client {
         )
         .await
     }
-    /// Check an environment's configuration against the laravel-rust runtime rules
+    /// Check an environment's configuration against its runtime's doctor rules
     pub async fn environment_doctor(&self, environment: &str) -> Result<EnvironmentDoctor, Error> {
         self.request("GET", &format!("/environments/{environment}/doctor"), &[], None)
             .await

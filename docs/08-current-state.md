@@ -182,6 +182,7 @@
 > - **777** Laravel Rust 0.4 control-plane upgrade
 > - **778** Siren Laravel Rust 0.4 upgrade (compiling stage)
 > - **779** Siren Laravel Rust 0.4 live rollout (Zot restored, staging deployment 250)
+> - **780** Laravel PHP runtime Phase 0 (`php-laravel.yaml`, runtime validation/detection/build-plan/doctor dispatch, CLI/MCP/OpenAPI)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -249,8 +250,8 @@
   (`manual-180`, `manual-250`) and `stratus/rust` (`1.100-bookworm`);
   cert-manager v1.21.3 with the `stratus-ca` issuer; disk **~4.0 GB free**
   on `/` (~3.5 GB free in the Docker VM); control plane
-  rebuilt/restarted at loop 777 on laravel-rust 0.4.0, CLI/MCP last rebuilt
-  at loop 772 (291 MCP tools); operator
+  rebuilt/restarted at loop 780 (PHP Phase 0), CLI/MCP rebuilt at loop 780
+  (291 MCP tools, `ship`/`app-update --runtime`); operator
   restarted at loop 767 with the same
   `/tmp/stratus-key` (mode 0600; the loop-767 rotation rehearsal ended restored
   to the original K0 key and no previous key); kubectl context
@@ -285,7 +286,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** 321 control-plane + 31 operator (474 total), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance,
+- **Tests:** domain **42**, **329** control-plane + 31 operator (487 total), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance,
   291 MCP tools, CLI 5, fleet rehearsal 2, secret-scan/release-artifacts 6, docs-site 5; Rust client 242 models / 362 methods; 362 REST
   operations, 263 schemas, 307 CLI commands, 14 MCP resources, 11 prompts.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
@@ -312,6 +313,30 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 780 shipped:** Laravel PHP runtime Phase 0 (`docs/37`). Added
+  `packages/runtime-specs/php-laravel.yaml`, `stratus_domain::RuntimeKind`
+  (`laravel-rust`, `php-laravel`), `BuildRuntime::LaravelPhp` /
+  `BuildSpec::laravel_php("8.5")` with a PHP Dockerfile renderer (composer/npm
+  caches, `/usr/local/bin/php-entrypoint`, `php artisan migrate --force`), and
+  `plan_for_runtime` used by build-plan/deploy. Applications accept `runtime`
+  on create/update/import (unknown -> 422; blank create defaults to
+  laravel-rust), export/duplicate preserve it, GitHub detection returns
+  `php-laravel` (supported) only when `composer.json` requires
+  `laravel/framework` (plain PHP stays unsupported with a reason), and doctor
+  dispatches per runtime (Rust rules untouched; PHP initial rules for
+  APP_DEBUG/APP_KEY/PHP version/SQLite production/file cache+session with
+  replicas/database queue replicas/local disk/Reverb/trusted proxies). CLI
+  `ship --runtime` + `app-update --runtime`, MCP `update_application`, dashboard
+  runtime selector, OpenAPI schemas, and generated client refreshed. Verified
+  live on kind: created `php-phase0-probe` runtime `php-laravel` (200), build
+  plan showed `FROM ghcr.io/stratus/php:8.5-fpm-bookworm`, `php-entrypoint`,
+  composer cache mount true / cargo false; unknown `node`/`python`/`ruby`
+  runtime on create/patch/import-preview -> **422**; PATCH round-trip
+  laravel-rust -> php-laravel; staging doctor unchanged (warnings 1/info 2);
+  probe deleted (204); 6 pods, 0 Jobs, `/up` 200, staging 200. Control
+  plane/CLI/MCP rebuilt and restarted detached; frontend types/build clean.
+  Tests: domain **42** (+5), control-plane **329** (+8), operator 31,
+  api-client 5; disk ~2.4 GB free. Next: Phase 1 PHP base image.
 - **Loop 779 shipped:** Siren Laravel Rust 0.4 live rollout. Fixed the Zot
   registry by copying the `siren`/`stratus` trees into a fresh
   `/Volumes/PortableSSD/stratus-zot/registry` (the old exFAT/fskit bind mount
@@ -2930,12 +2955,14 @@ runbook rehearsals in `docs/36-operations-runbook.md` (loop 765), and the
 organization webhook delivery retry fix (loop 766), image digest pinning and
 upgrade-path documentation (loop 769), and SBOM/secret-scan/release bundle
 attachment to chart and provider packaging (loop 770), the Siren 0.4 live
-rollout (loop 779), and the v0.1 → v0.2 upgrade rehearsal (loop 771). No
-unblocked candidate remains: the next work is the publishing/cold-install
-blockers (registry decision still open in `docs/33-decision-log.md`, fresh-host
-acceptance, keyless cosign, multi-node HA, Actions billing, Laravel PHP
-runtime plan). If nothing new is unblocked, reply `NO_UNBLOCKED_CANDIDATES`
-and edit no files. Keep the 750k stop rule in mind.
+rollout (loop 779), the v0.1 → v0.2 upgrade rehearsal (loop 771), and the
+Laravel PHP runtime Phase 0 abstraction (loop 780). The next unblocked
+candidate is Laravel PHP runtime Phase 1 (`deploy/images/php` base image
+matrix); the publishing/cold-install blockers (registry decision still open in
+`docs/33-decision-log.md`, fresh-host acceptance, keyless cosign, multi-node
+HA, Actions billing, DNS-01) remain blocked/decision-bound. If nothing new is
+unblocked, reply `NO_UNBLOCKED_CANDIDATES` and edit no files. Keep the 750k
+stop rule in mind.
 
 ## Restart recipe
 
@@ -3767,31 +3794,34 @@ vertical slice.
 > (images/registry decision, keyless cosign OIDC, fresh-host install,
 > multi-node HA, DNS-01 creds, Actions billing) remain blocked/decision-bound.
 >
-> **Next candidate — Laravel PHP runtime, Phase 0 (runtime abstraction).**
-> Follow `docs/37` §8 and start with Phase 0:
-> 1. Add `packages/runtime-specs/php-laravel.yaml` from the plan (PHP 8.5 +
->    8.6; default 8.5; `composer.json`/`laravel/framework` detect; workdir,
->    port, build/deploy/start/health/queue/scheduler fields).
-> 2. Extend runtime handling so `php-laravel` is a known runtime value:
->    application validation/create/update/import/export and API/CLI/MCP/OpenAPI
->    docs/schemas (keep unknown runtimes rejected), repository detection for
->    `composer.json` + Laravel (`github.rs`), and a PHP runtime/spec dispatch
->    seam in `crates/domain` + `apps/control-plane/src/services/build.rs`
->    without breaking Laravel Rust.
-> 3. Add per-runtime doctor dispatch (keep the existing Rust rules untouched;
->    add PHP rule skeleton or initial rules from `docs/37` §6.3) and the
->    runtime-selection/build-plan/doctor unit tests.
-> 4. Run `cargo fmt/clippy/check` and `cargo test` for domain/control plane,
->    then `make ci` with `/Volumes/PortableSSD/stratus-ci-target` if disk
->    headroom allows; rebuild/restart the control plane via watchdog +
->    `nohup /tmp/start-cp-keyfile.sh >/dev/null 2>&1 &`, verify `/up` 200 and
->    live application/list checks; clean up builds; update docs/07/08/19.
+> **Shipped at loop 780 — Laravel PHP runtime, Phase 0 (runtime abstraction).**
+> `packages/runtime-specs/php-laravel.yaml`; `RuntimeKind` +
+> `BuildRuntime::LaravelPhp`/PHP Dockerfile seam; application runtime
+> validation on create/update/import/export; Laravel detection from
+> `composer.json`; build-plan selection; per-runtime doctor dispatch; CLI/MCP/
+> OpenAPI/dashboard runtime surfaces. Verified live (probe app created with
+> `php-laravel`, PHP build plan served, unknown runtimes 422, probe deleted);
+> details in `docs/07` and the loop 780 entry above.
 >
-> Then update this handoff with the next slice from `docs/37` §8 (Phase 1
-> base image/build), or commit the first compiling stage and record the next
-> step if the slice exceeds the iteration. Do not add PHP to the v0.1
-> acceptance checklist or deploy Siren-related PHP work; keep disk headroom
-> (currently ~2.4 GB free) and clean build targets after builds.
+> **Next candidate — Laravel PHP runtime, Phase 1 (PHP base image).**
+> Follow `docs/37` §4.1/§8:
+> 1. Add `deploy/images/php/` (Debian bookworm, PHP 8.5 + 8.6 FPM matrix,
+>    Nginx, Composer, Node 22/24 + npm, required extensions from §4.1,
+>    non-root 1000:1000, `/workspace`, writable `storage`/`bootstrap/cache`,
+>    `php-entrypoint` stub/config as appropriate for this phase).
+> 2. Wire the image workflow/SBOM/secret-scan coverage and a local dev
+>    build/load path (Zot/kind) without requiring published images; document
+>    the local override.
+> 3. Add fixture/build-plan snapshot checks for the image tags/labels and
+>    verify `deploy/images/php` YAML/Dockerfile lint or build smoke if disk
+>    headroom allows; keep Laravel Rust base image unchanged.
+> 4. Update docs/07/08/19 (and docs/37 Phase 1 status), clean up temp images/
+>    targets, and keep PHP out of the v0.1 acceptance checklist.
+>
+> Keep disk headroom in mind (~2.4 GB free on `/`; use the SSD target
+> `/Volumes/PortableSSD/stratus-release-target` and `/Volumes/PortableSSD/stratus-ci-target`).
+> If a slice exceeds the iteration, commit a clean compiling stage and record
+> the next step here.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the

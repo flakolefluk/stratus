@@ -2343,7 +2343,7 @@ fn tools() -> Value {
         },
         {
             "name": "update_application",
-            "description": "Update an application's repository, branch, or deployment notification URL.",
+            "description": "Update an application's repository, branch, runtime, or deployment notification URL.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -2363,7 +2363,8 @@ fn tools() -> Value {
                     "wake_alert_ms": { "type": "integer", "minimum": 0 },
                     "preview_database_branch": { "type": "boolean", "description": "Branch the base database for each new preview" },
                     "buildkit_addr": { "type": "string", "description": "Remote BuildKit address for this application's builds" },
-                    "cluster": { "type": "string", "description": "Registered cluster to deploy into; empty string returns to local" }
+                    "cluster": { "type": "string", "description": "Registered cluster to deploy into; empty string returns to local" },
+                    "runtime": { "type": "string", "enum": ["laravel-rust", "php-laravel"], "description": "Runtime identifier" }
                 },
                 "required": ["application"]
             }
@@ -3362,7 +3363,7 @@ fn tools() -> Value {
         },
         {
             "name": "environment_doctor",
-            "description": "Check an environment's configuration against the laravel-rust runtime rules.",
+            "description": "Check an environment's configuration against its runtime's doctor rules.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "environment": { "type": "string" } },
@@ -4993,6 +4994,7 @@ async fn call_tool(api: &Api, name: &str, arguments: Value) -> Result<String, St
                 "preview_database_branch",
                 "buildkit_addr",
                 "cluster",
+                "runtime",
             ] {
                 if let Some(value) = arguments.get(field) {
                     body[field] = value.clone();

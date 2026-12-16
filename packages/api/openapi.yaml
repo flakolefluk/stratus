@@ -536,7 +536,7 @@ paths:
       - $ref: "#/components/parameters/ApplicationSlug"
     patch:
       operationId: updateApplication
-      summary: Update repository, branch, or deployment notifications
+      summary: Update repository, branch, runtime, or deployment notifications
       requestBody:
         required: true
         content:
@@ -582,6 +582,10 @@ paths:
                 cluster:
                   type: [string, "null"]
                   description: Registered cluster name; null returns to the local cluster
+                runtime:
+                  type: string
+                  enum: [laravel-rust, php-laravel]
+                  description: Runtime identifier; unknown values are rejected with 422
       responses:
         "200":
           description: Updated
@@ -1761,7 +1765,7 @@ paths:
       - $ref: "#/components/parameters/EnvironmentSlug"
     get:
       operationId: environmentDoctor
-      summary: Check an environment's configuration against the laravel-rust runtime rules
+      summary: Check an environment's configuration against its runtime's doctor rules
       responses:
         "200":
           description: Doctor report with blockers, warnings, and info checks
@@ -8237,7 +8241,7 @@ components:
           type: [string, "null"]
         runtime:
           type: string
-          enum: [laravel-rust]
+          enum: [laravel-rust, php-laravel]
         notifications_url:
           type: [string, "null"]
         notifications_email:
@@ -8771,6 +8775,11 @@ components:
         cluster:
           type: string
           description: Registered cluster name; omit for the local cluster
+        runtime:
+          type: string
+          enum: [laravel-rust, php-laravel]
+          default: laravel-rust
+          description: Runtime identifier; unknown values are rejected with 422
     BuildPlan:
       type: object
       required: [image, binary, binary_path, dockerfile]

@@ -1,0 +1,90 @@
+# Laravel PHP runtime spec (v0.3)
+# Second runtime: Nginx + PHP-FPM, Laravel 12/13 on PHP 8.5/8.6.
+# See docs/37-laravel-php-runtime-plan.md (Phase 0 runtime abstraction).
+name: php-laravel
+language: php
+status: v0.3
+
+detect:
+  files:
+    - composer.json
+  composer_requires:
+    - laravel/framework
+  framework: laravel-php
+
+versions:
+  php:
+    supported: ["8.5", "8.6"]
+    legacy: ["8.3", "8.4"] # security-supported only; add for pinned apps
+    default: "8.5" # move to 8.6 once the Laravel fixture passes
+    source: composer.json config.platform.php / require.php / app setting
+  node: ["22", "24"]
+
+base_image: "ghcr.io/stratus/php:{php_version}-fpm-bookworm"
+workdir: /workspace
+port: 8080
+user: "1000:1000"
+
+build:
+  default: |
+    composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+    npm ci
+    npm run build
+  caches:
+    - /root/.cache/composer
+    - /root/.npm
+  secrets:
+    - composer_auth
+    - npm_token
+  env:
+    # Non-secret build env only; never bake runtime secrets.
+  timeout_seconds: 1800
+
+deploy:
+  default: "php artisan migrate --force"
+  timeout_seconds: 900
+
+start:
+  default: "/usr/local/bin/php-entrypoint" # Nginx + PHP-FPM; port 8080
+  env:
+    APP_ENV: production
+    APP_DEBUG: "false"
+    SERVER_PORT: "8080"
+    HTTPS: "on"
+
+health:
+  startup:
+    path: /up
+    interval_seconds: 2
+    tries: 90
+    timeout_seconds: 2
+  readiness:
+    path: /up
+    interval_seconds: 5
+    tries: 6
+    timeout_seconds: 2
+  liveness:
+    path: /up
+    interval_seconds: 10
+    tries: 3
+    timeout_seconds: 2
+
+queue:
+  default_command: "php artisan queue:work --queue={queues}"
+  horizon_command: "php artisan horizon"
+  supports:
+    - database
+    - redis
+    - sqs
+  notes:
+    - "Durable workflows and Horizon supervisors must stay awake; never scale them to zero."
+    - "Finish the current job on SIGTERM; 90s minimum grace."
+
+scheduler:
+  commands:
+    run: "php artisan schedule:run"
+    work: "php artisan schedule:work"
+    list: "php artisan schedule:list"
+  notes:
+    - "Capture schedule list at deploy time for sleeping-environment wake times, like Laravel Cloud."
+    - "Use schedule:work on an always-on worker or schedule:run on a one-minute CronJob."

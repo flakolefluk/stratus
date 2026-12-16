@@ -249,6 +249,17 @@ export default function ApplicationShow({
                         className="mt-1 w-full rounded border px-3 py-2"
                     />
                 </label>
+                <label className="text-sm">
+                    <span className="block text-neutral-500">Runtime</span>
+                    <select
+                        name="runtime"
+                        defaultValue={application.runtime}
+                        className="mt-1 w-full rounded border px-3 py-2 font-mono"
+                    >
+                        <option value="laravel-rust">laravel-rust</option>
+                        <option value="php-laravel">php-laravel</option>
+                    </select>
+                </label>
                 <label className="col-span-2 text-sm">
                     <span className="block text-neutral-500">Preview databases</span>
                     <select

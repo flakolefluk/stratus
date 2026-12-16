@@ -66,8 +66,42 @@ fn check(id: &'static str, severity: &'static str, message: impl Into<String>) -
     }
 }
 
-/// Evaluate every rule; blockers first so the report reads worst-first.
+/// Evaluate the rules for the application's runtime; blockers first so the
+/// report reads worst-first.
+pub fn diagnose_for(runtime: &str, facts: &EnvironmentFacts<'_>) -> Vec<Check> {
+    match stratus_domain::RuntimeKind::parse(runtime).unwrap_or(stratus_domain::RuntimeKind::DEFAULT) {
+        stratus_domain::RuntimeKind::LaravelRust => diagnose_laravel_rust(facts),
+        stratus_domain::RuntimeKind::LaravelPhp => diagnose_laravel_php(facts),
+    }
+}
+
+/// Evaluate every Laravel Rust rule; blockers first so the report reads worst-first.
 pub fn diagnose(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
+    diagnose_laravel_rust(facts)
+}
+
+fn secret_in_spec_check(facts: &EnvironmentFacts<'_>) -> Option<Check> {
+    let sensitive = facts
+        .env
+        .keys()
+        .filter(|key| crate::services::application_export::sensitive_key(key))
+        .cloned()
+        .collect::<Vec<_>>();
+    if sensitive.is_empty() {
+        return None;
+    }
+
+    Some(check(
+        "secret_in_spec",
+        "warning",
+        format!(
+            "{} stored in the environment spec; move it to a secret so it stays out of the CR.",
+            sensitive.join(", ")
+        ),
+    ))
+}
+
+fn diagnose_laravel_rust(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
     let mut blockers = Vec::new();
     let mut warnings = Vec::new();
     let mut info = Vec::new();
@@ -116,21 +150,8 @@ pub fn diagnose(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
         ));
     }
 
-    let sensitive = facts
-        .env
-        .keys()
-        .filter(|key| crate::services::application_export::sensitive_key(key))
-        .cloned()
-        .collect::<Vec<_>>();
-    if !sensitive.is_empty() {
-        warnings.push(check(
-            "secret_in_spec",
-            "warning",
-            format!(
-                "{} stored in the environment spec; move it to a secret so it stays out of the CR.",
-                sensitive.join(", ")
-            ),
-        ));
+    if let Some(warning) = secret_in_spec_check(facts) {
+        warnings.push(warning);
     }
 
     if facts.is("BROADCAST_CONNECTION", "log") && facts.reverb_enabled {
@@ -156,6 +177,110 @@ pub fn diagnose(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
         "trust_proxies",
         "info",
         "The gateway sets X-Forwarded-*; confirm the app trusts the proxy for URLs and client IPs.",
+    ));
+
+    blockers.extend(warnings);
+    blockers.extend(info);
+    blockers
+}
+
+fn diagnose_laravel_php(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
+    let mut blockers = Vec::new();
+    let mut warnings = Vec::new();
+    let mut info = Vec::new();
+
+    if facts.production_like() && facts.truthy("APP_DEBUG") {
+        blockers.push(check(
+            "app_debug",
+            "blocker",
+            "APP_DEBUG is on in a production-like environment; stack traces and config leak.",
+        ));
+    }
+
+    let app_key = facts.value("APP_KEY").is_some() || facts.secret_keys.iter().any(|key| key == "APP_KEY");
+    if !app_key {
+        blockers.push(check(
+            "missing_app_key",
+            "blocker",
+            "APP_KEY is not set; sessions, encryption, and cookies fail at boot.",
+        ));
+    }
+
+    if let Some(version) = facts.value("PHP_VERSION") {
+        match version {
+            "8.5" | "8.6" => {}
+            "8.3" | "8.4" => warnings.push(check(
+                "legacy_php_version",
+                "warning",
+                format!("PHP_VERSION={version} is a legacy, security-only version; upgrade to 8.5 or 8.6."),
+            )),
+            other => blockers.push(check(
+                "unsupported_php_version",
+                "blocker",
+                format!("PHP_VERSION={other} is not supported by the PHP base image matrix; use 8.5 or 8.6."),
+            )),
+        }
+    }
+
+    if facts.production_like() && facts.is("DB_CONNECTION", "sqlite") {
+        blockers.push(check(
+            "sqlite_production",
+            "blocker",
+            "DB_CONNECTION=sqlite is not durable in production; attach a managed Postgres or MySQL database.",
+        ));
+    }
+
+    if facts.replicas > 1 && facts.is("CACHE_STORE", "file") {
+        warnings.push(check(
+            "file_cache_replicas",
+            "warning",
+            "CACHE_STORE=file with more than one replica; cache is per replica. Use Redis.",
+        ));
+    }
+
+    if facts.replicas > 1 && facts.is("SESSION_DRIVER", "file") {
+        warnings.push(check(
+            "file_session_replicas",
+            "warning",
+            "SESSION_DRIVER=file with more than one replica; sessions drop across replicas. Use Redis.",
+        ));
+    }
+
+    if facts.is("QUEUE_CONNECTION", "database") && facts.replicas > 1 {
+        warnings.push(check(
+            "database_queue_replicas",
+            "warning",
+            "QUEUE_CONNECTION=database with more than one replica; jobs may be picked up twice. Use Redis.",
+        ));
+    }
+
+    if facts
+        .value("FILESYSTEM_DISK")
+        .is_none_or(|disk| matches!(disk.to_ascii_lowercase().as_str(), "local" | "public"))
+    {
+        warnings.push(check(
+            "local_filesystem",
+            "warning",
+            "The filesystem is ephemeral per replica; move Laravel uploads to an S3-compatible bucket.",
+        ));
+    }
+
+    if let Some(warning) = secret_in_spec_check(facts) {
+        warnings.push(warning);
+    }
+
+    if facts.is("BROADCAST_CONNECTION", "log") && facts.reverb_enabled {
+        warnings.push(check(
+            "broadcast_log_with_reverb",
+            "warning",
+            "BROADCAST_CONNECTION=log while Reverb is attached; broadcasts never leave the process.",
+        ));
+    }
+
+    info.push(check(
+        "trust_proxies",
+        "info",
+        "The gateway sets X-Forwarded-*; configure Laravel trusted proxies for URLs and client IPs.",
     ));
 
     blockers.extend(warnings);
@@ -317,5 +442,81 @@ mod tests {
         with_database.resources = vec!["siren-db".to_string()];
         let checks = diagnose(&with_database);
         assert!(!ids(&checks).contains(&"search_without_postgres"));
+    }
+
+    fn php_facts<'a>(env: &'a std::collections::BTreeMap<String, String>) -> EnvironmentFacts<'a> {
+        EnvironmentFacts {
+            env,
+            secret_keys: &[],
+            replicas: 1,
+            resources: Vec::new(),
+            reverb_enabled: false,
+        }
+    }
+
+    #[test]
+    fn php_runtime_uses_php_rules() {
+        let env = std::collections::BTreeMap::from([
+            ("APP_ENV".to_string(), "production".to_string()),
+            ("APP_KEY".to_string(), "base64:key".to_string()),
+            ("PHP_VERSION".to_string(), "8.5".to_string()),
+            ("FILESYSTEM_DISK".to_string(), "s3".to_string()),
+        ]);
+        let checks = super::diagnose_for("php-laravel", &php_facts(&env));
+
+        assert_eq!(ids(&checks), vec!["secret_in_spec", "trust_proxies"]);
+        assert!(
+            checks
+                .iter()
+                .any(|check| check.id == "trust_proxies" && check.message.contains("Laravel"))
+        );
+    }
+
+    #[test]
+    fn php_runtime_blocks_sqlite_and_unsupported_versions() {
+        let env = std::collections::BTreeMap::from([
+            ("APP_ENV".to_string(), "production".to_string()),
+            ("APP_DEBUG".to_string(), "true".to_string()),
+            ("PHP_VERSION".to_string(), "8.2".to_string()),
+            ("DB_CONNECTION".to_string(), "sqlite".to_string()),
+            ("FILESYSTEM_DISK".to_string(), "s3".to_string()),
+        ]);
+        let checks = super::diagnose_for("php-laravel", &php_facts(&env));
+
+        assert!(ids(&checks).contains(&"app_debug"));
+        assert!(ids(&checks).contains(&"missing_app_key"));
+        assert!(ids(&checks).contains(&"unsupported_php_version"));
+        assert!(ids(&checks).contains(&"sqlite_production"));
+        assert_eq!(status(&checks), "blockers");
+    }
+
+    #[test]
+    fn php_runtime_warns_on_legacy_php_and_replica_local_state() {
+        let env = std::collections::BTreeMap::from([
+            ("APP_ENV".to_string(), "production".to_string()),
+            ("APP_KEY".to_string(), "base64:key".to_string()),
+            ("PHP_VERSION".to_string(), "8.4".to_string()),
+            ("CACHE_STORE".to_string(), "file".to_string()),
+            ("SESSION_DRIVER".to_string(), "file".to_string()),
+            ("QUEUE_CONNECTION".to_string(), "database".to_string()),
+            ("FILESYSTEM_DISK".to_string(), "local".to_string()),
+            ("BROADCAST_CONNECTION".to_string(), "log".to_string()),
+        ]);
+        let mut facts = php_facts(&env);
+        facts.replicas = 3;
+        facts.reverb_enabled = true;
+        let checks = super::diagnose_for("php-laravel", &facts);
+
+        for id in [
+            "legacy_php_version",
+            "file_cache_replicas",
+            "file_session_replicas",
+            "database_queue_replicas",
+            "local_filesystem",
+            "broadcast_log_with_reverb",
+        ] {
+            assert!(ids(&checks).contains(&id), "missing {id}");
+        }
+        assert_eq!(status(&checks), "warnings");
     }
 }

@@ -456,6 +456,9 @@ enum Command {
         /// Registered cluster to deploy into (default: local).
         #[arg(long)]
         cluster: Option<String>,
+        /// Runtime identifier: laravel-rust (default) or php-laravel.
+        #[arg(long)]
+        runtime: Option<String>,
         #[arg(long)]
         no_wait: bool,
         /// Reuse the same application on retries with this key.
@@ -1309,6 +1312,9 @@ enum Command {
         /// Registered cluster to deploy into; empty string returns to local.
         #[arg(long)]
         cluster: Option<String>,
+        /// Runtime identifier: laravel-rust or php-laravel.
+        #[arg(long)]
+        runtime: Option<String>,
     },
     /// Send a sample route alert to the application's notification channels.
     AppRouteAlertTest { application: String },
@@ -2921,6 +2927,8 @@ struct CreateApplication {
     branch: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     cluster: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    runtime: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2955,6 +2963,8 @@ struct UpdateApplication {
     buildkit_addr: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     cluster: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    runtime: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -4272,6 +4282,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             image,
             env,
             cluster,
+            runtime,
             no_wait,
             idempotency_key,
         } => {
@@ -4301,6 +4312,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                                 repository,
                                 branch: branch.clone(),
                                 cluster: cluster.clone(),
+                                runtime: runtime.clone(),
                             },
                             idempotency_key.as_deref(),
                         )
@@ -5644,6 +5656,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
             preview_database_branch,
             buildkit_addr,
             cluster,
+            runtime,
         } => {
             let notifications_secret = if clear_webhook_secret {
                 Some(String::new())
@@ -5675,6 +5688,7 @@ async fn run(cli: Cli, client: Client, config: &RepoConfig) -> anyhow::Result<()
                         preview_database_branch,
                         buildkit_addr,
                         cluster,
+                        runtime,
                     },
                 )
                 .await?;

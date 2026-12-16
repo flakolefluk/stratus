@@ -7,6 +7,7 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BuildRuntime {
     LaravelRust { rust_version: String, node_version: String },
+    LaravelPhp { php_version: String, node_version: String },
 }
 
 impl BuildRuntime {
@@ -17,10 +18,20 @@ impl BuildRuntime {
         }
     }
 
+    pub fn laravel_php(php_version: impl Into<String>) -> Self {
+        Self::LaravelPhp {
+            php_version: php_version.into(),
+            node_version: "22".to_string(),
+        }
+    }
+
     pub fn base_image(&self) -> String {
         match self {
             Self::LaravelRust { rust_version, .. } => {
                 format!("ghcr.io/stratus/rust:{rust_version}-bookworm")
+            }
+            Self::LaravelPhp { php_version, .. } => {
+                format!("ghcr.io/stratus/php:{php_version}-fpm-bookworm")
             }
         }
     }
@@ -28,6 +39,7 @@ impl BuildRuntime {
     pub fn node_version(&self) -> &str {
         match self {
             Self::LaravelRust { node_version, .. } => node_version,
+            Self::LaravelPhp { node_version, .. } => node_version,
         }
     }
 }
@@ -40,6 +52,7 @@ pub struct BuildSpec {
     pub port: u16,
     pub build_commands: Vec<String>,
     pub cargo_cache: bool,
+    pub composer_cache: bool,
     pub npm_cache: bool,
 }
 
@@ -57,12 +70,44 @@ impl BuildSpec {
                 "cargo build --release".to_string(),
             ],
             cargo_cache: true,
+            composer_cache: false,
             npm_cache: true,
         }
     }
 
+    /// The default Laravel PHP plan (PHP 8.5, Nginx + PHP-FPM entrypoint).
+    pub fn laravel_php(php_version: impl Into<String>) -> Self {
+        Self {
+            runtime: BuildRuntime::laravel_php(php_version),
+            workdir: "/workspace".to_string(),
+            binary: "php-entrypoint".to_string(),
+            port: 8080,
+            build_commands: vec![
+                "composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader".to_string(),
+                "npm ci".to_string(),
+                "npm run build".to_string(),
+            ],
+            cargo_cache: false,
+            composer_cache: true,
+            npm_cache: true,
+        }
+    }
+
+    /// Select the default plan for a runtime identifier.
+    pub fn for_runtime(runtime: crate::RuntimeKind, binary: impl Into<String>) -> Self {
+        match runtime {
+            crate::RuntimeKind::LaravelRust => Self::laravel_rust(binary),
+            crate::RuntimeKind::LaravelPhp => Self::laravel_php("8.5"),
+        }
+    }
+
     pub fn binary_path(&self) -> String {
-        format!("{}/target/release/{}", self.workdir, self.binary)
+        match &self.runtime {
+            BuildRuntime::LaravelRust { .. } => {
+                format!("{}/target/release/{}", self.workdir, self.binary)
+            }
+            BuildRuntime::LaravelPhp { .. } => self.install_path(),
+        }
     }
 
     /// Where the generated image installs the binary.
@@ -72,12 +117,18 @@ impl BuildSpec {
 
     /// The default command run once before the new image takes traffic.
     pub fn deploy_command(&self) -> String {
-        format!("{} migrate --force", self.install_path())
+        match &self.runtime {
+            BuildRuntime::LaravelRust { .. } => format!("{} migrate --force", self.install_path()),
+            BuildRuntime::LaravelPhp { .. } => "php artisan migrate --force".to_string(),
+        }
     }
 
     /// The default container entrypoint.
     pub fn start_command(&self) -> String {
-        self.install_path()
+        match &self.runtime {
+            BuildRuntime::LaravelRust { .. } => self.install_path(),
+            BuildRuntime::LaravelPhp { .. } => self.install_path(),
+        }
     }
 }
 
@@ -92,6 +143,13 @@ pub fn render_dockerfile(spec: &BuildSpec) -> String {
 /// The control plane uses this for local/private builders whose base image is
 /// hosted somewhere other than the default registry.
 pub fn render_dockerfile_with_base(spec: &BuildSpec, base_image: &str) -> String {
+    match &spec.runtime {
+        BuildRuntime::LaravelRust { .. } => render_rust_dockerfile(spec, base_image),
+        BuildRuntime::LaravelPhp { .. } => render_php_dockerfile(spec, base_image),
+    }
+}
+
+fn render_rust_dockerfile(spec: &BuildSpec, base_image: &str) -> String {
     let mut dockerfile = String::new();
 
     dockerfile.push_str(&format!("FROM {base_image}\n"));
@@ -125,6 +183,42 @@ pub fn render_dockerfile_with_base(spec: &BuildSpec, base_image: &str) -> String
     dockerfile.push_str("USER 1000:1000\n");
     dockerfile.push_str(&format!("EXPOSE {}\n", spec.port));
     dockerfile.push_str(&format!("CMD [\"/usr/local/bin/{}\"]\n", spec.binary));
+
+    dockerfile
+}
+
+fn render_php_dockerfile(spec: &BuildSpec, base_image: &str) -> String {
+    let mut dockerfile = String::new();
+
+    dockerfile.push_str(&format!("FROM {base_image}\n"));
+    dockerfile.push_str(&format!("WORKDIR {}\n", spec.workdir));
+    dockerfile.push_str(&format!("COPY . {}\n", spec.workdir));
+
+    let mut mounts = Vec::new();
+    if spec.composer_cache {
+        mounts.push("--mount=type=cache,target=/root/.cache/composer".to_string());
+    }
+    if spec.npm_cache {
+        mounts.push("--mount=type=cache,target=/root/.npm".to_string());
+    }
+
+    let commands = spec.build_commands.join(" && ");
+    dockerfile.push_str("RUN");
+    for mount in mounts {
+        dockerfile.push_str(&format!(" \\\n    {mount}"));
+    }
+    dockerfile.push_str(&format!(
+        " \\\n    {commands} \\\n    && mkdir -p storage bootstrap/cache \\\n    && chown -R 1000:1000 {}\n",
+        spec.workdir
+    ));
+
+    dockerfile.push_str("ENV APP_ENV=production\n");
+    dockerfile.push_str("ENV APP_DEBUG=false\n");
+    dockerfile.push_str(&format!("ENV SERVER_PORT={}\n", spec.port));
+    dockerfile.push_str("ENV HTTPS=on\n");
+    dockerfile.push_str("USER 1000:1000\n");
+    dockerfile.push_str(&format!("EXPOSE {}\n", spec.port));
+    dockerfile.push_str(&format!("CMD [\"{}\"]\n", spec.start_command()));
 
     dockerfile
 }
@@ -197,5 +291,54 @@ mod tests {
         let dockerfile = render_dockerfile(&spec);
 
         assert!(dockerfile.contains("npm ci && npm run build && cargo build --release --locked"));
+    }
+
+    #[test]
+    fn laravel_php_plan_has_the_expected_commands() {
+        let spec = BuildSpec::laravel_php("8.5");
+
+        assert_eq!(spec.runtime.base_image(), "ghcr.io/stratus/php:8.5-fpm-bookworm");
+        assert_eq!(spec.binary, "php-entrypoint");
+        assert_eq!(spec.binary_path(), "/usr/local/bin/php-entrypoint");
+        assert_eq!(spec.deploy_command(), "php artisan migrate --force");
+        assert_eq!(spec.start_command(), "/usr/local/bin/php-entrypoint");
+        assert!(spec.composer_cache);
+        assert!(!spec.cargo_cache);
+        assert_eq!(
+            spec.build_commands,
+            [
+                "composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader",
+                "npm ci",
+                "npm run build"
+            ]
+        );
+    }
+
+    #[test]
+    fn php_dockerfile_uses_composer_and_npm_cache_mounts() {
+        let dockerfile = render_dockerfile(&BuildSpec::laravel_php("8.5"));
+
+        assert!(dockerfile.starts_with("FROM ghcr.io/stratus/php:8.5-fpm-bookworm\n"));
+        assert!(dockerfile.contains("--mount=type=cache,target=/root/.cache/composer"));
+        assert!(dockerfile.contains("--mount=type=cache,target=/root/.npm"));
+        assert!(!dockerfile.contains("target=/workspace/target"));
+        assert!(dockerfile.contains("composer install --no-dev"));
+        assert!(!dockerfile.contains("cargo build"));
+        assert!(dockerfile.contains("ENV APP_ENV=production"));
+        assert!(dockerfile.contains("ENV SERVER_PORT=8080"));
+        assert!(dockerfile.contains("ENV HTTPS=on"));
+        assert!(dockerfile.contains("chown -R 1000:1000 /workspace"));
+        assert!(dockerfile.contains("USER 1000:1000"));
+        assert!(dockerfile.contains("CMD [\"/usr/local/bin/php-entrypoint\"]"));
+    }
+
+    #[test]
+    fn runtime_selection_dispatches_to_php_without_changing_rust() {
+        let php = BuildSpec::for_runtime(crate::RuntimeKind::LaravelPhp, "ignored");
+        let rust = BuildSpec::for_runtime(crate::RuntimeKind::LaravelRust, "siren");
+
+        assert!(render_dockerfile(&php).contains("ghcr.io/stratus/php:8.5-fpm-bookworm"));
+        assert_eq!(rust.binary, "siren");
+        assert!(render_dockerfile(&rust).contains("cargo build --release"));
     }
 }

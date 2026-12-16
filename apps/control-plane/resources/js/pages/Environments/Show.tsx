@@ -1102,7 +1102,7 @@ export default function EnvironmentShow({
                     </span>
                 </div>
                 <p className="mt-1 text-sm text-neutral-500">
-                    Configuration checks from the laravel-rust runtime rules.
+                    Configuration checks from the application runtime's doctor rules.
                 </p>
                 <ul className="mt-3 space-y-2">
                     {doctor.checks.map((check) => (

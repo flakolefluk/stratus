@@ -38,6 +38,9 @@ pub struct StoreApplication {
     /// Registered cluster to deploy this application into (empty = local).
     #[validate(max_length(120))]
     cluster: Option<String>,
+    /// Runtime identifier: `laravel-rust` (default) or `php-laravel`.
+    #[validate(max_length(64))]
+    runtime: Option<String>,
 }
 
 pub async fn index_json(Query(page): Query<PageQuery>) -> laravel::Result<Json<Vec<Application>>> {
@@ -733,6 +736,9 @@ pub struct UpdateApplication {
     /// Registered cluster to deploy this application into (empty = local).
     #[validate(max_length(120))]
     cluster: Sometimes<Option<String>>,
+    /// Runtime identifier: `laravel-rust` or `php-laravel`.
+    #[validate(max_length(64))]
+    runtime: Sometimes<Option<String>>,
 }
 
 #[laravel::input]
@@ -1062,6 +1068,8 @@ pub struct ApplicationSettings {
     root_directory: Option<String>,
     #[validate(max_length(64))]
     framework: Option<String>,
+    #[validate(max_length(64))]
+    runtime: Option<String>,
     #[validate(max_length(4096))]
     build_commands: Option<String>,
     traffic_alert_5xx: Option<String>,
@@ -1196,6 +1204,7 @@ pub async fn settings_web(application: Application, Valid(form): Valid<Applicati
             organization: Sometimes::Missing,
             root_directory: Sometimes::Present(form.root_directory.filter(|value| !value.trim().is_empty())),
             framework: Sometimes::Present(form.framework.filter(|value| !value.trim().is_empty())),
+            runtime: Sometimes::Present(form.runtime.filter(|value| !value.trim().is_empty())),
             build_commands: Sometimes::Present(form.build_commands.filter(|value| !value.trim().is_empty())),
             traffic_alert_5xx,
             wake_alert_ms,
@@ -1507,6 +1516,25 @@ pub async fn update(mut application: Application, Valid(form): Valid<UpdateAppli
         }
     }
 
+    if let Sometimes::Present(value) = &form.runtime {
+        let raw = value.as_deref().map(str::trim).unwrap_or_default();
+        if raw.is_empty() {
+            return (StatusCode::UNPROCESSABLE_ENTITY, "runtime is required").into_response();
+        }
+        let runtime = match validate_runtime(raw) {
+            Ok(runtime) => runtime,
+            Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
+        };
+        changes.insert("runtime".to_string(), json!(runtime));
+        if let Err(error) = update!(application {
+            runtime: runtime.clone()
+        })
+        .await
+        {
+            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response();
+        }
+    }
+
     for (field, key) in [
         (&form.root_directory, "root_directory"),
         (&form.framework, "framework"),
@@ -1574,6 +1602,31 @@ pub struct ImportApplication {
     prefix: Option<String>,
     /// Must be true; creates an application and paused environments.
     confirm: bool,
+}
+
+fn validate_runtime(value: &str) -> Result<String, String> {
+    let value = value.trim();
+    match stratus_domain::RuntimeKind::parse(value) {
+        Some(runtime) => Ok(runtime.as_str().to_string()),
+        None => Err(stratus_domain::RuntimeKind::unsupported_message(value)),
+    }
+}
+
+fn default_runtime() -> String {
+    stratus_domain::RuntimeKind::DEFAULT.as_str().to_string()
+}
+
+fn validate_manifest_runtime(manifest_application: &serde_json::Value) -> Result<String, String> {
+    let Some(value) = manifest_application.get("runtime") else {
+        return Ok(default_runtime());
+    };
+    let Some(value) = value.as_str() else {
+        return Err("manifest runtime must be a string".to_string());
+    };
+    if value.trim().is_empty() {
+        return Ok(default_runtime());
+    }
+    validate_runtime(value)
 }
 
 fn valid_import_slug(value: &str) -> bool {
@@ -1834,6 +1887,9 @@ pub async fn import_preview(Valid(form): Valid<PreviewImport>) -> Response {
     let Some(manifest_application) = form.manifest.get("application") else {
         return (StatusCode::UNPROCESSABLE_ENTITY, "manifest has no application").into_response();
     };
+    if let Err(error) = validate_manifest_runtime(manifest_application) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response();
+    }
     let slug = import_slug(manifest_application, form.slug.as_deref());
     if !valid_import_slug(&slug) {
         return (
@@ -2075,6 +2131,10 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
     let Some(manifest_application) = form.manifest.get("application") else {
         return (StatusCode::UNPROCESSABLE_ENTITY, "manifest has no application").into_response();
     };
+    let runtime = match validate_manifest_runtime(manifest_application) {
+        Ok(runtime) => runtime,
+        Err(error) => return (StatusCode::UNPROCESSABLE_ENTITY, error).into_response(),
+    };
     let slug = import_slug(manifest_application, form.slug.as_deref());
     if !valid_import_slug(&slug) {
         return (
@@ -2279,11 +2339,7 @@ pub async fn import(Valid(form): Valid<ImportApplication>) -> Response {
             .get("framework")
             .and_then(serde_json::Value::as_str)
             .map(ToString::to_string),
-        runtime: manifest_application
-            .get("runtime")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("laravel-rust")
-            .to_string(),
+        runtime,
         notifications_url: None,
         notifications_email: manifest_application
             .get("notifications_email")
@@ -2679,6 +2735,12 @@ pub async fn store(
         return Err(laravel::abort_with(StatusCode::CONFLICT, error));
     }
 
+    let runtime = match form.runtime.as_deref().map(str::trim).filter(|value| !value.is_empty()) {
+        Some(value) => {
+            validate_runtime(value).map_err(|error| laravel::abort_with(StatusCode::UNPROCESSABLE_ENTITY, error))?
+        }
+        None => default_runtime(),
+    };
     let cluster = form
         .cluster
         .as_deref()
@@ -2705,7 +2767,7 @@ pub async fn store(
         branch: form.branch.unwrap_or_else(|| "main".to_string()),
         root_directory: None,
         framework: None,
-        runtime: "laravel-rust".to_string(),
+        runtime,
         notifications_url: None,
         notifications_email: None,
         notifications_secret: None,
@@ -2770,6 +2832,12 @@ pub async fn store_web(Valid(form): Valid<StoreApplication>) -> laravel::Result<
         return Err(laravel::abort_with(StatusCode::CONFLICT, error));
     }
 
+    let runtime = match form.runtime.as_deref().map(str::trim).filter(|value| !value.is_empty()) {
+        Some(value) => {
+            validate_runtime(value).map_err(|error| laravel::abort_with(StatusCode::UNPROCESSABLE_ENTITY, error))?
+        }
+        None => default_runtime(),
+    };
     let _application = create!(Application {
         organization_id: form.organization_id,
         name: form.name,
@@ -2779,7 +2847,7 @@ pub async fn store_web(Valid(form): Valid<StoreApplication>) -> laravel::Result<
         branch: form.branch.unwrap_or_else(|| "main".to_string()),
         root_directory: None,
         framework: None,
-        runtime: "laravel-rust".to_string(),
+        runtime,
         notifications_url: None,
         notifications_email: None,
         notifications_secret: None,
@@ -2797,7 +2865,32 @@ pub async fn store_web(Valid(form): Valid<StoreApplication>) -> laravel::Result<
 
 #[cfg(test)]
 mod tests {
-    use super::{retry_redirect, retry_target};
+    use super::{retry_redirect, retry_target, validate_manifest_runtime, validate_runtime};
+    use serde_json::json;
+
+    #[test]
+    fn runtime_validation_accepts_known_and_rejects_unknown() {
+        assert_eq!(validate_runtime("laravel-rust").unwrap(), "laravel-rust");
+        assert_eq!(validate_runtime(" php-laravel ").unwrap(), "php-laravel");
+        let error = validate_runtime("node").unwrap_err();
+        assert!(error.contains("unsupported runtime"));
+        assert!(error.contains("php-laravel"));
+    }
+
+    #[test]
+    fn manifest_runtime_defaults_and_validates() {
+        assert_eq!(validate_manifest_runtime(&json!({})).unwrap(), "laravel-rust");
+        assert_eq!(
+            validate_manifest_runtime(&json!({ "runtime": "php-laravel" })).unwrap(),
+            "php-laravel"
+        );
+        assert_eq!(
+            validate_manifest_runtime(&json!({ "runtime": "" })).unwrap(),
+            "laravel-rust"
+        );
+        assert!(validate_manifest_runtime(&json!({ "runtime": "python" })).is_err());
+        assert!(validate_manifest_runtime(&json!({ "runtime": 3 })).is_err());
+    }
 
     #[test]
     fn retry_redirects_to_app_by_default() {

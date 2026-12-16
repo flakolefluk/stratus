@@ -11340,3 +11340,51 @@ disk: ~4.1 GB free on / (host), ~3.6 GB free in Docker VM
 ```
 
 No Stratus code or tests changed (321 control-plane / 474 total).
+
+## Laravel PHP runtime Phase 0 (loop 780)
+
+Shipped the Phase 0 runtime abstraction from `docs/37-laravel-php-runtime-plan.md`:
+
+- Added `packages/runtime-specs/php-laravel.yaml` (PHP 8.5/8.6, composer +
+  Laravel detection, Nginx + PHP-FPM entrypoint, migrate default, health,
+  queue, scheduler).
+- Added `stratus_domain::RuntimeKind` (`laravel-rust`, `php-laravel`) and
+  `BuildRuntime::LaravelPhp` / `BuildSpec::laravel_php("8.5")` with a PHP
+  Dockerfile renderer (composer/npm cache mounts, no Cargo, `/usr/local/bin/php-entrypoint`,
+  `php artisan migrate --force` deploy command). Laravel Rust plans are
+  unchanged.
+- Control-plane applications accept `runtime` on create/update/import
+  (unknown values are 422), export/duplicate preserve it, build-plan and
+  deploy select the runtime plan, and the GitHub detector returns `php-laravel`
+  (supported) when `composer.json` requires `laravel/framework`; plain PHP
+  stays unsupported with a reason.
+- Doctor dispatches by runtime: existing Laravel Rust rules are untouched;
+  PHP gets initial rules for `APP_DEBUG`, `APP_KEY`, PHP version matrix,
+  SQLite in production, file cache/session with replicas, database queue
+  replicas, ephemeral local disk, Reverb broadcast mismatch, and trusted
+  proxies.
+- CLI (`ship --runtime`, `app-update --runtime`), MCP `update_application`,
+  dashboard runtime selector, OpenAPI schemas, and generated Rust client
+  descriptions updated.
+
+Verified live on kind with the rebuilt/restarted control plane:
+
+```
+GET /up -> 200; staging /siren -> 200; 6 pods
+POST /api/applications runtime=php-laravel -> 200, runtime php-laravel
+GET /api/applications/php-phase0-probe/build-plan ->
+  binary php-entrypoint, deploy `php artisan migrate --force`
+  FROM ghcr.io/stratus/php:8.5-fpm-bookworm; composer cache mount true; cargo false
+POST /api/applications runtime=node -> 422 unsupported runtime
+PATCH runtime=python -> 422; PATCH laravel-rust -> php-laravel round trip ok
+POST /api/applications/import/preview runtime=ruby -> 422
+GET /api/environments/staging/doctor -> warnings (Rust rules unchanged)
+DELETE /api/applications/php-phase0-probe -> 204; /api/applications back to [siren]
+CLI `app-update --help` and `ship --help` list `--runtime`; `apps` lists siren
+MCP rebuilt and restarted detached on 127.0.0.1:8081
+```
+
+Tests: domain **42** (was 37), control-plane **329** (was 321), operator 31
+unchanged; `cargo fmt --check`, clippy, generated client (5 tests), CLI/MCP
+checks, frontend types/build. No operator/gateway changes; disk ~2.4 GB free
+on `/` (release target on the SSD). Probe application removed; 6 pods, 0 Jobs.

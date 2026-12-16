@@ -103,6 +103,29 @@ impl GithubClient {
         }))
     }
 
+    async fn get_text(&self, path: &str) -> Result<String, String> {
+        let response = self
+            .http
+            .get(format!("{}{path}", self.base))
+            .header("authorization", format!("Bearer {}", self.token))
+            .header("accept", "application/vnd.github.raw+json")
+            .header("user-agent", "stratus")
+            .send()
+            .await
+            .map_err(|error| error.to_string())?;
+
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        if !status.is_success() {
+            return Err(format!(
+                "GitHub API {status}: {}",
+                body.chars().take(200).collect::<String>()
+            ));
+        }
+
+        Ok(body)
+    }
+
     /// Detect the runtime from the repository root.
     pub async fn detect(&self, repository: &str) -> Result<Value, String> {
         let entries = self.get(&format!("/repos/{repository}/contents/")).await?;
@@ -116,8 +139,15 @@ impl GithubClient {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
+        let composer = if files.iter().any(|file| file == "composer.json") {
+            self.get_text(&format!("/repos/{repository}/contents/composer.json"))
+                .await
+                .ok()
+        } else {
+            None
+        };
 
-        Ok(detection(repository, &files))
+        Ok(detection_with_composer(repository, &files, composer.as_deref()))
     }
 
     /// Branches for `owner/name`.
@@ -166,37 +196,73 @@ mod tests {
     }
 }
 
-/// Map root files to a runtime. v0.1 only builds Laravel Rust.
+/// Map root files to a runtime. Supported runtimes need the framework marker.
 pub fn detection(repository: &str, files: &[String]) -> Value {
+    detection_with_composer(repository, files, None)
+}
+
+/// Map root files plus the root `composer.json` text to a runtime.
+///
+/// Laravel PHP requires `composer.json` to require `laravel/framework` in
+/// `require` or `require-dev`; non-Laravel PHP stays unsupported for now.
+pub fn detection_with_composer(repository: &str, files: &[String], composer_manifest: Option<&str>) -> Value {
     let has = |name: &str| files.iter().any(|file| file == name);
-    let (framework, supported) = if has("Cargo.toml") {
-        ("laravel-rust", true)
+    let laravel = composer_manifest
+        .and_then(|text| serde_json::from_str::<Value>(text).ok())
+        .is_some_and(|manifest| requires_laravel_framework(&manifest));
+    let (framework, supported, reason) = if has("Cargo.toml") {
+        ("laravel-rust", true, None)
     } else if has("composer.json") {
-        ("php", false)
+        if laravel {
+            ("php-laravel", true, None)
+        } else {
+            ("php", false, Some("composer.json does not require laravel/framework"))
+        }
     } else if has("go.mod") {
-        ("go", false)
+        ("go", false, Some("Go is not a supported runtime yet"))
     } else if has("Gemfile") {
-        ("ruby", false)
+        ("ruby", false, Some("Ruby is not a supported runtime yet"))
     } else if has("pyproject.toml") || has("requirements.txt") {
-        ("python", false)
+        ("python", false, Some("Python is not a supported runtime yet"))
     } else if has("package.json") {
-        ("node", false)
+        ("node", false, Some("Node is not a supported runtime yet"))
     } else {
-        ("unknown", false)
+        (
+            "unknown",
+            false,
+            Some("no recognized runtime marker at the repository root"),
+        )
     };
 
-    json!({
+    let mut result = json!({
         "repository": repository,
         "framework": framework,
         "supported": supported,
         "dockerfile": has("Dockerfile"),
         "files": files.iter().take(100).collect::<Vec<_>>(),
+    });
+    if let Some(reason) = reason {
+        result["unsupported_reason"] = json!(reason);
+    }
+    result
+}
+
+fn requires_laravel_framework(manifest: &Value) -> bool {
+    ["require", "require-dev"].iter().any(|section| {
+        manifest
+            .get(section)
+            .and_then(Value::as_object)
+            .is_some_and(|dependencies| {
+                dependencies
+                    .keys()
+                    .any(|name| name.eq_ignore_ascii_case("laravel/framework"))
+            })
     })
 }
 
 #[cfg(test)]
 mod detection_tests {
-    use super::detection;
+    use super::{detection, detection_with_composer};
     use serde_json::json;
 
     fn files(names: &[&str]) -> Vec<String> {
@@ -215,6 +281,10 @@ mod detection_tests {
             json!("php")
         );
         assert_eq!(
+            detection("acme/app", &files(&["composer.json"]))["supported"],
+            json!(false)
+        );
+        assert_eq!(
             detection("acme/app", &files(&["package.json"]))["framework"],
             json!("node")
         );
@@ -226,6 +296,30 @@ mod detection_tests {
             detection("acme/app", &files(&["Dockerfile", "Cargo.toml"]))["dockerfile"],
             json!(true)
         );
+    }
+
+    #[test]
+    fn detects_laravel_php_from_composer_json() {
+        let composer = r#"{"require":{"php":"^8.2","laravel/framework":"^12.0"}}"#;
+        let result = detection_with_composer("acme/laravel", &files(&["composer.json"]), Some(composer));
+
+        assert_eq!(result["framework"], json!("php-laravel"));
+        assert_eq!(result["supported"], json!(true));
+        assert!(result.get("unsupported_reason").is_none());
+
+        let plain_php = r#"{"require":{"php":"^8.2","symfony/console":"^7.0"}}"#;
+        let result = detection_with_composer("acme/php", &files(&["composer.json"]), Some(plain_php));
+        assert_eq!(result["framework"], json!("php"));
+        assert_eq!(result["supported"], json!(false));
+        assert!(
+            result["unsupported_reason"]
+                .as_str()
+                .is_some_and(|reason| reason.contains("laravel/framework"))
+        );
+
+        let dev_require = r#"{"require":{"php":"^8.2"},"require-dev":{"laravel/framework":"^12.0"}}"#;
+        let result = detection_with_composer("acme/laravel-dev", &files(&["composer.json"]), Some(dev_require));
+        assert_eq!(result["supported"], json!(true));
     }
 }
 

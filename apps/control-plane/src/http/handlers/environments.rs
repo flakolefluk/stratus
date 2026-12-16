@@ -202,6 +202,7 @@ pub async fn index_json(
 
 /// Doctor report for an environment spec. Shared by the API and the page.
 fn doctor_report(
+    runtime: &str,
     spec: &serde_json::Value,
     variables: &BTreeMap<String, String>,
     secret_keys: &[String],
@@ -226,7 +227,7 @@ fn doctor_report(
         resources,
         reverb_enabled,
     };
-    let checks = crate::services::doctor::diagnose(&facts);
+    let checks = crate::services::doctor::diagnose_for(runtime, &facts);
     let count = |severity: &str| checks.iter().filter(|check| check.severity == severity).count();
 
     json!({
@@ -264,7 +265,15 @@ pub async fn doctor(environment: Environment) -> Response {
         Ok(store) => store.keys(&environment.slug).await.unwrap_or_default(),
         Err(_) => Vec::new(),
     };
-    let report = doctor_report(&spec, &variables, &secret_keys, reverb_enabled);
+    let runtime = Application::query()
+        .filter(Application::id.eq(environment.application_id))
+        .first()
+        .await
+        .ok()
+        .flatten()
+        .map(|application| application.runtime)
+        .unwrap_or_else(|| "laravel-rust".to_string());
+    let report = doctor_report(&runtime, &spec, &variables, &secret_keys, reverb_enabled);
 
     Json(json!({ "environment": environment.slug, "doctor": report })).into_response()
 }
@@ -412,7 +421,16 @@ pub async fn show(environment: Environment, Query(query): Query<VariablesQuery>)
         Ok(store) => store.registry_server(&environment.slug).await,
         Err(_) => None,
     };
+    let runtime = Application::query()
+        .filter(Application::id.eq(environment.application_id))
+        .first()
+        .await
+        .ok()
+        .flatten()
+        .map(|application| application.runtime)
+        .unwrap_or_else(|| "laravel-rust".to_string());
     let doctor = doctor_report(
+        &runtime,
         &spec,
         &applied_variables,
         &secret_keys,

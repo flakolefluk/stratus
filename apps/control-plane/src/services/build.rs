@@ -8,7 +8,7 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
-use stratus_domain::{BuildSpec, render_dockerfile, render_dockerfile_with_base};
+use stratus_domain::{BuildSpec, RuntimeKind, render_dockerfile, render_dockerfile_with_base};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BuildPlan {
@@ -74,7 +74,32 @@ pub fn plan_for_with(
     base_image: Option<&str>,
     commands: Option<Vec<String>>,
 ) -> BuildPlan {
-    let mut spec = BuildSpec::laravel_rust(binary);
+    plan_for_runtime(
+        "laravel-rust",
+        application_slug,
+        commit,
+        binary,
+        registry,
+        base_image,
+        commands,
+    )
+}
+
+/// Build a plan for an application's runtime identifier.
+///
+/// Unknown values fall back to Laravel Rust; API validation rejects them
+/// before an application reaches the build pipeline.
+pub fn plan_for_runtime(
+    runtime: &str,
+    application_slug: &str,
+    commit: &str,
+    binary: &str,
+    registry: &str,
+    base_image: Option<&str>,
+    commands: Option<Vec<String>>,
+) -> BuildPlan {
+    let runtime = RuntimeKind::parse(runtime).unwrap_or(RuntimeKind::DEFAULT);
+    let mut spec = BuildSpec::for_runtime(runtime, binary);
     if let Some(commands) = commands {
         spec.build_commands = commands;
     }
@@ -284,6 +309,42 @@ mod tests {
         assert_eq!(plan.binary, "siren");
         assert_eq!(plan.binary_path, "/workspace/target/release/siren");
         assert_eq!(plan.deploy_command, "/usr/local/bin/siren migrate --force");
+    }
+
+    #[test]
+    fn plan_dispatches_laravel_php_to_the_php_dockerfile() {
+        let plan = plan_for_runtime(
+            "php-laravel",
+            "acme-php",
+            "abc123",
+            "acme-php",
+            "stratus-registry:5000",
+            None,
+            None,
+        );
+
+        assert_eq!(plan.binary, "php-entrypoint");
+        assert_eq!(plan.binary_path, "/usr/local/bin/php-entrypoint");
+        assert_eq!(plan.deploy_command, "php artisan migrate --force");
+        assert!(plan.dockerfile.contains("FROM ghcr.io/stratus/php:8.5-fpm-bookworm"));
+        assert!(plan.dockerfile.contains("composer install --no-dev"));
+        assert!(!plan.dockerfile.contains("cargo build"));
+    }
+
+    #[test]
+    fn plan_defaults_unknown_runtimes_to_laravel_rust() {
+        let plan = plan_for_runtime(
+            "unknown",
+            "siren",
+            "abc123",
+            "siren",
+            "stratus-registry:5000",
+            None,
+            None,
+        );
+
+        assert_eq!(plan.binary, "siren");
+        assert!(plan.dockerfile.contains("ghcr.io/stratus/rust:1.100-bookworm"));
     }
 
     #[test]
