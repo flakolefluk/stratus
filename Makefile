@@ -4,7 +4,7 @@ CARGO ?= $(HOME)/.cargo/bin/cargo
 KUBECTL ?= kubectl
 HELM ?= helm
 
-.PHONY: help test fmt clippy check check-light check-heavy dev cluster helm-lint chart-check yaml install install-local hosts hosts-check backup-control-plane load-fleet capacity-plan clean
+.PHONY: help test fmt clippy check check-light check-heavy dev cluster helm-lint chart-check yaml install install-local hosts hosts-check backup-control-plane load-fleet capacity-plan upgrade-rehearsal clean
 
 help:
 	@echo "Stratus — common targets"
@@ -22,6 +22,7 @@ help:
 	@echo "  make hosts       Add siren.local hostnames to /etc/hosts (sudo)"
 	@echo "  make hosts-check Report whether the hostnames resolve"
 	@echo "  make backup-control-plane  Dump the control-plane Postgres (see scripts/backup-control-plane.sh)"
+	@echo "  make upgrade-rehearsal  Rehearse a v0.1 -> v0.2 chart/upgrade on kind"
 	@echo "  make load-fleet  Rehearse a simulated agent fleet against the live API"
 	@echo "  make capacity-plan  Report live cluster workload and Postgres capacity"
 
@@ -102,6 +103,9 @@ install-local:
 
 backup-control-plane:
 	./scripts/backup-control-plane.sh backup
+
+upgrade-rehearsal:
+	./scripts/rehearse-upgrade.sh
 
 load-fleet:
 	STRATUS_TOKEN="$${STRATUS_TOKEN:-$$(cat /tmp/stratus-token 2>/dev/null)}" \

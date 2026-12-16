@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **770 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **771 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -173,6 +173,7 @@
 > - **768** credential lifecycle audit coverage
 > - **769** image digest pinning and upgrade-path docs
 > - **770** secret scan, SBOM, manifest, checksums, and release bundle in chart/provider packaging
+> - **771** v0.1 -> v0.2 upgrade rehearsal and rollback notes
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -291,6 +292,23 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 771 shipped:** v0.1 → v0.2 upgrade rehearsal (`docs/23` section 2
+  item closed). Added `scripts/rehearse-upgrade.sh` / `make upgrade-rehearsal`:
+  applies chart CRDs server-side, installs a throwaway `upgrade-probe` release
+  at chart 0.1.0 against `stratus_upgrade`, seeds org/app/token/org secret,
+  backs up and restores the DB (`backup-control-plane.sh`, 47 tables), retags
+  the local kind images `v0.2`, and upgrades a temporary 0.2.0 chart copy.
+  Phase A (no pending migrations) logged `No pending migrations found.`,
+  preserved keys/data, and `helm rollback 1` restored the old pods; phase B
+  (simulated pending migration `clusters.edge_namespace`) logged `1 migration
+  ran.`, recreated the column, and rollback left the migrated column in place
+  (forward-only rule). Tightened `docs/28` (CRD apply before upgrade, init
+  container no-op/run output, key preservation, rollback matrix, rehearsal
+  section), `docs/12`, `docs/10`, `docs/23`. Caveat: dev local kind images are
+  the loop-629 binary (80 migrations, no `/llms.txt`), so one pending migration
+  was simulated; build current Linux images before the real v0.2 release
+  rehearsal. No Rust rebuild; tests unchanged (318 control-plane / 471 total);
+  cleanup left 6 pods, 0 Jobs, health/staging/HTTPS 200, disk ~3.8 GiB.
 - **Loop 770 shipped:** release supply-chain artifacts (`docs/23` section 1
   bullet closed). Added `scripts/secret-scan.py` (tracked-file scan with
   redacted JSON report, placeholder/fixture allowlists, non-zero exit on
@@ -3606,20 +3624,22 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Loop 770 handoff — next unblocked candidate:** rehearse the v0.1 → v0.2
-> upgrade path with migrations and rollback notes (`docs/23` section 2, open
-> item): upgrade a throwaway release on kind from the current chart/state,
-> verify the init-container migrations and rollback/no-new-migration rules,
-> record the run in `docs/07`, and tighten `docs/28` from the result. Preview
-> SBOM/secret-scan artifacts are attached to chart and provider packaging
-> (loop 770, `docs/23` section 1); publishing, keyless cosign, and fresh-host
-> install remain decision/host bound. Image digest pinning + upgrade-path docs
-> (loop 769), credential lifecycle audit coverage (`docs/23` section 3, loop
-> 768), break-glass admin and key rotation (`docs/36` sections 6-7, loop 767),
-> webhook delivery retry (loop 766), runbook rehearsals (`docs/36`), capacity
-> plan (`docs/35`), fleet load rehearsal, per-token concurrency fix, DB
-> saturation visibility, local-image harness, admission image policy, pids
-> preflight, and control-plane backup/restore are now done.
+> **Loop 771 handoff — next unblocked candidate:** environment-level compute
+> attribution for API usage (`docs/23` section 5 open item, "API requests
+> only"): meter/attribute compute (or clearly expose the compute-missing
+> boundary) with API/CLI/MCP/dashboard coverage and a live check. The v0.1 →
+> v0.2 upgrade rehearsal shipped (loop 771: `make upgrade-rehearsal`,
+> `docs/28`, `docs/07`); publishing, keyless cosign, fresh-host install,
+> multi-node HA, DNS-01 creds, and Actions billing remain decision/host bound.
+> Docs site/changelog publishing (`docs/23` section 7) and the second-cluster
+> DR drill (`docs/23` section 4) remain open after that. Preview SBOM/
+> secret-scan artifacts are attached to chart and provider packaging (loop
+> 770); image digest pinning + upgrade-path docs (loop 769), credential
+> lifecycle audit coverage (loop 768), break-glass admin and key rotation
+> (loop 767), webhook delivery retry (loop 766), runbook rehearsals, capacity
+> plan, fleet load rehearsal, per-token concurrency fix, DB saturation
+> visibility, local-image harness, admission image policy, pids preflight,
+> and control-plane backup/restore are done.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the

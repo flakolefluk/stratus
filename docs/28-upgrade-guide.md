@@ -22,18 +22,33 @@
 
 ## 2. Order of operations
 
-1. Drain/scale the control plane to one replica (avoid mixed migrations).
-2. Run migrations with the new binary (`stratus migrate --force`; the chart's
-   `migrate` init container does this on rollout unless disabled).
-3. Roll the control plane, then the operator(s), then the gateway. With the
-   chart, `helm upgrade ... -f my-values.yaml --atomic` does the rollout and
-   rolls back the release if a pod does not become ready.
-4. Roll MCP/CLI/clients; regenerate the API client if you use the Rust crate.
-5. Verify health, `/llms.txt`, MCP `/healthz`, doctor, and a Siren deploy.
-6. Restore replicas; monitor approvals, usage, webhooks, and error rates.
+1. Back up Postgres and the sealing key (section 1); record current digests and
+   values. Rehearse the restore into a scratch database before upgrading.
+2. Apply CRD changes from the new chart **before** the rollout. `helm upgrade`
+   does not update CRDs under `crds/`; run
+   `kubectl apply --server-side --force-conflicts -f deploy/helm/stratus/crds/stratus.yaml`
+   (server-side apply avoids the client-side annotation limit). Existing
+   Environment CRs stay in place.
+3. Drain/scale the control plane to one replica (avoid mixed migrations).
+4. Run migrations with the new binary (`stratus migrate --force`; the chart's
+   `migrate` init container does this on every rollout unless disabled). An
+   upgrade with no new migrations logs `No pending migrations found.`; a
+   migration logs `Migrating \`<name>\`...` and `N migration(s) ran.`.
+5. Roll the control plane, then the operator(s), then the gateway. With the
+   chart, `helm upgrade ... -f my-values.yaml --atomic --wait` (newer Helm:
+   `--rollback-on-failure`) rolls the release and rolls back if a pod does not
+   become ready. The chart reuses the existing `APP_KEY`/`STRATUS_SECRET_KEY`
+   from the release Secret via `lookup`, so sealed values stay readable; do
+   not rotate the key during the upgrade.
+6. Roll MCP/CLI/clients; regenerate the API client if you use the Rust crate.
+7. Verify `/up`, `/api/health`, `/llms.txt`, MCP `/healthz`, doctor, and a Siren
+   deploy. Confirm existing organizations, applications, tokens, and org
+   secrets survived and audit rows continue.
+8. Restore replicas; monitor approvals, usage, webhooks, and error rates.
 
 Migrations are forward-only. Keep the old binary available for a fast rollback
-*only if no new migrations ran*; otherwise roll forward.
+*only if no new migrations ran*; otherwise roll forward. The init container
+runs on every pod start, so migrations must stay idempotent.
 
 ## 3. Compatibility notes (current)
 
@@ -71,14 +86,32 @@ Forward-only rules:
 
 - Rolling back an application deployment: `stratus rollback <env>` (uses the
   last succeeded release).
-- Rolling back the control plane: restore the pre-upgrade Postgres + old image
-  (or previous digest-pinned chart values) only if no migrations ran;
-  otherwise roll forward with a fix. `helm rollback` does not undo migrations,
-  so stop the control plane before restoring a pre-upgrade dump.
+- Rolling back the control plane **without new migrations**:
+  `helm rollback <release> <revision> -n <namespace> --wait` restores the old
+  pods and chart values; data, tokens, and sealed secrets stay intact.
+- Rolling back **after a migration ran**: `helm rollback` still restores the
+  old pods, but it does not undo the schema or data migration — the migrated
+  column/index remains (verified live in loop 771). Roll forward with a fix
+  instead. Only restore the pre-upgrade Postgres dump by stopping the control
+  plane first and reinstalling the old chart revision; never restore underneath
+  a running newer binary.
 - Operator/gateway: old image + current CRs is usually safe; check CRD schema
   changes first.
 - Agents: rotation overlap keeps old tokens valid for the grace window; update
   `STRATUS_TOKEN` before it ends.
+
+### Upgrade rehearsal
+
+`make upgrade-rehearsal` (`scripts/rehearse-upgrade.sh`) runs the throwaway
+rehearsal on kind: install chart 0.1.0 in a probe namespace, seed an
+organization/application/token/org secret, back up and restore the database,
+upgrade a temporary 0.2.0 chart copy with retagged images, verify the migrate
+init container (`No pending migrations found.`), keys, and data, roll back, then
+repeat with one simulated pending migration and verify that rollback leaves the
+migrated schema in place. It cleans up its release, namespace, databases, and
+image tags on exit. The dev kind local images predate the latest migrations, so
+the script simulates one pending migration; build current Linux images before
+rehearsing the full migration jump for a release.
 
 ## 6. Upgrading agents
 
@@ -104,4 +137,6 @@ Forward-only rules:
 - `v1.0`: stable API/CLI/MCP surface; breaking changes require a major version
   and an ADR.
 - Chart and images share a version; pin both.
-- Keep the last two minor versions' upgrade paths tested.
+- Keep the last two minor versions' upgrade paths tested. Run
+  `make upgrade-rehearsal` before cutting a chart release; the loop record is
+  in `docs/07` (loop 771).

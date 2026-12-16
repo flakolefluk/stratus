@@ -10981,3 +10981,84 @@ was stopped and restored to its stopped state; its catalog still has only
 - Cleaned up the probe Zot container and `dist/`; no Rust rebuild or migration.
   Live checks after cleanup: 6 pods, 0 Jobs, health/staging/HTTPS **200**,
   disk ~3.8 GiB free.
+
+## Upgrade rehearsal (loop 771)
+
+Closed the `docs/23` section 2 item "Upgrade from v0.1 to v0.2 with migrations
+and rollback notes". Added `scripts/rehearse-upgrade.sh` (`make
+upgrade-rehearsal`) and tightened `docs/28` from the live run.
+
+- The rehearsal applies chart CRDs server-side (`kubectl apply --server-side
+  --force-conflicts`), installs release `upgrade-probe` at chart 0.1.0 in its
+  own namespace against a throwaway Postgres database from the local kind
+  images, and seeds an organization, application, unscoped token, org secret,
+  and audit rows through the API. It verifies `/up` and `/api/health`, the
+  org/app/token/org-secret rows, and that the release Secret's `APP_KEY` and
+  `STRATUS_SECRET_KEY` checksums are recorded.
+- It dumps the pre-upgrade database with `scripts/backup-control-plane.sh`
+  (106,583 bytes, sha256 `257ac6b5…`), verifies the `.sha256` sidecar, and
+  restores into `stratus_upgrade_restore` (47 public tables; organization,
+  application, token, and migration counts match) before dropping the scratch
+  database.
+- A temporary chart copy bumps `Chart.yaml` to 0.2.0; the four local kind
+  images are retagged `v0.2` in the node so the pod template rolls without
+  rebuilding or reloading images.
+- **Phase A (no pending migrations):** `helm upgrade ... --atomic --wait`
+  rolled `stratus/control-plane:v0.2`, the migrate init container logged
+  `No pending migrations found.`, migration count stayed at 80, and
+  health/org/app/token/org-secret/audit/keys were unchanged. `helm rollback 1`
+  restored `stratus/control-plane:local` with data intact.
+- **Phase B (one pending migration):** dropped `clusters.edge_namespace` and
+  removed the `2027_02_26_000000_add_edge_namespace_to_clusters_table` row to
+  simulate the new binary's migration. The v0.2 upgrade's init container
+  logged `Migrating \`2027_02_26_000000_add_edge_namespace_to_clusters_table\`...`
+  and `1 migration ran.`, recreated the column, and preserved all data/keys.
+  `helm rollback 1` restored the old pods but the migrated column stayed
+  (forward-only rule).
+- Findings that tightened `docs/28`: CRDs under `crds/` are not updated by
+  `helm upgrade` (apply them server-side before the rollout); the migrate init
+  container logs `No pending migrations found.` on a no-op upgrade and runs on
+  every pod start; the chart's `lookup` preserves `APP_KEY`/`STRATUS_SECRET_KEY`
+  across upgrades; and `helm rollback` after a migration leaves the migrated
+  schema in place, so restore or roll forward explicitly.
+- Caveat: the dev kind `stratus/*:local` images were built from the loop-629
+  Linux smoke-test binary (80 migrations, laravel-rust 0.1.4, predating
+  `/llms.txt` and the 19 later migrations in current source), so the script
+  simulates one pending migration and does not assert new-binary endpoints.
+  Build current Linux images before the real v0.2 release rehearsal.
+
+Verified live on kind:
+
+```
+==> install v0.1 release upgrade-probe in upgrade-probe
+    migrate init container (fresh install):
+      80 migrations ran.
+==> seed data and verify org secret
+    ok: health, org/app/token/secret present, audit rows, sealing keys and org secret unchanged
+    migrations applied: 80; audit rows: 3; org secret stored
+==> backup pre-upgrade database and rehearse restore
+backup: wrote .../pre-upgrade.sql (106583 bytes, sha256 257ac6b5…)
+restore: restored ... into stratus_upgrade_restore (47 public tables)
+    backup checksum ok; restored stratus_upgrade_restore row counts match
+==> phase A: upgrade to 0.2.0 with no pending migrations
+    migrate init container:
+      No pending migrations found.
+    ok: health, org/app/token/secret present, audit rows, sealing keys and org secret unchanged
+    pod image: stratus/control-plane:v0.2; deployed revision: 2
+==> phase A rollback: revision 1 with no new migrations
+    rolled back to stratus/control-plane:local with data intact
+==> phase B: simulate a pending 0.2.0 migration (2027_02_26_000000_add_edge_namespace_to_clusters_table)
+    pending migrations: 1 (dropped clusters.edge_namespace)
+    migrate init container:
+      Migrating `2027_02_26_000000_add_edge_namespace_to_clusters_table`...
+      1 migration ran.
+    migration applied and clusters.edge_namespace recreated
+==> phase B rollback: schema stays migrated (forward-only rule)
+    helm rollback restored old pods; migrated column and data remain
+==> upgrade rehearsal passed
+```
+
+Cleanup removed the release, namespace, both databases, and `v0.2` retags;
+live checks after cleanup: 6 pods, 0 Jobs, health/staging HTTP+HTTPS 200, disk
+~3.8 GiB free. No Rust rebuild; tests unchanged (318 control-plane / 471
+total).

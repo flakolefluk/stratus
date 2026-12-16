@@ -217,8 +217,12 @@ helm get values stratus -n stratus-system -a > /tmp/stratus-values-prev.yaml
 kubectl -n stratus-system get deploy \
   -o custom-columns=NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image
 
-# 2. Update the image digests in my-values.yaml, keep one control-plane replica,
-#    and upgrade. --atomic rolls the release back if the rollout fails.
+# 2. Apply any CRD changes first (helm upgrade does not touch crds/), update the
+#    image digests in my-values.yaml, keep one control-plane replica, and
+#    upgrade. --atomic (newer Helm: --rollback-on-failure) rolls the release
+#    back if the rollout fails.
+kubectl apply --server-side --force-conflicts \
+  -f deploy/helm/stratus/crds/stratus.yaml
 helm upgrade stratus deploy/helm/stratus -n stratus-system -f my-values.yaml \
   --atomic --timeout 10m
 

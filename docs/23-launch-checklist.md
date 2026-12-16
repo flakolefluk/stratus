@@ -29,7 +29,9 @@
 - [x] CNPG Postgres install verified; bundled MySQL story verified.
 - [x] `make hosts`, local CA, ACME chart issuer, TLS sync to remote edges.
 - [ ] **blocked — host** Cold install on a real host/cloud account with DNS.
-- [ ] Upgrade from v0.1 to v0.2 with migrations and rollback notes.
+- [x] Upgrade from v0.1 to v0.2 with migrations and rollback notes
+  (`scripts/rehearse-upgrade.sh` / `make upgrade-rehearsal`, loop 771; recorded
+  in `docs/07` and tightened in `docs/28`).
 - [x] Backup/restore of the control-plane Postgres itself (script + restore drill, loop 761).
 
 ## 3. Identity and access
