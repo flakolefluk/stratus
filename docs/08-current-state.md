@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **775 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **776 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -178,6 +178,7 @@
 > - **773** versioned docs site and per-release changelog
 > - **774** second-cluster disaster recovery drill with a real registry
 > - **775** local release-candidate gate and verification index refresh
+> - **776** ralph clean no-candidate exit (`NO_UNBLOCKED_CANDIDATES`)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -299,6 +300,13 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 776 shipped:** ralph clean no-candidate exit. The prompt now tells a
+  blocked iteration to edit no files and reply `NO_UNBLOCKED_CANDIDATES`;
+  `scripts/ralph.sh` exits 0 cleanly when the sentinel is present and `HEAD`
+  plus the tree are unchanged (still exits 1 on sentinel-with-changes or a
+  silent no-commit). Verified with fake binaries in a throwaway repo; the
+  loop-775 test's appended `docs/08` note was reverted. `docs/09` documents
+  the sentinel; `docs/19` regenerated (413 entries).
 - **Loop 775 shipped:** local release-candidate gate and verification index
   refresh (`docs/23` section 8 item 2 closed). `make doctor` passed (6 pods,
   0 Jobs, port-forwards, control plane, staging/production/ws 200, tree clean);

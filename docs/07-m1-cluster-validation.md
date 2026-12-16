@@ -11203,3 +11203,22 @@ for linux_amd64), so `make ci` actually mirrors the hosted workflow there.
 Regenerated `docs/19` through loop 775 with current line numbers. Live cleanup:
 production back to 0/0, 6 pods, 0 Jobs, disk ~4.3 GB; working tree clean, all
 16 pending commits pushed to `origin/main`.
+
+## Ralph clean no-candidate exit (loop 776)
+
+Ran the loop-775 ralph test live: with every candidate blocked, the fresh
+iteration performed the live checks, appended a "No unblocked candidates"
+note to `docs/08-current-state.md`, and stopped without committing; ralph
+stopped after one iteration with "made no commit". The note was reverted and
+the harness made cleaner.
+
+The prompt now says: when every candidate is blocked, edit no files and reply
+with the single line `NO_UNBLOCKED_CANDIDATES`. `scripts/ralph.sh` detects the
+sentinel and exits **0** ("no unblocked candidates; stopping cleanly") only when
+`HEAD` and the tree are unchanged; a sentinel with changes or a no-commit
+iteration without the sentinel still exits **1**.
+
+Verified in a throwaway repo with fake opencode binaries: sentinel/no edits ->
+exit 0 and clean tree; sentinel + edit -> exit 1; silent no-commit -> exit 1;
+`bash -n scripts/ralph.sh` passed. `docs/08` still records that no unblocked
+candidates remain.

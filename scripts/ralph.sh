@@ -191,8 +191,8 @@ You have about __MINUTES__ minutes. Finish and commit before the budget runs
 out; if you cannot finish, stop at a clean boundary and leave the rest as the
 next candidate instead of half-editing files.
 
-If every candidate is blocked, append a "no unblocked candidates" note to
-docs/08-current-state.md and stop without committing. Reuse one
+If every candidate is blocked, edit no files: reply with the single line
+NO_UNBLOCKED_CANDIDATES and stop. Reuse one
 CARGO_TARGET_DIR, check disk before large builds, and build binaries with
 scripts/build-watchdog.py.
 PROMPT
@@ -262,6 +262,14 @@ while :; do
   if [ "$status" -ne 0 ]; then
     echo "ralph: iteration $i exited $status; inspect $log" >&2
     exit "$status"
+  fi
+  if grep -q "NO_UNBLOCKED_CANDIDATES" "$log"; then
+    if [ "$before" = "$after" ] && [ -z "$(git status --porcelain)" ]; then
+      echo "ralph: no unblocked candidates; stopping cleanly"
+      break
+    fi
+    echo "ralph: sentinel reported but HEAD or the tree changed; stopping (inspect $log)" >&2
+    exit 1
   fi
   if [ "$before" = "$after" ]; then
     echo "ralph: iteration $i made no commit; stopping (inspect $log)" >&2
