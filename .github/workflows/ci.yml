@@ -42,6 +42,8 @@ jobs:
       - run: python3 scripts/test-fleet-rehearsal.py
       - run: python3 -m py_compile scripts/capacity-plan.py scripts/test-capacity-plan.py
       - run: python3 scripts/test-capacity-plan.py
+      - run: python3 -m py_compile scripts/secret-scan.py scripts/release-artifacts.py scripts/test-secret-scan.py
+      - run: python3 scripts/test-secret-scan.py
 
   lightweight:
     name: CLI, MCP, gateway
@@ -78,7 +80,7 @@ jobs:
       - run: python3 ../../scripts/provider-release.py --version 0.0.0-ci --platforms linux_amd64 --output ../../dist/provider-ci
 
   sbom:
-    name: SBOM (CycloneDX)
+    name: SBOM and secret scan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -87,6 +89,11 @@ jobs:
         with:
           name: sbom-cyclonedx
           path: dist/sbom.cdx.json
+      - run: python3 scripts/secret-scan.py --output dist/secret-scan.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: secret-scan-report
+          path: dist/secret-scan.json
 
   heavy:
     name: Control plane + operator

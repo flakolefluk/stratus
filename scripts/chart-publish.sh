@@ -5,8 +5,11 @@
 #   STRATUS_CHART_REGISTRY=127.0.0.1:5050/stratus make chart-publish
 #   STRATUS_CHART_PLAIN_HTTP=1 ...        # force plain HTTP (local registries)
 #
-# The default is the public path the README advertises. Nothing here publishes
-# to a public registry by itself; credentials/decisions stay with the operator.
+# The chart package ships with a CycloneDX SBOM, a secret-scan report,
+# release-manifest.json, SHA256SUMS, and a release tarball in dist/.
+# The default registry is the public path the README advertises. Nothing here
+# publishes to a public registry by itself; credentials/decisions stay with the
+# operator.
 
 set -eu
 
@@ -31,10 +34,18 @@ echo "packaging $CHART $VERSION"
 helm package "$CHART" -d "$artifacts" >/dev/null
 package="$artifacts/stratus-$VERSION.tgz"
 
+echo "attaching SBOM, secret scan, manifest, and checksums"
+python3 scripts/release-artifacts.py \
+    --version "$VERSION" \
+    --output "$artifacts" \
+    --artifact "$package"
+
 echo "pushing $package to oci://$REGISTRY"
 helm push "$package" "oci://$REGISTRY" "${plain_http[@]}" >/dev/null
 
 echo "verifying oci://$REGISTRY/stratus:$VERSION"
 helm show chart "oci://$REGISTRY/stratus" --version "$VERSION" "${plain_http[@]}" >/dev/null
 
+echo "release artifacts in $artifacts:"
+ls -1 "$artifacts" | sed 's/^/  /'
 echo "published and read back oci://$REGISTRY/stratus:$VERSION"

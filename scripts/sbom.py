@@ -169,16 +169,22 @@ def main() -> int:
     arguments = parser.parse_args()
 
     document = build()
-    output = ROOT / arguments.output
+    output = pathlib.Path(arguments.output)
+    if not output.is_absolute():
+        output = ROOT / output
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(document, indent=2) + "\n")
 
     components = document["components"]
     locks = len(lockfiles())
     go_modules = len(go_components())
+    try:
+        shown = output.relative_to(ROOT).as_posix()
+    except ValueError:
+        shown = str(output)
     print(
         "wrote {} ({} components: {} from {} Cargo.lock files, {} Go modules)".format(
-            output.relative_to(ROOT), len(components), len(components) - go_modules, locks, go_modules
+            shown, len(components), len(components) - go_modules, locks, go_modules
         )
     )
 

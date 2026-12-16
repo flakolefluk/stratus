@@ -143,6 +143,13 @@ Leave a digest empty to fall back to its `tag`. Keep `controlPlane.replicas=1`
 until the first install finishes: the migration runs in an init container, so
 two starting pods would race it.
 
+`make chart-publish` also writes the release supply-chain artifacts next to the
+chart package in `dist/` (`sbom.cdx.json`, `secret-scan.json`,
+`release-manifest.json`, `SHA256SUMS`, and
+`stratus-<version>-release.tar.gz`); verify them with
+`cd dist && shasum -a 256 -c SHA256SUMS` before installing. The chart README
+lists each file and how to consume it.
+
 For private images, create the pull secret and set
 `imagePullSecrets` through the environment registry API after the console is up,
 or add the secret to the default ServiceAccount before installing.

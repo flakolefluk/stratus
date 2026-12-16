@@ -111,7 +111,7 @@ make check-heavy   # control plane + operator
 
 | Area | Stub | M1/M2 |
 |---|---|---|
-| Build service | Git repositories build in a per-deployment Job (clone + generated Dockerfile + ephemeral BuildKit) and deploy → Zot; GitHub tokens connect per organization (manual or OAuth App, loops 421/429) for repository picks and private clones; prebuilt images still deploy without a build; build Jobs share a BuildKit cache PVC (loop 426) and CycloneDX SBOMs are generated in CI (loop 504) | Remote builders, cosign signing |
+| Build service | Git repositories build in a per-deployment Job (clone + generated Dockerfile + ephemeral BuildKit) and deploy → Zot; GitHub tokens connect per organization (manual or OAuth App, loops 421/429) for repository picks and private clones; prebuilt images still deploy without a build; build Jobs share a BuildKit cache PVC (loop 426) and CycloneDX SBOMs are generated in CI (loop 504) plus attached with secret-scan reports to chart/provider releases (loop 770) | Remote builders, cosign signing |
 | Operator | Reconciles Environment, Reverb, Database, Cache, Queue, Preview | App/build path, backups |
 | Gateway | Host routing, CR routes, wake, HTTP + WebSocket proxy, response cache with per-host, per-tag, and per-URL purge, TLS termination, blocked path prefixes (458), request body limits (460) | WAF/cache rules |
 | Identity | Password login, password reset, two-step email codes, OIDC SSO with PKCE/provisioning (loop 428), owner/admin/manager/developer/member/finance/restricted/viewer roles (loops 481/482), SCIM 2.0 user provisioning and role groups (loops 483/484), SAML 2.0 SP (Redirect/POST), IdP-initiated login, SP/IdP single logout, and replay protection (loops 485-490), named custom roles with explicit permission sets (loops 491/502), per-resource preview policies (loop 493), organization-scoped tokens (loop 494) | — |
@@ -142,7 +142,8 @@ make check-light  # CLI, MCP, gateway (gateway tests included)
 make check-heavy  # control plane + operator
 make yaml         # parse deploy/ + packages/ YAML
 make sbom         # write and validate dist/sbom.cdx.json
-make chart-publish # package and push the chart to an OCI registry
+make secret-scan  # scan tracked files for committed credentials
+make chart-publish # package with SBOM/scan/manifest/bundle and push the chart
 make chart-sign   # sign the published chart with cosign and verify it
 make helm-lint    # if helm is installed
 sh -n deploy/install/k3s.sh

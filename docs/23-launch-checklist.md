@@ -11,8 +11,11 @@
 - [ ] **blocked — decision** Put Zot/BuildKit in the install path (today the
   local harness loads binaries directly).
 - [ ] **blocked — OIDC** Keyless cosign signing and verification in the chart.
-- [ ] SBOM generation and secret scan in CI are present (`make ci`); attach
-  them to the release.
+- [x] SBOM generation and secret scan in CI are present (`make ci`); attach
+  them to the release. `scripts/secret-scan.py` writes a redacted JSON report
+  and fails closed; `scripts/release-artifacts.py` wires the SBOM, scan,
+  manifest, checksums, and release bundle into `make chart-publish` and the
+  provider release workflow (loop 770; verified against a local OCI registry).
 - [x] Pin first-party image digests in the chart (`image.digest`,
   `gateway.image.digest`, `operator.image.digest`,
   `operator.wakeProxyImage.digest`) and document the upgrade path in `docs/12`

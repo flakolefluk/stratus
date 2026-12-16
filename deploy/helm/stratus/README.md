@@ -125,6 +125,32 @@ automatically for `127.0.0.1`/`localhost` and can be forced with
 published tag; it does not log in to a registry, so credentials remain an
 operator decision.
 
+`make chart-publish` also writes the release supply-chain artifacts into
+`dist/` before pushing (the push aborts if the secret scan finds anything):
+
+- `dist/stratus-<version>.tgz` — the Helm chart package.
+- `dist/sbom.cdx.json` — CycloneDX 1.5 SBOM from `scripts/sbom.py` (every
+  `Cargo.lock` plus the provider's `go.sum`).
+- `dist/secret-scan.json` — scan report from `scripts/secret-scan.py` with
+  redacted previews; `status` must be `clean`.
+- `dist/release-manifest.json` — version, SBOM/scan summaries, and sizes and
+  SHA-256 digests of every artifact.
+- `dist/SHA256SUMS` — checksums over the artifacts and manifest.
+- `dist/stratus-<version>-release.tar.gz` — the chart, SBOM, scan report,
+  manifest, and checksums in one tarball.
+
+Verify a downloaded release directory and feed the SBOM to a scanner:
+
+```sh
+cd dist && shasum -a 256 -c SHA256SUMS   # or sha256sum -c SHA256SUMS
+python3 -c 'import json; d=json.load(open("sbom.cdx.json")); print(d["bomFormat"], len(d["components"]))'
+tar -xzf stratus-0.1.0-release.tar.gz -C /tmp/stratus-release
+```
+
+The Terraform provider release workflow uses the same
+`scripts/release-artifacts.py` packaging and attaches the SBOM, secret scan,
+manifest, checksums, and release tarball to its draft GitHub release.
+
 ## Signing
 
 `make chart-sign` signs the published tag with cosign and verifies it:

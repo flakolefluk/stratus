@@ -71,7 +71,10 @@
 ## 7. Supply chain
 
 - [ ] Pin image digests; sign images (cosign; keyless needs OIDC).
-- [ ] Run SBOM/secret scans from `make ci` on every release.
+- [x] Run SBOM/secret scans from `make ci` on every release: `make sbom` and
+  `make secret-scan` run in `make ci`, and `scripts/release-artifacts.py`
+  attaches both (with a manifest, `SHA256SUMS`, and a bundle) to chart and
+  provider releases (loop 770).
 - [ ] Build only in isolated pods/Jobs; no tenant code on the control plane.
 - [ ] Keep Rust/framework dependencies patched; review `cargo deny`/audit where
   available.

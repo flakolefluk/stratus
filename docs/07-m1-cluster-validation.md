@@ -10937,3 +10937,47 @@ Verified live on kind (`kind-stratus`):
   database, and audit rows were removed afterwards; production remained scaled
   to 0. Tests **318** control-plane (471 total); 6 pods, 0 Jobs, staging
   HTTP/HTTPS **200**, disk ~5.8 GiB.
+
+## Release supply-chain artifacts (loop 770)
+
+Closed the `docs/23` section 1 item "SBOM generation and secret scan in CI are
+present (`make ci`); attach them to the release".
+
+- Added `scripts/secret-scan.py`: dependency-free scan of tracked files (or
+  `--path`), skipping lockfiles and built dashboard assets; high-signal rules
+  for private keys, `stratus_` tokens, AWS/GitHub/Slack/OpenAI/Google/JWT
+  formats plus a placeholder-filtered generic secret assignment rule. It writes
+  `dist/secret-scan.json` with redacted previews only and exits non-zero on
+  findings. Known public fixtures (the SAML test RSA key, AWS SigV4 example
+  key, placeholder values) are allowlisted.
+- Added `scripts/release-artifacts.py`: runs `scripts/sbom.py --check` and the
+  secret scan, copies release artifacts into the output directory, writes
+  `release-manifest.json` (version, component count, scan status, sizes and
+  SHA-256 digests) and `SHA256SUMS`, and bundles everything as
+  `stratus-<version>-release.tar.gz`. Any scan finding aborts packaging.
+- `scripts/chart-publish.sh` now attaches the SBOM, scan report, manifest,
+  checksums, and release bundle in `dist/` before pushing the chart to OCI.
+  `.github/workflows/provider-release.yml` uses the same packaging for the
+  provider draft release; CI (`ci.yml`, `images.yml`) and `make ci` run the
+  secret scan and `scripts/test-secret-scan.py` (6 offline tests).
+- Updated `deploy/helm/stratus/README.md` (artifact list and consumption),
+  `docs/12`, `docs/06`, `docs/10`, `docs/20`, `docs/23`, `docs/26`.
+
+Verified live against a throwaway local Zot on `127.0.0.1:5051` (the dev Zot
+was stopped and restored to its stopped state; its catalog still has only
+`siren` + `stratus/rust`):
+
+- `STRATUS_CHART_REGISTRY=127.0.0.1:5051/stratus make chart-publish` wrote
+  `sbom.cdx.json` (802 components: 711 Rust from 10 lockfiles + 91 Go),
+  `secret-scan.json` (`status=clean`, 618 files, 0 findings),
+  `release-manifest.json` (version 0.1.0, 3 artifacts), `SHA256SUMS`, and
+  `stratus-0.1.0-release.tar.gz` (5 files); pushed and read back
+  `stratus/stratus:0.1.0` (digest
+  `sha256:55d9334276d03b21fc3c0b34e4471e01227d1b88fe17cab2c8615b07a30e168b`),
+  and the probe catalog listed `stratus/stratus` tag `0.1.0`.
+- `shasum -a 256 -c SHA256SUMS` reported OK for all four checksummed files;
+  `scripts/chart-check.sh`, `scripts/test-secret-scan.py` (6), capacity-plan
+  tests, fleet-rehearsal tests, `bash -n`, and `py_compile` all passed.
+- Cleaned up the probe Zot container and `dist/`; no Rust rebuild or migration.
+  Live checks after cleanup: 6 pods, 0 Jobs, health/staging/HTTPS **200**,
+  disk ~3.8 GiB free.

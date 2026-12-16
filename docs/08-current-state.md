@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **769 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **770 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -172,6 +172,7 @@
 > - **767** break-glass admin recovery and sealing key rotation
 > - **768** credential lifecycle audit coverage
 > - **769** image digest pinning and upgrade-path docs
+> - **770** secret scan, SBOM, manifest, checksums, and release bundle in chart/provider packaging
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -228,8 +229,10 @@
   postgres, valkey), 0 Jobs; health/staging/HTTPS all **200**; staging runs
   deployment 249; production is scaled to 0; no managed
   databases; cluster registry empty; only `siren` installed (all probes and
-  approvals cleaned); Zot catalog `siren` + `stratus/rust`; cert-manager
-  v1.21.3 with the `stratus-ca` issuer; disk **~5.8 GB**; control plane
+  approvals cleaned); Zot container `stratus-zot` exists with catalog `siren`
+  + `stratus/rust` (stopped after the loop-770 probe; start with
+  `docker start stratus-zot`); cert-manager
+  v1.21.3 with the `stratus-ca` issuer; disk **~3.8 GB**; control plane
   rebuilt/restarted at loop 768; operator restarted at loop 767 with the same
   `/tmp/stratus-key` (mode 0600; the loop-767 rotation rehearsal ended restored
   to the original K0 key and no previous key); kubectl context
@@ -262,7 +265,7 @@
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
 - **Tests:** 318 control-plane + 31 operator (471 total), secrets 10, 9 Go provider unit tests + 2 acceptance,
-  290 MCP tools, CLI 5, fleet rehearsal 2; Rust client 240 models / 360 methods; 360 REST
+  290 MCP tools, CLI 5, fleet rehearsal 2, secret-scan/release-artifacts 6; Rust client 240 models / 360 methods; 360 REST
   operations, 261 schemas, 306 CLI commands, 13 MCP resources, 11 prompts.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
@@ -288,6 +291,24 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 770 shipped:** release supply-chain artifacts (`docs/23` section 1
+  bullet closed). Added `scripts/secret-scan.py` (tracked-file scan with
+  redacted JSON report, placeholder/fixture allowlists, non-zero exit on
+  findings), `scripts/release-artifacts.py` (runs SBOM + secret scan, copies
+  artifacts, writes `release-manifest.json` and `SHA256SUMS`, builds
+  `stratus-<version>-release.tar.gz`, aborts on any finding), and
+  `scripts/test-secret-scan.py` (6 offline tests). `scripts/chart-publish.sh`
+  attaches the artifacts in `dist/` before pushing; the provider release
+  workflow uses the same packaging for its draft release; CI (`ci.yml`,
+  `images.yml`) and `make ci` run the scan and tests; `make secret-scan` added.
+  Fixed `scripts/sbom.py` to accept absolute output paths and made
+  `skipped_path` deterministic. Docs 06/10/12/20/23/26, chart README, and
+  docs/07 updated. Verified against probe Zot on `127.0.0.1:5051`: SBOM 802
+  components, scan clean over 618 files, manifest 3 artifacts, 5-file bundle,
+  chart pushed/read back `stratus/stratus:0.1.0`, `shasum -a 256 -c` OK;
+  probe container, `dist/`, and dev Zot restored (stopped); 6 pods, 0 Jobs,
+  health/staging/HTTPS 200, disk ~3.8 GB. No Rust rebuild; Rust tests unchanged
+  (318 control-plane / 471 total).
 - **Loop 769 shipped:** image digest pinning and upgrade-path docs (`docs/23`
   section 1 bullet closed). Added a `stratus.image` helper and `digest` values
   for all four first-party components (`image.digest`,
@@ -2766,11 +2787,13 @@ rehearsal plus per-token concurrency fix (loop 763), the per-cluster
 capacity plan with `scripts/capacity-plan.py` (loop 764), and the operations
 runbook rehearsals in `docs/36-operations-runbook.md` (loop 765), and the
 organization webhook delivery retry fix (loop 766), image digest pinning and
-upgrade-path documentation (loop 769). The next candidates are the
-publishing/cold-install blockers, with the registry decision still open in
-`docs/33-decision-log.md` and a fresh-host acceptance run still needed; for an
-unblocked loop, attach the SBOM and secret-scan artifacts to release packaging
-(docs/23 section 1). Keep the 750k stop rule in mind.
+upgrade-path documentation (loop 769), and SBOM/secret-scan/release bundle
+attachment to chart and provider packaging (loop 770). The next candidates
+are the publishing/cold-install blockers, with the registry decision still
+open in `docs/33-decision-log.md` and a fresh-host acceptance run still
+needed; for an unblocked loop, rehearse the v0.1 → v0.2 upgrade with
+migrations and rollback notes (docs/23 section 2). Keep the 750k stop rule in
+mind.
 
 ## Restart recipe
 
@@ -3583,18 +3606,20 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Loop 769 handoff — next unblocked candidate:** attach the SBOM and
-> secret-scan artifacts to release packaging (`docs/23` section 1): wire
-> `scripts/sbom.py` output and the CI secret scan into the release/chart
-> publish artifacts and document how to consume them. Publishing, keyless
-> cosign, and fresh-host install remain decision/host bound. Image digest
-> pinning + upgrade-path docs (loop 769, `docs/23` section 1), credential
-> lifecycle audit coverage (`docs/23` section 3, loop 768), break-glass admin
-> and key rotation (`docs/36` sections 6-7, loop 767), webhook delivery retry
-> (loop 766), runbook rehearsals (`docs/36`), capacity plan (`docs/35`), fleet
-> load rehearsal, per-token concurrency fix, DB saturation visibility,
-> local-image harness, admission image policy, pids preflight, and
-> control-plane backup/restore are now done.
+> **Loop 770 handoff — next unblocked candidate:** rehearse the v0.1 → v0.2
+> upgrade path with migrations and rollback notes (`docs/23` section 2, open
+> item): upgrade a throwaway release on kind from the current chart/state,
+> verify the init-container migrations and rollback/no-new-migration rules,
+> record the run in `docs/07`, and tighten `docs/28` from the result. Preview
+> SBOM/secret-scan artifacts are attached to chart and provider packaging
+> (loop 770, `docs/23` section 1); publishing, keyless cosign, and fresh-host
+> install remain decision/host bound. Image digest pinning + upgrade-path docs
+> (loop 769), credential lifecycle audit coverage (`docs/23` section 3, loop
+> 768), break-glass admin and key rotation (`docs/36` sections 6-7, loop 767),
+> webhook delivery retry (loop 766), runbook rehearsals (`docs/36`), capacity
+> plan (`docs/35`), fleet load rehearsal, per-token concurrency fix, DB
+> saturation visibility, local-image harness, admission image policy, pids
+> preflight, and control-plane backup/restore are now done.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the

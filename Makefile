@@ -14,6 +14,7 @@ help:
 	@echo "  make dev         Create a kind cluster and install the dev dependencies"
 	@echo "  make cluster     Create a k3d cluster (requires k3d)"
 	@echo "  make helm-lint   Lint the Helm chart (requires helm)"
+	@echo "  make secret-scan Scan tracked files for committed secrets (writes dist/secret-scan.json)"
 	@echo "  make chart-check Render and validate chart variants (requires helm)"
 	@echo "  make yaml        Parse all YAML files with Ruby"
 	@echo "  make install     Print the k3s install command"
@@ -64,6 +65,9 @@ provider-release:
 
 sbom:
 	python3 scripts/sbom.py --check
+
+secret-scan:
+	python3 scripts/secret-scan.py --output dist/secret-scan.json
 
 chart-publish:
 	bash scripts/chart-publish.sh

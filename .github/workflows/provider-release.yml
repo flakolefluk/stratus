@@ -26,11 +26,19 @@ jobs:
           python3 scripts/provider-release.py --version "$version" --output dist/provider
           cat dist/provider/*manifest.json
 
+      - name: Attach SBOM, secret scan, manifest, and checksums
+        run: |
+          version="${GITHUB_REF_NAME#terraform-provider/v}"
+          python3 scripts/release-artifacts.py --version "$version" \
+            --output dist/release --artifact dist/provider \
+            --bundle-name "stratus-provider-${version}-release.tar.gz"
+          cat dist/release/release-manifest.json
+
       - name: Publish a draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/provider/* \
+          gh release create "$GITHUB_REF_NAME" dist/release/* \
             --title "$GITHUB_REF_NAME" \
             --generate-notes \
             --draft
