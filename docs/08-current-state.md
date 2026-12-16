@@ -180,7 +180,8 @@
 > - **775** local release-candidate gate and verification index refresh
 > - **776** ralph clean no-candidate exit (`NO_UNBLOCKED_CANDIDATES`)
 > - **777** Laravel Rust 0.4 control-plane upgrade
-> - **778** Siren Laravel Rust 0.4 upgrade (compiling stage; live image pending)
+> - **778** Siren Laravel Rust 0.4 upgrade (compiling stage)
+> - **779** Siren Laravel Rust 0.4 live rollout (Zot restored, staging deployment 250)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -236,13 +237,18 @@
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
   control plane; 6 pods (`smoke`, `staging`, `staging-reverb`, gateway,
-  postgres, valkey), 0 Jobs; health/staging/HTTPS all **200**; staging runs
-  deployment 249; production is scaled to 0; no managed
-  databases; cluster registry empty; only `siren` installed (all probes and
-  approvals cleaned); Zot container `stratus-zot` is running but returns 503
-  because its bind-mounted storage `/Volumes/PortableSSD/stratus-zot/registry`
-  is missing, so `siren` + `stratus/rust` are not readable; cert-manager
-  v1.21.3 with the `stratus-ca` issuer; disk **~1.4 GB**; control plane
+  postgres, valkey), 0 Jobs; health/staging HTTP+HTTPS all **200**; staging runs
+  deployment 250 (`host.docker.internal:5050/siren:manual-250`, digest
+  `sha256:ae1055d3ce7b2d03f279813a6ae3b15c4f6b04d56f3145db230515bafebb29af`,
+  laravel-rust 0.4.0, `/api/version` `{"laravel":"0.4.0"}`); staging-reverb
+  stays on `host.docker.internal:5050/siren:manual-180`; production is scaled
+  to 0; no managed databases; cluster registry empty; only `siren` installed
+  (all probes and approvals cleaned); Zot container `stratus-zot` is running
+  on `127.0.0.1:5050` with a fresh SSD registry tree
+  (`/Volumes/PortableSSD/stratus-zot/registry`) and serves `siren`
+  (`manual-180`, `manual-250`) and `stratus/rust` (`1.100-bookworm`);
+  cert-manager v1.21.3 with the `stratus-ca` issuer; disk **~4.0 GB free**
+  on `/` (~3.5 GB free in the Docker VM); control plane
   rebuilt/restarted at loop 777 on laravel-rust 0.4.0, CLI/MCP last rebuilt
   at loop 772 (291 MCP tools); operator
   restarted at loop 767 with the same
@@ -256,11 +262,12 @@
   `rate_limit_per_minute`, org `api_requests_alerted_at`, audit `client`,
   audit-subscription `clients`, token `allowed_ips`, org `webhook_secret`,
   usage `environment_id`, application `approval_webhook_url` and sealed
-  `approval_webhook_secret`). Staging runs deployment 249 (`siren:linux`,
-  laravel-rust 0.2.0; Siren source is upgraded to 0.4.0 at commit `fd8ff84`
-  in `../laravel-rust` but its Linux image is not rebuilt yet); production is
-  scale-to-zero at 0. Docker images were pruned to recover disk;
-  rebuild local images with `make install-local` if needed. The CNPG operator and its
+  `approval_webhook_secret`). Production is scale-to-zero at 0 and keeps the
+  old `siren:linux` image in the kind node for wake. Docker images and old
+  probe images were pruned to recover disk; rebuild local images with
+  `make install-local` if needed, and `moby/buildkit:rootless` is loaded in
+  Docker for the next on-demand BuildKit start (the container was removed
+  after loop 779's build). The CNPG operator and its
   images are removed after loop 633; the local install harness re-installs
   them on demand. A remote MCP server is running on `127.0.0.1:8081`
   (`/tmp/stratus-mcp --http`); restart it with
@@ -305,6 +312,25 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 779 shipped:** Siren Laravel Rust 0.4 live rollout. Fixed the Zot
+  registry by copying the `siren`/`stratus` trees into a fresh
+  `/Volumes/PortableSSD/stratus-zot/registry` (the old exFAT/fskit bind mount
+  listed top-level dirs but failed every subdirectory read; dropped the 3.4 GB
+  `_trivy` cache), restarted `stratus-zot` (`/v2/_catalog` **200**), loaded the
+  cached `moby/buildkit:rootless` image from the kind node into Docker, and
+  started BuildKit on `127.0.0.1:1234`. Synced `../laravel-rust` (`fd8ff84`) to
+  `/tmp/siren-build-src`, built through the control plane
+  (`POST /api/environments/staging/deploy {}`), and pushed
+  `host.docker.internal:5050/siren:manual-250`
+  (`sha256:ae1055d3ce7b2d03f279813a6ae3b15c4f6b04d56f3145db230515bafebb29af`).
+  Deployment **250** succeeded with staging pod `staging-fb4cb8cc6-dw78m` 1/1
+  Running and `staging-reverb` on `manual-180`. Verified live: `/up` 200,
+  `/siren` HTTP 200 (4579 bytes, `Siren Demo status`), HTTPS 200, `/api/version`
+  `{"laravel":"0.4.0"}`, 6 pods, 0 Jobs. Cleaned up BuildKit container,
+  `registry.old`, and probe temp files; pruned old kind-node probe images and
+  kept `siren:linux` for production wake. Disk ~4.0 GB free host / ~3.5 GB
+  Docker VM. No Stratus code/tests changed (321 control-plane / 474 total);
+  docs/07/08/19 updated. Recreated `/tmp/stratus-token` as token `resume779`.
 - **Loop 778 shipped:** Siren Laravel Rust 0.4 upgrade (compiling/tested
   stage). In `../laravel-rust`, bumped `laravel-rust` from 0.2 to 0.4 (lockfile
   refreshed offline), renamed `AnyTransaction` to `Transaction` in all 14
@@ -2826,8 +2852,8 @@ variable to leave the dashboard open in local development.
   `TOKEN=stratus_resume_$(openssl rand -hex 12)`, insert
   `shasum -a 256` of it into `api_tokens (name, token_hash, scopes)` with
   `read,write`, and write `$TOKEN` to `/tmp/stratus-token`.
-- Token names in DB: `dev`, `cli-token`, `resume542` (recreated on
-  2026-12-11 after `/tmp/stratus-token` went missing)
+- Token names in DB: `dev`, `cli-token`, `resume542`, `resume779` (recreated
+  on 2026-12-16 after `/tmp/stratus-token` went missing)
 - If the token is lost:
   - restart without `STRATUS_AUTH_REQUIRED`, or
   - clear the table (`DELETE FROM api_tokens;`) and bootstrap a new token via
@@ -2887,8 +2913,10 @@ Staging's env carries `SERVER_HOST=0.0.0.0` and `SERVER_PORT=8080` from loop 351
 ## Resume prompt (after compaction)
 
 Read `AGENTS.md`, this file, then `docs/09-session-performance.md`. Run the
-restart recipe and live checks below. Current state: 6 pods, deployment 249 on
-staging, production at 0, 0 Jobs/approvals, CI/doctor green, disk ~6.1 GB. The
+restart recipe and live checks below. Current state: 6 pods, deployment 250 on
+staging (`host.docker.internal:5050/siren:manual-250`, laravel-rust 0.4.0),
+production at 0, 0 Jobs/approvals, CI/doctor green, disk ~4.0 GB free on the
+host / ~3.5 GB in the Docker VM, Zot restored on `127.0.0.1:5050`. The
 dashboard deliverables are complete (loops 705 and 735), and the local-image
 harness covers external Postgres, bundled CNPG (633), the bundled Zot registry
 (737), and BuildKit (738). The chart also has an opt-in admission-time image
@@ -2901,12 +2929,13 @@ capacity plan with `scripts/capacity-plan.py` (loop 764), and the operations
 runbook rehearsals in `docs/36-operations-runbook.md` (loop 765), and the
 organization webhook delivery retry fix (loop 766), image digest pinning and
 upgrade-path documentation (loop 769), and SBOM/secret-scan/release bundle
-attachment to chart and provider packaging (loop 770). The next candidates
-are the publishing/cold-install blockers, with the registry decision still
-open in `docs/33-decision-log.md` and a fresh-host acceptance run still
-needed; for an unblocked loop, rehearse the v0.1 → v0.2 upgrade with
-migrations and rollback notes (docs/23 section 2). Keep the 750k stop rule in
-mind.
+attachment to chart and provider packaging (loop 770), the Siren 0.4 live
+rollout (loop 779), and the v0.1 → v0.2 upgrade rehearsal (loop 771). No
+unblocked candidate remains: the next work is the publishing/cold-install
+blockers (registry decision still open in `docs/33-decision-log.md`, fresh-host
+acceptance, keyless cosign, multi-node HA, Actions billing, Laravel PHP
+runtime plan). If nothing new is unblocked, reply `NO_UNBLOCKED_CANDIDATES`
+and edit no files. Keep the 750k stop rule in mind.
 
 ## Restart recipe
 
@@ -3719,27 +3748,25 @@ vertical slice.
 > new starts, so a running loop finishes) and stops on a no-commit iteration.
 > See `docs/09-session-performance.md` → **Ralph mode**.
 >
-> **Shipped at loop 778:** Siren (`../laravel-rust`) upgraded from
-> `laravel-rust` 0.2.0 to 0.4.0 through tests (commit `fd8ff84`; 93 tests).
-> `laravel-rust-reverb` 0.4.0 remains single-process in-memory, so ADR-0006
-> sticky routing is unchanged. Docs/07/19 record the verification.
+> **Shipped at loop 779:** Siren Laravel Rust 0.4 live rollout. Zot's SSD
+> registry was rebuilt into a fresh directory (fixing the exFAT/fskit stale
+> bind mount that returned 503), BuildKit was started from the kind node's
+> cached `moby/buildkit:rootless` image, and `../laravel-rust` commit `fd8ff84`
+> was built and deployed to staging as deployment **250**
+> (`host.docker.internal:5050/siren:manual-250`, laravel-rust 0.4.0). Staging
+> HTTP/HTTPS 200, `/api/version` 0.4.0, 6 pods, 0 Jobs; details in docs/07/19
+> and the handoff above. Loop 778 had already upgraded Siren to 0.4.0 through
+> its 93 tests; `laravel-rust-reverb` 0.4.0 remains single-process in-memory,
+> so ADR-0006 sticky routing is unchanged.
 >
-> **Next candidate — finish the Siren 0.4 live rollout.** Restore the local
-> Zot registry storage (`/Volumes/PortableSSD/stratus-zot/registry` is missing,
-> so Zot returns 503) or otherwise supply the `stratus/rust:1.100-bookworm`
-> Linux builder image, build `siren:linux` from Siren commit `fd8ff84`, deploy
-> staging, and verify deployment health plus HTTP/HTTPS 200. This step is
-> currently environment-blocked on the builder image (Docker Hub pulls are
-> blocked and Zot storage is missing): if it is still blocked next loop and no
-> new unblocked candidate exists, reply `NO_UNBLOCKED_CANDIDATES`.
->
-> **Blocked/decision-bound items (unchanged):** publishing images/registry
-> decision, keyless cosign OIDC, fresh-host install, multi-node HA, DNS-01
-> creds, Actions billing, the Laravel PHP runtime plan (`docs/37`, gated on
-> the v0.1 Rust real-host install), and the Siren 0.4 Linux image rebuild
-> (needs the missing Zot data or Rust builder image). All other checklist work
-> is done (`docs/23` section 8 item 2 green at loop 775; loop 776 added the
-> ralph clean-exit sentinel).
+> **Next candidate — none unblocked.** All remaining work is blocked or
+> decision-bound: publishing images/registry decision, keyless cosign OIDC,
+> fresh-host install, multi-node HA, DNS-01 creds, Actions billing, and the
+> Laravel PHP runtime plan (`docs/37`, gated on the v0.1 Rust real-host
+> install). All other checklist work is done (`docs/23` section 8 item 2 green
+> at loop 775; loop 776 added the ralph clean-exit sentinel). If next loop
+> still has no new unblocked candidate, reply `NO_UNBLOCKED_CANDIDATES` and
+> edit no files.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the
@@ -3957,6 +3984,17 @@ vertical slice.
 > control plane reconnects after the DB forward is back. Always remove
 > `CARGO_TARGET_DIR` directories (`loopNNN-target`) and `~/.cargo/build` (the
 > Siren `build-dir` cache can regrow to 17 GB) before large builds.
+>
+> **Zot on the external SSD needs a fresh bind tree after a remount.** When
+> `/v2/_catalog` returns 503 and the container logs `Path not found:
+> /var/lib/registry/siren` (top-level `ls` works but subdirectory reads fail,
+> even after a container restart), copy the `siren` and `stratus` repo dirs
+> into a fresh `/Volumes/PortableSSD/stratus-zot/registry` directory, restart
+> `stratus-zot`, and drop the 3.4 GB `_trivy` cache. Loop 779 restored Zot this
+> way; it now holds `stratus/rust:1.100-bookworm`, `siren:manual-180`, and
+> `siren:manual-250`. `moby/buildkit:rootless` is loaded in Docker (Docker Hub
+> pulls are blocked); start the container on demand with the recipe in
+> **BuildKit full build setup**.
 >
 > **Retained logs are chunks, not a stream.** `log_archives` rows are capped at
 > `STRATUS_LOG_ARCHIVE_MAX_BYTES` (default 512 KB) and capture is incremental

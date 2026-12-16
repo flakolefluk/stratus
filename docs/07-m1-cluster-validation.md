@@ -11300,3 +11300,43 @@ Docker Hub pulls are blocked and the local Zot registry returns **503**
 because its bind-mounted storage path `/Volumes/PortableSSD/stratus-zot/registry`
 is missing. Restoring that builder image, building and deploying `siren:linux`
 is the next step.
+
+## Siren Laravel Rust 0.4 live rollout (loop 779)
+
+Restored the local Zot registry and rebuilt/deployed Siren from commit
+`fd8ff84` (Laravel Rust 0.4.0).
+
+- Zot was returning **503** even after restart because the external SSD
+  (exFAT/fskit) bind mount listed top-level entries but every subdirectory
+  read failed inside the container with `Path not found`. Copied the `siren`
+  and `stratus` repository trees into a fresh `/Volumes/PortableSSD/stratus-zot/registry`
+  directory (dropping the 3.4 GB `_trivy` cache), restarted `stratus-zot`, and
+  `/v2/_catalog` returned **200** with `siren` (`manual-180`) and
+  `stratus/rust` (`1.100-bookworm`).
+- Loaded the cached `moby/buildkit:rootless` image from the kind node into
+  Docker, started BuildKit on `127.0.0.1:1234`, synced `../laravel-rust`
+  (`fd8ff84`) to `/tmp/siren-build-src`, and deployed staging with a build
+  (`POST /api/environments/staging/deploy {}`).
+- BuildKit pulled the base image from Zot, ran `npm ci`, `npm run build`, and
+  `cargo build --release`, and pushed
+  `host.docker.internal:5050/siren:manual-250`
+  (`sha256:ae1055d3ce7b2d03f279813a6ae3b15c4f6b04d56f3145db230515bafebb29af`).
+- Deployment **250** reached `succeeded` (deploy command `siren migrate --force`
+  passed, rollout became ready). Staging pod `staging-fb4cb8cc6-dw78m` is
+  `1/1 Running` on the new image; `staging-reverb` remains on `manual-180`.
+
+Verified live on kind:
+
+```
+kubectl get deploy staging -> host.docker.internal:5050/siren:manual-250
+GET /up -> 200
+GET /siren (Host staging.siren.local) -> 200, 4579 bytes, "Siren Demo status"
+GET /siren HTTPS -> 200; GET /up HTTPS -> 200
+GET /api/version -> {"laravel":"0.4.0"}
+6 pods in default, 0 Jobs, 0 approvals; production remains scale-to-zero
+Zot tags: siren [manual-180, manual-250], stratus/rust [1.100-bookworm]
+cleanup: BuildKit container removed, registry.old and probe temp files removed
+disk: ~4.1 GB free on / (host), ~3.6 GB free in Docker VM
+```
+
+No Stratus code or tests changed (321 control-plane / 474 total).
