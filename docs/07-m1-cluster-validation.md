@@ -11719,3 +11719,61 @@ cleanup: app/env/resources/secrets deleted (cascade), phpfx DB dropped,
 Tests: php-image 1 (extended fixture checks); gateway wake test passes (33 lib
 + 15 bin). No control-plane/operator/CLI/MCP rebuild needed. Next: Phase 6
 queues/Horizon, scheduler, worker sizing.
+
+## Laravel PHP runtime Phase 6 — queues, scheduler, worker sizing (loop 787)
+
+Shipped `docs/37` Phase 6:
+
+- Added `services/runtime_commands.rs` in the control plane: Laravel PHP
+  environments default to `schedulerCommand: ["php","artisan","schedule:run"]`
+  on create unless overridden; the scheduler run API uses the configured
+  command or `php artisan schedule:run`, and `schedule:list` dispatches to
+  `php artisan schedule:list` for PHP (`laravel-rust` behavior unchanged).
+- New `php-laravel` queues default to
+  `["php","artisan","queue:work","--queue=<name>"]` in both dashboard and API
+  create paths; explicit `command` overrides are preserved (Horizon opt-in uses
+  `["php","artisan","horizon"]` and must stay awake, never paused/scaled to 0).
+- Operator queue worker Deployments inherit the environment CPU/memory
+  requests/limits, run non-root with `allowPrivilegeEscalation: false`, and get
+  a 90 s termination grace so the current job finishes on SIGTERM.
+- Fixture `artisan` now supports `schedule:run` and `queue:work`
+  (`--once`/`--stop-when-empty` records a row in `stratus_fixture_jobs`
+  via `DB_*` aliases; long-running mode prints started/idle and exits on
+  SIGTERM); `scripts/test-php-image.py` asserts the new commands.
+
+Verified live on kind (control plane + operator rebuilt via watchdog, restarted
+detached): built a throwaway fixture image `FROM` the Zot PHP base and pushed
+`stratus/php-fixture:phase6`; created `phpq6` (`php-laravel`) and environment
+`phpq6-env` (`scheduler: true`, `cpu_request: 100m`, `memory_limit: 256Mi`,
+`FIXTURE_RELEASE=phase6`, Postgres aliases to `stratus-postgres`). Results:
+
+```
+CR phpq6-env scheduler=true schedulerCommand=["php","artisan","schedule:run"]
+CronJob phpq6-env-scheduler command ["php","artisan","schedule:run"]
+POST /api/environments/phpq6-env/scheduler/run -> 200
+  audit/job log "fixture schedule:run ok"
+POST /api/environments/phpq6-env/schedule -> 200 command "php artisan schedule:list"
+  log "fixture schedule: no scheduled commands"
+kubectl create job --from=cronjob/phpq6-env-scheduler -> "fixture schedule:run ok"
+POST /api/applications/phpq6/queues (queue_name notifications) -> 200
+  spec.command ["php","artisan","queue:work","--queue=notifications"]
+Deployment phpq6-workers command ["php","artisan","queue:work","--queue=notifications"]
+  resources limits.memory=256Mi requests.cpu=100m grace=90
+  pod 1/1 Running, log "fixture queue:work started queue=notifications"
+POST commands "php artisan queue:work --queue=notifications --once" ->
+  log "fixture queue:work ok queue=notifications"; DB stratus_fixture_jobs
+  count=1 max(queue)=notifications; pod env APP_ENV/FIXTURE_RELEASE present
+```
+
+Cleanup: app deleted (204 cascades env/queue/CR/Deployment/CronJob/commands/
+secrets), fixture table dropped, Zot `stratus/php-fixture` manifest deleted and
+catalog back to `[siren, stratus/php, stratus/rust]`, local Docker fixture/base
+images and kind node fixture image removed, temp fixture dir removed; 6 pods,
+0 Jobs, health/staging HTTP+HTTPS 200, host disk ~4.7 GB free.
+
+Tests: control plane **339** (net +2: runtime command tests replace the moved
+`commands.rs` scheduler tests and add queue default tests), operator **32**
+(+1 sizing test, queue worker assertions extended); php-image 1 extended;
+fmt clean; clippy passes with pre-existing warnings in unrelated files.
+Next: Phase 7 Octane/FrankenPHP mode + worker sizing/override
+(deploy-time `schedule:list` wake capture is a follow-up).

@@ -204,6 +204,12 @@ def main() -> int:
     check("DB_HOST" in artisan and "DB_DATABASE" in artisan, "fixture migrate reads DB_* aliases")
     check("CREATE TABLE IF NOT EXISTS stratus_fixture_migrations" in artisan, "fixture migrate is idempotent")
     check("schedule:list" in artisan, "fixture artisan supports schedule:list")
+    check("schedule:run" in artisan and "fixture schedule:run ok" in artisan, "fixture artisan supports schedule:run")
+    check(
+        "queue:work" in artisan and "fixture queue:work ok" in artisan,
+        "fixture artisan supports queue:work",
+    )
+    check("stratus_fixture_jobs" in artisan, "fixture queue worker records processed jobs")
     check("$path === '/up'" in front, "fixture exposes /up")
     check("$path === '/env'" in front, "fixture exposes /env")
     check("$path === '/log'" in front, "fixture exposes /log")

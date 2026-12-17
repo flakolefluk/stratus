@@ -69,6 +69,7 @@ pub mod quotas;
 pub mod registry;
 pub mod resources;
 pub mod restart;
+pub mod runtime_commands;
 pub mod reverb;
 pub mod route_alerts;
 pub mod route_traffic;

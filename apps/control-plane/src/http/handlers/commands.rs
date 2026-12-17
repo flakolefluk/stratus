@@ -62,7 +62,7 @@ pub async fn schedule(environment: Environment) -> Response {
         Ok(application) => application,
         Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
     };
-    let command = scheduled_list_command(&spec, &application.slug);
+    let command = crate::services::runtime_commands::schedule_list_command(&application.runtime, &spec, &application.slug);
     let commands = match CommandTarget::for_environment(&environment).await {
         Ok(target) => target,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
@@ -89,20 +89,6 @@ pub async fn schedule_web(environment: Environment) -> Response {
     } else {
         response
     }
-}
-
-/// The command that lists the app's schedule: the configured scheduler binary,
-/// or the runtime spec's binary path for the application.
-fn scheduled_list_command(spec: &serde_json::Value, application: &str) -> String {
-    let binary = spec
-        .get("schedulerCommand")
-        .and_then(serde_json::Value::as_array)
-        .and_then(|command| command.first())
-        .and_then(serde_json::Value::as_str)
-        .map(ToString::to_string)
-        .unwrap_or_else(|| format!("/usr/local/bin/{application}"));
-
-    format!("{binary} schedule:list")
 }
 
 pub async fn index_json(environment: Environment) -> Response {
@@ -197,25 +183,4 @@ pub async fn destroy_web(environment: Environment, Params((_, name)): Params<(St
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::scheduled_list_command;
-    use serde_json::json;
 
-    #[test]
-    fn lists_with_the_configured_scheduler_binary() {
-        let spec = json!({ "schedulerCommand": ["/usr/local/bin/siren", "schedule:work"] });
-        assert_eq!(
-            scheduled_list_command(&spec, "siren"),
-            "/usr/local/bin/siren schedule:list"
-        );
-    }
-
-    #[test]
-    fn falls_back_to_the_runtime_binary_path() {
-        assert_eq!(
-            scheduled_list_command(&json!({}), "siren"),
-            "/usr/local/bin/siren schedule:list"
-        );
-    }
-}

@@ -193,16 +193,18 @@ pub async fn store_web(application: Application, Valid(form): Valid<CreateQueue>
 
     let max_workers = form.max_workers.unwrap_or(1);
     let min_workers = form.min_workers.unwrap_or(1).min(max_workers);
+    let queue_name = form.queue_name.clone().unwrap_or_else(|| "default".to_string());
+    let queue_command = default_queue_command(&application.runtime, &queue_name, form.command.clone());
 
     let mut spec = json!({
         "application": application.slug,
         "environment": form.environment,
-        "name": form.queue_name.unwrap_or_else(|| "default".to_string()),
+        "name": queue_name,
         "maxWorkers": max_workers,
         "minWorkers": min_workers,
         "fifo": form.fifo.unwrap_or(false),
         "keepAwake": form.keep_awake.unwrap_or(true),
-        "command": form.command.unwrap_or_default(),
+        "command": queue_command,
     });
     if let Some(alert_depth) = form.alert_depth {
         spec["alertDepth"] = json!(alert_depth);
@@ -260,16 +262,18 @@ pub async fn store(
 
     let max_workers = form.max_workers.unwrap_or(1);
     let min_workers = form.min_workers.unwrap_or(1).min(max_workers);
+    let queue_name = form.queue_name.clone().unwrap_or_else(|| "default".to_string());
+    let queue_command = default_queue_command(&application.runtime, &queue_name, form.command.clone());
 
     let mut spec = json!({
         "application": application.slug,
         "environment": form.environment,
-        "name": form.queue_name.unwrap_or_else(|| "default".to_string()),
+        "name": queue_name,
         "maxWorkers": max_workers,
         "minWorkers": min_workers,
         "fifo": form.fifo.unwrap_or(false),
         "keepAwake": form.keep_awake.unwrap_or(true),
-        "command": form.command.unwrap_or_default(),
+        "command": queue_command,
     });
     if let Some(alert_depth) = form.alert_depth {
         spec["alertDepth"] = json!(alert_depth);
@@ -375,6 +379,16 @@ pub async fn update(Params(queue): Params<String>, Valid(form): Valid<UpdateQueu
         Ok(None) => (StatusCode::NOT_FOUND, "queue not found").into_response(),
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     }
+}
+
+/// Explicit worker command wins; otherwise use the runtime's default
+/// (`php artisan queue:work --queue=<name>` for Laravel PHP, `./app
+/// queue:work` in the operator for Laravel Rust).
+fn default_queue_command(runtime: &str, queue_name: &str, explicit: Option<Vec<String>>) -> Vec<String> {
+    if let Some(command) = explicit.filter(|command| !command.is_empty()) {
+        return command;
+    }
+    crate::services::runtime_commands::queue_command(runtime, queue_name).unwrap_or_default()
 }
 
 fn queue_value_name(queue: &Value) -> Option<String> {
@@ -915,5 +929,31 @@ pub async fn destroy(Params(queue): Params<String>) -> Response {
             StatusCode::NO_CONTENT.into_response()
         }
         Err(error) => (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::default_queue_command;
+
+    #[test]
+    fn queue_commands_default_by_runtime_and_keep_explicit_overrides() {
+        assert_eq!(
+            default_queue_command("php-laravel", "notifications", None),
+            vec!["php", "artisan", "queue:work", "--queue=notifications"]
+        );
+        assert_eq!(
+            default_queue_command("laravel-rust", "default", None),
+            Vec::<String>::new()
+        );
+        let explicit = vec!["php".to_string(), "artisan".to_string(), "horizon".to_string()];
+        assert_eq!(
+            default_queue_command("php-laravel", "default", Some(explicit.clone())),
+            explicit
+        );
+        assert_eq!(
+            default_queue_command("php-laravel", "default", Some(vec![])),
+            vec!["php", "artisan", "queue:work", "--queue=default"]
+        );
     }
 }

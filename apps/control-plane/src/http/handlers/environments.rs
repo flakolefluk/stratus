@@ -2609,18 +2609,11 @@ pub async fn run_scheduler(environment: Environment) -> Response {
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error.to_string()).into_response(),
     };
 
-    let command = spec
-        .get("schedulerCommand")
-        .and_then(serde_json::Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(serde_json::Value::as_str)
-                .collect::<Vec<_>>()
-                .join(" ")
-        })
-        .filter(|command| !command.is_empty())
-        .unwrap_or_else(|| "./app schedule:run".to_string());
+    let application = match Application::find_or_fail(environment.application_id).await {
+        Ok(application) => application,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
+    };
+    let command = crate::services::runtime_commands::scheduler_run_command(&application.runtime, &spec);
 
     match commands.run(&environment.slug, &spec, &command).await {
         Ok(job) => {
@@ -2768,6 +2761,7 @@ async fn create_environment(application: Application, form: StoreEnvironment) ->
     let host = form.host.clone().unwrap_or_else(|| default_host(&form.slug));
     let image = form.image.clone();
     let (default_health_delay, default_health_period) = runtime_health_defaults(&application.runtime);
+    let default_scheduler_command = crate::services::runtime_commands::scheduler_command(&application.runtime);
 
     let environment = create!(Environment {
         application_id: application.id,
@@ -2820,7 +2814,10 @@ async fn create_environment(application: Application, form: StoreEnvironment) ->
             env: form.env.as_ref(),
             resources: form.resources.as_deref(),
             scheduler: form.scheduler,
-            scheduler_command: form.scheduler_command.as_deref(),
+            scheduler_command: form
+                .scheduler_command
+                .as_deref()
+                .or(default_scheduler_command.as_deref()),
             deploy_command: form.deploy_command.as_deref(),
             post_deploy_command: form.post_deploy_command.as_deref(),
             awake_start_utc: form.awake_start_utc.as_deref(),

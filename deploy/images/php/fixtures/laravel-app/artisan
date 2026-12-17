@@ -106,6 +106,74 @@ if ($command === 'migrate') {
     }
 }
 
+if ($command === 'schedule:run') {
+    echo "fixture schedule:run ok\n";
+    exit(0);
+}
+
+if ($command === 'queue:work') {
+    $queue = 'default';
+    $once = false;
+    foreach (array_slice($args, 1) as $arg) {
+        if (str_starts_with($arg, '--queue=')) {
+            $queue = substr($arg, 8);
+        }
+        if ($arg === '--once' || $arg === '--stop-when-empty') {
+            $once = true;
+        }
+    }
+    if ($once) {
+        $host = fixture_env('DB_HOST');
+        $database = fixture_env('DB_DATABASE');
+        if (!$host || !$database) {
+            fwrite(STDERR, "fixture queue:work: DB_HOST/DB_DATABASE missing\n");
+            exit(1);
+        }
+        try {
+            $dsn = sprintf(
+                'pgsql:host=%s;port=%s;dbname=%s',
+                $host,
+                fixture_env('DB_PORT', '5432'),
+                $database
+            );
+            $pdo = new PDO($dsn, fixture_env('DB_USERNAME', 'postgres'), fixture_env('DB_PASSWORD', ''), [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            ]);
+            $pdo->exec(
+                'CREATE TABLE IF NOT EXISTS stratus_fixture_jobs ('
+                . 'id serial PRIMARY KEY, queue text NOT NULL, '
+                . 'processed_at timestamptz NOT NULL DEFAULT now())'
+            );
+            $statement = $pdo->prepare('INSERT INTO stratus_fixture_jobs (queue) VALUES (?)');
+            $statement->execute([$queue]);
+            echo "fixture queue:work ok queue={$queue}\n";
+            exit(0);
+        } catch (Throwable $error) {
+            fwrite(STDERR, 'fixture queue:work failed: ' . $error->getMessage() . "\n");
+            exit(1);
+        }
+    }
+    echo "fixture queue:work started queue={$queue}\n";
+    $running = true;
+    if (function_exists('pcntl_async_signals')) {
+        pcntl_async_signals(true);
+        pcntl_signal(SIGTERM, function () use (&$running) {
+            $running = false;
+        });
+        pcntl_signal(SIGINT, function () use (&$running) {
+            $running = false;
+        });
+    }
+    while ($running) {
+        sleep(30);
+        if (function_exists('pcntl_signal_dispatch')) {
+            pcntl_signal_dispatch();
+        }
+    }
+    echo "fixture queue:work stopped queue={$queue}\n";
+    exit(0);
+}
+
 if ($command === 'schedule:list') {
     echo "fixture schedule: no scheduled commands\n";
     exit(0);

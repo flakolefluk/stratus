@@ -889,6 +889,11 @@ pub fn queue_deployment_for(queue: &Queue, environment: &Environment) -> Deploym
         command: Some(command),
         env: Some(env),
         env_from,
+        resources: environment_resources(environment),
+        security_context: Some(SecurityContext {
+            allow_privilege_escalation: Some(false),
+            ..Default::default()
+        }),
         ..Default::default()
     };
 
@@ -916,6 +921,12 @@ pub fn queue_deployment_for(queue: &Queue, environment: &Environment) -> Deploym
                     automount_service_account_token: Some(false),
                     containers: vec![container],
                     image_pull_secrets: image_pull_secrets_for(environment),
+                    security_context: Some(PodSecurityContext {
+                        run_as_non_root: Some(true),
+                        ..Default::default()
+                    }),
+                    // Give the worker time to finish the current job on SIGTERM.
+                    termination_grace_period_seconds: Some(90),
                     ..Default::default()
                 }),
             },
@@ -3743,7 +3754,59 @@ mod tests {
                 .map(|secret| secret.name.as_str())
                 == Some("siren-db-env"))
         );
+        assert_eq!(
+            container
+                .security_context
+                .as_ref()
+                .and_then(|context| context.allow_privilege_escalation),
+            Some(false)
+        );
+        assert_eq!(
+            pod.security_context
+                .as_ref()
+                .and_then(|context| context.run_as_non_root),
+            Some(true)
+        );
+        assert_eq!(pod.termination_grace_period_seconds, Some(90));
         assert!(deployment.metadata.owner_references.is_some());
+    }
+
+    #[test]
+    fn queue_workers_inherit_environment_sizing() {
+        let mut environment = environment();
+        environment.spec.cpu_request = Some("250m".to_string());
+        environment.spec.memory_limit = Some("512Mi".to_string());
+        let mut queue = Queue::new(
+            "siren-worker",
+            QueueSpec {
+                application: "siren".to_string(),
+                environment: "production".to_string(),
+                name: "default".to_string(),
+                fifo: false,
+                max_workers: 1,
+                min_workers: 1,
+                desired_workers: None,
+                paused: false,
+                alert_depth: None,
+                keep_awake: true,
+                command: vec!["php".to_string(), "artisan".to_string(), "queue:work".to_string()],
+                preview: true,
+                backend: "redis".to_string(),
+                sqs_url: None,
+                sqs_region: None,
+                sqs_endpoint: None,
+            },
+        );
+        queue.metadata.namespace = Some("default".to_string());
+
+        let deployment = queue_deployment_for(&queue, &environment);
+        let resources = deployment.spec.unwrap().template.spec.unwrap().containers[0]
+            .resources
+            .clone()
+            .expect("worker resources inherit the environment sizing");
+        let requests = resources.requests.unwrap();
+        assert_eq!(requests["cpu"].0, "250m");
+        assert_eq!(resources.limits.unwrap()["memory"].0, "512Mi");
     }
     #[test]
     fn sqs_queues_get_the_queue_url_and_credentials() {

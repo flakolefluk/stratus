@@ -44,8 +44,10 @@ with real credentials, keyless cosign, and a fresh-host acceptance run. See
   loop 784, Phase 4 `PHP_VERSION` base-image selection, PHP probe defaults
   and `DB_*`/`REDIS_*` resource aliases loop 785, Phase 5 deploy lifecycle
   fixture + live migrate/`/up`/aliases/config-cache/logs/zero-downtime
-  redeploy+rollback/scale-to-zero wake + gateway wake race fix loop 786;
-  next: Phase 6 queues/Horizon, scheduler, worker sizing).
+  redeploy+rollback/scale-to-zero wake + gateway wake race fix loop 786,
+  Phase 6 PHP `schedule:run`/`schedule:list` defaults, `queue:work
+  --queue=<name>` default, worker sizing/90s grace loop 787; next: Phase 7
+  Octane/FrankenPHP, plus deploy-time `schedule:list` wake capture).
 - Runtime catalog and per-runtime doctor rules.
 - ~~Fleet load test (many tokens, concurrent requests, approval storms,
   budget exhaustion) and capacity guidance.~~ Done (loop 763:

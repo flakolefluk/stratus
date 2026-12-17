@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **784 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **787 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -189,6 +189,7 @@
 > - **784** Laravel PHP runtime Phase 3 (real `php-entrypoint`: runtime-only `.env` 0600, storage/bootstrap dirs, runtime `artisan optimize`, memory-based PHP-FPM workers, Nginx+PHP-FPM supervision/log forwarding, graceful SIGTERM drain, `STOPSIGNAL SIGTERM`)
 > - **785** Laravel PHP runtime Phase 4 (`PHP_VERSION` 8.5/8.6 base-image selection + 422 guard, PHP `/up` probe defaults, managed/external/preview `DB_*`/`REDIS_*` resource aliases, migrate default verified)
 > - **786** Laravel PHP runtime Phase 5 (committed fixture app, live git build + default migrate, `/up` probes, resource aliases in `.env`, config cache, forwarded logs, zero-downtime redeploy/rollback, scale-to-zero wake, gateway wake-race fix)
+> - **787** Laravel PHP runtime Phase 6 (PHP `schedule:run` default + runtime-aware `schedule:list`/run, `queue:work --queue=<name>` default with explicit/Horizon override, worker pod env sizing/security/90s grace, fixture `schedule:run`/`queue:work`)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -243,7 +244,7 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (both rebuilt/restarted detached at loop 785 with the same
+  control plane (both rebuilt/restarted detached at loop 787 with the same
   `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`); 6 pods (`smoke`,
   `staging`, `staging-reverb`, gateway, postgres, valkey), 0 Jobs;
   health/staging HTTP+HTTPS all **200**; staging runs deployment 250 (`host.docker.internal:5050/siren:manual-250`, digest
@@ -257,7 +258,7 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784);
   cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~1.8 GB free** on `/` at loop 786
+  with the `stratus-ca` issuer; disk **~4.7 GB free** on `/` at loop 787
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
   restarted at loop 785 (PHP Phase 4, `STRATUS_BUILD_BASE_IMAGE_PHP` still set
@@ -297,7 +298,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **56**, **337** control-plane + 31 operator,
+- **Tests:** domain **56**, **339** control-plane + 32 operator,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 5, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 242 models / 362 methods; 362 REST
@@ -326,6 +327,23 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 787 shipped:** Laravel PHP runtime Phase 6. Added control-plane
+  `services/runtime_commands.rs` (PHP `schedulerCommand` default
+  `php artisan schedule:run`, runtime-aware scheduler run/list commands, PHP
+  queue default `php artisan queue:work --queue=<name>` with explicit
+  overrides preserved), queue worker pod env sizing/security/90 s grace in the
+  operator, and fixture `schedule:run`/`queue:work` support. Verified live on
+  kind with a throwaway fixture image: CR/CronJob `php artisan schedule:run`,
+  scheduler API/log `fixture schedule:run ok`, `schedule` API
+  `php artisan schedule:list`, queue CR/Deployment
+  `php artisan queue:work --queue=notifications` with limits `memory=256Mi`
+  requests `cpu=100m` grace 90, worker pod Running + started log, command
+  `php artisan queue:work --queue=notifications --once` -> `fixture
+  queue:work ok queue=notifications` and DB row; cleanup cascade + Zot/node/
+  docker images/table removed; 6 pods, 0 Jobs, health/staging HTTP/HTTPS 200,
+  disk ~4.7 GB. Tests: control plane **339**, operator **32**, php-image 1
+  extended. Next: Phase 7 Octane/FrankenPHP + worker sizing/override
+  (deploy-time `schedule:list` wake capture is a follow-up).
 - **Loop 786 shipped:** Laravel PHP runtime Phase 5. Added
   `deploy/images/php/fixtures/laravel-app/` (composer.json, executable
   `artisan` with migrate/optimize/schedule:list, `public/index.php` with
@@ -3984,19 +4002,26 @@ vertical slice.
 > (source + test; dev gateway binary not yet rebuilt). Details in `docs/07`
 > and the loop 786 entry above.
 >
-> **Next candidate — Laravel PHP runtime, Phase 6 (queues/Horizon, scheduler, worker sizing).**
-> Follow `docs/37` §5.4 / §6 item 4 / §8:
-> 1. Default scheduler command should be `php artisan schedule:run` for
->    `php-laravel` environments (operator currently defaults to
->    `./app schedule:run`); capture `schedule:list` output at deploy for wake
->    times if time allows.
-> 2. Queue worker default `php artisan queue:work --queue=<name>` (existing
->    worker/autoscaling surfaces), worker sizing/override and Horizon opt-in
->    notes per `docs/37`.
-> 3. Add unit tests + live verification with the fixture app, update
->    docs/37 Phase 6 status and docs/07/08/19/30/31.
+> **Shipped at loop 787 — Laravel PHP runtime, Phase 6 (queues/scheduler/worker sizing).**
+> PHP environments default to `php artisan schedule:run`; scheduler run/list
+> APIs are runtime-aware; queues default to `php artisan queue:work
+> --queue=<name>` with explicit/Horizon command override; queue workers inherit
+> environment CPU/memory sizing with non-root security and 90 s grace; fixture
+> supports `schedule:run`/`queue:work`. Details in `docs/07` and the loop 787
+> entry above.
 >
-> Keep disk headroom in mind (~3.2 GB free on `/`; use the SSD target
+> **Next candidate — Laravel PHP runtime, Phase 7 (Octane/FrankenPHP mode + worker sizing/override).**
+> Follow `docs/37` §5.1 (Octane phase 2) / §8 Phase 7:
+> 1. Add the Octane/FrankenPHP base variant and app setting/env toggle
+>    (`OCTANE_WORKERS`/override), running `php artisan octane:start` in place of
+>    FPM with worker sizing derived from memory.
+> 2. Keep FPM the default; add build-plan/runtime-spec docs, snapshot tests,
+>    and live fixture verification (zero-downtime/wake/health).
+> 3. Optional follow-up in the same area: deploy-time `schedule:list` capture
+>    for sleeping-environment wake times.
+> 4. Update docs/37 Phase 7 status and docs/07/08/19/30/31.
+>
+> Keep disk headroom in mind (~4.7 GB free on `/`; use the SSD target
 > `/Volumes/PortableSSD/stratus-release-target` and
 > `/Volumes/PortableSSD/stratus-ci-target`). `stratus/php:8.5-fpm-bookworm`
 > (Phase 3 entrypoint) is in local Zot. If a slice exceeds the iteration,

@@ -38,8 +38,14 @@
 > --force`, `/up` probes, runtime `.env` with `DB_*`/`REDIS_*` aliases from
 > external resources, config cache after `.env`, log forwarding, zero-downtime
 > v1->v2 redeploy and rollback, and scale-to-zero wake; gateway now skips
-> idle scale-down while a wake rollout is in flight. Next slice: Phase 6
-> (queues/Horizon, scheduler, worker sizing).** v0.1 remains Laravel Rust only
+> idle scale-down while a wake rollout is in flight.
+> Phase 6 (queues/Horizon, scheduler, worker sizing) shipped in loop 787:
+> PHP environments default to `php artisan schedule:run` and the dashboard/API
+> run and list actions dispatch `php artisan schedule:run`/`schedule:list`;
+> new queues default to `php artisan queue:work --queue=<name>` (explicit
+> commands such as `php artisan horizon` still win), and queue worker pods
+> inherit the environment CPU/memory sizing with a 90 s termination grace.
+> Next slice: Phase 7 (Octane/FrankenPHP mode + worker sizing/override).** v0.1 remains Laravel Rust only
 > (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`) and its launch
 > checklist is unchanged. Nothing here changes the v0.1 scope or acceptance
 > checklist.
@@ -360,6 +366,22 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
   environments (matching Laravel Cloud's introspection model), preserving
   existing scheduler APIs/UI/CLI/MCP; leave `onOneServer()` caveats in the
   doctor.
+- **Phase 6 shipped (loop 787):** control-plane runtime command defaults
+  (`services/runtime_commands.rs`): `php-laravel` environments get
+  `schedulerCommand: ["php","artisan","schedule:run"]` on create unless
+  overridden, the scheduler API runs the configured command (or
+  `php artisan schedule:run`) and `schedule:list` uses
+  `php artisan schedule:list`; new `php-laravel` queues default to
+  `["php","artisan","queue:work","--queue=<name>"]` with explicit `command`
+  overrides preserved (Horizon opt-in uses
+  `command: ["php","artisan","horizon"]` and must stay awake — do not pause
+  or scale Horizon/durable workers to zero). Queue worker Deployments inherit
+  the environment CPU/memory requests/limits (`worker sizing`), run non-root
+  with no privilege escalation, and have a 90 s termination grace so the
+  current job can finish on SIGTERM. The fixture artisan now supports
+  `schedule:run` and `queue:work` (`--once`/`--stop-when-empty` records a job
+  row). Deploy-time schedule capture remains follow-up work before sleeping
+  environments can wake on scheduled tasks.
 
 ## 6. Control plane, doctor and interface work
 
@@ -455,7 +477,7 @@ not every legacy version or Octane at once.
 | 3 | ~~Runtime entrypoint/container~~ (shipped loop 784): Nginx + PHP-FPM, `.env` renderer, logs, worker sizing, health, graceful stop, `STOPSIGNAL SIGTERM`; resource env aliases moved to Phase 4 | 3–4 |
 | 4 | ~~Deploy lifecycle wiring + PHP version setting + resource `DB_*`/`REDIS_*`/`REVERB_*` env aliases + import/export/detection/onboarding~~ (shipped loop 785): `PHP_VERSION` 8.5/8.6 base-image selection with 422 on unsupported versions, PHP `/up` probe defaults (10s/5s), migrate default verified, Database/Cache `DB_*`/`REDIS_*` aliases in operator + external attachments + preview branch sync | 2–3 |
 | 5 | ~~Deploy lifecycle: migrate default, config/optimize behavior, zero-downtime fixture, rollback/wake~~ (shipped loop 786): fixture app committed under `deploy/images/php/fixtures/laravel-app`, live git build + default migrate, `/up` probes, resource aliases in rendered `.env`, config cache, forwarded logs, zero-downtime redeploy/rollback, scale-to-zero wake; gateway skips idle scale-down during an in-flight wake | 1–2 |
-| 6 | Queues/Horizon + scheduler (`schedule:list` wake times, `schedule:run`/`work`), worker sizing | 2–3 |
+| 6 | ~~Queues/Horizon + scheduler + worker sizing~~ (shipped loop 787): PHP `schedule:run` default, runtime-aware scheduler run/list commands, `queue:work --queue=<name>` default with explicit/Horizon override, worker pod env sizing/security/90 s grace, fixture `schedule:run`/`queue:work`; deploy-time `schedule:list` wake capture remains follow-up | 2–3 |
 | 7 | Octane/FrankenPHP mode + worker sizing/override | 2–3 |
 | 8 | Per-runtime doctor rules + dashboard/CLI/MCP surfacing | 1–2 |
 | 9 | E2E fixtures, previews/scale-to-zero, live verification, docs/roadmap/support-matrix updates | 2–3 |
