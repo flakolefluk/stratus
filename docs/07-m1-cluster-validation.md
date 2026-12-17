@@ -12794,3 +12794,30 @@ free** on `/`.
 Tests: control plane **365** (+3 unit tests for URL precedence and counter
 parsing); fmt/clippy clean; control-plane release rebuilt via watchdog (85s)
 and restarted detached.
+
+## Rust client regeneration and `make ci` parity (loop 807)
+
+Closed the loop-806 follow-up so the committed Rust client matches its
+generator and the local CI mirror passes end to end again.
+
+- Regenerated `packages/api-client/rust/src/lib.rs` with
+  `python3 packages/api-client/generate-rust.py` and `cargo fmt`; the only
+  content change was removing the stale `#[serde(default)]` on
+  `BuildPlan.root_directory` (362 generated methods / 243 models, 5 client
+  tests pass).
+- `make ci` surfaced formatting drift left by loops 800/802/806 in
+  `apps/control-plane/src/http/handlers/queues.rs`,
+  `apps/control-plane/src/services/queue_redis.rs`,
+  `services/operator/src/reconciler.rs`, and
+  `services/operator/src/resources.rs`; normalized with `cargo fmt` (no
+  behavior change).
+- Verified: `STRATUS_CI_SKIP_DISK_CHECK=1
+  STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci` reached
+  **All CI checks passed** (domain 64, client 5, gateway 48, secrets 10,
+  control plane 365, operator 36, Terraform provider, SBOM/secret scan, docs
+  site, shell/YAML checks). Runs no longer require rebuilding the live
+  control-plane/operator binaries because only client generation and source
+  formatting changed.
+- Live re-check: API health 200 with token, staging HTTP/HTTPS 200, 6 default
+  pods, 0 Jobs, only `siren` app, disk **~3.0 GiB free** on `/` after the CI
+  run; no throwaway resources were created.

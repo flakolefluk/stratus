@@ -23,11 +23,7 @@ use crate::services::failed_jobs::{pod_host, url_host};
 /// Resolve the queue Redis URL. The environment's effective `REDIS_URL` wins
 /// over the process-level `STRATUS_QUEUE_REDIS_URL` override.
 pub fn resolve_url(spec: &Value, env_from: &[BTreeMap<String, String>]) -> Option<String> {
-    resolve_url_with(
-        spec,
-        env_from,
-        std::env::var("STRATUS_QUEUE_REDIS_URL").ok().as_deref(),
-    )
+    resolve_url_with(spec, env_from, std::env::var("STRATUS_QUEUE_REDIS_URL").ok().as_deref())
 }
 
 pub fn resolve_url_with(
@@ -35,8 +31,12 @@ pub fn resolve_url_with(
     env_from: &[BTreeMap<String, String>],
     override_url: Option<&str>,
 ) -> Option<String> {
-    crate::services::environments::resolve_variable(spec, "REDIS_URL", env_from)
-        .or_else(|| override_url.map(str::trim).filter(|url| !url.is_empty()).map(ToString::to_string))
+    crate::services::environments::resolve_variable(spec, "REDIS_URL", env_from).or_else(|| {
+        override_url
+            .map(str::trim)
+            .filter(|url| !url.is_empty())
+            .map(ToString::to_string)
+    })
 }
 
 async fn pod_for(scope: &ResourceScope, url: &str) -> Option<String> {
@@ -132,12 +132,7 @@ fn parse_count(output: &str) -> Result<usize, String> {
 }
 
 /// Sum the length of every candidate key for one queue.
-pub async fn depth(
-    scope: &ResourceScope,
-    connection: &str,
-    url: &str,
-    keys: Vec<String>,
-) -> Result<usize, String> {
+pub async fn depth(scope: &ResourceScope, connection: &str, url: &str, keys: Vec<String>) -> Result<usize, String> {
     if let Some(pod) = pod_for(scope, url).await {
         let mut depth = 0usize;
         for key in keys {
@@ -147,7 +142,10 @@ pub async fn depth(
         return Ok(depth);
     }
 
-    redis::manager().add_connection(connection, laravel::config::redis::ConnectionConfig::new(url.to_string()));
+    redis::manager().add_connection(
+        connection,
+        laravel::config::redis::ConnectionConfig::new(url.to_string()),
+    );
     let result = async {
         let mut connection = redis::connection(connection).map_err(|error| error.to_string())?;
         let mut depth = 0usize;
@@ -163,12 +161,7 @@ pub async fn depth(
 }
 
 /// Delete every candidate list key, returning how many jobs were pending.
-pub async fn purge(
-    scope: &ResourceScope,
-    connection: &str,
-    url: &str,
-    keys: Vec<String>,
-) -> Result<usize, String> {
+pub async fn purge(scope: &ResourceScope, connection: &str, url: &str, keys: Vec<String>) -> Result<usize, String> {
     if let Some(pod) = pod_for(scope, url).await {
         let mut pending = 0usize;
         for key in keys {
@@ -179,7 +172,10 @@ pub async fn purge(
         return Ok(pending);
     }
 
-    redis::manager().add_connection(connection, laravel::config::redis::ConnectionConfig::new(url.to_string()));
+    redis::manager().add_connection(
+        connection,
+        laravel::config::redis::ConnectionConfig::new(url.to_string()),
+    );
     let result = async {
         let mut connection = redis::connection(connection).map_err(|error| error.to_string())?;
         let mut pending = 0usize;

@@ -10,9 +10,9 @@ use k8s_openapi::api::networking::v1::NetworkPolicy;
 use k8s_openapi::api::policy::v1::PodDisruptionBudget;
 use k8s_openapi::api::rbac::v1::{Role, RoleBinding};
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
-use kube::{Resource, ResourceExt};
 use kube::api::{Api, ListParams, Patch, PatchParams};
 use kube::runtime::controller::Action;
+use kube::{Resource, ResourceExt};
 use serde_json::json;
 use tracing::{info, warn};
 
@@ -21,17 +21,17 @@ use crate::crd::{
     QueueStatus, Reverb, ReverbStatus,
 };
 use crate::resources::{
-    autoscaler_for, awake_window, backup_pvc, block_metadata, cache_auto_sleep, cache_deployment_for_with_replicas,
-    cache_direct_service_for, cache_env_secret_for, cache_service_for, cache_wake_deployment_for,
-    canary_deployment_for, canary_service_for, database_auto_sleep, database_backup_cronjob_for,
-    database_basebackup_cronjob_for, database_deployment_for_with_replicas, database_direct_service_for,
-    database_env_secret_for, database_extensions_job, database_hba_configmap, database_is_mysql, database_pvc_for,
-    database_replica_deployment_for_with_promotion, database_replica_pvc_for, database_replica_service_for,
-    database_secret_for, database_service_for, database_wake_deployment_for, database_wal_pvc_for,
-    deployment_for_with_replicas, egress_network_policy_for, environment_for_preview, merge_preview_secrets,
-    pod_disruption_budget_for, queue_deployment_for, reverb_deployment_for, reverb_service_for, schedule_wake_due,
-    scheduled_replicas, scheduler_active, scheduler_cronjob_for, service_for, wake_proxy_role,
-    wake_proxy_role_binding, wake_proxy_service_account, within_awake_window, PREVIEW_INHERITED_SECRET_KEYS,
+    PREVIEW_INHERITED_SECRET_KEYS, autoscaler_for, awake_window, backup_pvc, block_metadata, cache_auto_sleep,
+    cache_deployment_for_with_replicas, cache_direct_service_for, cache_env_secret_for, cache_service_for,
+    cache_wake_deployment_for, canary_deployment_for, canary_service_for, database_auto_sleep,
+    database_backup_cronjob_for, database_basebackup_cronjob_for, database_deployment_for_with_replicas,
+    database_direct_service_for, database_env_secret_for, database_extensions_job, database_hba_configmap,
+    database_is_mysql, database_pvc_for, database_replica_deployment_for_with_promotion, database_replica_pvc_for,
+    database_replica_service_for, database_secret_for, database_service_for, database_wake_deployment_for,
+    database_wal_pvc_for, deployment_for_with_replicas, egress_network_policy_for, environment_for_preview,
+    merge_preview_secrets, pod_disruption_budget_for, queue_deployment_for, reverb_deployment_for, reverb_service_for,
+    schedule_wake_due, scheduled_replicas, scheduler_active, scheduler_cronjob_for, service_for, wake_proxy_role,
+    wake_proxy_role_binding, wake_proxy_service_account, within_awake_window,
 };
 
 /// Apply the shared wake-proxy identity into a namespace.
@@ -435,7 +435,10 @@ async fn sync_preview_secrets(
         metadata: ObjectMeta {
             name: Some(secret_name.clone()),
             namespace: Some(namespace.to_string()),
-            annotations: Some(BTreeMap::from([(PREVIEW_INHERITED_SECRET_KEYS.to_string(), annotation)])),
+            annotations: Some(BTreeMap::from([(
+                PREVIEW_INHERITED_SECRET_KEYS.to_string(),
+                annotation,
+            )])),
             owner_references: preview.controller_owner_ref(&()).map(|owner| vec![owner]),
             ..Default::default()
         },

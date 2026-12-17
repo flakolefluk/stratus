@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **806 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **807 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -209,6 +209,7 @@
 > - **804** environment variable merge semantics (PUT `/variables` merges again; CLI `env-update --env` routes through it; PATCH `env` replace documented)
 > - **805** Laravel PHP Horizon against bundled managed Cache (operator `<cache>-env` REDIS_URL/REDIS_* aliases, failed-job retry FQDN pod host, live worker/job/retry/depth/autoscale on managed Valkey)
 > - **806** queue depth/purge/autoscale prefer the environment's REDIS_URL (attached resource secret) over `STRATUS_QUEUE_REDIS_URL` and run `redis-cli` in the matching Redis/cache pod, so managed caches work without a port-forward
+> - **807** regenerate the committed Rust client for `BuildPlan.root_directory` and restore `make ci` parity (fmt drift in control plane/operator)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -282,7 +283,7 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784,
   Phase 7 Octane entrypoint refreshed loop 788); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~3.6 GiB free** on `/` at loop 806
+  with the `stratus-ca` issuer; disk **~3.0 GiB free** on `/` at loop 807
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
   restarted at loop 806 (queue Redis env precedence + cache-pod exec), loop
@@ -331,7 +332,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **64**, **365** control-plane + 36 operator,
+- **Tests:** domain **64**, **365** control-plane + 36 operator, **5** generated Rust client,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 362 REST
@@ -360,6 +361,26 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 807 shipped:** restored generated-client and `make ci` parity. Ran
+  `python3 packages/api-client/generate-rust.py` + `cargo fmt`; the committed
+  `packages/api-client/rust/src/lib.rs` dropped the stale `#[serde(default)]`
+  on `BuildPlan.root_directory` (362 methods / 243 models; 5 client tests
+  pass). `make ci` then caught formatting drift from loops 800/802/806 in
+  `apps/control-plane/src/http/handlers/queues.rs`,
+  `apps/control-plane/src/services/queue_redis.rs`,
+  `services/operator/src/reconciler.rs`, and
+  `services/operator/src/resources.rs`; normalized with `cargo fmt` (no
+  behavior change). Verified with
+  `STRATUS_CI_SKIP_DISK_CHECK=1 STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci`
+  -> **All CI checks passed** (domain 64, client 5, gateway 48, secrets 10,
+  control plane 365, operator 36, Terraform provider, SBOM/secret scan, docs
+  site, shell/YAML checks). Live re-check: API health 200 with token, staging
+  HTTP/HTTPS 200, 6 default pods, 0 Jobs, apps `[siren]`, disk **~3.0 GiB
+  free** on `/`; no test resources created and no control-plane/operator
+  rebuild needed because only client generation and formatting changed. Next
+  candidate: run the committed `stock-laravel` fixture on PHP 8.6 (build/load
+  `stratus/php:8.6-fpm-bookworm`), then promote PHP 8.6 to the default runtime
+  spec version if the fixture passes (docs/37 §9 decision).
 - **Loop 806 shipped:** queue depth/purge/autoscale route through the
   environment's attached Redis. `services/queue_redis.rs` resolves the
   effective `REDIS_URL` (explicit env first, then attached resource/env
@@ -4756,14 +4777,23 @@ vertical slice.
 > added). Live probe verified env-update variable/secret merge and env-set
 > merge, then cleaned up.
 >
-> **Next candidate — Rust client regeneration / `make ci` parity.** Regenerate
-> the committed Rust client so `generate-rust.py` matches (`root_directory`
-> `serde(default)` drift) and rerun `make ci` (use
-> `STRATUS_CI_SKIP_DISK_CHECK=1 STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target`
-> if host space is tight). PHP runtime plan items 1-8 and the managed-cache
-> Horizon/queue follow-up are all shipped; remaining v0.1 blockers
-> (published images, real host, keyless cosign, multi-node HA, DNS-01,
-> Actions billing) are blocked/decision-bound.
+> **Shipped at loop 807 — Rust client regeneration / `make ci` parity.**
+> Regenerated `packages/api-client/rust/src/lib.rs` from `generate-rust.py`
+> (removing stale `serde(default)` on `BuildPlan.root_directory`), normalized
+> formatting drift in control-plane and operator source from loops 800/802/806,
+> and verified `STRATUS_CI_SKIP_DISK_CHECK=1
+> STRATUS_CI_TARGET=/Volumes/PortableSSD/stratus-ci-target make ci` passes
+> end to end.
+>
+> **Next candidate — PHP 8.6 stock Laravel fixture + default promotion.** The
+> PHP 8.5 fixture, Octane, Horizon, Reverb, previews, monorepo, private auth,
+> and negative/doctor acceptance all pass; Zot currently has
+> `stratus/php:{8.5-fpm-bookworm,8.5-octane-bookworm}`. Build/load
+> `8.6-fpm-bookworm` (and Octane variant if needed), run a live
+> `stock-laravel` deploy with `PHP_VERSION=8.6`, then promote 8.6 to the
+> default runtime-spec version if it passes (docs/37 §9 decision). Remaining
+> v0.1 blockers (published images, real host, keyless cosign, multi-node HA,
+> DNS-01, Actions billing) are blocked/decision-bound.
 >
 > Keep disk headroom in mind (~3.3 GB free on `/` at loop 803; use the SSD
 > target `/Volumes/PortableSSD/stratus-release-target` and

@@ -805,13 +805,7 @@ async fn purge_queue(scope: &crate::services::clusters::ResourceScope, queue: &s
         .ok_or_else(|| "queue environment has no REDIS_URL".to_string())?;
     let keys = crate::services::environments::queue_key_candidates(&spec, &env_from, &queue_name);
 
-    let deleted = crate::services::queue_redis::purge(
-        scope,
-        &format!("queue-purge-{queue}"),
-        &redis_url,
-        keys,
-    )
-    .await?;
+    let deleted = crate::services::queue_redis::purge(scope, &format!("queue-purge-{queue}"), &redis_url, keys).await?;
 
     crate::services::audit::record(
         "queue.purged",
