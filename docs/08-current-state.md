@@ -207,6 +207,7 @@
 > - **802** Laravel PHP stock fixture preview acceptance (live PR branch DB copy/refresh/drop, preview `.env`, isolated branch build, host routing, cleanup; operator now inherits base environment secrets into derived preview secrets with rotation/removal sync)
 > - **803** Laravel PHP Horizon fixture against external Valkey (worker deployment, job processing, failed-job API/CLI list + retry, queue autoscale 1->3->1; resource-secret env resolution and Laravel PHP Redis prefix/queue keys fixed)
 > - **804** environment variable merge semantics (PUT `/variables` merges again; CLI `env-update --env` routes through it; PATCH `env` replace documented)
+> - **805** Laravel PHP Horizon against bundled managed Cache (operator `<cache>-env` REDIS_URL/REDIS_* aliases, failed-job retry FQDN pod host matching, live worker/job/retry/depth/autoscale on managed Valkey)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -261,9 +262,9 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane rebuilt/restarted detached at loop 804 with the
-  same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; environment variable
-  merge semantics; earlier restarts loop 803/799/801); operator rebuilt and
+  control plane (control plane rebuilt/restarted detached at loop 805 with the
+  same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; failed-job pod-host
+  FQDN matching; earlier restarts loop 804/803/801/799); operator rebuilt and
   restarted detached at loop 800 with `/tmp/stratus-key` (scheduler CronJob
   waits for a deployed image), rebuilt/restarted at loop 802 (preview secrets);
   MCP restarted loop 792); 6 pods (`smoke`,
@@ -279,11 +280,11 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784,
   Phase 7 Octane entrypoint refreshed loop 788); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~3.3 GiB free** on `/` at loop 803
+  with the `stratus-ca` issuer; disk **~3.4 GiB free** on `/` at loop 805
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 803 (resource-secret env resolution + Laravel PHP Redis
-  queue key/prefix fixes; shuffled from loop 801), loop 799 (private npm build
+  restarted at loop 805 (managed-cache failed-job retry pod host; shuffled from
+  loop 804/803), loop 799 (private npm build
   secrets + dynamic registry npmrc +
   build failure guard; loop 798 private Composer build secrets; loop 797
   negative doctor fixtures + fix wording; loop 796 monorepo
@@ -327,7 +328,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **64**, **361** control-plane + 36 operator,
+- **Tests:** domain **64**, **362** control-plane + 36 operator,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 362 REST
@@ -356,6 +357,40 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 805 shipped:** Laravel PHP Horizon against a bundled managed `Cache`
+  resource (docs/37 §7 item 3 follow-up). Created operator-managed cache
+  `horizon-managed-cache` (`POST /api/applications/horizon-managed/caches`),
+  verified the operator created Deployment/Service/PVC/Secret and that the
+  `<cache>-env` Secret carries `REDIS_URL` plus `REDIS_HOST`/`REDIS_PORT`/
+  `REDIS_DB`/`REDIS_CACHE_DB`; attached it to `horizon-managed-main` with an
+  external Postgres database, git-built the committed stock Laravel fixture
+  (`8c838d8`) as deployment 284, and verified the pod env had all aliases,
+  `/up` HTTP+HTTPS 200, `/fixture` `queue_connection=redis`/`horizon=true`,
+  and the `["php","artisan","horizon"]` queue worker processed
+  `managed-job`; a failing job appeared in `GET .../failed-jobs` and retried
+  after the fix (`managed-fail-retried`, `.24s`). Found and fixed a
+  managed-resource path bug: `failed_jobs::push_redis`/`pod_for` matched
+  pods by the full URL host, so operator-managed FQDNs
+  (`<name>.<ns>.svc.cluster.local`) never matched `<name>-...` pods and retry
+  fell back to a direct host connection that timed out (503); added
+  `pod_host` to strip the service domain (unit test) and used it for both DB
+  and Redis pod lookups. With the host dev `STRATUS_QUEUE_REDIS_URL` pointed
+  at a port-forward of the managed cache (temporary, restored after), a
+  60-job backlog showed depth 58 matching managed `LLEN` 58, dry/real
+  autoscale scaled 1->3, drained to 0, and real autoscale scaled 3->1;
+  cache stats API reported 111 keys/1.83M. Cleanup: app 204 removed
+  env/queue/db/cache CRs, Deployments, Pods, PVC and Service, `<cache>-env`
+  Secret gone, database `horizon_managed_php` dropped, Zot `horizon-managed`
+  manifest/dir removed (catalog `[siren, stratus/php, stratus/rust]`), node
+  `manual-284` image removed, git daemon/port-forward stopped, temp files
+  removed; 6 pods, 0 Jobs, apps `[siren]`, API health 200, staging HTTP/HTTPS
+  200, disk **~3.4 GiB free** on `/`. Tests control plane **362** (+1);
+  fmt clean; target test 4 passed; control-plane release rebuilt via watchdog
+  (78s) and restarted detached. Next candidate: route managed-Cache queue
+  depth/purge/autoscale through the cache pod and prefer the environment's
+  attached `REDIS_URL` over `STRATUS_QUEUE_REDIS_URL` (host-run dev no longer
+  needs to point the override at a throwaway port-forward; production already
+  resolves the secret URL in-cluster).
 - **Loop 804 shipped:** environment variable merge semantics. `PUT
   /environments/{environment}/variables` (and `import_variables`) now stages
   only the supplied keys (`merge_variable_changes`) so existing applied
@@ -4675,6 +4710,18 @@ vertical slice.
 > control-plane env resolution from attached resource secrets and Laravel PHP
 > Redis queue prefix/key conventions for failed jobs, depth, purge, and
 > autoscale. Details in `docs/07` and the loop 803 entry above.
+>
+> **Shipped at loop 805 — Laravel PHP Horizon against bundled managed
+> Cache.** Verified live on kind against an operator-managed Cache
+> (`horizon-managed-cache`): `<cache>-env` exposed `REDIS_URL` and all
+> `REDIS_*` aliases to the app and Horizon worker pods, deployment 284 built
+> and served `/up` HTTP+HTTPS 200 plus `/fixture` horizon/redis, Horizon
+> processed a job, surfaced a failed job, and retried it; depth 58 matched
+> the managed cache `LLEN`, autoscale 1->3->1 drained and scaled. Fixed
+> `failed_jobs` pod lookup to strip the managed service FQDN
+> (`.ns.svc.cluster.local`) before matching `<name>-...` pods, so retry
+> works against managed Cache/Database URLs (unit test). Details in `docs/07`
+> and the loop 805 entry above.
 >
 > **Shipped at loop 804 — environment variable merge semantics.** `PUT
 > /environments/{environment}/variables` and `import_variables` stage only the

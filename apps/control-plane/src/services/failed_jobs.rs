@@ -121,7 +121,7 @@ impl FailedJobs {
 
     async fn sql(&self, database_url: &str, sql: &str) -> Result<String, String> {
         let host = url_host(database_url).ok_or_else(|| "invalid DATABASE_URL".to_string())?;
-        let pod = self.pod_for(&host).await?;
+        let pod = self.pod_for(pod_host(&host)).await?;
 
         self.exec(
             &pod,
@@ -339,6 +339,7 @@ async fn push_redis(
     braced: bool,
 ) -> Result<(), String> {
     let host = url_host(redis_url).ok_or_else(|| "invalid REDIS_URL".to_string())?;
+    let host = pod_host(&host);
     let key = queue_key(prefix, braced, queue);
     let pods: Api<Pod> = Api::namespaced(client.clone(), namespace);
     let candidate = pods
@@ -424,6 +425,13 @@ async fn push_redis(
     result
 }
 
+/// Pod names carry only the service's first DNS label; strip any
+/// `.namespace.svc.cluster.local` suffix from a managed-resource URL host
+/// before matching pods by name.
+pub fn pod_host(host: &str) -> &str {
+    host.split('.').next().unwrap_or(host)
+}
+
 pub fn url_host(url: &str) -> Option<String> {
     let rest = url.split_once("://").map(|(_, rest)| rest).unwrap_or(url);
     let authority = rest.split('/').next()?;
@@ -448,7 +456,7 @@ pub fn split_row(row: &str) -> Option<(String, String, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{queue_key, split_row, url_host};
+    use super::{pod_host, queue_key, split_row, url_host};
 
     #[test]
     fn chooses_the_queue_key_for_the_runtime() {
@@ -474,6 +482,16 @@ mod tests {
             Some("cache.example.test")
         );
         assert_eq!(url_host("not a url"), Some("not a url".to_string()));
+    }
+
+    #[test]
+    fn strips_service_domain_from_pod_hosts() {
+        assert_eq!(
+            pod_host("horizon-managed-cache.default.svc.cluster.local"),
+            "horizon-managed-cache"
+        );
+        assert_eq!(pod_host("stratus-valkey"), "stratus-valkey");
+        assert_eq!(pod_host("10.244.0.5"), "10");
     }
 
     #[test]

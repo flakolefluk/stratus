@@ -12706,3 +12706,58 @@ cleanup: DELETE /api/applications/varmerge-probe -> 204 (env CR/Secret gone),
 Tests: control plane **361** (+1 `merges_variables_without_staging_removals`);
 fmt and clippy `-D warnings` clean; control-plane and CLI releases rebuilt via
 watchdog (75s/25s) and restarted detached.
+
+## Laravel PHP runtime — Horizon against bundled managed Cache (loop 805)
+
+Repeated the Horizon acceptance (docs/37 §7 item 3 follow-up) against a
+bundled operator-managed `Cache` instead of external Valkey:
+
+- `POST /api/applications/horizon-managed/caches` created the managed Cache
+  `horizon-managed-cache` (`256 MB`, `allkeys-lru`); the operator created its
+  Deployment, Service, PVC, and `<cache>-env` Secret. The Secret carried
+  `REDIS_URL=redis://horizon-managed-cache.default.svc.cluster.local:6379`
+  plus `REDIS_HOST`/`REDIS_PORT`/`REDIS_DB`/`REDIS_CACHE_DB`; the environment
+  pod and Horizon worker pod both received all aliases through `envFrom`.
+- Throwaway app `horizon-managed` (`php-laravel`) and env
+  `horizon-managed-main` (external Postgres database `horizon-managed-db`,
+  attached `[horizon-managed-db, horizon-managed-cache]`, 512Mi) git-built
+  the committed stock Laravel fixture (`8c838d8`) with BuildKit as deployment
+  **284** (`host.docker.internal:5050/horizon-managed:manual-284`).
+- Verified `/up` HTTP+HTTPS **200** and `/fixture` reporting
+  `release=managed-v1`, `db_ok=true`, `migrations=4`, `config_cached=true`,
+  `queue_connection=redis`, `horizon=true`. The queue
+  `horizon-managed-workers` ran `["php","artisan","horizon"]`, logged
+  `Horizon started successfully.`, and processed `managed-job`.
+- `fixture:fail --name managed-fail` produced `failed_jobs=1` and
+  `GET /api/environments/horizon-managed-main/failed-jobs` returned the
+  `RuntimeException` row. Found and fixed a managed-resource bug live:
+  `services/failed_jobs.rs` matched pods by the full URL host, so managed
+  FQDNs (`<name>.<ns>.svc.cluster.local`) never matched `<name>-...` pods and
+  `POST .../failed-jobs/1/retry` fell through to a direct host Redis connect
+  that timed out (503 `timed out`, 5.2 s). Added `pod_host` to strip the
+  service domain before pod matching (used by DB `pod_for` and Redis
+  `push_redis`; unit test `strips_service_domain_from_pod_hosts`); retry then
+  returned `200 {"retried":1,"queue":"default"}` in **0.24 s**, processed
+  `managed-fail-retried`, and `failed_jobs` dropped to 0.
+- With the host dev `STRATUS_QUEUE_REDIS_URL` temporarily pointed at a
+  port-forward of the managed cache (`56380`, restored to `56379` and the
+  control plane restarted after), a 60-job backlog
+  (`fixture:queue --name slow --count=60 --sleep=1`) showed
+  `GET /api/queues/horizon-managed-workers/depth` **58** matching the managed
+  cache `valkey-cli LLEN` **58**; dry and real `POST /api/queues/autoscale`
+  both reported depth 58 and desired 3, scaling 1->3 with 3 Ready pods. After
+  drain to depth 0 (managed cache LLEN 0), real autoscale scaled 3->1; all 60
+  slow jobs plus earlier jobs appeared in `/fixture` (93 events) and cache
+  stats read `1.83M` memory / 111 keys.
+
+Cleanup: `DELETE /api/applications/horizon-managed` returned 204 and removed
+the env/queue/db/cache CRs, Deployments, Pods, PVC, Service, and
+`horizon-managed-cache-env`; `horizon_managed_php` dropped; Zot
+`horizon-managed:manual-284` manifest deleted (catalog `[siren, stratus/php,
+stratus/rust]`); node `manual-284` image removed; git daemon and port-forward
+stopped; temp dirs/files removed; 6 pods, 0 Jobs, apps `[siren]`, API health
+200, staging HTTP/HTTPS 200, disk **~3.4 GiB free** on `/`.
+
+Tests: control plane **362** (+1 unit test); targeted test run 4 passed; fmt
+clean; control-plane release rebuilt via watchdog (78s) and restarted
+detached.
