@@ -12272,6 +12272,58 @@ Tests: domain **64** (+2), control plane **351** (+2), client 5 (updated
 BuildPlan model), php-image 1 extended; fmt/clippy clean. Control plane
 release rebuilt via watchdog (76s) and restarted detached.
 
+## Laravel PHP private Composer authentication live proof (loop 798)
+
+Shipped `docs/37` §7 item 7:
+
+- `services/build.rs::build_secret_values` maps declared BuildKit secret ids to
+  environment variables (`composer_auth` <- `COMPOSER_AUTH`, `npm_token` <-
+  `NPM_TOKEN`) using the effective environment view (`config_staging::
+  effective_env`, applied CR env plus staged pending env so a staged secret
+  reaches the release that applies it). Values never enter `BuildPlan`,
+  Dockerfile, or the temporary build `.env`.
+- `services/build_job.rs`: the in-cluster build Job writes active secrets to a
+  short-lived `<job>-secrets` Kubernetes Secret, mounts it read-only at
+  `/run/stratus-secrets` (mode 0440), passes
+  `--secret id=<id>,src=/run/stratus-secrets/<id>` to `buildctl`, deletes the
+  Secret with the Job (child names stay <=63 chars), and redacts both raw
+  secret values and JSON leaf strings from build logs/failure reasons.
+- Added committed fixture `deploy/images/php/fixtures/private-composer`
+  requiring `acme/private-lib` from `http://host.docker.internal:8765` with
+  snapshot checks in `scripts/test-php-image.py`.
+
+Verified live on kind with a local git daemon serving the fixture, a
+token-checking Composer repository stub (`401` without the bearer token, zip
+dist with it), `moby/buildkit:rootless` imported into the node, and throwaway
+app `php-private` + env `php-private-env`:
+
+```
+deploy 265/266 without auth -> build_failed, Composer: packages.json HTTP 401
+  (stub logged auth=missing)
+PATCH /api/environments/php-private-env stages COMPOSER_AUTH ->
+  deploy 269 -> succeeded (duration 26s)
+  image host.docker.internal:5050/php-private:manual-269
+  stub logged: GET /packages.json auth=ok 200
+               GET /dist/acme-private-lib-1.0.0.zip auth=ok 200
+pod: php -r autoload Acme\PrivateLib\Hello::message() -> private-lib-ok
+  vendor/acme/private-lib + composer.lock present in /workspace
+GET host php-private-env.siren.local /up HTTP 200 / HTTPS 200
+deployment logs API 14,647 bytes: token absent
+DB deployments.logs position('composer_private_tok' in logs) = 0 (268 and 269)
+Zot image scan (49 layers, config blob + gunzipped tar members):
+  token_hits=0; config Env has no COMPOSER_AUTH; private package files present
+cleanup: app delete 204 (env/CR/deployment/pods gone); Zot php-private
+  manifests + directory removed (catalog [siren, stratus/php, stratus/rust]);
+  node php-private + moby/buildkit images removed; stub/git daemon stopped;
+  temp dirs removed; 6 pods, 0 Jobs, apps [siren], staging HTTP/HTTPS 200,
+  disk ~4.9 GiB free
+```
+
+Tests: control plane **358** (+5: build secret mapping, Job secret
+mount/secret flags, log redaction, child-name limit, effective env); php-image
+1 extended; fmt/clippy clean. Control plane release rebuilt via watchdog (73s)
+and restarted detached.
+
 ## Laravel PHP negative/doctor fixtures (loop 797)
 
 Shipped `docs/37` §7 item 8:

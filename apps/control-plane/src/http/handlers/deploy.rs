@@ -9,8 +9,8 @@ use crate::models::{Application, Deployment, Environment};
 use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::build::{
-    BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, base_image_override, plan_for_runtime_with_root,
-    resolve_octane_workers, resolve_php_runtime, resolve_php_version,
+    BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, base_image_override, build_secret_values,
+    plan_for_runtime_with_root, resolve_octane_workers, resolve_php_runtime, resolve_php_version,
 };
 use crate::services::build_job::InClusterBuildBackend;
 use crate::services::deployment::{DatabaseDeploymentStore, OperatorDeployTarget};
@@ -651,10 +651,17 @@ async fn start_deployment(
     let build_env = if stratus_domain::RuntimeKind::parse(&application.runtime)
         == Some(stratus_domain::RuntimeKind::LaravelPhp)
     {
-        crate::services::environments::EnvironmentTarget::with_client(cluster.client.clone(), cluster.namespace.clone())
-            .variables(&environment.slug)
-            .await
-            .unwrap_or_default()
+        let applied = crate::services::environments::EnvironmentTarget::with_client(
+            cluster.client.clone(),
+            cluster.namespace.clone(),
+        )
+        .variables(&environment.slug)
+        .await
+        .unwrap_or_default();
+        crate::services::config_staging::effective_env(
+            &applied,
+            &crate::services::config_staging::pending(&environment),
+        )
     } else {
         std::collections::BTreeMap::new()
     };
@@ -672,6 +679,7 @@ async fn start_deployment(
         Ok(plan) => plan,
         Err(error) => return Err((StatusCode::UNPROCESSABLE_ENTITY, error).into_response()),
     };
+    let build_secrets = build_secret_values(&plan.build_secrets, &build_env);
     let context = PathBuf::from(std::env::var("STRATUS_SOURCE_ROOT").unwrap_or_else(|_| "/workspace".to_string()));
 
     let build_mode = std::env::var("STRATUS_BUILD_IN_CLUSTER").unwrap_or_else(|_| "auto".to_string());
@@ -697,7 +705,8 @@ async fn start_deployment(
                     .into_response());
             };
             let mut backend = InClusterBuildBackend::new(namespace.clone(), repository, environment.branch.clone())
-                .with_commit(commit.clone());
+                .with_commit(commit.clone())
+                .with_build_secrets(build_secrets);
             // A connected GitHub/GitLab account supplies the clone token; the
             // global STRATUS_GIT_TOKEN remains the fallback for other providers.
             let token = match crate::services::github::token_for(application.organization_id).await {

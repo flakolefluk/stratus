@@ -387,6 +387,17 @@ mod tests {
     }
 
     #[test]
+    fn effective_env_applies_staged_sets_and_removals() {
+        let env = effective_env(
+            &applied(),
+            &json!({ "env": { "COMPOSER_AUTH": "{\"bearer\":{}}", "OLD": null } }),
+        );
+        assert_eq!(env.get("COMPOSER_AUTH").map(String::as_str), Some("{\"bearer\":{}}"));
+        assert_eq!(env.get("APP_ENV").map(String::as_str), Some("production"));
+        assert!(!env.contains_key("OLD"));
+    }
+
+    #[test]
     fn staged_hosts_override_the_applied_list() {
         let applied = vec!["app.local".to_string()];
         assert_eq!(effective_hosts(&applied, &json!({})), applied);

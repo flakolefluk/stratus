@@ -302,8 +302,22 @@ def main() -> int:
     for lock in ("package-lock.json", "pnpm-lock.yaml", "yarn.lock"):
         check(not (incomplete_dir / lock).exists(), f"incomplete fixture should omit {lock}")
 
+    # Private Composer fixture (docs/37 §7 item 7): requires a package from a
+    # token-protected Composer repository supplied via the composer_auth secret.
+    private_dir = IMAGE_DIR / "fixtures" / "private-composer"
+    private_composer = json.loads((private_dir / "composer.json").read_text())
+    check(private_composer["name"] == "stratus/php-private-fixture", "private fixture composer name")
+    check(private_composer["require"]["acme/private-lib"] == "^1.0", "private fixture requires the private package")
+    check(
+        private_composer["repositories"][0]["url"] == "http://host.docker.internal:8765",
+        "private fixture points at the local private Composer repository",
+    )
+    check(private_composer["config"]["secure-http"] is False, "private fixture permits the local HTTP repository")
+    check(executable(private_dir / "artisan"), "private fixture artisan should be executable")
+    check((private_dir / "public" / "index.php").is_file(), "private fixture exposes public/index.php")
+
     print(
-        "ok: php base image matrix ({} tags, {} extensions) matches fixture, runtime spec, workflow, local path, Phase 3/7 entrypoint, Phase 5-7 fixture app, monorepo fixture, and negative doctor fixtures".format(
+        "ok: php base image matrix ({} tags, {} extensions) matches fixture, runtime spec, workflow, local path, Phase 3/7 entrypoint, Phase 5-7 fixture app, monorepo fixture, negative doctor fixtures, and private Composer fixture".format(
             len(fixture["tags"]), len(fixture["extensions"])
         )
     )

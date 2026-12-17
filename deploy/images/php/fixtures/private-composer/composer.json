@@ -1,0 +1,23 @@
+{
+  "name": "stratus/php-private-fixture",
+  "description": "Private Composer repository fixture for Stratus PHP build-secret tests",
+  "type": "project",
+  "require": {
+    "php": "^8.5",
+    "acme/private-lib": "^1.0"
+  },
+  "repositories": [
+    {
+      "type": "composer",
+      "url": "http://host.docker.internal:8765"
+    }
+  ],
+  "config": {
+    "secure-http": false
+  },
+  "autoload": {
+    "psr-4": {
+      "App\\": "app/"
+    }
+  }
+}

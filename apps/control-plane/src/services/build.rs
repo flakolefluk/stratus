@@ -339,6 +339,32 @@ pub fn plan_for_runtime_with_root(
     })
 }
 
+/// Environment variable that supplies each declared BuildKit build secret.
+pub fn build_secret_env_key(secret_id: &str) -> Option<&'static str> {
+    match secret_id {
+        "composer_auth" => Some("COMPOSER_AUTH"),
+        "npm_token" => Some("NPM_TOKEN"),
+        _ => None,
+    }
+}
+
+/// Resolve build secret values from environment variables for the secret ids a
+/// plan declares. Secrets travel to the build backend out of band: they are
+/// never rendered into the build plan, Dockerfile, or temporary build `.env`.
+pub fn build_secret_values(
+    secret_ids: &[String],
+    variables: &BTreeMap<String, String>,
+) -> BTreeMap<String, String> {
+    secret_ids
+        .iter()
+        .filter_map(|id| {
+            let key = build_secret_env_key(id)?;
+            let value = variables.get(key)?.trim();
+            (!value.is_empty()).then(|| (id.clone(), value.to_string()))
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone)]
 pub struct BuildKitBackend {
     pub addr: String,
@@ -669,6 +695,42 @@ mod tests {
         assert!(!plan.dockerfile.contains("sk_live"));
         assert!(plan.dockerfile.contains("--mount=type=secret,id=composer_auth"));
         assert!(plan.dockerfile.contains("ENV STRATUS_CONFIG_CACHE=runtime"));
+    }
+
+    #[test]
+    fn php_build_secret_values_come_from_environment_variables() {
+        let variables = BTreeMap::from([
+            ("APP_NAME".to_string(), "Acme".to_string()),
+            (
+                "COMPOSER_AUTH".to_string(),
+                r#"{"bearer":{"repo.example.test":"token-123"}}"#.to_string(),
+            ),
+            ("NPM_TOKEN".to_string(), "  ".to_string()),
+        ]);
+        let ids = vec!["composer_auth".to_string(), "npm_token".to_string()];
+        let secrets = build_secret_values(&ids, &variables);
+
+        assert_eq!(
+            secrets.get("composer_auth").map(String::as_str),
+            Some(r#"{"bearer":{"repo.example.test":"token-123"}}"#)
+        );
+        assert!(!secrets.contains_key("npm_token"));
+        assert!(!secrets.contains_key("APP_NAME"));
+
+        let plan = plan_for_runtime_with_env(
+            "php-laravel",
+            "acme-php",
+            "abc123",
+            "acme-php",
+            "stratus-registry:5000",
+            None,
+            None,
+            Some(&variables),
+        )
+        .expect("plan");
+        assert_eq!(plan.build_secrets, ["composer_auth", "npm_token"]);
+        assert!(!plan.build_env.contains_key("COMPOSER_AUTH"));
+        assert!(!plan.dockerfile.contains("token-123"));
     }
 
     #[test]

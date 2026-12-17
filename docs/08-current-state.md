@@ -1,6 +1,6 @@
 # Current state and session handoff
 
-> Snapshot: **2026-12-16**. Local kind validation environment.
+> Snapshot: **2026-12-17**. Local kind validation environment.
 > This file is the source of truth for resuming work after a context
 > compaction or a machine restart.
 
@@ -200,6 +200,7 @@
 > - **795** Laravel PHP fixture Reverb publish and gateway fan-out (concurrent fixture Pusher server: channel subscribe, ping/pong, `/apps/<id>/events` + `/batch_events` publish, event delivery; live 2-replica gateway fan-out publish/WS receive verified)
 > - **796** Laravel PHP monorepo root-directory fixture (`root_directory` normalized in build-plan/Dockerfile `COPY`, GitHub detection honors configured root; committed monorepo fixture, live in-cluster build + default migrate deploy verified)
 > - **797** Laravel PHP negative/doctor fixtures (committed `fixtures/negative/` manifests + doctor tests, explicit fix wording, live API/CLI/MCP blockers and repository-fact checks via local GitHub stub)
+> - **798** Laravel PHP private Composer auth live proof (in-cluster build Job receives `composer_auth` from the environment `COMPOSER_AUTH` via a short-lived Secret and `buildctl --secret`; logs redacted; 401 without auth, authenticated build/deploy succeeded with private package in image and token absent from image/layers/logs)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -254,7 +255,7 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane rebuilt/restarted detached at loop 796 with the
+  control plane (control plane rebuilt/restarted detached at loop 798 with the
   same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; operator rebuilt and
   restarted detached at loop 791 with `/tmp/stratus-key`; MCP restarted loop
   792); 6 pods (`smoke`,
@@ -270,10 +271,11 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784,
   Phase 7 Octane entrypoint refreshed loop 788); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~4.3 GB free** on `/` at loop 797
+  with the `stratus-ca` issuer; disk **~4.9 GB free** on `/` at loop 798
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 797 (negative doctor fixtures + fix wording; loop 796
+  restarted at loop 798 (private Composer build secrets in the in-cluster build
+  path; loop 797 negative doctor fixtures + fix wording; loop 796
   monorepo `root_directory` support + root-aware GitHub detection,
   `STRATUS_BUILD_BASE_IMAGE_PHP` still set in
   `/tmp/start-cp-keyfile.sh`), CLI rebuilt at loop 793 (MCP rebuilt at loop
@@ -314,7 +316,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **64**, **353** control-plane + 33 operator,
+- **Tests:** domain **64**, **358** control-plane + 33 operator,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 362 REST
@@ -343,6 +345,37 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 798 shipped:** Laravel PHP private Composer authentication live proof
+  (docs/37 §7 item 7). `services/build.rs::build_secret_values` resolves
+  declared secret ids (`composer_auth` <- `COMPOSER_AUTH`, `npm_token` <-
+  `NPM_TOKEN`) from the effective environment view (applied CR env plus staged
+  pending env, so staged variables reach the release that applies them);
+  values never enter `BuildPlan`/Dockerfile/build `.env`.
+  `services/build_job.rs` creates a short-lived `<job>-secrets` Kubernetes
+  Secret, mounts it read-only at `/run/stratus-secrets` (mode 0440), passes
+  `buildctl --secret id=...,src=...` for each declared id, deletes the Secret
+  with the Job, and redacts raw and JSON-leaf secret values from build
+  logs/failure reasons. Added committed fixture
+  `deploy/images/php/fixtures/private-composer` (`acme/private-lib` from a
+  token-protected repository) and snapshot checks in
+  `scripts/test-php-image.py`. Verified live on kind with a local git daemon,
+  the fixture app/env, and a token-checking Composer repository stub:
+  deploy 265/266 without auth failed at Composer (`HTTP 401`, stub logged
+  `auth=missing`); PATCH staged `COMPOSER_AUTH`; deploy 269 succeeded
+  (`host.docker.internal:5050/php-private:manual-269`, stub logged
+  `packages.json auth=ok 200` + `dist/...zip auth=ok 200`), `/up` HTTP/HTTPS
+  200, pod autoload returned `private-lib-ok`, Zot image scan across 49 layers
+  found `token_hits=0` and no `COMPOSER_AUTH` in image config env, deployment
+  logs (14,647 bytes) and DB logs had token position 0, private package files
+  present in `vendor/acme/private-lib`. Cleanup: app deleted 204, Zot
+  `php-private` manifests/dir removed (catalog `[siren, stratus/php,
+  stratus/rust]`), node `php-private`/`buildkit` images removed, stub/git
+  daemon stopped, temp dirs removed; 6 pods, 0 Jobs, apps `[siren]`,
+  staging HTTP/HTTPS 200, disk **~4.9 GiB free** on `/`. Tests control plane
+  **358** (+5), php-image 1 extended; fmt/clippy clean; release rebuilt via
+  watchdog (73s) and restarted detached. Next candidate: Laravel PHP private
+  npm authentication live proof (BuildKit `npm_token` secret via `NPM_TOKEN`,
+  token absent from image/layers/logs).
 - **Loop 797 shipped:** Laravel PHP negative/doctor fixtures. Added committed
   `deploy/images/php/fixtures/negative/unsupported-app` (`php ^8.2`,
   `ext-imagick`, no `composer.lock`) and `incomplete-app` (`php ^8.5`, no
@@ -4389,11 +4422,19 @@ vertical slice.
 > repository facts (local GitHub stub). Details in `docs/07` and the loop 797
 > entry above.
 >
-> **Next candidate — Laravel PHP private Composer authentication live proof.**
-> Exercise docs/37 §7 item 7: private Composer repository credentials via the
-> BuildKit `composer_auth` secret, verifying the token never appears in the
-> built image, layers, or build logs through the live in-cluster build path.
-> Other v1.0 items remain blocked/decision-bound per the list above.
+> **Shipped at loop 798 — Laravel PHP private Composer authentication live
+> proof.** Staged `COMPOSER_AUTH` reaches the build via the environment view,
+> the in-cluster build Job mounts a short-lived Secret and passes
+> `buildctl --secret id=composer_auth`, logs are redacted, and the live kind
+> build failed with 401 without auth then succeeded with the private package
+> installed and the token absent from image, layers, config env, and logs.
+> Details in `docs/07` and the loop 798 entry above.
+>
+> **Next candidate — Laravel PHP private npm authentication live proof.**
+> Exercise the sibling BuildKit `npm_token` secret via `NPM_TOKEN` in the live
+> in-cluster build path, verifying the token never appears in the built image,
+> layers, or build logs. Other v1.0 items remain blocked/decision-bound per the
+> list above.
 >
 > Keep disk headroom in mind (~4.5 GB free on `/`; use the SSD target
 > `/Volumes/PortableSSD/stratus-release-target` and

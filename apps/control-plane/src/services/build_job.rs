@@ -13,7 +13,7 @@ use std::time::Duration;
 use k8s_openapi::api::batch::v1::{Job, JobSpec};
 use k8s_openapi::api::core::v1::{
     ConfigMap, Container, EmptyDirVolumeSource, EnvVar, EnvVarSource, Pod, PodSecurityContext, PodSpec,
-    PodTemplateSpec, Secret, SecretKeySelector, SecurityContext, Volume, VolumeMount,
+    PodTemplateSpec, Secret, SecretKeySelector, SecretVolumeSource, SecurityContext, Volume, VolumeMount,
 };
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::ObjectMeta;
 use kube::api::{Api, DeleteParams, LogParams, Patch, PatchParams, PropagationPolicy};
@@ -49,6 +49,10 @@ pub struct InClusterBuildBackend {
     pub cache_pvc: Option<String>,
     pub insecure_registry: bool,
     pub timeout: Duration,
+    /// Declared BuildKit secret id -> value (for example `composer_auth` ->
+    /// `COMPOSER_AUTH`). Written to a short-lived Kubernetes Secret and passed
+    /// to `buildctl --secret`, never into the Dockerfile or build env.
+    pub build_secrets: BTreeMap<String, String>,
 }
 
 impl InClusterBuildBackend {
@@ -74,11 +78,17 @@ impl InClusterBuildBackend {
                 .and_then(|value| value.parse().ok())
                 .map(Duration::from_secs)
                 .unwrap_or(Duration::from_secs(1800)),
+            build_secrets: BTreeMap::new(),
         }
     }
 
     pub fn with_commit(mut self, commit: Option<String>) -> Self {
         self.commit = commit;
+        self
+    }
+
+    pub fn with_build_secrets(mut self, secrets: BTreeMap<String, String>) -> Self {
+        self.build_secrets = secrets;
         self
     }
 
@@ -111,6 +121,16 @@ impl BuildBackend for InClusterBuildBackend {
         let dockerfile_name = format!("{name}-dockerfile");
         let buildkitd_name = format!("{name}-buildkitd");
         let git_name = format!("{name}-git");
+        let build_secrets_name = child_name(&name, "secrets");
+        let build_secrets: BTreeMap<String, String> = plan
+            .build_secrets
+            .iter()
+            .filter_map(|id| {
+                let value = self.build_secrets.get(id)?.trim();
+                (!value.is_empty()).then(|| (id.clone(), value.to_string()))
+            })
+            .collect();
+        let build_secret_ids: Vec<String> = build_secrets.keys().cloned().collect();
 
         // Best effort: the build must not fail because its egress policy could
         // not be applied (for example on a cluster without NetworkPolicy).
@@ -145,6 +165,7 @@ impl BuildBackend for InClusterBuildBackend {
         )
         .await?;
         apply_secret(&secrets, &git_name, &self.namespace, self.git_token.as_deref(), &name).await?;
+        apply_build_secrets(&secrets, &build_secrets_name, &self.namespace, &build_secrets, &name).await?;
 
         let job = job_manifest(
             &name,
@@ -153,6 +174,8 @@ impl BuildBackend for InClusterBuildBackend {
             &self.branch,
             self.commit.as_deref(),
             &git_name,
+            &build_secrets_name,
+            &build_secret_ids,
             &dockerfile_name,
             &buildkitd_name,
             &self.builder_image,
@@ -176,13 +199,14 @@ impl BuildBackend for InClusterBuildBackend {
                 &name,
                 &[&dockerfile_name, &buildkitd_name],
                 &git_name,
+                &build_secrets_name,
             )
             .await;
             return Err(BuildError::BuildJob(error.to_string()));
         }
 
         let outcome = self.wait_for(&jobs, &name).await;
-        let logs = container_logs(&pods, &name, &["build", "clone"]).await;
+        let raw_logs = container_logs(&pods, &name, &["build", "clone"]).await;
         cleanup(
             &jobs,
             &config_maps,
@@ -190,8 +214,10 @@ impl BuildBackend for InClusterBuildBackend {
             &name,
             &[&dockerfile_name, &buildkitd_name],
             &git_name,
+            &build_secrets_name,
         )
         .await;
+        let logs = redact_build_secrets(&raw_logs, &build_secrets);
 
         outcome.map_err(|error| BuildError::BuildJob(format!("{error}\n{logs}")))?;
 
@@ -248,6 +274,8 @@ fn job_manifest(
     branch: &str,
     commit: Option<&str>,
     git_secret: &str,
+    build_secrets_secret: &str,
+    build_secret_ids: &[String],
     dockerfile_config_map: &str,
     buildkitd_config_map: &str,
     builder_image: &str,
@@ -261,10 +289,14 @@ fn job_manifest(
     } else {
         format!("type=image,name={},push=true", plan.image)
     };
+    let secret_flags = build_secret_ids
+        .iter()
+        .map(|id| format!("  --secret id={id},src=/run/stratus-secrets/{id} \\\n"))
+        .collect::<String>();
     let build_script = format!(
         "set -eu\ncommit=$(git -c safe.directory=/src -C /src rev-parse HEAD 2>/dev/null || true)\n\
 if [ -n \"$commit\" ]; then echo \"stratus-commit: $commit\"; fi\n\
-/usr/bin/buildctl-daemonless.sh build \\\n  --frontend dockerfile.v0 \\\n  --local context=/src \\\n  --local dockerfile=/dockerfile \\\n  --opt filename=Dockerfile \\\n  --output '{output}' \\\n  --metadata-file /tmp/meta.json\ncat /tmp/meta.json\n"
+/usr/bin/buildctl-daemonless.sh build \\\n  --frontend dockerfile.v0 \\\n  --local context=/src \\\n  --local dockerfile=/dockerfile \\\n  --opt filename=Dockerfile \\\n{secret_flags}  --output '{output}' \\\n  --metadata-file /tmp/meta.json\ncat /tmp/meta.json\n"
     );
     let clone_script = "set -eu\n\
 url=\"$REPOSITORY\"\n\
@@ -403,6 +435,12 @@ fi\n";
                                 mount_path: "/cache".to_string(),
                                 ..Default::default()
                             }))
+                            .chain((!build_secret_ids.is_empty()).then(|| VolumeMount {
+                                name: "build-secrets".to_string(),
+                                mount_path: "/run/stratus-secrets".to_string(),
+                                read_only: Some(true),
+                                ..Default::default()
+                            }))
                             .collect(),
                         ),
                         security_context: Some(SecurityContext {
@@ -447,6 +485,15 @@ fi\n";
                                     ..Default::default()
                                 },
                             ),
+                            ..Default::default()
+                        }))
+                        .chain((!build_secret_ids.is_empty()).then(|| Volume {
+                            name: "build-secrets".to_string(),
+                            secret: Some(SecretVolumeSource {
+                                secret_name: Some(build_secrets_secret.to_string()),
+                                default_mode: Some(0o440),
+                                ..Default::default()
+                            }),
                             ..Default::default()
                         }))
                         .collect(),
@@ -521,6 +568,38 @@ async fn apply_secret(
         .map(|_| ())
 }
 
+async fn apply_build_secrets(
+    secrets: &Api<Secret>,
+    name: &str,
+    namespace: &str,
+    values: &BTreeMap<String, String>,
+    job: &str,
+) -> Result<(), BuildError> {
+    if values.is_empty() {
+        return Ok(());
+    }
+    let secret = Secret {
+        metadata: ObjectMeta {
+            name: Some(name.to_string()),
+            namespace: Some(namespace.to_string()),
+            labels: Some(BTreeMap::from([("stratus.dev/build".to_string(), job.to_string())])),
+            ..Default::default()
+        },
+        string_data: Some(values.clone()),
+        type_: Some("Opaque".to_string()),
+        ..Default::default()
+    };
+    secrets
+        .patch(
+            name,
+            &PatchParams::apply("stratus-control-plane").force(),
+            &Patch::Apply(&secret),
+        )
+        .await
+        .map_err(|error| BuildError::BuildJob(error.to_string()))
+        .map(|_| ())
+}
+
 async fn container_logs(pods: &Api<Pod>, job: &str, containers: &[&str]) -> String {
     let list = match pods
         .list(&kube::api::ListParams::default().labels(&format!("job-name={job}")))
@@ -565,6 +644,7 @@ async fn cleanup(
     name: &str,
     config_map_names: &[&str],
     secret_name: &str,
+    build_secrets_name: &str,
 ) {
     let _ = jobs
         .delete(
@@ -579,6 +659,54 @@ async fn cleanup(
         let _ = config_maps.delete(config_map, &DeleteParams::default()).await;
     }
     let _ = secrets.delete(secret_name, &DeleteParams::default()).await;
+    let _ = secrets.delete(build_secrets_name, &DeleteParams::default()).await;
+}
+
+/// A child Kubernetes object name kept within the 63-character limit.
+fn child_name(job: &str, suffix: &str) -> String {
+    let keep = 63usize.saturating_sub(suffix.len() + 1);
+    format!("{}-{suffix}", &job[..job.len().min(keep)]).trim_end_matches('-').to_string()
+}
+
+/// Remove build secret values from logs before storing or returning them.
+/// Besides the raw secret, JSON credential blobs (Composer auth) contain
+/// individual leaf strings (tokens/passwords) that must not leak either.
+fn redact_build_secrets(logs: &str, secrets: &BTreeMap<String, String>) -> String {
+    let mut redactions: Vec<String> = Vec::new();
+    for value in secrets.values() {
+        let trimmed = value.trim();
+        if trimmed.len() >= 4 {
+            redactions.push(trimmed.to_string());
+        }
+        if let Ok(json) = serde_json::from_str::<serde_json::Value>(trimmed) {
+            collect_json_strings(&json, &mut redactions);
+        }
+    }
+    redactions.retain(|value| value.len() >= 4);
+    redactions.sort_by_key(|value| std::cmp::Reverse(value.len()));
+    redactions.dedup();
+    let mut redacted = logs.to_string();
+    for value in redactions {
+        redacted = redacted.replace(&value, "***");
+    }
+    redacted
+}
+
+fn collect_json_strings(value: &serde_json::Value, out: &mut Vec<String>) {
+    match value {
+        serde_json::Value::String(text) => out.push(text.clone()),
+        serde_json::Value::Array(items) => {
+            for item in items {
+                collect_json_strings(item, out);
+            }
+        }
+        serde_json::Value::Object(map) => {
+            for item in map.values() {
+                collect_json_strings(item, out);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// A DNS-safe Job name derived from the image name and tag.
@@ -653,7 +781,7 @@ fn registry_host(image: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::services::build::plan_for;
+    use crate::services::build::{plan_for, plan_for_runtime};
 
     #[test]
     fn in_cluster_mode_only_picks_git_sources_in_auto() {
@@ -729,6 +857,8 @@ mod tests {
             "main",
             None,
             "siren-build-manual-7-git",
+            "siren-build-manual-7-secrets",
+            &[],
             "siren-build-manual-7-dockerfile",
             "siren-build-manual-7-buildkitd",
             "moby/buildkit:rootless",
@@ -779,6 +909,8 @@ mod tests {
             "main",
             None,
             "siren-build-manual-8-git",
+            "siren-build-manual-8-secrets",
+            &[],
             "siren-build-manual-8-dockerfile",
             "siren-build-manual-8-buildkitd",
             "moby/buildkit:rootless",
@@ -814,5 +946,89 @@ mod tests {
             .and_then(|env| env.value.clone())
             .expect("flags");
         assert!(flags.contains("--root /cache/buildkit"));
+    }
+
+    #[test]
+    fn manifest_mounts_declared_build_secrets_for_buildkit() {
+        let plan = plan_for_runtime(
+            "php-laravel",
+            "php-private",
+            "manual-9",
+            "php-private",
+            "host.docker.internal:5050",
+            None,
+            None,
+        );
+        let ids = vec!["composer_auth".to_string(), "npm_token".to_string()];
+        let job = job_manifest(
+            "php-private-build-manual-9",
+            "default",
+            "https://github.com/acme/private.git",
+            "main",
+            None,
+            "php-private-build-manual-9-git",
+            "php-private-build-manual-9-secrets",
+            &ids,
+            "php-private-build-manual-9-dockerfile",
+            "php-private-build-manual-9-buildkitd",
+            "moby/buildkit:rootless",
+            &plan,
+            None,
+            true,
+            Duration::from_secs(600),
+        );
+        let pod = job.spec.expect("job spec").template.spec.expect("pod spec");
+        let build = &pod.containers[0];
+        let script = build.command.as_ref().expect("command").join(" ");
+        assert!(script.contains("--secret id=composer_auth,src=/run/stratus-secrets/composer_auth"));
+        assert!(script.contains("--secret id=npm_token,src=/run/stratus-secrets/npm_token"));
+        assert!(
+            build
+                .volume_mounts
+                .as_ref()
+                .expect("mounts")
+                .iter()
+                .any(|mount| mount.name == "build-secrets"
+                    && mount.mount_path == "/run/stratus-secrets"
+                    && mount.read_only == Some(true))
+        );
+        let volume = pod
+            .volumes
+            .as_ref()
+            .expect("volumes")
+            .iter()
+            .find(|volume| volume.name == "build-secrets")
+            .expect("secret volume");
+        let secret = volume.secret.as_ref().expect("secret source");
+        assert_eq!(secret.secret_name.as_deref(), Some("php-private-build-manual-9-secrets"));
+        assert_eq!(secret.default_mode, Some(0o440));
+    }
+
+    #[test]
+    fn logs_redact_raw_and_json_build_secrets() {
+        let token = "ghp_private_token_123456";
+        let secrets = BTreeMap::from([
+            (
+                "composer_auth".to_string(),
+                format!(r#"{{"bearer":{{"repo.example.test":"{token}"}}}}"#),
+            ),
+            ("npm_token".to_string(), "npm_secret_abcdef".to_string()),
+        ]);
+        let logs = format!("composer output\nauth: {token}\nnpm: npm_secret_abcdef\n");
+        let redacted = redact_build_secrets(&logs, &secrets);
+
+        assert!(!redacted.contains(token));
+        assert!(!redacted.contains("npm_secret_abcdef"));
+        assert!(redacted.contains("***"));
+        assert!(redacted.contains("composer output"));
+    }
+
+    #[test]
+    fn child_names_stay_within_the_kubernetes_limit() {
+        let long = "a".repeat(63);
+        let name = child_name(&long, "secrets");
+        assert!(name.len() <= 63);
+        assert!(name.ends_with("-secrets"));
+        assert_eq!(child_name("short", "secrets"), "short-secrets");
     }
 }
