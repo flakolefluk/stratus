@@ -10,7 +10,7 @@ use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::build::{
     BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, base_image_override, build_secret_values,
-    plan_for_runtime_with_root, resolve_octane_workers, resolve_php_runtime, resolve_php_version,
+    plan_for_runtime_with_root, resolve_octane_workers, resolve_php_app_key, resolve_php_runtime, resolve_php_version,
 };
 use crate::services::build_job::InClusterBuildBackend;
 use crate::services::deployment::{DatabaseDeploymentStore, OperatorDeployTarget};
@@ -475,10 +475,20 @@ async fn deploy(
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
     let variables = crate::services::environments::variables_from_spec(&spec);
+    let secret_keys =
+        if stratus_domain::RuntimeKind::parse(&application.runtime) == Some(stratus_domain::RuntimeKind::LaravelPhp) {
+            crate::services::secrets::EnvironmentSecrets::with_client(cluster.client.clone(), cluster.namespace.clone())
+                .keys(&environment.slug)
+                .await
+                .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error).into_response())?
+        } else {
+            Vec::new()
+        };
     for result in [
         resolve_php_version(&application.runtime, Some(&variables)).map(|_| ()),
         resolve_php_runtime(&application.runtime, Some(&variables)).map(|_| ()),
         resolve_octane_workers(&application.runtime, Some(&variables)).map(|_| ()),
+        resolve_php_app_key(&application.runtime, &variables, &secret_keys),
     ] {
         if let Err(error) = result {
             return Err((StatusCode::UNPROCESSABLE_ENTITY, error).into_response());

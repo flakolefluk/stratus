@@ -13100,3 +13100,37 @@ Shipped the loop-812 follow-up in `crates/domain/src/build.rs`:
 - **Next candidate:** PHP deploy preflight guard for missing `APP_KEY`
   (reject `php-laravel` deploys without an `APP_KEY` env or secret with a
   clear fix, matching the PHP doctor, and verify live with throwaway envs).
+
+## PHP missing-APP_KEY deploy preflight (loop 814)
+
+- Added a shared `PHP_MISSING_APP_KEY_MESSAGE` and `resolve_php_app_key` in
+  `services/build.rs` mirroring the PHP doctor's `missing_app_key` blocker;
+  doctor now reuses the constant. `handlers/deploy.rs` reads the environment
+  `<slug>-secrets` keys for `php-laravel` and returns a **422** with the doctor
+  fix message before enqueueing when `APP_KEY` is absent from applied env and
+  the environment Secret. Laravel Rust is unchanged.
+- Unit test covers the Laravel Rust bypass, missing-key fix wording, blank
+  env values, `env.APP_KEY`, and Secret key detection.
+- **Live on kind** with throwaway app `appkey-probe`:
+  - `appkey-probe-main` without `APP_KEY`: `GET /doctor` blockers included
+    `missing_app_key`; `POST /deploy {}` returned **422** with
+    `APP_KEY is not set; sessions, encryption, and cookies fail at boot. Set
+    APP_KEY (\`php artisan key:generate --show\`) as an environment secret.`
+    and `GET /deployments` was `[]` (nothing enqueued).
+  - `PUT /variables {"APP_KEY": ...}` staged `pending.secrets.APP_KEY` and
+    wrote the Secret (`GET /secrets` keys `["APP_KEY"]`); doctor dropped the
+    blocker; `POST /deploy {"commit":"HEAD"}` returned the commit-validation
+    **422** (`commit must be a 7-40 character hex SHA`), proving the APP_KEY
+    preflight passed. `DELETE /secrets/APP_KEY` restored the **422**
+    missing-APP_KEY response.
+  - `appkey-probe-inline` created with `env.APP_KEY` also passed the preflight
+    (commit-validation **422**).
+- **Tests:** control plane **369** (+1), `cargo fmt --check` and clippy
+  (`-D warnings`) clean, `scripts/test-php-image.py` passes. Control-plane
+  release rebuilt via watchdog on the SSD target (70s) and restarted detached.
+- **Cleanup:** `DELETE /api/applications/appkey-probe` **204**; no probe CR,
+  Secret, Deployment, or pod remained, 0 Jobs, 6 pods, apps `[siren]`, API
+  health 200, staging HTTP/HTTPS 200, disk **~2.8 GiB free** on `/`.
+- **Next candidate:** extend the PHP `APP_KEY` doctor/deploy check to honor
+  `APP_KEY` from organization and attached-resource `envFrom` secrets (and
+  pending staged env changes) so shared secrets are not falsely rejected.

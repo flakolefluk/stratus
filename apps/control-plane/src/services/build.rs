@@ -193,6 +193,28 @@ pub fn resolve_php_runtime(runtime: &str, variables: Option<&BTreeMap<String, St
     PhpServer::parse(raw).ok_or_else(|| format!("PHP runtime `{raw}` is not supported; use fpm or octane"))
 }
 
+/// Doctor and deploy fix message for a Laravel PHP environment missing `APP_KEY`.
+pub const PHP_MISSING_APP_KEY_MESSAGE: &str = "APP_KEY is not set; sessions, encryption, and cookies fail at boot. Set APP_KEY (`php artisan key:generate --show`) as an environment secret.";
+
+/// Reject a Laravel PHP deploy that has no `APP_KEY` in its env or environment Secret.
+///
+/// Mirrors the doctor's `missing_app_key` blocker so a misconfigured deploy
+/// fails before enqueueing instead of booting a pod without an application key.
+pub fn resolve_php_app_key(
+    runtime: &str,
+    variables: &BTreeMap<String, String>,
+    secret_keys: &[String],
+) -> Result<(), String> {
+    if RuntimeKind::parse(runtime) != Some(RuntimeKind::LaravelPhp) {
+        return Ok(());
+    }
+    let env_key = variables.get("APP_KEY").is_some_and(|value| !value.trim().is_empty());
+    if env_key || secret_keys.iter().any(|key| key == "APP_KEY") {
+        return Ok(());
+    }
+    Err(PHP_MISSING_APP_KEY_MESSAGE.to_string())
+}
+
 /// Validate an explicit Octane worker override (`OCTANE_WORKERS`, falling back
 /// to the Laravel Cloud alias `LARAVEL_CLOUD_OCTANE_WORKERS`).
 ///
@@ -841,6 +863,24 @@ mod tests {
         assert_eq!(resolve_php_version("laravel-rust", Some(&env)).unwrap(), "8.6");
         assert_eq!(runtime_health_defaults("php-laravel"), (Some(10), Some(5)));
         assert_eq!(runtime_health_defaults("laravel-rust"), (None, None));
+    }
+
+    #[test]
+    fn php_deploy_requires_an_app_key_in_env_or_secret() {
+        let empty = BTreeMap::new();
+        let error = resolve_php_app_key("php-laravel", &empty, &[]).expect_err("missing APP_KEY");
+        assert!(error.contains("APP_KEY"));
+        assert!(error.contains("php artisan key:generate"));
+        assert_eq!(resolve_php_app_key("laravel-rust", &empty, &[]), Ok(()));
+
+        let env = BTreeMap::from([("APP_KEY".to_string(), "base64:key".to_string())]);
+        assert_eq!(resolve_php_app_key("php-laravel", &env, &[]), Ok(()));
+
+        let blank = BTreeMap::from([("APP_KEY".to_string(), "  ".to_string())]);
+        assert!(resolve_php_app_key("php-laravel", &blank, &[]).is_err());
+
+        let keys = vec!["APP_KEY".to_string()];
+        assert_eq!(resolve_php_app_key("php-laravel", &empty, &keys), Ok(()));
     }
 
     #[test]

@@ -264,7 +264,7 @@ fn diagnose_laravel_php(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
         blockers.push(check(
             "missing_app_key",
             "blocker",
-            "APP_KEY is not set; sessions, encryption, and cookies fail at boot. Set APP_KEY (`php artisan key:generate --show`) as an environment secret.",
+            crate::services::build::PHP_MISSING_APP_KEY_MESSAGE,
         ));
     }
 

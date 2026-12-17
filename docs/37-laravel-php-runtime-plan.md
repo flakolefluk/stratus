@@ -20,7 +20,10 @@
 > runs only when `package-lock.json` exists and `npm run build` only when
 > `package.json` declares `scripts.build`; added the committed
 > `fixtures/node-no-lock` fixture and verified Composer-only, lockfile-less,
-> and stock Node/Vite fixtures live.
+> and stock Node/Vite fixtures live. Loop 814 added a deploy-time **422**
+> preflight for missing `APP_KEY` (sharing the doctor's `missing_app_key`
+> guidance and checking applied env + the environment Secret before
+> enqueueing).
 > Phase 3 (runtime entrypoint/container) shipped in loop 784: real
 > `php-entrypoint` renders `/workspace/.env` from runtime env (0600, uid 1000,
 > atomic), prepares storage/bootstrap dirs, runs `php artisan optimize` only
@@ -644,7 +647,8 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
    manifests read by control-plane tests and `scripts/test-php-image.py`,
    explicit fix wording on the doctor messages, live API/CLI/MCP verification
    of the env blockers/warnings and repository facts via a local GitHub stub;
-   missing `laravel/reverb` package check remains unit-tested)
+   missing `laravel/reverb` package check remains unit-tested; loop 814 made
+   missing `APP_KEY` reject deploys with a 422 before enqueueing)
 9. ~~Lockfile-less Node fixture: `package.json` with a build script and no
    lockfile builds without `npm ci`.~~ (shipped loop 813: committed
    `fixtures/node-no-lock`; live kind deploy verified npm ci skipped and
@@ -688,6 +692,7 @@ not every legacy version or Octane at once.
 | 17 | ~~PHP 8.6 fixture acceptance + default promotion~~ (shipped loop 808): PHP 8.6 FPM/Octane Dockerfiles (phpredis 6.4.0RC3 source build + mbstring fallback for images without PECL), both 8.6 tags built/pushed to Zot, live `stock-laravel` deploy on PHP 8.6.0 with `/up`/`/fixture`/migrate/scheduler verified, default moved to 8.6 across runtime spec/control plane/domain, stale `ProgressDeadlineExceeded` retry fix | 1 |
 | 18 | ~~Composer-only build plan~~ (shipped loop 812): default PHP Dockerfile gates Node steps on `package.json`, runtime spec/snapshots updated, live minimal `laravel-app` deploy and stock Node/Vite regression on kind | 1 |
 | 19 | ~~Script/lockfile-aware Node steps~~ (shipped loop 813): PHP build plan runs `npm ci` only with `package-lock.json` and `npm run build` only with `scripts.build`; `fixtures/node-no-lock` fixture, snapshots/spec/doctor-independent checks, live Composer-only/lockfile-less/stock Node deploys | 1 |
+| 20 | ~~Missing-`APP_KEY` deploy preflight~~ (shipped loop 814): shared doctor/deploy message + `resolve_php_app_key`; `php-laravel` deploy returns 422 before enqueueing when `APP_KEY` is absent from applied env and the environment Secret; live throwaway env checks for missing/Secret/env sources and cleanup | 1 |
 
 ## 9. Decisions and risks to settle before/while building
 
