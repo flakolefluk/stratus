@@ -81,4 +81,5 @@ WORKDIR /workspace
 USER 1000:1000
 EXPOSE 8080
 STOPSIGNAL SIGTERM
+ENV PHP_RUNTIME=fpm
 CMD ["/usr/local/bin/php-entrypoint"]

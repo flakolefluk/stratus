@@ -7,6 +7,7 @@
 #   scripts/build-php-image.sh --push 8.5            # also push to Zot
 #   scripts/build-php-image.sh --push --load-kind 8.5 8.6
 #   scripts/build-php-image.sh --node 24 8.5         # Node 24 variant
+#   scripts/build-php-image.sh --server octane 8.5   # FrankenPHP/Octane base variant
 #
 # Environment overrides:
 #   STRATUS_ZOT_ADDR      127.0.0.1:5050 (local Zot host port)
@@ -17,6 +18,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ZOT="${STRATUS_ZOT_ADDR:-127.0.0.1:5050}"
 KIND_CLUSTER="${STRATUS_KIND_CLUSTER:-stratus}"
 NODE_VERSION="22"
+SERVER="fpm"
 PUSH=0
 LOAD_KIND=0
 VERSIONS=()
@@ -31,6 +33,12 @@ while [ $# -gt 0 ]; do
       NODE_VERSION="$1"
       ;;
     --node=*) NODE_VERSION="${1#*=}" ;;
+    --server)
+      shift
+      [ $# -gt 0 ] || { echo "--server needs fpm or octane" >&2; exit 2; }
+      SERVER="$1"
+      ;;
+    --server=*) SERVER="${1#*=}" ;;
     -h|--help)
       sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
@@ -49,16 +57,23 @@ case "$NODE_VERSION" in
   *) echo "unsupported NODE_VERSION=$NODE_VERSION (expected 22 or 24)" >&2; exit 2 ;;
 esac
 
+case "$SERVER" in
+  fpm) DOCKERFILE="$ROOT/deploy/images/php/Dockerfile" ;;
+  octane) DOCKERFILE="$ROOT/deploy/images/php/Dockerfile.octane" ;;
+  *) echo "unsupported --server $SERVER (expected fpm or octane)" >&2; exit 2 ;;
+esac
+
 for version in "${VERSIONS[@]}"; do
   case "$version" in
     8.5|8.6) ;;
     *) echo "unsupported PHP_VERSION=$version (expected 8.5 or 8.6)" >&2; exit 2 ;;
   esac
-  tag="${version}-fpm-bookworm"
+  tag="${version}-${SERVER}-bookworm"
   local_image="stratus/php:${tag}"
 
-  echo "==> building $local_image (PHP $version, Node $NODE_VERSION)"
+  echo "==> building $local_image (PHP $version, Node $NODE_VERSION, server $SERVER)"
   docker build \
+    -f "$DOCKERFILE" \
     --build-arg "PHP_VERSION=$version" \
     --build-arg "NODE_VERSION=$NODE_VERSION" \
     --label "dev.stratus.node.version=$NODE_VERSION" \
@@ -88,6 +103,6 @@ fi
 
 echo
 echo "Local override for the dev control plane:"
-echo "  STRATUS_BUILD_BASE_IMAGE_PHP=host.docker.internal:${ZOT#*:}/stratus/php:<version>-fpm-bookworm"
+echo "  STRATUS_BUILD_BASE_IMAGE_PHP=host.docker.internal:${ZOT#*:}/stratus/php:<version>-${SERVER}-bookworm"
 echo "Smoke check:"
-echo "  docker run --rm stratus/php:${VERSIONS[0]}-fpm-bookworm php-entrypoint --check"
+echo "  docker run --rm stratus/php:${VERSIONS[0]}-${SERVER}-bookworm php-entrypoint --check"

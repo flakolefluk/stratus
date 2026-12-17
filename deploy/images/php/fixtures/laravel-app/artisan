@@ -179,5 +179,28 @@ if ($command === 'schedule:list') {
     exit(0);
 }
 
+if ($command === 'octane:start') {
+    $host = '0.0.0.0';
+    $port = '8080';
+    $workers = '1';
+    $server = 'frankenphp';
+    foreach (array_slice($args, 1) as $arg) {
+        if (str_starts_with($arg, '--host=')) {
+            $host = substr($arg, 7);
+        } elseif (str_starts_with($arg, '--port=')) {
+            $port = substr($arg, 7);
+        } elseif (str_starts_with($arg, '--workers=')) {
+            $workers = substr($arg, 10);
+        } elseif (str_starts_with($arg, '--server=')) {
+            $server = substr($arg, 9);
+        }
+    }
+    echo "fixture octane:start server={$server} host={$host} port={$port} workers={$workers}\n";
+    $root = __DIR__;
+    pcntl_exec(PHP_BINARY, ['-S', "{$host}:{$port}", '-t', $root . '/public', $root . '/public/index.php']);
+    fwrite(STDERR, "fixture octane:start failed to start php -S\n");
+    exit(1);
+}
+
 fwrite(STDERR, "fixture artisan: unknown command\n");
 exit(1);

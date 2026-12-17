@@ -5,12 +5,16 @@ and the Laravel extension set (`docs/37-laravel-php-runtime-plan.md`, Phase 1).
 Images are multi-arch (`linux/amd64`, `linux/arm64`) and run as `1000:1000` in
 `/workspace`.
 
-| Tag | PHP | Node |
-|---|---|---|
-| `ghcr.io/stratus/php:8.5-fpm-bookworm` | 8.5 | 22 |
-| `ghcr.io/stratus/php:8.6-fpm-bookworm` | 8.6 | 22 |
+| Tag | PHP | Node | Server |
+|---|---|---|---|
+| `ghcr.io/stratus/php:8.5-fpm-bookworm` | 8.5 | 22 | Nginx + PHP-FPM |
+| `ghcr.io/stratus/php:8.6-fpm-bookworm` | 8.6 | 22 | Nginx + PHP-FPM |
+| `ghcr.io/stratus/php:8.5-octane-bookworm` | 8.5 | 22 | FrankenPHP/Caddy (Octane) |
+| `ghcr.io/stratus/php:8.6-octane-bookworm` | 8.6 | 22 | FrankenPHP/Caddy (Octane) |
 
-`NODE_VERSION=24` is supported through the build arg for custom builds.
+`NODE_VERSION=24` is supported through the build arg for custom builds. The
+Octane variant is `Dockerfile.octane` (based on the official FrankenPHP image);
+build it with `scripts/build-php-image.sh --server octane 8.5`.
 
 ## Build
 
@@ -73,6 +77,30 @@ resource `DB_*`/`REDIS_*`/`REVERB_*` aliases land with the runtime env
 generation phase. Set `LOG_CHANNEL=stderr` (recommended) so Laravel writes
 directly to the container log stream.
 
+## Octane mode (Phase 7)
+
+`PHP_RUNTIME=octane` (an environment variable, surfaced as `PHP_RUNTIME` in the
+runtime spec and baked into the `-octane-bookworm` image) switches `php-entrypoint`
+from Nginx + PHP-FPM to:
+
+```sh
+php artisan octane:start --server="${OCTANE_SERVER:-frankenphp}" \
+  --host=0.0.0.0 --port="${SERVER_PORT:-8080}" --workers=<n>
+```
+
+- **Workers:** `OCTANE_WORKERS` (or the Laravel Cloud alias
+  `LARAVEL_CLOUD_OCTANE_WORKERS`) overrides the count, clamped 1..512.
+  Otherwise it is one third of the runtime PHP-FPM pool
+  (`floor(memory_mb / 30)`, clamped 2..512), minimum 1 (512Mi -> 5 workers).
+- **Lifecycle:** Octane is supervised directly; log forwarding, `.env` render,
+  optional runtime `optimize`, and the graceful `SIGTERM` drain/escalation-timeout
+  behavior are shared with FPM mode. `--check` in Octane mode validates the
+  `frankenphp` binary and prints the effective worker count.
+- **Default:** FPM. Invalid `PHP_RUNTIME` values are rejected with 422 by the
+  control plane (build-plan/deploy) and by the entrypoint.
+- Internal knobs (`PHP_RUNTIME`, `OCTANE_WORKERS`, `OCTANE_SERVER`,
+  `LARAVEL_CLOUD_OCTANE_WORKERS`) are not written into `/workspace/.env`.
+
 ## Smoke check
 
 ```sh
@@ -89,6 +117,7 @@ Every image carries:
 - `org.opencontainers.image.title`, `description`, `source`, `licenses`,
   `base.name`
 - `dev.stratus.runtime=php-laravel`
+- `dev.stratus.php.server=fpm|octane` (`octane` on `Dockerfile.octane`)
 - `dev.stratus.php.version=<PHP_VERSION>`
 - `dev.stratus.node.version=<NODE_VERSION>`
 - `dev.stratus.user=1000:1000`

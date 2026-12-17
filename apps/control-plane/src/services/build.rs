@@ -10,7 +10,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use stratus_domain::{
-    BuildRuntime, BuildSpec, RuntimeKind, non_secret_build_env, render_dockerfile, render_dockerfile_with_base,
+    BuildRuntime, BuildSpec, PhpServer, RuntimeKind, non_secret_build_env, render_dockerfile,
+    render_dockerfile_with_base,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -172,6 +173,58 @@ pub fn resolve_php_version(runtime: &str, variables: Option<&BTreeMap<String, St
     })
 }
 
+/// Resolve the PHP server mode for a runtime from environment settings.
+///
+/// `PHP_RUNTIME=fpm` (default) uses Nginx + PHP-FPM; `PHP_RUNTIME=octane`
+/// selects the Octane/FrankenPHP base variant. Laravel Rust ignores the
+/// setting; unknown PHP values fail before BuildKit pulls a missing base tag.
+pub fn resolve_php_runtime(runtime: &str, variables: Option<&BTreeMap<String, String>>) -> Result<PhpServer, String> {
+    if RuntimeKind::parse(runtime) != Some(RuntimeKind::LaravelPhp) {
+        return Ok(PhpServer::Fpm);
+    }
+    let Some(raw) = variables
+        .and_then(|variables| variables.get("PHP_RUNTIME"))
+        .map(|value| value.trim())
+        .filter(|value| !value.is_empty())
+    else {
+        return Ok(PhpServer::Fpm);
+    };
+    PhpServer::parse(raw).ok_or_else(|| {
+        format!("PHP runtime `{raw}` is not supported; use fpm or octane")
+    })
+}
+
+/// Validate an explicit Octane worker override (`OCTANE_WORKERS`, falling back
+/// to the Laravel Cloud alias `LARAVEL_CLOUD_OCTANE_WORKERS`).
+///
+/// When neither is set the entrypoint derives workers from the container
+/// memory limit (`php_octane_workers`). Values must be integers in 1..=512.
+pub fn resolve_octane_workers(
+    runtime: &str,
+    variables: Option<&BTreeMap<String, String>>,
+) -> Result<Option<u32>, String> {
+    if RuntimeKind::parse(runtime) != Some(RuntimeKind::LaravelPhp) {
+        return Ok(None);
+    }
+    let variables = variables.cloned().unwrap_or_default();
+    let raw = ["OCTANE_WORKERS", "LARAVEL_CLOUD_OCTANE_WORKERS"]
+        .into_iter()
+        .find_map(|key| {
+            variables
+                .get(key)
+                .map(|value| value.trim())
+                .filter(|value| !value.is_empty())
+                .map(|value| (key, value))
+        });
+    let Some((key, raw)) = raw else {
+        return Ok(None);
+    };
+    match raw.parse::<u32>() {
+        Ok(workers) if (1..=512).contains(&workers) => Ok(Some(workers)),
+        _ => Err(format!("{key}=`{raw}` must be an integer between 1 and 512")),
+    }
+}
+
 /// Probe timing defaults for a runtime when the environment leaves them unset.
 ///
 /// PHP-FPM + Nginx warm up slower than the Rust binary, so Laravel PHP starts
@@ -230,7 +283,9 @@ pub fn plan_for_runtime_with_env(
     }
     if runtime == RuntimeKind::LaravelPhp {
         let php_version = resolve_php_version(runtime.as_str(), build_env)?;
-        spec.runtime = BuildRuntime::laravel_php(php_version);
+        let server = resolve_php_runtime(runtime.as_str(), build_env)?;
+        resolve_octane_workers(runtime.as_str(), build_env)?;
+        spec.runtime = BuildRuntime::laravel_php_with(php_version, server);
         let env = build_env.cloned().unwrap_or_default();
         spec.build_env = non_secret_build_env(&env);
         spec.config_cache = config_cache_override(runtime.as_str(), |key| std::env::var(key).ok());
@@ -674,6 +729,62 @@ mod tests {
         assert_eq!(resolve_php_version("laravel-rust", Some(&env)).unwrap(), "8.5");
         assert_eq!(runtime_health_defaults("php-laravel"), (Some(10), Some(5)));
         assert_eq!(runtime_health_defaults("laravel-rust"), (None, None));
+    }
+
+    #[test]
+    fn php_runtime_setting_selects_octane_and_validates_values() {
+        let env = BTreeMap::from([
+            ("PHP_RUNTIME".to_string(), " Octane ".to_string()),
+            ("OCTANE_WORKERS".to_string(), "8".to_string()),
+        ]);
+        let plan = plan_for_runtime_with_env(
+            "php-laravel",
+            "acme-php",
+            "abc123",
+            "acme-php",
+            "stratus-registry:5000",
+            None,
+            None,
+            Some(&env),
+        )
+        .expect("octane plan");
+
+        assert!(plan.dockerfile.contains("FROM ghcr.io/stratus/php:8.5-octane-bookworm"));
+        assert!(plan.dockerfile.contains("ENV PHP_RUNTIME=octane"));
+        assert_eq!(resolve_php_runtime("php-laravel", Some(&env)).unwrap(), PhpServer::Octane);
+        assert_eq!(resolve_octane_workers("php-laravel", Some(&env)).unwrap(), Some(8));
+        assert_eq!(
+            resolve_octane_workers(
+                "php-laravel",
+                Some(&BTreeMap::from([("LARAVEL_CLOUD_OCTANE_WORKERS".to_string(), "6".to_string())]))
+            )
+            .unwrap(),
+            Some(6)
+        );
+        assert_eq!(resolve_octane_workers("php-laravel", None).unwrap(), None);
+        assert_eq!(resolve_php_runtime("laravel-rust", Some(&env)).unwrap(), PhpServer::Fpm);
+
+        let invalid_runtime = BTreeMap::from([("PHP_RUNTIME".to_string(), "swoole".to_string())]);
+        let error = plan_for_runtime_with_env(
+            "php-laravel",
+            "acme-php",
+            "abc123",
+            "acme-php",
+            "stratus-registry:5000",
+            None,
+            None,
+            Some(&invalid_runtime),
+        )
+        .expect_err("invalid runtime");
+        assert!(error.contains("swoole"));
+        assert!(error.contains("fpm or octane"));
+
+        let invalid_workers =
+            BTreeMap::from([("LARAVEL_CLOUD_OCTANE_WORKERS".to_string(), "0".to_string())]);
+        let error = resolve_octane_workers("php-laravel", Some(&invalid_workers)).expect_err("zero");
+        assert!(error.contains("LARAVEL_CLOUD_OCTANE_WORKERS"));
+        assert!(error.contains("between 1 and 512"));
+        assert_eq!(resolve_octane_workers("laravel-rust", Some(&invalid_workers)).unwrap(), None);
     }
 
     #[test]

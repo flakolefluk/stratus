@@ -75,6 +75,13 @@ pub fn php_fpm_requests_per_replica(memory_mb: u32) -> u32 {
     ((php_fpm_workers(memory_mb) as f64) * 0.7).floor() as u32
 }
 
+/// Default Octane worker count: one third of the runtime PHP-FPM pool
+/// (`floor(memory_mb / 30)` clamped 2..=512), with a floor of one.
+pub fn php_octane_workers(memory_mb: u32) -> u32 {
+    let fpm = (memory_mb / 30).clamp(2, 512);
+    (fpm / 3).max(1)
+}
+
 /// Capacity for event-loop runtimes: requests-per-vCPU × usable vCPUs.
 pub fn event_loop_requests_per_replica(runtime: Runtime, vcpus: u32) -> u32 {
     runtime.requests_per_vcpu() * vcpus.max(1)
@@ -112,6 +119,14 @@ mod tests {
         assert_eq!(desired_replicas(12, 11), 2);
         assert_eq!(desired_replicas(100, 11), 10);
         assert_eq!(desired_replicas(5, 0), 5);
+    }
+
+    #[test]
+    fn php_octane_workers_are_one_third_of_the_fpm_pool() {
+        assert_eq!(php_octane_workers(512), 5);
+        assert_eq!(php_octane_workers(128), 1);
+        assert_eq!(php_octane_workers(0), 1);
+        assert_eq!(php_octane_workers(64 * 1024), 170);
     }
 
     #[test]

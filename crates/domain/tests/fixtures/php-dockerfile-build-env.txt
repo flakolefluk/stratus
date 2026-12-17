@@ -17,6 +17,7 @@ ENV APP_ENV=production
 ENV APP_DEBUG=false
 ENV SERVER_PORT=8080
 ENV HTTPS=on
+ENV PHP_RUNTIME=fpm
 # Config cache runs after runtime .env rendering: runtime
 ENV STRATUS_CONFIG_CACHE=runtime
 USER 1000:1000

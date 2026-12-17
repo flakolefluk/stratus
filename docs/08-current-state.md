@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **787 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **788 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -190,6 +190,7 @@
 > - **785** Laravel PHP runtime Phase 4 (`PHP_VERSION` 8.5/8.6 base-image selection + 422 guard, PHP `/up` probe defaults, managed/external/preview `DB_*`/`REDIS_*` resource aliases, migrate default verified)
 > - **786** Laravel PHP runtime Phase 5 (committed fixture app, live git build + default migrate, `/up` probes, resource aliases in `.env`, config cache, forwarded logs, zero-downtime redeploy/rollback, scale-to-zero wake, gateway wake-race fix)
 > - **787** Laravel PHP runtime Phase 6 (PHP `schedule:run` default + runtime-aware `schedule:list`/run, `queue:work --queue=<name>` default with explicit/Horizon override, worker pod env sizing/security/90s grace, fixture `schedule:run`/`queue:work`)
+> - **788** Laravel PHP runtime Phase 7 (`PHP_RUNTIME=fpm|octane` toggle + 422 guard, `-octane-bookworm` FrankenPHP base variant/Dockerfile.octane/CI matrix/build script, entrypoint Octane start/supervision/drain, memory-derived workers + `OCTANE_WORKERS`/`LARAVEL_CLOUD_OCTANE_WORKERS` override, live fixture deploy/override/health/scale-to-zero wake)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -244,8 +245,9 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (both rebuilt/restarted detached at loop 787 with the same
-  `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`); 6 pods (`smoke`,
+  control plane (control plane rebuilt/restarted detached at loop 788 with the
+  same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; operator remains from
+  loop 787); 6 pods (`smoke`,
   `staging`, `staging-reverb`, gateway, postgres, valkey), 0 Jobs;
   health/staging HTTP+HTTPS all **200**; staging runs deployment 250 (`host.docker.internal:5050/siren:manual-250`, digest
   `sha256:ae1055d3ce7b2d03f279813a6ae3b15c4f6b04d56f3145db230515bafebb29af`,
@@ -256,8 +258,8 @@
   on `127.0.0.1:5050` with a fresh SSD registry tree
   (`/Volumes/PortableSSD/stratus-zot/registry`) and serves `siren`
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
-  `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784);
-  cert-manager v1.21.3
+  `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784,
+  Phase 7 Octane entrypoint refreshed loop 788); cert-manager v1.21.3
   with the `stratus-ca` issuer; disk **~4.7 GB free** on `/` at loop 787
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
@@ -298,7 +300,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **56**, **339** control-plane + 32 operator,
+- **Tests:** domain **58**, **340** control-plane + 32 operator,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 5, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 242 models / 362 methods; 362 REST
@@ -327,6 +329,40 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 788 shipped:** Laravel PHP runtime Phase 7 (Octane/FrankenPHP mode +
+  worker sizing/override). Added `PHP_RUNTIME=fpm|octane` validation on
+  build-plan/deploy (unsupported -> 422), `stratus_domain::PhpServer`
+  (`-octane-bookworm` base variant, `ENV PHP_RUNTIME=octane`), domain
+  `php_octane_workers` (one third of FPM pool, min 1) with an Octane
+  Dockerfile snapshot; `deploy/images/php/Dockerfile.octane` (FrankenPHP/Caddy
+  variant), `--server octane` in `scripts/build-php-image.sh`, workflow matrix
+  entries for 8.5/8.6 octane, runtime-spec server block, fixture snapshot
+  checks; `php-entrypoint` starts/supervises
+  `php artisan octane:start --server=frankenphp --host=0.0.0.0 --port=8080
+  --workers=<n>` when `PHP_RUNTIME=octane`, derives workers from cgroup memory
+  or honors `OCTANE_WORKERS` / `LARAVEL_CLOUD_OCTANE_WORKERS` (wins 1..512),
+  shares `.env` render/optimize/log forwarding/graceful drain, filters Octane
+  knobs from `.env`, and `--check` validates frankenphp. Fixture artisan adds
+  `octane:start` (execs PHP built-in server) and `/env` reports
+  `php_runtime`/`octane_workers`. Verified live on kind with a throwaway
+  fixture image and updated Zot PHP base: invalid `PHP_RUNTIME=swoole`
+  build-plan/deploy **422**; octane build-plan showed `ENV PHP_RUNTIME=octane`;
+  deployment 255 succeeded with 512Mi -> `octane workers=5 (memory 512MB)`,
+  fixture command `server=frankenphp host=0.0.0.0 port=8080 workers=5`, `/up`
+  200, `/env` `php_runtime=octane`, `.env` 0600/1000 with only
+  `FIXTURE_RELEASE` (PHP knobs filtered); staged
+  `LARAVEL_CLOUD_OCTANE_WORKERS=7` -> deployment 256 succeeded with
+  `octane workers=7 (override)`, `/env octane_workers=7`, `/up` 200;
+  scale-to-zero idle -> replicas 0/0 pods, wake `/up` 200 in 12.16s. Cleanup:
+  app/envs/CR/deployments deleted (204), Zot `stratus/php-fixture` manifest
+  deleted (catalog siren, stratus/php, stratus/rust), local Docker fixture/base
+  images and temp dirs removed, node fixture image removed; 6 pods, 0 Jobs,
+  health/staging HTTP+HTTPS 200, disk ~4.7 GB. Tests domain **58** (+2),
+  control plane **340** (+1), php-image 1 extended; fmt clean. Caveat:
+  `-octane-bookworm` FrankenPHP Dockerfile validated by offline matrix/snapshot
+  and workflow wiring, not built locally (Docker Hub pull skipped under tight
+  disk). Next: Phase 8 doctor rules + surfaces (`schedule:list` wake capture
+  follow-up).
 - **Loop 787 shipped:** Laravel PHP runtime Phase 6. Added control-plane
   `services/runtime_commands.rs` (PHP `schedulerCommand` default
   `php artisan schedule:run`, runtime-aware scheduler run/list commands, PHP
@@ -2765,12 +2801,12 @@ OpenAPI.
    `/tmp/stratus-token` exist; rebuild any that are missing. Build with
    `scripts/build-watchdog.py`; the shared target was removed, so the first
    build is cold.
-3. Start the control plane and operator as **harness background tool commands**
-   (the `background: true` flag), not `screen`/`nohup` — those children are
-   reaped when the spawning command returns. Use:
-   - `exec /tmp/start-cp-keyfile.sh` (key file `/tmp/stratus-key`, same key
-     material as `/tmp/start-cp.sh`)
-   - `RUST_LOG=info STRATUS_SECRET_KEY_FILE=/tmp/stratus-key exec /tmp/stratus-operator`
+3. Start the control plane and operator detached with `nohup ... >/tmp/<name>.log 2>&1 &`
+   (never the shell tool's background mode — `opencode run` waits on tracked
+   jobs). Reuse a running service first. Use:
+   - `nohup /tmp/start-cp-keyfile.sh >/tmp/stratus-cp-nohup.log 2>&1 </dev/null &`
+     (key file `/tmp/stratus-key`, same key material as `/tmp/start-cp.sh`)
+   - `RUST_LOG=info STRATUS_SECRET_KEY_FILE=/tmp/stratus-key nohup /tmp/stratus-operator >/tmp/stratus-operator.log 2>&1 </dev/null &`
 
    Verify `/api/health` and exactly one operator process.
 4. Re-run the live checks before changing code: prod/staging/HTTPS, API
@@ -4010,22 +4046,33 @@ vertical slice.
 > supports `schedule:run`/`queue:work`. Details in `docs/07` and the loop 787
 > entry above.
 >
-> **Next candidate — Laravel PHP runtime, Phase 7 (Octane/FrankenPHP mode + worker sizing/override).**
-> Follow `docs/37` §5.1 (Octane phase 2) / §8 Phase 7:
-> 1. Add the Octane/FrankenPHP base variant and app setting/env toggle
->    (`OCTANE_WORKERS`/override), running `php artisan octane:start` in place of
->    FPM with worker sizing derived from memory.
-> 2. Keep FPM the default; add build-plan/runtime-spec docs, snapshot tests,
->    and live fixture verification (zero-downtime/wake/health).
-> 3. Optional follow-up in the same area: deploy-time `schedule:list` capture
+> **Shipped at loop 788 — Laravel PHP runtime, Phase 7 (Octane/FrankenPHP mode + worker sizing/override).**
+> `PHP_RUNTIME=fpm|octane` (422 guard), `PhpServer`/`-octane-bookworm`
+> FrankenPHP base variant (`Dockerfile.octane`, workflow matrix, build script
+> `--server octane`), `php-entrypoint` Octane start/supervision/drain, worker
+> derivation (one third of FPM pool) with `OCTANE_WORKERS` /
+> `LARAVEL_CLOUD_OCTANE_WORKERS` override, fixture `octane:start` +
+> `/env` fields, and live deploy/override/health/scale-to-zero wake proof.
+> Details in `docs/07` and the loop 788 entry above.
+>
+> **Next candidate — Laravel PHP runtime, Phase 8 (per-runtime doctor rules +
+> dashboard/CLI/MCP surfacing).**
+> Follow `docs/37` §8 Phase 8:
+> 1. Extend PHP doctor rules (extensions/composer.lock, SQLite, cache/session
+>    drivers, queue worker, Octane/Reverb package/config checks) and verify
+>    against the fixture/probe environments.
+> 2. Surface runtime/server mode (`PHP_RUNTIME`, worker sizing, schedule/queue
+>    defaults) on the dashboard, CLI, and MCP where runtime state is shown.
+> 3. Keep existing Rust doctor rules untouched; add rules + tests and update
+>    docs/30/31/37/08/19.
+> 4. Optional follow-up in the same area: deploy-time `schedule:list` capture
 >    for sleeping-environment wake times.
-> 4. Update docs/37 Phase 7 status and docs/07/08/19/30/31.
 >
 > Keep disk headroom in mind (~4.7 GB free on `/`; use the SSD target
 > `/Volumes/PortableSSD/stratus-release-target` and
 > `/Volumes/PortableSSD/stratus-ci-target`). `stratus/php:8.5-fpm-bookworm`
-> (Phase 3 entrypoint) is in local Zot. If a slice exceeds the iteration,
-> commit a clean compiling stage and record the next step here.
+> (Phase 7 entrypoint refreshed loop 788) is in local Zot. If a slice exceeds
+> the iteration, commit a clean compiling stage and record the next step here.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the

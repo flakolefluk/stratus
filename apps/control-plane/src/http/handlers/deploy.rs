@@ -10,7 +10,7 @@ use crate::services::access::{self, Access};
 use crate::services::audit;
 use crate::services::build::{
     BuildBackendKind, BuildKitBackend, PrebuiltBuildBackend, base_image_override, plan_for_runtime_with_env,
-    resolve_php_version,
+    resolve_octane_workers, resolve_php_runtime, resolve_php_version,
 };
 use crate::services::build_job::InClusterBuildBackend;
 use crate::services::deployment::{DatabaseDeploymentStore, OperatorDeployTarget};
@@ -475,8 +475,14 @@ async fn deploy(
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
     let variables = crate::services::environments::variables_from_spec(&spec);
-    if let Err(error) = resolve_php_version(&application.runtime, Some(&variables)) {
-        return Err((StatusCode::UNPROCESSABLE_ENTITY, error).into_response());
+    for result in [
+        resolve_php_version(&application.runtime, Some(&variables)).map(|_| ()),
+        resolve_php_runtime(&application.runtime, Some(&variables)).map(|_| ()),
+        resolve_octane_workers(&application.runtime, Some(&variables)).map(|_| ()),
+    ] {
+        if let Err(error) = result {
+            return Err((StatusCode::UNPROCESSABLE_ENTITY, error).into_response());
+        }
     }
 
     let commit = match form

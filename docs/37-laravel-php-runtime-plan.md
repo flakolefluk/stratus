@@ -45,7 +45,15 @@
 > new queues default to `php artisan queue:work --queue=<name>` (explicit
 > commands such as `php artisan horizon` still win), and queue worker pods
 > inherit the environment CPU/memory sizing with a 90 s termination grace.
-> Next slice: Phase 7 (Octane/FrankenPHP mode + worker sizing/override).** v0.1 remains Laravel Rust only
+> Phase 7 (Octane/FrankenPHP mode + worker sizing/override) shipped in loop
+> 788: `PHP_RUNTIME=fpm|octane` selects Nginx + PHP-FPM (default) or
+> `php artisan octane:start --server=frankenphp --host=0.0.0.0 --port=8080
+> --workers=<n>` on the `-octane-bookworm` FrankenPHP base variant
+> (`deploy/images/php/Dockerfile.octane`); `OCTANE_WORKERS` (and the Laravel
+> Cloud alias `LARAVEL_CLOUD_OCTANE_WORKERS`) overrides the default of one
+> third of the FPM worker count; unsupported `PHP_RUNTIME`/worker values are
+> 422 on build-plan/deploy. Next slice: Phase 8 (per-runtime doctor rules +
+> dashboard/CLI/MCP surfacing).** v0.1 remains Laravel Rust only
 > (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`) and its launch
 > checklist is unchanged. Nothing here changes the v0.1 scope or acceptance
 > checklist.
@@ -287,11 +295,23 @@ gracefully on `SIGTERM`/`SIGINT`/`SIGQUIT` (up to
 `STRATUS_PHP_SHUTDOWN_TIMEOUT` seconds). The Dockerfile sets `STOPSIGNAL
 SIGTERM` because the upstream PHP-FPM image inherits `SIGQUIT`.
 
-**Octane (phase 2):** toggle via app setting/env; use the FrankenPHP/Caddy
-base variant and `php artisan octane:start --host=0.0.0.0 --port=8080
---workers=<n>`. Default Octane workers = one third of the FPM worker count,
-with override (`OCTANE_WORKERS`; decide whether to alias Laravel Cloud's
-`LARAVEL_CLOUD_OCTANE_WORKERS`). Keep standard FPM as the default.
+**Octane (shipped loop 788):** the environment variable `PHP_RUNTIME` toggles
+the server mode (`fpm` default, `octane`); unsupported values are rejected with
+422 on build-plan/deploy and fail fast in the entrypoint. Octane selects the
+FrankenPHP/Caddy base variant (`ghcr.io/stratus/php:{php_version}-octane-bookworm`,
+built from `deploy/images/php/Dockerfile.octane`) and runs `php artisan
+octane:start --server="${OCTANE_SERVER:-frankenphp}" --host=0.0.0.0
+--port="${SERVER_PORT:-8080}" --workers=<n>` in place of Nginx + PHP-FPM. The
+entrypoint supervises Octane directly, shares `.env` rendering/optimize/log
+forwarding/graceful `SIGTERM` drain with FPM mode, and skips Nginx/FPM.
+
+Default Octane workers = one third of the runtime FPM pool
+(`floor(memory_mb / 30)` clamped 2..512, divided by 3, minimum 1; 512Mi -> 5),
+with `OCTANE_WORKERS` or the Laravel Cloud alias
+`LARAVEL_CLOUD_OCTANE_WORKERS` as an override (validated 1..512;
+`OCTANE_WORKERS` wins when both are set). `OCTANE_SERVER` overrides the
+`--server` flag. Internal knobs are filtered out of the rendered `.env`. The
+`-fpm-bookworm` variant remains the default for PHP builds.
 
 ### 5.2 Env injection and resources
 
@@ -478,7 +498,7 @@ not every legacy version or Octane at once.
 | 4 | ~~Deploy lifecycle wiring + PHP version setting + resource `DB_*`/`REDIS_*`/`REVERB_*` env aliases + import/export/detection/onboarding~~ (shipped loop 785): `PHP_VERSION` 8.5/8.6 base-image selection with 422 on unsupported versions, PHP `/up` probe defaults (10s/5s), migrate default verified, Database/Cache `DB_*`/`REDIS_*` aliases in operator + external attachments + preview branch sync | 2–3 |
 | 5 | ~~Deploy lifecycle: migrate default, config/optimize behavior, zero-downtime fixture, rollback/wake~~ (shipped loop 786): fixture app committed under `deploy/images/php/fixtures/laravel-app`, live git build + default migrate, `/up` probes, resource aliases in rendered `.env`, config cache, forwarded logs, zero-downtime redeploy/rollback, scale-to-zero wake; gateway skips idle scale-down during an in-flight wake | 1–2 |
 | 6 | ~~Queues/Horizon + scheduler + worker sizing~~ (shipped loop 787): PHP `schedule:run` default, runtime-aware scheduler run/list commands, `queue:work --queue=<name>` default with explicit/Horizon override, worker pod env sizing/security/90 s grace, fixture `schedule:run`/`queue:work`; deploy-time `schedule:list` wake capture remains follow-up | 2–3 |
-| 7 | Octane/FrankenPHP mode + worker sizing/override | 2–3 |
+| 7 | ~~Octane/FrankenPHP mode + worker sizing/override~~ (shipped loop 788): `PHP_RUNTIME=fpm|octane` toggle + 422 guard, `-octane-bookworm` FrankenPHP base variant (`Dockerfile.octane`, workflow matrix, build script `--server octane`, snapshot fixtures), entrypoint Octane start/supervision/drain, memory-derived workers with `OCTANE_WORKERS`/`LARAVEL_CLOUD_OCTANE_WORKERS` override, build-plan snapshot tests, live fixture deploy/override/health/scale-to-zero wake | 2–3 |
 | 8 | Per-runtime doctor rules + dashboard/CLI/MCP surfacing | 1–2 |
 | 9 | E2E fixtures, previews/scale-to-zero, live verification, docs/roadmap/support-matrix updates | 2–3 |
 
@@ -502,9 +522,9 @@ not every legacy version or Octane at once.
   deterministic and stored at deploy time (Laravel Cloud model). Horizon and
   queue worker sizing must be documented in capacity docs.
 - **Laravel Cloud env compatibility:** standard Laravel/PHP names (`DB_*`,
-  `REDIS_*`, `APP_*`, `REVERB_*`) are required; decide whether to also honor
-  Laravel Cloud-specific variables (e.g. Octane worker override) as aliases or
-  only document equivalent Stratus settings.
+  `REDIS_*`, `APP_*`, `REVERB_*`) are required. Decided in loop 788: honor the
+  `LARAVEL_CLOUD_OCTANE_WORKERS` alias alongside `OCTANE_WORKERS` (explicit
+  `OCTANE_WORKERS` wins) and expose the equivalent `PHP_RUNTIME` toggle.
 - **Private Composer/npm auth:** BuildKit secrets only; verify no token leaks
   into logs, image history, SBOM, or secret-scan artifacts.
 - **Base-image distribution:** published multi-arch PHP images need the same

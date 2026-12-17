@@ -64,10 +64,24 @@ jobs:
         include:
           - php_version: "8.5"
             node_version: "22"
+            server: "fpm"
+            dockerfile: "deploy/images/php/Dockerfile"
             tag: "8.5-fpm-bookworm"
           - php_version: "8.6"
             node_version: "22"
+            server: "fpm"
+            dockerfile: "deploy/images/php/Dockerfile"
             tag: "8.6-fpm-bookworm"
+          - php_version: "8.5"
+            node_version: "22"
+            server: "octane"
+            dockerfile: "deploy/images/php/Dockerfile.octane"
+            tag: "8.5-octane-bookworm"
+          - php_version: "8.6"
+            node_version: "22"
+            server: "octane"
+            dockerfile: "deploy/images/php/Dockerfile.octane"
+            tag: "8.6-octane-bookworm"
     steps:
       - uses: actions/checkout@v4
       - name: Generate SBOM and secret scan
@@ -82,13 +96,14 @@ jobs:
             dist/secret-scan.json
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
-      - name: Build PHP ${{ matrix.php_version }} base image for linux/amd64 and linux/arm64
+      - name: Build PHP ${{ matrix.php_version }} ${{ matrix.server }} base image for linux/amd64 and linux/arm64
         run: |
           docker buildx build \
             --platform linux/amd64,linux/arm64 \
+            -f "${{ matrix.dockerfile }}" \
             --build-arg PHP_VERSION="${{ matrix.php_version }}" \
             --build-arg NODE_VERSION="${{ matrix.node_version }}" \
             -t "ghcr.io/stratus/php:${{ matrix.tag }}" \
-            --output type=oci,dest="/tmp/php-${{ matrix.php_version }}.tar" \
+            --output type=oci,dest="/tmp/php-${{ matrix.php_version }}-${{ matrix.server }}.tar" \
             deploy/images/php
-          ls -lh "/tmp/php-${{ matrix.php_version }}.tar"
+          ls -lh "/tmp/php-${{ matrix.php_version }}-${{ matrix.server }}.tar"

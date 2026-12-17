@@ -11777,3 +11777,78 @@ Tests: control plane **339** (net +2: runtime command tests replace the moved
 fmt clean; clippy passes with pre-existing warnings in unrelated files.
 Next: Phase 7 Octane/FrankenPHP mode + worker sizing/override
 (deploy-time `schedule:list` wake capture is a follow-up).
+
+## Laravel PHP runtime Phase 7 — Octane/FrankenPHP mode and worker sizing (loop 788)
+
+Shipped `docs/37` Phase 7:
+
+- Added `PHP_RUNTIME=fpm|octane` (default `fpm`) validated on build-plan and
+  deploy (`422` for unsupported values), selecting the
+  `ghcr.io/stratus/php:{php}-octane-bookworm` FrankenPHP base variant and
+  baking `ENV PHP_RUNTIME=octane` into the generated Dockerfile. Added fast
+  entrypoint bootstrap/cache support to the existing PHP plans.
+- Added `deploy/images/php/Dockerfile.octane` (FrankenPHP/Caddy base, same
+  Composer/Node/Laravel extensions/uid 1000/entrypoint), `--server octane` in
+  `scripts/build-php-image.sh`, the `php-base` workflow matrix entries
+  (`8.5`/`8.6` `-octane-bookworm`), runtime-spec server block, and snapshot/
+  fixture checks (`scripts/test-php-image.py`).
+- Extended `php-entrypoint` with Octane mode: reads `PHP_RUNTIME`, computes
+  workers as one third of the FPM pool (`floor(memory_mb/30)` clamped 2..512,
+  minimum 1) or honors `OCTANE_WORKERS` / `LARAVEL_CLOUD_OCTANE_WORKERS`
+  (clamped 1..512), starts `php artisan octane:start --server=frankenphp
+  --host=0.0.0.0 --port=8080 --workers=<n>` in place of Nginx + PHP-FPM,
+  supervises it, shares `.env` rendering/optimize/log forwarding/graceful
+  `SIGTERM` drain, skips internal knobs in `.env`, and validates the
+  `frankenphp` binary in `--check` mode.
+- Control-plane validation (`resolve_php_runtime`, `resolve_octane_workers`)
+  rejects invalid `PHP_RUNTIME` and worker values before a deployment queues;
+  the fixture app now supports `octane:start` (execs a built-in PHP server on
+  the requested host/port) and reports `php_runtime`/`octane_workers` on
+  `/env`. Domain adds `php_octane_workers` and Octane Dockerfile snapshots.
+
+Verified live on kind (control plane rebuilt via watchdog 1m14s and restarted
+detached; Zot `stratus/php:8.5-fpm-bookworm` refreshed with the updated
+entrypoint; throwaway fixture image `stratus/php-fixture:phase7` built from
+Zot and pushed; created `phpoct` runtime `php-laravel` with probe environments):
+
+```
+GET /api/applications/phpoct/build-plan?environment=phpoct-invalid -> 422
+  PHP runtime `swoole` is not supported; use fpm or octane
+POST /api/environments/phpoct-invalid/deploy -> 422 (same message, not queued)
+GET /api/applications/phpoct/build-plan?environment=phpoct-oct -> 200
+  FROM host.docker.internal:5050/stratus/php:8.5-fpm-bookworm (dev override)
+  ENV PHP_RUNTIME=octane
+  ENV STRATUS_CONFIG_CACHE=runtime
+deploy 255 -> succeeded; pod log:
+  php-entrypoint: rendered 1 environment value(s) into /workspace/.env (mode 0600)
+  php-entrypoint: octane workers=5 (memory 512MB)
+  fixture octane:start server=frankenphp host=0.0.0.0 port=8080 workers=5
+GET host phpoct-oct.siren.local /up -> 200
+GET /env -> php_runtime=octane octane_workers= env_file_mode=600 owner=1000
+  env_file_keys=[FIXTURE_RELEASE] (PHP_RUNTIME/LARAVEL_CLOUD_OCTANE_WORKERS
+  not written into .env)
+PUT /api/environments/phpoct-oct/variables LARAVEL_CLOUD_OCTANE_WORKERS=7 ->
+  staged; deploy 256 -> succeeded; new pod log:
+  php-entrypoint: octane workers=7 (override)
+  fixture octane:start server=frankenphp host=0.0.0.0 port=8080 workers=7
+GET /env -> php_runtime=octane octane_workers=7; /up -> 200
+PATCH scale_to_zero=true sleep_timeout_seconds=30 -> idle spec.replicas=0 /
+  0 pods; first /up -> 200 in 12.16s, pod 1/1 Running
+cleanup: app deleted 204 (cascade env/CR/deployments); Zot
+  stratus/php-fixture manifest deleted (catalog back to siren, stratus/php,
+  stratus/rust); local Docker fixture/base images and temp dirs removed;
+  node fixture image removed; 6 pods, 0 Jobs, health/staging HTTP+HTTPS 200,
+  host disk ~4.7 GB free
+```
+
+Caveat: the `-octane-bookworm` FrankenPHP Dockerfile was validated by the
+offline image matrix/snapshot tests and workflow matrix, not built on this
+machine (Docker Hub frankenphp pull not attempted under tight disk). The live
+fixture used the local updated FPM base image with the shared entrypoint and
+the fixture's `octane:start` server, proving control-plane selection,
+entrypoint mode/worker sizing, health, redeploy, and scale-to-zero wake.
+
+Tests: domain **58** (+2), control plane **340** (+1), php-image 1 extended;
+fmt clean; clippy clean for changed files (pre-existing warnings elsewhere).
+Next: Phase 8 per-runtime doctor rules + dashboard/CLI/MCP surfacing
+(`schedule:list` wake capture remains a follow-up).

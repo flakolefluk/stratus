@@ -1,0 +1,75 @@
+# syntax=docker/dockerfile:1
+# Stratus Laravel PHP Octane base variant: FrankenPHP/Caddy + Composer + Node.
+# The shared php-entrypoint runs `php artisan octane:start` when PHP_RUNTIME=octane.
+#
+# Build args:
+#   PHP_VERSION   8.5 (default) or 8.6  -> ghcr.io/stratus/php:<version>-octane-bookworm
+#   NODE_VERSION  22 (default) or 24
+#
+# See deploy/images/php/README.md and docs/37-laravel-php-runtime-plan.md.
+
+ARG PHP_VERSION=8.5
+ARG NODE_VERSION=22
+
+FROM dunglas/frankenphp:1-php${PHP_VERSION}-bookworm
+
+ARG PHP_VERSION
+ARG NODE_VERSION
+
+LABEL org.opencontainers.image.title="Stratus PHP Octane base image" \
+      org.opencontainers.image.description="FrankenPHP/Caddy Laravel Octane runtime base with Composer and Node" \
+      org.opencontainers.image.source="https://github.com/flakolefluk/stratus" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.base.name="docker.io/dunglas/frankenphp:1-php${PHP_VERSION}-bookworm" \
+      dev.stratus.runtime="php-laravel" \
+      dev.stratus.php.server="octane" \
+      dev.stratus.php.version="${PHP_VERSION}" \
+      dev.stratus.node.version="${NODE_VERSION}" \
+      dev.stratus.user="1000:1000"
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+        ca-certificates \
+        curl \
+        git \
+        gnupg \
+        unzip \
+        default-mysql-client \
+        postgresql-client; \
+    curl -fsSL "https://deb.nodesource.com/setup_${NODE_VERSION}.x" | bash -; \
+    apt-get install -y --no-install-recommends nodejs; \
+    install-php-extensions \
+        bcmath \
+        exif \
+        gd \
+        intl \
+        pcntl \
+        pdo_mysql \
+        pdo_pgsql \
+        pgsql \
+        redis \
+        zip; \
+    php -r 'foreach (["bcmath","ctype","curl","dom","exif","fileinfo","gd","intl","mbstring","openssl","pcntl","pdo_mysql","pdo_pgsql","pgsql","redis","sodium","xml","zip","opcache"] as $e) { $loaded = $e === "opcache" ? extension_loaded("Zend OPcache") : extension_loaded($e); if (!$loaded) { fwrite(STDERR, "missing PHP extension: $e\n"); exit(1); } }'; \
+    rm -rf /tmp/pear /var/lib/apt/lists/*
+
+COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
+
+RUN groupadd --gid 1000 app \
+    && useradd --uid 1000 --gid 1000 --create-home --home-dir /home/app --shell /bin/bash app \
+    && mkdir -p /workspace/storage /workspace/bootstrap/cache \
+    && chown -R 1000:1000 /workspace /home/app
+
+COPY php.ini /usr/local/etc/php/conf.d/zz-stratus.ini
+COPY php-entrypoint /usr/local/bin/php-entrypoint
+RUN chmod 0755 /usr/local/bin/php-entrypoint
+
+WORKDIR /workspace
+USER 1000:1000
+EXPOSE 8080
+STOPSIGNAL SIGTERM
+ENV PHP_RUNTIME=octane
+ENV OCTANE_SERVER=frankenphp
+CMD ["/usr/local/bin/php-entrypoint"]

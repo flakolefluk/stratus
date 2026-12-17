@@ -6,10 +6,42 @@
 
 use std::collections::BTreeMap;
 
+/// PHP HTTP server mode. FPM (Nginx + PHP-FPM) is the default; Octane runs the
+/// app on the FrankenPHP base variant with `php artisan octane:start`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PhpServer {
+    Fpm,
+    Octane,
+}
+
+impl PhpServer {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Fpm => "fpm",
+            Self::Octane => "octane",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "fpm" => Some(Self::Fpm),
+            "octane" => Some(Self::Octane),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BuildRuntime {
-    LaravelRust { rust_version: String, node_version: String },
-    LaravelPhp { php_version: String, node_version: String },
+    LaravelRust {
+        rust_version: String,
+        node_version: String,
+    },
+    LaravelPhp {
+        php_version: String,
+        node_version: String,
+        server: PhpServer,
+    },
 }
 
 impl BuildRuntime {
@@ -21,9 +53,21 @@ impl BuildRuntime {
     }
 
     pub fn laravel_php(php_version: impl Into<String>) -> Self {
+        Self::laravel_php_with(php_version, PhpServer::Fpm)
+    }
+
+    pub fn laravel_php_with(php_version: impl Into<String>, server: PhpServer) -> Self {
         Self::LaravelPhp {
             php_version: php_version.into(),
             node_version: "22".to_string(),
+            server,
+        }
+    }
+
+    pub fn php_server(&self) -> Option<PhpServer> {
+        match self {
+            Self::LaravelPhp { server, .. } => Some(*server),
+            Self::LaravelRust { .. } => None,
         }
     }
 
@@ -32,8 +76,10 @@ impl BuildRuntime {
             Self::LaravelRust { rust_version, .. } => {
                 format!("ghcr.io/stratus/rust:{rust_version}-bookworm")
             }
-            Self::LaravelPhp { php_version, .. } => {
-                format!("ghcr.io/stratus/php:{php_version}-fpm-bookworm")
+            Self::LaravelPhp {
+                php_version, server, ..
+            } => {
+                format!("ghcr.io/stratus/php:{php_version}-{}-bookworm", server.as_str())
             }
         }
     }
@@ -148,8 +194,18 @@ impl BuildSpec {
 
     /// The default Laravel PHP plan (PHP 8.5, Nginx + PHP-FPM entrypoint).
     pub fn laravel_php(php_version: impl Into<String>) -> Self {
+        Self::laravel_php_with(php_version, PhpServer::Fpm)
+    }
+
+    /// A Laravel PHP plan using the Octane/FrankenPHP base variant.
+    pub fn laravel_php_octane(php_version: impl Into<String>) -> Self {
+        Self::laravel_php_with(php_version, PhpServer::Octane)
+    }
+
+    /// A Laravel PHP plan with an explicit server mode.
+    pub fn laravel_php_with(php_version: impl Into<String>, server: PhpServer) -> Self {
         Self {
-            runtime: BuildRuntime::laravel_php(php_version),
+            runtime: BuildRuntime::laravel_php_with(php_version, server),
             workdir: "/workspace".to_string(),
             binary: "php-entrypoint".to_string(),
             port: 8080,
@@ -334,6 +390,8 @@ fn render_php_dockerfile(spec: &BuildSpec, base_image: &str) -> String {
     dockerfile.push_str("ENV APP_DEBUG=false\n");
     dockerfile.push_str(&format!("ENV SERVER_PORT={}\n", spec.port));
     dockerfile.push_str("ENV HTTPS=on\n");
+    let server = spec.runtime.php_server().unwrap_or(PhpServer::Fpm);
+    dockerfile.push_str(&format!("ENV PHP_RUNTIME={}\n", server.as_str()));
     dockerfile.push_str(&format!(
         "# Config cache runs after runtime .env rendering: {}\n",
         if spec.config_cache { "build" } else { "runtime" }
@@ -486,6 +544,24 @@ mod tests {
             render_dockerfile(&BuildSpec::laravel_php("8.5")),
             include_str!("../tests/fixtures/php-dockerfile.txt")
         );
+    }
+
+    #[test]
+    fn php_octane_plan_selects_the_frankenphp_base_variant() {
+        let spec = BuildSpec::laravel_php_octane("8.5");
+        assert_eq!(spec.runtime.base_image(), "ghcr.io/stratus/php:8.5-octane-bookworm");
+        assert_eq!(spec.runtime.php_server(), Some(PhpServer::Octane));
+        assert_eq!(spec.deploy_command(), "php artisan migrate --force");
+        assert_eq!(spec.start_command(), "/usr/local/bin/php-entrypoint");
+        assert_eq!(
+            render_dockerfile(&spec),
+            include_str!("../tests/fixtures/php-dockerfile-octane.txt")
+        );
+        assert!(render_dockerfile(&spec).contains("ENV PHP_RUNTIME=octane"));
+        assert!(render_dockerfile(&BuildSpec::laravel_php("8.6")).contains("ENV PHP_RUNTIME=fpm"));
+        assert_eq!(PhpServer::parse(" Octane "), Some(PhpServer::Octane));
+        assert_eq!(PhpServer::parse("fpm"), Some(PhpServer::Fpm));
+        assert_eq!(PhpServer::parse("swoole"), None);
     }
 
     #[test]

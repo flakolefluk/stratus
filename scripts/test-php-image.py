@@ -67,6 +67,9 @@ def main() -> int:
     check("port: 8080" in spec, "runtime spec port")
     check('user: "1000:1000"' in spec, "runtime spec user")
     check('base_image: "ghcr.io/stratus/php:{php_version}-fpm-bookworm"' in spec, "runtime spec base image template")
+    check('octane_base_image: "ghcr.io/stratus/php:{php_version}-octane-bookworm"' in spec, "runtime spec octane base image template")
+    check("env: PHP_RUNTIME" in spec, "runtime spec runtime toggle")
+    check("OCTANE_WORKERS" in spec and "LARAVEL_CLOUD_OCTANE_WORKERS" in spec, "runtime spec octane worker overrides")
     check('default: "/usr/local/bin/php-entrypoint"' in spec, "runtime spec entrypoint")
     check("composer_auth" in spec and "npm_token" in spec, "runtime spec build secrets")
     check("config_cache: runtime" in spec, "runtime spec config cache decision")
@@ -84,6 +87,20 @@ def main() -> int:
     check('dev.stratus.user="1000:1000"' in dockerfile, "user label")
     check("org.opencontainers.image.licenses=" in dockerfile, "license label")
     check("org.opencontainers.image.source=" in dockerfile, "source label")
+    check("ENV PHP_RUNTIME=fpm" in dockerfile, "FPM image defaults PHP_RUNTIME=fpm")
+
+    # Octane/FrankenPHP base variant (Phase 7).
+    octane_dockerfile = (IMAGE_DIR / "Dockerfile.octane").read_text()
+    check("FROM dunglas/frankenphp:1-php${PHP_VERSION}-bookworm" in octane_dockerfile, "octane Dockerfile base FROM")
+    check("docker.io/dunglas/frankenphp:1-php${PHP_VERSION}-bookworm" in octane_dockerfile, "octane base image label")
+    check('dev.stratus.php.server="octane"' in octane_dockerfile, "octane server label")
+    check("install-php-extensions" in octane_dockerfile, "octane installs PHP extensions")
+    check("COPY php-entrypoint /usr/local/bin/php-entrypoint" in octane_dockerfile, "octane entrypoint copy")
+    check("USER 1000:1000" in octane_dockerfile, "octane user")
+    check("EXPOSE 8080" in octane_dockerfile, "octane expose")
+    check("STOPSIGNAL SIGTERM" in octane_dockerfile, "octane stop signal")
+    check("ENV PHP_RUNTIME=octane" in octane_dockerfile, "octane image defaults PHP_RUNTIME=octane")
+    check("ENV OCTANE_SERVER=frankenphp" in octane_dockerfile, "octane default server")
 
     # Packages and toolchain.
     check("nginx" in dockerfile, "Dockerfile installs nginx")
@@ -146,19 +163,40 @@ def main() -> int:
     check('tail -n 0 -F "$log_file"' in entrypoint_src, "entrypoint forwards laravel log fallback")
     check("storage/logs/laravel.log" in entrypoint_src, "entrypoint tails laravel.log")
 
+    # Phase 7 Octane mode and worker sizing.
+    check("PHP_RUNTIME" in entrypoint_src, "entrypoint reads PHP_RUNTIME")
+    check("php_runtime_mode" in entrypoint_src, "entrypoint resolves runtime mode")
+    check("php artisan octane:start" in entrypoint_src, "entrypoint starts Laravel Octane")
+    check('--server="${OCTANE_SERVER:-frankenphp}"' in entrypoint_src, "entrypoint passes Octane server")
+    check('--workers="$OCTANE_WORKERS_EFFECTIVE"' in entrypoint_src, "entrypoint passes Octane workers")
+    check("OCTANE_WORKERS" in entrypoint_src, "entrypoint worker override")
+    check("LARAVEL_CLOUD_OCTANE_WORKERS" in entrypoint_src, "entrypoint worker alias")
+    check("render_octane_config" in entrypoint_src, "entrypoint computes Octane workers")
+    check('"PHP_RUNTIME", "OCTANE_WORKERS", "LARAVEL_CLOUD_OCTANE_WORKERS"' in entrypoint_src, "entrypoint filters internal Octane knobs from .env")
+    check('octane_pid' in entrypoint_src and 'reason="octane exited"' in entrypoint_src, "entrypoint supervises Octane")
+    check("frankenphp binary missing" in entrypoint_src, "entrypoint octane check validates frankenphp")
+
     # Published tags match the fixture and the runtime spec template.
     for tag in fixture["tags"]:
         php_version = tag["php_version"]
+        server = tag.get("server", "fpm")
         published = tag["published"]
-        check(published.endswith(f":{php_version}-fpm-bookworm"), f"published tag format: {published}")
-        expected = spec.split('base_image: "', 1)[1].split('"', 1)[0].replace("{php_version}", php_version)
-        check(published == expected, f"runtime spec base image mismatch for {php_version}: {published} != {expected}")
-        check(tag["base_image"].endswith(f"php:{php_version}-fpm-bookworm"), f"base image tag: {tag['base_image']}")
+        check(published.endswith(f":{php_version}-{server}-bookworm"), f"published tag format: {published}")
+        spec_key = 'base_image: "' if server == "fpm" else 'octane_base_image: "'
+        expected = spec.split(spec_key, 1)[1].split('"', 1)[0].replace("{php_version}", php_version)
+        check(published == expected, f"runtime spec base image mismatch for {php_version}-{server}: {published} != {expected}")
+        if server == "fpm":
+            check(tag["base_image"].endswith(f"php:{php_version}-fpm-bookworm"), f"base image tag: {tag['base_image']}")
+        else:
+            check(
+                tag["base_image"].endswith(f"frankenphp:1-php{php_version}-bookworm"),
+                f"octane base image tag: {tag['base_image']}",
+            )
         check(
             f'php_version: "{php_version}"' in workflow,
             f"workflow matrix missing PHP {php_version}",
         )
-        check(f'tag: "{php_version}-fpm-bookworm"' in workflow, f"workflow matrix missing tag {php_version}-fpm-bookworm")
+        check(f'tag: "{php_version}-{server}-bookworm"' in workflow, f"workflow matrix missing tag {php_version}-{server}-bookworm")
     check(f'node_version: "{fixture["default_node_version"]}"' in workflow, "workflow matrix missing default Node")
 
     # Workflow wiring: paths, buildx, SBOM, secret scan.
@@ -179,6 +217,8 @@ def main() -> int:
     check("test-php-image.py" in ci_local, "ci-local.sh should run test-php-image.py")
     check("test-php-image.py" in ci_workflow, "ci.yml should run test-php-image.py")
     check("build-php-image.sh" in ci_local, "ci-local.sh should syntax-check build-php-image.sh")
+    build_script = BUILD_SCRIPT.read_text()
+    check("--server" in build_script and "Dockerfile.octane" in build_script, "build script supports the Octane variant")
 
     readme = (IMAGE_DIR / "README.md").read_text()
     images_readme = (ROOT / "deploy" / "images" / "README.md").read_text()
@@ -188,7 +228,10 @@ def main() -> int:
     check("PHP_FPM_MAX_CHILDREN" in readme, "image README documents worker override")
     check("STRATUS_CONFIG_CACHE" in readme, "image README documents config cache")
     check("STRATUS_PHP_FORWARD_LOGS" in readme, "image README documents log forwarding")
+    check("Dockerfile.octane" in readme and "PHP_RUNTIME" in readme, "image README documents Octane variant")
+    check("OCTANE_WORKERS" in readme and "LARAVEL_CLOUD_OCTANE_WORKERS" in readme, "image README documents Octane workers")
     check("8.5-fpm-bookworm" in images_readme and "8.6-fpm-bookworm" in images_readme, "deploy/images README matrix")
+    check("8.5-octane-bookworm" in images_readme, "deploy/images README documents Octane matrix")
     check("deploy/images/php" in images_readme, "deploy/images README points at php image")
 
     # Phase 5 deploy-lifecycle fixture app snapshot.
@@ -210,6 +253,8 @@ def main() -> int:
         "fixture artisan supports queue:work",
     )
     check("stratus_fixture_jobs" in artisan, "fixture queue worker records processed jobs")
+    check("octane:start" in artisan and "fixture octane:start" in artisan, "fixture artisan supports octane:start")
+    check("pcntl_exec" in artisan, "fixture octane server execs php -S")
     check("$path === '/up'" in front, "fixture exposes /up")
     check("$path === '/env'" in front, "fixture exposes /env")
     check("$path === '/log'" in front, "fixture exposes /log")
@@ -218,9 +263,10 @@ def main() -> int:
     check("db_aliases" in front and "redis_aliases" in front, "fixture reports resource env aliases")
     check("REDIS_CACHE_DB" in front and "REDIS_DB" in front, "fixture checks redis aliases")
     check("env_file_mode" in front and "env_file_owner" in front, "fixture reports rendered .env metadata")
+    check("php_runtime" in front and "octane_workers" in front, "fixture reports PHP runtime mode and Octane workers")
 
     print(
-        "ok: php base image matrix ({} tags, {} extensions) matches fixture, runtime spec, workflow, local path, Phase 3 entrypoint, and Phase 5 fixture app".format(
+        "ok: php base image matrix ({} tags, {} extensions) matches fixture, runtime spec, workflow, local path, Phase 3/7 entrypoint, and Phase 5-7 fixture app".format(
             len(fixture["tags"]), len(fixture["extensions"])
         )
     )

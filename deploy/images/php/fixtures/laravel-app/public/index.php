@@ -140,6 +140,8 @@ if ($path === '/env') {
         'release' => fixture_env('FIXTURE_RELEASE', 'unset'),
         'app_env' => fixture_env('APP_ENV', 'unset'),
         'app_url' => fixture_env('APP_URL', 'unset'),
+        'php_runtime' => fixture_env('PHP_RUNTIME', 'fpm'),
+        'octane_workers' => fixture_env('OCTANE_WORKERS', fixture_env('LARAVEL_CLOUD_OCTANE_WORKERS', '')),
         'db_ok' => $dbOk,
         'db_rows' => $dbRows,
         'db_error' => $dbError,

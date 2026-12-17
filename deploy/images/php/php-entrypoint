@@ -7,8 +7,11 @@
 # Nginx (8080) + PHP-FPM with log forwarding and graceful SIGTERM drain.
 #
 # Runtime env knobs:
+#   PHP_RUNTIME=fpm|octane          server mode (default fpm: Nginx + PHP-FPM)
 #   STRATUS_CONFIG_CACHE=runtime    run `php artisan optimize` after .env render
 #   PHP_FPM_MAX_CHILDREN=<n>        override floor(memory_mb / 30)
+#   OCTANE_WORKERS=<n>              override Octane workers (alias LARAVEL_CLOUD_OCTANE_WORKERS)
+#   OCTANE_SERVER=frankenphp        Octane server flag (default frankenphp)
 #   STRATUS_PHP_FORWARD_LOGS=0      disable tailing storage/logs/laravel.log
 #   STRATUS_PHP_SHUTDOWN_TIMEOUT    seconds to drain before SIGTERM (default 30)
 set -eu
@@ -51,6 +54,45 @@ memory_mb() {
     return 1
   fi
   printf '%s\n' "$((limit / 1048576))"
+}
+
+php_runtime_mode() {
+  mode="${PHP_RUNTIME:-fpm}"
+  case "$mode" in
+    fpm|octane) printf '%s\n' "$mode" ;;
+    *)
+      echo "php-entrypoint: unsupported PHP_RUNTIME=$mode (expected fpm or octane)" >&2
+      exit 1
+      ;;
+  esac
+}
+
+render_octane_config() {
+  workers="${OCTANE_WORKERS:-}"
+  source="override"
+  if ! is_positive_int "$workers"; then
+    workers="${LARAVEL_CLOUD_OCTANE_WORKERS:-}"
+    if ! is_positive_int "$workers"; then
+      source="memory"
+      memory=""
+      if memory="$(memory_mb)"; then
+        fpm=$((memory / 30))
+        if [ "$fpm" -lt 2 ]; then fpm=2; fi
+        if [ "$fpm" -gt 512 ]; then fpm=512; fi
+        workers=$((fpm / 3))
+      else
+        workers=1
+      fi
+    fi
+  fi
+  if [ "$workers" -lt 1 ]; then workers=1; fi
+  if [ "$workers" -gt 512 ]; then workers=512; fi
+  OCTANE_WORKERS_EFFECTIVE="$workers"
+  if [ "$source" = "memory" ] && [ -n "${memory:-}" ]; then
+    echo "php-entrypoint: octane workers=$workers (memory ${memory}MB)" >&2
+  else
+    echo "php-entrypoint: octane workers=$workers ($source)" >&2
+  fi
 }
 
 render_fpm_config() {
@@ -97,7 +139,7 @@ EOF
 render_env() {
   tmp="$ENV_FILE.tmp.$$"
   count=$(php -d display_errors=stderr -r '
-$skip = ["PATH", "PWD", "OLDPWD", "HOME", "HOSTNAME", "SHLVL", "_", "TERM", "LANG", "LC_ALL", "TMPDIR", "STRATUS_CONFIG_CACHE", "DEBIAN_FRONTEND", "GPG_KEYS", "PHP_INI_DIR", "PHP_LDFLAGS", "PHP_CFLAGS", "PHP_VERSION", "PHP_CPPFLAGS", "PHP_ASC_URL", "PHP_URL", "PHP_SHA256", "PHPIZE_DEPS"];
+$skip = ["PATH", "PWD", "OLDPWD", "HOME", "HOSTNAME", "SHLVL", "_", "TERM", "LANG", "LC_ALL", "TMPDIR", "STRATUS_CONFIG_CACHE", "DEBIAN_FRONTEND", "GPG_KEYS", "PHP_INI_DIR", "PHP_LDFLAGS", "PHP_CFLAGS", "PHP_VERSION", "PHP_CPPFLAGS", "PHP_ASC_URL", "PHP_URL", "PHP_SHA256", "PHPIZE_DEPS", "PHP_RUNTIME", "OCTANE_WORKERS", "LARAVEL_CLOUD_OCTANE_WORKERS", "OCTANE_SERVER"];
 $skipPrefixes = ["STRATUS_PHP_", "KUBERNETES_"];
 $lines = [];
 foreach (getenv() as $key => $value) {
@@ -181,11 +223,16 @@ start_log_forwarder() {
 
 fpm_pid=""
 nginx_pid=""
+octane_pid=""
 forwarder_pid=""
+OCTANE_WORKERS_EFFECTIVE=""
 
 graceful_stop() {
   if [ -n "$forwarder_pid" ] && kill -0 "$forwarder_pid" 2>/dev/null; then
     kill -TERM "$forwarder_pid" 2>/dev/null || true
+  fi
+  if [ -n "$octane_pid" ] && kill -0 "$octane_pid" 2>/dev/null; then
+    kill -TERM "$octane_pid" 2>/dev/null || true
   fi
   if [ -n "$fpm_pid" ] && kill -0 "$fpm_pid" 2>/dev/null; then
     kill -QUIT "$fpm_pid" 2>/dev/null || true
@@ -199,13 +246,17 @@ graceful_stop() {
   esac
   waited=0
   while [ "$waited" -lt "$timeout" ]; do
-    if ! { [ -n "$fpm_pid" ] && kill -0 "$fpm_pid" 2>/dev/null; } &&
+    if ! { [ -n "$octane_pid" ] && kill -0 "$octane_pid" 2>/dev/null; } &&
+       ! { [ -n "$fpm_pid" ] && kill -0 "$fpm_pid" 2>/dev/null; } &&
        ! { [ -n "$nginx_pid" ] && kill -0 "$nginx_pid" 2>/dev/null; }; then
       break
     fi
     sleep 1
     waited=$((waited + 1))
   done
+  if [ -n "$octane_pid" ] && kill -0 "$octane_pid" 2>/dev/null; then
+    kill -TERM "$octane_pid" 2>/dev/null || true
+  fi
   if [ -n "$fpm_pid" ] && kill -0 "$fpm_pid" 2>/dev/null; then
     kill -TERM "$fpm_pid" 2>/dev/null || true
   fi
@@ -213,12 +264,16 @@ graceful_stop() {
     kill -TERM "$nginx_pid" 2>/dev/null || true
   fi
   sleep 1
+  if [ -n "$octane_pid" ] && kill -0 "$octane_pid" 2>/dev/null; then
+    kill -KILL "$octane_pid" 2>/dev/null || true
+  fi
   if [ -n "$fpm_pid" ] && kill -0 "$fpm_pid" 2>/dev/null; then
     kill -KILL "$fpm_pid" 2>/dev/null || true
   fi
   if [ -n "$nginx_pid" ] && kill -0 "$nginx_pid" 2>/dev/null; then
     kill -KILL "$nginx_pid" 2>/dev/null || true
   fi
+  if [ -n "$octane_pid" ]; then wait "$octane_pid" 2>/dev/null || true; fi
   if [ -n "$fpm_pid" ]; then wait "$fpm_pid" 2>/dev/null || true; fi
   if [ -n "$nginx_pid" ]; then wait "$nginx_pid" 2>/dev/null || true; fi
   if [ -n "$forwarder_pid" ]; then
@@ -228,13 +283,22 @@ graceful_stop() {
 }
 
 if [ "${1:-}" = "--check" ]; then
+  runtime="$(php_runtime_mode)"
   prepare_tmp
   php -v >/dev/null
   composer --version >/dev/null 2>&1
   node --version >/dev/null
-  nginx -t >/dev/null 2>&1
-  render_fpm_config
-  php-fpm -t -y "$RUNTIME_DIR/php-fpm.conf" >/dev/null 2>&1
+  if [ "$runtime" = "octane" ]; then
+    render_octane_config
+    if ! command -v frankenphp >/dev/null 2>&1; then
+      echo "php-entrypoint: frankenphp binary missing for PHP_RUNTIME=octane" >&2
+      exit 1
+    fi
+  else
+    nginx -t >/dev/null 2>&1
+    render_fpm_config
+    php-fpm -t -y "$RUNTIME_DIR/php-fpm.conf" >/dev/null 2>&1
+  fi
   php -r '
     $required = ["bcmath","ctype","curl","dom","exif","fileinfo","gd","intl","mbstring","openssl","pcntl","pdo_mysql","pdo_pgsql","pgsql","redis","sodium","xml","zip","opcache"];
     $missing = array_values(array_filter($required, fn ($extension) => $extension === "opcache" ? !extension_loaded("Zend OPcache") : !extension_loaded($extension)));
@@ -243,24 +307,49 @@ if [ "${1:-}" = "--check" ]; then
       exit(1);
     }
   '
-  printf 'stratus php runtime ok: PHP %s, Node %s, Composer %s\n' \
-    "$(php -r 'echo PHP_VERSION;')" \
-    "$(node --version)" \
-    "$(composer --version 2>/dev/null | awk '{print $3}')"
+  if [ "$runtime" = "octane" ]; then
+    printf 'stratus php runtime ok: PHP %s, Node %s, Composer %s, runtime=octane workers=%s\n' \
+      "$(php -r 'echo PHP_VERSION;')" \
+      "$(node --version)" \
+      "$(composer --version 2>/dev/null | awk '{print $3}')" \
+      "$OCTANE_WORKERS_EFFECTIVE"
+  else
+    printf 'stratus php runtime ok: PHP %s, Node %s, Composer %s\n' \
+      "$(php -r 'echo PHP_VERSION;')" \
+      "$(node --version)" \
+      "$(composer --version 2>/dev/null | awk '{print $3}')"
+  fi
   exit 0
 fi
 
+runtime="$(php_runtime_mode)"
 prepare_tmp
 prepare_workspace
 render_env
 optimize_if_configured
-render_fpm_config
+if [ "$runtime" = "octane" ]; then
+  render_octane_config
+else
+  render_fpm_config
+fi
 start_log_forwarder
 
-php-fpm -F -y "$RUNTIME_DIR/php-fpm.conf" &
-fpm_pid=$!
-nginx -g 'daemon off;' &
-nginx_pid=$!
+if [ "$runtime" = "octane" ]; then
+  (
+    cd "$WORKDIR"
+    exec php artisan octane:start \
+      --server="${OCTANE_SERVER:-frankenphp}" \
+      --host=0.0.0.0 \
+      --port="${SERVER_PORT:-8080}" \
+      --workers="$OCTANE_WORKERS_EFFECTIVE"
+  ) &
+  octane_pid=$!
+else
+  php-fpm -F -y "$RUNTIME_DIR/php-fpm.conf" &
+  fpm_pid=$!
+  nginx -g 'daemon off;' &
+  nginx_pid=$!
+fi
 
 stopping=0
 on_signal() {
@@ -271,12 +360,17 @@ trap on_signal TERM INT QUIT
 status=0
 reason=""
 while [ "$stopping" -eq 0 ]; do
-  if ! kill -0 "$fpm_pid" 2>/dev/null; then
+  if [ -n "$octane_pid" ] && ! kill -0 "$octane_pid" 2>/dev/null; then
+    reason="octane exited"
+    wait "$octane_pid" || status=$?
+    break
+  fi
+  if [ -n "$fpm_pid" ] && ! kill -0 "$fpm_pid" 2>/dev/null; then
     reason="php-fpm exited"
     wait "$fpm_pid" || status=$?
     break
   fi
-  if ! kill -0 "$nginx_pid" 2>/dev/null; then
+  if [ -n "$nginx_pid" ] && ! kill -0 "$nginx_pid" 2>/dev/null; then
     reason="nginx exited"
     wait "$nginx_pid" || status=$?
     break

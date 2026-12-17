@@ -15,7 +15,7 @@ pub mod runtime;
 
 pub use autoscale::Runtime;
 pub use build::{
-    BuildRuntime, BuildSpec, non_secret_build_env, render_dockerfile, render_dockerfile_with_base,
+    BuildRuntime, BuildSpec, PhpServer, non_secret_build_env, render_dockerfile, render_dockerfile_with_base,
     sensitive_build_env_key,
 };
 pub use deploy::{DeploymentState, TransitionError};
