@@ -11920,3 +11920,79 @@ Tests: control plane **344** (+4: PHP doctor rules/repository checks, runtime
 summary defaults/override/prebuilt/Rust), client 5; fmt clean. Next: Phase 9
 E2E fixtures/previews/scale-to-zero live verification (`schedule:list` wake
 capture remains a follow-up).
+
+## Laravel PHP runtime Phase 9 — fixture E2E, previews, scale-to-zero (loop 790)
+
+Shipped `docs/37` Phase 9 live acceptance and fixed a preview-branch gap found
+on kind:
+
+- Preview database branching now resolves the base environment's
+  `DATABASE_URL` with the same precedence as the operator's pod env: explicit
+  `spec.env` (opened for sealed values) first, then `envFrom` secrets in
+  increasing priority (organization, attached `<resource>-env` secrets,
+  environment `<env>-secrets`). Added `resolve_database_url` and
+  `base_database_url` in `services/preview_branches.rs`; `create_preview` and
+  `refresh_database` use them, and refresh now reads preview env through
+  `variables_from_spec` (sealed-safe). Previously a resource-backed environment
+  failed with `base environment ... has no DATABASE_URL` because managed and
+  external resources inject their URL from `<resource>-env` Secrets rather
+  than `spec.env`. Unit test covers explicit precedence, blank values, and
+  `envFrom` order.
+
+Verified live on kind: fixture repository served over local `git daemon` with
+`main` (`6691061`) and `preview-branch` (`3c0808c`); app `phpe2e`
+(`php-laravel`, `git://host.docker.internal:9418/php-fixture.git`), external
+Postgres `phpe2edb` (`phpe2e` on `stratus-postgres`) and external Valkey
+`phpe2ecache` (db 5); environment `phpe2e-main` (`phpe2e.siren.local`,
+scheduler true, `memoryLimit=256Mi`, `FIXTURE_RELEASE=e2e-main`):
+
+```
+deploy 257 succeeded from main commit 6691061 via in-cluster build Job
+  -> host.docker.internal:5050/phpe2e:manual-257
+GET host phpe2e.siren.local /up -> 200
+GET /env -> release=e2e-main db_ok=true db_rows=1 redis_ok=true
+  config_cached=true config_release=e2e-main env_file_mode=600 owner=1000
+  db_aliases all true (DB_CONNECTION/DB_HOST/DB_PORT/DB_DATABASE/DB_USERNAME/
+  DB_PASSWORD/DATABASE_URL); redis_aliases all true
+pod logs: rendered 22 environment values, fixture optimize ok release=e2e-main,
+  php-fpm pm.max_children=8 (memory 256MB), forwarded fixture log line
+POST /api/environments/phpe2e-main/scheduler/run -> 200
+  job log "fixture schedule:run ok"; CronJob run Complete
+POST /api/environments/phpe2e-main/schedule -> 200 command
+  "php artisan schedule:list" -> "fixture schedule: no scheduled commands"
+POST /api/applications/phpe2e/queues (phpe2eq, notifications, 1/1) -> 200
+  spec.command ["php","artisan","queue:work","--queue=notifications"]
+  Deployment phpe2eq grace=90 limits.memory=256Mi; pod 1/1 Running log
+  "fixture queue:work started queue=notifications"
+POST command "php artisan queue:work --queue=notifications --once" -> 200
+  job log "fixture queue:work ok queue=notifications";
+  stratus_fixture_jobs -> notifications|1
+POST /api/applications/phpe2e/previews PR 9 (preview-branch,
+  database_branch=true, pr-9.phpe2e.siren.local, FIXTURE_RELEASE=e2e-pr9) -> 200
+  branch Job copied phpe2e -> phpe2e_pr_9 (migration row e2e-main)
+  Preview spec env: branch DATABASE_URL + all DB_* aliases; derived env
+  inherited base env/resources + scale-to-zero 30s
+deploy 258 succeeded from preview-branch commit 3c0808c -> isolated
+  host.docker.internal:5050/phpe2e:manual-258
+GET host pr-9.phpe2e.siren.local /up -> 200
+GET /env -> release=e2e-pr9 db_ok=true db_rows=1 redis_ok=true
+  config_cached=true config_release=e2e-pr9 env 0600/1000, all aliases true
+POST /api/previews/83/database/refresh -> 200 database
+  phpe2e_pr_9_1797469000489 previous phpe2e_pr_9
+  new branch copied row e2e-main, old branch dropped (only new DB remained);
+  Preview + derived env DATABASE_URL/DB_* updated; preview /env healthy
+DELETE /api/previews/83 -> 204
+  drop Job removed branch DB (only phpe2e remained); Preview + derived
+  Environment gone; gateway host -> 404; previews list []
+PATCH phpe2e-main scale_to_zero=true sleep_timeout_seconds=30 -> 200
+  idle -> spec.replicas=0; first /up -> 200 in 12.11s; /env healthy
+cleanup: app deleted 204 (cascade env/resources/queue/secrets/deployments),
+  database phpe2e dropped, branch/drop Jobs deleted, Zot phpe2e manifests
+  deleted (catalog [siren, stratus/php, stratus/rust]), node phpe2e/buildkit/
+  stale php-fixture images removed, git daemon stopped, temp dirs removed;
+  6 pods, 0 Jobs, staging HTTP/HTTPS 200, API auth 200, host disk ~4.3 GiB
+```
+
+Tests: control plane **345** (+1 preview database URL resolution), client 5;
+fmt and clippy (`-D warnings`) clean. Next PHP follow-up: deploy-time
+`schedule:list` wake capture for sleeping environments.

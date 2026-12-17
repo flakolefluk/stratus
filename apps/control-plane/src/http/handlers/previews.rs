@@ -253,17 +253,16 @@ async fn create_preview(application: Application, form: StorePreview) -> Result<
             .unwrap_or_else(|| "production".to_string());
         let base_target = EnvironmentTarget::with_client(scope.client.clone(), scope.namespace.clone());
         let base_spec = base_target.spec(&base_name).await.map_err(ResponseError::Cluster)?;
-        let base_url = base_spec
-            .pointer("/env/DATABASE_URL")
-            .and_then(serde_json::Value::as_str)
+        let base_url = crate::services::preview_branches::base_database_url(&scope, &base_name, &base_spec)
+            .await
             .ok_or_else(|| ResponseError::Cluster(format!("base environment `{base_name}` has no DATABASE_URL")))?;
-        let parsed = BranchUrl::parse(base_url)
+        let parsed = BranchUrl::parse(&base_url)
             .ok_or_else(|| ResponseError::Cluster("invalid base DATABASE_URL".to_string()))?;
         let database = branch_database(&parsed.database, form.pull_request);
 
         scope
             .preview_branches()
-            .create(&name, base_url, &database)
+            .create(&name, &base_url, &database)
             .await
             .map_err(ResponseError::Cluster)?;
 
@@ -440,8 +439,11 @@ pub async fn refresh_database(preview: Preview) -> Response {
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
 
-    let current_url = match spec.pointer("/env/DATABASE_URL").and_then(serde_json::Value::as_str) {
-        Some(url) => url.to_string(),
+    let current_url = match crate::services::environments::variables_from_spec(&spec)
+        .get("DATABASE_URL")
+        .cloned()
+    {
+        Some(url) => url,
         None => {
             return (StatusCode::CONFLICT, "preview has no database branch").into_response();
         }
@@ -464,11 +466,8 @@ pub async fn refresh_database(preview: Preview) -> Response {
         Ok(spec) => spec,
         Err(error) => return (StatusCode::SERVICE_UNAVAILABLE, error).into_response(),
     };
-    let base_url = match base_spec
-        .pointer("/env/DATABASE_URL")
-        .and_then(serde_json::Value::as_str)
-    {
-        Some(url) => url.to_string(),
+    let base_url = match crate::services::preview_branches::base_database_url(&scope, &base_name, &base_spec).await {
+        Some(url) => url,
         None => {
             return (StatusCode::CONFLICT, "base environment has no DATABASE_URL").into_response();
         }
@@ -485,15 +484,7 @@ pub async fn refresh_database(preview: Preview) -> Response {
     }
 
     let next_url = base.with_database(&database);
-    let mut env = spec
-        .get("env")
-        .and_then(serde_json::Value::as_object)
-        .map(|env| {
-            env.iter()
-                .filter_map(|(key, value)| value.as_str().map(|value| (key.clone(), value.to_string())))
-                .collect::<std::collections::BTreeMap<String, String>>()
-        })
-        .unwrap_or_default();
+    let mut env = crate::services::environments::variables_from_spec(&spec);
     env.insert("DATABASE_URL".to_string(), next_url.clone());
     stratus_domain::sync_database_aliases(&mut env, Some(&current_url), &next_url);
     spec["env"] = serde_json::json!(env);

@@ -228,6 +228,68 @@ impl PreviewBranches {
     }
 }
 
+/// Resolve the base environment's `DATABASE_URL`.
+///
+/// Explicit `spec.env` wins over injected secrets. Otherwise follow the
+/// operator's `envFrom` order (organization, attached resources, environment
+/// secret — later sources override earlier ones).
+pub fn resolve_database_url(explicit: Option<&str>, env_from: &[BTreeMap<String, String>]) -> Option<String> {
+    let non_empty = |value: &str| {
+        let value = value.trim();
+        (!value.is_empty()).then(|| value.to_string())
+    };
+    if let Some(url) = explicit.and_then(non_empty) {
+        return Some(url);
+    }
+
+    let mut resolved = None;
+    for values in env_from {
+        if let Some(url) = values.get("DATABASE_URL").and_then(|value| non_empty(value)) {
+            resolved = Some(url);
+        }
+    }
+    resolved
+}
+
+/// Read the base environment's explicit variables and attached secret sources
+/// in the same precedence order the operator injects them into pods.
+pub async fn base_database_url(
+    scope: &crate::services::clusters::ResourceScope,
+    base_name: &str,
+    base_spec: &serde_json::Value,
+) -> Option<String> {
+    let variables = crate::services::environments::variables_from_spec(base_spec);
+    let explicit = variables.get("DATABASE_URL").map(String::as_str);
+    if explicit.is_some_and(|url| !url.trim().is_empty()) {
+        return resolve_database_url(explicit, &[]);
+    }
+
+    let secrets = scope.secrets();
+    let mut sources = Vec::new();
+    if let Some(organization) = base_spec
+        .get("organization")
+        .and_then(serde_json::Value::as_str)
+        .filter(|organization| !organization.is_empty())
+        && let Ok(values) = secrets
+            .values_named(&crate::services::secrets::org_secret_name(organization))
+            .await
+    {
+        sources.push(values);
+    }
+    if let Some(resources) = base_spec.get("resources").and_then(serde_json::Value::as_array) {
+        for resource in resources.iter().filter_map(serde_json::Value::as_str) {
+            if let Ok(values) = secrets.values_named(&format!("{resource}-env")).await {
+                sources.push(values);
+            }
+        }
+    }
+    if let Ok(values) = secrets.values(base_name).await {
+        sources.push(values);
+    }
+
+    resolve_database_url(explicit, &sources)
+}
+
 /// Whether a database name looks like a preview branch.
 pub fn is_branch_database(database: &str) -> bool {
     database.contains("_pr_")
@@ -265,5 +327,32 @@ mod tests {
         let long = "a".repeat(80);
         assert!(branch_database(&long, 9).len() <= 63);
         assert!(branch_database(&long, 9).ends_with("_pr_9"));
+    }
+
+    #[test]
+    fn resolves_database_url_from_explicit_and_injected_sources() {
+        let resource = BTreeMap::from([(
+            "DATABASE_URL".to_string(),
+            "postgres://postgres:postgres@stratus-postgres:5432/phpe2e".to_string(),
+        )]);
+        let environment = BTreeMap::from([(
+            "DATABASE_URL".to_string(),
+            "postgres://postgres:postgres@stratus-postgres:5432/override".to_string(),
+        )]);
+        let blank = BTreeMap::from([("DATABASE_URL".to_string(), "   ".to_string())]);
+
+        assert_eq!(
+            resolve_database_url(Some("postgres://explicit/db"), &[resource.clone()]).as_deref(),
+            Some("postgres://explicit/db")
+        );
+        assert_eq!(
+            resolve_database_url(None, &[blank, resource.clone()]).as_deref(),
+            Some("postgres://postgres:postgres@stratus-postgres:5432/phpe2e")
+        );
+        assert_eq!(
+            resolve_database_url(None, &[resource, environment]).as_deref(),
+            Some("postgres://postgres:postgres@stratus-postgres:5432/override")
+        );
+        assert_eq!(resolve_database_url(Some(" "), &[]), None);
     }
 }

@@ -60,9 +60,14 @@
 > doctor responses now include an effective `runtime` summary (version, server
 > mode, Octane workers/source, schedule/queue/deploy defaults, health timings,
 > worker sizing) shown on the dashboard environment page and CLI doctor and
-> returned by MCP `environment_doctor`. Next slice: Phase 9 (E2E fixtures,
-> previews/scale-to-zero live verification, docs/roadmap/support-matrix
-> updates).** v0.1 remains Laravel Rust only
+> returned by MCP `environment_doctor`. Phase 9 (fixture E2E, previews,
+> scale-to-zero/queue/scheduler live verification, docs/roadmap/support-matrix
+> updates) shipped in loop 790: git-built fixture deploy with default migrate,
+> queue worker + one-off job, scheduler run/list, preview PR branch database
+> copy/refresh/drop with isolated branch build, scale-to-zero wake, and
+> preview database branching now resolves resource/env-secret `DATABASE_URL`
+> (explicit sealed env first, then `envFrom` priority). Remaining PHP follow-up:
+> deploy-time `schedule:list` wake capture.** v0.1 remains Laravel Rust only
 > (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`) and its launch
 > checklist is unchanged. Nothing here changes the v0.1 scope or acceptance
 > checklist.
@@ -509,7 +514,7 @@ not every legacy version or Octane at once.
 | 6 | ~~Queues/Horizon + scheduler + worker sizing~~ (shipped loop 787): PHP `schedule:run` default, runtime-aware scheduler run/list commands, `queue:work --queue=<name>` default with explicit/Horizon override, worker pod env sizing/security/90 s grace, fixture `schedule:run`/`queue:work`; deploy-time `schedule:list` wake capture remains follow-up | 2–3 |
 | 7 | ~~Octane/FrankenPHP mode + worker sizing/override~~ (shipped loop 788): `PHP_RUNTIME=fpm|octane` toggle + 422 guard, `-octane-bookworm` FrankenPHP base variant (`Dockerfile.octane`, workflow matrix, build script `--server octane`, snapshot fixtures), entrypoint Octane start/supervision/drain, memory-derived workers with `OCTANE_WORKERS`/`LARAVEL_CLOUD_OCTANE_WORKERS` override, build-plan snapshot tests, live fixture deploy/override/health/scale-to-zero wake | 2–3 |
 | 8 | ~~Per-runtime doctor rules + dashboard/CLI/MCP surfacing~~ (shipped loop 789): PHP `PHP_RUNTIME`/Octane worker/prebuilt command checks, lockfile/PHP-constraint/base-extension/Octane+Reverb package rules via best-effort repository facts, queue/schedule guidance, and effective `runtime` summary in doctor API/dashboard/CLI/MCP; Rust rules unchanged | 1–2 |
-| 9 | E2E fixtures, previews/scale-to-zero, live verification, docs/roadmap/support-matrix updates | 2–3 |
+| 9 | ~~E2E fixtures, previews/scale-to-zero, live verification, docs/roadmap/support-matrix updates~~ (shipped loop 790): git-built fixture E2E, queue/scheduler, preview branch DB copy/refresh/drop + resource env secret resolution, scale-to-zero wake, support matrix/roadmap docs; deploy-time `schedule:list` wake capture remains follow-up | 2–3 |
 
 ## 9. Decisions and risks to settle before/while building
 

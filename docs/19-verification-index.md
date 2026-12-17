@@ -431,6 +431,7 @@
 | 787 | Laravel PHP runtime Phase 6 — queues, scheduler, worker sizing | 11723 |
 | 788 | Laravel PHP runtime Phase 7 — Octane/FrankenPHP mode and worker sizing | 11781 |
 | 789 | Laravel PHP runtime Phase 8 — doctor rules and runtime summary surfaces | 11856 |
+| 790 | Laravel PHP runtime Phase 9 — fixture E2E, previews, scale-to-zero | 11924 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

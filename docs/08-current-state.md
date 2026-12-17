@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **789 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **790 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -192,6 +192,7 @@
 > - **787** Laravel PHP runtime Phase 6 (PHP `schedule:run` default + runtime-aware `schedule:list`/run, `queue:work --queue=<name>` default with explicit/Horizon override, worker pod env sizing/security/90s grace, fixture `schedule:run`/`queue:work`)
 > - **788** Laravel PHP runtime Phase 7 (`PHP_RUNTIME=fpm|octane` toggle + 422 guard, `-octane-bookworm` FrankenPHP base variant/Dockerfile.octane/CI matrix/build script, entrypoint Octane start/supervision/drain, memory-derived workers + `OCTANE_WORKERS`/`LARAVEL_CLOUD_OCTANE_WORKERS` override, live fixture deploy/override/health/scale-to-zero wake)
 > - **789** Laravel PHP runtime Phase 8 (PHP doctor rules for runtime/worker validation, prebuilt deploy command, lockfiles/PHP constraint/base extensions/Octane+Reverb packages via best-effort GitHub facts, queue/schedule guidance; effective `runtime` summary in doctor API + dashboard/CLI/MCP)
+> - **790** Laravel PHP runtime Phase 9 (git-built fixture E2E: migrate/`/up`/aliases/logs, queue worker + one-off job, scheduler run/list, preview branch DB copy/refresh/drop/cleanup with isolated branch build, scale-to-zero wake; preview database branching resolves resource/env secret `DATABASE_URL`)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -246,7 +247,7 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane rebuilt/restarted detached at loop 789 with the
+  control plane (control plane rebuilt/restarted detached at loop 790 with the
   same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; operator remains from
   loop 787; MCP restarted loop 789); 6 pods (`smoke`,
   `staging`, `staging-reverb`, gateway, postgres, valkey), 0 Jobs;
@@ -261,12 +262,13 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784,
   Phase 7 Octane entrypoint refreshed loop 788); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~4.7 GB free** on `/` at loop 787
+  with the `stratus-ca` issuer; disk **~4.3 GB free** on `/` at loop 790
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 789 (PHP Phase 8, `STRATUS_BUILD_BASE_IMAGE_PHP` still set
-  in `/tmp/start-cp-keyfile.sh`), CLI/MCP rebuilt at loop 789
-  (291 MCP tools, `ship`/`app-update --runtime`, runtime summary in doctor); operator
+  restarted at loop 790 (PHP Phase 9 preview branch URL fix,
+  `STRATUS_BUILD_BASE_IMAGE_PHP` still set in `/tmp/start-cp-keyfile.sh`),
+  CLI/MCP rebuilt at loop 789 (291 MCP tools, `ship`/`app-update --runtime`,
+  runtime summary in doctor); operator
   restarted at loop 767 with the same
   `/tmp/stratus-key` (mode 0600; the loop-767 rotation rehearsal ended restored
   to the original K0 key and no previous key); kubectl context
@@ -301,7 +303,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **58**, **344** control-plane + 32 operator,
+- **Tests:** domain **58**, **345** control-plane + 32 operator,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 5, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 362 REST
@@ -330,6 +332,34 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 790 shipped:** Laravel PHP runtime Phase 9 (fixture E2E + previews +
+  scale-to-zero). Fixed preview database branching for resource-backed
+  environments: `services/preview_branches.rs::resolve_database_url` /
+  `base_database_url` resolve the base `DATABASE_URL` from explicit sealed
+  `spec.env` first, then `envFrom` secrets (org, `<resource>-env`, env secret)
+  in operator priority order; `create_preview` and `refresh_database` use it
+  (refresh also reads sealed env via `variables_from_spec`). Previously
+  resource-backed bases returned `base environment ... has no DATABASE_URL`
+  because managed/external URLs live in `<resource>-env` Secrets. Unit test
+  covers explicit/envFrom precedence/blanks. Verified live on kind with the
+  committed fixture served over a local git daemon (`main` `6691061`,
+  `preview-branch` `3c0808c`), external Postgres + Valkey, and env
+  `phpe2e-main`: deploy 257 built `manual-257` via in-cluster Job, `/up` 200,
+  `/env` release e2e-main/db_ok/db_rows=1/redis_ok/all DB_*/REDIS_* aliases,
+  0600 env, config cached, logs; scheduler `schedule:run` + `schedule:list`;
+  queue `phpe2eq` worker `queue:work --queue=notifications` grace 90/sizing
+  and one-off `--once` inserted a row; preview PR 9 (`database_branch=true`)
+  copied `phpe2e` -> `phpe2e_pr_9`, spec got branch DATABASE_URL + DB_* aliases,
+  deploy 258 built branch commit `3c0808c` -> `manual-258`, `/up` 200 and
+  `/env` release e2e-pr9 with branch DB; refresh created
+  `phpe2e_pr_9_1797469000489` and dropped the old branch; delete 204 dropped
+  the branch DB, removed CRs/env, host 404, previews []; scale-to-zero idle
+  replicas 0 then wake `/up` 200 in 12.11s. Cleanup: app 204 cascade, DB
+  dropped, branch jobs/Zot phpe2e manifests/node phpe2e+buildkit+stale fixture
+  images/git daemon/temp dirs removed; 6 pods, 0 Jobs, staging HTTP/HTTPS 200,
+  API auth 200, disk ~4.3 GiB. Tests control plane **345** (+1), client 5; fmt
+  and clippy `-D warnings` clean. Next: deploy-time `schedule:list` wake
+  capture (docs/37 §5.4/§9).
 - **Loop 789 shipped:** Laravel PHP runtime Phase 8 (doctor rules + effective
   runtime summary surfaces). `services/doctor.rs` adds PHP checks for
   unsupported `PHP_RUNTIME`, invalid `OCTANE_WORKERS`/Laravel Cloud override,
@@ -4099,13 +4129,18 @@ vertical slice.
 > schedule guidance) plus effective `runtime` summary on doctor API/dashboard/
 > CLI/MCP. Details in `docs/07` and the loop 789 entry above.
 >
-> **Next candidate — Laravel PHP runtime, Phase 9 (E2E fixtures, previews/
-> scale-to-zero live verification, docs/roadmap/support-matrix updates).**
-> Follow `docs/37` §7/§8 Phase 9: exercise the committed Laravel PHP fixture as
-> a real git-backed app through previews (branch DB aliases, isolated build,
-> cleanup), verify scale-to-zero/wake and queue/scheduler behavior from a clean
-> fixture, and refresh support-matrix/roadmap/docs with the remaining Phase 9
-> gaps (deploy-time `schedule:list` wake capture remains a follow-up).
+> **Shipped at loop 790 — Laravel PHP runtime, Phase 9 (fixture E2E, previews/
+> scale-to-zero live verification, docs updates).** Git-built fixture deploy,
+> queue/scheduler, preview branch DB copy/refresh/drop/cleanup, and
+> scale-to-zero wake verified live; preview database branching now resolves
+> resource/env-secret `DATABASE_URL` (explicit sealed env first, then `envFrom`
+> order) with a unit test. Details in `docs/07` and the loop 790 entry above.
+>
+> **Next candidate — Laravel PHP runtime follow-up: deploy-time `schedule:list`
+> wake capture.** Capture `php artisan schedule:list` output at deploy time and
+> store deterministic wake times for sleeping environments (Laravel Cloud
+> model), preserving scheduler APIs/dashboard/CLI/MCP and doctor `onOneServer()`
+> guidance (docs/37 §5.4/§9). Follow-up only; Phase 9 is complete.
 >
 > Keep disk headroom in mind (~4.7 GB free on `/`; use the SSD target
 > `/Volumes/PortableSSD/stratus-release-target` and
