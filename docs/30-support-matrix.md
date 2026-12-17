@@ -23,7 +23,7 @@ build commands, ports, health checks, and env injection.
 | Area | Status | Notes |
 | --- | --- | --- |
 | Zero-downtime deploy/rollback/retry/cancel/restart | done | one active deployment per env |
-| Staged config, sealed snapshots, doctor | done | per-runtime doctor dispatch (Rust rules unchanged; PHP Phase 8 rules for Octane/worker validation, prebuilt deploy command, composer/package lockfiles, PHP constraints, base extensions, Octane/Reverb packages, queue/schedule guidance, plus effective runtime summary on API/dashboard/CLI/MCP, loop 789; negative doctor fixtures + explicit fixes verified live, loop 797) |
+| Staged config, sealed snapshots, doctor | done | per-runtime doctor dispatch (Rust rules unchanged; PHP Phase 8 rules for Octane/worker validation, prebuilt deploy command, composer/package lockfiles, PHP constraints, base extensions, Octane/Reverb packages, queue/schedule guidance, plus effective runtime summary on API/dashboard/CLI/MCP, loop 789; negative doctor fixtures + explicit fixes verified live, loop 797; image-provenance prebuilt warning resolved from deployment digest for git-built environments, loop 811) |
 | Environments, replicas, autoscale, awake windows, pause/maintenance | done | |
 | Previews + DB branching | done | GitHub/GitLab/Bitbucket webhooks |
 | Postgres (CNPG), MySQL, Valkey, queues, buckets, Reverb | done | CNPG/MySQL install paths verified |

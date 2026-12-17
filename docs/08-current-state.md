@@ -213,6 +213,7 @@
 > - **808** PHP 8.6 stock Laravel fixture live on 8.6.0 + promote 8.6 to default (8.6 FPM/Octane Dockerfiles build phpredis 6.4.0RC3 from source + mbstring fallback; Zot 8.6 tags; deploy 352 succeeded with `/up`/`/fixture`/migrate/scheduler; stale `ProgressDeadlineExceeded` retry fix)
 > - **809** Octane/FrankenPHP fixture live on PHP 8.6 default (stock-laravel deployment 353 on `stratus/php:8.6-octane-bookworm`; PHP 8.6.0 ZTS, `workers=5 (memory 512MB)`, `/up` HTTP+HTTPS 200, `/fixture` db_ok/migrations 4, 12s scale-to-zero wake)
 > - **810** dev gateway image rebuilt with the loop-786 `waking` fix and rolled into kind; 5s scale-to-zero wake proven on PHP 8.6 Octane (12.17s) and FPM (13.17s) stock fixtures
+> - **811** doctor prebuilt deploy-command provenance: image provenance resolved from the matching deployment digest (git-built images no longer warn; runtime summary shows the effective default deploy command); live git-built deploy verified, prebuilt warning still fires
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -267,9 +268,10 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane restarted detached at loop 810 with the same
-  `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`, temporary Octane base-image
-  override for the wake proof then restored to the FPM override; loop 806
+  control plane (control plane restarted detached at loop 811 with the same
+  `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`, doctor image provenance;
+  loop 810 temporary Octane base-image override for the wake proof then
+  restored to the FPM override; loop 806
   managed-cache queue Redis env precedence + pod exec; loop 805 failed-job
   pod-host FQDN matching; earlier restarts loop 804/803/801/799); gateway image
   rebuilt/imported/rolled at loop 810 (`gateway:linux`, binary sha256
@@ -290,10 +292,10 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, `8.5-octane-bookworm`,
   `8.6-fpm-bookworm`, `8.6-octane-bookworm`); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~3.3 GiB free** on `/` at loop 810
+  with the `stratus-ca` issuer; disk **~3.1 GiB free** on `/` at loop 811
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 810 (temporary Octane base-image override for the short-timeout
+  restarted at loop 811 (doctor image provenance), loop 810 (temporary Octane base-image override for the short-timeout
   wake proof, then restored to the FPM override), loop 808 (PHP 8.6
   default + stale rollout-condition retry fix),
   loop 806 (queue Redis env precedence + cache-pod exec), loop
@@ -342,7 +344,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **64**, **366** control-plane + 36 operator, **5** generated Rust client,
+- **Tests:** domain **64**, **367** control-plane + 36 operator, **5** generated Rust client,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 362 REST
@@ -371,6 +373,32 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 811 shipped:** reconciled the doctor `prebuilt_deploy_command`
+  warning and runtime summary for git-built environments. `doctor::image_is_prebuilt`
+  treats an image as prebuilt only when the matching newest deployment digest is
+  `prebuilt` (or no matching deployment exists); `environments.rs::
+  spec_image_is_prebuilt` resolves it from the environment's deployments and
+  feeds both doctor facts and `runtime_summary` (whose `prebuilt` flag is now
+  explicit). Live on kind with throwaway `doctor-probe` (`php-laravel`,
+  git-served `stock-laravel`, external Postgres `doctor_probe`, deployment
+  **358** succeeded, digest `sha256:13c3718a…`, `/up` HTTP/HTTPS 200): git-built
+  env `doctor-probe-main` reported only `local_filesystem` warning (no
+  `prebuilt_deploy_command`) and runtime `deploy_command: php artisan migrate
+  --force`; prebuilt env `doctor-probe-prebuilt` still reported
+  `prebuilt_deploy_command` and `deploy_command: null`; CLI doctor matched.
+  Cleanup: app 204, `doctor_probe` dropped, Zot manifest 202 (catalog
+  `[siren, stratus/php, stratus/rust]`), node `manual-358` removed, git daemon
+  stopped, temp dirs removed; 6 pods, 0 Jobs, apps `[siren]`, API health 200,
+  staging HTTP/HTTPS 200, disk **~3.1 GiB free** on `/`. Tests control plane
+  **367** (+1 doctor provenance test; targeted 16 doctor + 5 runtime summary
+  pass), fmt clean; control-plane release rebuilt via watchdog (129s on SSD)
+  and restarted detached. Note discovered live: `laravel-app` minimal fixture
+  has no `package.json`/`package-lock.json`, so the PHP build plan's
+  unconditional `npm ci && npm run build` fails; next candidate is conditional
+  Node build steps. Next candidate: make the PHP build plan skip
+  `npm ci`/`npm run build` when `package.json`/`package-lock.json` are absent
+  so Composer-only Laravel apps (including `fixtures/laravel-app`) build, then
+  verify `fixtures/laravel-app` live.
 - **Loop 810 shipped:** rebuilt and rolled the dev gateway image with the
   loop-786 `waking` fix, then proved `sleepTimeoutSeconds: 5` scale-to-zero
   wake on both PHP 8.6 stock fixtures. Built `stratus-gateway` release (37s)
@@ -4912,14 +4940,25 @@ vertical slice.
 > 13.17s); clean up complete, control plane restored to the FPM override.
 > Details in `docs/07` and the loop 810 handoff entry above.
 >
-> **Next candidate — doctor `prebuilt_deploy_command` warning for git-built
-> environments.** The warning fires after a git-built deploy because
-> `spec.image` is populated while `deployCommand` is implicit; reconcile that
-> warning (or document it) without changing deploy semantics. Remaining v0.1
-> blockers (published images, real host, keyless cosign, multi-node HA,
-> DNS-01, Actions billing) are blocked/decision-bound.
+> **Shipped at loop 811 — doctor image provenance for git-built
+> environments.** `doctor::image_is_prebuilt` + `spec_image_is_prebuilt`
+> resolve prebuilt-vs-built from the matching deployment digest; git-built
+> environments no longer warn `prebuilt_deploy_command` and the runtime summary
+> reports the effective default deploy command. Verified live on kind with a
+> git-built stock fixture and a prebuilt warning probe; details in `docs/07`
+> and the loop 811 handoff entry above.
 >
-> Keep disk headroom in mind (~3.3 GB free on `/` at loop 810; use the SSD
+> **Next candidate — conditional Node build steps in the PHP build plan.**
+> Composer-only Laravel apps (including committed `fixtures/laravel-app`) fail
+> the in-cluster build because the generated PHP Dockerfile runs
+> `composer install ... && npm ci && npm run build` unconditionally even
+> without `package.json`/`package-lock.json`; skip the npm steps when Node
+> assets are absent (or gate them on manifests), add snapshot/unit coverage,
+> and build/deploy `fixtures/laravel-app` live. Remaining v0.1 blockers
+> (published images, real host, keyless cosign, multi-node HA, DNS-01,
+> Actions billing) are blocked/decision-bound.
+>
+> Keep disk headroom in mind (~3.1 GB free on `/` at loop 811; use the SSD
 > target `/Volumes/PortableSSD/stratus-release-target` and
 > `/Volumes/PortableSSD/stratus-ci-target`). Local Zot serves
 > `stratus/php:{8.5-fpm-bookworm,8.5-octane-bookworm,8.6-fpm-bookworm,8.6-octane-bookworm}`.

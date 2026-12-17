@@ -219,16 +219,55 @@ async fn repository_facts_for(application: &Application) -> Option<crate::servic
         .ok()
 }
 
-/// Doctor report for an environment spec. Shared by the API and the page.
-fn doctor_report(
-    runtime: &str,
-    application_slug: &str,
-    spec: &serde_json::Value,
-    variables: &BTreeMap<String, String>,
-    secret_keys: &[String],
+/// Whether the environment's spec image is prebuilt. Git-built environments
+/// also store their built image on the spec after rollout, so the matching
+/// deployment's digest decides provenance; an image with no matching
+/// deployment was set directly on the spec and is prebuilt.
+async fn spec_image_is_prebuilt(environment: &Environment, spec: &serde_json::Value) -> bool {
+    let Some(image) = spec
+        .get("image")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|image| !image.is_empty())
+    else {
+        return false;
+    };
+    let deployments = Deployment::query()
+        .filter(Deployment::environment_id.eq(environment.id))
+        .filter(Deployment::image.eq(image.to_string()))
+        .order_by(Deployment::id.desc())
+        .get()
+        .await
+        .unwrap_or_default();
+    crate::services::doctor::image_is_prebuilt(
+        Some(image),
+        deployments.iter().map(|deployment| deployment.digest.as_deref()),
+    )
+}
+
+struct DoctorReport<'a> {
+    runtime: &'a str,
+    application_slug: &'a str,
+    spec: &'a serde_json::Value,
+    variables: &'a BTreeMap<String, String>,
+    secret_keys: &'a [String],
     reverb_enabled: bool,
-    repository: Option<&crate::services::doctor::RepositoryFacts>,
-) -> serde_json::Value {
+    repository: Option<&'a crate::services::doctor::RepositoryFacts>,
+    prebuilt_image: bool,
+}
+
+/// Doctor report for an environment spec. Shared by the API and the page.
+fn doctor_report(report: DoctorReport<'_>) -> serde_json::Value {
+    let DoctorReport {
+        runtime,
+        application_slug,
+        spec,
+        variables,
+        secret_keys,
+        reverb_enabled,
+        repository,
+        prebuilt_image,
+    } = report;
     let resources = spec
         .get("resources")
         .and_then(serde_json::Value::as_array)
@@ -252,12 +291,14 @@ fn doctor_report(
             .and_then(serde_json::Value::as_str)
             .map(str::trim)
             .filter(|image| !image.is_empty()),
+        prebuilt_image,
         deploy_command: spec.get("deployCommand").and_then(serde_json::Value::as_str),
         repository,
     };
     let checks = crate::services::doctor::diagnose_for(runtime, &facts);
     let count = |severity: &str| checks.iter().filter(|check| check.severity == severity).count();
-    let runtime = crate::services::runtime_commands::runtime_summary(runtime, application_slug, spec, variables);
+    let runtime =
+        crate::services::runtime_commands::runtime_summary(runtime, application_slug, spec, variables, prebuilt_image);
 
     json!({
         "status": crate::services::doctor::status(&checks),
@@ -313,15 +354,17 @@ pub async fn doctor(environment: Environment) -> Response {
         Some(application) => repository_facts_for(application).await,
         None => None,
     };
-    let report = doctor_report(
-        &runtime,
-        &application_slug,
-        &spec,
-        &variables,
-        &secret_keys,
+    let prebuilt_image = spec_image_is_prebuilt(&environment, &spec).await;
+    let report = doctor_report(DoctorReport {
+        runtime: &runtime,
+        application_slug: &application_slug,
+        spec: &spec,
+        variables: &variables,
+        secret_keys: &secret_keys,
         reverb_enabled,
-        repository.as_ref(),
-    );
+        repository: repository.as_ref(),
+        prebuilt_image,
+    });
 
     Json(json!({ "environment": environment.slug, "doctor": report })).into_response()
 }
@@ -487,18 +530,20 @@ pub async fn show(environment: Environment, Query(query): Query<VariablesQuery>)
         Some(application) => repository_facts_for(application).await,
         None => None,
     };
-    let doctor = doctor_report(
-        &runtime,
-        &application_slug,
-        &spec,
-        &applied_variables,
-        &secret_keys,
-        reverb
+    let prebuilt_image = spec_image_is_prebuilt(&environment, &spec).await;
+    let doctor = doctor_report(DoctorReport {
+        runtime: &runtime,
+        application_slug: &application_slug,
+        spec: &spec,
+        variables: &applied_variables,
+        secret_keys: &secret_keys,
+        reverb_enabled: reverb
             .get("enabled")
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false),
-        repository.as_ref(),
-    );
+        repository: repository.as_ref(),
+        prebuilt_image,
+    });
     let schedule_wake_times = crate::services::environments::schedule_wake_times_from_spec(&spec);
     let schedule_next_wake_at =
         crate::services::environments::schedule_next_wake_at_from_spec(&spec, laravel::now().timestamp().as_second());

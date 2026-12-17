@@ -36,8 +36,10 @@ pub struct EnvironmentFacts<'a> {
     pub replicas: u32,
     pub resources: Vec<String>,
     pub reverb_enabled: bool,
-    /// Prebuilt image on the environment spec, when one is set.
+    /// Image currently on the environment spec (prebuilt or built), when one is set.
     pub image: Option<&'a str>,
+    /// Whether that image was deployed as-is (prebuilt) rather than built.
+    pub prebuilt_image: bool,
     /// Explicit pre-rollout deploy command on the environment spec.
     pub deploy_command: Option<&'a str>,
     /// Repository facts, when the organization has a connected forge token.
@@ -79,6 +81,26 @@ fn check(id: &'static str, severity: &'static str, message: impl Into<String>) -
         id,
         severity,
         message: message.into(),
+    }
+}
+
+/// Whether `spec_image` should be treated as a prebuilt image.
+///
+/// `matching_digests` holds the digests of deployments that used that exact
+/// image, newest first (including `None` while a redeploy is still queued or
+/// building). A source build records a build digest (anything except
+/// `"prebuilt"`); an image with no matching deployment was set directly on the
+/// spec and is treated as prebuilt.
+pub fn image_is_prebuilt<'a>(
+    spec_image: Option<&str>,
+    matching_digests: impl IntoIterator<Item = Option<&'a str>>,
+) -> bool {
+    if spec_image.map(str::trim).filter(|image| !image.is_empty()).is_none() {
+        return false;
+    }
+    match matching_digests.into_iter().flatten().next() {
+        Some(digest) => digest == "prebuilt",
+        None => true,
     }
 }
 
@@ -324,7 +346,8 @@ fn diagnose_laravel_php(facts: &EnvironmentFacts<'_>) -> Vec<Check> {
         ));
     }
 
-    if let Some(image) = facts.image.map(str::trim).filter(|image| !image.is_empty())
+    if facts.prebuilt_image
+        && let Some(image) = facts.image.map(str::trim).filter(|image| !image.is_empty())
         && facts
             .deploy_command
             .map(str::trim)
@@ -543,6 +566,7 @@ mod tests {
             resources: Vec::new(),
             reverb_enabled: false,
             image: None,
+            prebuilt_image: false,
             deploy_command: None,
             repository: None,
         }
@@ -687,6 +711,7 @@ mod tests {
             resources: Vec::new(),
             reverb_enabled: false,
             image: None,
+            prebuilt_image: false,
             deploy_command: None,
             repository: None,
         }
@@ -797,15 +822,42 @@ mod tests {
         ]);
         let mut facts = php_facts(&env);
         facts.image = Some("ghcr.io/acme/app:1");
+        facts.prebuilt_image = true;
         let checks = super::diagnose_for("php-laravel", &facts);
         assert!(ids(&checks).contains(&"prebuilt_deploy_command"));
         assert!(ids(&checks).contains(&"php_octane_runtime"));
 
         let mut with_command = php_facts(&env);
         with_command.image = Some("ghcr.io/acme/app:1");
+        with_command.prebuilt_image = true;
         with_command.deploy_command = Some("php artisan migrate --force");
         let checks = super::diagnose_for("php-laravel", &with_command);
         assert!(!ids(&checks).contains(&"prebuilt_deploy_command"));
+
+        let mut git_built = php_facts(&env);
+        git_built.image = Some("registry.example.com/acme/app:manual-42");
+        git_built.prebuilt_image = false;
+        let checks = super::diagnose_for("php-laravel", &git_built);
+        assert!(!ids(&checks).contains(&"prebuilt_deploy_command"));
+    }
+
+    #[test]
+    fn image_provenance_distinguishes_built_and_prebuilt_images() {
+        use super::image_is_prebuilt;
+
+        assert!(!image_is_prebuilt(None, []));
+        assert!(!image_is_prebuilt(Some("  "), []));
+        assert!(image_is_prebuilt(Some("ghcr.io/acme/app:1"), []));
+        assert!(image_is_prebuilt(Some("ghcr.io/acme/app:1"), [Some("prebuilt")]));
+        assert!(!image_is_prebuilt(
+            Some("registry/acme:manual-42"),
+            [Some("sha256:abc")]
+        ));
+        assert!(image_is_prebuilt(Some("ghcr.io/acme/app:1"), [None, Some("prebuilt")]));
+        assert!(!image_is_prebuilt(
+            Some("registry/acme:manual-42"),
+            [None, Some("sha256:abc")]
+        ));
     }
 
     #[test]

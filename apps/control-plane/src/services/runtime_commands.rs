@@ -33,6 +33,7 @@ pub fn runtime_summary(
     application: &str,
     spec: &Value,
     variables: &BTreeMap<String, String>,
+    prebuilt_image: bool,
 ) -> RuntimeSummary {
     let kind = RuntimeKind::parse(runtime).unwrap_or(RuntimeKind::DEFAULT);
     let deploy_explicit = spec
@@ -40,10 +41,7 @@ pub fn runtime_summary(
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|command| !command.is_empty());
-    let prebuilt = spec
-        .get("image")
-        .and_then(Value::as_str)
-        .is_some_and(|image| !image.trim().is_empty());
+    let prebuilt = prebuilt_image;
     let health_path = spec
         .get("healthPath")
         .and_then(Value::as_str)
@@ -275,7 +273,13 @@ mod tests {
     #[test]
     fn runtime_summary_resolves_php_defaults_and_octane_overrides() {
         let variables = BTreeMap::new();
-        let summary = runtime_summary("php-laravel", "phpfx", &json!({ "memoryLimit": "512Mi" }), &variables);
+        let summary = runtime_summary(
+            "php-laravel",
+            "phpfx",
+            &json!({ "memoryLimit": "512Mi" }),
+            &variables,
+            false,
+        );
         assert_eq!(summary.runtime, "php-laravel");
         assert_eq!(summary.php_version.as_deref(), Some("8.6"));
         assert_eq!(summary.server.as_deref(), Some("fpm"));
@@ -296,6 +300,7 @@ mod tests {
             "phpfx",
             &json!({ "memoryLimit": "512Mi", "deployCommand": "php artisan migrate --force --seed" }),
             &variables,
+            false,
         );
         assert_eq!(summary.php_version.as_deref(), Some("8.6"));
         assert_eq!(summary.server.as_deref(), Some("octane"));
@@ -310,7 +315,13 @@ mod tests {
             ("PHP_RUNTIME".to_string(), "octane".to_string()),
             ("OCTANE_WORKERS".to_string(), "7".to_string()),
         ]);
-        let summary = runtime_summary("php-laravel", "phpfx", &json!({ "memoryLimit": "512Mi" }), &variables);
+        let summary = runtime_summary(
+            "php-laravel",
+            "phpfx",
+            &json!({ "memoryLimit": "512Mi" }),
+            &variables,
+            false,
+        );
         assert_eq!(summary.octane_workers, Some(7));
         assert_eq!(summary.octane_workers_source.as_deref(), Some("override"));
     }
@@ -323,15 +334,37 @@ mod tests {
             "phpfx",
             &json!({ "image": "registry/app:1" }),
             &variables,
+            true,
         );
         assert_eq!(summary.deploy_command, None);
 
-        let summary = runtime_summary("laravel-rust", "siren", &json!({}), &variables);
+        let summary = runtime_summary(
+            "php-laravel",
+            "phpfx",
+            &json!({ "image": "registry/phpfx:manual-42" }),
+            &variables,
+            false,
+        );
+        assert_eq!(summary.deploy_command.as_deref(), Some("php artisan migrate --force"));
+
+        let summary = runtime_summary("laravel-rust", "siren", &json!({}), &variables, false);
         assert_eq!(summary.runtime, "laravel-rust");
         assert_eq!(summary.php_version, None);
         assert_eq!(summary.server, None);
         assert_eq!(summary.schedule_command, "./app schedule:run");
         assert_eq!(summary.queue_command, "./siren queue:work --queue=<name>");
+        assert_eq!(
+            summary.deploy_command.as_deref(),
+            Some("/usr/local/bin/siren migrate --force")
+        );
+
+        let summary = runtime_summary(
+            "laravel-rust",
+            "siren",
+            &json!({ "image": "registry/siren:manual-42" }),
+            &variables,
+            false,
+        );
         assert_eq!(
             summary.deploy_command.as_deref(),
             Some("/usr/local/bin/siren migrate --force")

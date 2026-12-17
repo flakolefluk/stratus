@@ -12970,3 +12970,41 @@ current source (including the loop-786 `waking`-set fix) and proved
   `/tmp/start-cp-keyfile.sh`. Final state: 6 default pods, 0 Jobs, apps
   `[siren]`, API health 200, staging HTTP/HTTPS 200, disk **~3.3 GiB free**
   on `/`.
+
+## Doctor image provenance for git-built environments (loop 811)
+
+Reconciled the doctor `prebuilt_deploy_command` warning and runtime summary
+for git-built environments, which also carry `spec.image` after rollout.
+
+- **Control plane:** `services/doctor.rs::image_is_prebuilt` classifies an
+  image from the newest matching deployment digest (`prebuilt` vs build digest;
+  no matching deployment means the image was set directly and is prebuilt).
+  `http/handlers/environments.rs::spec_image_is_prebuilt` queries the
+  environment's deployments for that exact image and passes the flag to both
+  `EnvironmentFacts` (`prebuilt_image`) and `runtime_summary(... prebuilt_image)`.
+  `prebuilt_deploy_command` now fires only for prebuilt images without an
+  explicit `deployCommand`; git-built images with the implicit runtime default
+  no longer warn, and `runtime.deploy_command` shows the effective default
+  (`php artisan migrate --force` / `/usr/local/bin/<app> migrate --force`).
+- **Tests:** `image_provenance_distinguishes_built_and_prebuilt_images` plus the
+  doctor prebuilt/git-built cases; runtime summary prebuilt and git-built PHP
+  and Rust cases. Targeted runs: doctor **16**, runtime_commands **5** pass;
+  control plane **367**.
+- **Live on kind:** throwaway app `doctor-probe` (`php-laravel`, git-served
+  `stock-laravel`, external Postgres `doctor_probe`, env `doctor-probe-main`)
+  built in the in-cluster Job as deployment **358** (`manual-358`, digest
+  `sha256:13c3718a...`); `/up` HTTP+HTTPS **200**. `GET
+  /api/environments/doctor-probe-main/doctor` returned only `local_filesystem`
+  warning (no `prebuilt_deploy_command`) and runtime `deploy_command: php
+  artisan migrate --force`; CLI doctor matched. A second env
+  `doctor-probe-prebuilt` with a direct image still returned
+  `prebuilt_deploy_command` and runtime `deploy_command: null`. Note: the first
+  attempt with minimal `fixtures/laravel-app` exposed that the PHP Dockerfile
+  runs `npm ci && npm run build` even without Node manifests (listed as the next
+  candidate).
+- **Cleanup:** app delete **204**, `doctor_probe` dropped, Zot `doctor-probe`
+  manifest **202** (catalog `[siren, stratus/php, stratus/rust]`), node
+  `manual-358` image removed, git daemon stopped, temp dirs/files removed.
+  Final: 6 pods, 0 Jobs, apps `[siren]`, API health 200, staging HTTP/HTTPS
+  200, disk **~3.1 GiB free** on `/`. Control-plane release rebuilt via
+  watchdog (129s, SSD target) and restarted detached.
