@@ -95,7 +95,17 @@
 > (`fixtures/negative/unsupported-app`, `fixtures/negative/incomplete-app`)
 > with Rust and Python snapshot checks, actionable fix wording on the PHP
 > blocker/warning messages, and live API/CLI/MCP verification of the negative
-> checks (including repository facts through a local GitHub stub).
+> checks (including repository facts through a local GitHub stub). Loop 800
+> added the committed stock Laravel 13 fixture
+> (`deploy/images/php/fixtures/stock-laravel`) and verified it live: in-cluster
+> build, default migrate, `/up`/`/`/`/fixture`, queue job, scheduler capture and
+> CronJob, zero-downtime v1->v2 redeploy, and rollback; the operator now defers
+> the scheduler CronJob until a deployed image exists. Loop 801 added Laravel
+> Octane to the stock fixture (`laravel/octane` ^2.28, published
+> `config/octane.php` and `public/frankenphp-worker.php`) and verified
+> `PHP_RUNTIME=octane` live on kind with the Octane/FrankenPHP base image:
+> default 5 and `OCTANE_WORKERS=7` workers, `/up` + `/` + `/fixture`, 250/250
+> zero-downtime `/up` samples across redeploy, and a 12.12s scale-to-zero wake.
 > v0.1 remains Laravel Rust only
 > (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`) and its launch
 > checklist is unchanged. Nothing here changes the v0.1 scope or acceptance
@@ -533,8 +543,16 @@ Stratus use `DATABASE_URL`/`REDIS_URL`. The plan:
    `/`, `/fixture`, migrate output, queue job, scheduler run/CronJob capture,
    zero-downtime v1->v2 redeploy, rollback, and cleanup; also fixed the
    operator creating the scheduler CronJob before the first image existed)
-2. Laravel + Octane (FrankenPHP/Caddy): toggle on, workers sizing, health,
-   zero-downtime, wake latency.
+2. ~~Laravel + Octane (FrankenPHP/Caddy): toggle on, workers sizing, health,
+   zero-downtime, wake latency.~~ (shipped loop 801: stock fixture requires
+   `laravel/octane` ^2.28 and publishes `config/octane.php` +
+   `public/frankenphp-worker.php`; live on kind with
+   `STRATUS_BUILD_BASE_IMAGE_PHP=...stratus/php:8.5-octane-bookworm`,
+   `PHP_RUNTIME=octane`: default `workers=5 (memory 512MB)`,
+   `OCTANE_WORKERS=7` -> `workers=7 (override)`, `/up` HTTP+HTTPS 200, `/`
+   200, `/fixture` db_ok/migrate, 250/250 `/up` samples 200 across rollout,
+   and scale-to-zero wake in 12.12s; details in `docs/07` and the loop 801
+   handoff entry)
 3. Laravel + Horizon + managed Redis queue: worker deployment, job processed,
    failed-job surfacing, queue autoscaling.
 4. ~~Laravel + Reverb / Inertia live props or private-channel auth: managed
@@ -594,6 +612,7 @@ not every legacy version or Octane at once.
 | 10 | ~~Managed Reverb fixture injection and gateway WebSocket routing~~ (shipped loop 794): runtime-aware `php artisan reverb:start` CR command, fixture `/env` `reverb_aliases` + `reverb_configured`, fixture Pusher WebSocket handshake, live gateway upgrade verified; Rust Reverb unchanged | 1–2 |
 | 11 | ~~Managed Reverb fixture publish/fan-out~~ (shipped loop 795): concurrent fixture server (`stream_select`), channel subscribe + ping/pong, `POST /apps/<id>/events` + `/batch_events` publish, live 2-replica gateway fan-out publish with WebSocket receive verified; Rust Reverb unchanged | 1 |
 | 12 | ~~Stock Laravel 13 fixture~~ (shipped loop 800): committed real Laravel skeleton (`fixtures/stock-laravel`) with Composer/npm locks, real Artisan migrations, `/fixture`, queued job, scheduled task; live kind build/deploy (`/up`, `/`, migrate, queue, scheduler, `/fixture`), zero-downtime redeploy, rollback, cleanup; operator defers scheduler CronJob until an image exists | 1 |
+| 13 | ~~Octane/FrankenPHP fixture on stock Laravel~~ (shipped loop 801): added `laravel/octane` ^2.28 + published `config/octane.php` + `public/frankenphp-worker.php` to `stock-laravel`, snapshot checks; live `PHP_RUNTIME=octane` deploy on the Octane base image, default/override worker sizing, `/up`/`/`/`/fixture`, 250/250 zero-downtime samples, 12.12s scale-to-zero wake | 1 |
 
 ## 9. Decisions and risks to settle before/while building
 

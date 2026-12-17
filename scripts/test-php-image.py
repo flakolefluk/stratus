@@ -343,9 +343,21 @@ def main() -> int:
     check(stock_composer["name"] == "laravel/laravel", "stock fixture is the upstream Laravel skeleton")
     check(stock_composer["require"]["php"] == "^8.3", "stock fixture PHP constraint")
     check(stock_composer["require"]["laravel/framework"].startswith("^13"), "stock fixture requires Laravel 13")
+    check(stock_composer["require"].get("laravel/octane", "").startswith("^2."), "stock fixture requires Laravel Octane")
     stock_lock = json.loads((stock_dir / "composer.lock").read_text())
     stock_framework = next(package for package in stock_lock["packages"] if package["name"] == "laravel/framework")
     check(stock_framework["version"].startswith("v13."), "stock fixture composer.lock pins Laravel 13")
+    stock_octane = next(package for package in stock_lock["packages"] if package["name"] == "laravel/octane")
+    check(stock_octane["version"].startswith("v2."), "stock fixture composer.lock pins Laravel Octane 2")
+    check(
+        "frankenphp" in (stock_dir / "config" / "octane.php").read_text()
+        and "OCTANE_SERVER" in (stock_dir / "config" / "octane.php").read_text(),
+        "stock fixture publishes the Octane config with FrankenPHP support",
+    )
+    check(
+        (stock_dir / "public" / "frankenphp-worker.php").is_file(),
+        "stock fixture exposes the FrankenPHP Octane worker",
+    )
     stock_package = json.loads((stock_dir / "package.json").read_text())
     check("vite build" in stock_package["scripts"].get("build", ""), "stock fixture builds Vite assets")
     check((stock_dir / "package-lock.json").is_file(), "stock fixture commits package-lock.json for npm ci")

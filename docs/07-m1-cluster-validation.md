@@ -12492,3 +12492,54 @@ cleanup: app 204 (pods/CR/Deployments/CronJob/Job/queue gone), stock_php
 
 Tests: operator **34** (+1), php-image 1 extended; fmt clean; operator
 release rebuilt via watchdog (12s) and restarted detached.
+
+## Laravel PHP runtime — Octane fixture on stock Laravel (loop 801)
+
+Shipped `docs/37` §7 item 2:
+
+- Extended `deploy/images/php/fixtures/stock-laravel` with
+  `laravel/octane` `^2.28` (`composer.lock` pins v2.28.0), the published
+  `config/octane.php`, and `public/frankenphp-worker.php`; snapshot checks
+  added to `scripts/test-php-image.py`. The same fixture still works under
+  FPM.
+- Verified live on kind with the fixture served by a local git daemon
+  (`git://host.docker.internal:9418/stock-octane.git`, commit `b48004f`),
+  external Postgres `php-octane-db` (`octane_php` on `stratus-postgres`),
+  and throwaway app `php-octane` + env `php-octane-env`
+  (`php-octane.siren.local`, 512Mi, `PHP_RUNTIME=octane`,
+  `PHP_VERSION=8.5`, `FIXTURE_RELEASE=v1`, `APP_KEY` secret). The control
+  plane was restarted temporarily with
+  `STRATUS_BUILD_BASE_IMAGE_PHP=host.docker.internal:5050/stratus/php:8.5-octane-bookworm`
+  for the in-cluster build, then restored to the FPM override.
+- deploy 277 succeeded (49s) via the in-cluster BuildKit Job; pod log
+  `php-entrypoint: octane workers=5 (memory 512MB)` and
+  `INFO Server running…`; `/up` HTTP+HTTPS 200, `/` 200 (35,777 bytes),
+  `/fixture` reported `laravel=13.48.0 php=8.5.13 release=v1
+  app_env=production app_debug=false config_cached=true db_ok=true
+  migrations=4 storage_writable=true`; doctor runtime reported
+  `server=octane octane_workers=5 (memory-derived)`.
+- Worker override and zero-downtime: deploy 279 with `OCTANE_WORKERS=7`
+  logged `octane workers=7 (override)`, doctor reported `octane_workers=7`
+  (`override`), and 250/250 `/up` samples stayed 200 across the rollout
+  (old pod served until the new one was ready).
+- Scale-to-zero wake: patched `scaleToZero: true`, `replicas: 0`,
+  `sleepTimeoutSeconds: 5`; with 0 pods and an idle window past the sleep
+  timeout, the first `/up` through the gateway woke the environment in
+  **12.12s** (0 pods -> 1 pod Ready, HTTP+HTTPS 200, replicas 1).
+- Gotchas observed: `PATCH /environments/{env}` with an `env` map replaces
+  the full applied env (keys omitted from the PATCH are staged as removals;
+  the CLI `env-update --env` help says "merge" but behaves this way), so an
+  Octane update must include `PHP_RUNTIME`/`PHP_VERSION`; without
+  `PHP_RUNTIME=octane` the generated Dockerfile sets `PHP_RUNTIME=fpm` and
+  an Octane base image crashes looking for the FPM pool template (deploy
+  278 cancelled; rolled back to manual-277). The gateway only wakes a host
+  when its idle time is at least `sleepTimeoutSeconds`, so a manual
+  `replicas: 0` wake probe needs a short timeout and an idle wait.
+- Cleanup: app deleted 204 (env/db CR/secrets/pods/CronJob gone), `octane_php`
+  dropped, Zot `php-octane` manifests deleted (catalog `[siren, stratus/php,
+  stratus/rust]`), node `php-octane` images removed, git daemon stopped,
+  temp dirs removed, control plane restarted with the original
+  `/tmp/start-cp-keyfile.sh`; 6 pods, 0 Jobs, apps `[siren]`, API 200,
+  staging HTTP/HTTPS 200, disk **~3.9 GiB free** on `/`.
+
+Tests: php-image 1 extended (no Rust changes); fmt clean.

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **800 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **801 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -203,6 +203,7 @@
 > - **798** Laravel PHP private Composer auth live proof (in-cluster build Job receives `composer_auth` from the environment `COMPOSER_AUTH` via a short-lived Secret and `buildctl --secret`; logs redacted; 401 without auth, authenticated build/deploy succeeded with private package in image and token absent from image/layers/logs)
 > - **799** Laravel PHP private npm auth live proof (`npm_token` against the repo's effective registry via `.npmrc`, build-command failure masking fixed with `|| exit 1`, committed `fixtures/private-npm`, live 401 -> authenticated build/deploy with token absent from logs/layers/config)
 > - **800** Laravel PHP stock Laravel 13 fixture (committed `fixtures/stock-laravel`, live in-cluster build/deploy with real Artisan migrate/`/up`/`/`/`/fixture`, database queue job, scheduler CronJob + captured wake, zero-downtime redeploy/rollback; operator defers the scheduler CronJob until the environment has a deployed image)
+> - **801** Laravel PHP Octane fixture on stock Laravel (committed `laravel/octane` ^2.28 + `config/octane.php` + `frankenphp-worker.php` in `stock-laravel`, live `PHP_RUNTIME=octane` deploy with default 5/override 7 workers, 250/250 zero-downtime samples, scale-to-zero wake in 12.12s)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -258,7 +259,9 @@
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
   control plane (control plane rebuilt/restarted detached at loop 799 with the
-  same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; operator rebuilt and
+  same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; restarted again at
+  loop 801 for the Octane base-image override and restored to the original
+  FPM launcher; operator rebuilt and
   restarted detached at loop 800 with `/tmp/stratus-key` (scheduler CronJob
   waits for a deployed image); MCP restarted loop 792); 6 pods (`smoke`,
   `staging`, `staging-reverb`, gateway, postgres, valkey), 0 Jobs;
@@ -273,7 +276,7 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, Phase 3 entrypoint refreshed loop 784,
   Phase 7 Octane entrypoint refreshed loop 788); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~3.8 GiB free** on `/` at loop 800
+  with the `stratus-ca` issuer; disk **~3.9 GiB free** on `/` at loop 801
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
   restarted at loop 799 (private npm build secrets + dynamic registry npmrc +
@@ -348,6 +351,38 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 801 shipped:** Laravel PHP Octane fixture on the stock Laravel 13
+  app (docs/37 §7 item 2). Added `laravel/octane` `^2.28` (lock v2.28.0), the
+  published `config/octane.php`, and `public/frankenphp-worker.php` to
+  `deploy/images/php/fixtures/stock-laravel`, with snapshot checks in
+  `scripts/test-php-image.py`. Verified live on kind with a git-served fixture
+  (`git://host.docker.internal:9418/stock-octane.git`, commit `b48004f`),
+  external Postgres `php-octane-db` (`octane_php` on `stratus-postgres`), and
+  throwaway `php-octane` / `php-octane-env` (512Mi, `PHP_RUNTIME=octane`,
+  `PHP_VERSION=8.5`; control plane temporarily restarted with the Octane
+  base-image override, then restored): deploy 277 succeeded in 49s, pod log
+  `octane workers=5 (memory 512MB)` + `Server running`, `/up` HTTP+HTTPS 200,
+  `/` 200 35,777 bytes, `/fixture` laravel 13.48.0/php 8.5.13/db_ok/migrations
+  4/config_cached, doctor runtime `server=octane workers=5 memory-derived`;
+  deploy 279 with `OCTANE_WORKERS=7` logged `workers=7 (override)` and
+  doctor reported workers 7 (`override`) with 250/250 `/up` samples 200
+  across the rollout (zero downtime); with `scaleToZero`, `replicas: 0`,
+  `sleepTimeoutSeconds: 5` and 0 pods, the first `/up` woke the environment in
+  **12.12s** (HTTP+HTTPS 200, replicas 1). Gotchas: `PATCH /environments/{env}`
+  with `env` replaces the applied env (omitted keys staged as removals; CLI
+  `env-update --env` help says "merge" but behaves this way) -- include
+  `PHP_RUNTIME`/`PHP_VERSION` when updating Octane env vars; without
+  `PHP_RUNTIME=octane` the generated Dockerfile sets `PHP_RUNTIME=fpm` and an
+  Octane base image fails on the missing FPM pool template (deploy 278
+  cancelled, rolled back). Gateway wake requires idle time >=
+  `sleepTimeoutSeconds` (so manual `replicas: 0` wake probes need a short
+  timeout plus idle wait). Cleanup: app 204 (CRs/secrets/pods/CronJob gone),
+  `octane_php` dropped, Zot `php-octane` manifests/dir removed (catalog
+  `[siren, stratus/php, stratus/rust]`), node `php-octane` images removed, git
+  daemon stopped, temp dirs removed; 6 pods, 0 Jobs, apps `[siren]`, API 200,
+  staging HTTP/HTTPS 200, disk **~3.9 GiB free** on `/`. Tests php-image 1
+  extended (no Rust changes); fmt clean. Next candidate: stock fixture preview
+  branch/preview env/cleanup acceptance (docs/37 §7 item 5).
 - **Loop 800 shipped:** Laravel PHP stock Laravel 13 fixture (docs/37 §7
   item 1). Added committed `deploy/images/php/fixtures/stock-laravel`: the
   real Laravel `laravel/laravel` 13.48 skeleton with `composer.lock`,
@@ -4528,16 +4563,17 @@ vertical slice.
 > the scheduler CronJob until the environment has an image. Details in
 > `docs/07` and the loop 800 entry above.
 >
-> **Next candidate — Laravel + Octane (FrankenPHP/Caddy) fixture on the stock
-> app (docs/37 §7 item 2).** Build/load
-> `host.docker.internal:5050/stratus/php:8.5-octane-bookworm` into Zot first
-> (only `8.5-fpm-bookworm` is there today), add the Octane package/runtime to
-> the stock fixture (or a sibling fixture), then verify `PHP_RUNTIME=octane`,
-> worker sizing, `/up`, zero-downtime, and wake live. If disk cannot pull
-> FrankenPHP, fall back to the stock fixture preview branch/preview env/
-> cleanup acceptance (docs/37 §7 item 5).
+> **Next candidate — Laravel PHP stock fixture preview acceptance (docs/37 §7
+> item 5).** On the committed `fixtures/stock-laravel` app, verify PR preview
+> branch database copy/refresh/drop, preview environment `.env` and isolated
+> build, preview host routing, and cleanup live on kind (loop 790 did this for
+> `fixtures/laravel-app`; the stock Laravel 13 app is the acceptance fixture
+> now). Small follow-up if folded in: CLI `env-update --env` help says "merge"
+> but PATCH `env` replaces the applied map (omitted keys are staged as
+> removals); either make the CLI merge with current variables or correct the
+> help/documentation.
 >
-> Keep disk headroom in mind (~3.8 GB free on `/`; use the SSD target
+> Keep disk headroom in mind (~3.9 GB free on `/`; use the SSD target
 > `/Volumes/PortableSSD/stratus-release-target` and
 > `/Volumes/PortableSSD/stratus-ci-target`). `stratus/php:8.5-fpm-bookworm`
 > (Phase 7 entrypoint refreshed loop 788) is in local Zot. If a slice exceeds
