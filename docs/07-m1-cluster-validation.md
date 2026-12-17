@@ -13190,3 +13190,36 @@ Shipped the loop-812 follow-up in `crates/domain/src/build.rs`:
   fixture after the 8.6 default promotion; secondary: regenerate
   `docs/16-interface-reference.md` (missing `GET /deployments`, still shows
   362 operations).
+
+## PHP 8.5 stock fixture regression after the 8.6 default promotion (loop 817)
+
+- Live verification only; no source changes. Temporarily switched the dev
+  control plane's `STRATUS_BUILD_BASE_IMAGE_PHP` override from the 8.6 FPM tag
+  to `host.docker.internal:5050/stratus/php:8.5-fpm-bookworm` (restored the
+  `/tmp/start-cp-keyfile.sh` original and restarted detached afterwards).
+- Served the committed `stock-laravel` fixture from a local git daemon
+  (`git://host.docker.internal:9418/stock-laravel.git`, commit
+  `4c16f52386519dd9ba6c09d531b3350bbec12346`), attached external Postgres DB
+  `loop817_php85` on `stratus-postgres`, and created throwaway app
+  `loop817-php85` (`php-laravel`) with env `loop817-php85-main`
+  (`PHP_VERSION=8.5`, `FIXTURE_RELEASE=php85-817`, `APP_KEY` secret, 512Mi).
+- Build plan showed `FROM host.docker.internal:5050/stratus/php:8.5-fpm-bookworm`
+  and deploy command `php artisan migrate --force`. Deployment **364**
+  succeeded (`host.docker.internal:5050/loop817-php85:manual-364`, digest
+  `sha256:44a4ac4ef002107a55bd580927b85506a36cffacb9a7880e608e61926b02a824`);
+  build logs showed Composer (`laravel/framework v13.48.0`) and Node/Vite
+  (`added 99 packages`, `vite v8.4.4`, `built in 332ms`). Pod ran PHP
+  **8.5.13** (cli, NTS), `/workspace/.env` mode `600` uid `1000`; `/up` HTTP
+  and HTTPS **200**; `/fixture` reported `laravel=13.48.0`, `php=8.5.13`,
+  `release=php85-817`, `app_env=production`, `config_cached=true`,
+  `db_ok=true`, `migrations=4`, `storage_writable=true`; status returned
+  `ready=true` and captured `schedule_wake_times=["* * * * *"]`.
+- **Cleanup:** app delete **204** removed env/DB resources/pods/secrets; DB
+  `loop817_php85` dropped; Zot `loop817-php85` manifest deleted (`202`) and
+  directory removed (catalog `[siren, stratus/php, stratus/rust]`); node
+  `manual-364` and dangling images removed; git daemon stopped and temp repo
+  removed; control plane restored/restarted on 8.6 FPM override. Final: 6
+  default pods, 0 Jobs, apps `[siren]`, API health **200**, staging HTTP/HTTPS
+  **200**, disk **~4.0 GiB free** on `/`.
+- **Next candidate:** regenerate `docs/16-interface-reference.md` (missing
+  `GET /deployments`, still shows 362 operations instead of 363).

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **816 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **817 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -219,6 +219,7 @@
 > - **814** PHP missing-`APP_KEY` deploy preflight (shared doctor fix message; `php-laravel` deploy returns 422 before enqueueing when applied env and the environment Secret lack `APP_KEY`; live throwaway envs verified and cleaned up)
 > - **815** PHP `APP_KEY` from `envFrom` secrets and pending changes (organization + attached-resource `<resource>-env` keys, effective pending env in doctor and deploy preflight; live org/resource/pending add-and-remove probes verified)
 > - **816** PHP runtime docs surfaces refresh (docs/30 support matrix, docs/31 roadmap, docs/18 release notes, docs/37 phase table for loops 808-815; docs site check)
+> - **817** PHP 8.5 stock Laravel fixture regression after 8.6 default promotion (deployment 364, PHP 8.5.13, `/up` + `/fixture` live, cleanup)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -273,8 +274,9 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane restarted detached at loop 815 with the same
-  `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`, PHP `APP_KEY` org/resource
+  control plane (control plane restarted detached at loop 817 after the
+  temporary PHP 8.5 base-image regression, script restored to the 8.6 FPM
+  override; same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; loop 815 PHP `APP_KEY` org/resource
   `envFrom` + pending checks; loop 814 PHP missing-`APP_KEY`
   deploy preflight; loop 813 script/lockfile-aware PHP Node steps; loop 812
   Composer-only PHP npm gate; loop 811 doctor image provenance; loop 810 temporary Octane
@@ -383,6 +385,30 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 817 shipped:** live-verified PHP 8.5 still builds and deploys the
+  committed `stock-laravel` fixture after the PHP 8.6 default promotion (no
+  source changes; docs updated). Temporarily pointed the dev control plane's
+  `STRATUS_BUILD_BASE_IMAGE_PHP` at `stratus/php:8.5-fpm-bookworm`, served
+  `stock-laravel` from a local git daemon, attached external Postgres
+  `loop817_php85`, and created throwaway app `loop817-php85` / env
+  `loop817-php85-main` (`PHP_VERSION=8.5`, `FIXTURE_RELEASE=php85-817`,
+  `APP_KEY` secret, 512Mi). Build plan showed `FROM
+  host.docker.internal:5050/stratus/php:8.5-fpm-bookworm`; deployment **364**
+  succeeded (`manual-364`, digest `sha256:44a4ac4e...`) with Composer
+  `laravel/framework v13.48.0` and Node/Vite (`added 99 packages`, Vite
+  8.4.4); pod ran PHP **8.5.13** (NTS), `.env` mode 600 uid 1000, `/up`
+  HTTP/HTTPS **200**, `/fixture` `laravel=13.48.0 php=8.5.13
+  release=php85-817 db_ok=true migrations=4 config_cached=true
+  storage_writable=true`, status `ready=true` with captured
+  `schedule_wake_times=["* * * * *"]`. Cleanup: app 204, DB dropped, Zot
+  manifest/dir removed (catalog `[siren, stratus/php, stratus/rust]`), node
+  `manual-364` + dangling images removed, git daemon stopped, temp files
+  removed, control plane restored to the 8.6 FPM override and restarted
+  detached. Final: 6 default pods, 0 Jobs, apps `[siren]`, API health 200,
+  staging HTTP/HTTPS 200, disk **~4.0 GiB free** on `/` (node overlay
+  **~3.9 GiB**). No Rust tests changed (control plane 371, domain 64, client
+  5). Next candidate: regenerate `docs/16-interface-reference.md` (missing
+  `GET /deployments`, still shows 362 operations instead of 363).
 - **Loop 816 shipped:** refreshed the PHP runtime documentation surfaces for
   loops 808-815. `docs/30-support-matrix.md` now describes the PHP 8.6
   default, Composer-only/lockfile-aware Node gating, Octane/FPM live
@@ -5112,13 +5138,20 @@ vertical slice.
 > table for loops 808-815 (PHP 8.6 default, Octane/FPM live fixtures, gateway
 > 5s wake proof, doctor image provenance, Node gating, `APP_KEY`
 > preflight/`envFrom`/pending), plus current interface counts; `make
-> docs-check` passes. Next candidate: verify PHP 8.5 remains green on the
-> stock fixture after the 8.6 default promotion; secondary: regenerate
-> `docs/16-interface-reference.md` (`GET /deployments` missing, 362 vs 363
-> operations). Remaining v0.1 blockers (published images, real host, keyless
-> cosign, multi-node HA, DNS-01, Actions billing) are blocked/decision-bound.
+> docs-check` passes.
 >
-> Keep disk headroom in mind (~2.8 GiB free on `/` at loop 815; use the SSD
+> **Shipped at loop 817 — PHP 8.5 stock fixture regression.** Re-verified the
+> committed `stock-laravel` fixture on PHP 8.5 after the 8.6 default
+> promotion: deployment 364 succeeded on `stratus/php:8.5-fpm-bookworm`, PHP
+> 8.5.13, Composer + Node/Vite, migrations 4, `/up` HTTP/HTTPS 200, `/fixture`
+> `db_ok`/`config_cached`/`storage_writable`, scheduler wake captured; full
+> cleanup and control plane restored to the 8.6 FPM override. Next candidate:
+> regenerate `docs/16-interface-reference.md` (`GET /deployments` missing,
+> 362 vs 363 operations). Remaining v0.1 blockers (published images, real
+> host, keyless cosign, multi-node HA, DNS-01, Actions billing) are
+> blocked/decision-bound.
+>
+> Keep disk headroom in mind (~4.0 GiB free on `/` at loop 817; use the SSD
 > target `/Volumes/PortableSSD/stratus-release-target` and
 > `/Volumes/PortableSSD/stratus-ci-target`). Local Zot serves
 > `stratus/php:{8.5-fpm-bookworm,8.5-octane-bookworm,8.6-fpm-bookworm,8.6-octane-bookworm}`.
