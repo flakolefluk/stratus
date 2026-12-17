@@ -450,6 +450,10 @@
 | 806 | Managed-cache queue depth/purge/autoscale through the cache pod | 12765 |
 | 807 | Rust client regeneration and `make ci` parity | 12798 |
 | 808 | PHP 8.6 stock Laravel fixture and default promotion | 12825 |
+| 809 | Laravel PHP runtime — Octane fixture on PHP 8.6 default | 12874 |
+| 810 | Gateway wake image rebuild and short-timeout wake proof | 12925 |
+| 811 | Doctor image provenance for git-built environments | 12974 |
+| 812 | Composer-only PHP build plan — conditional Node steps | 13012 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

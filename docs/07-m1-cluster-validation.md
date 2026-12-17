@@ -13008,3 +13008,48 @@ for git-built environments, which also carry `spec.image` after rollout.
   Final: 6 pods, 0 Jobs, apps `[siren]`, API health 200, staging HTTP/HTTPS
   200, disk **~3.1 GiB free** on `/`. Control-plane release rebuilt via
   watchdog (129s, SSD target) and restarted detached.
+
+## Composer-only PHP build plan — conditional Node steps (loop 812)
+
+Shipped `docs/37` Phase 2 follow-up (exposed at loop 811):
+
+- `BuildSpec::laravel_php_with` default `build_commands` now runs the Node
+  steps as `if [ -f package.json ]; then npm ci && npm run build; fi` after
+  `composer install --no-dev ...`; `render_php_dockerfile` already joins
+  commands with `&&` and appends `|| exit 1`, so the gate preserves build
+  failure propagation and cleanup. Updated the PHP Dockerfile snapshots
+  (`php-dockerfile.txt`, `php-dockerfile-octane.txt`,
+  `php-dockerfile-build-env.txt`), `packages/runtime-specs/php-laravel.yaml`,
+  and `docs/37`; added `php_plan_gates_npm_steps_on_package_json` in the
+  control-plane build service and snapshot checks in
+  `scripts/test-php-image.py`.
+- **Live on kind (minimal fixture):** served the committed
+  `deploy/images/php/fixtures/laravel-app` (no `package.json`/lockfile) from a
+  local git daemon as `git://host.docker.internal:9418/minimal.git` (commit
+  `7bc32c9`), attached external Postgres `fixture_minimal` on
+  `stratus-postgres` as `minimal-fixture-db`, and created throwaway app
+  `fixture-minimal` (`php-laravel`) with env `fixture-minimal-env`
+  (`FIXTURE_RELEASE=minimal-v1`, `APP_KEY` secret, `memory_limit: 512Mi`).
+  Build-plan showed the gated command on
+  `stratus/php:8.6-fpm-bookworm`; deployment **359** succeeded in **28s**,
+  pod 1/1 Running. `/up` HTTP+HTTPS **200**, `/` returned
+  `{"service":"php-fixture","release":"minimal-v1"}`, `/env` reported
+  `db_ok=true`, `db_rows=1` (default `php artisan migrate --force` ran),
+  `config_cached=true`, `env_file_mode=600`, `env_file_owner=1000`,
+  `php_runtime=fpm`, and all `DB_*`/`DATABASE_URL` aliases true.
+- **Live regression (Node path):** served the committed `stock-laravel`
+  fixture from the git daemon, external Postgres `stock_gate_php`, app
+  `stock-gate` + env `stock-gate-main` (`FIXTURE_RELEASE=gate-v1`, 512Mi):
+  deployment **360** succeeded in **29s**. Build logs showed `added 99
+  packages`, `vite v8.4.4`, `built in 358ms`; `/up` HTTP+HTTPS **200**,
+  `/fixture` reported Laravel 13.48.0 / PHP 8.6.0 / release `gate-v1` /
+  `db_ok=true` / migrations 4 / `config_cached=true`.
+- **Tests:** control plane **368** (+1), domain **64** (snapshots updated),
+  `scripts/test-php-image.py` passes, `cargo fmt --check` clean. Control-plane
+  release rebuilt via watchdog on the SSD target (74s) and restarted detached.
+- **Cleanup:** apps deleted **204**, `fixture_minimal` and `stock_gate_php`
+  dropped, Zot `fixture-minimal`/`stock-gate` manifests removed (catalog
+  `[siren, stratus/php, stratus/rust]`), node images `manual-359`/`manual-360`
+  removed, git daemons stopped, temp repos/files removed. Final: 6 pods, 0
+  Jobs, apps `[siren]`, API health 200, staging HTTP/HTTPS 200 with
+  `Host: staging.siren.local`, disk **~3.3 GiB free** on `/`.

@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **809 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **812 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -214,6 +214,7 @@
 > - **809** Octane/FrankenPHP fixture live on PHP 8.6 default (stock-laravel deployment 353 on `stratus/php:8.6-octane-bookworm`; PHP 8.6.0 ZTS, `workers=5 (memory 512MB)`, `/up` HTTP+HTTPS 200, `/fixture` db_ok/migrations 4, 12s scale-to-zero wake)
 > - **810** dev gateway image rebuilt with the loop-786 `waking` fix and rolled into kind; 5s scale-to-zero wake proven on PHP 8.6 Octane (12.17s) and FPM (13.17s) stock fixtures
 > - **811** doctor prebuilt deploy-command provenance: image provenance resolved from the matching deployment digest (git-built images no longer warn; runtime summary shows the effective default deploy command); live git-built deploy verified, prebuilt warning still fires
+> - **812** PHP build plan gates Node steps on `package.json` so Composer-only Laravel apps build; live `fixtures/laravel-app` deploy plus stock-Laravel npm/Vite regression verified
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -268,12 +269,13 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane restarted detached at loop 811 with the same
-  `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`, doctor image provenance;
-  loop 810 temporary Octane base-image override for the wake proof then
-  restored to the FPM override; loop 806
-  managed-cache queue Redis env precedence + pod exec; loop 805 failed-job
-  pod-host FQDN matching; earlier restarts loop 804/803/801/799); gateway image
+  control plane (control plane restarted detached at loop 812 with the same
+  `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`, Composer-only PHP npm
+  gate; loop 811 doctor image provenance; loop 810 temporary Octane
+  base-image override for the wake proof then restored to the FPM override;
+  loop 806 managed-cache queue Redis env precedence + pod exec; loop 805
+  failed-job pod-host FQDN matching; earlier restarts loop 804/803/801/799);
+  gateway image
   rebuilt/imported/rolled at loop 810 (`gateway:linux`, binary sha256
   `972a4f0c…`, image digest `sha256:d56b3377…`, includes the loop-786
   `waking` fix); operator rebuilt and
@@ -292,10 +294,10 @@
   (`manual-180`, `manual-250`), `stratus/rust` (`1.100-bookworm`), and
   `stratus/php` (`8.5-fpm-bookworm`, `8.5-octane-bookworm`,
   `8.6-fpm-bookworm`, `8.6-octane-bookworm`); cert-manager v1.21.3
-  with the `stratus-ca` issuer; disk **~3.1 GiB free** on `/` at loop 811
+  with the `stratus-ca` issuer; disk **~3.3 GiB free** on `/` at loop 812
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 811 (doctor image provenance), loop 810 (temporary Octane base-image override for the short-timeout
+  restarted at loop 812 (Composer-only PHP npm gate), loop 811 (doctor image provenance), loop 810 (temporary Octane base-image override for the short-timeout
   wake proof, then restored to the FPM override), loop 808 (PHP 8.6
   default + stale rollout-condition retry fix),
   loop 806 (queue Redis env precedence + cache-pod exec), loop
@@ -344,7 +346,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **64**, **367** control-plane + 36 operator, **5** generated Rust client,
+- **Tests:** domain **64**, **368** control-plane + 36 operator, **5** generated Rust client,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 362 REST
@@ -373,6 +375,31 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 812 shipped:** PHP build plan skips Node asset steps for
+  Composer-only Laravel apps (`crates/domain/src/build.rs` default PHP
+  `build_commands` now runs `if [ -f package.json ]; then npm ci && npm run
+  build; fi`, snapshotted in `php-dockerfile*.txt` and mirrored in
+  `php-laravel.yaml`/`docs/37`). Verified live on kind with the committed
+  minimal `fixtures/laravel-app` (no `package.json`): deployment **359**
+  succeeded in 28s on `stratus/php:8.6-fpm-bookworm`, `/up` HTTP+HTTPS 200,
+  `/env` `db_ok=true`, `db_rows=1` (default migrate ran), `config_cached=true`,
+  `.env` mode 600 uid 1000; build plan showed the gated command. Regression
+  with the committed `stock-laravel` fixture (has `package.json`/lockfile):
+  deployment **360** succeeded in 29s, logs showed `added 99 packages`,
+  `vite v8.4.4`, `built in 358ms`, `/up` HTTP+HTTPS 200 and `/fixture`
+  Laravel 13.48.0/PHP 8.6.0/release `gate-v1`/`db_ok=true`/migrations 4.
+  Cleanup: both apps deleted 204, `fixture_minimal` and `stock_gate_php`
+  dropped, Zot manifests removed (catalog `[siren, stratus/php, stratus/rust]`),
+  node images removed, git daemons stopped, temp dirs/files removed; final
+  6 pods, 0 Jobs, apps `[siren]`, API health 200, staging HTTP/HTTPS 200, disk
+  **~3.3 GiB free** on `/`. Tests control plane **368** (+1 gate test), domain
+  64, `test-php-image.py` passes, fmt clean; control-plane release rebuilt via
+  watchdog (74s, SSD target) and restarted detached. Note: a bare
+  `curl http://127.0.0.1:18084/` maps to the `127.0.0.1` route (production);
+  use `Host: staging.siren.local` for staging checks so production stays
+  asleep. Next candidate: make the PHP build plan's Node steps script- and
+  lockfile-aware (`npm ci` only with a lockfile, `npm run build` only when
+  `scripts.build` exists) and verify both Composer-only and Node fixtures live.
 - **Loop 811 shipped:** reconciled the doctor `prebuilt_deploy_command`
   warning and runtime summary for git-built environments. `doctor::image_is_prebuilt`
   treats an image as prebuilt only when the matching newest deployment digest is
@@ -4948,24 +4975,38 @@ vertical slice.
 > git-built stock fixture and a prebuilt warning probe; details in `docs/07`
 > and the loop 811 handoff entry above.
 >
-> **Next candidate — conditional Node build steps in the PHP build plan.**
-> Composer-only Laravel apps (including committed `fixtures/laravel-app`) fail
-> the in-cluster build because the generated PHP Dockerfile runs
-> `composer install ... && npm ci && npm run build` unconditionally even
-> without `package.json`/`package-lock.json`; skip the npm steps when Node
-> assets are absent (or gate them on manifests), add snapshot/unit coverage,
-> and build/deploy `fixtures/laravel-app` live. Remaining v0.1 blockers
-> (published images, real host, keyless cosign, multi-node HA, DNS-01,
-> Actions billing) are blocked/decision-bound.
+> **Shipped at loop 812 — Composer-only PHP build plan.** `BuildSpec::laravel_php_with`
+> gates the default Node steps on `package.json` (single shell conditional
+> command in the generated Dockerfile, mirrored in `php-laravel.yaml` and
+> snapshots); minimal `fixtures/laravel-app` built/deployed as 359 and the
+> stock Laravel Node/Vite path stayed green as 360.
 >
-> Keep disk headroom in mind (~3.1 GB free on `/` at loop 811; use the SSD
+> **Shipped at loop 812 — Composer-only PHP build plan (conditional Node
+> steps).** The PHP Dockerfile now runs `if [ -f package.json ]; then npm ci &&
+> npm run build; fi` after Composer, so apps without Node manifests build.
+> Live-verified `fixtures/laravel-app` (no package.json) deploy **359** and a
+> `stock-laravel` regression deploy **360** (npm ci + Vite build ran); details
+> in `docs/07` and the loop 812 handoff entry above.
+>
+> **Next candidate — Node steps script/lockfile-aware.** With `package.json`
+> present, `npm ci` still fails without a lockfile and `npm run build` fails
+> when `scripts.build` is absent; make the default PHP Node step check for a
+> lockfile (`npm ci` only then) and a `scripts.build` script (run only then),
+> add unit/snapshot coverage, and verify Composer-only, lockfile-less, and
+> stock Node fixtures live. Remaining v0.1 blockers (published images, real
+> host, keyless cosign, multi-node HA, DNS-01, Actions billing) are
+> blocked/decision-bound.
+>
+> Keep disk headroom in mind (~3.3 GB free on `/` at loop 812; use the SSD
 > target `/Volumes/PortableSSD/stratus-release-target` and
 > `/Volumes/PortableSSD/stratus-ci-target`). Local Zot serves
 > `stratus/php:{8.5-fpm-bookworm,8.5-octane-bookworm,8.6-fpm-bookworm,8.6-octane-bookworm}`.
 > The dev control plane has `STRATUS_BUILD_BASE_IMAGE_PHP` set to the 8.6 FPM
 > tag; temporarily switch it to the Octane tag (and restart detached) to build
-> Octane, then restore it. If a slice exceeds the iteration, commit a clean
-> compiling stage and record the next step here.
+> Octane, then restore it. For staging HTTP checks send `Host:
+> staging.siren.local`; a bare request to `127.0.0.1:18084` wakes the
+> `127.0.0.1` production route. If a slice exceeds the iteration, commit a
+> clean compiling stage and record the next step here.
 
 1. ~~**Git-source builds in an in-cluster build Job**~~ (done, loop 407;
    commit pinning in 410; shared BuildKit cache in 426). Remaining: run the

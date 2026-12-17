@@ -43,8 +43,7 @@ runtime:
 build:
   default: |
     composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
-    npm ci
-    npm run build
+    if [ -f package.json ]; then npm ci && npm run build; fi # skip Node assets for Composer-only apps
   caches:
     - /root/.cache/composer
     - /root/.npm

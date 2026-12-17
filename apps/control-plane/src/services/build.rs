@@ -695,6 +695,24 @@ mod tests {
     }
 
     #[test]
+    fn php_plan_gates_npm_steps_on_package_json() {
+        let plan = plan_for_runtime(
+            "php-laravel",
+            "acme-php",
+            "abc123",
+            "acme-php",
+            "stratus-registry:5000",
+            None,
+            None,
+        );
+
+        assert!(
+            plan.dockerfile
+                .contains("if [ -f package.json ]; then npm ci && npm run build; fi || exit 1")
+        );
+    }
+
+    #[test]
     fn php_build_secret_values_come_from_environment_variables() {
         let variables = BTreeMap::from([
             ("APP_NAME".to_string(), "Acme".to_string()),

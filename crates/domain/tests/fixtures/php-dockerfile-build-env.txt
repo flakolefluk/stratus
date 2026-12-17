@@ -10,7 +10,7 @@ RUN \
     if [ -s /run/secrets/composer_auth ]; then export COMPOSER_AUTH="$(cat /run/secrets/composer_auth)"; fi; \
     if [ -s /run/secrets/npm_token ]; then npm_registry="$(npm config get registry 2>/dev/null | head -n 1 || true)"; npm_registry="${npm_registry#http://}"; npm_registry="${npm_registry#https://}"; npm_registry="${npm_registry%%/}"; [ -n "$npm_registry" ] || npm_registry="registry.npmjs.org"; printf '//%s/:_authToken=%s\n' "$npm_registry" "$(cat /run/secrets/npm_token)" > /tmp/stratus-npmrc; export NPM_CONFIG_USERCONFIG=/tmp/stratus-npmrc; fi; \
     printf '%s\n' 'APP_NAME=Probe O'\''Reilly' 'ASSET_URL=https://cdn.example.test' > /workspace/.env; \
-    composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader && npm ci && npm run build || exit 1; \
+    composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader && if [ -f package.json ]; then npm ci && npm run build; fi || exit 1; \
     rm -f /workspace/.env /tmp/stratus-npmrc; \
     mkdir -p storage bootstrap/cache
 ENV APP_ENV=production

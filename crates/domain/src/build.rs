@@ -255,8 +255,9 @@ impl BuildSpec {
             port: 8080,
             build_commands: vec![
                 "composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader".to_string(),
-                "npm ci".to_string(),
-                "npm run build".to_string(),
+                // Gate Node asset builds on package.json so Composer-only
+                // Laravel apps (no npm manifest) still build.
+                "if [ -f package.json ]; then npm ci && npm run build; fi".to_string(),
             ],
             cargo_cache: false,
             composer_cache: true,
@@ -549,8 +550,7 @@ mod tests {
             spec.build_commands,
             [
                 "composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader",
-                "npm ci",
-                "npm run build"
+                "if [ -f package.json ]; then npm ci && npm run build; fi"
             ]
         );
     }
@@ -565,6 +565,7 @@ mod tests {
         assert!(!dockerfile.contains("target=/workspace/target"));
         assert!(dockerfile.contains("composer install --no-dev"));
         assert!(!dockerfile.contains("cargo build"));
+        assert!(dockerfile.contains("if [ -f package.json ]; then npm ci && npm run build; fi"));
         assert!(dockerfile.contains("ENV APP_ENV=production"));
         assert!(dockerfile.contains("ENV SERVER_PORT=8080"));
         assert!(dockerfile.contains("ENV HTTPS=on"));
@@ -672,7 +673,7 @@ mod tests {
         assert!(dockerfile.contains("--mount=type=secret,id=composer_auth,required=false,mode=0444"));
         assert!(dockerfile.contains("--mount=type=secret,id=npm_token,required=false,mode=0444"));
         assert!(dockerfile.contains("npm config get registry"));
-        assert!(dockerfile.contains("npm run build || exit 1"));
+        assert!(dockerfile.contains("if [ -f package.json ]; then npm ci && npm run build; fi || exit 1"));
         assert!(dockerfile.contains("printf '//%s/:_authToken=%s\\n'"));
         assert!(!dockerfile.contains("//registry.npmjs.org/:_authToken"));
         assert!(!dockerfile.contains("ARG "));
@@ -754,7 +755,7 @@ mod tests {
 
         let dockerfile = render_dockerfile(&spec);
 
-        assert!(dockerfile.contains("npm run build && php artisan optimize"));
+        assert!(dockerfile.contains("then npm ci && npm run build; fi && php artisan optimize"));
         assert!(dockerfile.contains("ENV STRATUS_CONFIG_CACHE=build"));
         assert!(dockerfile.contains("# Config cache runs after runtime .env rendering: build"));
     }

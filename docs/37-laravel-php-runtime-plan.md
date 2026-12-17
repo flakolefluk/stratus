@@ -15,6 +15,10 @@
 > optional BuildKit secrets (`composer_auth`, `npm_token`), runtime config-cache
 > decision (`STRATUS_CONFIG_CACHE=runtime`, `STRATUS_PHP_CONFIG_CACHE=build`
 > opt-in), `build-plan?environment=` hydration, and Dockerfile snapshots.
+> Loop 812 gated the default Node steps on `package.json` (`if [ -f
+> package.json ]; then npm ci && npm run build; fi`) so Composer-only Laravel
+> apps build; verified live with both `fixtures/laravel-app` and the stock
+> Laravel Node/Vite fixture.
 > Phase 3 (runtime entrypoint/container) shipped in loop 784: real
 > `php-entrypoint` renders `/workspace/.env` from runtime env (0600, uid 1000,
 > atomic), prepares storage/bootstrap dirs, runs `php artisan optimize` only
@@ -220,8 +224,7 @@ user: "1000:1000"
 build:
   default: |
     composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
-    npm ci
-    npm run build
+    if [ -f package.json ]; then npm ci && npm run build; fi # skip Node assets for Composer-only apps
   caches:
     - /root/.cache/composer
     - /root/.npm
@@ -676,6 +679,7 @@ not every legacy version or Octane at once.
 | 15 | ~~Laravel Horizon + external Valkey fixture~~ (shipped loop 803): `laravel/horizon` ^5.52 + `config/horizon.php` + failing/backlog fixture jobs; live worker deployment, job processed, failed-job surface/retry, queue autoscale 1->3->1; resource-secret env resolution and Laravel PHP Redis prefix/queue keys fixed | 1 |
 | 16 | ~~Laravel Horizon + bundled managed Cache acceptance~~ (shipped loop 805): operator-managed Cache `<cache>-env` `REDIS_URL`/`REDIS_*` aliases, live Horizon deploy/job/failed-job retry, queue depth 58 and autoscale 1->3->1 on managed Valkey; failed-job pod lookup strips managed service FQDN | 1 |
 | 17 | ~~PHP 8.6 fixture acceptance + default promotion~~ (shipped loop 808): PHP 8.6 FPM/Octane Dockerfiles (phpredis 6.4.0RC3 source build + mbstring fallback for images without PECL), both 8.6 tags built/pushed to Zot, live `stock-laravel` deploy on PHP 8.6.0 with `/up`/`/fixture`/migrate/scheduler verified, default moved to 8.6 across runtime spec/control plane/domain, stale `ProgressDeadlineExceeded` retry fix | 1 |
+| 18 | ~~Composer-only build plan~~ (shipped loop 812): default PHP Dockerfile gates `npm ci && npm run build` on `package.json`, runtime spec/snapshots updated, live minimal `laravel-app` deploy and stock Node/Vite regression on kind | 1 |
 
 ## 9. Decisions and risks to settle before/while building
 

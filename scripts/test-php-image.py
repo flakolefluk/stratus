@@ -74,6 +74,7 @@ def main() -> int:
     check('default: "/usr/local/bin/php-entrypoint"' in spec, "runtime spec entrypoint")
     check("composer_auth" in spec and "npm_token" in spec, "runtime spec build secrets")
     check("config_cache: runtime" in spec, "runtime spec config cache decision")
+    check("if [ -f package.json ]; then npm ci && npm run build; fi" in spec, "runtime spec gates npm steps on package.json")
 
     # Dockerfile matrix and build arguments.
     check("ARG NODE_VERSION=22" in dockerfile, "Dockerfile default NODE_VERSION")
@@ -276,6 +277,7 @@ def main() -> int:
     check("PUSHER_HOST" in front and "REVERB_HOST" in front, "fixture checks reverb/pusher aliases")
     check("env_file_mode" in front and "env_file_owner" in front, "fixture reports rendered .env metadata")
     check("php_runtime" in front and "octane_workers" in front, "fixture reports PHP runtime mode and Octane workers")
+    check(not (app_dir / "package.json").exists(), "fixture laravel-app stays Composer-only (no package.json)")
 
     # Monorepo root-directory fixture (docs/37 §7 item 6).
     monorepo_dir = IMAGE_DIR / "fixtures" / "monorepo" / "apps" / "shop"
