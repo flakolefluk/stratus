@@ -192,9 +192,14 @@ out; if you cannot finish, stop at a clean boundary and leave the rest as the
 next candidate instead of half-editing files.
 
 If every candidate is blocked, edit no files: reply with the single line
-NO_UNBLOCKED_CANDIDATES and stop. Reuse one
-CARGO_TARGET_DIR, check disk before large builds, and build binaries with
-scripts/build-watchdog.py.
+NO_UNBLOCKED_CANDIDATES and stop. Check disk before large builds and build
+binaries with scripts/build-watchdog.py using an explicit SSD target
+(`STRATUS_TARGET_DIR=/Volumes/PortableSSD/stratus-release-target` or
+`--target-dir ...`); `CARGO_TARGET_DIR` alone is not honored by the watchdog
+and can fill `$TMPDIR`. Kill builds by exact PID after checking
+`pgrep -x cargo`/`rustc`; never use `pkill -f <pattern>` — patterns such as
+`scripts/build-watchdog.py` appear in this prompt and can kill the opencode
+process itself.
 PROMPT
 
 # macOS has no GNU timeout; run the child in its own process group and kill it.
