@@ -436,8 +436,15 @@ fn split_host_port(host: &str) -> (&str, Option<&str>) {
 }
 
 /// Returns a canonical `www.` → apex redirect when the apex host is explicitly
-/// routed and the `www.` alias is not routed itself.
-fn www_redirect(routes: &Routes, host: &str, path_and_query: &str, is_https: bool) -> Option<String> {
+/// routed and the `www.` alias is not routed itself. A plain HTTP alias goes
+/// straight to HTTPS when the apex (or the gateway globally) forces HTTPS.
+fn www_redirect(
+    routes: &Routes,
+    host: &str,
+    path_and_query: &str,
+    is_https: bool,
+    force_https: bool,
+) -> Option<String> {
     let (hostname, port) = split_host_port(host);
     let hostname = hostname.to_ascii_lowercase();
     let apex = hostname.strip_prefix("www.")?;
@@ -449,7 +456,8 @@ fn www_redirect(routes: &Routes, host: &str, path_and_query: &str, is_https: boo
         return None;
     }
 
-    let scheme = if is_https { "https" } else { "http" };
+    let apex_forces_https = force_https || routes.resolve(apex).is_some_and(|target| target.force_https);
+    let scheme = if is_https || apex_forces_https { "https" } else { "http" };
     let port = port.map(|port| format!(":{port}")).unwrap_or_default();
     Some(format!("{scheme}://{apex}{port}{path_and_query}"))
 }
@@ -483,7 +491,13 @@ async fn route_request(State(state): State<AppState>, request: Request) -> Respo
         == Some("https");
 
     if !is_websocket_upgrade(&parts.headers)
-        && let Some(location) = www_redirect(&*state.routes.read().await, &host, &path_and_query, forwarded_https)
+        && let Some(location) = www_redirect(
+            &*state.routes.read().await,
+            &host,
+            &path_and_query,
+            forwarded_https,
+            state.force_https,
+        )
     {
         return (StatusCode::PERMANENT_REDIRECT, [(header::LOCATION, location)]).into_response();
     }
@@ -1501,16 +1515,37 @@ mod tests {
         let routes = Routes::parse("siren.local=http://127.0.0.1:18082");
 
         assert_eq!(
-            www_redirect(&routes, "www.siren.local", "/siren?x=1", false),
+            www_redirect(&routes, "www.siren.local", "/siren?x=1", false, false),
             Some("http://siren.local/siren?x=1".to_string())
         );
         assert_eq!(
-            www_redirect(&routes, "WWW.SIREN.LOCAL:18084", "/", false),
+            www_redirect(&routes, "WWW.SIREN.LOCAL:18084", "/", false, false),
             Some("http://siren.local:18084/".to_string())
         );
         assert_eq!(
-            www_redirect(&routes, "www.siren.local", "/dashboard", true),
+            www_redirect(&routes, "www.siren.local", "/dashboard", true, false),
             Some("https://siren.local/dashboard".to_string())
+        );
+    }
+
+    #[test]
+    fn www_redirect_promotes_http_straight_to_https_when_apex_forces_https() {
+        let mut routes = Routes::parse("example.test=http://127.0.0.1:18082");
+        let mut apex = RouteTarget::static_upstream("http://127.0.0.1:18082");
+        apex.force_https = true;
+        routes.insert("example.test", apex);
+
+        assert_eq!(
+            www_redirect(&routes, "www.example.test", "/up?probe=1", false, false),
+            Some("https://example.test/up?probe=1".to_string())
+        );
+        assert_eq!(
+            www_redirect(&routes, "www.example.test", "/up", false, true),
+            Some("https://example.test/up".to_string())
+        );
+        assert_eq!(
+            www_redirect(&routes, "www.example.test", "/up", true, true),
+            Some("https://example.test/up".to_string())
         );
     }
 
@@ -1518,11 +1553,11 @@ mod tests {
     fn skips_www_redirect_when_the_alias_or_apex_is_not_a_route() {
         let routes = Routes::parse("siren.local=http://127.0.0.1:18082, *=http://127.0.0.1:9999");
 
-        assert_eq!(www_redirect(&routes, "www.unknown.local", "/", false), None);
-        assert_eq!(www_redirect(&routes, "siren.local", "/", false), None);
+        assert_eq!(www_redirect(&routes, "www.unknown.local", "/", false, false), None);
+        assert_eq!(www_redirect(&routes, "siren.local", "/", false, false), None);
 
         let explicit = Routes::parse("siren.local=http://a, www.siren.local=http://b");
-        assert_eq!(www_redirect(&explicit, "www.siren.local", "/", false), None);
+        assert_eq!(www_redirect(&explicit, "www.siren.local", "/", false, false), None);
     }
 
     #[test]

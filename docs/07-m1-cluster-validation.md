@@ -13460,3 +13460,64 @@ gateway for a custom domain with local-CA TLS (no source changes).
 - **Next candidate:** live-verify and fix the `www.`→apex plus `forceHttps`
   redirect interaction on a custom domain so plain HTTP `www.<host>` goes
   straight to `https://<apex>` instead of chaining HTTP redirects.
+
+## Custom-domain `www.`→apex plus `forceHttps` single-hop redirect (loop 823)
+
+Fixed and live-verified the interaction between the gateway `www.`→apex
+canonical redirect and per-environment `forceHttps`.
+
+- **Source:** `services/gateway/src/main.rs::www_redirect` now takes the
+  gateway-wide `force_https` flag and checks the apex route's `force_https`.
+  Plain HTTP to `www.<apex>` gets one **308** straight to
+  `https://<apex><path>` when either forces HTTPS (port is preserved when the
+  Host header carries one). New unit test
+  `www_redirect_promotes_http_straight_to_https_when_apex_forces_https`;
+  gateway tests **49** (33 lib + 16 bin) pass.
+- **Build/rollout:** compiled the Linux `stratus-gateway` release inside Docker
+  from Zot `127.0.0.1:5050/stratus/rust:1.100-bookworm` (offline cargo registry
+  bind mount, target on the SSD, 1m45s), layered the binary onto the existing
+  `gateway:linux` image, imported into kind, rolled the deployment
+  (`gateway:linux` image manifest `sha256:32e3de03e9453a005d12c0498b8f30bea653326455d67353bd5eea0e2b6153d5`),
+  and restarted the 18084/18443 port-forwards detached. (Container host disk
+  was tight during the first build attempt: a failed in-cluster build left
+  disk pressure until host Docker images and dangling kind images were
+  pruned.)
+- **Fixture:** served the committed `stock-laravel` fixture from a local git
+  daemon (`git://host.docker.internal:9418/stock-laravel.git`, commit
+  `a64444455f9232a0846f0d4736d06c0cba4b3f6e`), created external Postgres
+  `loop823_php_www` on `stratus-postgres:5432` (resource `loop823-www-db`),
+  throwaway app `loop823-www` (`php-laravel`) with env `loop823-www-env`
+  (`FIXTURE_RELEASE=www-823`, `APP_KEY` secret, 512Mi), and added custom domain
+  `loop823.php.test` before deploying. Deployment **369** succeeded
+  (`host.docker.internal:5050/loop823-www:manual-369`); CR hosts
+  `["loop823-www.siren.local","loop823.php.test"]`. `POST
+  /api/domains/loop823.php.test/certificate` returned **200** (`stratus-ca`
+  cert-manager, Ready, SAN `DNS:loop823.php.test`), and the gateway rolled and
+  loaded the per-domain cert.
+- **Baseline (`force_https=false`):** HTTP apex `/up` **200**; HTTPS apex `/up`
+  **200** and `/fixture` healthy (`laravel=13.48.0`, `php=8.6.0`,
+  `release=www-823`, `db_ok=true`, `migrations=4`, `config_cached=true`);
+  plain HTTP `www.loop823.php.test` `/up?probe=1` **308** `Location:
+  http://loop823.php.test/up?probe=1`.
+- **Forced HTTPS (`PATCH /api/environments/loop823-www-env
+  {"force_https":true}`, CR `spec.forceHttps=true`):** HTTP apex `/up?probe=1`
+  **308** `https://loop823.php.test/up?probe=1`; HTTP `www.<apex>` `/up?probe=1`
+  **308** `Location: https://loop823.php.test/up?probe=1` (no intermediate HTTP
+  hop); `/fixture` **308** `https://loop823.php.test/fixture`; HTTP with
+  `X-Forwarded-Proto: https` **200**; HTTPS apex `/up` **200** and `/fixture`
+  healthy; `curl -sL` from `http://www.loop823.php.test/up?probe=1` ended
+  **200** at `https://loop823.php.test/up?probe=1` with `num_redirects=1`.
+  Disabling (`force_https=false`) restored HTTP apex **200** and www **308**
+  `http://loop823.php.test/up`.
+- **Cleanup:** app deleted **204** (no loop823 CRs, Deployments, pods, Secrets,
+  Domains, Certificate CRs, target Secret, or gateway keys left), DB
+  `loop823_php_www` dropped, Zot manifest `202` and registry directory removed
+  (catalog `[siren, stratus/php, stratus/rust]`), node image `manual-369`
+  removed, git daemon/temp files removed, gateway certificate secret back to
+  its 13 baseline keys, gateway rolled by cert removal and port-forwards
+  restarted. Final: 6 default pods, 0 Jobs, apps `[siren]`, 4 certificates,
+  API health **200** (no-auth **401**), staging HTTP/HTTPS **200**, disk
+  **~3.9 GiB free** on `/` (Docker VM **3.5 GiB**).
+- **Next candidate:** run full `make ci` with SSD targets to confirm
+  fmt/clippy/test parity after the gateway change (secondary: cover HTTPS
+  `www.<apex>` custom-domain certificates).
