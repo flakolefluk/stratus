@@ -454,6 +454,12 @@
 | 810 | Gateway wake image rebuild and short-timeout wake proof | 12925 |
 | 811 | Doctor image provenance for git-built environments | 12974 |
 | 812 | Composer-only PHP build plan — conditional Node steps | 13012 |
+| 813 | Script/lockfile-aware PHP Node steps | 13057 |
+| 814 | PHP missing-APP_KEY deploy preflight | 13104 |
+| 815 | PHP APP_KEY from envFrom secrets and pending changes | 13138 |
+| 816 | PHP runtime docs surfaces refresh | 13173 |
+| 817 | PHP 8.5 stock fixture regression after the 8.6 default promotion | 13194 |
+| 818 | Interface reference regeneration | 13227 |
 
 The handoff and live state are in `docs/08-current-state.md`; the fleet
 runbook is `docs/14-agent-fleet-operations.md` and the failure-recovery runbook

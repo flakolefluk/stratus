@@ -13223,3 +13223,29 @@ Shipped the loop-812 follow-up in `crates/domain/src/build.rs`:
   **200**, disk **~4.0 GiB free** on `/`.
 - **Next candidate:** regenerate `docs/16-interface-reference.md` (missing
   `GET /deployments`, still shows 362 operations instead of 363).
+
+## Interface reference regeneration (loop 818)
+
+- Docs-only loop. Regenerated `docs/16-interface-reference.md` from
+  `packages/api/openapi.yaml`, the live MCP server (`/mcp` catalogs), and
+  `stratus --help`: corrected counts to **363 REST operations** (added the
+  missing `GET /deployments` row), **291 MCP tools**, **11 prompts**,
+  **14 static + 14 templated resources**, **264 OpenAPI component definitions**
+  (256 schemas; added `RuntimeSummary`), and **307 CLI commands**; refreshed
+  resource descriptions and documented the dynamic per-application,
+  per-environment, per-organization, and per-approval URI templates; corrected
+  the `docs/17-environment-variables.md` total from 215 to 217; aligned the
+  interface counts in `docs/30-support-matrix.md` and
+  `docs/18-release-notes.md`.
+- **Verification:** live `GET /api/deployments?limit=2` -> **200** (newest row
+  deployment 250), `GET /docs/openapi.yaml` -> **200** (363 operations,
+  `GET /deployments` present), live MCP `tools/list` **291** and `prompts/list`
+  **11** match the doc tables, and `make docs-check` passes (5 docs-site tests,
+  53 pages, 54 links verified, deterministic archive). No Rust rebuild or
+  service restart needed.
+- **Cleanup/final:** 6 default pods, 0 Jobs, apps `[siren]`, API health
+  **200**, staging HTTP/HTTPS **200**, disk **~4.0 GiB free** on `/`.
+- **Next candidate:** live-verify the PHP 8.5 Octane stock fixture
+  (`stratus/php:8.5-octane-bookworm`) after the 8.6 default promotion
+  (completing the 8.5/8.6 FPM/Octane matrix after loops 809/817); secondary:
+  refresh `docs/19-verification-index.md` (missing loops 813-818).

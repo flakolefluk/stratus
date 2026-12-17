@@ -53,7 +53,7 @@ build commands, ports, health checks, and env injection.
 | Rust client | done | 243 models / 362 methods |
 | TypeScript client | generated | via OpenAPI |
 | CLI | done | 307 commands |
-| MCP stdio + HTTP | done | 291 tools, 14 resources, 11 prompts |
+| MCP stdio + HTTP | done | 291 tools, 14 static + 14 templated resources, 11 prompts |
 | Webhooks | done | retrying, signed, inspectable |
 | Terraform provider | Go, plugin protocol | app cluster field shipped |
 

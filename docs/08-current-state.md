@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **817 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **818 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -220,6 +220,7 @@
 > - **815** PHP `APP_KEY` from `envFrom` secrets and pending changes (organization + attached-resource `<resource>-env` keys, effective pending env in doctor and deploy preflight; live org/resource/pending add-and-remove probes verified)
 > - **816** PHP runtime docs surfaces refresh (docs/30 support matrix, docs/31 roadmap, docs/18 release notes, docs/37 phase table for loops 808-815; docs site check)
 > - **817** PHP 8.5 stock Laravel fixture regression after 8.6 default promotion (deployment 364, PHP 8.5.13, `/up` + `/fixture` live, cleanup)
+> - **818** interface reference regeneration (docs/16 363 operations + GET /deployments, 264 components, 14 static + 14 templated resources; docs/17 total, docs/19 index)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -359,8 +360,9 @@
 - **Tests:** domain **64**, **371** control-plane + 36 operator, **5** generated Rust client,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
-  docs-site 5; Rust client 243 models / 362 methods; 362 REST
-  operations, 264 schemas, 307 CLI commands, 14 MCP resources, 11 prompts.
+  docs-site 5; Rust client 243 models / 362 methods; 363 REST
+  operations, 256 schemas (264 OpenAPI component definitions), 307 CLI
+  commands, 14 static + 14 templated MCP resources, 11 prompts.
 - **Dev-stack rule:** the control plane uses the ambient kubeconfig for
   "local" calls. Keep `kubectl config use-context kind-stratus` current (or pin
   `KUBECONFIG`) before starting it, and after deleting a test cluster.
@@ -385,6 +387,24 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 818 shipped:** docs-only regeneration of
+  `docs/16-interface-reference.md` from the live OpenAPI/MCP/CLI surfaces:
+  363 REST operations (added missing `GET /deployments`), 291 MCP tools,
+  11 prompts, 14 static + 14 templated resources (documented dynamic
+  application/environment/organization/approval URI templates), 264 OpenAPI
+  component definitions (256 schemas; added `RuntimeSummary`, removed the
+  stale flattened count), 307 CLI commands; refreshed resource descriptions,
+  corrected `docs/17-environment-variables.md` total 215 -> 217, aligned
+  docs/30 and docs/18 counts, and added loops 813-818 to
+  `docs/19-verification-index.md`. Verified live: `GET /api/deployments`
+  **200** (newest deployment 250), `/docs/openapi.yaml` **200** with 363
+  operations and `GET /deployments`, MCP tools/prompts lists match, and
+  `make docs-check` passes (5 tests, 53 pages, 54 links). No rebuild/restart.
+  Final: 6 pods, 0 Jobs, apps `[siren]`, API health 200, staging HTTP/HTTPS
+  200, disk **~4.2 GiB free** on `/`. Next candidate: live-verify PHP 8.5
+  Octane stock fixture (`stratus/php:8.5-octane-bookworm`) after the 8.6
+  default promotion (completes the 8.5/8.6 FPM/Octane matrix after loops
+  809/817); secondary: refresh `docs/19-verification-index.md` (now current).
 - **Loop 817 shipped:** live-verified PHP 8.5 still builds and deploys the
   committed `stock-laravel` fixture after the PHP 8.6 default promotion (no
   source changes; docs updated). Temporarily pointed the dev control plane's
@@ -5145,13 +5165,21 @@ vertical slice.
 > promotion: deployment 364 succeeded on `stratus/php:8.5-fpm-bookworm`, PHP
 > 8.5.13, Composer + Node/Vite, migrations 4, `/up` HTTP/HTTPS 200, `/fixture`
 > `db_ok`/`config_cached`/`storage_writable`, scheduler wake captured; full
-> cleanup and control plane restored to the 8.6 FPM override. Next candidate:
-> regenerate `docs/16-interface-reference.md` (`GET /deployments` missing,
-> 362 vs 363 operations). Remaining v0.1 blockers (published images, real
-> host, keyless cosign, multi-node HA, DNS-01, Actions billing) are
-> blocked/decision-bound.
+> cleanup and control plane restored to the 8.6 FPM override. Remaining v0.1
+> blockers (published images, real host, keyless cosign, multi-node HA,
+> DNS-01, Actions billing) are blocked/decision-bound.
 >
-> Keep disk headroom in mind (~4.0 GiB free on `/` at loop 817; use the SSD
+> **Shipped at loop 818 — interface reference regeneration.** Regenerated
+> `docs/16-interface-reference.md` from `packages/api/openapi.yaml`, the live
+> MCP server, and `stratus --help`: 363 operations with `GET /deployments`,
+> 291 tools, 11 prompts, 14 static + 14 templated resources, 264 OpenAPI
+> component definitions (256 schemas, `RuntimeSummary` added), 307 CLI
+> commands; fixed docs/17 total to 217, refreshed docs/30 and docs/18 counts,
+> and indexed loops 813-818 in docs/19. Verified live (`GET /api/deployments`
+> 200, `/docs/openapi.yaml` 363 operations, MCP lists match, `make docs-check`
+> passes).
+>
+> Keep disk headroom in mind (~4.2 GiB free on `/` at loop 818; use the SSD
 > target `/Volumes/PortableSSD/stratus-release-target` and
 > `/Volumes/PortableSSD/stratus-ci-target`). Local Zot serves
 > `stratus/php:{8.5-fpm-bookworm,8.5-octane-bookworm,8.6-fpm-bookworm,8.6-octane-bookworm}`.

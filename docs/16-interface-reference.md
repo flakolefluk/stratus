@@ -1,8 +1,10 @@
 # Interface reference
 
-> Generated from `packages/api/openapi.yaml` and the running MCP server.
-> Counts: **362 REST operations**, **291 MCP tools**, **14 resources**, **11 prompts**,
-> **263 schemas**, **307 CLI commands**.
+> Generated from `packages/api/openapi.yaml`, the running MCP server, and
+> `stratus --help`.
+> Counts: **363 REST operations**, **291 MCP tools**, **14 static + 14 templated
+> resources**, **11 prompts**, **264 OpenAPI component definitions** (256 schemas),
+> **307 CLI commands**.
 
 ## HTTP API
 
@@ -200,6 +202,7 @@ All routes are under `/api`; `/docs` serves the browsable reference and
 | DELETE | `/caches/{cache}` |
 | GET | `/deployments/compare` |
 | POST | `/deployments/prune` |
+| GET | `/deployments` |
 | GET | `/deployments/{deployment}` |
 | GET | `/applications/{application}/queues` |
 | POST | `/applications/{application}/queues` |
@@ -379,20 +382,39 @@ All routes are under `/api`; `/docs` serves the browsable reference and
 
 | URI | Contents |
 | --- | --- |
-| `stratus://applications` | All applications |
-| `stratus://environments` | Environments with app, replicas, and scale-to-zero |
-| `stratus://deployments` | 50 most recent deployments across applications |
-| `stratus://usage` | 7-day resource usage totals |
+| `stratus://applications` | All Stratus applications |
+| `stratus://environments` | All environments with app, replicas, and scale-to-zero settings |
+| `stratus://deployments` | The 50 most recent deployments across applications |
+| `stratus://usage` | Usage totals for the last 7 days |
 | `stratus://usage/current` | Live resource usage |
-| `stratus://usage/api` | 7-day API attribution per token/client |
-| `stratus://usage/environments` | 7-day compute and API requests per environment |
-| `stratus://usage/api/series` | 7-day daily API request series |
-| `stratus://usage/api/spikes` | Current token usage spikes |
-| `stratus://tokens` | Token inventory with request counts |
-| `stratus://approvals` | Pending approvals |
-| `stratus://organizations` | Organizations |
-| `stratus://audit` | 50 most recent audit events |
-| `stratus://notifications` | 50 most recent webhook deliveries |
+| `stratus://usage/api` | API requests attributed to each token and client over 7 days |
+| `stratus://usage/environments` | Compute and API requests attributed per environment over 7 days |
+| `stratus://usage/api/spikes` | Tokens whose last 24 hours dwarf their prior week |
+| `stratus://usage/api/series` | Daily API request totals for the last 7 days |
+| `stratus://tokens` | API token inventory with scopes, budgets, and 24h/30d request counts |
+| `stratus://audit` | The 50 most recent audit events |
+| `stratus://notifications` | The 50 most recent webhook deliveries across applications |
+| `stratus://organizations` | All organizations |
+| `stratus://approvals` | Pending decision requests, each bound to an artifact digest |
+| `stratus://approvals/{id}` | One pending approval by id |
+| `stratus://applications/{slug}/environments` | Environments for the application |
+| `stratus://applications/{slug}/previews` | Pull-request previews for the application |
+| `stratus://applications/{slug}/buckets` | Object storage buckets for the application |
+| `stratus://applications/{slug}/databases` | Managed databases for the application |
+| `stratus://applications/{slug}/caches` | Managed caches for the application |
+| `stratus://applications/{slug}/queues` | Queue workers for the application |
+| `stratus://applications/{slug}/members` | Explicit members for the application |
+| `stratus://environments/{environment}/events` | Recent Kubernetes events for the environment |
+| `stratus://environments/{environment}/logs` | Recent logs for the environment (text/plain) |
+| `stratus://environments/{environment}/deployments` | Recent deployments for the environment |
+| `stratus://environments/{environment}/releases` | Succeeded releases for the environment |
+| `stratus://organizations/{slug}/members` | Members of the organization |
+| `stratus://organizations/{slug}/invitations` | Pending invitations for the organization |
+
+Resource URIs under `applications/{slug}`, `environments/{environment}`,
+`organizations/{slug}`, and `approvals/{id}` are listed dynamically for the
+organizations, applications, environments, and pending approvals visible to
+the token.
 
 ## MCP prompts
 
@@ -401,14 +423,14 @@ All routes are under `/api`; `/docs` serves the browsable reference and
 | `deploy_environment` | environment |
 | `create_preview` | application, pull_request, branch |
 | `inspect_usage` | days |
+| `review_deployments` | — |
+| `review_environments` | — |
 | `troubleshoot_environment` | environment |
 | `review_approvals` | — |
+| `review_webhook_failures` | — |
+| `review_audit` | limit |
 | `review_token_hygiene` | — |
 | `review_fleet_usage` | days |
-| `review_audit` | limit |
-| `review_environments` | — |
-| `review_deployments` | — |
-| `review_webhook_failures` | — |
 
 ## MCP tools
 
@@ -736,14 +758,16 @@ always enforced.
 
 ## Full variable index
 
-See `docs/17-environment-variables.md` for all 215 variables and their source
+See `docs/17-environment-variables.md` for all 217 variables and their source
 files.
 
 ## Client models
 
-263 OpenAPI schemas are generated into Rust/TS clients.
+264 OpenAPI component definitions (256 schemas plus
+parameters, responses, and security schemes) back the spec and generated
+Rust/TS clients.
 
-<details><summary>Schema names</summary>
+<details><summary>Component names</summary>
 
 - `ScimBearer`
 - `bearerAuth`
@@ -860,6 +884,7 @@ files.
 - `DoctorCheck`
 - `DoctorCounts`
 - `DoctorReport`
+- `RuntimeSummary`
 - `EnvironmentDoctor`
 - `CachePurge`
 - `LogDrainRun`

@@ -70,9 +70,9 @@ v0.1 remains Laravel Rust only; PHP is developed as the v0.3 second runtime.
 Full live records are in `docs/07-m1-cluster-validation.md`. The pass ended
 with throwaway resources cleaned up: 6 default pods, 0 Jobs, apps `[siren]`,
 staging HTTP/HTTPS 200, and disk ~2.8 GiB free on `/`. Tests at loop 815:
-control plane **371**, domain **64**, CLI 6, MCP 291 tools / 14 resources /
-11 prompts, Rust client 243 models / 362 methods, 363 REST operations, 307
-CLI commands; `scripts/test-php-image.py` passes.
+control plane **371**, domain **64**, CLI 6, MCP 291 tools / 14 static + 14
+templated resources / 11 prompts, Rust client 243 models / 362 methods, 363
+REST operations, 307 CLI commands; `scripts/test-php-image.py` passes.
 
 ### Compatibility notes
 
