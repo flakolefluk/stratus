@@ -53,7 +53,8 @@ with real credentials, keyless cosign, and a fresh-host acceptance run. See
   MCP loop 789, Phase 9 git-built fixture E2E + preview branch DB aliases/
   refresh/drop + queue/scheduler + scale-to-zero wake loop 790, deploy-time
   `schedule:list` wake capture + sleeping-env scheduled wake loop 791,
-  wake-time observability on environment status/dashboard/CLI loop 792).
+  wake-time observability on environment status/dashboard/CLI loop 792,
+  next scheduled wake timestamp loop 793).
 - Runtime catalog and per-runtime doctor rules.
 - ~~Fleet load test (many tokens, concurrent requests, approval storms,
   budget exhaustion) and capacity guidance.~~ Done (loop 763:

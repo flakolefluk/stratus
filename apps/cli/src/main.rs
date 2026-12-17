@@ -9896,7 +9896,10 @@ fn scheduled_wakes_summary(status: &serde_json::Value) -> String {
     if times.is_empty() {
         "none".to_string()
     } else {
-        format!("{} ({})", times.len(), times.join(", "))
+        match status["schedule_next_wake_at"].as_str() {
+            Some(next) => format!("{} ({}) — next {}", times.len(), times.join(", "), next),
+            None => format!("{} ({})", times.len(), times.join(", ")),
+        }
     }
 }
 
@@ -9909,8 +9912,20 @@ mod tests {
         let status = serde_json::json!({
             "schedule_wake_times": ["0 3 * * *", "*/15 * * * *"],
             "schedule_wake_count": 2,
+            "schedule_next_wake_at": "2026-12-17T02:15:00Z",
         });
-        assert_eq!(scheduled_wakes_summary(&status), "2 (0 3 * * *, */15 * * * *)");
+        assert_eq!(
+            scheduled_wakes_summary(&status),
+            "2 (0 3 * * *, */15 * * * *) — next 2026-12-17T02:15:00Z"
+        );
+        assert_eq!(
+            scheduled_wakes_summary(&serde_json::json!({
+                "schedule_wake_times": ["0 3 * * *"],
+                "schedule_wake_count": 1,
+                "schedule_next_wake_at": null,
+            })),
+            "1 (0 3 * * *)"
+        );
         assert_eq!(scheduled_wakes_summary(&serde_json::json!({})), "none");
     }
 

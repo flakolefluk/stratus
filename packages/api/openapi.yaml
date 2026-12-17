@@ -8420,7 +8420,7 @@ components:
           type: boolean
     EnvironmentStatus:
       type: object
-      required: [environment, ready, hosts, replicas, schedule_wake_times, schedule_wake_count, deployment, resources]
+      required: [environment, ready, hosts, replicas, schedule_wake_times, schedule_wake_count, schedule_next_wake_at, deployment, resources]
       properties:
         environment:
           type: string
@@ -8441,6 +8441,9 @@ components:
             type: string
         schedule_wake_count:
           type: integer
+        schedule_next_wake_at:
+          type: [string, "null"]
+          description: Earliest next UTC wake computed from captured cron expressions (RFC 3339)
         deployment:
           $ref: "#/components/schemas/DeploymentStatus"
         resources:

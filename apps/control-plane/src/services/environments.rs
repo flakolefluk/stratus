@@ -538,6 +538,15 @@ pub fn schedule_wake_times_from_spec(spec: &serde_json::Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Earliest next UTC wake across captured `scheduleWakeTimes` after `now_epoch`.
+pub fn schedule_next_wake_at_from_spec(spec: &serde_json::Value, now_epoch: i64) -> Option<String> {
+    schedule_wake_times_from_spec(spec)
+        .iter()
+        .filter_map(|expression| stratus_domain::next_cron_occurrence(expression, now_epoch))
+        .min()
+        .map(stratus_domain::format_utc)
+}
+
 /// Environment variable names must be non-empty, bounded, and shell-safe.
 pub fn invalid_variable_key(key: &str) -> Option<&'static str> {
     if key.is_empty() {
@@ -587,6 +596,26 @@ mod tests {
         );
         assert!(schedule_wake_times_from_spec(&json!({})).is_empty());
         assert!(schedule_wake_times_from_spec(&json!({ "scheduleWakeTimes": null })).is_empty());
+    }
+
+    #[test]
+    fn computes_the_earliest_next_scheduled_wake() {
+        let spec = json!({ "scheduleWakeTimes": ["0 3 * * *", "*/15 * * * *"] });
+        // 2026-12-17 02:00:00 UTC.
+        let now = 1_797_472_800;
+        assert_eq!(
+            schedule_next_wake_at_from_spec(&spec, now),
+            Some("2026-12-17T02:15:00Z".to_string())
+        );
+        assert_eq!(
+            schedule_next_wake_at_from_spec(&json!({ "scheduleWakeTimes": ["0 3 * * *"] }), now),
+            Some("2026-12-17T03:00:00Z".to_string())
+        );
+        assert_eq!(schedule_next_wake_at_from_spec(&json!({}), now), None);
+        assert_eq!(
+            schedule_next_wake_at_from_spec(&json!({ "scheduleWakeTimes": ["bad"] }), now),
+            None
+        );
     }
 
     #[test]

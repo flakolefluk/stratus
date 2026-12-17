@@ -1018,6 +1018,7 @@ pub struct EnvironmentStatus {
     pub replicas: EnvironmentReplicas,
     pub schedule_wake_times: Vec<String>,
     pub schedule_wake_count: i64,
+    pub schedule_next_wake_at: Option<String>,
     pub deployment: DeploymentStatus,
     pub resources: Vec<serde_json::Value>,
 }

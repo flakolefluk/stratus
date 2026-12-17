@@ -47,6 +47,7 @@ export default function EnvironmentShow({
     resources,
     spec,
     schedule_wake_times,
+    schedule_next_wake_at,
     commands,
     canary_ready,
     canary_analysis,
@@ -79,6 +80,7 @@ export default function EnvironmentShow({
     resources: string[];
     spec: Record<string, any>;
     schedule_wake_times: string[];
+    schedule_next_wake_at: string | null;
     commands: Command[];
     canary_ready: number;
     canary_analysis: {
@@ -672,6 +674,14 @@ export default function EnvironmentShow({
                         </span>
                     )}
                 </p>
+                {schedule_next_wake_at ? (
+                    <p className="mt-1 text-sm text-neutral-500">
+                        Next scheduled wake (UTC):{' '}
+                        <span className="font-mono text-xs text-neutral-700">
+                            {schedule_next_wake_at}
+                        </span>
+                    </p>
+                ) : null}
                 <form
                     method="post"
                     action={`/environments/${environment.slug}/update`}

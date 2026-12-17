@@ -6,7 +6,7 @@
 
 ## Compaction checkpoint
 
-> Snapshot after **790 loops**. Loops 610-633 completed multi-cluster end to
+> Snapshot after **793 loops**. Loops 610-633 completed multi-cluster end to
 > end, closed the egress-enforcement proof, finished route telemetry, added
 > ACME issuance, completed the MySQL/Postgres story, and verified a CNPG
 > install. Loops 634-649 implemented the agent-first program (ADR-0010) end to
@@ -195,6 +195,7 @@
 > - **790** Laravel PHP runtime Phase 9 (git-built fixture E2E: migrate/`/up`/aliases/logs, queue worker + one-off job, scheduler run/list, preview branch DB copy/refresh/drop/cleanup with isolated branch build, scale-to-zero wake; preview database branching resolves resource/env secret `DATABASE_URL`)
 > - **791** Laravel PHP deploy-time `schedule:list` wake capture (one-shot capture Job + parsed UTC cron on Environment CR `scheduleWakeTimes`; operator wakes sleeping scale-to-zero envs at due cron, 15s requeue; doctor `onOneServer()` guidance; fixture `FIXTURE_SCHEDULE_CRON`/`FIXTURE_SCHEDULE_TASK`; live capture/redeploy/replace + sleeping-env wake verified)
 > - **792** PHP wake-time observability (`schedule_wake_times` + `schedule_wake_count` in environment status API/OpenAPI/Rust client, dashboard Scaling and scheduler section, CLI `env-status`; live API/CLI/MCP/dashboard probe)
+> - **793** next scheduled wake timestamp (domain `next_cron_occurrence`/`format_utc`, `schedule_next_wake_at` on environment status API/OpenAPI/Rust client, dashboard, CLI `env-status`; live API/CLI/MCP/dashboard probe)
 
 > Remaining v1.0: published images, a real host, keyless cosign, and
 > multi-node HA.
@@ -249,7 +250,7 @@
   Terraform provider Go step from the workflow. The Terraform provider release
   workflow has never run.
 - **Live dev environment:** kind `stratus` (v1.32.2), one operator process, one
-  control plane (control plane rebuilt/restarted detached at loop 792 with the
+  control plane (control plane rebuilt/restarted detached at loop 793 with the
   same `/tmp/start-cp-keyfile.sh` and `/tmp/stratus-key`; operator rebuilt and
   restarted detached at loop 791 with `/tmp/stratus-key`; MCP restarted loop
   792); 6 pods (`smoke`,
@@ -268,10 +269,11 @@
   with the `stratus-ca` issuer; disk **~4.5 GB free** on `/` at loop 792
   (release target lives on the SSD `/Volumes/PortableSSD/stratus-release-target`;
   control plane/operator rebuilt there and copied to `/tmp`); control plane
-  restarted at loop 792 (wake-time observability,
+  restarted at loop 793 (next scheduled wake timestamp,
   `STRATUS_BUILD_BASE_IMAGE_PHP` still set in `/tmp/start-cp-keyfile.sh`),
-  CLI/MCP rebuilt at loop 792 (291 MCP tools, `ship`/`app-update --runtime`,
-  runtime summary in doctor, `env-status` scheduled wakes); operator
+  CLI rebuilt at loop 793 (MCP rebuilt at loop 792: 291 MCP tools,
+  `ship`/`app-update --runtime`, runtime summary in doctor, `env-status`
+  scheduled wakes/next wake); operator
   restarted at loop 767 with the same
   `/tmp/stratus-key` (mode 0600; the loop-767 rotation rehearsal ended restored
   to the original K0 key and no previous key); kubectl context
@@ -306,7 +308,7 @@
 - **Tooling:** `kind` v0.33.0 is installed in `~/.local/bin` (a real second
   cluster is now easy); Helm is available. A second cluster needs its own
   operator process with that cluster's kubeconfig and the shared sealing key.
-- **Tests:** domain **61**, **347** control-plane + 33 operator,
+- **Tests:** domain **62**, **348** control-plane + 33 operator,
   gateway 48 (33 lib + 15 bin), Siren 93, secrets 10, 9 Go provider unit tests + 2 acceptance, php-image 1,
   291 MCP tools, CLI 6, fleet rehearsal 2, secret-scan/release-artifacts 6,
   docs-site 5; Rust client 243 models / 362 methods; 362 REST
@@ -335,6 +337,31 @@
   `make ci` had drifted since the earlier loops (6 files unformatted plus 8
   clippy warnings in control-plane/operator code); this loop fixed them and
   `make ci` now passes end to end.
+- **Loop 793 shipped:** Next scheduled wake timestamp. `crates/domain/src/schedule.rs`
+  adds `next_cron_occurrence` (strictly next UTC minute across the cron, with
+  an eight-year horizon for Feb 29) and `format_utc` (RFC 3339 `Z`);
+  `services/environments.rs::schedule_next_wake_at_from_spec` picks the
+  earliest next occurrence across captured `scheduleWakeTimes`.
+  `GET /environments/{environment}/status` now returns `schedule_next_wake_at`
+  (nullable), documented in OpenAPI and the generated Rust client; the
+  dashboard Scaling and scheduler section shows `Next scheduled wake (UTC)`,
+  and CLI `env-status` appends `— next <timestamp>` to the captured wakes line.
+  Verified live on kind with throwaway `wake-next-probe` app +
+  `wake-next-observe` env patched to `replicas: 0`, `scaleToZero: true`,
+  `scheduleWakeTimes: ["15 1 * * *","*/15 * * * *"]`: status API returned
+  `schedule_next_wake_at` at the next `*/15` boundary (`01:45:00Z`, then
+  `02:00:00Z`), CLI printed `scheduled wakes: 2 (...) — next ...`, MCP
+  `get_environment_status` returned the field, dashboard
+  `/environments/wake-next-observe` props contained the timestamp; staging
+  status returned `null` and CLI `scheduled wakes: none`; cleanup app 204 (CR
+  gone), 6 pods, 0 Jobs, health/staging HTTP+HTTPS 200, API auth 200, Zot
+  catalog unchanged, disk ~4.4 GiB free at handoff (4.6 at cleanup). Tests
+  domain **62** (+1), control
+  plane **348** (+1), CLI **6** (updated), client 5 (updated); fmt/clippy
+  clean; control plane/CLI release rebuilt via watchdog (84s/25s) and restarted
+  detached; frontend types/build clean. Next candidate: Laravel PHP fixture
+  Reverb env injection (`REVERB_*`/`PUSHER_*`) and gateway WebSocket routing
+  (docs/37 §7 item 4).
 - **Loop 792 shipped:** PHP wake-time observability.
   `services/environments.rs::schedule_wake_times_from_spec` reads captured
   `scheduleWakeTimes` from the CR spec; `GET /environments/{environment}/status`
@@ -354,8 +381,9 @@
   catalog unchanged, disk ~4.5 GiB. Tests control plane **347** (+1), CLI
   **6** (+1), client 5; fmt/clippy clean; control plane/CLI/MCP release
   rebuilt via watchdog and restarted detached; frontend types/build clean.
-  Next: compute the next UTC wake timestamp from captured cron expressions and
-  show it alongside `schedule_wake_times` in environment status/dashboard/CLI.
+  Next (shipped in loop 793): compute the next UTC wake timestamp from captured
+  cron expressions and show it alongside `schedule_wake_times` in environment
+  status/dashboard/CLI.
 - **Loop 791 shipped:** Laravel PHP deploy-time `schedule:list` wake capture.
   `crates/domain/src/schedule.rs` adds dependency-free 5-field UTC cron
   validation/matching and `parse_schedule_list` (Laravel table/plain rows);
@@ -3265,9 +3293,9 @@ rollout (loop 779), the v0.1 → v0.2 upgrade rehearsal (loop 771), and the
 Laravel PHP runtime Phase 0 abstraction (loop 780), Phase 1 base image
 matrix (loop 782; `stratus/php:8.5-fpm-bookworm` is in local Zot), Phase 2
 build plan/Dockerfile (loop 783), and Phase 3 runtime entrypoint (loop 784).
-The next unblocked candidate is Laravel PHP runtime Phase 4 (deploy lifecycle
-wiring, PHP version setting, resource `DB_*`/`REDIS_*`/`REVERB_*` env
-aliases); the publishing/cold-install blockers (registry decision still
+The next unblocked candidate is Laravel PHP fixture Reverb injection
+(`REVERB_*`/`PUSHER_*`) and gateway WebSocket routing (docs/37 §7 item 4);
+the publishing/cold-install blockers (registry decision still
 open in `docs/33-decision-log.md`, fresh-host acceptance, keyless cosign,
 multi-node HA, Actions billing, DNS-01) remain blocked/decision-bound. If
 nothing new is unblocked, reply `NO_UNBLOCKED_CANDIDATES` and edit no files.
@@ -4202,12 +4230,17 @@ vertical slice.
 > sleeping scale-to-zero environment verified API/CLI/MCP/dashboard. Details in
 > `docs/07` and the loop 792 entry above.
 >
-> **Next candidate — next scheduled wake timestamp.** Compute the next UTC wake
-> time from captured `scheduleWakeTimes` (extend the dependency-free cron
-> helper in `crates/domain/src/schedule.rs` with a next-occurrence function)
-> and expose it alongside the wake list/count in environment status/OpenAPI/
-> client/dashboard/CLI, with unit tests and a live probe. Unblocked; small
-> vertical slice.
+> **Shipped at loop 793 — next scheduled wake timestamp.** The dependency-free
+> cron helper gained `next_cron_occurrence` + `format_utc`; environment status
+> returns `schedule_next_wake_at` (OpenAPI/Rust client) and the dashboard/CLI
+> show the earliest next UTC wake alongside the captured list/count. Live API/
+> CLI/MCP/dashboard probe verified; details in `docs/07` and the loop 793 entry
+> above.
+>
+> **Next candidate — Laravel PHP fixture Reverb injection.** Wire managed
+> Reverb env injection into PHP fixture `.env` (`REVERB_*`/`PUSHER_*`) and
+> verify gateway WebSocket routing (`docs/37` §7 item 4); unblocked, vertical
+> slice. Other v1.0 items remain blocked/decision-bound per the list above.
 >
 > Keep disk headroom in mind (~4.5 GB free on `/`; use the SSD target
 > `/Volumes/PortableSSD/stratus-release-target` and

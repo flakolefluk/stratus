@@ -34,6 +34,37 @@ impl CronExpr {
         })
     }
 
+    fn next_after(&self, after_epoch_seconds: i64) -> Option<i64> {
+        let start_minute = after_epoch_seconds.div_euclid(60).checked_add(1)?;
+        let start_epoch = start_minute.checked_mul(60)?;
+        let start_day = start_epoch.div_euclid(86_400);
+        let mut hours = self.hour.values.clone();
+        hours.sort_unstable();
+        let mut minutes = self.minute.values.clone();
+        minutes.sort_unstable();
+
+        // Eight years covers the longest gap between February 29 occurrences.
+        for offset in 0..=366 * 8 {
+            let days = start_day.checked_add(offset)?;
+            let (_, month, day) = civil_from_days(days);
+            let day_of_week = (days + 4).rem_euclid(7) as u32;
+            if !self.month.matches(month) || !day_matches(&self.day_of_month, &self.day_of_week, day, day_of_week) {
+                continue;
+            }
+            for &hour in &hours {
+                for &minute in &minutes {
+                    let epoch = days
+                        .checked_mul(86_400)?
+                        .checked_add(i64::from(hour) * 3_600 + i64::from(minute) * 60)?;
+                    if epoch >= start_epoch {
+                        return Some(epoch);
+                    }
+                }
+            }
+        }
+        None
+    }
+
     fn matches(&self, epoch_seconds: i64) -> bool {
         let days = epoch_seconds.div_euclid(86_400);
         let seconds = epoch_seconds.rem_euclid(86_400);
@@ -138,6 +169,22 @@ pub fn cron_matches(expression: &str, epoch_seconds: i64) -> bool {
     CronExpr::parse(expression).is_some_and(|cron| cron.matches(epoch_seconds))
 }
 
+/// Next minute strictly after `after_epoch_seconds` matching `expression` (UTC).
+pub fn next_cron_occurrence(expression: &str, after_epoch_seconds: i64) -> Option<i64> {
+    CronExpr::parse(expression).and_then(|cron| cron.next_after(after_epoch_seconds))
+}
+
+/// Format Unix seconds as an RFC 3339 UTC timestamp.
+pub fn format_utc(epoch_seconds: i64) -> String {
+    let days = epoch_seconds.div_euclid(86_400);
+    let seconds = epoch_seconds.rem_euclid(86_400);
+    let (year, month, day) = civil_from_days(days);
+    let hour = seconds / 3_600;
+    let minute = (seconds % 3_600) / 60;
+    let second = seconds % 60;
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+
 /// Extract unique 5-field cron expressions from `php artisan schedule:list`
 /// output (Laravel/Symfony table rows and plain whitespace rows both work).
 pub fn parse_schedule_list(output: &str) -> Vec<String> {
@@ -176,7 +223,7 @@ pub fn parse_schedule_list(output: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{cron_matches, parse_schedule_list, valid_cron};
+    use super::{cron_matches, format_utc, next_cron_occurrence, parse_schedule_list, valid_cron};
 
     #[test]
     fn parses_laravel_table_and_plain_rows() {
@@ -212,6 +259,21 @@ fixture nightly 0 3 * * * Next Due: 8 hours from now
         assert!(cron_matches("0 3 * * 4", at_0300));
         assert!(cron_matches("*/15 * * * *", 1_797_476_400 + 900));
         assert!(cron_matches("0 3 * * 7", 1_797_476_400 + 3 * 86_400));
+    }
+
+    #[test]
+    fn computes_next_cron_occurrence_and_formats_utc() {
+        // 2026-12-17 03:00:00 UTC is a Thursday.
+        let at_0300 = 1_797_476_400;
+        let before = at_0300 - 3_600;
+        assert_eq!(next_cron_occurrence("0 3 * * *", before), Some(at_0300));
+        assert_eq!(next_cron_occurrence("0 3 * * *", at_0300), Some(at_0300 + 86_400));
+        assert_eq!(next_cron_occurrence("*/15 * * * *", at_0300), Some(at_0300 + 900));
+        assert_eq!(next_cron_occurrence("0 3 * * 4", before), Some(at_0300));
+        assert_eq!(next_cron_occurrence("30 4 1 1 *", at_0300), Some(1_798_777_800));
+        assert_eq!(next_cron_occurrence("invalid", before), None);
+        assert_eq!(format_utc(at_0300), "2026-12-17T03:00:00Z");
+        assert_eq!(format_utc(before), "2026-12-17T02:00:00Z");
     }
 
     #[test]

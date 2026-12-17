@@ -12076,3 +12076,49 @@ Tests: control plane **347** (+1 spec wake-time reader), CLI **6** (+1
 formatter), client 5 (updated typed status fixture); fmt and clippy
 (`-D warnings`) clean. Control plane, CLI, and MCP release binaries rebuilt
 via watchdog and restarted detached; frontend types/build clean.
+
+## Laravel PHP runtime — next scheduled wake time (loop 793)
+
+- `crates/domain/src/schedule.rs` adds `next_cron_occurrence(expression,
+  after_epoch_seconds)` (strictly next matching UTC minute, efficient
+  day/hour/minute scan with an eight-year horizon for February 29) and
+  `format_utc(epoch_seconds)` (RFC 3339 `Z` timestamp); both exported from the
+  domain crate.
+- `services/environments.rs::schedule_next_wake_at_from_spec` takes the
+  earliest next occurrence across captured `scheduleWakeTimes` after a given
+  epoch and formats it. `GET /environments/{environment}/status` now returns
+  `schedule_next_wake_at` (RFC 3339 or null) alongside the wake list/count;
+  OpenAPI `EnvironmentStatus` and the generated Rust client are updated; MCP
+  `get_environment_status` returns the field through the API.
+- The dashboard environment page receives `schedule_next_wake_at` and shows
+  `Next scheduled wake (UTC): <timestamp>` in the Scaling and scheduler
+  section when present. CLI `stratus env-status` appends `— next <timestamp>`
+  to the captured wakes line when available.
+- Verified live on kind with throwaway app `wake-next-probe` (runtime
+  `php-laravel`) + env `wake-next-observe`; patched the CR to `replicas: 0`,
+  `scaleToZero: true`, `scheduler: true`,
+  `scheduleWakeTimes: ["15 1 * * *","*/15 * * * *"]`:
+  - `GET /api/environments/wake-next-observe/status` returned
+    `schedule_wake_times: ["15 1 * * *","*/15 * * * *"]` (count 2),
+    `schedule_next_wake_at` at the next `*/15` UTC boundary
+    (`2026-12-17T01:45:00Z`, then `02:00:00Z` as the minute rolled), and
+    `replicas: {desired: 0, scale_to_zero: true}`.
+  - Staging status returned `[]`, count 0, `schedule_next_wake_at: null`, and
+    CLI printed `scheduled wakes: none`.
+  - CLI `env-status wake-next-observe` printed
+    `scheduled wakes: 2 (15 1 * * *, */15 * * * *) — next
+    2026-12-17T01:45:00Z`; `--json` matched the API.
+  - MCP `tools/call get_environment_status` returned count 2, both cron
+    expressions, and `schedule_next_wake_at: "2026-12-17T02:00:00Z"`.
+  - Dashboard `/environments/wake-next-observe` Inertia props carried
+    `schedule_wake_times: ["15 1 * * *","*/15 * * * *"]` and
+    `schedule_next_wake_at: "2026-12-17T02:00:00Z"`.
+  - Cleanup: DELETE app 204 (CR gone), 6 pods, 0 Jobs, health/API/staging
+    HTTP/HTTPS 200, Zot catalog `[siren, stratus/php, stratus/rust]`, host disk
+    ~4.6 GiB free.
+
+Tests: domain **62** (+1 next occurrence/format), control plane **348** (+1
+spec next-wake computation), CLI **6** (formatter test updated), client 5
+(updated typed status fixture); fmt and clippy (`-D warnings`) clean. Control
+plane and CLI release binaries rebuilt via watchdog (84s/25s) and restarted
+detached; frontend types/build clean.

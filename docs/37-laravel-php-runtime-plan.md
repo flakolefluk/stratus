@@ -76,7 +76,12 @@
 > time observability shipped in loop 792: environment status returns the
 > captured `schedule_wake_times` and `schedule_wake_count` (OpenAPI + Rust
 > client), the dashboard Scaling and scheduler section lists them, and CLI
-> `env-status` prints `scheduled wakes: ...` (or `none`).** v0.1 remains Laravel Rust only
+> `env-status` prints `scheduled wakes: ...` (or `none`). Loop 793 added the
+> next scheduled wake timestamp: `stratus_domain::next_cron_occurrence` +
+> `format_utc` compute the earliest next UTC wake across captured expressions,
+> exposed as `schedule_next_wake_at` in environment status/OpenAPI/Rust
+> client, dashboard, and CLI `env-status`; MCP returns it through the API.**
+> v0.1 remains Laravel Rust only
 > (`docs/05-dogfood-siren.md`, `docs/30-support-matrix.md`) and its launch
 > checklist is unchanged. Nothing here changes the v0.1 scope or acceptance
 > checklist.
